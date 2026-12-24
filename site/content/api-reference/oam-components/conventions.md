@@ -15,7 +15,7 @@ consumer can offer the values as a selection. That holds for every property the 
 declares, and for the fields one level inside an object or list item it leaves open
 (`strategy.type`, `privateKey.algorithm`, `webhooks[].failurePolicy`): the schema declares
 those fields, and the object stays open for its other keys. A kind of the core Kubernetes API,
-of the Gateway API, of cert-manager, of Flux or of the Flux Operator declares its fixed sets at every depth (below); on another kind, a field
+of the Gateway API, of cert-manager, of External Secrets, of Flux or of the Flux Operator declares its fixed sets at every depth (below); on another kind, a field
 further down that the schema does not declare is left to the API server. The values are what the API server's
 validation accepts for that field: the CRD's enum, else the constants of the linked API type,
 narrowed where the validation takes fewer (a webhook's `sideEffects` is `None` or
@@ -87,6 +87,18 @@ generated from the cert-manager CRDs of the linked module in the same way
 Kubernetes types are not published below them. `dns01.webhook.config` is any JSON value: the schema
 declares no node for it, and `webhook` stays open. A set launcher states itself (a private key's
 `algorithm`, a certificate's `usages`) lists what it listed.
+
+### External Secrets kinds
+
+`secretstore`, `clustersecretstore`, `externalsecret` and `clusterexternalsecret` publish their
+fields to the full depth too, with descriptions, required marks and fixed sets generated from the
+External Secrets Operator's CRDs. A value outside a published set
+(`data[0].remoteRef.conversionStrategy`, `provider.vault.version`) is now refused by the schema
+check, where the build took it and only the API server refused it. A required field left out was
+refused before and is now refused by the schema check. Build output does not change for a
+document that still builds. A match expression's `operator` carries no set: the CRDs put none
+there. Nor do the other fields whose CRD has none
+(`provider.gcpsm.secretVersionSelectionPolicy`).
 
 ### Flux kinds
 
@@ -736,7 +748,8 @@ the schema also carries the nested fields the build refuses whenever the kind is
 that parent is authored. A `null` there counts as left out and is refused too: an author whose
 value may be unset leaves out an optional parent instead.
 
-The kinds published to full depth (the core Kubernetes, Gateway API, cert-manager and Flux kinds)
+The kinds published to full depth (the core Kubernetes, Gateway API, cert-manager, External
+Secrets and Flux kinds)
 require, under an optional parent too:
 
 - every generated path and every field a kind's own check refuses (`gateway`

@@ -74,11 +74,56 @@ var fluxStringMapsLeftOpen = map[string][]string{
 	"helmrepository":       {"accessFrom/namespaceSelectors[]/matchLabels"},
 }
 
-// A null entry of a map of strings builds as it did before the map was
+// externalSecretKinds are the component types of an External Secrets API type.
+var externalSecretKinds = []string{"clusterexternalsecret", "clustersecretstore", "externalsecret", "secretstore"}
+
+// depthKinds are the kinds whose full depth is held to what they build.
+func depthKinds(t *testing.T) []string {
+	t.Helper()
+	return append(fluxAPIKinds(t), externalSecretKinds...)
+}
+
+// completedDocument is a document of kind that holds what each parent of path
+// requires, for the kinds whose build refuses a parent without it.
+func completedDocument(kind string, path []string) map[string]any {
+	base := enumBase(kind)
+	if isStoreProviderPath(kind, strings.TrimSuffix(path[0], "[]")) {
+		base = map[string]any{}
+	}
+	root := oam.PropertySchema{Type: oam.PropertyTypeObject, Properties: registry.ComponentHandlers()[kind].(oam.PropertySchemaProvider).PropertySchema()}
+	return completed(base, root, path[:len(path)-1]).(map[string]any)
+}
+
+// outcome is what a document of kind builds, or the refusal of its build.
+// checked runs the schema check first, and reports its refusal apart.
+func outcome(kind string, props map[string]any, checked bool) (built string, checkErr, buildErr error) {
+	handler := registry.ComponentHandlers()[kind]
+	if checked {
+		app, err := oam.NewTransformer(map[string]oam.ComponentHandler{kind: handler}, nil).ValidateAuthoredProperties(&oam.Application{Spec: oam.ApplicationSpec{
+			Components: []oam.Component{{Name: "web", Type: kind, Properties: props}},
+		}})
+		if err != nil {
+			return "", err, nil
+		}
+		props = app.Spec.Components[0].Properties
+	}
+	config, err := handler.ToApplicationConfig(&oam.Component{Name: "web", Type: kind, Properties: props}, "data")
+	if err != nil {
+		return "", nil, err
+	}
+	objects, err := config.Generate(stack.NewApplication("web", "data", config))
+	if err != nil {
+		return "", nil, err
+	}
+	data, err := json.Marshal(objects)
+	return string(data), nil, err
+}
+
+// A null or empty entry of a map of strings builds as it did before the map was
 // published: dropped from a selector it would select every namespace.
-func TestFluxDepth_NullMapEntriesBuildAsWritten(t *testing.T) {
-	compared := 0
-	for _, kind := range fluxAPIKinds(t) {
+func TestDepth_MapEntriesBuildAsWritten(t *testing.T) {
+	compared, built := 0, 0
+	for _, kind := range depthKinds(t) {
 		schema := registry.ComponentHandlers()[kind].(oam.PropertySchemaProvider).PropertySchema()
 		typed := schemaMapPaths(schema)
 		for _, path := range fluxStringMapsLeftOpen[kind] {
@@ -87,22 +132,44 @@ func TestFluxDepth_NullMapEntriesBuildAsWritten(t *testing.T) {
 			}
 		}
 		for _, path := range append(typed, fluxStringMapsLeftOpen[kind]...) {
-			compared++
-			document := func() map[string]any { return nullMapDocument(kind, path, map[string]any{"k": nil}) }
-			if want, got := buildAsWritten(t, kind, document()), buildChecked(t, kind, document()); got != want {
-				t.Errorf("%s %s: a null entry builds\n%s\nand built\n%s", kind, path, got, want)
+			for _, entry := range []any{nil, ""} {
+				compared++
+				value := map[string]any{"k": entry}
+				document := func() map[string]any {
+					if !slices.Contains(externalSecretKinds, kind) {
+						return nullMapDocument(kind, path, value)
+					}
+					keys := strings.Split(path, "/")
+					props := completedDocument(kind, keys)
+					setAtPath(props, keys, maps.Clone(value))
+					return props
+				}
+				want, _, buildErr := outcome(kind, document(), false)
+				got, checkErr, checkedBuildErr := outcome(kind, document(), true)
+				switch {
+				case buildErr != nil:
+					if checkErr == nil && checkedBuildErr == nil {
+						t.Errorf("%s %s: %v is refused as written (%v) and builds after the schema check", kind, path, value, buildErr)
+					}
+				case checkErr != nil || checkedBuildErr != nil:
+					t.Errorf("%s %s: %v builds as written and is refused after the schema check: %v %v", kind, path, value, checkErr, checkedBuildErr)
+				case got != want:
+					t.Errorf("%s %s: %v builds\n%s\nand built\n%s", kind, path, value, got, want)
+				default:
+					built++
+				}
 			}
 		}
 	}
 	// A walk that finds no map passes every case above.
-	if compared < 19 {
-		t.Errorf("compared %d maps, want the typed maps of the Flux kinds and the open ones", compared)
+	if compared < 60 || built < 50 {
+		t.Errorf("compared %d maps and built %d, want the typed maps of the kinds and the open ones", compared, built)
 	}
 }
 
-// A full document of the two widest kinds builds the same object whether its
-// schema check runs or not.
-func TestFluxDepth_FullDocumentsBuildAsWritten(t *testing.T) {
+// A full document of the widest kinds builds the same object whether its schema
+// check runs or not.
+func TestDepth_FullDocumentsBuildAsWritten(t *testing.T) {
 	for kind, document := range map[string]string{
 		"fluxcd-kustomization": `
 interval: 10m
@@ -146,6 +213,54 @@ postRenderers:
 healthCheckExprs: [{apiVersion: example.com/v1, kind: Database, current: "true"}]
 values: {replicaCount: 2}
 `,
+		"externalsecret": `
+secretStoreRef: {name: vault, kind: ClusterSecretStore}
+refreshPolicy: Periodic
+refreshInterval: 1h
+syncWindows: {kind: allow, windows: [{schedule: "0 3 * * *", duration: 1h}]}
+target:
+  name: app
+  creationPolicy: Owner
+  deletionPolicy: Retain
+  immutable: false
+  template:
+    engineVersion: v2
+    mergePolicy: Replace
+    type: Opaque
+    metadata: {labels: {team: platform, unset: null, empty: ""}, annotations: {unset: null}}
+    data: {config: "{{ .password }}", unset: null}
+    templateFrom: [{configMap: {name: tpl, items: [{key: a, templateAs: Values}]}, target: Data}]
+data:
+  - secretKey: password
+    remoteRef: {key: app/db, property: password, version: "2", conversionStrategy: Default, decodingStrategy: None, metadataPolicy: None}
+    sourceRef: {storeRef: {name: other, kind: SecretStore}}
+dataFrom:
+  - extract: {key: app/all}
+    rewrite: [{regexp: {source: "(.*)", target: "p_$1"}}, {merge: {into: all, conflictPolicy: Ignore, strategy: Extract}}]
+  - find: {path: app, name: {regexp: ".*"}, tags: {team: platform, unset: null}}
+`,
+		"secretstore": `
+controller: main
+refreshInterval: 5m
+retrySettings: {maxRetries: 3, retryInterval: 10s}
+conditions: [{namespaceSelector: {matchLabels: {team: platform, unset: null, empty: ""}}, namespaces: [apps]}]
+provider:
+  vault:
+    server: https://vault.example.com
+    path: secret
+    version: v2
+    auth: {kubernetes: {mountPath: kubernetes, role: reader, serviceAccountRef: {name: reader}}}
+    headers: {X-Team: platform, unset: null}
+`,
+		"clusterexternalsecret": `
+externalSecretName: app
+externalSecretMetadata: {labels: {team: platform, unset: null}, annotations: {unset: null}}
+externalSecretSpec:
+  secretStoreRef: {name: vault, kind: ClusterSecretStore}
+  data: [{secretKey: k, remoteRef: {key: app}}]
+namespaceSelectors: [{matchLabels: {team: platform, empty: ""}, matchExpressions: [{key: env, operator: In, values: [prod]}]}]
+refreshTime: 1m
+`,
 	} {
 		props := func() map[string]any {
 			var out map[string]any
@@ -163,29 +278,7 @@ values: {replicaCount: 2}
 // A null at a published path does not turn a refused document into one that
 // builds, and does not change what it builds. The inert fields of a HelmChart
 // template are the exception, held by TestFluxDepth_InertChartFields.
-func TestFluxDepth_NullFieldsBuildAsWritten(t *testing.T) {
-	build := func(kind string, props map[string]any) (string, error) {
-		config, err := registry.ComponentHandlers()[kind].ToApplicationConfig(&oam.Component{Name: "web", Type: kind, Properties: props}, "data")
-		if err != nil {
-			return "", err
-		}
-		objects, err := config.Generate(stack.NewApplication("web", "data", config))
-		if err != nil {
-			return "", err
-		}
-		data, err := json.Marshal(objects)
-		return string(data), err
-	}
-	checked := func(kind string, props map[string]any) (string, error) {
-		handler := registry.ComponentHandlers()[kind]
-		app, err := oam.NewTransformer(map[string]oam.ComponentHandler{kind: handler}, nil).ValidateAuthoredProperties(&oam.Application{Spec: oam.ApplicationSpec{
-			Components: []oam.Component{{Name: "web", Type: kind, Properties: props}},
-		}})
-		if err != nil {
-			return "", err
-		}
-		return build(kind, app.Spec.Components[0].Properties)
-	}
+func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
 	chartBases := []func() map[string]any{
 		func() map[string]any {
 			return map[string]any{"chart": map[string]any{"spec": map[string]any{"chart": "c", "sourceRef": map[string]any{"kind": "HelmRepository", "name": "r"}}}}
@@ -195,7 +288,7 @@ func TestFluxDepth_NullFieldsBuildAsWritten(t *testing.T) {
 		},
 	}
 	compared := 0
-	for _, kind := range fluxAPIKinds(t) {
+	for _, kind := range depthKinds(t) {
 		var paths []string
 		var walk func(path string, node oam.PropertySchema)
 		walk = func(path string, node oam.PropertySchema) {
@@ -228,15 +321,21 @@ func TestFluxDepth_NullFieldsBuildAsWritten(t *testing.T) {
 					continue
 				}
 				document := func() map[string]any {
+					keys := strings.Split(path, "/")
 					props := base()
-					setAtPath(props, strings.Split(path, "/"), nil)
+					if slices.Contains(externalSecretKinds, kind) {
+						props = completedDocument(kind, keys)
+					}
+					setAtPath(props, keys, nil)
 					return props
 				}
 				compared++
-				want, buildErr := build(kind, document())
-				got, checkErr := checked(kind, document())
+				want, _, buildErr := outcome(kind, document(), false)
+				got, checkErr, checkedBuildErr := outcome(kind, document(), true)
 				switch {
-				case checkErr != nil:
+				case checkErr != nil || checkedBuildErr != nil && buildErr != nil:
+				case checkedBuildErr != nil:
+					t.Errorf("%s %s: a null builds as written and is refused after the schema check: %v", kind, path, checkedBuildErr)
 				case buildErr != nil:
 					t.Errorf("%s %s: a null is refused as written (%v) and builds after the schema check", kind, path, buildErr)
 				case got != want:
@@ -247,7 +346,7 @@ func TestFluxDepth_NullFieldsBuildAsWritten(t *testing.T) {
 	}
 	// A walk that finds no path passes every case above.
 	if compared < 500 {
-		t.Errorf("compared %d paths, want every nested path of the Flux kinds", compared)
+		t.Errorf("compared %d paths, want every nested path of the kinds", compared)
 	}
 }
 
@@ -320,7 +419,7 @@ func TestFluxDepth_DateInASelectorBuildsAsWritten(t *testing.T) {
 
 // What the published sets and lists refuse: a value outside a set, and a null
 // list element, named by its index.
-func TestFluxDepth_Refused(t *testing.T) {
+func TestDepth_Refused(t *testing.T) {
 	chartTemplate := func() map[string]any {
 		return map[string]any{"chart": map[string]any{"spec": map[string]any{"chart": "c", "sourceRef": map[string]any{"kind": "HelmRepository", "name": "r"}}}}
 	}
@@ -351,6 +450,15 @@ func TestFluxDepth_Refused(t *testing.T) {
 		{"imagepolicy", nil, "policy", map[string]any{"alphabetical": map[string]any{"order": "up"}}, "policy.alphabetical.order: value up not in allowed set"},
 		{"imagepolicy", nil, "policy", map[string]any{"numerical": map[string]any{"order": "up"}}, "policy.numerical.order: value up not in allowed set"},
 		{"imageupdateautomation", nil, "git", commit(map[string]any{"type": "x509", "secretRef": map[string]any{"name": "key"}}), "git.commit.signingKey.type: value x509 not in allowed set"},
+		{"externalsecret", nil, "data[]/remoteRef/conversionStrategy", "Upper", "data[0].remoteRef.conversionStrategy: value Upper not in allowed set"},
+		{"externalsecret", nil, "target/template/engineVersion", "v1", "target.template.engineVersion: value v1 not in allowed set"},
+		// The handler refuses "" at a set it fills, so the schema does too.
+		{"externalsecret", nil, "target/template/engineVersion", "", "target.template.engineVersion: value  not in allowed set"},
+		{"externalsecret", nil, "dataFrom", []any{map[string]any{"rewrite": []any{map[string]any{"merge": map[string]any{"conflictPolicy": "Never"}}}}}, "dataFrom[0].rewrite[0].merge.conflictPolicy: value Never not in allowed set"},
+		{"externalsecret", nil, "dataFrom", nullElement, "dataFrom[0]: null is not a valid array element"},
+		{"clusterexternalsecret", nil, "externalSecretSpec/data[]/remoteRef/decodingStrategy", "Hex", "externalSecretSpec.data[0].remoteRef.decodingStrategy: value Hex not in allowed set"},
+		{"secretstore", nil, "provider", map[string]any{"vault": map[string]any{"server": "https://vault.example.com", "version": "v3"}}, "provider.vault.version: value v3 not in allowed set"},
+		{"clustersecretstore", nil, "conditions", []any{map[string]any{"namespaces": nullElement}}, "conditions[0].namespaces[0]: null is not a valid array element"},
 	} {
 		base := c.base
 		if base == nil {

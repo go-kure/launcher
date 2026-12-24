@@ -14,10 +14,11 @@ Kubernetes shapes are modeled field-by-field at full fidelity — closed objects
 API has them, and the same value validation real admission applies (ADR-036 L1: one PodSpec/
 Container projection shared by every kind). Every component kind of the core Kubernetes API,
 `apiservice` among them, of the Gateway API, of cert-manager (`certificate`, `issuer`,
-`clusterissuer`), and of Flux and the Flux Operator, declares the fields of its API type at every
-depth, with type, description and fixed value sets, derived from the linked types
-(go-kure/launcher#2069). The Gateway API, cert-manager and Flux types describe nothing
-themselves, so their descriptions, and the sets launcher does not state itself, are generated
+`clusterissuer`), of External Secrets (`secretstore`, `clustersecretstore`, `externalsecret`,
+`clusterexternalsecret`), and of Flux and the Flux Operator, declares the fields of its API type at
+every depth, with type, description and fixed value sets, derived from the linked types
+(go-kure/launcher#2069). The Gateway API, cert-manager, External Secrets and Flux types describe
+nothing themselves, so their descriptions, and the sets launcher does not state itself, are generated
 from their CRDs (`zz_generated_crd_fields.go`).
 A derived schema is built once per process, and each `PropertySchema()` call returns its own copy,
 so a caller may change what it receives.

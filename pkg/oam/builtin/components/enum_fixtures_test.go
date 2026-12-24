@@ -23,6 +23,7 @@ var enumFixtures = map[string]func() map[string]any{
 		return map[string]any{"externalSecretSpec": map[string]any{
 			"secretStoreRef": map[string]any{"name": "store"},
 			"data":           []any{map[string]any{"secretKey": "k", "remoteRef": map[string]any{"key": "r"}}},
+			"syncWindows":    map[string]any{"kind": "allow", "windows": []any{map[string]any{"schedule": "0 3 * * *", "duration": "1h"}}},
 		}}
 	},
 	"cnpg-cluster": func() map[string]any {
@@ -107,6 +108,8 @@ var enumFixtures = map[string]func() map[string]any{
 	"mariadb-restore":          enumMariadbRestore,
 	"mariadb-sqljob":           enumMariadbSQLJob,
 	"resourcesetinputprovider": resourceSetInputProviderMinimal,
+	"clustersecretstore":       enumSecretStore,
+	"secretstore":              enumSecretStore,
 	"daemonset":                enumWorkload,
 	"deployment":               enumWorkload,
 	"podtemplate":              enumTemplateOnly,
@@ -373,6 +376,10 @@ func enumZones() map[string]any {
 }
 
 // enumBase is the fixture of a component type, or no properties.
+func enumSecretStore() map[string]any {
+	return map[string]any{"provider": map[string]any{"fake": map[string]any{"data": []any{map[string]any{"key": "k", "value": "v"}}}}}
+}
+
 func enumBase(kind string) map[string]any {
 	if f, ok := enumFixtures[kind]; ok {
 		return maps.Clone(f())

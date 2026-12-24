@@ -28,10 +28,15 @@ func (h *ExternalSecretHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level esv1.ExternalSecretSpec field by its
-// json name. Structured fields are open objects whose content is checked by
-// the strict decode, not by this schema.
+// json name, with the fields of each below it (withAPIDepth).
+// ToApplicationConfig also decodes the whole map strictly into the spec.
 func (h *ExternalSecretHandler) PropertySchema() map[string]oam.PropertySchema {
-	return oam.DeclareBounds(withNestedEnums("externalsecret", externalSecretSchema()), targetManifestBounds("target"))
+	return derivedSchema("externalsecret", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ExternalSecretHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("externalsecret", oam.DeclareBounds(publishNestedRequired("externalsecret", externalSecretSchema()), targetManifestBounds("target")))
 }
 
 // externalSecretKind is the externalsecret kind: see policyHeldKind. validate

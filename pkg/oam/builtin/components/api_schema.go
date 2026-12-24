@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	fluxoperatorv1 "github.com/controlplaneio-fluxcd/flux-operator/api/v1"
+	esv1 "github.com/external-secrets/external-secrets/apis/externalsecrets/v1"
 	helmv2 "github.com/fluxcd/helm-controller/api/v2"
 	autov1 "github.com/fluxcd/image-automation-controller/api/v1"
 	imagev1 "github.com/fluxcd/image-reflector-controller/api/v1"
@@ -102,7 +103,7 @@ func apiSchema(typ reflect.Type, desc string) oam.PropertySchema {
 		s.Type = oam.PropertyTypeString
 	case reflect.Bool:
 		s.Type = oam.PropertyTypeBoolean
-	case reflect.Int, reflect.Int32, reflect.Int64:
+	case reflect.Int, reflect.Int32, reflect.Int64, reflect.Uint8, reflect.Uint32:
 		s.Type = oam.PropertyTypeInteger
 	default:
 		// No field of a published type is of another kind: the node declares no
@@ -255,7 +256,8 @@ func withAPIFields(prop, derived oam.PropertySchema) oam.PropertySchema {
 
 // apiDepthKinds is the API type whose fields each component kind publishes to
 // the full depth: the kinds of the Kubernetes API, of the Gateway API, of
-// cert-manager, of Flux and of the Flux Operator (go-kure/launcher#2069).
+// cert-manager, of External Secrets, of Flux and of the Flux Operator
+// (go-kure/launcher#2069).
 var apiDepthKinds = map[string]reflect.Type{
 	"backendtlspolicy": reflect.TypeFor[gatewayv1.BackendTLSPolicySpec](),
 	"gateway":          reflect.TypeFor[gatewayv1.GatewaySpec](),
@@ -271,6 +273,11 @@ var apiDepthKinds = map[string]reflect.Type{
 	"certificate":   reflect.TypeFor[certv1.CertificateSpec](),
 	"clusterissuer": reflect.TypeFor[certv1.IssuerSpec](),
 	"issuer":        reflect.TypeFor[certv1.IssuerSpec](),
+
+	"clusterexternalsecret": reflect.TypeFor[esv1.ClusterExternalSecretSpec](),
+	"clustersecretstore":    reflect.TypeFor[esv1.SecretStoreSpec](),
+	"externalsecret":        reflect.TypeFor[esv1.ExternalSecretSpec](),
+	"secretstore":           reflect.TypeFor[esv1.SecretStoreSpec](),
 
 	"artifactgenerator":        reflect.TypeFor[swv1beta1.ArtifactGeneratorSpec](),
 	"bucket":                   reflect.TypeFor[sourcev1.BucketSpec](),
@@ -396,6 +403,16 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 		}})
 	case "clusterissuer", "issuer":
 		out = withoutSetsAt(out, issuerUnsetPaths)
+	// The External Secrets kinds refuse "" where the API server would replace it.
+	case "clustersecretstore", "secretstore":
+		selectorTakesAnyOperator(out["conditions"].Items.Properties["namespaceSelector"])
+		out = withoutRefusedEmpty(out, secretStoreDefaultedZeros)
+	case "externalsecret":
+		out = withoutRefusedEmpty(out, externalSecretDefaultedZeros(""))
+	case "clusterexternalsecret":
+		selectorTakesAnyOperator(out["namespaceSelector"])
+		selectorTakesAnyOperator(*out["namespaceSelectors"].Items)
+		out = withoutRefusedEmpty(out, externalSecretDefaultedZeros("externalSecretSpec."))
 	}
 	for _, path := range apiUntypedMaps[kind] {
 		out = changedAt(out, path, func(node oam.PropertySchema) oam.PropertySchema {

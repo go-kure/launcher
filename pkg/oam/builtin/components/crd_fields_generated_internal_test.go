@@ -23,6 +23,7 @@ import (
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
 
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
+	esv1 "github.com/external-secrets/external-secrets/apis/externalsecrets/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
@@ -76,6 +77,10 @@ func crdFieldRows() []crdFieldRow {
 		{component: "tcproute", typ: reflect.TypeFor[gatewayv1.TCPRouteSpec](), sets: true},
 		{component: "tlsroute", typ: reflect.TypeFor[gatewayv1.TLSRouteSpec](), sets: true},
 		{component: "udproute", typ: reflect.TypeFor[gatewayv1.UDPRouteSpec](), sets: true},
+		{component: "clusterexternalsecret", typ: reflect.TypeFor[esv1.ClusterExternalSecretSpec](), sets: true},
+		{component: "clustersecretstore", typ: reflect.TypeFor[esv1.SecretStoreSpec](), sets: true},
+		{component: "externalsecret", typ: reflect.TypeFor[esv1.ExternalSecretSpec](), sets: true},
+		{component: "secretstore", typ: reflect.TypeFor[esv1.SecretStoreSpec](), sets: true},
 		{component: "certificate", typ: reflect.TypeFor[certv1.CertificateSpec](), sets: true},
 		{component: "clusterissuer", typ: reflect.TypeFor[certv1.IssuerSpec](), sets: true},
 		{component: "issuer", typ: reflect.TypeFor[certv1.IssuerSpec](), sets: true},
@@ -105,6 +110,10 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 		"imageupdateautomation":    &ImageUpdateAutomationHandler{},
 		"ocirepository":            &OCIRepositoryHandler{},
 		"resourcesetinputprovider": &ResourceSetInputProviderHandler{},
+		"clusterexternalsecret":    &ClusterExternalSecretHandler{},
+		"clustersecretstore":       &ClusterSecretStoreHandler{},
+		"externalsecret":           &ExternalSecretHandler{},
+		"secretstore":              &SecretStoreHandler{},
 		"certificate":              &CertificateHandler{},
 		"clusterissuer":            &ClusterIssuerHandler{},
 		"issuer":                   &IssuerHandler{},
@@ -176,6 +185,36 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 	}
 }
 
+// esTypes is the package of the External Secrets types in crdFieldOverrides.
+const esTypes = "github.com/external-secrets/external-secrets/apis/externalsecrets/v1."
+
+// CRDHoldsNoSet reports whether the CRD of component has the field at path,
+// below spec, and puts no fixed set on it: dotted json names, "[]" after a list.
+func CRDHoldsNoSet(t *testing.T, component, path string) bool {
+	t.Helper()
+	crd, version := generatedKindCRDOf(t, component), generatedKindCRDVersion(component)
+	at := slices.IndexFunc(crd.Spec.Versions, func(v apiextensionsv1.CustomResourceDefinitionVersion) bool { return v.Name == version })
+	if at < 0 {
+		t.Fatalf("the CRD of %s serves no %s", component, version)
+	}
+	node := crd.Spec.Versions[at].Schema.OpenAPIV3Schema.Properties["spec"]
+	for _, step := range strings.Split(path, ".") {
+		name, list := strings.CutSuffix(step, "[]")
+		child, ok := node.Properties[name]
+		if !ok || list && (child.Items == nil || child.Items.Schema == nil) {
+			return false
+		}
+		if list {
+			child = *child.Items.Schema
+		}
+		node = child
+	}
+	if node.Items != nil && node.Items.Schema != nil {
+		node = *node.Items.Schema
+	}
+	return len(node.Enum) == 0
+}
+
 // crdFieldOverrides are launcher's own texts, by type and json name, for a field
 // the CRD leaves without one, or that two CRD schemas describe in different
 // words. An entry neither of the two needs fails the generator.
@@ -183,6 +222,42 @@ var crdFieldOverrides = map[string]string{
 	"github.com/cert-manager/cert-manager/pkg/apis/acme/v1.ACMEIssuerDNS01ProviderAcmeDNS.host":                 "The address of the ACME-DNS server.",
 	"github.com/cert-manager/cert-manager/pkg/apis/acme/v1.ACMEIssuerDNS01ProviderAkamai.serviceConsumerDomain": "The host of the Akamai API client.",
 	"github.com/cert-manager/cert-manager/pkg/apis/acme/v1.ACMEIssuerDNS01ProviderCloudDNS.project":             "The Google Cloud project the DNS zone is in.",
+
+	esTypes + "BarbicanProvider.authURL":                              "The URL of the OpenStack Identity (Keystone) service that authenticates the store.",
+	esTypes + "BarbicanProvider.domainName":                           "The OpenStack domain of the project.",
+	esTypes + "BarbicanProvider.region":                               "The OpenStack region of the Barbican service.",
+	esTypes + "BarbicanProvider.tenantName":                           "The OpenStack project (tenant) the secrets belong to.",
+	esTypes + "BarbicanProviderAppCredIDRef.value":                    "The application credential ID, written here instead of read from a Secret.",
+	esTypes + "BarbicanProviderUsernameRef.value":                     "The username, written here instead of read from a Secret.",
+	esTypes + "BeyondtrustServer.apiUrl":                              "The URL of the BeyondTrust Password Safe API, such as https://example.com:443/beyondtrust/api/public/V3.",
+	esTypes + "BeyondtrustServer.apiVersion":                          "The version of the BeyondTrust API; 3.1 is recommended, and 3.0 is used when unset.",
+	esTypes + "BeyondtrustServer.verifyCA":                            "Whether to verify the certificate authority of the server; false is insecure.",
+	esTypes + "BitwardenSecretsManagerProvider.apiURL":                "The URL of the Bitwarden API.",
+	esTypes + "BitwardenSecretsManagerProvider.bitwardenServerSDKURL": "The URL of the Bitwarden SDK server the operator calls.",
+	esTypes + "BitwardenSecretsManagerProvider.identityURL":           "The URL of the Bitwarden identity service.",
+	esTypes + "ExternalSecretMetadata.annotations":                    "Annotations set on the ExternalSecret created in each namespace.",
+	esTypes + "ExternalSecretMetadata.labels":                         "Labels set on the ExternalSecret created in each namespace.",
+	esTypes + "ExternalSecretTemplate.data":                           "The keys of the written Secret, each with the template of its value.",
+	esTypes + "ExternalSecretTemplate.templateFrom":                   "Further templates of the written Secret, from a ConfigMap, a Secret or the text given here.",
+	esTypes + "ExternalSecretTemplate.type":                           "The type of the written Secret.",
+	esTypes + "ExternalSecretTemplateMetadata.annotations":            "Annotations set on the written object.",
+	esTypes + "ExternalSecretTemplateMetadata.finalizers":             "Finalizers set on the written object.",
+	esTypes + "ExternalSecretTemplateMetadata.labels":                 "Labels set on the written object.",
+	esTypes + "FakeProvider.data":                                     "The values the fake provider serves.",
+	esTypes + "FakeProviderData.key":                                  "The key the value is read under.",
+	esTypes + "FakeProviderData.value":                                "The value the fake provider returns, written here as it is.",
+	esTypes + "FakeProviderData.version":                              "The version of the value.",
+	esTypes + "IBMAuthContainerAuth.iamEndpoint":                      "The URL of the IBM Cloud IAM service a token is obtained from.",
+	esTypes + "KeeperSecurityProvider.folderID":                       "The ID of the Keeper folder of the records.",
+	esTypes + "KeeperSecurityProvider.getByTitleFallback":             "Whether a record may also be looked up by its title.",
+	esTypes + "OvhClientMTLS.caBundle":                                "A base64-encoded PEM bundle of certificate authorities the server certificate is verified against.",
+	esTypes + "PreviderProvider.baseUri":                              "The base URL of the Previder API.",
+	esTypes + "SecretStoreRetrySettings.maxRetries":                   "How many times a failed request to the provider is retried.",
+	esTypes + "SecretStoreRetrySettings.retryInterval":                "How long to wait between retries, a duration such as 10s.",
+	esTypes + "SenhaseguraAuth.clientId":                              "The client ID the store authenticates to senhasegura with.",
+	esTypes + "Tag.key":                                               "The key of the session tag.",
+	esTypes + "Tag.value":                                             "The value of the session tag.",
+	esTypes + "TemplateFrom.literal":                                  "Template text written here.",
 
 	"sigs.k8s.io/gateway-api/apis/v1.Fraction.numerator":   "The numerator of the fraction: 0 or more, and no greater than the denominator.",
 	"sigs.k8s.io/gateway-api/apis/v1.Fraction.denominator": "The denominator of the fraction: 1 or more, 100 when unset.",
