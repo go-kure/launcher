@@ -62,7 +62,7 @@ func transformRoute(t *testing.T, alias string, written any, classes []ClusterCl
 
 func TestLoweringContext_TraitClass(t *testing.T) {
 	// One name for two classes: the rule needs the entry, not the name.
-	gateway := ClusterClass{Name: "edge", Type: gatewayKind, Namespace: "gw", Serves: []string{"public"}}
+	gateway := ClusterClass{Name: "edge", Type: gatewayKind, Namespace: "gw", TLS: "gateway", Serves: []string{"public"}}
 	ingress := ClusterClass{Name: "edge", Type: ingressClassKind, Serves: []string{"internal"}, Default: true}
 	for _, tc := range []struct {
 		name    string
