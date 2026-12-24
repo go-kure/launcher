@@ -16,6 +16,8 @@ type routeSeen struct {
 	classFound  bool
 	issuer      ClusterClass
 	issuerFound bool
+	written     string // TraitAlias of the route class
+	property    any    // what the class property holds
 }
 
 // routeProbeRule is a trait rule with a route class property that asks for an
@@ -30,8 +32,9 @@ func (routeProbeRule) PropertySchema() map[string]PropertySchema {
 	return map[string]PropertySchema{"class": {Type: PropertyTypeClass, Of: []string{gatewayKind, ingressClassKind}}}
 }
 
-func (r routeProbeRule) LowerTrait(_ *Trait, lctx LoweringContext) (LoweringResult, error) {
+func (r routeProbeRule) LowerTrait(trait *Trait, lctx LoweringContext) (LoweringResult, error) {
 	r.seen.class, r.seen.classFound = lctx.TraitClass("class")
+	r.seen.written, r.seen.property = lctx.TraitAlias("class"), trait.Properties["class"]
 	var err error
 	if r.seen.issuer, r.seen.issuerFound, err = lctx.ResolveClass("issuer", []string{clusterIssuerKind}, r.alias); err != nil {
 		return LoweringResult{}, err
@@ -152,6 +155,25 @@ func TestLoweringContext_TraitClassByName(t *testing.T) {
 		if !seen.classFound || !reflect.DeepEqual(seen.class, tc.want) {
 			t.Errorf("%s: TraitClass = %+v, %v; want %+v", tc.name, seen.class, seen.classFound, tc.want)
 		}
+	}
+}
+
+func TestLoweringContext_TraitAlias(t *testing.T) {
+	classes := []ClusterClass{{Name: "nginx", Type: ingressClassKind, Serves: []string{"public"}, Default: true}}
+	for _, tc := range []struct {
+		written any
+		alias   string
+	}{{"public", "public"}, {nil, ""}} {
+		seen, _, _, err := transformRoute(t, "", tc.written, classes)
+		if err != nil {
+			t.Fatalf("written %v: %v", tc.written, err)
+		}
+		if seen.written != tc.alias || seen.property != "nginx" {
+			t.Errorf("written %v: TraitAlias = %q beside %v, want %q beside nginx", tc.written, seen.written, seen.property, tc.alias)
+		}
+	}
+	if alias := (LoweringContext{}).TraitAlias("class"); alias != "" {
+		t.Errorf("an empty context gave the alias %q", alias)
 	}
 }
 

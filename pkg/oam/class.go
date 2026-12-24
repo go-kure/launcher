@@ -242,6 +242,34 @@ func refuseNestedNamedClass(schema PropertySchema, path string) error {
 	return nil
 }
 
+// lookupClass is the class a class property of kinds gets: the one that serves
+// alias, else what stands in for it, and the default for "". The class is the
+// zero value where the profile has none to give.
+func lookupClass(classes []ClusterClass, kinds []string, alias string) (ClusterClass, ClassHow, error) {
+	if alias == "" {
+		c, _ := defaultClass(classes, kinds)
+		return c, ClassDefaulted, nil
+	}
+	return resolveClassAlias(classes, kinds, alias)
+}
+
+// ClassFor returns the class a build of a document gives a class property of
+// kinds that holds alias, or "" where the property is not written: a program
+// that holds the classes of a profile gets the same answer a build does. The
+// kinds are the `of` of the property's schema. The class is the zero value where
+// the profile has none to give.
+func ClassFor(classes []ClusterClass, kinds []string, alias string) (ClusterClass, ClassHow, error) {
+	if !oneClassSet(kinds) {
+		return ClusterClass{}, "", errors.Errorf("a class is asked of types of one property set, not of %s", strings.Join(kinds, ", "))
+	}
+	if alias != "" {
+		if _, err := CheckClassAlias(PropertySchema{Type: PropertyTypeClass, Of: kinds}, alias, "class"); err != nil {
+			return ClusterClass{}, "", err
+		}
+	}
+	return lookupClass(classes, kinds, alias)
+}
+
 // kindNames writes API kinds by their Kind alone.
 func kindNames(kinds []string) string {
 	names := make([]string, len(kinds))
@@ -316,21 +344,16 @@ func (l LoweringContext) ResolveClass(path string, kinds []string, alias string)
 	if !slices.ContainsFunc(l.classes, func(c ClusterClass) bool { return slices.Contains(kinds, c.Type) }) {
 		return ClusterClass{}, false, nil
 	}
-	done := ClassResolution{Trait: l.trait, Path: path, Alias: alias, How: ClassDefaulted}
+	class, how, err := lookupClass(l.classes, kinds, alias)
+	if err != nil {
+		return ClusterClass{}, false, err
+	}
+	if alias == "" && class.Name == "" {
+		return ClusterClass{}, false, nil
+	}
+	done := ClassResolution{Trait: l.trait, Path: path, Alias: alias, How: how}
 	if l.Component != nil {
 		done.Component = l.Component.Name
-	}
-	var class ClusterClass
-	if alias == "" {
-		var ok bool
-		if class, ok = defaultClass(l.classes, kinds); !ok {
-			return ClusterClass{}, false, nil
-		}
-	} else {
-		var err error
-		if class, done.How, err = resolveClassAlias(l.classes, kinds, alias); err != nil {
-			return ClusterClass{}, false, err
-		}
 	}
 	done.Class, done.Kind = class.Name, class.Type
 	if done.Kind == "" {
@@ -343,6 +366,14 @@ func (l LoweringContext) ResolveClass(path string, kinds []string, alias string)
 		*l.resolutions = append(*l.resolutions, done)
 	}
 	return class, done.Class != "", nil
+}
+
+// TraitAlias returns the alias the document wrote in a class property of the
+// trait a TraitLoweringRule is lowering: the property itself holds the class's
+// name by then. It is "" where the document wrote no alias, and always for a rule
+// that implements ClassAliasReader, whose property the engine leaves as written.
+func (l LoweringContext) TraitAlias(property string) string {
+	return l.traitAliases[property]
 }
 
 // Warnf adds a line to the build report, through the handler of
@@ -467,17 +498,18 @@ type classOwner struct {
 // properties with the name of the class it resolves to, and fills an unwritten
 // one with the default class: a class property, which holds an alias, and a
 // string with `of`, which holds a class name. It returns a copy and never edits
-// the properties it was handed, and the class each property got.
-func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema map[string]PropertySchema, ctx TransformContext, rec *ownerRecorder) (Trait, map[string]ClusterClass, error) {
-	resolved := map[string]ClusterClass{}
+// the properties it was handed, the class each property got and the alias each
+// one held.
+func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema map[string]PropertySchema, ctx TransformContext, rec *ownerRecorder) (Trait, map[string]ClusterClass, map[string]string, error) {
+	resolved, aliases := map[string]ClusterClass{}, map[string]string{}
 	var keys []string
 	for _, key := range slices.Sorted(maps.Keys(schema)) {
 		s := schema[key]
 		if err := refuseNestedNamedClass(s, "properties."+key); err != nil {
-			return trait, nil, err
+			return trait, nil, nil, err
 		}
 		if err := CheckNamedClassSchema(s); err != nil {
-			return trait, nil, propertyErrorf(PropertyErrorSchema, "properties."+key, "%v", err)
+			return trait, nil, nil, propertyErrorf(PropertyErrorSchema, "properties."+key, "%v", err)
 		}
 		if s.Type == PropertyTypeClass || namesClass(s) {
 			keys = append(keys, key)
@@ -501,7 +533,7 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 		if namesClass(s) {
 			class, how, err := resolveNamedClass(ctx.Classes, s.Of, key, written)
 			if err != nil {
-				return trait, nil, err
+				return trait, nil, nil, err
 			}
 			resolved[key] = class
 			done.Class, done.Kind, done.How = class.Name, class.Type, how
@@ -512,27 +544,29 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 			continue
 		}
 		if _, err := ClassSchemaAliases(s); err != nil {
-			return trait, nil, errors.Wrapf(err, "property %q", key)
+			return trait, nil, nil, errors.Wrapf(err, "property %q", key)
 		}
 		var class ClusterClass
 		if isNullValue(written) {
 			if _, named := trait.StorageClassName(); named && slices.Contains(s.Of, storageClassKind) {
 				continue
 			}
-			var ok bool
-			if class, ok = defaultClass(ctx.Classes, s.Of); !ok {
+			var err error
+			if class, done.How, err = lookupClass(ctx.Classes, s.Of, ""); err != nil {
+				return trait, nil, nil, err
+			}
+			if class.Name == "" {
 				continue
 			}
-			done.How = ClassDefaulted
 		} else {
 			alias, err := CheckClassAlias(s, written, "properties."+key)
 			if err != nil {
-				return trait, nil, err
+				return trait, nil, nil, err
 			}
-			if class, done.How, err = resolveClassAlias(ctx.Classes, s.Of, alias); err != nil {
-				return trait, nil, errors.Wrapf(err, "property %q", key)
+			if class, done.How, err = lookupClass(ctx.Classes, s.Of, alias); err != nil {
+				return trait, nil, nil, errors.Wrapf(err, "property %q", key)
 			}
-			done.Alias = alias
+			done.Alias, aliases[key] = alias, alias
 		}
 		if class.Name != "" {
 			resolved[key] = class
@@ -560,10 +594,10 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 			*ctx.classResolutions = append(*ctx.classResolutions, done)
 		}
 		if err := shareAccess(schema, s, done, trait.Properties, set); err != nil {
-			return trait, nil, err
+			return trait, nil, nil, err
 		}
 	}
-	return trait, resolved, nil
+	return trait, resolved, aliases, nil
 }
 
 // shareAccess holds a claim's accessModes to its storage alias: `shared` is

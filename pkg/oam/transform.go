@@ -2220,7 +2220,7 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			if p, ok := handler.(PropertySchemaProvider); ok {
 				var err error
 				owner := classOwner{component: entry.component.Name, trait: trait.Type}
-				if resolved, _, err = t.resolveTraitClasses(owner, resolved, p.PropertySchema(), ctx, rec); err != nil {
+				if resolved, _, _, err = t.resolveTraitClasses(owner, resolved, p.PropertySchema(), ctx, rec); err != nil {
 					return nil, &TransformError{
 						Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
 						Cause:   err,
