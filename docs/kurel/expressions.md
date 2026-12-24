@@ -207,8 +207,9 @@ takes zone names.
 Every document and values file is read the same way. An unquoted date or time, as in `2026-01-01`,
 is its text, as a value and as a map key. A map key that is a number or a boolean is its text as
 written, so `0x10` stays `0x10`. Helm reads that key as `16`, in a values file too; kurel does not.
-Number and boolean values keep their type. Two keys that are one text are refused. To compute with a
-time, write `timestamp(x)`.
+Number and boolean values keep their type. A map key is written as plain or quoted text, not as an
+alias and without an anchor or a tag, and two keys that are one text are refused. The same holds for
+the text that `yaml.parse` reads. To compute with a time, write `timestamp(x)`.
 
 ## Optional values
 

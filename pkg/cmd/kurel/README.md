@@ -476,7 +476,9 @@ component, and a late component making the source a Flux object names, are admit
 
 Every document, the values file and the `EnvironmentSet` file are read the same way: an unquoted
 date or time, such as `2026-01-01`, is its text, and a map key that is a number or a boolean is its
-text as written, so `0x10` stays `0x10`. Number and boolean values keep their type.
+text as written, so `0x10` stays `0x10`. Number and boolean values keep their type. A map key is
+written as plain or quoted text: a key that is an alias, that has an anchor or that has a tag is
+refused, with its line.
 
 With `--output`, the written file is named `<app.Metadata.Name>.yaml` inside that
 directory. `Metadata.Name` is safe to use unescaped here because parsing already

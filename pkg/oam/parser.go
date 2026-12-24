@@ -150,11 +150,11 @@ func yamlParseError(err error) *errors.ParseError {
 	return errors.NewParseError("Application", "", errorLine(err), 0, err)
 }
 
-// errorLine is the line of a type error or of two keys of one text, and 0 for another error.
+// errorLine is the line of a type error or of a refused key, and 0 for another error.
 func errorLine(err error) int {
-	var dup *duplicateKey
-	if stderrors.As(err, &dup) {
-		return dup.line
+	var refused *refusedKey
+	if stderrors.As(err, &refused) {
+		return refused.line
 	}
 	var typeErr *yaml.TypeError
 	if stderrors.As(err, &typeErr) && len(typeErr.Errors) > 0 {
