@@ -1975,7 +1975,8 @@ topology spread constraints pick one part of the component and add the part labe
 Service). On a component whose own objects run no pods, the part is the one beside it that does; with
 two, the build fails and names them; where what is searched may run pods launcher cannot see, the
 selector keeps the two component labels
-(`site/content/api-reference/oam/labels-and-ownership.md`). NetworkPolicy selectors keep the two.
+(`site/content/api-reference/oam/labels-and-ownership.md`). An object a trait emits takes the pods
+that trait emitted, else those of the part the trait is on. NetworkPolicy selectors keep the two.
 
 The functions are the ones the component handlers label their pods with, so a trait's selector
 matches them. A component name may be up to 253 characters and a label value at most

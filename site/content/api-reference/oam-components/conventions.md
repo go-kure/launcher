@@ -145,8 +145,8 @@ component: a NetworkPolicy and an endpoint.
 
 A Service with no `selector`, and a trait's selector on a part that runs no pods, takes the pods
 of its own name, else the one part with pods emitted beside it, else the one part with pods of
-the component. A trait on a part that a trait made takes that part where the trait emits no pods
-of its own. More than one is a build error that names them. Where what is searched may run pods
+the component. An object a trait emits takes the pods that trait emitted, else those of the part
+the trait is on. More than one is a build error that names them. Where what is searched may run pods
 launcher cannot see (a Helm chart, a `passthrough` object), the selector names the component. Authored values
 are emitted as written: an authored `selector` on a `service` component replaces the generated
 one. A component name is a DNS-1123 subdomain (up to 253 characters), a label value at most 63:
