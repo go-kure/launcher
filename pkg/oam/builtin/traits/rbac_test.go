@@ -56,6 +56,11 @@ func TestRBACHandler_Schema_Strict(t *testing.T) {
 	} else if p.Required {
 		t.Error("rules item \"apiGroups\" must stay optional (not Required)")
 	}
+	if p, ok := schema["serviceAccountName"]; !ok {
+		t.Error("schema missing 'serviceAccountName' property")
+	} else if p.Required || p.Type != oam.PropertyTypeString {
+		t.Error("'serviceAccountName' must be an optional string")
+	}
 }
 
 func TestRBACHandler_Apply_NamespaceOnly(t *testing.T) {

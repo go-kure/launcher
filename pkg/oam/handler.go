@@ -464,6 +464,26 @@ type ServiceAccountNamer interface {
 	ServiceAccountName() (name string, runsPods bool)
 }
 
+// RenderedObjects is what a component's config renders, for a trait that checks
+// what it writes beside the component against it.
+type RenderedObjects struct {
+	// Objects are the component's objects, as copies the caller may keep.
+	Objects []*client.Object
+	// Sensitive says that a secret value took part in the render, so a name, a
+	// kind or a namespace among Objects may come from one: a refusal quotes none.
+	Sensitive bool
+}
+
+// ObjectRenderer is an optional interface for component ApplicationConfig types
+// whose objects are the author's own (`manifests`, `helmtemplate`), so that their
+// namespaces and accounts are not ones launcher wrote. The `networkpolicy`,
+// `rbac`, `ingress` and `httproute` traits read it (go-kure/launcher#2125). ok is
+// false when the config is not one; a trait decorator, which replaces the config,
+// forwards it.
+type ObjectRenderer interface {
+	RenderedObjects() (rendered RenderedObjects, ok bool, err error)
+}
+
 // LayoutAugmentationCoverage is an optional interface for ApplicationConfig
 // types that also implement kure's layout.LayoutAugmenter. It answers, for a
 // consumer that never constructs or walks a layout.ManifestLayout (e.g.

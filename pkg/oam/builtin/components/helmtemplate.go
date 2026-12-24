@@ -400,6 +400,24 @@ func (c *HelmTemplateConfig) Generate(_ *stack.Application) ([]*client.Object, e
 	return c.objects(), nil
 }
 
+// RenderedObjects implements oam.ObjectRenderer with copies of the objects
+// Generate emits, those of every hook phase it keeps included. It does not call
+// chartRender.objects, which records its own copies as the ones AugmentLayout
+// partitions.
+func (c *HelmTemplateConfig) RenderedObjects() (oam.RenderedObjects, bool, error) {
+	if err := c.ensureRendered(); err != nil {
+		return oam.RenderedObjects{}, false, err
+	}
+	var objects []*client.Object
+	for _, g := range c.hookGroups {
+		for _, obj := range g.Resources {
+			o, _ := obj.DeepCopyObject().(client.Object)
+			objects = append(objects, &o)
+		}
+	}
+	return oam.RenderedObjects{Objects: objects, Sensitive: len(c.SecretValues) > 0}, true, nil
+}
+
 // RenderWithoutSensitiveValues implements oam.SensitiveRenderer: with
 // SecretValues set, the objects of the chart rendered without them, in Generate's
 // order, and none when it does not render that way. It renders on each call and

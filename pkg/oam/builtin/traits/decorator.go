@@ -1,6 +1,8 @@
 package traits
 
 import (
+	"fmt"
+
 	"github.com/go-kure/kure/pkg/stack"
 	"github.com/go-kure/kure/pkg/stack/layout"
 	appsv1 "k8s.io/api/apps/v1"
@@ -50,10 +52,12 @@ type identityPortMapper interface {
 // N-deep wrap chain never hides an interface from a later trait or a post-build
 // phase.
 //
-// Thirteen interfaces are forwarded. The first twelve are exactly those type-asserted on
+// Fourteen interfaces are forwarded. The first twelve are exactly those type-asserted on
 // app.Config AFTER traits run; the thirteenth, envWriterReporter, is asserted by the Generate
 // of a later env or envFrom trait on the config it wraps, to name who wrote a variable
-// first (env.go). The twelve: stack.Validator (kure stack.Application.Generate),
+// first (env.go), and the fourteenth, oam.ObjectRenderer, by the Generate of the
+// networkpolicy, rbac, ingress and httproute traits (reach.go). The twelve:
+// stack.Validator (kure stack.Application.Generate),
 // fluxNamespaceSettable (oam/transform.go postProcessFluxNamespace),
 // fluxNamespaceReader (oam/flux_namespace_inputs.go moveFluxNamespaceInputs),
 // servicePortProvider and serviceBackendNamer
@@ -75,7 +79,7 @@ type identityPortMapper interface {
 // so is its extension layout.LayoutIntentAugmenter, for the same reason.
 //
 // Every method is defined unconditionally, so an embedding decorator ALWAYS
-// satisfies all thirteen. Call sites must therefore test the returned VALUE, not the
+// satisfies all fourteen. Call sites must therefore test the returned VALUE, not the
 // interface's presence. Eight already do this correctly and must stay that way:
 // resolveServiceName (ingress.go) checks for a non-empty name,
 // checkImplicitPortName (ingress.go) checks the known flag, rbac.go's
@@ -162,6 +166,18 @@ func (d decoratorBase) ServiceAccountName() (string, bool) {
 	return "", false
 }
 
+// RenderedObjects forwards the inner config's rendered objects
+// (oam.ObjectRenderer), or ok false when the inner config is not one. Without
+// this forward, a decorating trait declared before `networkpolicy`, `rbac`,
+// `ingress` or `httproute` hides what the component renders, and the trait
+// builds beside a workload or Service it cannot reach (go-kure/launcher#2125).
+func (d decoratorBase) RenderedObjects() (oam.RenderedObjects, bool, error) {
+	if r, ok := d.Inner.(oam.ObjectRenderer); ok {
+		return r.RenderedObjects()
+	}
+	return oam.RenderedObjects{}, false, nil
+}
+
 // NonRWXClaim forwards the inner config's single-pod claim (nonRWXClaimer), or
 // "" when the inner config names none. Without this forward, a decorating
 // trait declared before `scaler` (configmap with a mountPath, security-context,
@@ -238,15 +254,8 @@ func (d decoratorBase) EnvWriters() []envWriter {
 // properties, verb and object say what the pod does with what, and remedy is
 // what the author does instead.
 func checkPodNamespace(t resolvedTarget, appNamespace, objectNamespace, source, verb, object, name, remedy string) error {
-	ns := t.workload.namespace
-	if ns == "" {
-		ns = appNamespace
-	}
-	if ns == objectNamespace {
-		return nil
-	}
-	return errors.Errorf("%s: %s/%s is in namespace %q and the %s %q in namespace %q: a pod %s a %s of its own namespace only; %s",
-		source, t.workload.kind, t.workload.name, ns, object, name, objectNamespace, verb, object, remedy)
+	return checkNamespace(t.workload.kind, t.workload.name, t.workload.namespace, appNamespace, objectNamespace,
+		source, fmt.Sprintf("%s %q", object, name), fmt.Sprintf("a pod %s a %s of its own namespace only; %s", verb, object, remedy))
 }
 
 // checkVolumeCollision returns an error if podSpec already has a Volume named
@@ -322,16 +331,16 @@ func checkStatefulSetClaimTemplate(obj client.Object, name, source, hint string)
 }
 
 // decoratedConfig is the method set every decoratorBase-embedding decorator
-// satisfies unconditionally: Generate, plus decoratorBase's thirteen forwards
+// satisfies unconditionally: Generate, plus decoratorBase's fourteen forwards
 // (Validate, SetFluxNamespace, FluxNamespaceReads, ServicePort,
-// BackendServiceName, ServicePortName, ServiceAccountName, NonRWXClaim,
-// ServiceRoutingTarget, PodTemplateLabels, IdentityTargetPorts, ComponentName,
-// EnvWriters).
+// BackendServiceName, ServicePortName, ServiceAccountName, RenderedObjects,
+// NonRWXClaim, ServiceRoutingTarget, PodTemplateLabels, IdentityTargetPorts,
+// ComponentName, EnvWriters).
 // augmentingDecorator embeds this — not the narrower
 // stack.ApplicationConfig — because embedding an interface-typed field
 // promotes only that interface's own declared method set, not the full
 // method set of the dynamic value stored in it: a field typed as plain
-// stack.ApplicationConfig would silently drop the thirteen decoratorBase forwards
+// stack.ApplicationConfig would silently drop the fourteen decoratorBase forwards
 // the moment wrapIfAugmenter actually wraps, reintroducing Task 1's bug for
 // every future component whose inner config implements LayoutAugmenter.
 type decoratedConfig interface {
@@ -343,6 +352,7 @@ type decoratedConfig interface {
 	serviceBackendNamer
 	servicePortNamer
 	oam.ServiceAccountNamer
+	oam.ObjectRenderer
 	nonRWXClaimer
 	serviceRoutingTargeter
 	podTemplateLabeler
@@ -354,7 +364,7 @@ type decoratedConfig interface {
 // augmentingDecorator adds AugmentLayout to an outer decorator only when the
 // wrapped inner config implements layout.LayoutAugmenter. See wrapIfAugmenter
 // for why this must be conditional rather than an unconditional forward like
-// decoratorBase's other twelve methods, and see decoratedConfig for why this
+// decoratorBase's other thirteen methods, and see decoratedConfig for why this
 // embeds that instead of stack.ApplicationConfig.
 type augmentingDecorator struct {
 	decoratedConfig
@@ -430,7 +440,7 @@ var _ layout.LayoutIntentAugmenter = intentAugmentingDecorator{}
 // PRESENCE, and that presence decides whether the app gets a per-app
 // sub-layout or merges into the parent's flat Resources (walker.go:473-505) —
 // a structural decision, not a side effect with a safe no-op default. So
-// unlike decoratorBase's other twelve forwards, this one cannot be defined
+// unlike decoratorBase's other thirteen forwards, this one cannot be defined
 // unconditionally: doing so would force every decorated component into
 // per-app sub-layout placement regardless of what its inner config wants.
 // Every trait decorator constructor must route its return value through this.

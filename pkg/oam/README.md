@@ -69,6 +69,10 @@ With `TransformContext.PackageName` set, objects also carry `app.kubernetes.io/n
 `component`, `version` (from `AppVersion`) and `managed-by`, and pod templates the first three.
 These are plain labels: no selector names them and nothing is refused over them.
 
+A component config whose objects are the author's own (`manifests`, `helmtemplate`) implements
+`ObjectRenderer`, so that the `networkpolicy`, `rbac`, `ingress` and `httproute` traits can refuse a
+workload or Service their object cannot reach (go-kure/launcher#2125).
+
 A component config whose objects can repeat a sensitive value implements `SensitiveRenderer`:
 a check of the ownership wrapper that refuses one of them withholds the object's name and the
 cause unless the render without those values is refused in the same words, and so do

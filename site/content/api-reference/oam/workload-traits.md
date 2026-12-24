@@ -298,3 +298,12 @@ pod write (an emit-only ConfigMap or ExternalSecret, `metadata` with object `lab
 
 The full property lists, the refusal texts and the checks are in the
 [Trait Handlers](../oam-traits.md) reference.
+
+## The traits that write beside the pods
+
+`networkpolicy`, `rbac`, `ingress` and `httproute` write an object in the application's namespace,
+which reaches only into it. On a `manifests` or `helmtemplate` component, a rendered workload in
+another namespace is refused by `networkpolicy` and `rbac`, and a backend Service rendered only in
+another namespace is refused by `ingress`, `httproute` and `expose` (go-kure/launcher#2125). `rbac`
+reads the account from the rendered pods; where they name none or several, write `serviceAccountName`
+on the trait. The full rules are in the [Trait Handlers](../oam-traits.md) reference.

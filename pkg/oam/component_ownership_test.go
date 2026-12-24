@@ -1070,6 +1070,7 @@ var configContracts = map[string]configContract{
 	"serviceRoutingTargeter":       {method: "ServiceRoutingTarget"},
 	"podTemplateLabeler":           {method: "PodTemplateLabels"},
 	"identityPortMapper":           {method: "IdentityTargetPorts"},
+	"ObjectRenderer":               {method: "RenderedObjects"},
 
 	"Enforceable":                   {notForwarded: "asserted as each config is created, before the wrap"},
 	"DefaultSelectorSetter":         {notForwarded: "asserted once every config is created, before any trait or the wrap"},
@@ -1226,6 +1227,9 @@ func (c *ownershipForwards) NonRWXClaim() string                { return "claim"
 func (c *ownershipForwards) IdentityTargetPorts() bool          { return true }
 func (c *ownershipForwards) ServicePortName() (string, bool)    { return "http", true }
 func (c *ownershipForwards) ServiceAccountName() (string, bool) { return "sa", true }
+func (c *ownershipForwards) RenderedObjects() (RenderedObjects, bool, error) {
+	return RenderedObjects{Sensitive: true}, true, nil
+}
 func (c *ownershipForwards) PodTemplateLabels() map[string]string {
 	return map[string]string{"app": "web"}
 }
@@ -1272,6 +1276,9 @@ func TestOwnedConfig_Forwards(t *testing.T) {
 	if sel, ports := w.ServiceRoutingTarget([]intstr.IntOrString{intstr.FromInt32(80)}); sel == nil || len(ports) != 1 {
 		t.Errorf("ServiceRoutingTarget = %v, %v", sel, ports)
 	}
+	if rendered, ok, err := w.RenderedObjects(); !rendered.Sensitive || !ok || err != nil {
+		t.Errorf("RenderedObjects = %v, %v, %v", rendered, ok, err)
+	}
 
 	bare := wrapOwnedConfig(&ownershipObjectsConfig{}, "web", ownershipScope).(*ownedConfig)
 	if err := bare.Validate(); err != nil {
@@ -1292,6 +1299,9 @@ func TestOwnedConfig_Forwards(t *testing.T) {
 	}
 	if sel, ports := bare.ServiceRoutingTarget(nil); sel != nil || ports != nil {
 		t.Errorf("ServiceRoutingTarget = %v, %v, want none", sel, ports)
+	}
+	if _, ok, err := bare.RenderedObjects(); ok || err != nil {
+		t.Errorf("RenderedObjects = %v, %v, want none", ok, err)
 	}
 }
 

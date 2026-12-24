@@ -362,6 +362,16 @@ func derivedRows() []derivedRow {
 		{trait: true, types: []string{"disruption"}, path: "pdbName", named: true, doc: derivedOnTrait(map[string]any{"maxUnavailable": 1}),
 			write: derivedSuffixed("-pdb"), other: "elsewhere"},
 		{trait: true, types: []string{"rbac"}, path: "name", named: true, doc: derivedOnTrait(map[string]any{"rules": rules}), write: derivedSuffixed(""), other: "elsewhere"},
+		{trait: true, types: []string{"rbac"}, path: "serviceAccountName",
+			// A rendered pod names the account.
+			doc: func(typ, name string) []oam.Component {
+				comps := derivedOne("manifests", name, map[string]any{"inline": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: " + name +
+					"\nspec:\n  selector:\n    matchLabels:\n      app: " + name + "\n  template:\n    metadata:\n      labels:\n        app: " + name +
+					"\n    spec:\n      serviceAccountName: " + derivedSource(name) + "\n      containers:\n        - name: c\n          image: " + derivedImage + "\n"})
+				comps[0].Traits = []oam.Trait{{Type: typ, Properties: map[string]any{"rules": rules}}}
+				return comps
+			},
+			write: func(name string) any { return derivedSource(name) }, other: "elsewhere"},
 		{trait: true, types: []string{"networkpolicy"}, path: "name", named: true,
 			doc:   derivedOnTrait(map[string]any{"ingress": []any{map[string]any{"ports": []any{map[string]any{"port": 8080}}}}}),
 			write: derivedSuffixed("-allow"), other: "elsewhere"},
