@@ -445,11 +445,35 @@ func TestCheckValues_CustomFactNames(t *testing.T) {
 	requireRefusal(t, err, "a.yaml", "facts.custom", "a fact has a name")
 
 	profile := ProfileSource{Name: "p.yaml", Profile: &oam.ClusterProfile{Spec: oam.ClusterProfileSpec{
-		Facts: &oam.ClusterFacts{Custom: map[string]string{"team": ""}},
+		Facts: &oam.ClusterFacts{Custom: map[string]string{"team": "", "": "core"}},
 	}}}
 	got := requireValues(t, pkg, Values{Set: []string{"facts.custom.team=core"}}, profile)
 	if team := got.facts["custom.team"]; team.value != "core" {
 		t.Errorf("facts.custom.team = %+v", team)
+	}
+	if nameless, ok := got.facts["custom."]; ok {
+		t.Errorf("a fact of no name is stated: %+v", nameless)
+	}
+}
+
+// The refusal of an empty name is named by who wrote it, not by a later entry
+// that wrote a key beside it, and not as a refusal of an exclusive group.
+func TestCheckValues_EmptyNameBlame(t *testing.T) {
+	pkg := valuesPkg(t, valuesPackage)
+	for name, tc := range map[string]struct {
+		values Values
+		want   string
+	}{
+		"a fact":   {Values{Files: files("facts: {custom: {'': core}}\n"), Set: []string{"facts.custom.team=web"}}, "a.yaml"},
+		"an input": {Values{Files: files("{'': x}\n", "{host: a, address: b}\n")}, "a.yaml"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := CheckValues(context.Background(), pkg, tc.values, ProfileSource{})
+			requireRefusal(t, err, tc.want)
+			if err != nil && (strings.Contains(err.Error(), "b.yaml") || strings.Contains(err.Error(), "--set")) {
+				t.Errorf("the refusal names another writer: %v", err)
+			}
+		})
 	}
 }
 

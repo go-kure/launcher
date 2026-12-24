@@ -356,8 +356,8 @@ func resolveFacts(m *merged, profile ProfileSource) (map[string]fact, error) {
 	}
 	if stated != nil {
 		for custom := range stated.Custom {
-			// An empty one is not stated, as Fact says.
-			if value, ok := stated.Fact("custom." + custom); ok {
+			// An empty one is not stated, as Fact says, and one of no name is no fact.
+			if value, ok := stated.Fact("custom." + custom); ok && custom != "" {
 				facts["custom."+custom] = fact{value, name}
 			}
 		}
@@ -384,7 +384,8 @@ func resolveFacts(m *merged, profile ProfileSource) (map[string]fact, error) {
 			}
 			for name, value := range custom {
 				if name == "" {
-					return nil, refuse(factsKey+".custom", "a fact has a name")
+					// By the keys themselves: the path of the map is that of a later writer too.
+					return nil, errors.Errorf("%s: %s.custom: a fact has a name", m.at([]string{factsKey, "custom", ""}), factsKey)
 				}
 				added["custom."+name] = value
 			}

@@ -892,7 +892,7 @@ workers:
 | Rule | Detail |
 |---|---|
 | Order | Schema default, then which features are on, then the presets picked by the value `presets`, then each `--values` file, then each `--set`. The later one wins. For `facts` there is no order: the values may only add a fact the platform file does not state; a value for a fact the platform file states stops the build (§5.1). |
-| Merge | Maps merge key by key. A list or a scalar replaces. An explicit `null` removes the key, so the default applies again. |
+| Merge | Maps merge key by key. A list or a scalar replaces. An explicit `null` removes the key, so the default applies again. A default written on an object applies only while nobody writes that object; a default on each field stays. |
 | `--set path=value` | The schema gives the type, so there is one flag and not Helm's four (below). |
 | Check | The merged values are checked against the schema, then the checks run, before anything is generated. |
 | Plain data | A value is never evaluated. The `secrets` key renames a Secret or a store key (§7); it never holds a secret value. |

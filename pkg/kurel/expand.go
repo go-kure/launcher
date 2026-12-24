@@ -91,18 +91,30 @@ func (m *merged) blame(err error, declared map[string]oam.PropertySchema, groups
 		}
 		return errors.Errorf("%w (%s)", err, source)
 	}
-	for _, g := range groups {
-		// The refusal is that of the first group that fails on its own.
-		if _, alone := oam.ValidateInputValues(declared, []oam.ExclusiveGroup{g}, m.tree); alone == nil {
-			continue
+	switch pe.Kind {
+	case oam.PropertyErrorUnsupportedField:
+		// The key is empty, so its path is too.
+		if source := m.at([]string{""}); source != "" {
+			return errors.Errorf("%w (%s)", err, source)
 		}
+		return err
+	case oam.PropertyErrorExclusive:
+	default:
+		return err
+	}
+	for _, g := range groups {
 		var written []string
 		for _, key := range slices.Sorted(slices.Values(g.Keys)) {
 			if at, ok := m.wrote.keys[key]; ok {
 				written = append(written, key+" from "+at.source)
 			}
 		}
-		if len(written) > 1 {
+		if len(written) < 2 {
+			continue
+		}
+		// The refusal is that of the first group that fails on its own. Asked
+		// last: each time it is the check of every value again.
+		if _, alone := oam.ValidateInputValues(declared, []oam.ExclusiveGroup{g}, m.tree); alone != nil {
 			return errors.Errorf("%w (%s)", err, strings.Join(written, ", "))
 		}
 	}
