@@ -2,6 +2,7 @@ package model
 
 import (
 	"cel.dev/cel-go/cel"
+	"cel.dev/cel-go/common/types"
 	"cel.dev/cel-go/ext"
 
 	"github.com/go-kure/launcher/pkg/errors"
@@ -52,6 +53,8 @@ const (
 // variables of one scope.
 func newEnv(vars ...cel.EnvOption) (*cel.Env, error) {
 	opts := []cel.EnvOption{
+		// how a value from outside an expression is read (times.go)
+		cel.CustomTypeAdapter(offsetAdapter{types.DefaultTypeAdapter}),
 		ext.Strings(ext.StringsVersion(stringsVersion)),
 		ext.Lists(ext.ListsVersion(listsVersion)),
 		ext.Bindings(ext.BindingsVersion(bindingsVersion)),

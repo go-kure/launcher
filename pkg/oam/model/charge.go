@@ -3,6 +3,7 @@ package model
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -410,6 +411,11 @@ func (e *budgetedFormat) run(f *interpreter.ExecutionFrame, vals []ref.Val) ref.
 			if found.quantity {
 				return types.NewErr("format: a %s value cannot be printed: write string(value)", quantityType.TypeName())
 			}
+			// cel-go prints any key, also a list, whose text it builds again at each map that
+			// holds it, outside the budget. Only the key types of CEL are printed.
+			if found.keyType != "" {
+				return keyTypeError(found.keyType)
+			}
 			// cel-go sorts the entries of a map by the printed keys, so two keys that print
 			// alike would keep the order in which the map was read.
 			if found.alikeKeys {
@@ -469,29 +475,56 @@ func formatBound(str types.String, list traits.Lister, budget *compareBudget) (t
 	return total, found
 }
 
-// unprintable is what the walk of bound finds that format has no one text for.
-type unprintable struct{ quantity, alikeKeys bool }
+// unprintable is what the walk of bound finds that format does not print: a quantity; a map key of
+// a type that CEL does not allow for a key, of which keyType names one, the first by name so that
+// the order of a map does not choose it; and two keys of one map that print alike.
+type unprintable struct {
+	quantity  bool
+	keyType   string
+	alikeKeys bool
+}
 
-// printAlike reports whether two of the keys of a map print as one text. A string prints as it is;
-// any other key is printed by cel-go. A key that cel-go cannot print is left to the format call,
-// which refuses it.
+// key records the type of a map key and reports whether the key is a string.
+func (u *unprintable) key(k ref.Val) bool {
+	switch k.(type) {
+	case types.String:
+		return true
+	case types.Int, types.Uint, types.Bool:
+	default:
+		if name := k.Type().TypeName(); u.keyType == "" || name < u.keyType {
+			u.keyType = name
+		}
+	}
+	return false
+}
+
+// keyTypeError is the refusal of a map key of the type named.
+func keyTypeError(name string) ref.Val {
+	write := "use a string, an int, a uint or a bool as the key"
+	switch name {
+	case types.DoubleType.TypeName(), types.TimestampType.TypeName(), types.DurationType.TypeName():
+		write = "write string(key)"
+	}
+	return types.NewErr("format: a map key of type %s cannot be printed: %s", name, write)
+}
+
+// printAlike reports whether two of the keys of a map print as one text, as a string, an int, a
+// uint and a bool can. format refuses a key of another type before this answer is read.
 func printAlike(keys []ref.Val) bool {
-	seen := make(map[types.String]bool, len(keys))
+	seen := make(map[string]bool, len(keys))
 	for _, k := range keys {
-		text, ok := k.(types.String)
-		if !ok {
-			prog, err := formatProgram()
-			if err != nil {
-				return false
-			}
-			one := types.NewRefValList(types.DefaultTypeAdapter, []ref.Val{k})
-			out, _, err := prog.Eval(map[string]any{"s": types.String("%s"), "a": one})
-			if err != nil {
-				continue
-			}
-			if text, ok = out.(types.String); !ok {
-				continue
-			}
+		var text string
+		switch x := k.(type) {
+		case types.String:
+			text = string(x)
+		case types.Int:
+			text = strconv.FormatInt(int64(x), 10)
+		case types.Uint:
+			text = strconv.FormatUint(uint64(x), 10)
+		case types.Bool:
+			text = strconv.FormatBool(bool(x))
+		default:
+			continue
 		}
 		if seen[text] {
 			return true
@@ -583,8 +616,7 @@ func (p printer) bound(v ref.Val, total *int) {
 			p.bound(k, total)
 			p.bound(x.Get(k), total)
 			keys = append(keys, k)
-			_, isString := k.(types.String)
-			strs = strs && isString
+			strs = p.found.key(k) && strs
 		}
 		if !strs && len(keys) > 1 && printAlike(keys) {
 			p.found.alikeKeys = true

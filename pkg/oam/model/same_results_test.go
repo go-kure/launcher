@@ -40,6 +40,24 @@ func TestTimestampKeepsItsWrittenOffset(t *testing.T) {
 	}
 }
 
+// A timestamp is a map key at run time. timestamp() of a timestamp, and a second reading of one
+// text, find it again.
+func TestTimestampStaysTheSameMapKey(t *testing.T) {
+	for _, machine := range []string{"UTC", "Europe/Brussels"} {
+		inZone(t, machine)
+		for _, at := range []string{"2026-03-28T00:00:00Z", "2026-03-28T00:00:00+01:00", "2026-03-28T00:00:00+05:30"} {
+			for _, expr := range []string{
+				"cel.bind(a, timestamp('" + at + "'), timestamp(a) in {a: true})",
+				"timestamp('" + at + "') in {timestamp('" + at + "'): true}",
+			} {
+				if got, err := evalValue(t, expr); err != nil || got != true {
+					t.Errorf("%s: %s gave %v, %v, want true", machine, expr, got, err)
+				}
+			}
+		}
+	}
+}
+
 // A time function reads 'UTC' and an offset. A zone name would be read from the files of the
 // machine, so it is refused.
 func TestTimeFunctionTakesNoZoneName(t *testing.T) {
@@ -80,6 +98,38 @@ func TestTimeFunctionTakesNoZoneName(t *testing.T) {
 	}
 }
 
+// format takes the key types of CEL only. cel-go prints a key of another type too, and builds
+// the text of a list key again at each map that holds it. NaN, a double, is no key that can be
+// looked up, so cel-go refused it, or the value of another entry, whichever it read first.
+func TestFormatTakesTheKeyTypesOfCEL(t *testing.T) {
+	const scalar, other = "write string(key)", "use a string, an int, a uint or a bool as the key"
+	rows := []struct{ key, kind, write string }{
+		{"[1.5, 'x'][0]", "double", scalar},
+		{"double('NaN')", "double", scalar},
+		{"timestamp('2026-01-01T00:00:00Z')", "google.protobuf.Timestamp", scalar},
+		{"duration('1s')", "google.protobuf.Duration", scalar},
+		{"[1]", "list", other},
+		{"{1: 2}", "map", other},
+		{"[null, 'x'][0]", "null_type", other},
+	}
+	for _, row := range rows {
+		expr := "'%s'.format([[{" + row.key + ": optional.none(), 1: optional.none()}, 0][0]])"
+		want := "a map key of type " + row.kind + " cannot be printed: " + row.write
+		for range 20 {
+			if got, err := evalValue(t, expr); err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("%s gave %v, %v, want %q", expr, got, err, want)
+			}
+		}
+	}
+	// two such types in one map: the name that sorts first is the one named, in every run
+	const two = "'%s'.format([[{[1]: 1, double(2): 2}, 0][0]])"
+	for range 100 {
+		if got, err := evalValue(t, two); err == nil || !strings.Contains(err.Error(), "of type double ") {
+			t.Fatalf("%s gave %v, %v, want the refusal of double", two, got, err)
+		}
+	}
+}
+
 // cel-go sorts the entries of a map by the printed keys and reads the map in no fixed order, so two
 // keys that print alike would give two texts.
 func TestFormatRefusesKeysThatPrintAlike(t *testing.T) {
@@ -88,7 +138,6 @@ func TestFormatRefusesKeysThatPrintAlike(t *testing.T) {
 		"'%s'.format([{1: 'a', 1u: 'b'}])",
 		"'%s'.format([{true: 'a', 'true': 'b'}])",
 		"'%s'.format([[{'in': {1u: 'a', '1': 'b'}}]])",
-		"'%s'.format([{[1.5, 'x'][0]: 'a', '1.5': 'b'}])",
 	}
 	for _, expr := range refused {
 		seen := map[string]bool{}
