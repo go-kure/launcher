@@ -43,14 +43,25 @@ func (h *CiliumClusterwideNetworkPolicyHandler) AtLeastOneProperties() []oam.AtL
 }
 
 // PropertySchema declares the two authorable
-// ciliumv2.CiliumClusterwideNetworkPolicy fields by their json names: open
-// objects whose content is checked by the strict decode, not by this schema.
+// ciliumv2.CiliumClusterwideNetworkPolicy fields by their json names. Below
+// each are the fields of a Cilium rule (withAPIDepth), its labels apart; the
+// objects stay open, and an unknown key is left to the strict decode.
 func (h *CiliumClusterwideNetworkPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
-	const rule = "exactly one of `endpointSelector` ({} selects every endpoint of the cluster) and `nodeSelector` ({} selects every node), and at least one of `ingress`, `ingressDeny`, `egress` and `egressDeny` with a rule in it, plus the rest of the Cilium rule (`labels`, `enableDefaultDeny`, `description`, `log`)."
+	return derivedSchema("cilium-clusterwidenetworkpolicy", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *CiliumClusterwideNetworkPolicyHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("cilium-clusterwidenetworkpolicy", publishNestedRequired("cilium-clusterwidenetworkpolicy", h.declaredSchema()))
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *CiliumClusterwideNetworkPolicyHandler) declaredSchema() map[string]oam.PropertySchema {
+	const rule = "exactly one of `endpointSelector` ({} selects every endpoint of the cluster) and `nodeSelector` ({} selects every node), and a rule in `ingress`, `ingressDeny`, `egress` or `egressDeny`. " + ciliumRuleLabelsText
 	return map[string]oam.PropertySchema{
 		"spec": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
-			Description: "CiliumClusterwideNetworkPolicy spec: one rule. It takes " + rule + " At least one of spec and specs is required.",
+			Description: "CiliumClusterwideNetworkPolicy spec: one rule. It takes " + rule + " Give spec, specs or both.",
 		},
 		"specs": {
 			Type:        oam.PropertyTypeArray,

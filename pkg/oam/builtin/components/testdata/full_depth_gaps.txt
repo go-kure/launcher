@@ -398,10 +398,6 @@ thanosruler volumes[]
 thanosruler web
 
 # MariaDB, VictoriaMetrics, Cilium, MetalLB, Garage, VolSync: descriptions come from each operator's CRDs (go-kure/launcher#2069).
-cilium-clusterwidenetworkpolicy spec
-cilium-clusterwidenetworkpolicy specs[]
-cilium-networkpolicy spec
-cilium-networkpolicy specs[]
 mariadb affinity
 mariadb bootstrapFrom.azureBlob
 mariadb bootstrapFrom.backupRef

@@ -61,6 +61,10 @@ var nullMapSeeds = []struct {
 	{"garage-bucket", "websiteExposure/gateway", "websiteExposure/gateway/parentRefs", []any{map[string]any{"name": "web"}}},
 	{"metallb-ipaddresspool", "serviceAllocation", "addresses", []any{"192.0.2.0/24"}},
 	{"metallb-l2advertisement", "preferredNodeSelectors", "preferredNodeSelectors[]/weight", 1},
+	// A cluster-wide rule takes one selector: a nodeSelector's map stands
+	// without the fixture's endpointSelector.
+	{"cilium-clusterwidenetworkpolicy", "spec/nodeSelector", "spec/endpointSelector", nil},
+	{"cilium-clusterwidenetworkpolicy", "specs[]/nodeSelector", "specs[]/endpointSelector", nil},
 }
 
 // podSpecAt is where the kinds that carry a pod spec write it.

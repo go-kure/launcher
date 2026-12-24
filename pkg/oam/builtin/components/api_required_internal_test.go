@@ -135,6 +135,11 @@ func apiCandidates(t *testing.T) map[reflect.Type][]string {
 		if _, fromCRD := kindRequiredAPI[kind]; fromCRD {
 			continue
 		}
+		// The network policy kinds' list is their CRD's too: kept by hand, and
+		// held to the CRD by ciliumRuleRequiredMatchesCRD.
+		if kind == "cilium-networkpolicy" || kind == "cilium-clusterwidenetworkpolicy" {
+			continue
+		}
 		eachJSONField(apiDepthKinds[kind], func(_ reflect.Type, name string, f reflect.StructField) {
 			if name != "metadata" && name != "status" {
 				walk(f.Type)

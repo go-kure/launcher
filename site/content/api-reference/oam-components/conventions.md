@@ -166,21 +166,24 @@ refused by the schema check. `mariadb` is not published to full depth.
 
 ### Cilium, MetalLB and Garage kinds
 
-The `cilium-` kinds other than the two network policies, the `metallb-` kinds, `garage-bucket` and
+The `cilium-` and `metallb-` kinds, `garage-bucket` and
 `garage-key` publish their fields to the full depth too, with descriptions, required marks and fixed
-sets generated from the CRDs of the linked modules. One required mark is not a CRD's:
-`garage-key`'s `importKey.secretRef.name`, which the Garage operator's validation requires. The
-schema check now refuses a value outside these sets, which the build took and only the API server refused:
+sets generated from the CRDs of the linked modules, a network policy rule's `labels` apart
+([Kinds: networking](kinds-networking.md#cilium-networkpolicy)). Required marks follow the CRDs but
+for these: `garage-key`'s `importKey.secretRef.name`, which the Garage operator's validation
+requires, and a network policy rule's marks, which are the fields the build requires. The schema
+check now refuses a value outside these sets, which the build took and only the API server refused:
 `advertisements[].attributes.communities.wellKnown[]`, `advertisements[].service.addresses[]`, an
 `autoDiscovery`'s `mode`, the `addressFamily` of a `defaultGateway`, the `protocol` of a redirect
-policy's frontend port and the `operator` of a match expression of the Cilium kinds other than
-`cilium-nodeconfig`. An empty `operator` there built before and is now refused too. The sets published
-before keep their values, and the check now matches a key of an open object in any letter case, so a
-wrong value under `AFI` is refused as one under `afi` is, where the build took it. A required field
-left out, and an empty or unknown `lifecycle.rules[].status`, were refused before and are now refused
-by the schema check. Build output does not change for a
-document that still builds. The CRDs of MetalLB and of a `cilium-nodeconfig` put no set on a
-selector's `operator`, so none is published there.
+policy's frontend port, the `operator` of a match expression of the Cilium kinds other than
+`cilium-nodeconfig`, and the other sets of a network policy rule, which that section lists. Outside
+the network policies, an empty `operator` there built before and is now refused too. The sets
+published before keep their values, and the check now matches a key of an open object in any letter
+case, so a wrong value under `AFI` is refused as one under `afi` is, where the build took it. A
+required field left out, and an empty or unknown `lifecycle.rules[].status`, were refused before and
+are now refused by the schema check. Build output does not change for a document that still builds.
+The CRDs of MetalLB and of a `cilium-nodeconfig` put no set on a selector's `operator`, so none is
+published there.
 
 ### Workload types
 
@@ -814,9 +817,8 @@ that parent is authored. A `null` there counts as left out and is refused too: a
 value may be unset leaves out an optional parent instead.
 
 The kinds published to full depth (the core Kubernetes, Gateway API, cert-manager, External
-Secrets, CloudNativePG, Flux, MariaDB job, MetalLB and Garage kinds, the Cilium kinds other than
-the two network policies, and the Prometheus operator's scrape and rule kinds) require, under an
-optional parent too:
+Secrets, CloudNativePG, Flux, MariaDB job, Cilium, MetalLB and Garage kinds, and the Prometheus
+operator's scrape and rule kinds) require, under an optional parent too:
 
 - every generated path and every field a kind's own check refuses (`gateway`
   `tls.backend.clientCertificateRef.name`), except the `username` and `password` of a `basicAuth`

@@ -799,6 +799,9 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 	"cilium-loadbalancerippool":    {ciliumBGPModulePath, ciliumCRDs + "ciliumloadbalancerippools.yaml"},
 	"cilium-localredirectpolicy":   {ciliumBGPModulePath, ciliumCRDs + "ciliumlocalredirectpolicies.yaml"},
 	"cilium-nodeconfig":            {ciliumBGPModulePath, ciliumCRDs + "ciliumnodeconfigs.yaml"},
+
+	"cilium-clusterwidenetworkpolicy": {ciliumBGPModulePath, ciliumCRDs + "ciliumclusterwidenetworkpolicies.yaml"},
+	"cilium-networkpolicy":            {ciliumBGPModulePath, ciliumCRDs + "ciliumnetworkpolicies.yaml"},
 }
 
 // generatedKindCRDVersions are the versions the kinds emit of the CRDs
@@ -844,6 +847,9 @@ var generatedKindCRDVersions = map[string]string{
 	"cilium-loadbalancerippool":    ciliumBGPVersion,
 	"cilium-localredirectpolicy":   ciliumBGPVersion,
 	"cilium-nodeconfig":            ciliumBGPVersion,
+
+	"cilium-clusterwidenetworkpolicy": ciliumBGPVersion,
+	"cilium-networkpolicy":            ciliumBGPVersion,
 }
 
 // generatedKindCRDVersion is the version of its CRD a generated kind emits:

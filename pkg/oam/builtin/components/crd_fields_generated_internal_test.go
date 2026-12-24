@@ -24,6 +24,7 @@ import (
 
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
+	ciliumapi "github.com/cilium/cilium/pkg/policy/api"
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	barmanv1 "github.com/cloudnative-pg/plugin-barman-cloud/api/v1"
 	esv1 "github.com/external-secrets/external-secrets/apis/externalsecrets/v1"
@@ -123,6 +124,9 @@ func crdFieldRows() []crdFieldRow {
 		{component: "cilium-loadbalancerippool", typ: reflect.TypeFor[ciliumv2.CiliumLoadBalancerIPPoolSpec](), sets: true},
 		{component: "cilium-localredirectpolicy", typ: reflect.TypeFor[ciliumv2.CiliumLocalRedirectPolicySpec](), sets: true},
 		{component: "cilium-nodeconfig", typ: reflect.TypeFor[ciliumv2.CiliumNodeConfigSpec](), sets: true},
+		// A policy's `spec` is one Cilium rule, and so is each entry of `specs`.
+		{component: "cilium-clusterwidenetworkpolicy", typ: reflect.TypeFor[ciliumapi.Rule](), sets: true},
+		{component: "cilium-networkpolicy", typ: reflect.TypeFor[ciliumapi.Rule](), sets: true},
 		{component: "garage-bucket", typ: reflect.TypeFor[garagev1beta1.GarageBucketSpec](), sets: true},
 		{component: "garage-key", typ: reflect.TypeFor[garagev1beta1.GarageKeySpec](), sets: true},
 		{component: "metallb-bgpadvertisement", typ: reflect.TypeFor[metallbv1beta1.BGPAdvertisementSpec](), sets: true},
@@ -332,13 +336,16 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 		"cilium-loadbalancerippool":    &CiliumLoadBalancerIPPoolHandler{},
 		"cilium-localredirectpolicy":   &CiliumLocalRedirectPolicyHandler{},
 		"cilium-nodeconfig":            &CiliumNodeConfigHandler{},
-		"garage-bucket":                &GarageBucketHandler{},
-		"garage-key":                   &GarageKeyHandler{},
-		"metallb-bgpadvertisement":     &MetalLBBGPAdvertisementHandler{},
-		"metallb-bgppeer":              &MetalLBBGPPeerHandler{},
-		"metallb-community":            &MetalLBCommunityHandler{},
-		"metallb-ipaddresspool":        &MetalLBIPAddressPoolHandler{},
-		"metallb-l2advertisement":      &MetalLBL2AdvertisementHandler{},
+
+		"cilium-clusterwidenetworkpolicy": &CiliumClusterwideNetworkPolicyHandler{},
+		"cilium-networkpolicy":            &CiliumNetworkPolicyHandler{},
+		"garage-bucket":                   &GarageBucketHandler{},
+		"garage-key":                      &GarageKeyHandler{},
+		"metallb-bgpadvertisement":        &MetalLBBGPAdvertisementHandler{},
+		"metallb-bgppeer":                 &MetalLBBGPPeerHandler{},
+		"metallb-community":               &MetalLBCommunityHandler{},
+		"metallb-ipaddresspool":           &MetalLBIPAddressPoolHandler{},
+		"metallb-l2advertisement":         &MetalLBL2AdvertisementHandler{},
 	}
 	sets := 0
 	unused := map[string]bool{}
@@ -400,7 +407,12 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 		if at < 0 {
 			t.Fatalf("the CRD of %s serves no %s", row.component, version)
 		}
-		walk(oam.PropertySchema{Properties: handler.PropertySchema()}, crd.Spec.Versions[at].Schema.OpenAPIV3Schema.Properties["spec"], row.component)
+		node := crd.Spec.Versions[at].Schema.OpenAPIV3Schema.Properties["spec"]
+		// A policy kind publishes `spec` and `specs` themselves.
+		if row.typ == reflect.TypeFor[ciliumapi.Rule]() {
+			node = *crd.Spec.Versions[at].Schema.OpenAPIV3Schema
+		}
+		walk(oam.PropertySchema{Properties: handler.PropertySchema()}, node, row.component)
 	}
 	for _, path := range slices.Sorted(maps.Keys(unused)) {
 		t.Errorf("setsWithoutCRD lists %s, which publishes no set the CRD lacks", path)
@@ -470,6 +482,12 @@ var crdFieldOverrides = map[string]string{
 	"github.com/cert-manager/cert-manager/pkg/apis/acme/v1.ACMEIssuerDNS01ProviderAcmeDNS.host":                 "The address of the ACME-DNS server.",
 	"github.com/cert-manager/cert-manager/pkg/apis/acme/v1.ACMEIssuerDNS01ProviderAkamai.serviceConsumerDomain": "The host of the Akamai API client.",
 	"github.com/cert-manager/cert-manager/pkg/apis/acme/v1.ACMEIssuerDNS01ProviderCloudDNS.project":             "The Google Cloud project the DNS zone is in.",
+
+	"github.com/cilium/cilium/pkg/labels.Label.key":                                 "The key of the label.",
+	"github.com/cilium/cilium/pkg/labels.Label.value":                               "The value of the label.",
+	"github.com/cilium/cilium/pkg/policy/api.K8sServiceNamespace.namespace":         "The namespace of the Service.",
+	"github.com/cilium/cilium/pkg/policy/api.K8sServiceNamespace.serviceName":       "The name of the Service.",
+	"github.com/cilium/cilium/pkg/policy/api.K8sServiceSelectorNamespace.namespace": "The namespace of the selected Services.",
 
 	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2.CiliumLoadBalancerIPPoolIPBlock.cidr":  "The block as a CIDR, written instead of start and stop.",
 	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2.CiliumLoadBalancerIPPoolIPBlock.start": "The first address of the block, written instead of cidr.",

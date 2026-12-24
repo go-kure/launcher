@@ -298,10 +298,27 @@ to the linked `CiliumNetworkPolicy` type.
 
 At least one of the two must be set, and an empty `specs` sets nothing. The
 schema publishes this as an `atLeastOne` group (`HandlerSchemas().AtLeastOne`).
-What a rule must hold in turn is not published, since a rule is an open object.
+Below each, the schema publishes the fields of a rule to the full depth, with the
+descriptions, required marks and fixed sets of the CRD. That a rule needs a
+selector and an entry in one of its four lists is not published.
 
 The whole rule is authorable: `endpointSelector`, `ingress`, `ingressDeny`,
 `egress`, `egressDeny`, `labels`, `enableDefaultDeny`, `description`, `log`.
+
+**The schema does not list `labels`.** Each entry is a string
+(`"k8s:owner=platform"`: the source, the key and the value) or an object with
+`key`, `value` and `source`, and a published node holds one of the two forms. The
+rule stays an open object, and the strict decode holds what is authored there.
+`nodeSelector` is not listed on this kind either: the build refuses every one
+(Validation, below).
+
+**Fixed sets.** A value outside the CRD's set is refused by the schema check,
+where the build took it and only the API server refused it: the `operator` of a
+match expression, an `authentication`'s `mode`, an ICMP field's `family`, an
+entry of `fromEntities` and `toEntities`, a port's `protocol`, the `kind` of a
+listener's `envoyConfig` and a header match's `mismatch`. Cilium reads a
+`protocol` in any case and the CRD takes the upper case only, so `tcp`, which
+built before, is refused.
 
 **Required.** Inside a rule the CRD requires 59 fields that the Cilium type
 writes whether or not they were authored, so that the object would not show the
@@ -384,8 +401,7 @@ emitting the object:
 
 These are the checks Cilium's own reader makes that need no agent configuration;
 the code names the Cilium functions they mirror. The rest of a rule's value
-rules (a port's range, an entity's name, which peers may be combined) are left
-to Cilium. A null list element (`specs: [null]`, a null ingress entry or peer)
+rules (a port's range, which peers may be combined) are left to Cilium. A null list element (`specs: [null]`, a null ingress entry or peer)
 is refused by its path.
 
 **An unknown key inside a selector is refused**, by its path
@@ -974,7 +990,9 @@ namespace of the cluster, and a rule selects endpoints or nodes, by
 
 At least one of `spec` and `specs` must be set, and an empty `specs` sets
 nothing. The schema publishes this as an `atLeastOne` group, as the namespaced
-kind's does.
+kind's does. The fields of a rule, the fixed sets and `labels`, which is not
+listed and takes a string or an object, are as the namespaced kind publishes
+them; this kind lists `nodeSelector` too.
 
 **Required.** Inside a rule the CRD requires 59 fields that the Cilium type
 writes whether or not they were authored, so that the object would not show the
@@ -1038,12 +1056,11 @@ A null entry of `specs` is refused by its path.
   `cidrGroupSelector`; a DNS entry (`toFQDNs`, a port's `rules.dns`) exactly one
   of `matchName` and `matchPattern`; a port's `rules` exactly one of `http` and
   `dns`.
-- every value rule: enumerations, patterns, ranges, lengths and formats (an
-  `authentication` mode, a port, a CIDR, an ICMP family), and an authored empty
-  value in a required field;
+- the value rules the schema does not publish: patterns, ranges, lengths and
+  formats (a port, a CIDR), and an authored empty value in a required field;
 - what Cilium's own reader refuses of an object the API server has admitted
-  (which peers may be combined, an entity's name, a port's range). The
-  `cilium-networkpolicy` kind leaves these too;
+  (which peers may be combined, a port's range). The `cilium-networkpolicy`
+  kind leaves these too;
 - whether what a rule refers to exists: a CIDR group, a Secret, an Envoy
   configuration, a Service.
 
