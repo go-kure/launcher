@@ -639,7 +639,9 @@ func checkFeatureSwitch(field PropertySchema, obj map[string]any, path, capabili
 // that is no boolean, in the words of the document check. It is for a rule that
 // reads properties no document check saw, so that settings are not dropped as
 // those of a feature that is off. path names props in the refusal. It checks each
-// feature of schema and its switch alone, not the other properties.
+// feature of schema and its switch alone, not the other properties. A Go value that
+// says itself how it is written (GoValue) is refused too: a build reads the value as
+// it is, so it could read no switch from it.
 func CheckFeatureSwitches(schema map[string]PropertySchema, props map[string]any, path string) error {
 	for _, name := range slices.Sorted(maps.Keys(schema)) {
 		field := schema[name]
