@@ -1,6 +1,7 @@
 package oam_test
 
 import (
+	stderrors "errors"
 	"io"
 	"reflect"
 	"strings"
@@ -109,5 +110,80 @@ func TestAuthoredDecoder(t *testing.T) {
 	empty := oam.NewAuthoredDecoder(nil)
 	if err := empty.Decode(&last); !errors.Is(err, io.EOF) {
 		t.Errorf("got %v, want io.EOF", err)
+	}
+}
+
+// Keys under a tag of their own read as text too, and ReadAuthored alone refuses two keys of one
+// text, without a decoder to do it.
+func TestReadAuthoredRefusesEveryKeyOfOneText(t *testing.T) {
+	for _, doc := range []string{
+		"{!local a: first, !!binary YQ==: second}",
+		"{1: a, '1': b}",
+		"{2026-01-01: a, '2026-01-01': b}",
+	} {
+		var n yaml.Node
+		if err := yaml.Unmarshal([]byte(doc), &n); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := oam.ReadAuthored(&n); err == nil || !strings.Contains(err.Error(), "duplicate mapping key") {
+			t.Errorf("%s: got %v, want the refusal", doc, err)
+		}
+	}
+}
+
+// The tree can be written out and read again: an alias of an anchored key that is rewritten keeps
+// the number it named.
+func TestReadAuthoredTreeCanBeWritten(t *testing.T) {
+	var n yaml.Node
+	if err := yaml.Unmarshal([]byte("{&n 1: x, a: *n, b: [*n]}"), &n); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := oam.ReadAuthored(&n); err != nil {
+		t.Fatal(err)
+	}
+	out, err := yaml.Marshal(&n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := yaml.Unmarshal(out, &got); err != nil {
+		t.Fatalf("%v:\n%s", err, out)
+	}
+	if got["1"] != "x" || got["a"] != 1 || got["b"].([]any)[0] != 1 {
+		t.Errorf("got %#v from:\n%s", got, out)
+	}
+}
+
+// After a document it refuses, the decoder goes on with the next one.
+func TestAuthoredDecoderAfterAnError(t *testing.T) {
+	dec := oam.NewAuthoredDecoder([]byte("bad: 2026-01-01\n---\na: 2026-02-02\n"))
+	var first, second struct {
+		A any `yaml:"a"`
+	}
+	if err := dec.Decode(&first); err == nil {
+		t.Fatal("an unknown field was accepted")
+	}
+	if err := dec.Decode(&second); err != nil || second.A != "2026-02-02" {
+		t.Errorf("got %#v, %v, want the second document", second.A, err)
+	}
+}
+
+// A refusal of two keys names its line in a parse error, as any refusal of the YAML does.
+func TestParseErrorOfTwoKeysHasItsLine(t *testing.T) {
+	_, err := oam.Parse([]byte(`apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: shop
+spec:
+  components:
+    - name: web
+      type: webservice
+      properties:
+        a: first
+        !!binary YQ==: second
+`))
+	var parse *errors.ParseError
+	if !stderrors.As(err, &parse) || parse.Line != 11 {
+		t.Errorf("got %v, want a parse error at line 11", err)
 	}
 }
