@@ -145,6 +145,10 @@ func (m *merged) at(keys []string) string {
 // writer is who wrote path, or else the nearest map or list that holds it. A key
 // may hold a dot, so the longest key that fits is taken at each step.
 func (m *merged) writer(path string) string {
+	// An empty key, which the search below cannot tell from its map.
+	if path == "" || strings.HasSuffix(path, ".") {
+		return m.at(strings.Split(path, "."))
+	}
 	at := &m.wrote
 	for {
 		var found string
@@ -258,28 +262,46 @@ func largeMapping(n *yaml.Node) int {
 	return 0
 }
 
+// maxPath is the longest path a values file holds, and longPath the refusal of a
+// longer one.
+const (
+	maxPath  = 4096
+	longPath = "a values file holds a path of at most 4096 bytes: the keys from the top, and one for each level"
+)
+
 // unreadable is the line of the first node at or below n that a values file does
-// not hold, and why, or 0. It is asked after oam.ReadAuthored, which makes every
-// number, boolean and date key a string. A key that is still none is refused
+// not hold, and why, or 0. path is the length of the path to n: the keys from the
+// top, and one for each level. It is asked after oam.ReadAuthored, which makes
+// every number, boolean and date key a string. A key that is still none is refused
 // before the decode: the decode would print what a mapping key holds, write one
 // message for every two null keys, and read the mapping in a form no later check
-// looks into.
-func unreadable(n *yaml.Node) (int, string) {
-	if n.Kind == yaml.MappingNode {
-		for i := 0; i < len(n.Content); i += 2 {
-			if key := n.Content[i]; key.Kind != yaml.ScalarNode || key.ShortTag() != "!!str" {
-				return key.Line, "a key of a values file is plain or quoted text"
-			}
-		}
-	}
+// looks into. A long path is refused because a check writes the path of every
+// value it reads, so its time grows with both.
+func unreadable(n *yaml.Node, path int) (int, string) {
 	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!float" {
 		var f float64
 		if n.Decode(&f) == nil && (math.IsNaN(f) || math.IsInf(f, 0)) {
 			return n.Line, "NaN and Inf are not supported"
 		}
 	}
-	for _, child := range n.Content {
-		if line, why := unreadable(child); line > 0 {
+	for i, child := range n.Content {
+		below := path
+		switch {
+		case n.Kind == yaml.MappingNode && i%2 == 0:
+			if child.Kind != yaml.ScalarNode || child.ShortTag() != "!!str" {
+				return child.Line, "a key of a values file is plain or quoted text"
+			}
+			if path+len(child.Value)+1 > maxPath {
+				return child.Line, longPath
+			}
+		case n.Kind == yaml.MappingNode:
+			below += len(n.Content[i-1].Value) + 1
+		case n.Kind == yaml.SequenceNode:
+			if below++; below > maxPath {
+				return child.Line, longPath
+			}
+		}
+		if line, why := unreadable(child, below); line > 0 {
 			return line, why
 		}
 	}
@@ -318,7 +340,7 @@ func readValuesFile(f ValuesFile) (map[string]any, error) {
 	if _, err := oam.ReadAuthored(&node); err != nil {
 		return nil, errors.Errorf("%s: %w", f.Name, err)
 	}
-	if line, why := unreadable(&node); line > 0 {
+	if line, why := unreadable(&node, 0); line > 0 {
 		return nil, errors.Errorf("%s: line %d: %s", f.Name, line, why)
 	}
 	var document any

@@ -80,43 +80,49 @@ func (m *merged) blame(err error, declared map[string]oam.PropertySchema, groups
 	if !stderrors.As(err, &pe) {
 		return err
 	}
-	if pe.Field != "" {
-		source := m.writer(pe.Field)
-		if source == "" {
-			return err
-		}
-		// A --set that writes below the refused path made a map of it.
-		if path, ok := strings.CutPrefix(source, setPrefix); ok && strings.HasPrefix(path, pe.Field+".") {
-			return errors.Errorf("%w (%s splits at every dot; for a key that holds a dot, use a values file)", err, source)
-		}
-		return errors.Errorf("%w (%s)", err, source)
-	}
-	switch pe.Kind {
-	case oam.PropertyErrorUnsupportedField:
-		// The key is empty, so its path is too.
-		if source := m.at([]string{""}); source != "" {
-			return errors.Errorf("%w (%s)", err, source)
-		}
-		return err
-	case oam.PropertyErrorExclusive:
-	default:
+	switch {
+	case pe.Field == "" && pe.Kind == oam.PropertyErrorExclusive:
+		return m.blameGroup(err, declared, groups)
+	case pe.Kind == oam.PropertyErrorExclusive || pe.Kind == oam.PropertyErrorAtLeastOne:
+		// The group sits in an object, whose last writer need not have written
+		// a key of it.
 		return err
 	}
+	source := m.writer(pe.Field)
+	if source == "" {
+		return err
+	}
+	// A --set that writes below the refused path made a map of it.
+	if path, ok := strings.CutPrefix(source, setPrefix); ok && strings.HasPrefix(path, pe.Field+".") {
+		return errors.Errorf("%w (%s splits at every dot; for a key that holds a dot, use a values file)", err, source)
+	}
+	return errors.Errorf("%w (%s)", err, source)
+}
+
+// blameGroup adds to the refusal of an exclusive group of the inputs who wrote
+// its keys. The group is the one that is refused in the same words on its own.
+func (m *merged) blameGroup(err error, declared map[string]oam.PropertySchema, groups []oam.ExclusiveGroup) error {
 	for _, g := range groups {
+		// The keys of the group alone, so that asking costs what they hold, and
+		// none of them required, so that only the group can fail.
+		shape, held := map[string]oam.PropertySchema{}, map[string]any{}
 		var written []string
 		for _, key := range slices.Sorted(slices.Values(g.Keys)) {
-			if at, ok := m.wrote.keys[key]; ok {
-				written = append(written, key+" from "+at.source)
+			field := declared[key]
+			field.Required, field.RequiredWhen = false, nil
+			shape[key] = field
+			if value, ok := m.tree[key]; ok {
+				held[key] = value
+				written = append(written, key+" from "+m.wrote.keys[key].source)
 			}
 		}
-		if len(written) < 2 {
+		if _, alone := oam.ValidateInputValues(shape, []oam.ExclusiveGroup{g}, held); alone == nil || alone.Error() != err.Error() {
 			continue
 		}
-		// The refusal is that of the first group that fails on its own. Asked
-		// last: each time it is the check of every value again.
-		if _, alone := oam.ValidateInputValues(declared, []oam.ExclusiveGroup{g}, m.tree); alone != nil {
+		if len(written) > 0 {
 			return errors.Errorf("%w (%s)", err, strings.Join(written, ", "))
 		}
+		break
 	}
 	return err
 }

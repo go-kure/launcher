@@ -464,8 +464,10 @@ func TestCheckValues_EmptyNameBlame(t *testing.T) {
 		values Values
 		want   string
 	}{
-		"a fact":   {Values{Files: files("facts: {custom: {'': core}}\n"), Set: []string{"facts.custom.team=web"}}, "a.yaml"},
-		"an input": {Values{Files: files("{'': x}\n", "{host: a, address: b}\n")}, "a.yaml"},
+		"a fact":         {Values{Files: files("facts: {custom: {'': core}}\n"), Set: []string{"facts.custom.team=web"}}, "a.yaml"},
+		"an input":       {Values{Files: files("{'': x}\n", "{host: a, address: b}\n")}, "a.yaml"},
+		"a nested input": {Values{Files: files("tls: {'': x}\n"), Set: []string{"tls.mode=off"}}, "a.yaml"},
+		"a fact's name":  {Values{Files: files("facts: {'': x}\n"), Set: []string{"facts.region=eu"}}, "a.yaml"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := CheckValues(context.Background(), pkg, tc.values, ProfileSource{})
@@ -486,6 +488,81 @@ func TestCheckValues_ExclusiveBlame(t *testing.T) {
 		"  exclusive: [{keys: [db, host]}, {keys: [a, b]}]\n  components: [{id: web, type: webservice@v1}]\n")
 	err := CheckValues(context.Background(), pkg, Values{Files: files("db: {enabled: false}\nhost: x\n", "a: x\nb: x\n")}, ProfileSource{})
 	requireRefusal(t, err, "mutually exclusive", "(a from b.yaml, b from b.yaml)")
+}
+
+// Where two groups fail, the writers named are those of the group the refusal is
+// about, although it has one written key or an earlier group has none.
+func TestCheckValues_FirstFailingGroup(t *testing.T) {
+	const head = "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Package\nmetadata: {name: p.example.org, version: v1.0.0}\n" +
+		"spec:\n  inputs:\n    db: {type: object, enabledByDefault: true, properties: {size: {type: string}}}\n" +
+		"    host: {type: string}\n    a: {type: string}\n    b: {type: string}\n" +
+		"  components: [{id: web, type: webservice@v1}]\n  exclusive: "
+	for name, tc := range map[string]struct {
+		groups, values, want string
+	}{
+		"one key written": {
+			"[{keys: [db, host]}, {keys: [a, b]}]", "host: x\na: x\nb: x\n",
+			`"db" and "host" are mutually exclusive; "db" is on unless db.enabled is false (host from a.yaml)`,
+		},
+		// Two keys set are refused before a group that needs one, in any order.
+		"a later group before a required one": {
+			"[{keys: [host, db], required: true}, {keys: [a, b]}]", "db: {enabled: false}\na: x\nb: x\n",
+			`"a" and "b" are mutually exclusive (a from a.yaml, b from a.yaml)`,
+		},
+		"a required group alone": {
+			"[{keys: [host, db], required: true}, {keys: [a, b]}]", "db: {enabled: false}\na: x\n",
+			`exactly one of "host" and "db" is required (db from a.yaml)`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := CheckValues(context.Background(), valuesPkg(t, head+tc.groups+"\n"), Values{Files: files(tc.values)}, ProfileSource{})
+			if err == nil || err.Error() != "inputs: "+tc.want {
+				t.Errorf("refusal = %v, want inputs: %s", err, tc.want)
+			}
+		})
+	}
+}
+
+// A group inside an object is refused with no writer: the object's last writer
+// need not have written a key of the group.
+func TestCheckValues_GroupInObject(t *testing.T) {
+	pkg := valuesPkg(t, "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Package\nmetadata: {name: p.example.org, version: v1.0.0}\n"+
+		"spec:\n  inputs:\n    cfg: {type: object, properties: {a: {type: string}, b: {type: string}, c: {type: string}},\n"+
+		"      exclusive: [{keys: [a, b]}]}\n  components: [{id: web, type: webservice@v1}]\n")
+	err := CheckValues(context.Background(), pkg, Values{Files: files("cfg: {a: x, b: y}\n"), Set: []string{"cfg.c=z"}}, ProfileSource{})
+	requireRefusal(t, err, "mutually exclusive")
+	if err != nil && (strings.Contains(err.Error(), "--set") || strings.Contains(err.Error(), "a.yaml")) {
+		t.Errorf("the refusal names a writer: %v", err)
+	}
+}
+
+// A check writes the path of every value it reads, so a path of a values file is
+// bounded: the keys from the top, and one for each level, lists included.
+func TestReadValuesFile_PathLength(t *testing.T) {
+	const want = "a path of at most 4096 bytes"
+	long := func(n int) string { return strings.Repeat("k", n) }
+	var nested strings.Builder
+	for depth := range 5 {
+		fmt.Fprintf(&nested, "%s? %s\n%s:\n", strings.Repeat(" ", depth), long(1000), strings.Repeat(" ", depth))
+	}
+	nested.WriteString("     - 0\n")
+	for name, tc := range map[string]struct{ text, line string }{
+		"one key":           {"a: 1\n? " + long(4096) + "\n: 1\n", "line 2:"},
+		"nested keys":       {nested.String(), "line 9:"},
+		"a list below":      {"? " + long(4095) + "\n: [0]\n", "line 2:"},
+		"a key and numbers": {"extra:\n  ? " + long(500_000) + "\n  : [" + strings.Repeat("0,", 100_000) + "0]\n", "line 2:"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := readValuesFile(ValuesFile{Name: "a.yaml", Data: []byte(tc.text)})
+			requireRefusal(t, err, "a.yaml", tc.line, want)
+			if err != nil && (strings.Contains(err.Error(), "kkk") || len(err.Error()) > 200) {
+				t.Errorf("the refusal prints the key: %d bytes", len(err.Error()))
+			}
+		})
+	}
+	if _, err := readValuesFile(ValuesFile{Name: "a.yaml", Data: []byte("? " + long(4095) + "\n: 1\n")}); err != nil {
+		t.Errorf("a path of 4096 bytes is refused: %.200v", err)
+	}
 }
 
 // A loaded package is checked any number of times, and no check writes into its
