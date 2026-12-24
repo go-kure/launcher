@@ -267,7 +267,7 @@ build's `Build`, which does not exist yet, is the caller these are written for; 
      serves by itself need no entry; a CRD the package brings does not count as one. A
      `NetworkPolicy` needs its exact entry, and under `networkPolicies: unenforced` it is refused;
    - a namespaced object outside `namespace` or with none. An object of unknown scope may have
-     none.
+     none, unless a CRD among the generated objects declares its kind namespaced.
 
 Each stage returns all its refusals together. The check does not compare a kind's version with
 `kubernetesVersion`, and does not read what a layout augmenter adds or a `HelmRelease` held inside

@@ -2344,7 +2344,9 @@ go-kure/launcher#2080). They settle these points too:
 
 - A package build refuses the `placement` policy and the `<domain>/tier` annotation: components are
   ordered by what they read and declare (item 6).
-- A namespaced object with no namespace is refused, as one with another namespace is.
+- A namespaced object with no namespace is refused, as one with another namespace is. An object of
+  unknown scope may have none, unless a CRD among the generated objects declares its kind
+  namespaced.
 - A CRD the package brings does not make its API served: the profile lists it in `apis`.
 - While no network rules step leaves them out, a `NetworkPolicy` is refused under
   `networkPolicies: unenforced`.
