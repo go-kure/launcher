@@ -105,6 +105,9 @@ type packageRefusal struct{ reason, detail string }
 // build's. A list is read by its members, which Flux applies. It returns every
 // refusal, joined, and reads apps as GenerateApplications returned them.
 func (t *Transformer) CheckPackageObjects(apps []GeneratedApplication, namespace string, spec ClusterProfileSpec) error {
+	if namespace == "" {
+		return errors.New("a package build needs a namespace")
+	}
 	served, err := apiServerScheme()
 	if err != nil {
 		return errors.Wrap(err, "registering the API server's kinds")
