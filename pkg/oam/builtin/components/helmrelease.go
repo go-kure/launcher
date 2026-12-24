@@ -360,7 +360,7 @@ func (c *HelmReleaseConfig) validate() error {
 // without kind OCIRepository (api/v2/helmrelease_types.go:373). The two
 // fields of the inlined spec that are read, interval and verify, are not
 // listed. Each field maps to whether a spec sets it, for a config built
-// directly in Go; an authored one is refused whatever its value
+// directly in Go; an authored value is refused, an empty one included
 // (refuseAuthoredInertChartFields).
 // TestHelmReleaseChartInertFields_CoverInlinedSpec holds the list to the
 // inlined type.
@@ -500,8 +500,10 @@ func checkHelmChartTemplate(s *helmv2.HelmChartTemplateSpec) error {
 }
 
 // refuseAuthoredInertChartFields refuses an inert chart template field an
-// author wrote, whatever its value: a false, a "" or a null the typed spec
-// cannot tell from an unauthored field is still not the component's to read.
+// author wrote, an empty value included: a false or a "" the typed spec cannot
+// tell from an unauthored field is still not the component's to read. A null is
+// absent from a document, and the schema check drops it before the handler
+// reads; a caller that hands the handler a null without that check is refused.
 // Keys match case-insensitively, as the decode's do. The properties are read
 // in their JSON form, as the decode reads them (numbers kept exact, so a value
 // float64 cannot hold is not refused here).

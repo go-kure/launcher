@@ -2,10 +2,12 @@ package components_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-kure/kure/pkg/stack"
 	"sigs.k8s.io/yaml"
@@ -155,6 +157,156 @@ values: {replicaCount: 2}
 		if want, got := buildAsWritten(t, kind, props()), buildChecked(t, kind, props()); got != want {
 			t.Errorf("%s builds\n%s\nand built\n%s", kind, got, want)
 		}
+	}
+}
+
+// A null at a published path does not turn a refused document into one that
+// builds, and does not change what it builds: a handler that refuses a field
+// whatever its value must still see it, so such a field is not published.
+func TestFluxDepth_NullFieldsBuildAsWritten(t *testing.T) {
+	build := func(kind string, props map[string]any) (string, error) {
+		config, err := registry.ComponentHandlers()[kind].ToApplicationConfig(&oam.Component{Name: "web", Type: kind, Properties: props}, "data")
+		if err != nil {
+			return "", err
+		}
+		objects, err := config.Generate(stack.NewApplication("web", "data", config))
+		if err != nil {
+			return "", err
+		}
+		data, err := json.Marshal(objects)
+		return string(data), err
+	}
+	checked := func(kind string, props map[string]any) (string, error) {
+		handler := registry.ComponentHandlers()[kind]
+		app, err := oam.NewTransformer(map[string]oam.ComponentHandler{kind: handler}, nil).ValidateAuthoredProperties(&oam.Application{Spec: oam.ApplicationSpec{
+			Components: []oam.Component{{Name: "web", Type: kind, Properties: props}},
+		}})
+		if err != nil {
+			return "", err
+		}
+		return build(kind, app.Spec.Components[0].Properties)
+	}
+	chartBases := []func() map[string]any{
+		func() map[string]any {
+			return map[string]any{"chart": map[string]any{"spec": map[string]any{"chart": "c", "sourceRef": map[string]any{"kind": "HelmRepository", "name": "r"}}}}
+		},
+		func() map[string]any {
+			return map[string]any{"chart": map[string]any{"kind": "OCIRepository", "spec": map[string]any{"url": "oci://example.com/charts/c"}}}
+		},
+	}
+	compared := 0
+	for _, kind := range fluxAPIKinds(t) {
+		var paths []string
+		var walk func(path string, node oam.PropertySchema)
+		walk = func(path string, node oam.PropertySchema) {
+			for name, field := range node.Properties {
+				paths = append(paths, path+"/"+name)
+				walk(path+"/"+name, field)
+			}
+			if node.Items != nil {
+				walk(path+"[]", *node.Items)
+			}
+		}
+		// A top-level field was declared before, so its null was dropped before.
+		for name, field := range registry.ComponentHandlers()[kind].(oam.PropertySchemaProvider).PropertySchema() {
+			walk(name, field)
+		}
+		slices.Sort(paths)
+		bases := []func() map[string]any{func() map[string]any { return maps.Clone(enumBase(kind)) }}
+		if kind == "helmrelease" {
+			bases = chartBases
+		}
+		for _, base := range bases {
+			for _, path := range paths {
+				if strings.HasPrefix(path, "chart") && kind != "helmrelease" && kind != "helmchart" {
+					continue
+				}
+				// Held by TestFluxDepth_InertChartFields: the handler refuses a
+				// null handed to it directly, which no document does.
+				if _, inert := fluxInertChartFields[strings.TrimPrefix(path, "chart/spec/")]; inert && kind == "helmrelease" {
+					continue
+				}
+				document := func() map[string]any {
+					props := base()
+					setAtPath(props, strings.Split(path, "/"), nil)
+					return props
+				}
+				compared++
+				want, buildErr := build(kind, document())
+				got, checkErr := checked(kind, document())
+				switch {
+				case checkErr != nil:
+				case buildErr != nil:
+					t.Errorf("%s %s: a null is refused as written (%v) and builds after the schema check", kind, path, buildErr)
+				case got != want:
+					t.Errorf("%s %s: a null builds\n%s\nand built\n%s", kind, path, got, want)
+				}
+			}
+		}
+	}
+	// A walk that finds no path passes every case above.
+	if compared < 500 {
+		t.Errorf("compared %d paths, want every nested path of the Flux kinds", compared)
+	}
+}
+
+// fluxInertChartFields are the fields below chart.spec that a chart template of
+// kind HelmChart refuses, each with the zero of its type.
+var fluxInertChartFields = map[string]any{
+	"certSecretRef": map[string]any{}, "ignore": "", "insecure": false, "layerSelector": map[string]any{},
+	"provider": "", "proxySecretRef": map[string]any{}, "ref": map[string]any{}, "secretRef": map[string]any{},
+	"serviceAccountName": "", "suspend": false, "timeout": "0s", "url": "",
+	"verify/matchOIDCIdentity": []any{}, "verify/trustedRootSecretRef": map[string]any{},
+}
+
+// An empty value of an inert chart field is refused, and a null is absent: it
+// builds what the document builds without the line.
+func TestFluxDepth_InertChartFields(t *testing.T) {
+	const kind = "helmrelease"
+	if len(fluxInertChartFields) != 14 {
+		t.Fatalf("%d inert chart fields, want 14", len(fluxInertChartFields))
+	}
+	for _, field := range slices.Sorted(maps.Keys(fluxInertChartFields)) {
+		base := func() map[string]any {
+			return map[string]any{"chart": map[string]any{"spec": map[string]any{"chart": "c", "sourceRef": map[string]any{"kind": "HelmRepository", "name": "r"}}}}
+		}
+		with := func(value any) map[string]any {
+			props := base()
+			setAtPath(props, strings.Split("chart/spec/"+field, "/"), value)
+			return props
+		}
+		name := "chart.spec." + strings.ReplaceAll(field, "/", ".")
+		if checkErr, buildErr := buildDocument(kind, with(fluxInertChartFields[field])); !strings.Contains(fmt.Sprint(checkErr, buildErr), name) {
+			t.Errorf("%s empty: check %v, build %v, want a refusal naming it", name, checkErr, buildErr)
+		}
+		// verify/x writes a verify object around the null, so it is compared
+		// with that object left empty.
+		omitted := base()
+		if parent, _, nested := strings.Cut(field, "/"); nested {
+			setAtPath(omitted, []string{"chart", "spec", parent}, map[string]any{})
+		}
+		if want, got := buildChecked(t, kind, omitted), buildChecked(t, kind, with(nil)); got != want {
+			t.Errorf("%s: a null builds\n%s\nand built\n%s", name, got, want)
+		}
+	}
+}
+
+// A YAML date written where a selector takes a string builds as it did while
+// the selector was open.
+func TestFluxDepth_DateInASelectorBuildsAsWritten(t *testing.T) {
+	props := func() map[string]any {
+		var out map[string]any
+		if err := yaml.Unmarshal([]byte("type: ExternalArtifact\nselectors: [{name: 2026-12-24, namespace: 2026-12-24}]\n"), &out); err != nil {
+			t.Fatal(err)
+		}
+		// The document loader reads an unquoted date as a time.Time.
+		date := time.Date(2026, time.December, 24, 0, 0, 0, 0, time.UTC)
+		out["selectors"] = []any{map[string]any{"name": date, "namespace": date}}
+		return out
+	}
+	const kind = "resourcesetinputprovider"
+	if want, got := buildAsWritten(t, kind, props()), buildChecked(t, kind, props()); got != want {
+		t.Errorf("%s builds\n%s\nand built\n%s", kind, got, want)
 	}
 }
 
