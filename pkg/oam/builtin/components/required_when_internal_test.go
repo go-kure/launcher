@@ -19,7 +19,8 @@ func TestRequiredWhen_EveryNestedOnlyVolumeSourceHasItsRule(t *testing.T) {
 		}
 	}
 	for key, field := range props {
-		if field.RequiredWhen == nil || key == "volumeMode" {
+		// volumeMode's rule follows devicePath, and path's a hostPath volume.
+		if field.RequiredWhen == nil || key == "volumeMode" || key == "path" {
 			continue
 		}
 		found := false

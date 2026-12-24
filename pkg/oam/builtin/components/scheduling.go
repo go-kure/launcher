@@ -1044,7 +1044,7 @@ func schemaSchedulingSelector(description string) oam.PropertySchema {
 		Type:        oam.PropertyTypeObject,
 		Description: description,
 		Properties: map[string]oam.PropertySchema{
-			"matchLabels": {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Label key/value pairs that must all match."},
+			"matchLabels": withStringValues(oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Label key/value pairs that must all match."}),
 			"matchExpressions": {
 				Type:        oam.PropertyTypeArray,
 				Description: "Set-based label requirements, ANDed with matchLabels.",

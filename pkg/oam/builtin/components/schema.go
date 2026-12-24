@@ -13,12 +13,10 @@ import (
 // parseResources, parsePodSpec, …). The target is full corev1 fidelity: a
 // nested shape is modeled field-by-field, with a Description on every key,
 // wherever its parser is strict (env, envFrom, resources, securityContext, the
-// pod-level fragment). The objects still declared open (AdditionalProperties —
-// probes, lifecycle handlers, volume type-specific keys, the volumeMounts/ports
-// items inside an initContainers/sidecars entry — the entries themselves are
-// closed, see schemaContainerEntry) are a known gap awaiting their own strict parsers, not a design
-// choice to stay shallow. Each accessor returns a fresh value so consumers can't
-// mutate shared state.
+// pod-level fragment). Probes, lifecycle hooks, volume sources and string maps
+// are derived from their Kubernetes types (workload_api_schema.go); their
+// objects stay open, so the parser is the one check on an unknown key. Each
+// accessor returns a fresh value so consumers can't mutate shared state.
 
 // intOrStringTypes is the Types union an intstr.IntOrString leaf publishes: a
 // rolling update's maxUnavailable/maxSurge takes an integer or a percentage string,
@@ -185,23 +183,15 @@ func schemaResources(reserved bool) oam.PropertySchema {
 }
 
 // schemaLifecycle describes the shared `lifecycle` property (see parseLifecycle).
-// postStart/preStop are kept open (AdditionalProperties), matching schemaProbes'
-// precedent just below: each handler carries an int-or-string port and several
-// optional K8s fields, so the constrained vocabulary describes the user-facing
-// surface (postStart/preStop exist, are objects) without modeling every nested
-// handler field.
 // reserved is a required argument (D3); see schemaEnv's doc comment above.
 func schemaLifecycle(reserved bool) oam.PropertySchema {
-	handler := func(desc string) oam.PropertySchema {
-		return oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: desc}
-	}
 	return oam.PropertySchema{
 		Type:             oam.PropertyTypeObject,
 		PlatformReserved: reserved,
 		Description:      "Lifecycle hooks run by the kubelet around container start/stop (exec, httpGet, or sleep).",
 		Properties: map[string]oam.PropertySchema{
-			"postStart": handler("Executed immediately after the container is created."),
-			"preStop":   handler("Executed immediately before the container is terminated."),
+			"postStart": lifecycleHookSchema("postStart", "Executed immediately after the container is created."),
+			"preStop":   lifecycleHookSchema("preStop", "Executed immediately before the container is terminated."),
 		},
 	}
 }
@@ -351,7 +341,7 @@ func schemaPodSpec(reserved bool) map[string]oam.PropertySchema {
 		"terminationGracePeriodSeconds": integer("Seconds the pod is given to terminate gracefully after a delete request. Must be >= 0; the API default is 30."),
 		"dnsPolicy": {Type: oam.PropertyTypeString, PlatformReserved: reserved, Enum: []any{"ClusterFirstWithHostNet", "ClusterFirst", "Default", "None"},
 			Description: "DNS policy for the pod. \"None\" requires dnsConfig.nameservers; use \"ClusterFirstWithHostNet\" together with hostNetwork to keep cluster DNS."},
-		"nodeSelector":                 {Type: oam.PropertyTypeObject, PlatformReserved: reserved, AdditionalProperties: true, Description: "Node labels the pod must match to be scheduled (label key to label value)."},
+		"nodeSelector":                 withStringValues(oam.PropertySchema{Type: oam.PropertyTypeObject, PlatformReserved: reserved, AdditionalProperties: true, Description: "Node labels the pod must match to be scheduled (label key to label value)."}),
 		"serviceAccountName":           str("Name of an existing ServiceAccount the pod runs as. When set, the component's own per-component ServiceAccount is NOT generated, and identity-binding traits (rbac) target this account instead."),
 		"automountServiceAccountToken": boolean("Whether the ServiceAccount token is mounted into the pod's containers."),
 		"nodeName":                     str("Bind the pod to this specific node, bypassing the scheduler. Must be a valid DNS-1123 subdomain."),
@@ -493,30 +483,25 @@ func schemaStringArray() oam.PropertySchema {
 	}
 }
 
-// schemaProbes describes the shared `probes` property (see parseProbes). Each
-// probe carries an int-or-string port and many optional K8s fields, so the
-// individual probe objects are kept open.
+// schemaProbes describes the shared `probes` property (see parseProbes).
 //
 // reserved is a required argument (D3); see schemaEnv's doc comment above.
 func schemaProbes(reserved bool) oam.PropertySchema {
-	probe := func(desc string) oam.PropertySchema {
-		return oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: desc}
-	}
 	return oam.PropertySchema{
 		Type:             oam.PropertyTypeObject,
 		PlatformReserved: reserved,
 		Description:      "Health probes for the container.",
 		Properties: map[string]oam.PropertySchema{
-			"readiness": probe("Readiness probe determining when the container can receive traffic."),
-			"liveness":  probe("Liveness probe determining when the container should be restarted."),
-			"startup":   probe("Startup probe determining when the container has finished starting."),
+			"readiness": probeSchema("readiness", "Readiness probe determining when the container can receive traffic."),
+			"liveness":  probeSchema("liveness", "Liveness probe determining when the container should be restarted."),
+			"startup":   probeSchema("startup", "Startup probe determining when the container has finished starting."),
 		},
 	}
 }
 
 // schemaVolumes describes the shared `volumes` property (see parseVolumes). The
-// type-specific keys (path/size/configMapName/…) vary by `type`, so items stay
-// open beyond the common fields.
+// type-specific keys (path/size/configMapName/…) vary by `type`; which of them
+// an entry may hold is the parser's check, so items stay open.
 func schemaVolumes() oam.PropertySchema {
 	props := map[string]oam.PropertySchema{
 		"name": {Type: oam.PropertyTypeString, Required: true, Description: "Volume name."},
@@ -534,9 +519,11 @@ func schemaVolumes() oam.PropertySchema {
 	// The four mount keys join the common fields (go-kure/launcher#1198). They
 	// belong to the mount, so they are refused beside devicePath.
 	maps.Copy(props, schemaMountExtras())
+	maps.Copy(props, flatVolumeKeys())
 	// The nested source objects (go-kure/launcher#1177): each is the upstream
 	// VolumeSource field of that name, strictly decoded.
-	for _, key := range []string{"configMap", "csi", "downwardAPI", "emptyDir", "ephemeral", "image", "projected", "secret"} {
+	sources := volumeSourceFields()
+	for _, key := range volumeSourceKeysRead {
 		source := oam.PropertySchema{
 			Type:                 oam.PropertyTypeObject,
 			AdditionalProperties: true,
@@ -549,7 +536,7 @@ func schemaVolumes() oam.PropertySchema {
 		if slices.Contains(nestedOnlyVolumeSources, key) {
 			source.RequiredWhen = &oam.RequiredWhen{Key: "type", Equals: key}
 		}
-		props[key] = source
+		props[key] = withAPIFields(source, sources[key])
 	}
 	// A raw block volume names its mode (checkVolumeModePairing refuses the same case
 	// a second time). The value Block is not part of the rule: it stays the handler's.
@@ -686,7 +673,7 @@ func schemaAffinity() oam.PropertySchema {
 			"enablePodAntiAffinity": {Type: oam.PropertyTypeBoolean, Description: "Spread pods across nodes using pod anti-affinity."},
 			"topologyKey":           {Type: oam.PropertyTypeString, Default: "kubernetes.io/hostname", Description: "Node topology key the anti-affinity rule is evaluated against."},
 			"podAntiAffinityType":   {Type: oam.PropertyTypeString, Default: "preferred", Enum: []any{"preferred", "required"}, Description: "Whether anti-affinity is a soft preference or a hard requirement."},
-			"nodeSelector":          {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Node labels the pod must match to be scheduled."},
+			"nodeSelector":          withStringValues(oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Node labels the pod must match to be scheduled."}),
 		},
 	}
 }

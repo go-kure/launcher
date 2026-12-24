@@ -1408,7 +1408,7 @@ func parseProbes(props map[string]any, namedPortsAllowed bool, matchName string)
 // second, valid handler rather than being rejected as malformed.
 func countProbeHandlers(m map[string]any) (int, error) {
 	count := 0
-	for _, key := range []string{"httpGet", "tcpSocket", "exec", "grpc"} {
+	for _, key := range probeHandlerKeys {
 		if v, present := m[key]; present {
 			if _, ok := v.(map[string]any); !ok {
 				return 0, errors.Errorf("%s: must be an object, got %T", key, v)
@@ -1429,11 +1429,7 @@ func parseProbe(m map[string]any, kind string, namedPortsAllowed bool, matchName
 	// validates the readiness/liveness/startup kind name, not the fields
 	// inside each probe object, so this parser would otherwise silently use
 	// Kubernetes' default instead of the authored value.
-	if err := rejectUnknownKeys(m, []string{
-		"httpGet", "tcpSocket", "exec", "grpc",
-		"initialDelaySeconds", "periodSeconds", "timeoutSeconds",
-		"successThreshold", "failureThreshold", "terminationGracePeriodSeconds",
-	}, "probe"); err != nil {
+	if err := rejectUnknownKeys(m, slices.Concat(probeHandlerKeys, probeNumberKeys), "probe"); err != nil {
 		return nil, err
 	}
 	handlerCount, err := countProbeHandlers(m)
@@ -1451,7 +1447,7 @@ func parseProbe(m map[string]any, kind string, namedPortsAllowed bool, matchName
 		// A typo inside httpGet (e.g. `pth` for `path`) is otherwise silently
 		// ignored — the outer probe-level check above only validates this
 		// object's own key (`httpGet` itself), not the keys nested inside it.
-		if err := rejectUnknownKeys(httpGet, []string{"port", "path", "host", "scheme", "httpHeaders"}, "httpGet"); err != nil {
+		if err := rejectUnknownKeys(httpGet, httpGetKeys, "httpGet"); err != nil {
 			return nil, err
 		}
 		port, err := parsePort(httpGet["port"], namedPortsAllowed, matchName)
@@ -1500,7 +1496,7 @@ func parseProbe(m map[string]any, kind string, namedPortsAllowed bool, matchName
 		// Same nested-typo gap as httpGet above: the outer probe-level check
 		// only validates that `tcpSocket` itself is a recognized key, not the
 		// keys authored inside it.
-		if err := rejectUnknownKeys(tcpSocket, []string{"port", "host"}, "tcpSocket"); err != nil {
+		if err := rejectUnknownKeys(tcpSocket, tcpSocketKeys, "tcpSocket"); err != nil {
 			return nil, err
 		}
 		port, err := parsePort(tcpSocket["port"], namedPortsAllowed, matchName)
@@ -1521,7 +1517,7 @@ func parseProbe(m map[string]any, kind string, namedPortsAllowed bool, matchName
 		probe.TCPSocket = handler
 		hasHandler = true
 	} else if execCmd, ok := m["exec"].(map[string]any); ok {
-		if err := rejectUnknownKeys(execCmd, []string{"command"}, "exec"); err != nil {
+		if err := rejectUnknownKeys(execCmd, execKeys, "exec"); err != nil {
 			return nil, err
 		}
 		// Presence-then-type-check per command element, and an empty command
@@ -1545,7 +1541,7 @@ func parseProbe(m map[string]any, kind string, namedPortsAllowed bool, matchName
 		probe.Exec = &corev1.ExecAction{Command: command}
 		hasHandler = true
 	} else if grpc, ok := m["grpc"].(map[string]any); ok {
-		if err := rejectUnknownKeys(grpc, []string{"port", "service"}, "grpc"); err != nil {
+		if err := rejectUnknownKeys(grpc, grpcKeys, "grpc"); err != nil {
 			return nil, err
 		}
 		handler := &corev1.GRPCAction{}
@@ -1688,7 +1684,7 @@ func parseHTTPHeaders(raw map[string]any, key string) ([]corev1.HTTPHeader, erro
 		// A typo (e.g. `vaule` for `value`) would otherwise be silently
 		// ignored — value would read as absent and default to "", exactly
 		// masking the author's mistake instead of rejecting it.
-		if err := rejectUnknownKeys(hm, []string{"name", "value"}, fmt.Sprintf("httpHeaders[%d]", i)); err != nil {
+		if err := rejectUnknownKeys(hm, httpHeaderKeys, fmt.Sprintf("httpHeaders[%d]", i)); err != nil {
 			return nil, err
 		}
 		name, ok := hm["name"].(string)
@@ -1825,7 +1821,7 @@ func parseLifecycleHandler(m map[string]any, namedPortsAllowed bool, matchName s
 	// telling the author. tcpSocket is allowed here so it still reaches its
 	// own, more specific rejection right below instead of a generic
 	// unrecognized-key error.
-	if err := rejectUnknownKeys(m, []string{"httpGet", "exec", "sleep", "tcpSocket"}, "lifecycle handler"); err != nil {
+	if err := rejectUnknownKeys(m, append(slices.Clone(lifecycleHandlerKeys), "tcpSocket"), "lifecycle handler"); err != nil {
 		return nil, err
 	}
 	// Rejected unconditionally, not folded into the count below: the count
@@ -1843,7 +1839,7 @@ func parseLifecycleHandler(m map[string]any, namedPortsAllowed bool, matchName s
 	// applied to this parser's own three handler keys — a malformed httpGet/
 	// exec/sleep must not silently lose to a valid sibling handler either.
 	count := 0
-	for _, key := range []string{"httpGet", "exec", "sleep"} {
+	for _, key := range lifecycleHandlerKeys {
 		if v, present := m[key]; present {
 			if _, ok := v.(map[string]any); !ok {
 				return nil, errors.Errorf("%s: must be an object, got %T", key, v)
@@ -1862,7 +1858,7 @@ func parseLifecycleHandler(m map[string]any, namedPortsAllowed bool, matchName s
 		// preStop, not the keys nested inside this handler's own httpGet
 		// object — so Kubernetes falls back to defaulting the field (e.g.
 		// path defaults to "/") instead of the authored value.
-		if err := rejectUnknownKeys(httpGet, []string{"port", "path", "host", "scheme", "httpHeaders"}, "httpGet"); err != nil {
+		if err := rejectUnknownKeys(httpGet, httpGetKeys, "httpGet"); err != nil {
 			return nil, err
 		}
 		port, err := parsePort(httpGet["port"], namedPortsAllowed, matchName)
@@ -1901,7 +1897,7 @@ func parseLifecycleHandler(m map[string]any, namedPortsAllowed bool, matchName s
 		return handler, nil
 	}
 	if execCmd, ok := m["exec"].(map[string]any); ok {
-		if err := rejectUnknownKeys(execCmd, []string{"command"}, "exec"); err != nil {
+		if err := rejectUnknownKeys(execCmd, execKeys, "exec"); err != nil {
 			return nil, err
 		}
 		var command []string
@@ -1921,7 +1917,7 @@ func parseLifecycleHandler(m map[string]any, namedPortsAllowed bool, matchName s
 		return handler, nil
 	}
 	if sleep, ok := m["sleep"].(map[string]any); ok {
-		if err := rejectUnknownKeys(sleep, []string{"seconds"}, "sleep"); err != nil {
+		if err := rejectUnknownKeys(sleep, sleepKeys, "sleep"); err != nil {
 			return nil, err
 		}
 		if _, present := authoredValue(sleep, "seconds"); !present {

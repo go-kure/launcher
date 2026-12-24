@@ -62,9 +62,8 @@ func ParseVolumeEntry(entry map[string]any) (corev1.Volume, corev1.VolumeMount, 
 	return parsed.Volumes[0], parsed.Mounts[0], nil
 }
 
-// VolumeEntrySchema is the schema of one entry of the `volumes` property. It leaves the keys
-// of a flat source open (path, sizeLimit, configMapName, secretName), as the component's
-// does. Each call returns a new value.
+// VolumeEntrySchema is the schema of one entry of the `volumes` property, the keys of
+// every type among them. Each call returns a new value.
 func VolumeEntrySchema() oam.PropertySchema {
 	return *schemaVolumes().Items
 }
