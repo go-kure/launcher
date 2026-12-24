@@ -488,12 +488,22 @@ func componentPurityCall(typ string, rule oam.ComponentLoweringRule) loweringCal
 	}
 }
 
+// purityCapabilities is the one capability the purity tests add to the profile:
+// a rendering with a nested map, which a rule must not write through.
+const purityCapabilities = `  capabilities:
+    ingress:
+      rendering:
+        networkPolicy:
+          trafficSources:
+            - namespace: ingress-nginx
+`
+
 // profileCapabilities evaluates labelInvariantProfile the way `kurel build`
 // does (ParseClusterProfile, then EvaluateProfile) and returns the bindings the
 // engine hands a rule through its LoweringContext.
 func profileCapabilities(t *testing.T) map[string]oam.CapabilityBinding {
 	t.Helper()
-	profile, err := oam.ParseClusterProfile([]byte(labelInvariantProfile))
+	profile, err := oam.ParseClusterProfile([]byte(labelInvariantProfile + purityCapabilities))
 	if err != nil {
 		t.Fatalf("parsing the test profile: %v", err)
 	}
@@ -576,7 +586,13 @@ func traitPurityCall(typ string, rule oam.TraitLoweringRule) loweringCall {
 		caps := profileCapabilities(t)
 		doc := parsePurityInput(t, "purity", host, hostProps, typ, fx.props)
 		authored := &doc.Spec.Components[0]
-		lctx := purityContext(doc, authored, typ, 0).WithCapabilities(caps)
+		lctx := purityContext(doc, authored, typ, 0)
+		if typ == "expose" {
+			got := engineContext(t, rule, fx.props)
+			got.Document, got.Component, got.Origin, got.Namer = lctx.Document, lctx.Component, lctx.Origin, lctx.Namer
+			lctx = got
+		}
+		lctx = lctx.WithCapabilities(caps)
 
 		member := authored
 		hostDoc := doc
@@ -615,6 +631,43 @@ func traitPurityCall(typ string, rule oam.TraitLoweringRule) loweringCall {
 			run: func() (oam.LoweringResult, error) { return rule.LowerTrait(&resolved, lctx) },
 		}
 	}
+}
+
+// capturingRule keeps the context the engine hands the rule it wraps.
+type capturingRule struct {
+	oam.TraitLoweringRule
+	got *oam.LoweringContext
+}
+
+func (c capturingRule) PropertySchema() map[string]oam.PropertySchema {
+	return c.TraitLoweringRule.(oam.PropertySchemaProvider).PropertySchema()
+}
+
+func (c capturingRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.LoweringResult, error) {
+	*c.got = lctx
+	return c.TraitLoweringRule.LowerTrait(trait, lctx)
+}
+
+// engineContext is the context the engine hands rule for a trait with props under the
+// classes of the test profile. A rule reads its class from the context, and only the
+// engine can set it there.
+func engineContext(t *testing.T, rule oam.TraitLoweringRule, props map[string]any) oam.LoweringContext {
+	t.Helper()
+	profile, err := oam.ParseClusterProfile([]byte(labelInvariantProfile))
+	if err != nil {
+		t.Fatalf("parsing the test profile: %v", err)
+	}
+	var got oam.LoweringContext
+	tr := oam.NewTransformer(builtinComponentHandlers(), nil)
+	tr.RegisterTraitLowering(capturingRule{TraitLoweringRule: rule, got: &got})
+	doc := parsePurityInput(t, "purity", "deployment", map[string]any{"image": "nginx:1", "port": 8080}, rule.TraitType(), props)
+	// The transform may fail after the rule, which emits traits with no handler here; only
+	// the context is wanted.
+	_, err = tr.Transform(doc, oam.TransformContext{Namespace: "ns", Classes: profile.Spec.Classes})
+	if got.Component == nil {
+		t.Fatalf("the engine did not reach the %s rule: %v", rule.TraitType(), err)
+	}
+	return got
 }
 
 // builtinPurityCalls returns one call per built-in lowering rule, keyed
@@ -937,7 +990,7 @@ type changeRule struct {
 }
 
 func (changeRule) ComponentType() string { return "change" }
-func (changeRule) TraitType() string     { return "expose" }
+func (changeRule) TraitType() string     { return "ingress" }
 func (r changeRule) LowerComponent(comp *oam.Component, lctx oam.LoweringContext) (oam.LoweringResult, error) {
 	r.change(r.t, comp, nil, lctx)
 	return oam.LoweringResult{Components: []oam.Component{{Name: comp.Name, Type: "deployment"}}}, nil
@@ -1075,27 +1128,27 @@ func TestLoweringPurity_ReportsRulesThatChangeTheirInputs(t *testing.T) {
 		}, true},
 		// The trait's maps are a deep copy of the rendering: a write to the
 		// capability's nested map stays there when the trait's copy is cleaned up.
-		{"capability nested rendering behind a trait copy", changeNestedExposeRendering, true},
-		{"capability rendering", changeExposeRendering, true},
+		{"capability nested rendering behind a trait copy", changeNestedIngressRendering, true},
+		{"capability rendering", changeIngressRendering, true},
 		{"reads only", func(_ testing.TB, _ *oam.Component, trait *oam.Trait, lctx oam.LoweringContext) {
 			_ = trait.Properties["rules"]
 			_ = lctx.Component.Name
-			_, _ = lctx.Capability("expose")
+			_, _ = lctx.Capability("ingress")
 		}, false},
 	} {
 		t.Run("trait/"+tc.name, func(t *testing.T) {
 			rec := &recordingReporter{}
-			checkLoweringPurity(t, rec, tc.name, traitPurityCall("expose", changeRule{t: t, change: tc.change}), nil)
+			checkLoweringPurity(t, rec, tc.name, traitPurityCall("ingress", changeRule{t: t, change: tc.change}), nil)
 			assertInputsReport(t, rec, tc.report)
 		})
 	}
 }
 
-// changeNestedExposeRendering writes to a nested map of the expose rendering that
-// the trait also carries a copy of, and cleans the copy up. t is the subtest that
+// changeNestedIngressRendering writes to a nested map of the ingress rendering
+// that the trait also carries a copy of, and cleans the copy up. t is the subtest that
 // runs the rule.
-func changeNestedExposeRendering(t testing.TB, _ *oam.Component, trait *oam.Trait, lctx oam.LoweringContext) {
-	binding, _ := lctx.Capability("expose")
+func changeNestedIngressRendering(t testing.TB, _ *oam.Component, trait *oam.Trait, lctx oam.LoweringContext) {
+	binding, _ := lctx.Capability("ingress")
 	for k, v := range binding.Rendering {
 		nested, ok := v.(map[string]any)
 		theirs, mine := trait.Properties[k].(map[string]any)
@@ -1105,14 +1158,14 @@ func changeNestedExposeRendering(t testing.TB, _ *oam.Component, trait *oam.Trai
 			return
 		}
 	}
-	t.Fatal("the expose rendering has no nested map the trait also carries")
+	t.Fatal("the ingress rendering has no nested map the trait also carries")
 }
 
-// changeExposeRendering writes to the expose rendering itself.
-func changeExposeRendering(t testing.TB, _ *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
-	binding, ok := lctx.Capability("expose")
+// changeIngressRendering writes to the ingress rendering itself.
+func changeIngressRendering(t testing.TB, _ *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
+	binding, ok := lctx.Capability("ingress")
 	if !ok || binding.Rendering == nil {
-		t.Fatal("the test profile binds no expose rendering to change")
+		t.Fatal("the test profile binds no ingress rendering to change")
 	}
 	binding.Rendering["changed"] = true
 }
@@ -1137,8 +1190,8 @@ func (d *driftT) Fatal(args ...any) {
 // parent test".
 func TestLoweringPurity_FixtureDriftIsReportedOnTheCallersT(t *testing.T) {
 	for name, change := range map[string]func(testing.TB, *oam.Component, *oam.Trait, oam.LoweringContext){
-		"the nested rendering is gone": changeNestedExposeRendering,
-		"the rendering is gone":        changeExposeRendering,
+		"the nested rendering is gone": changeNestedIngressRendering,
+		"the rendering is gone":        changeIngressRendering,
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := &driftT{TB: t}
@@ -1152,7 +1205,7 @@ func TestLoweringPurity_FixtureDriftIsReportedOnTheCallersT(t *testing.T) {
 			if d.reported == "" {
 				t.Fatal("the closure reported no fixture drift on the t it was handed")
 			}
-			if !strings.Contains(d.reported, "expose") {
+			if !strings.Contains(d.reported, "ingress") {
 				t.Errorf("drift message = %q, want the closure's own", d.reported)
 			}
 		})

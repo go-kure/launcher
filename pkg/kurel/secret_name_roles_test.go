@@ -39,18 +39,16 @@ const namingSecretTraits = `        - type: expose
                   key: prod/web/db
 `
 
-// withManagedTLS gives ctx the expose capability of an ingress controller with
-// a cert-manager cluster issuer, so the expose trait manages its Ingress's TLS,
-// and a default issuer class for the certificate trait.
+// nginxIngressClass is the default IngressClass class of the tests whose
+// expose trait goes onto an Ingress.
+func nginxIngressClass() oam.ClusterClass {
+	return oam.ClusterClass{Type: "networking.k8s.io/v1/IngressClass", Name: "nginx", Serves: []string{"public"}, Default: true}
+}
+
+// withManagedTLS gives ctx an IngressClass and a default issuer class, so the
+// expose trait manages its Ingress's TLS and the certificate trait has a class.
 func withManagedTLS(ctx oam.TransformContext) oam.TransformContext {
-	ctx.Capabilities = map[string]oam.CapabilityBinding{
-		"expose": {Rendering: map[string]any{
-			"controllerType":           "ingress",
-			"ingressClassName":         "nginx",
-			"certManagerClusterIssuer": "letsencrypt",
-		}},
-	}
-	ctx.Classes = append(prodIssuerClasses(), vaultStoreClasses()...)
+	ctx.Classes = append(append(prodIssuerClasses(), nginxIngressClass()), vaultStoreClasses()...)
 	return ctx
 }
 
@@ -228,7 +226,7 @@ func TestSecretRoles_ManagedTLSNotPassedThroughExpose(t *testing.T) {
 	}
 	ctx := namingContext(nil)
 	ctx.Domain = kurelDomain
-	ctx.Capabilities = map[string]oam.CapabilityBinding{"expose": {Rendering: map[string]any{"controllerType": "ingress"}}}
+	ctx.Classes = []oam.ClusterClass{nginxIngressClass()}
 	_, err = transformer.Transform(app, ctx)
 	const want = "managedTLS is not a property of the expose trait"
 	if err == nil || !strings.Contains(err.Error(), want) {

@@ -22,6 +22,12 @@ const webappType = "webapp.acme.example@v1"
 func registered(t *testing.T, doc string) (*oam.Transformer, *model.Registry) {
 	t.Helper()
 	tr := expandTransformer(t)
+	return tr, registerModel(t, tr, doc)
+}
+
+// registerModel registers the model doc on tr.
+func registerModel(t *testing.T, tr *oam.Transformer, doc string) *model.Registry {
+	t.Helper()
 	reg := model.NewRegistry(tr)
 	m, err := model.Load([]byte(doc))
 	if err != nil {
@@ -30,7 +36,7 @@ func registered(t *testing.T, doc string) (*oam.Transformer, *model.Registry) {
 	if err := reg.Register(m); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	return tr, reg
+	return reg
 }
 
 // objects is every object a Transform of comps generates, as JSON, by (kind, name).

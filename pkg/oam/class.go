@@ -403,9 +403,10 @@ func fellBack(kinds []string, done ClassResolution) string {
 	return fmt.Sprintf("no %s class of the Cluster Profile serves %q; %s", kindNames(kinds), done.Alias, taken)
 }
 
-// checkNoClassCapability refuses a `pvc`, `certificate` or `external-secret`
-// binding, also a scoped one: the trait takes its class from the classes, so
-// nothing would read it. Of several bindings it names the first in key order.
+// checkNoClassCapability refuses a `pvc`, `certificate`, `external-secret` or
+// `expose` binding, also a scoped one: the trait takes its class from the
+// classes, so nothing would read it. Of several bindings it names the first in
+// key order.
 func checkNoClassCapability(capabilities map[string]CapabilityBinding) error {
 	first, instead := "", ""
 	for key := range capabilities {
@@ -417,6 +418,9 @@ func checkNoClassCapability(capabilities map[string]CapabilityBinding) error {
 			say = "state the cluster's ClusterIssuers under spec.classes, as entries of type cert-manager.io/v1/ClusterIssuer"
 		case "external-secret":
 			say = "state the cluster's ClusterSecretStores under spec.classes, as entries of type external-secrets.io/v1/ClusterSecretStore, and write refreshInterval on the trait"
+		case "expose":
+			say = "state the cluster's IngressClasses and Gateways under spec.classes, as entries of type " +
+				"networking.k8s.io/v1/IngressClass or gateway.networking.k8s.io/v1/Gateway, and its ClusterIssuers as entries of type cert-manager.io/v1/ClusterIssuer"
 		default:
 			continue
 		}

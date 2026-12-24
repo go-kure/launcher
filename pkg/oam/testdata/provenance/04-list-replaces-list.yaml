@@ -4,4 +4,4 @@ entries:
   path: ports[0]
   source:
     kind: authored
-  trait: expose
+  trait: publish

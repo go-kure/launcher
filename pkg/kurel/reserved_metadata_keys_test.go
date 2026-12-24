@@ -486,9 +486,7 @@ func TestReservedMetadataKeys_EveryCarrier(t *testing.T) {
 		cluster, err := transformer.Transform(validated, oam.TransformContext{
 			Domain:               kurelDomain,
 			ReservedMetadataKeys: []string{"platform.example/", "example.org/tenant"},
-			Capabilities: map[string]oam.CapabilityBinding{"expose": {Rendering: map[string]any{
-				"controllerType": "ingress", "ingressClassName": "nginx",
-			}}},
+			Classes:              []oam.ClusterClass{nginxIngressClass()},
 		})
 		if err != nil {
 			return err

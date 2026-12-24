@@ -10,9 +10,7 @@ import (
 )
 
 // ingressWildcardApp builds a webservice + plain ingress trait that authors
-// allowedHostnameWildcard inline — bypassing the "expose" trait (and its own
-// PlatformReserved marking on ExposeRule.PropertySchema) entirely by targeting
-// IngressHandler directly.
+// allowedHostnameWildcard inline, targeting IngressHandler directly.
 func ingressWildcardApp(wildcard string) *oam.Application {
 	return &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
@@ -50,10 +48,8 @@ func ingressWildcardTransformer() *oam.Transformer {
 // allowedHostnameWildcard as platform-reserved in prose only (the doc comment above
 // PropertySchema), without the PropertySchema.PlatformReserved flag that actually
 // wires into enforcePlatformReserved (transform.go's applyTraits, for a non-sealed,
-// directly-authored trait). That let an author bypass hostname-wildcard enforcement by
-// authoring the "ingress" trait directly instead of going through "expose" (whose own
-// ExposeRule.PropertySchema already reserved this key). This test proves the bypass is
-// now closed: authoring allowedHostnameWildcard inline on a directly-authored ingress
+// directly-authored trait). That let an author set the platform's hostname wildcard.
+// This test proves it cannot:authoring allowedHostnameWildcard inline on a directly-authored ingress
 // trait is rejected exactly like an authored networkPolicy is (platform_reserved_test.go,
 // TestLower_RejectsAuthoredPlatformReservedTraitProperty, mirrored here for the ingress
 // trait handler position instead of the synthetic trait-lowering-rule position).
@@ -71,24 +67,14 @@ func TestIngressHandler_AllowedHostnameWildcard_InlineAuthoringRejected(t *testi
 	}
 }
 
-// TestIngressHandler_AllowedHostnameWildcard_ReservedAtEveryDeclaration pins that both
-// schemas which read this key from capability rendering (IngressHandler directly, and
-// ExposeRule which delegates to it) declare the same reservation — the mismatch this
-// fix closes.
-func TestIngressHandler_AllowedHostnameWildcard_ReservedAtEveryDeclaration(t *testing.T) {
-	declarations := map[string]oam.PropertySchemaProvider{
-		"ingress": &traits.IngressHandler{},
-		"expose":  &traits.ExposeRule{},
+// TestIngressHandler_AllowedHostnameWildcard_Reserved pins that the schema which
+// reads this key from capability rendering declares it platform-reserved.
+func TestIngressHandler_AllowedHostnameWildcard_Reserved(t *testing.T) {
+	schema, ok := (&traits.IngressHandler{}).PropertySchema()["allowedHostnameWildcard"]
+	if !ok {
+		t.Fatal("ingress declares no allowedHostnameWildcard property")
 	}
-	for name, provider := range declarations {
-		t.Run(name, func(t *testing.T) {
-			schema, ok := provider.PropertySchema()["allowedHostnameWildcard"]
-			if !ok {
-				t.Fatalf("%s declares no allowedHostnameWildcard property", name)
-			}
-			if !schema.PlatformReserved {
-				t.Errorf("%s must declare allowedHostnameWildcard platform-reserved", name)
-			}
-		})
+	if !schema.PlatformReserved {
+		t.Error("ingress must declare allowedHostnameWildcard platform-reserved")
 	}
 }

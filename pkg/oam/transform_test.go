@@ -155,18 +155,18 @@ func TestNewTransformer_Empty(t *testing.T) {
 
 func TestNewTransformer_WithHandlers(t *testing.T) {
 	ch := &stubComponentHandler{typ: "webservice"}
-	th := &stubTraitHandler{typ: "expose"}
+	th := &stubTraitHandler{typ: "publish"}
 
 	tr := NewTransformer(
 		map[string]ComponentHandler{"webservice": ch},
-		map[string]TraitHandler{"expose": th},
+		map[string]TraitHandler{"publish": th},
 	)
 
 	if got := tr.findComponentHandler("webservice"); got != ch {
 		t.Errorf("findComponentHandler(webservice) = %v, want %v", got, ch)
 	}
-	if got := tr.findTraitHandler("expose"); got != th {
-		t.Errorf("findTraitHandler(expose) = %v, want %v", got, th)
+	if got := tr.findTraitHandler("publish"); got != th {
+		t.Errorf("findTraitHandler(publish) = %v, want %v", got, th)
 	}
 }
 
@@ -208,10 +208,10 @@ func TestTransformer_RegisterComponent_PanicsOnCanHandleMismatch(t *testing.T) {
 
 func TestTransformer_RegisterTrait_OK(t *testing.T) {
 	tr := NewTransformer(nil, nil)
-	th := &stubTraitHandler{typ: "expose"}
-	tr.RegisterTrait("expose", th)
-	if got := tr.findTraitHandler("expose"); got != th {
-		t.Errorf("findTraitHandler(expose) = %v, want %v", got, th)
+	th := &stubTraitHandler{typ: "publish"}
+	tr.RegisterTrait("publish", th)
+	if got := tr.findTraitHandler("publish"); got != th {
+		t.Errorf("findTraitHandler(publish) = %v, want %v", got, th)
 	}
 }
 
@@ -233,16 +233,16 @@ func TestTransformer_RegisterTrait_CapabilityAwareWithVAD_OK(t *testing.T) {
 
 func TestTransformer_RegisterTrait_PanicsOnDuplicate(t *testing.T) {
 	tr := NewTransformer(nil, nil)
-	tr.RegisterTrait("expose", &stubTraitHandler{typ: "expose"})
+	tr.RegisterTrait("publish", &stubTraitHandler{typ: "publish"})
 	mustPanic(t, func() {
-		tr.RegisterTrait("expose", &stubTraitHandler{typ: "expose"})
+		tr.RegisterTrait("publish", &stubTraitHandler{typ: "publish"})
 	})
 }
 
 func TestTransformer_RegisterTrait_PanicsOnCanHandleMismatch(t *testing.T) {
 	tr := NewTransformer(nil, nil)
 	mustPanic(t, func() {
-		tr.RegisterTrait("expose", &stubTraitHandler{typ: "certificate"})
+		tr.RegisterTrait("publish", &stubTraitHandler{typ: "certificate"})
 	})
 }
 
@@ -331,7 +331,7 @@ func TestTransformer_RegisterPolicy_PanicsIfClaimedByPolicyLowering(t *testing.T
 // --- Pipeline: resolveCapability / buildCapabilityKey ---
 
 func TestResolveCapability_NoCapabilities(t *testing.T) {
-	trait := Trait{Type: "expose", Properties: map[string]any{"port": 80}}
+	trait := Trait{Type: "publish", Properties: map[string]any{"port": 80}}
 	got, _, _ := resolveCapability(trait, nil, nil)
 	if got.Properties["port"] != 80 {
 		t.Errorf("expected port 80, got %v", got.Properties["port"])
@@ -598,7 +598,7 @@ func TestTransform_NoTraitHandler(t *testing.T) {
 	comp := Component{
 		Name:   "web",
 		Type:   "webservice",
-		Traits: []Trait{{Type: "expose", Properties: map[string]any{}}},
+		Traits: []Trait{{Type: "publish", Properties: map[string]any{}}},
 	}
 	app := makeApp("myapp", comp)
 	_, err := tr.Transform(app, TransformContext{})
@@ -749,12 +749,12 @@ func TestConsumedCapabilities_NoMatch_NotReported(t *testing.T) {
 	// ErrMissingCapability, so a clean "no match, no error" result is reachable.
 	tr := NewTransformer(
 		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-		map[string]TraitHandler{"expose": &stubTraitHandler{typ: "expose"}},
+		map[string]TraitHandler{"publish": &stubTraitHandler{typ: "publish"}},
 	)
 	comp := Component{
 		Name:   "web",
 		Type:   "webservice",
-		Traits: []Trait{{Type: "expose", Properties: map[string]any{}}},
+		Traits: []Trait{{Type: "publish", Properties: map[string]any{}}},
 	}
 	app := makeApp("myapp", comp)
 	ctx := TransformContext{
@@ -835,9 +835,9 @@ func TestConsumedCapabilities_EmptyCapabilities_NoPanic(t *testing.T) {
 	// len(capabilities) == 0 early return through the full pipeline.
 	tr := NewTransformer(
 		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-		map[string]TraitHandler{"expose": &stubTraitHandler{typ: "expose"}},
+		map[string]TraitHandler{"publish": &stubTraitHandler{typ: "publish"}},
 	)
-	comp := Component{Name: "web", Type: "webservice", Traits: []Trait{{Type: "expose", Properties: map[string]any{}}}}
+	comp := Component{Name: "web", Type: "webservice", Traits: []Trait{{Type: "publish", Properties: map[string]any{}}}}
 	app := makeApp("myapp", comp)
 	_, result, err := tr.TransformWithPolicy(app, TransformContext{})
 	if err != nil {
@@ -876,15 +876,15 @@ func (p *constrainedPolicy) RequiredCapabilities() []string  { return p.required
 func TestTransform_CapabilityConstraint_Forbidden(t *testing.T) {
 	tr := NewTransformer(
 		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-		map[string]TraitHandler{"expose": &stubTraitHandler{typ: "expose"}},
+		map[string]TraitHandler{"publish": &stubTraitHandler{typ: "publish"}},
 	)
 	comp := Component{
 		Name:   "web",
 		Type:   "webservice",
-		Traits: []Trait{{Type: "expose", Properties: map[string]any{}}},
+		Traits: []Trait{{Type: "publish", Properties: map[string]any{}}},
 	}
 	app := makeApp("myapp", comp)
-	policy := &constrainedPolicy{forbidden: []string{"expose"}}
+	policy := &constrainedPolicy{forbidden: []string{"publish"}}
 	_, err := tr.Transform(app, TransformContext{Policy: policy})
 	if err == nil {
 		t.Fatal("expected ViolationError for forbidden capability")
@@ -898,15 +898,15 @@ func TestTransform_CapabilityConstraint_Forbidden(t *testing.T) {
 func TestTransform_CapabilityConstraint_NotInAllowedList(t *testing.T) {
 	tr := NewTransformer(
 		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-		map[string]TraitHandler{"expose": &stubTraitHandler{typ: "expose"}},
+		map[string]TraitHandler{"publish": &stubTraitHandler{typ: "publish"}},
 	)
 	comp := Component{
 		Name:   "web",
 		Type:   "webservice",
-		Traits: []Trait{{Type: "expose", Properties: map[string]any{}}},
+		Traits: []Trait{{Type: "publish", Properties: map[string]any{}}},
 	}
 	app := makeApp("myapp", comp)
-	policy := &constrainedPolicy{allowed: []string{"ingress"}} // "expose" not in list
+	policy := &constrainedPolicy{allowed: []string{"ingress"}} // "publish" not in list
 	_, err := tr.Transform(app, TransformContext{Policy: policy})
 	if err == nil {
 		t.Fatal("expected ViolationError for capability not in allowed list")
@@ -1035,12 +1035,12 @@ func TestEvaluateProfile_NonVADHandler_Passthrough(t *testing.T) {
 	// A plain TraitHandler (no CapabilityAware, no ValidateAndApplyDefaults)
 	// is registered successfully; EvaluateProfile must pass its rendering through.
 	tr := NewTransformer(nil, map[string]TraitHandler{
-		"expose": &stubTraitHandler{typ: "expose"},
+		"publish": &stubTraitHandler{typ: "publish"},
 	})
 	profile := &ClusterProfile{
 		Spec: ClusterProfileSpec{
 			Capabilities: map[string]CapabilityBinding{
-				"expose": {Rendering: map[string]any{"controllerType": "ingress"}},
+				"publish": {Rendering: map[string]any{"controllerType": "ingress"}},
 			},
 		},
 	}
@@ -1048,19 +1048,19 @@ func TestEvaluateProfile_NonVADHandler_Passthrough(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got.Spec.Capabilities["expose"].Rendering["controllerType"] != "ingress" {
+	if got.Spec.Capabilities["publish"].Rendering["controllerType"] != "ingress" {
 		t.Error("non-VAD handler should pass rendering through unchanged")
 	}
 }
 
 func TestEvaluateProfile_ValidCapability_AppliesDefaults(t *testing.T) {
 	enriched := map[string]any{"controllerType": "ingress", "ingressClassName": "nginx"}
-	handler := &errVADHandler{stubTraitHandler: stubTraitHandler{typ: "expose"}, out: enriched}
-	tr := NewTransformer(nil, map[string]TraitHandler{"expose": handler})
+	handler := &errVADHandler{stubTraitHandler: stubTraitHandler{typ: "publish"}, out: enriched}
+	tr := NewTransformer(nil, map[string]TraitHandler{"publish": handler})
 	profile := &ClusterProfile{
 		Spec: ClusterProfileSpec{
 			Capabilities: map[string]CapabilityBinding{
-				"expose": {Rendering: map[string]any{"controllerType": "ingress"}},
+				"publish": {Rendering: map[string]any{"controllerType": "ingress"}},
 			},
 		},
 	}
@@ -1068,18 +1068,18 @@ func TestEvaluateProfile_ValidCapability_AppliesDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got.Spec.Capabilities["expose"].Rendering["ingressClassName"] != "nginx" {
+	if got.Spec.Capabilities["publish"].Rendering["ingressClassName"] != "nginx" {
 		t.Error("expected enriched rendering from VAD handler")
 	}
 }
 
 func TestEvaluateProfile_InvalidCapability_ReturnsError(t *testing.T) {
-	handler := &errVADHandler{stubTraitHandler: stubTraitHandler{typ: "expose"}, err: errors.New("bad rendering")}
-	tr := NewTransformer(nil, map[string]TraitHandler{"expose": handler})
+	handler := &errVADHandler{stubTraitHandler: stubTraitHandler{typ: "publish"}, err: errors.New("bad rendering")}
+	tr := NewTransformer(nil, map[string]TraitHandler{"publish": handler})
 	profile := &ClusterProfile{
 		Spec: ClusterProfileSpec{
 			Capabilities: map[string]CapabilityBinding{
-				"expose": {Rendering: map[string]any{"controllerType": "unknown"}},
+				"publish": {Rendering: map[string]any{"controllerType": "unknown"}},
 			},
 		},
 	}
@@ -1095,12 +1095,12 @@ func TestEvaluateProfile_InvalidCapability_ReturnsError(t *testing.T) {
 
 func TestEvaluateProfile_ScopedKey(t *testing.T) {
 	enriched := map[string]any{"controllerType": "ingress", "ingressClassName": "traefik"}
-	handler := &errVADHandler{stubTraitHandler: stubTraitHandler{typ: "expose"}, out: enriched}
-	tr := NewTransformer(nil, map[string]TraitHandler{"expose": handler})
+	handler := &errVADHandler{stubTraitHandler: stubTraitHandler{typ: "publish"}, out: enriched}
+	tr := NewTransformer(nil, map[string]TraitHandler{"publish": handler})
 	profile := &ClusterProfile{
 		Spec: ClusterProfileSpec{
 			Capabilities: map[string]CapabilityBinding{
-				"expose.prod": {Rendering: map[string]any{"controllerType": "ingress"}},
+				"publish.prod": {Rendering: map[string]any{"controllerType": "ingress"}},
 			},
 		},
 	}
@@ -1108,7 +1108,7 @@ func TestEvaluateProfile_ScopedKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got.Spec.Capabilities["expose.prod"].Rendering["ingressClassName"] != "traefik" {
+	if got.Spec.Capabilities["publish.prod"].Rendering["ingressClassName"] != "traefik" {
 		t.Error("scoped key should resolve to base type and call VAD handler")
 	}
 }
@@ -1344,20 +1344,20 @@ func TestEvaluateProfile_TraitLoweringRule_AppliesCapabilityDefinitionSchemaBefo
 // branch applied a loaded CapabilityDefinition unconditionally, with no built-in
 // exemption — unlike the traitHandlers branch, mirrored by
 // TestEvaluateProfile_CapabilityDefinition_BuiltinIgnoresDefinition below. A rule
-// registered via RegisterBuiltinTraitLowering (e.g. "expose") must be exempt from a
+// registered via RegisterBuiltinTraitLowering (e.g. "publish") must be exempt from a
 // CapabilityDefinition that happens to share its type name, exactly like a built-in
 // TraitHandler is. The fixture definition does not declare "controllerType"; the
 // rendering supplies it, so if the exemption isn't honored, applyDefinitionSchema
 // rejects it as an unknown rendering property before VAD ever runs.
 func TestEvaluateProfile_TraitLoweringRule_BuiltinIgnoresDefinition(t *testing.T) {
 	tr := NewTransformer(nil, nil)
-	tr.RegisterBuiltinTraitLowering(customVADLoweringRule{typ: "expose"})
-	tr.SetCapabilityDefs(map[string]*CapabilityDefinition{"expose": capDefFixture("expose")})
+	tr.RegisterBuiltinTraitLowering(customVADLoweringRule{typ: "publish"})
+	tr.SetCapabilityDefs(map[string]*CapabilityDefinition{"publish": capDefFixture("publish")})
 
 	profile := &ClusterProfile{
 		Spec: ClusterProfileSpec{
 			Capabilities: map[string]CapabilityBinding{
-				"expose": {Rendering: map[string]any{"controllerType": "ingress"}},
+				"publish": {Rendering: map[string]any{"controllerType": "ingress"}},
 			},
 		},
 	}
@@ -1371,13 +1371,13 @@ func TestEvaluateProfile_CapabilityDefinition_BuiltinIgnoresDefinition(t *testin
 	// Definition for a built-in type declares timeout as required; even though the
 	// rendering omits it, no error fires because built-ins skip definition schema.
 	tr := NewTransformer(nil, nil)
-	tr.RegisterBuiltinTrait("expose", &customVADHandler{stubTraitHandler: stubTraitHandler{typ: "expose"}})
-	tr.SetCapabilityDefs(map[string]*CapabilityDefinition{"expose": capDefFixture("expose")})
+	tr.RegisterBuiltinTrait("publish", &customVADHandler{stubTraitHandler: stubTraitHandler{typ: "publish"}})
+	tr.SetCapabilityDefs(map[string]*CapabilityDefinition{"publish": capDefFixture("publish")})
 
 	profile := &ClusterProfile{
 		Spec: ClusterProfileSpec{
 			Capabilities: map[string]CapabilityBinding{
-				"expose": {Rendering: map[string]any{"controllerType": "ingress"}},
+				"publish": {Rendering: map[string]any{"controllerType": "ingress"}},
 			},
 		},
 	}
@@ -1505,15 +1505,15 @@ func TestTransform_BuiltinTrait_CapabilityResolved_NoDefinition_NoWarn(t *testin
 		map[string]ComponentHandler{"comp": &pipelineComponentHandler{typ: "comp"}},
 		nil,
 	)
-	tr.RegisterBuiltinTrait("expose", &stubTraitHandler{typ: "expose"})
+	tr.RegisterBuiltinTrait("publish", &stubTraitHandler{typ: "publish"})
 	tr.SetStrictCapabilities(true)
 	tr.SetWarningHandler(func(msg string) { warned = msg })
 
 	ctx := TransformContext{
 		ClusterID:    "test",
-		Capabilities: map[string]CapabilityBinding{"expose": {Rendering: map[string]any{"type": "ingress"}}},
+		Capabilities: map[string]CapabilityBinding{"publish": {Rendering: map[string]any{"type": "ingress"}}},
 	}
-	_, err := tr.Transform(minimalApp("comp", "expose"), ctx)
+	_, err := tr.Transform(minimalApp("comp", "publish"), ctx)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

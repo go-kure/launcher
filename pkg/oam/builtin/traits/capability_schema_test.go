@@ -9,9 +9,9 @@ import "testing"
 // trait (regression guard for a bug shipped in v0.1.0-alpha.9 on
 // expose.controllerType).
 func TestCapabilityInjectedFieldsNotUserRequired(t *testing.T) {
-	exposeSchema := (&ExposeRule{}).PropertySchema()
-	if exposeSchema["controllerType"].Required {
-		t.Error("expose: controllerType is capability-injected and must not be user-required")
+	// Unwritten takes the profile's default class.
+	if (&ExposeRule{}).PropertySchema()["class"].Required {
+		t.Error("expose: class must not be user-required")
 	}
 
 	certSchema := (&CertificateHandler{}).PropertySchema()

@@ -34,6 +34,8 @@ type derivedRow struct {
 	// doc is a document that leaves path out, for a component named name.
 	doc  func(typ, name string) []oam.Component
 	caps map[string]oam.CapabilityBinding
+	// classes are the Cluster Profile classes the transform runs with.
+	classes []oam.ClusterClass
 	// flux is the transform's Flux namespace.
 	flux string
 	// write is the value launcher computes: authoring it at path gives the same
@@ -182,9 +184,10 @@ func derivedContains(format ...string) func(string) []string {
 }
 
 func derivedRows() []derivedRow {
-	exposeIngress := map[string]oam.CapabilityBinding{"expose": {Rendering: map[string]any{
-		"controllerType": "ingress", "certManagerClusterIssuer": "letsencrypt",
-	}}}
+	exposeIngress := []oam.ClusterClass{
+		{Type: "networking.k8s.io/v1/IngressClass", Name: "nginx", Serves: []string{"public"}, Default: true},
+		{Type: "cert-manager.io/v1/ClusterIssuer", Name: "letsencrypt", Serves: []string{"public"}, Default: true},
+	}
 	kinds := []string{"deployment", "statefulset", "daemonset", "replicaset", "hardened-deployment", "hardened-statefulset", "hardened-daemonset"}
 	roles := []string{"webservice", "worker"}
 	chart := map[string]any{"chart": "podinfo", "version": "6.0.0", "source": map[string]any{"url": "https://charts.example.com"}}
@@ -310,12 +313,12 @@ func derivedRows() []derivedRow {
 
 		{trait: true, types: []string{"ingress"}, path: "name", named: true, doc: derivedOnTrait(ingress), write: derivedSuffixed("-ingress"), other: "elsewhere"},
 		{trait: true, types: []string{"httproute"}, path: "name", named: true, doc: derivedOnTrait(ownPort), write: derivedSuffixed("-httproute"), other: "elsewhere"},
-		{trait: true, types: []string{"expose"}, path: "name", named: true, doc: derivedOnTrait(expose), caps: exposeIngress, write: derivedSuffixed("-ingress"), other: "elsewhere"},
+		{trait: true, types: []string{"expose"}, path: "name", named: true, doc: derivedOnTrait(expose), classes: exposeIngress, write: derivedSuffixed("-ingress"), other: "elsewhere"},
 		{trait: true, types: []string{"ingress", "httproute"}, path: "serviceName",
 			doc:   derivedRoute(map[string]map[string]any{"ingress": ingress, "httproute": ownPort}),
 			under: backends, holds: derivedContains("name: NAME-svc\n")},
 		{trait: true, types: []string{"expose"}, path: "serviceName",
-			doc: derivedRoute(map[string]map[string]any{"expose": expose}), caps: exposeIngress,
+			doc: derivedRoute(map[string]map[string]any{"expose": expose}), classes: exposeIngress,
 			under: backends, holds: derivedContains("name: NAME-svc\n")},
 		{trait: true, types: []string{"ingress"}, path: "servicePort",
 			doc:   derivedPorted(map[string]map[string]any{"ingress": ingress}),
@@ -324,7 +327,7 @@ func derivedRows() []derivedRow {
 			doc:   derivedPorted(map[string]map[string]any{"httproute": ownPort}),
 			under: backends, holds: derivedNumber("port")},
 		{trait: true, types: []string{"expose"}, path: "servicePort",
-			doc: derivedPorted(map[string]map[string]any{"expose": expose}), caps: exposeIngress,
+			doc: derivedPorted(map[string]map[string]any{"expose": expose}), classes: exposeIngress,
 			under: backends, holds: derivedNumber("number")},
 		{trait: true, types: []string{"ingress"}, path: "rules[].paths[].backend",
 			doc: derivedOnTrait(map[string]any{"rules": []any{map[string]any{"host": "a.example.com",
@@ -344,8 +347,8 @@ func derivedRows() []derivedRow {
 		{trait: true, types: []string{"httproute"}, path: "rules[].backendRefs", doc: derivedOnTrait(ownPort),
 			write: func(n string) any { return []any{map[string]any{"name": n, "port": 8080}} },
 			other: []any{map[string]any{"name": "elsewhere", "port": 8080}}},
-		{trait: true, types: []string{"expose"}, path: "secretName", named: true, doc: derivedOnTrait(expose), caps: exposeIngress, write: derivedSuffixed("-tls"), other: "elsewhere"},
-		{trait: true, types: []string{"expose"}, path: "rules", doc: derivedOnTrait(expose), caps: exposeIngress,
+		{trait: true, types: []string{"expose"}, path: "secretName", named: true, doc: derivedOnTrait(expose), classes: exposeIngress, write: derivedSuffixed("-tls"), other: "elsewhere"},
+		{trait: true, types: []string{"expose"}, path: "rules", doc: derivedOnTrait(expose), classes: exposeIngress,
 			write: derivedFixed([]any{map[string]any{"host": "a.example.com", "paths": []any{map[string]any{}}}}),
 			other: []any{map[string]any{"host": "b.example.com", "paths": []any{map[string]any{}}}}},
 
@@ -411,7 +414,7 @@ func derivedObjects(r derivedRow, comps []oam.Component) (string, error) {
 	}
 	cluster, _, err := tr.TransformWithPolicy(validated, oam.TransformContext{
 		Namespace: "default", FluxNamespace: r.flux, Policy: probe.NoPolicy(), Capabilities: r.caps,
-		Classes: []oam.ClusterClass{{Name: "vault", Type: "external-secrets.io/v1/ClusterSecretStore", Default: true}},
+		Classes: append(slices.Clone(r.classes), oam.ClusterClass{Name: "vault", Type: "external-secrets.io/v1/ClusterSecretStore", Default: true}),
 	})
 	if err != nil {
 		return "", err

@@ -40,11 +40,8 @@ kind: ClusterProfile
 metadata:
   name: test-cluster
 spec:
-  capabilities:
-    expose:
-      rendering:
-        controllerType: ingress
-        ingressClassName: nginx
+  classes:
+    - {name: nginx, type: networking.k8s.io/v1/IngressClass, default: true, serves: [public]}
 `
 
 func writeTempFile(t *testing.T, dir, name, content string) string {
@@ -400,11 +397,8 @@ metadata:
 spec:
   gitops:
     url: https://git.example.com
-  capabilities:
-    expose:
-      rendering:
-        controllerType: ingress
-        ingressClassName: nginx
+  classes:
+    - {name: nginx, type: networking.k8s.io/v1/IngressClass, default: true, serves: [public]}
 `
 	dir := t.TempDir()
 	appPath := writeTempFile(t, dir, "app.yaml", testAppYAML)

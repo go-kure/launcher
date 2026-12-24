@@ -74,8 +74,8 @@ func reachTransformer() *oam.Transformer {
 	return tr
 }
 
-var reachContext = oam.TransformContext{Capabilities: map[string]oam.CapabilityBinding{
-	"expose": {Rendering: map[string]any{"controllerType": "ingress", "ingressClassName": "nginx"}},
+var reachContext = oam.TransformContext{Classes: []oam.ClusterClass{
+	{Name: "nginx", Type: "networking.k8s.io/v1/IngressClass", Default: true, Serves: []string{"public"}},
 }}
 
 // buildReach transforms one component in the application namespace "default"

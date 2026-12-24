@@ -3,11 +3,13 @@ kind: ClusterProfile
 metadata:
   name: staging-with-redis-sidecar
 spec:
+  classes:
+    - name: nginx
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      serves:
+        - public
   capabilities:
-    expose:
-      rendering:
-        controllerType: ingress
-        ingressClassName: nginx
     # Rendering values for the custom redis-sidecar trait.
     # The definitions/redis-sidecar.yaml CapabilityDefinition validates
     # these keys and applies defaults for absent optional properties.

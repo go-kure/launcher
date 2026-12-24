@@ -302,13 +302,13 @@ func TestTraitWhen_InABuild(t *testing.T) {
         image: registry.example/app:1
         port: 8080
       traits:
-        - type: expose.launcher.gokure.dev@v1
+        - type: `+boundIdentity+`
           when: "${ inputs.expose == true }"
           properties:
             scope: internal
-            hostnames: [app.example]
 `)
-	tr, _ := registered(t, doc)
+	tr, _ := boundTransformer(t)
+	registerModel(t, tr, doc)
 	// With the input unset the trait is not emitted, so no capability is asked for.
 	res, err := transformModelApp(t, tr, orders(), nil)
 	if err != nil {
@@ -322,11 +322,11 @@ func TestTraitWhen_InABuild(t *testing.T) {
 	if _, err := transformModelApp(t, tr, on, nil); !errors.Is(err, oam.ErrMissingCapability) {
 		t.Fatalf("expose set without a binding: want ErrMissingCapability, got %v", err)
 	}
-	res, err = transformModelApp(t, tr, on, exposeCapabilities())
+	res, err = transformModelApp(t, tr, on, boundCapabilities())
 	if err != nil {
 		t.Fatalf("expose set with a binding: %v", err)
 	}
-	if want := []string{"expose.internal"}; !reflect.DeepEqual(res.ConsumedCapabilities, want) {
+	if want := []string{boundType + ".internal"}; !reflect.DeepEqual(res.ConsumedCapabilities, want) {
 		t.Errorf("expose set consumed %v, want %v", res.ConsumedCapabilities, want)
 	}
 }

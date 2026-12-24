@@ -76,7 +76,7 @@ spec:
     traits:
     - type: expose
       properties:
-        scope: internal
+        class: internal
         rules:
         - host: api.internal.example.com
           paths:

@@ -1,9 +1,9 @@
 package traits_test
 
 import (
-	"fmt"
 	"maps"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -14,7 +14,6 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/traits"
@@ -50,160 +49,6 @@ func (w *namedWebConfig) Generate(_ *stack.Application) ([]*client.Object, error
 
 func newWebApp(name, namespace string) *stack.Application {
 	return stack.NewApplication(name, namespace, &webConfig{port: 80})
-}
-
-// applyExpose is the C5 port of a direct ExposeHandler.Apply(trait, app, bundle)
-// call: it lowers trait via ExposeRule.LowerTrait — trait.Properties must already
-// carry any capability-rendered values inline, exactly as a pre-lowering-merge
-// caller would have supplied them to the old handler directly — then feeds the one
-// emitted trait to the real handler (IngressHandler or HTTPRouteHandler) it names,
-// reproducing what the engine's fixpoint plus applyTraits would do end to end.
-func applyExpose(trait *oam.Trait, app *stack.Application, bundle *stack.Bundle) error {
-	lctx := oam.LoweringContext{Component: &oam.Component{Name: app.Name}}
-	result, err := (traits.ExposeRule{}).LowerTrait(trait, lctx)
-	if err != nil {
-		return err
-	}
-	emitted := result.Traits[0]
-	var handler oam.TraitHandler
-	switch emitted.Type {
-	case "ingress":
-		handler = &traits.IngressHandler{}
-	case "httproute":
-		handler = &traits.HTTPRouteHandler{}
-	default:
-		return fmt.Errorf("applyExpose: unexpected emitted trait type %q", emitted.Type)
-	}
-	return handler.Apply(&emitted, app, bundle)
-}
-
-// --- ExposeRule.ValidateAndApplyDefaults ---
-
-func TestExposeRule_ValidateAndApplyDefaults_ValidIngress(t *testing.T) {
-	h := &traits.ExposeRule{}
-	rendering := map[string]any{
-		"controllerType":   "ingress",
-		"ingressClassName": "nginx",
-	}
-	got, err := h.ValidateAndApplyDefaults(rendering)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got == nil {
-		t.Fatal("expected non-nil rendering")
-	}
-}
-
-func TestExposeRule_ValidateAndApplyDefaults_MissingControllerType(t *testing.T) {
-	h := &traits.ExposeRule{}
-	rendering := map[string]any{
-		"ingressClassName": "nginx",
-	}
-	_, err := h.ValidateAndApplyDefaults(rendering)
-	if err == nil {
-		t.Fatal("expected error for missing controllerType")
-	}
-}
-
-func TestExposeRule_ValidateAndApplyDefaults_Gateway_Valid(t *testing.T) {
-	h := &traits.ExposeRule{}
-	rendering := map[string]any{
-		"controllerType": "gateway",
-		"gatewayName":    "my-gateway",
-	}
-	got, err := h.ValidateAndApplyDefaults(rendering)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got["gatewayNamespace"] != "gateway-system" {
-		t.Errorf("expected gatewayNamespace defaulted to 'gateway-system', got: %v", got["gatewayNamespace"])
-	}
-}
-
-func TestExposeRule_ValidateAndApplyDefaults_MissingIngressClassName(t *testing.T) {
-	h := &traits.ExposeRule{}
-	rendering := map[string]any{
-		"controllerType": "ingress",
-	}
-	_, err := h.ValidateAndApplyDefaults(rendering)
-	if err == nil {
-		t.Fatal("expected error for missing ingressClassName")
-	}
-	if !strings.Contains(err.Error(), "ingressClassName") {
-		t.Errorf("expected 'ingressClassName' in error, got: %v", err)
-	}
-}
-
-func TestExposeRule_ValidateAndApplyDefaults_IngressWithGatewayFields(t *testing.T) {
-	h := &traits.ExposeRule{}
-	rendering := map[string]any{
-		"controllerType":   "ingress",
-		"ingressClassName": "nginx",
-		"gatewayName":      "my-gw",
-	}
-	_, err := h.ValidateAndApplyDefaults(rendering)
-	if err == nil {
-		t.Fatal("expected mutual exclusivity error")
-	}
-	if !strings.Contains(err.Error(), "gatewayName") {
-		t.Errorf("expected 'gatewayName' in error, got: %v", err)
-	}
-}
-
-func TestExposeRule_ValidateAndApplyDefaults_UnknownField(t *testing.T) {
-	h := &traits.ExposeRule{}
-	rendering := map[string]any{
-		"controllerType":   "ingress",
-		"ingressClassName": "nginx",
-		"unknownField":     "value",
-	}
-	_, err := h.ValidateAndApplyDefaults(rendering)
-	if err == nil {
-		t.Fatal("expected error for unknown field")
-	}
-}
-
-// --- ExposeRule.LowerTrait + real handler.Apply ---
-
-func TestExposeRule_Apply_DispatchesToIngress(t *testing.T) {
-	trait := &oam.Trait{
-		Type: "expose",
-		Properties: map[string]any{
-			"controllerType":   "ingress",
-			"ingressClassName": "nginx",
-			"rules": []any{
-				map[string]any{
-					"host": "example.com",
-					"paths": []any{
-						map[string]any{"path": "/"},
-					},
-				},
-			},
-		},
-	}
-	app := newWebApp("my-app", "default")
-	bundle := newBundle()
-	if err := applyExpose(trait, app, bundle); err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-	if len(bundle.Applications) != 1 {
-		t.Errorf("expected 1 sub-application, got %d", len(bundle.Applications))
-	}
-}
-
-func TestExposeRule_Apply_UnsupportedControllerType(t *testing.T) {
-	trait := &oam.Trait{
-		Type: "expose",
-		Properties: map[string]any{
-			"controllerType": "foo",
-		},
-	}
-	app := newApp("my-app", "default")
-	bundle := newBundle()
-	err := applyExpose(trait, app, bundle)
-	if err == nil {
-		t.Fatal("expected error for unsupported controllerType")
-	}
 }
 
 // --- IngressHandler.Apply ---
@@ -288,13 +133,6 @@ func TestExposeRule_TraitType(t *testing.T) {
 	r := traits.ExposeRule{}
 	if got := r.TraitType(); got != "expose" {
 		t.Errorf("TraitType() = %q, want \"expose\"", got)
-	}
-}
-
-func TestExposeRule_CapabilityRequired(t *testing.T) {
-	h := &traits.ExposeRule{}
-	if !h.CapabilityRequired() {
-		t.Error("expected true")
 	}
 }
 
@@ -616,7 +454,7 @@ func TestCertificateConfig_Generate_NoPrivateKey(t *testing.T) {
 // with its parameter set as the size or with none.
 func TestCertificateConfig_Generate_MLDSAPrivateKey(t *testing.T) {
 	for _, size := range []int{0, 44, 65, 87} {
-		t.Run(fmt.Sprint(size), func(t *testing.T) {
+		t.Run(strconv.Itoa(size), func(t *testing.T) {
 			pk := map[string]any{"algorithm": "MLDSA"}
 			if size != 0 {
 				pk["size"] = size
@@ -2058,176 +1896,6 @@ func TestVolsyncConfig_Generate(t *testing.T) {
 	}
 	if len(objects) != 1 {
 		t.Fatalf("expected 1 object, got %d", len(objects))
-	}
-}
-
-// --- ExposeRule gateway validation ---
-
-func TestExposeRule_ValidateAndApplyDefaults_Gateway_MissingGatewayName(t *testing.T) {
-	h := &traits.ExposeRule{}
-	rendering := map[string]any{
-		"controllerType": "gateway",
-	}
-	_, err := h.ValidateAndApplyDefaults(rendering)
-	if err == nil {
-		t.Fatal("expected error for missing gatewayName")
-	}
-	if !strings.Contains(err.Error(), "gatewayName") {
-		t.Errorf("expected 'gatewayName' in error, got: %v", err)
-	}
-}
-
-func TestExposeRule_ValidateAndApplyDefaults_Gateway_DefaultNamespace(t *testing.T) {
-	h := &traits.ExposeRule{}
-	rendering := map[string]any{
-		"controllerType": "gateway",
-		"gatewayName":    "prod-gateway",
-	}
-	got, err := h.ValidateAndApplyDefaults(rendering)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got["gatewayNamespace"] != "gateway-system" {
-		t.Errorf("expected gatewayNamespace='gateway-system', got: %v", got["gatewayNamespace"])
-	}
-}
-
-func TestExposeRule_ValidateAndApplyDefaults_Gateway_ExplicitNamespace(t *testing.T) {
-	h := &traits.ExposeRule{}
-	rendering := map[string]any{
-		"controllerType":   "gateway",
-		"gatewayName":      "prod-gateway",
-		"gatewayNamespace": "infra",
-	}
-	got, err := h.ValidateAndApplyDefaults(rendering)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got["gatewayNamespace"] != "infra" {
-		t.Errorf("expected gatewayNamespace='infra', got: %v", got["gatewayNamespace"])
-	}
-}
-
-func TestExposeRule_ValidateAndApplyDefaults_Gateway_RejectsIngressClassName(t *testing.T) {
-	h := &traits.ExposeRule{}
-	rendering := map[string]any{
-		"controllerType":   "gateway",
-		"gatewayName":      "prod-gateway",
-		"ingressClassName": "nginx",
-	}
-	_, err := h.ValidateAndApplyDefaults(rendering)
-	if err == nil {
-		t.Fatal("expected error for ingressClassName in gateway rendering")
-	}
-	if !strings.Contains(err.Error(), "ingressClassName") {
-		t.Errorf("expected 'ingressClassName' in error, got: %v", err)
-	}
-}
-
-func TestExposeRule_ValidateAndApplyDefaults_UnsupportedControllerType(t *testing.T) {
-	h := &traits.ExposeRule{}
-	rendering := map[string]any{
-		"controllerType": "foo",
-	}
-	_, err := h.ValidateAndApplyDefaults(rendering)
-	if err == nil {
-		t.Fatal("expected error for unsupported controllerType")
-	}
-	if !strings.Contains(err.Error(), "foo") {
-		t.Errorf("expected 'foo' in error, got: %v", err)
-	}
-}
-
-// --- ExposeRule.LowerTrait + real handler.Apply gateway dispatch ---
-
-func TestExposeRule_Apply_Gateway_DispatchesToHTTPRoute(t *testing.T) {
-	trait := &oam.Trait{
-		Type: "expose",
-		Properties: map[string]any{
-			"controllerType": "gateway",
-			"gatewayName":    "my-gw",
-			"rules":          []any{map[string]any{}},
-		},
-	}
-	app := newWebApp("web", "default")
-	bundle := newBundle()
-	if err := applyExpose(trait, app, bundle); err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-	if len(bundle.Applications) != 1 {
-		t.Fatalf("expected 1 sub-application, got %d", len(bundle.Applications))
-	}
-	subApp := bundle.Applications[0]
-	objs, err := subApp.Config.Generate(subApp)
-	if err != nil {
-		t.Fatalf("Generate: %v", err)
-	}
-	if len(objs) != 1 {
-		t.Fatalf("expected 1 object, got %d", len(objs))
-	}
-	route, ok := (*objs[0]).(*gatewayv1.HTTPRoute)
-	if !ok {
-		t.Fatalf("expected *gatewayv1.HTTPRoute, got %T", *objs[0])
-	}
-	if len(route.Spec.ParentRefs) != 1 {
-		t.Fatalf("expected 1 parentRef, got %d", len(route.Spec.ParentRefs))
-	}
-	pr := route.Spec.ParentRefs[0]
-	if string(pr.Name) != "my-gw" {
-		t.Errorf("parentRef.Name = %q, want \"my-gw\"", pr.Name)
-	}
-	if pr.Namespace == nil || string(*pr.Namespace) != "gateway-system" {
-		t.Errorf("parentRef.Namespace = %v, want \"gateway-system\"", pr.Namespace)
-	}
-}
-
-func TestExposeRule_Apply_Gateway_ExplicitNamespace(t *testing.T) {
-	trait := &oam.Trait{
-		Type: "expose",
-		Properties: map[string]any{
-			"controllerType":   "gateway",
-			"gatewayName":      "my-gw",
-			"gatewayNamespace": "infra",
-			"rules":            []any{map[string]any{}},
-		},
-	}
-	app := newWebApp("web", "default")
-	bundle := newBundle()
-	if err := applyExpose(trait, app, bundle); err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-	subApp := bundle.Applications[0]
-	objs, err := subApp.Config.Generate(subApp)
-	if err != nil {
-		t.Fatalf("Generate: %v", err)
-	}
-	route, ok := (*objs[0]).(*gatewayv1.HTTPRoute)
-	if !ok {
-		t.Fatalf("expected *gatewayv1.HTTPRoute, got %T", *objs[0])
-	}
-	pr := route.Spec.ParentRefs[0]
-	if pr.Namespace == nil || string(*pr.Namespace) != "infra" {
-		t.Errorf("parentRef.Namespace = %v, want \"infra\"", pr.Namespace)
-	}
-}
-
-func TestExposeRule_Apply_Gateway_NoServicePort_Errors(t *testing.T) {
-	trait := &oam.Trait{
-		Type: "expose",
-		Properties: map[string]any{
-			"controllerType": "gateway",
-			"gatewayName":    "my-gw",
-			"rules":          []any{map[string]any{}},
-		},
-	}
-	app := newApp("wrk", "default")
-	bundle := newBundle()
-	err := applyExpose(trait, app, bundle)
-	if err == nil {
-		t.Fatal("expected error for component with no service port")
-	}
-	if !strings.Contains(err.Error(), "no service port") {
-		t.Errorf("expected 'no service port' in error, got: %v", err)
 	}
 }
 

@@ -68,13 +68,13 @@ func capabilityRefusals() []capabilityRefusal {
 		return func(t *testing.T) error {
 			tr := NewTransformer(
 				map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-				map[string]TraitHandler{"expose": &stubTraitHandler{typ: "expose"}},
+				map[string]TraitHandler{"publish": &stubTraitHandler{typ: "publish"}},
 			)
 			_, err := tr.Transform(makeApp("myapp", comp), TransformContext{Policy: p})
 			return err
 		}
 	}
-	exposed := Component{Name: "web", Type: "webservice", Traits: []Trait{{Type: "expose", Properties: map[string]any{}}}}
+	exposed := Component{Name: "web", Type: "webservice", Traits: []Trait{{Type: "publish", Properties: map[string]any{}}}}
 	return []capabilityRefusal{
 		{name: "required, nested, named capability", key: "issuer",
 			text:  `component "web": trait "issuer": properties.issuerRef: "name" is required; neither the trait nor capability "issuer"'s rendering sets it`,
@@ -106,13 +106,13 @@ func capabilityRefusals() []capabilityRefusal {
 			build: oneOf(
 				map[string]any{"inline": "x", "source": map[string]any{"tag": "v1"}},
 				map[string]any{"source": map[string]any{"digest": "sha"}})},
-		{name: "EvaluateProfile, handler refuses the rendering", key: "expose",
-			text: `capability "expose": bad rendering`,
+		{name: "EvaluateProfile, handler refuses the rendering", key: "publish",
+			text: `capability "publish": bad rendering`,
 			build: func(t *testing.T) error {
-				h := &errVADHandler{stubTraitHandler: stubTraitHandler{typ: "expose"}, err: errors.New("bad rendering")}
-				tr := NewTransformer(nil, map[string]TraitHandler{"expose": h})
+				h := &errVADHandler{stubTraitHandler: stubTraitHandler{typ: "publish"}, err: errors.New("bad rendering")}
+				tr := NewTransformer(nil, map[string]TraitHandler{"publish": h})
 				profile := &ClusterProfile{Spec: ClusterProfileSpec{Capabilities: map[string]CapabilityBinding{
-					"expose": {Rendering: map[string]any{"controllerType": "unknown"}},
+					"publish": {Rendering: map[string]any{"controllerType": "unknown"}},
 				}}}
 				_, err := tr.EvaluateProfile(profile)
 				return err
@@ -183,12 +183,12 @@ func capabilityRefusals() []capabilityRefusal {
 		{name: "rendering key holds no property value", key: "store",
 			text:  `capability "store" rendering key "class": value is or holds chan int, which is not a property value (a string, boolean, number, list or string-keyed object)`,
 			build: store(&defaultsComponentHandler{}, map[string]any{"class": make(chan int)}, map[string]any{})},
-		{name: "policy, forbidden", key: "expose",
-			text:  `component "myapp": capability "expose" is forbidden by environment policy`,
+		{name: "policy, forbidden", key: "publish",
+			text:  `component "myapp": capability "publish" is forbidden by environment policy`,
 			inner: innerTraitCapabilityViolation,
-			build: policy(exposed, &constrainedPolicy{forbidden: []string{"expose"}})},
-		{name: "policy, not in the allowed list", key: "expose",
-			text:  `component "myapp": capability "expose" is not in the allowed list`,
+			build: policy(exposed, &constrainedPolicy{forbidden: []string{"publish"}})},
+		{name: "policy, not in the allowed list", key: "publish",
+			text:  `component "myapp": capability "publish" is not in the allowed list`,
 			inner: innerTraitCapabilityViolation,
 			build: policy(exposed, &constrainedPolicy{allowed: []string{"ingress"}})},
 		{name: "policy, required and missing", key: "ingress",

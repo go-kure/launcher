@@ -85,7 +85,7 @@ func provTransformer(c *provCapture) *Transformer {
 		},
 		map[string]TraitHandler{
 			"ingress": provTraitHandler{typ: "ingress", c: c},
-			"expose":  provTraitHandler{typ: "expose", c: c},
+			"publish": provTraitHandler{typ: "publish", c: c},
 		})
 }
 
@@ -109,7 +109,7 @@ func provScenarios() []provScenario {
 		{name: "01-authored-only", app: func() *Application {
 			return provApp(Component{Name: "web", Type: "web",
 				Properties: map[string]any{"image": "nginx", "env": map[string]any{"A": "1"}},
-				Traits:     []Trait{{Type: "expose", Properties: map[string]any{"port": 80}}}})
+				Traits:     []Trait{{Type: "publish", Properties: map[string]any{"port": 80}}}})
 		}},
 		{name: "02-nested-override", app: func() *Application {
 			return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{},
@@ -125,9 +125,9 @@ func provScenarios() []provScenario {
 		}},
 		{name: "04-list-replaces-list", app: func() *Application {
 			return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{},
-				Traits: []Trait{{Type: "expose", Properties: map[string]any{"ports": []any{8080}}}}})
+				Traits: []Trait{{Type: "publish", Properties: map[string]any{"ports": []any{8080}}}}})
 		}, caps: map[string]CapabilityBinding{
-			"expose": rend(map[string]any{"ports": []any{80, 443}}),
+			"publish": rend(map[string]any{"ports": []any{80, 443}}),
 		}},
 		{name: "05-scoped-and-bare-key", app: func() *Application {
 			return provApp(
@@ -142,10 +142,10 @@ func provScenarios() []provScenario {
 		{name: "06-empty-rendering-and-no-binding", app: func() *Application {
 			return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{},
 				Traits: []Trait{
-					{Type: "expose", Properties: map[string]any{"port": 80, "opts": map[string]any{"a": 1}}},
+					{Type: "publish", Properties: map[string]any{"port": 80, "opts": map[string]any{"a": 1}}},
 					{Type: "ingress", Properties: map[string]any{"host": "h"}},
 				}})
-		}, caps: map[string]CapabilityBinding{"expose": rend(map[string]any{})}},
+		}, caps: map[string]CapabilityBinding{"publish": rend(map[string]any{})}},
 		{name: "07-component-top-level-fill", app: func() *Application {
 			return provApp(
 				Component{Name: "filled", Type: "store", Properties: map[string]any{"size": "1Gi"}},
@@ -274,29 +274,29 @@ func TestProvenance_SiblingGroup(t *testing.T) {
 			{Name: c.Name, Type: "store", Properties: map[string]any{"size": "1Gi"}, Traits: c.Traits},
 		}
 	}})
-	caps := map[string]CapabilityBinding{"expose": rend(map[string]any{"proto": "tcp"})}
+	caps := map[string]CapabilityBinding{"publish": rend(map[string]any{"proto": "tcp"})}
 	app := siblingDoc(Component{Name: "grp", Type: "pair",
-		Traits: []Trait{{Type: "expose", Properties: map[string]any{"port": 80}}}})
+		Traits: []Trait{{Type: "publish", Properties: map[string]any{"port": 80}}}})
 	_, _, prov, err := tr.TransformWithProvenance(app, TransformContext{Capabilities: caps})
 	if err != nil {
 		t.Fatalf("TransformWithProvenance: %v", err)
 	}
 	checkComplete(t, prov, c, provExpect{
 		groups: map[string]bool{"grp": true},
-		traits: map[string][]provOwner{"grp/expose": {{member: "web"}, {member: "store"}}},
+		traits: map[string][]provOwner{"grp/publish": {{member: "web"}, {member: "store"}}},
 	})
 	for _, member := range []string{"web", "store"} {
-		got := entriesFor(prov, "grp", member, "expose")
-		if len(got) != 2 || got["port"].Kind != SourceAuthored || got["proto"] != (Source{Kind: SourceCapability, Ref: "expose"}) {
+		got := entriesFor(prov, "grp", member, "publish")
+		if len(got) != 2 || got["port"].Kind != SourceAuthored || got["proto"] != (Source{Kind: SourceCapability, Ref: "publish"}) {
 			t.Errorf("member %s trait entries = %+v, want port authored and proto capability", member, got)
 		}
 		for _, e := range prov.Entries {
-			if e.Trait == "expose" && e.Member == member && e.TraitIndex != 0 {
+			if e.Trait == "publish" && e.Member == member && e.TraitIndex != 0 {
 				t.Errorf("member %s: trait index %d, want 0", member, e.TraitIndex)
 			}
 		}
 	}
-	if got := entriesFor(prov, "grp", "", "expose"); len(got) != 0 {
+	if got := entriesFor(prov, "grp", "", "publish"); len(got) != 0 {
 		t.Errorf("group trait entries under an empty Member: %+v", got)
 	}
 }
@@ -336,8 +336,8 @@ func provEqualityFixtures() []struct {
 			return tr
 		}, func() *Application {
 			return provApp(Component{Name: "data", Type: "store-rule", Properties: map[string]any{},
-				Traits: []Trait{{Type: "expose", Properties: map[string]any{"port": 80}}}})
-		}, map[string]CapabilityBinding{"expose": rend(map[string]any{"proto": "tcp"})}},
+				Traits: []Trait{{Type: "publish", Properties: map[string]any{"port": 80}}}})
+		}, map[string]CapabilityBinding{"publish": rend(map[string]any{"proto": "tcp"})}},
 		fixture{"sibling-group", func(c *provCapture) *Transformer {
 			tr := provTransformer(c)
 			tr.RegisterComponentLowering(emitRule{"pair", func(c *Component) []Component {
@@ -349,8 +349,8 @@ func provEqualityFixtures() []struct {
 			return tr
 		}, func() *Application {
 			return siblingDoc(Component{Name: "grp", Type: "pair",
-				Traits: []Trait{{Type: "expose", Properties: map[string]any{"port": 80}}}})
-		}, map[string]CapabilityBinding{"expose": rend(map[string]any{"proto": "tcp"})}},
+				Traits: []Trait{{Type: "publish", Properties: map[string]any{"port": 80}}}})
+		}, map[string]CapabilityBinding{"publish": rend(map[string]any{"proto": "tcp"})}},
 	)
 	return out
 }
@@ -691,14 +691,14 @@ func TestProvenance_CompletenessDetectsMovedOwner(t *testing.T) {
 			moved := &Provenance{Application: prov.Application}
 			changed := false
 			for _, e := range prov.Entries {
-				if e.Trait == "expose" {
+				if e.Trait == "publish" {
 					mutate(&e)
 					changed = true
 				}
 				moved.Entries = append(moved.Entries, e)
 			}
 			if !changed {
-				t.Fatal("the scenario has no expose trait to move")
+				t.Fatal("the scenario has no publish trait to move")
 			}
 			if len(completenessProblems(moved, c, exp)) == 0 {
 				t.Errorf("checkComplete accepts a trait group moved by %s", name)
@@ -760,7 +760,7 @@ func (r compTraitRule) LowerTrait(t *Trait, _ LoweringContext) (LoweringResult, 
 func TestSealNestedTraits_DropsInheritedRuleInput(t *testing.T) {
 	stale := newRuleInput(map[string]any{"port": 80}, map[string]Source{"port": {Kind: SourceAuthored}})
 	comp := Component{Name: "web", Type: "web", Properties: map[string]any{},
-		Traits: []Trait{{Type: "expose", Properties: map[string]any{"port": 80}, ruleInput: stale}}}
+		Traits: []Trait{{Type: "publish", Properties: map[string]any{"port": 80}, ruleInput: stale}}}
 	tr := provTransformer(newProvCapture())
 	if err := tr.sealNestedTraits(&comp, Origin{}, false, func(*Trait) bool { return false }); err != nil {
 		t.Fatalf("sealNestedTraits: %v", err)
@@ -769,7 +769,7 @@ func TestSealNestedTraits_DropsInheritedRuleInput(t *testing.T) {
 		t.Error("a sealed nested trait kept the input of the rule that emitted its original")
 	}
 	forwarded := Component{Name: "web", Type: "web", Properties: map[string]any{},
-		Traits: []Trait{{Type: "expose", Properties: map[string]any{"port": 80}, ruleInput: stale}}}
+		Traits: []Trait{{Type: "publish", Properties: map[string]any{"port": 80}, ruleInput: stale}}}
 	if err := tr.sealNestedTraits(&forwarded, Origin{}, false, func(*Trait) bool { return true }); err != nil {
 		t.Fatalf("sealNestedTraits: %v", err)
 	}
@@ -784,8 +784,8 @@ func TestSealNestedTraits_DropsInheritedRuleInput(t *testing.T) {
 // stays capability (test 9).
 func TestProvenance_LoweredElements(t *testing.T) {
 	caps := map[string]CapabilityBinding{
-		"store":  rend(map[string]any{"class": "platform"}),
-		"expose": rend(map[string]any{"proto": "tcp"}),
+		"store":   rend(map[string]any{"class": "platform"}),
+		"publish": rend(map[string]any{"proto": "tcp"}),
 		// expose-src is the type a trait rule claims, so its rule is handed the
 		// capability rendering merged under the authored properties.
 		"expose-src": rend(map[string]any{"proto": "tcp"}),
@@ -834,14 +834,14 @@ func TestProvenance_LoweredElements(t *testing.T) {
 		register: func(tr *Transformer) {
 			tr.RegisterComponentLowering(emitRule{"traited", func(c *Component) []Component {
 				return []Component{{Name: c.Name, Type: "web", Properties: map[string]any{"image": "a"},
-					Traits: []Trait{{Type: "expose", Properties: map[string]any{"port": 80}}}}}
+					Traits: []Trait{{Type: "publish", Properties: map[string]any{"port": 80}}}}}
 			}})
 		},
 		app:       func() *Application { return provApp(Component{Name: "web", Type: "traited"}) },
 		component: "web",
-		trait:     "expose",
+		trait:     "publish",
 		want:      map[string]Source{"port": {Kind: SourceRendered, Ref: "component/traited"}},
-		owners:    map[string][]provOwner{"web/expose": {{}}},
+		owners:    map[string][]provOwner{"web/publish": {{}}},
 	}, {
 		// A rule that writes authored traits (AuthoredTraitEmitter): the trait is not
 		// sealed, so it is reported as an authored trait is: its own value as authored,
@@ -850,17 +850,17 @@ func TestProvenance_LoweredElements(t *testing.T) {
 		register: func(tr *Transformer) {
 			tr.RegisterComponentLowering(authoredFnRule{emitRule{"authored", func(c *Component) []Component {
 				return []Component{{Name: c.Name, Type: "web", Properties: map[string]any{"image": "a"},
-					Traits: []Trait{{Type: "expose", Properties: map[string]any{"port": 80}}}}}
+					Traits: []Trait{{Type: "publish", Properties: map[string]any{"port": 80}}}}}
 			}}})
 		},
 		app:       func() *Application { return provApp(Component{Name: "web", Type: "authored"}) },
 		component: "web",
-		trait:     "expose",
+		trait:     "publish",
 		want: map[string]Source{
 			"port":  {Kind: SourceAuthored},
-			"proto": {Kind: SourceCapability, Ref: "expose"},
+			"proto": {Kind: SourceCapability, Ref: "publish"},
 		},
-		owners: map[string][]provOwner{"web/expose": {{}}},
+		owners: map[string][]provOwner{"web/publish": {{}}},
 	}, {
 		name: "component rule passes an authored value through",
 		register: func(tr *Transformer) {
@@ -967,7 +967,7 @@ func TestProvenance_LoweredElements(t *testing.T) {
 // keeps the kind it had there; any other leaf is rendered, and so is every leaf when
 // no input was kept.
 func TestRuleInput_Attribute(t *testing.T) {
-	capSrc := Source{Kind: SourceCapability, Ref: "expose", Detail: "profile"}
+	capSrc := Source{Kind: SourceCapability, Ref: "publish", Detail: "profile"}
 	in := newRuleInput(
 		map[string]any{"port": 80, "proto": "tcp", "tls": map[string]any{"secret": "s"}, "gone": "x"},
 		map[string]Source{

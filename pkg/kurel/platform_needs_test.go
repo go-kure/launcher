@@ -400,8 +400,10 @@ func TestBuiltinTransformer_CanFill(t *testing.T) {
 			{Capability: "operator.victoriametrics.com", Kinds: []string{"operator.victoriametrics.com/v1beta1/VMPodScrape"}},
 			{Capability: "operator.victoriametrics.com", Kinds: []string{"operator.victoriametrics.com/v1beta1/VMRule"}},
 		}},
-		// The need of expose holds only for one controller type.
-		"expose on an empty profile": {"expose", oam.ClusterProfileSpec{}, nil},
+		// expose fills its class from either of two types; the need of its API
+		// group holds for one of them and is not asked for.
+		"expose on an empty profile": {"expose", oam.ClusterProfileSpec{}, []oam.FillGap{{Property: "class", Kinds: []string{
+			"gateway.networking.k8s.io/v1/Gateway", "networking.k8s.io/v1/IngressClass"}}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := tr.CanFill(tc.trait, tc.profile)
@@ -464,7 +466,7 @@ func TestBuiltinTransform_TraitSchemasPublishTheirAPIKinds(t *testing.T) {
 // TestBuiltins_TraitRulePlatformNeedsAreTheirTargets: a trait lowering rule
 // declares what the trait types it lowers into declare, nothing more and nothing
 // less, so `expose` needs the Gateway API group that its httproute target does,
-// though a cluster that exposes through an ingress never emits it. The report of
+// though a cluster that exposes through an IngressClass never emits it. The report of
 // an application reads the lowered traits, so it stays exact per input.
 func TestBuiltins_TraitRulePlatformNeedsAreTheirTargets(t *testing.T) {
 	contracts := NewBuiltinTransformer().HandlerContracts().Traits
@@ -493,8 +495,8 @@ func TestBuiltins_TraitRulePlatformNeedsAreTheirTargets(t *testing.T) {
 	// The rule's need is a superset: only the gateway target emits it, and the
 	// contract says so in its When, which the trait itself leaves empty.
 	needs := contracts["expose"].PlatformNeeds
-	if len(needs) != 1 || needs[0].When != "controllerType gateway" {
-		t.Errorf("expose declares platform needs %+v, want the Gateway API group once, with When %q", needs, "controllerType gateway")
+	if len(needs) != 1 || needs[0].When != "a Gateway class" {
+		t.Errorf("expose declares platform needs %+v, want the Gateway API group once, with When %q", needs, "a Gateway class")
 	}
 }
 

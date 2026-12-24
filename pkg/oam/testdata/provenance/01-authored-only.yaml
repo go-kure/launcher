@@ -12,4 +12,4 @@ entries:
   path: port
   source:
     kind: authored
-  trait: expose
+  trait: publish

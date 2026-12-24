@@ -70,12 +70,11 @@ func TestTypedNilSweep(t *testing.T) {
 	nilMap := map[string]any(nil)
 	nilList := []any(nil)
 
-	t.Run("expose sslRedirect onto a null annotations map", func(t *testing.T) {
+	t.Run("expose sign-in onto a null annotations map", func(t *testing.T) {
 		sameNullAnswer(t, nilMap, func(v any) (any, error) {
-			props := map[string]any{"annotations": v, "sslRedirect": true}
-			authored, _ := props["annotations"].(map[string]any)
+			authored, _ := v.(map[string]any)
 			platform := &exposeAnnotations{component: "web", authored: authored}
-			err := setSSLRedirectAnnotations(props, platform)
+			err := setAuthAnnotations(&oam.ClusterAuth{URL: "https://auth.example.com/oauth2/auth"}, []string{"admins"}, platform)
 			return platform.written, err
 		})
 	})

@@ -184,13 +184,13 @@ func TestTraitsTo_ObjectWideTraitsGoToEveryPart(t *testing.T) {
 
 // requireEveryIntent fails unless every application of the build of comps is kept from pruning
 // and replaced by force: the two traits set a delivery intent, not an annotation.
-func requireEveryIntent(t *testing.T, tr *oam.Transformer, comps []oam.Component, caps map[string]oam.CapabilityBinding) {
+func requireEveryIntent(t *testing.T, tr *oam.Transformer, comps []oam.Component, classes []oam.ClusterClass) {
 	t.Helper()
 	cluster, err := tr.Transform(&oam.Application{
 		APIVersion: oam.SupportedAPIVersion, Kind: "Application",
 		Metadata: oam.Metadata{Name: "shop", Namespace: "demo"},
 		Spec:     oam.ApplicationSpec{Components: comps},
-	}, oam.TransformContext{Namespace: "demo", Capabilities: caps})
+	}, oam.TransformContext{Namespace: "demo", Classes: classes})
 	if err != nil {
 		t.Fatalf("Transform: %v", err)
 	}
@@ -340,14 +340,14 @@ func requireEnvFrom(t *testing.T, objs map[[2]string]map[string]any, name string
 	}
 }
 
-// objectsWithCapabilities is objectsOK under the profile binding of expose.
-func objectsWithCapabilities(t *testing.T, tr *oam.Transformer, comps []oam.Component) map[[2]string]map[string]any {
+// objectsWithClasses is objectsOK under a profile with a class for expose.
+func objectsWithClasses(t *testing.T, tr *oam.Transformer, comps []oam.Component) map[[2]string]map[string]any {
 	t.Helper()
 	cluster, _, err := tr.TransformWithPolicy(&oam.Application{
 		APIVersion: oam.SupportedAPIVersion, Kind: "Application",
 		Metadata: oam.Metadata{Name: "shop", Namespace: "demo"},
 		Spec:     oam.ApplicationSpec{Components: comps},
-	}, oam.TransformContext{Namespace: "demo", Capabilities: exposeCapabilities()})
+	}, oam.TransformContext{Namespace: "demo", Classes: ingressClasses()})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
@@ -373,7 +373,7 @@ func objectsWithCapabilities(t *testing.T, tr *oam.Transformer, comps []oam.Comp
 }
 
 func exposeTrait() oam.Trait {
-	return oam.Trait{Type: "expose", Properties: map[string]any{"scope": "internal", "hostnames": []any{"app.example"}}}
+	return oam.Trait{Type: "expose", Properties: map[string]any{"class": "internal", "hostnames": []any{"app.example"}}}
 }
 
 // An outer trait applies after every trait the model wrote on the part, on a role part too, so
@@ -393,7 +393,7 @@ func TestTraitsTo_AnOuterTraitAppliesAfterTheModelsOwn(t *testing.T) {
 	}
 	t.Run("with expose among them", func(t *testing.T) {
 		tr, _ := registered(t, webservice)
-		objs := objectsWithCapabilities(t, tr, webapp(nil, exposeTrait(), envFromTrait("c")))
+		objs := objectsWithClasses(t, tr, webapp(nil, exposeTrait(), envFromTrait("c")))
 		requireEnvFrom(t, objs, "orders-app", "a", "b", "c")
 		if got := names(objs, "Ingress"); len(got) != 1 {
 			t.Errorf("Ingresses = %v, want one", got)
@@ -432,7 +432,7 @@ func TestTraitsTo_ADecoratorOnBothSidesCoversSubApplications(t *testing.T) {
 	const webProps = "      properties: {image: nginx:1.27, port: 8080}\n"
 	tr, _ := registered(t, strings.Replace(targetedDoc(), webProps, webProps+own, 1))
 	comps := webapp(nil, oam.Trait{Type: "prune-protection"}, oam.Trait{Type: "force-replace"}, exposeTrait())
-	requireEveryIntent(t, tr, comps, exposeCapabilities())
+	requireEveryIntent(t, tr, comps, ingressClasses())
 }
 
 // Where every part is skipped, the refusal still names the list.
@@ -644,19 +644,20 @@ func TestTraitsTo_ATraitDocumentTraitLowersOnTheTarget(t *testing.T) {
 
 // An outer trait that needs a capability resolves it on the target, and a missing one is reported.
 func TestTraitsTo_AnOuterTraitThatNeedsACapability(t *testing.T) {
-	tr, _ := registered(t, targetedDoc())
+	tr, _ := boundTransformer(t)
+	registerModel(t, tr, targetedDoc())
 	comps := func() []oam.Component {
-		return webapp(nil, oam.Trait{Type: "expose", Properties: map[string]any{"scope": "internal", "hostnames": []any{"app.example"}}})
+		return webapp(nil, oam.Trait{Type: boundType, Properties: map[string]any{"scope": "internal"}})
 	}
-	result, err := transformModelApp(t, tr, comps(), exposeCapabilities())
+	result, err := transformModelApp(t, tr, comps(), boundCapabilities())
 	if err != nil {
 		t.Fatalf("Transform: %v", err)
 	}
-	if want := []string{"expose.internal"}; !reflect.DeepEqual(result.ConsumedCapabilities, want) {
+	if want := []string{"bound.internal"}; !reflect.DeepEqual(result.ConsumedCapabilities, want) {
 		t.Errorf("consumed %v, want %v", result.ConsumedCapabilities, want)
 	}
 	_, err = transformModelApp(t, tr, comps(), nil)
-	requireError(t, err, oam.ErrMissingCapability, "expose.internal")
+	requireError(t, err, oam.ErrMissingCapability, "bound.internal")
 }
 
 // The consumer hook tells the traits the model wrote, not the forwarded ones.

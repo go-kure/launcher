@@ -416,7 +416,7 @@ func writtenSubProperties(v any) map[string]bool {
 // are the limit: they are not read.
 func TestLoweringKeys_SamplesWriteEverySubProperty(t *testing.T) {
 	types := loweredTypes()
-	types["expose"] = exposeLoweredType()
+	types["expose"] = exposeLoweredType("ingress")
 	keyed := keyedRules()
 	maps.Copy(keyed, keyedTraitRules())
 	for _, typ := range slices.Sorted(maps.Keys(keyed)) {

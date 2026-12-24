@@ -35,7 +35,7 @@ func buildFixtureYAML(t *testing.T, appPath string, profileData []byte) []byte {
 	if err != nil {
 		t.Fatalf("evaluating profile: %v", err)
 	}
-	ctx := oam.TransformContext{Capabilities: evaluatedProfile.Spec.Capabilities, Domain: kurelDomain}
+	ctx := oam.TransformContext{Capabilities: evaluatedProfile.Spec.Capabilities, Classes: evaluatedProfile.Spec.Classes, Domain: kurelDomain}
 	cluster, err := transformer.Transform(app, ctx)
 	if err != nil {
 		t.Fatalf("Transform: %v", err)
@@ -67,22 +67,17 @@ kind: ClusterProfile
 metadata:
   name: test-cluster
 spec:
-  capabilities:
-    expose:
-      rendering:
-        controllerType: ingress
-        ingressClassName: nginx
+  classes:
+    - {name: nginx, type: networking.k8s.io/v1/IngressClass, default: true, serves: [public]}
 `)
 	exposeAndIngress := []byte(`apiVersion: launcher.gokure.dev/v1alpha1
 kind: ClusterProfile
 metadata:
   name: test-cluster
 spec:
+  classes:
+    - {name: nginx, type: networking.k8s.io/v1/IngressClass, default: true, serves: [public]}
   capabilities:
-    expose:
-      rendering:
-        controllerType: ingress
-        ingressClassName: nginx
     ingress:
       rendering:
         annotations:
