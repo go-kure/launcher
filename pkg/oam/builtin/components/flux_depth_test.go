@@ -333,6 +333,8 @@ func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
 				want, _, buildErr := outcome(kind, document(), false)
 				got, checkErr, checkedBuildErr := outcome(kind, document(), true)
 				switch {
+				case checkErr != nil && buildErr == nil && slices.Contains(externalSecretKinds, kind):
+					t.Errorf("%s %s: a null builds as written and the schema check refuses it: %v", kind, path, checkErr)
 				case checkErr != nil || checkedBuildErr != nil && buildErr != nil:
 				case checkedBuildErr != nil:
 					t.Errorf("%s %s: a null builds as written and is refused after the schema check: %v", kind, path, checkedBuildErr)
@@ -452,8 +454,19 @@ func TestDepth_Refused(t *testing.T) {
 		{"imageupdateautomation", nil, "git", commit(map[string]any{"type": "x509", "secretRef": map[string]any{"name": "key"}}), "git.commit.signingKey.type: value x509 not in allowed set"},
 		{"externalsecret", nil, "data[]/remoteRef/conversionStrategy", "Upper", "data[0].remoteRef.conversionStrategy: value Upper not in allowed set"},
 		{"externalsecret", nil, "target/template/engineVersion", "v1", "target.template.engineVersion: value v1 not in allowed set"},
-		// The handler refuses "" at a set it fills, so the schema does too.
+		// The object would leave an authored "" out and the API server apply its
+		// default, so the handler refuses it, and the schema does too.
 		{"externalsecret", nil, "target/template/engineVersion", "", "target.template.engineVersion: value  not in allowed set"},
+		{"externalsecret", nil, "refreshPolicy", "Never", "refreshPolicy: value Never not in allowed set"},
+		{"externalsecret", nil, "target/creationPolicy", "Adopt", "target.creationPolicy: value Adopt not in allowed set"},
+		{"externalsecret", nil, "dataFrom", []any{map[string]any{"sourceRef": map[string]any{"generatorRef": map[string]any{"kind": "Deployment", "name": "g"}}}}, "dataFrom[0].sourceRef.generatorRef.kind: value Deployment not in allowed set"},
+		// The CRD requires both marks of a generator in a data entry, which the
+		// build refuses whatever it holds.
+		{"externalsecret", nil, "data[]/sourceRef", map[string]any{"generatorRef": map[string]any{"name": "g"}}, `"kind" is required`},
+		{"clusterexternalsecret", nil, "externalSecretSpec/data[]/sourceRef", map[string]any{"generatorRef": map[string]any{"kind": "Password"}}, `"name" is required`},
+		{"secretstore", nil, "provider", map[string]any{"aws": map[string]any{"region": "eu-west-1", "service": "S3"}}, "provider.aws.service: value S3 not in allowed set"},
+		{"secretstore", nil, "provider", map[string]any{"azurekv": map[string]any{"vaultUrl": "https://v.example.com", "authType": "Password"}}, "provider.azurekv.authType: value Password not in allowed set"},
+		{"clustersecretstore", nil, "provider", map[string]any{"doppler": map[string]any{"auth": map[string]any{}, "format": "xml"}}, "provider.doppler.format: value xml not in allowed set"},
 		{"externalsecret", nil, "dataFrom", []any{map[string]any{"rewrite": []any{map[string]any{"merge": map[string]any{"conflictPolicy": "Never"}}}}}, "dataFrom[0].rewrite[0].merge.conflictPolicy: value Never not in allowed set"},
 		{"externalsecret", nil, "dataFrom", nullElement, "dataFrom[0]: null is not a valid array element"},
 		{"clusterexternalsecret", nil, "externalSecretSpec/data[]/remoteRef/decodingStrategy", "Hex", "externalSecretSpec.data[0].remoteRef.decodingStrategy: value Hex not in allowed set"},

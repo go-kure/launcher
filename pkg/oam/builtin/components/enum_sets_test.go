@@ -334,11 +334,33 @@ func TestKindEnums_EmptyStringMatchesTheHandler(t *testing.T) {
 			if f.list {
 				value = []any{""}
 			}
-			props := enumBase(kind)
+			base := func() map[string]any { return enumFieldBase(kind, f.path) }
+			props := base()
 			setAtPath(props, f.path, value)
 			err := build(props)
 			holds := slices.Contains(f.enum, any(""))
 			name := kind + "." + strings.Join(f.path, ".")
+			seen := map[any]bool{}
+			for _, v := range f.enum {
+				if seen[v] {
+					t.Errorf("%s: the enum %q lists %q twice", name, f.enum, v)
+				}
+				seen[v] = true
+			}
+			member := f.enum[slices.IndexFunc(f.enum, func(v any) bool { return v != "" })]
+			if f.list {
+				member = []any{member}
+			}
+			listed := base()
+			setAtPath(listed, f.path, member)
+			// A refusal of "" says nothing where a listed value is refused too.
+			// The External Secrets kinds hold every field to that.
+			// The build refuses a generator in a data entry whatever it holds.
+			refusedWhole := strings.Contains(name, "data[].sourceRef.generatorRef.")
+			if controlErr := build(listed); controlErr != nil && slices.Contains(externalSecretKinds, kind) && !refusedWhole {
+				t.Errorf("%s: no document builds with a listed value: %v", name, controlErr)
+				continue
+			}
 			// Where the handler's answer depends on another property, "" is
 			// accepted when one of the branches accepts it.
 			if branch, ok := enumBranches[name]; ok {
@@ -362,18 +384,31 @@ func TestKindEnums_EmptyStringMatchesTheHandler(t *testing.T) {
 			case err != nil && holds:
 				// The refusal is of "" only where a listed value builds in its
 				// place: a bare nested item may lack a key the kind asks for.
-				member := f.enum[slices.IndexFunc(f.enum, func(v any) bool { return v != "" })]
-				if f.list {
-					member = []any{member}
-				}
-				listed := enumBase(kind)
-				setAtPath(listed, f.path, member)
 				if build(listed) == nil {
 					t.Errorf("%s: the enum holds \"\" and the handler refuses it: %v", name, err)
 				}
 			}
 		}
 	}
+}
+
+// enumFieldBase is the fixture the field of kind at path is written into. For an
+// External Secrets kind it holds what each parent of the field requires, and for
+// a secret store that one provider alone.
+func enumFieldBase(kind string, path []string) map[string]any {
+	if !slices.Contains(externalSecretKinds, kind) {
+		return enumBase(kind)
+	}
+	props := completedDocument(kind, path)
+	// The build asks a Vault store for the version the API would default.
+	if provider, ok := props["provider"].(map[string]any); ok {
+		for _, name := range []string{"vault", "openBao"} {
+			if vault, ok := provider[name].(map[string]any); ok {
+				vault["version"] = "v2"
+			}
+		}
+	}
+	return props
 }
 
 // enumField is one published property with an enum: its path, "[]" after the key

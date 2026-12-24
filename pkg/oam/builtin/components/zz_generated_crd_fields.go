@@ -861,7 +861,7 @@ var crdDescriptions = map[string]map[string]string{
 		"byName": "ByName configures the provider to interpret the `data.secretKey.remoteRef.key` field in ExternalSecret as secret name.",
 	},
 	"github.com/external-secrets/external-secrets/apis/externalsecrets/v1.FindName": {
-		"regexp": "Finds secrets base",
+		"regexp": "The regular expression a secret's name must match to be found.",
 	},
 	"github.com/external-secrets/external-secrets/apis/externalsecrets/v1.FortanixProvider": {
 		"apiKey": "APIKey is the API token to access SDKMS Applications.",
@@ -1229,7 +1229,7 @@ var crdDescriptions = map[string]map[string]string{
 		"apiUrl":    "APIURL is the url of the api to use. Defaults to https://api.scaleway.com",
 		"projectId": "ProjectID is the id of your project, which you can find in the console: https://console.scaleway.com/project/settings",
 		"region":    "Region where your secrets are located: https://developers.scaleway.com/en/quickstart/#region-and-zone",
-		"secretKey": "SecretKey is the non-secret part of the api key.",
+		"secretKey": "The secret part of the API key. Name a Secret with secretRef: under a secret store policy, a value written inline is refused.",
 	},
 	"github.com/external-secrets/external-secrets/apis/externalsecrets/v1.ScalewayProviderSecretRef": {
 		"secretRef": "SecretRef references a key in a secret that will be used as value.",

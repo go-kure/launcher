@@ -375,11 +375,11 @@ func enumZones() map[string]any {
 	return map[string]any{"zones": []any{map[string]any{"name": "a"}}}
 }
 
-// enumBase is the fixture of a component type, or no properties.
 func enumSecretStore() map[string]any {
 	return map[string]any{"provider": map[string]any{"fake": map[string]any{"data": []any{map[string]any{"key": "k", "value": "v"}}}}}
 }
 
+// enumBase is the fixture of a component type, or no properties.
 func enumBase(kind string) map[string]any {
 	if f, ok := enumFixtures[kind]; ok {
 		return maps.Clone(f())
