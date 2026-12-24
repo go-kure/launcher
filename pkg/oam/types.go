@@ -180,6 +180,9 @@ type Trait struct {
 	// capability merge cannot exempt anything. Never written in place; the engine
 	// never sets or clears it.
 	rendered renderedValues
+	// emissions is Component.emissions for a trait a trait rule emitted: the
+	// rules it came out of, which what it emits in turn came out of too.
+	emissions []emission
 	// forwardedFrom is set only while a ComponentLoweringRule runs: the engine
 	// hands the rule a marked copy of the component's traits (forwardableTraits,
 	// lowering.go), so a by-value copy the rule forwards is still recognised as

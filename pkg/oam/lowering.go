@@ -2145,7 +2145,10 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				}
 			}
 			names := make([]string, len(result.Traits))
+			// What this rule emits came out of the rules its trait came out of.
+			marks := append(slices.Clip(trait.emissions), emission{from: &traitOrigin, on: comp.Name})
 			for j := range result.Traits {
+				result.Traits[j].emissions = marks
 				result.Traits[j].origin = &traitOrigin
 				result.Traits[j].ruleInput = traitInput
 				result.Traits[j].sealed = true
@@ -2164,7 +2167,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			newTraits = append(newTraits, result.Traits...)
 			for j := range result.Components {
 				result.Components[j].origin = &traitOrigin
-				result.Components[j].emissions = append(slices.Clip(comp.emissions), emission{from: &traitOrigin, on: comp.Name})
+				result.Components[j].emissions = append(slices.Clip(comp.emissions), marks...)
 				result.Components[j].ruleInput = traitInput
 				result.Components[j].synthesized = inputChecked
 				// A trait rule never forms a sibling group; a by-value copy of the
