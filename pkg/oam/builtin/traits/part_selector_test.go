@@ -459,6 +459,52 @@ func TestPartSelector_TwoTraitsOfASplitPart(t *testing.T) {
 	}
 }
 
+// An object a trait emits takes the part the trait is on, whatever sits beside
+// that part. On a part that runs no pods the search goes on outwards.
+func TestPartSelector_TraitOnAnAuthoredPart(t *testing.T) {
+	expose := oam.Trait{Type: "expose-lowered"}
+	config := oam.Component{Name: "app-config", Type: "configmap", Properties: map[string]any{"data": map[string]any{"a": "b"}}, Traits: []oam.Trait{expose}}
+	cases := []struct {
+		name    string
+		parts   []oam.Component
+		refused bool
+	}{
+		{"a second workload beside", []oam.Component{apiPart(expose), dbPart()}, false},
+		{"a Helm release beside", []oam.Component{apiPart(expose), helmPart()}, false},
+		{"on a part without pods, one workload beside", []oam.Component{config, apiPart()}, false},
+		{"on a part without pods, two workloads beside", []oam.Component{config, apiPart(), dbPart()}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			tr := partsTransformer(c.parts...)
+			tr.RegisterTraitLowering(emitLowering{name: "expose-lowered", parts: []oam.Component{servicePart()}})
+			app := oam.Component{Name: "app", Type: "parts"}
+			if c.refused {
+				_, err := tr.Transform(&oam.Application{
+					APIVersion: oam.SupportedAPIVersion,
+					Kind:       "Application",
+					Metadata:   oam.Metadata{Name: "pkg", Namespace: "default"},
+					Spec:       oam.ApplicationSpec{Components: []oam.Component{app}},
+				}, oam.TransformContext{})
+				if err == nil || !strings.Contains(err.Error(), "more than one part") {
+					t.Fatalf("error = %v, want both workloads named", err)
+				}
+				return
+			}
+			want := map[string]string{"gokure.dev/application": "pkg", "gokure.dev/component": "app", "gokure.dev/part": "app-api"}
+			for _, o := range appObjects(t, tr, app) {
+				if svc, ok := o.(*corev1.Service); ok {
+					if !maps.Equal(svc.Spec.Selector, want) {
+						t.Errorf("selector = %v, want %v", svc.Spec.Selector, want)
+					}
+					return
+				}
+			}
+			t.Fatal("no Service generated")
+		})
+	}
+}
+
 // A trait on a part a trait made takes that part where its own output holds no
 // pods, also when what was emitted beside the part may run pods.
 func TestPartSelector_TraitOnATraitMadePart(t *testing.T) {
