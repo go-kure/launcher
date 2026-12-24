@@ -445,8 +445,9 @@ func (t *boundedText) Write(p []byte) (int, error) {
 
 // writtenAgain writes the YAML text s as a document reads it (oam.ReadAuthored): a date, and a map
 // key that is a number or a boolean, as a string of its own text. Every document of s is written,
-// so a text with two still has no value. fits is false where the result holds more than
-// maxValueSize bytes: the indent of a block can make it much longer than s.
+// so a text with two still has no value. Every other string is written in double quotes and no
+// comment is written, so that each reads as before (quoteStrings). fits is false where the result
+// holds more than maxValueSize bytes: it can be much longer than s.
 func writtenAgain(s string) (text string, fits bool, err error) {
 	var out boundedText
 	dec := docyaml.NewDecoder(strings.NewReader(s))
@@ -462,6 +463,7 @@ func writtenAgain(s string) (text string, fits bool, err error) {
 		if _, err := oam.ReadAuthored(&doc); err != nil {
 			return "", true, err
 		}
+		quoteStrings(&doc)
 		if err := enc.Encode(&doc); err != nil {
 			return "", !out.over, unlessOver(out.over, err)
 		}
@@ -470,6 +472,19 @@ func writtenAgain(s string) (text string, fits bool, err error) {
 		return "", !out.over, unlessOver(out.over, err)
 	}
 	return out.text.String(), true, nil
+}
+
+// quoteStrings gives every string of the node the double quoted style and drops its comments.
+// The yaml.v3 encoder does not write every block string as it read it (a blank line lost or
+// added), and a comment after a block can become a line of it.
+func quoteStrings(n *docyaml.Node) {
+	n.HeadComment, n.LineComment, n.FootComment = "", "", ""
+	if n.Kind == docyaml.ScalarNode && n.ShortTag() == "!!str" {
+		n.Tag, n.Style = "!!str", docyaml.DoubleQuotedStyle
+	}
+	for _, c := range n.Content {
+		quoteStrings(c)
+	}
 }
 
 // unlessOver is err, or nothing where the writer stopped because the text got too long.
