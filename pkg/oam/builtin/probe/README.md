@@ -78,8 +78,9 @@ holds it), and `provider` and, without a policy default, `replicas` on `postgres
 The trait probes put one trait on a raw deployment, with the capability bindings the transform
 runs with (`Probe.Capabilities`), and name the fills the report holds under the trait
 (`Fill.Trait`): `certificate`, `external-secret`, `volsync`, `scaler`, `networkpolicy`,
-`ingress`, `httproute` (also the gateway namespace of a platform gateway), `pvc`,
-`topology-spread` and `security-context`. The
+`ingress`, `httproute` (also the gateway namespace of a platform gateway), `pvc` (also a
+document that mounts the claim, where the report names `strategy.type` too, a field of the
+Deployment), `topology-spread` and `security-context`. The
 `certificate` probe writes the trait's `name`, `tls`, so its Certificate and Secret are named
 `app-tls`, from the component and that name. A
 probe row writes its value at the trait at `Fill.TraitIndex`, when that trait has the row's type. Six limits, observed in these
@@ -95,7 +96,9 @@ probes:
   does not show that the library applies them.
 - A fill the report does not hold yet has no row: what the `expose` rule fills. The
   `topology-spread` row states a source only: the trait takes no property and fills a field
-  of the Deployment, so no value an author writes is its fill.
+  of the Deployment, so no value an author writes is its fill. Both rows of the `pvc` document
+  that mounts its claim state sources only too: `strategy.type` is such a field, and the
+  `accessModes` value is compared by the `pvc` document that does not mount.
 - The `security-context` probes cover `restricted` (three fills) and `baseline` (none).
   Only `readOnlyRootFilesystem` has a value and an `Other`: the opposite of `runAsNonRoot`
   and of `allowPrivilegeEscalation` is refused at `restricted`, so their rows state a source
