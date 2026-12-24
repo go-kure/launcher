@@ -23,6 +23,8 @@ func TestEvaluationErrorQuotesNoInput(t *testing.T) {
 		{"a YAML key twice", "yaml.parse(inputs.image).hasValue()", "sentinel: 1\nsentinel: 2", "two map keys have the same text"},
 		{"a YAML alias", "yaml.parse(inputs.image).hasValue()", "a: &sentinel 1\nb: *sentinel", "an alias is not allowed"},
 		{"a YAML key with an anchor", "yaml.parse(inputs.image).hasValue()", "&a sentinel: 1", "has an anchor"},
+		{"a YAML key with a tag", "yaml.parse(inputs.image).hasValue()", "!!str sentinel: 1", "has a tag"},
+		{"a YAML alias as a key", "yaml.parse(inputs.image).hasValue()", "a: &sentinel b\n*sentinel : 1", "is an alias"},
 		{"a YAML number that is none", "yaml.parse(inputs.image).hasValue()", "a: !!float .inf", "is no number of a document"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
