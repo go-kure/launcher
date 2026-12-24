@@ -141,8 +141,10 @@ func parsePolicies(t *oam.Transformer, pkg *Package) ([]packagePolicy, error) {
 				at := indexed(at+".dependsOn", k)
 				dep, ok := d.(string)
 				switch {
-				case !ok || !ids[dep]:
-					return nil, errors.Errorf("%s: %q is no id of spec.components", at, d)
+				case !ok:
+					return nil, errors.Errorf("%s: want a component id", at)
+				case !ids[dep]:
+					return nil, errors.Errorf("%s: %q is no id of spec.components", at, dep)
 				case dep == component:
 					return nil, errors.Errorf("%s: %q cannot depend on itself", at, dep)
 				}
