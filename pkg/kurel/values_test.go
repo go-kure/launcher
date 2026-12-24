@@ -339,6 +339,34 @@ func TestReadValuesFile_MappingSize(t *testing.T) {
 	}
 }
 
+// A values file holds no anchor, alias or merge key, as a package document holds
+// none, and the refusal prints no value and no anchor name.
+func TestReadValuesFile_Indirection(t *testing.T) {
+	var many strings.Builder
+	for i := range 10001 {
+		fmt.Fprintf(&many, "k%d: 1\n", i)
+	}
+	for name, tc := range map[string]struct {
+		text string
+		line string
+	}{
+		"anchor on a value":        {"greeting: &a s3cr3t\n", "line 1:"},
+		"alias":                    {"a: 1\ngreeting: &s3cr3t x\nhost: *s3cr3t\n", "line 2:"},
+		"anchor on a mapping":      {"a: &s3cr3t {b: 1}\n", "line 1:"},
+		"merge key":                {"a: 1\ntls:\n  <<: {secretName: s3cr3t}\n", "line 3:"},
+		"before the key count":     {"a: &a 1\n" + many.String(), "line 1:"},
+		"inside a list of a value": {"hosts:\n- &h s3cr3t\n", "line 2:"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := readValuesFile(ValuesFile{Name: "a.yaml", Data: []byte(tc.text)})
+			requireRefusal(t, err, "a.yaml", tc.line, "anchors, aliases and merge keys")
+			if strings.Contains(err.Error(), "s3cr3t") {
+				t.Errorf("the refusal prints what the file holds: %v", err)
+			}
+		})
+	}
+}
+
 // A loaded package is checked any number of times, and no check writes into its
 // declarations.
 func TestCheckValues_LeavesThePackage(t *testing.T) {
