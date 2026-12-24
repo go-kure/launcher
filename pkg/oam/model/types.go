@@ -34,7 +34,7 @@ type Spec struct {
 	// Locals are computed in order. A local reads inputs and earlier locals only.
 	Locals []Local `yaml:"locals,omitempty"`
 	// Checks must each be true, or the build fails with their messages. A check reads inputs,
-	// self and locals, and runs after the last local.
+	// self and locals, and runs after the locals.
 	Checks []Check `yaml:"checks,omitempty"`
 	// Outputs maps an output key to the one read of the name of a record of an entry of
 	// spec.components (`${ components.<id>.name }` or `${ components.<id>.<key>.name }`) the

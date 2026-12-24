@@ -15,7 +15,7 @@ import (
 // document and the component by itself, so a model's rule returns it without its own prefix.
 type checkError struct {
 	doc       string // "model <key>" or "trait <key>"
-	component string // the component the application wrote
+	component string // the component the application wrote; in a direct call, the scope's self.name
 	part      string // the inner component whose checks failed, "" when it is component
 	lines     []string
 	causes    []error
@@ -55,10 +55,11 @@ func documentName(m *Model) string {
 	return "model " + m.Key()
 }
 
-// runChecks runs the checks in document order and gives a checkError of those that are not
-// true, or nil when all are. localErr is the failure of the local the run stopped at, nil
+// runChecks runs the checks in document order. It gives a checkError of those that are not
+// true, or nil when it found none. localErr is the failure of the local the run stopped at, nil
 // without one: a check that then errors may only read what is missing and is left out, and
-// localErr is the last line of the refusal.
+// localErr follows the lines of the checks. A check that hits a build limit stops the run: the
+// limit's error is then the last line, or is returned alone when nothing failed before it.
 func (c *Compiled) runChecks(sc Scope, localErr error) error {
 	refused := &checkError{doc: c.doc, component: sc.Self.Name}
 	for i, check := range c.checks {

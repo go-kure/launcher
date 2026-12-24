@@ -194,7 +194,7 @@ spec:
       message: port is required in service mode
 ```
 
-A check runs after the last local and before the first entry of `spec.components`. It reads the
+A check runs after the locals and before the first entry of `spec.components`. It reads the
 inputs, `self` and the locals, and no component. A check that gives `true` passes. `false` or
 `null` fails it, and so does an error of its expression, which follows the message.
 
@@ -204,20 +204,23 @@ All failing checks of one component are reported together, one line each:
 model webapp.example.test@v1.0.0: component "web": port is required in service mode (spec.checks[0])
 ```
 
-A trait's lines begin with `trait <key>` and name the carrier. A line always names the component
-the application wrote; for a model inside a model it adds the inner name, as in
-`component "web" (part "web-db")`. The transformer's own prefix stays before the first line.
+A trait's lines begin with `trait <key>` and name the carrier. In a build a line names the component
+the application wrote; for a model inside a model it adds the inner name where that differs, as in
+`component "web" (part "web-db")`. A direct call of `Compiled.Expand` or `Compiled.ManifestInlines`
+has no application, so its lines name the `self.name` of its scope. The transformer's own prefix
+stays before the first line.
 
 A local that fails does not hide the checks: they run over the locals computed before it, a check
-that then errors is left out, and the local's error is the last line. A check that hits a build
-limit stops the run: the failures found before it are reported, and the limit's error is the last
-line. A local that hits a build limit ends the run before any check.
+that then errors is left out, and the local's error follows the lines of the failed checks. A check
+that hits a build limit stops the run: the failures found before it are reported, the failed local's
+among them, and the limit's error is the last line. A local that hits a build limit ends the run
+before any check.
 
 A check is part of the expansion, so `Transform` runs it; `ValidateAuthoredProperties` does not.
 The queries `Outputs` and `EndpointsNamed` render the model, so a failing check fails them, except
 that `Outputs` of a model with `outputs: {}` renders nothing. `Compiled.ManifestInlines` runs none
-of the model's own checks. A component it asks for outputs is rendered, so where that component is
-a model, that model's checks run and can fail the call.
+of the model's own checks. Where a component it asks for outputs is a model that publishes outputs,
+that model is rendered, so its checks run and can fail the call.
 
 ## Trait document
 
