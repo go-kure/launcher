@@ -1,6 +1,7 @@
 package components_test
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -175,6 +176,8 @@ func TestNetworkSchemas_StillTake(t *testing.T) {
 // open. An entry written as "" is kept, which the last case of a kind holds.
 func TestNetworkSchemas_StillTakeANullMapEntry(t *testing.T) {
 	labels := func(entries map[string]any) map[string]any { return map[string]any{"matchLabels": entries} }
+	// holders is how many maps of each document hold the entries.
+	holders := map[string]int{"cilium-egressgatewaypolicy": 2, "cilium-nodeconfig": 2, "metallb-l2advertisement": 1}
 	for kind, document := range map[string]func(map[string]any) map[string]any{
 		"cilium-egressgatewaypolicy": func(entries map[string]any) map[string]any {
 			return map[string]any{
@@ -190,11 +193,18 @@ func TestNetworkSchemas_StillTakeANullMapEntry(t *testing.T) {
 			return map[string]any{"nodeSelectors": []any{labels(entries)}}
 		},
 	} {
-		build := func(t *testing.T, entries map[string]any) []*client.Object {
+		// build is the objects of a whole transform of the schema-checked
+		// document.
+		build := func(t *testing.T, entries map[string]any) []client.Object {
 			t.Helper()
-			objects, checkErr, buildErr := buildObjects(kind, document(entries))
-			if checkErr != nil || buildErr != nil {
-				t.Fatalf("%v does not build: %v %v", entries, checkErr, buildErr)
+			tr := oam.NewTransformer(map[string]oam.ComponentHandler{kind: networkKinds[kind]}, nil)
+			app, err := tr.ValidateAuthoredProperties(mfApp(kind, document(entries)))
+			if err != nil {
+				t.Fatalf("%v fails the schema check: %v", entries, err)
+			}
+			objects, err := pvTransform(kind, networkKinds[kind], app.Spec.Components[0].Properties, nil)
+			if err != nil {
+				t.Fatalf("%v does not build: %v", entries, err)
 			}
 			return objects
 		}
@@ -209,8 +219,13 @@ func TestNetworkSchemas_StillTakeANullMapEntry(t *testing.T) {
 			})
 		}
 		t.Run(kind+" an empty string is an entry", func(t *testing.T) {
-			if reflect.DeepEqual(build(t, map[string]any{"tier": ""}), build(t, map[string]any{})) {
-				t.Error(`an entry written as "" is lost`)
+			built, err := json.Marshal(build(t, map[string]any{"tier": ""}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Each map of the document holds the entry, with its value.
+			if got, want := strings.Count(string(built), `tier":""`), holders[kind]; got != want {
+				t.Errorf(`%d maps hold tier: "", want %d: %s`, got, want, built)
 			}
 		})
 	}

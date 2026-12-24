@@ -148,8 +148,9 @@ func TestComponentSchemas_FullDepth(t *testing.T) {
 			// The descriptions are held on the kinds of the Kubernetes API, of
 			// the Gateway API, of cert-manager, of External Secrets, of
 			// CloudNativePG, of the mariadb-operator, of the Prometheus operator,
-			// Cilium, MetalLB and the Garage operator, which are complete; the
-			// others follow with their gaps.
+			// Cilium, MetalLB and the Garage operator; the others follow with
+			// their gaps. Some of these still have gaps too, listed in the gap
+			// file.
 			w.described = strings.HasPrefix(types[0].PkgPath(), "k8s.io/") || strings.HasPrefix(types[0].PkgPath(), "sigs.k8s.io/gateway-api/") ||
 				strings.HasPrefix(types[0].PkgPath(), "github.com/cert-manager/") ||
 				strings.HasPrefix(types[0].PkgPath(), "github.com/external-secrets/") ||
