@@ -740,6 +740,21 @@ func (c *manifestConfig) objects() ([]client.Object, error) {
 	return objs, nil
 }
 
+// RenderedObjects implements oam.ObjectRenderer with copies of the source's
+// objects, the ones Generate emits.
+func (c *manifestConfig) RenderedObjects() (oam.RenderedObjects, bool, error) {
+	objs, err := c.objects()
+	if err != nil {
+		return oam.RenderedObjects{}, false, err
+	}
+	out := make([]*client.Object, len(objs))
+	for i := range objs {
+		o := objs[i]
+		out[i] = &o
+	}
+	return oam.RenderedObjects{Objects: out}, true, nil
+}
+
 // validateInline runs resolve + process eagerly for inline sources so config
 // errors surface at ToApplicationConfig time (offline, fail fast). url sources
 // are validated at Generate time, after ApplyPolicy.

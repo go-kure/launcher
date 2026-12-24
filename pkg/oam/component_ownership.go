@@ -578,6 +578,15 @@ func (o *ownedConfig) ServiceAccountName() (string, bool) {
 	return "", false
 }
 
+// RenderedObjects forwards ObjectRenderer, ok false when the wrapped config is
+// not one.
+func (o *ownedConfig) RenderedObjects() (RenderedObjects, bool, error) {
+	if r, ok := o.inner.(ObjectRenderer); ok {
+		return r.RenderedObjects()
+	}
+	return RenderedObjects{}, false, nil
+}
+
 // NonRWXClaim forwards the single-pod claim contract the scaler trait reads,
 // "" when the wrapped config names none.
 func (o *ownedConfig) NonRWXClaim() string {

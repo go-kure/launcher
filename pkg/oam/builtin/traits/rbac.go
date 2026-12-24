@@ -1,11 +1,15 @@
 package traits
 
 import (
+	"cmp"
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/go-kure/kure/pkg/kubernetes"
 	"github.com/go-kure/kure/pkg/stack"
+	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -50,7 +54,13 @@ func (h *RBACHandler) PropertySchema() map[string]oam.PropertySchema {
 			},
 		},
 		"clusterWide": {Type: oam.PropertyTypeBoolean, Description: "When true, also generate a ClusterRole and ClusterRoleBinding for cluster-wide permissions."},
-		"name":        {Type: oam.PropertyTypeString, Description: "Name of every object the trait generates (Role, RoleBinding and, with clusterWide, ClusterRole and ClusterRoleBinding), used as written or refused; defaults to the component name."},
+		"serviceAccountName": {
+			Type:        oam.PropertyTypeString,
+			Description: "An existing ServiceAccount of the application's namespace to grant the rules to, on a component that states none itself: refused on one that runs pods or names its account. Left out, it is the account the component or its rendered pods name, and the component name on a component that runs no pods.",
+			DerivedKind: oam.DerivedValue,
+			Derived:     "The account the component states, the one its rendered manifests or helmtemplate pods name, or the component name where it runs no pods.",
+		},
+		"name": {Type: oam.PropertyTypeString, Description: "Name of every object the trait generates (Role, RoleBinding and, with clusterWide, ClusterRole and ClusterRoleBinding), used as written or refused; defaults to the component name."},
 	}, rbacDerivedNames, nil)
 }
 
@@ -104,15 +114,29 @@ func (h *RBACHandler) parseProperties(props map[string]any, app *stack.Applicati
 	// no kind generates (go-kure/launcher#702), so binding rules to it is
 	// refused rather than granted to every pod in the namespace. A config
 	// that runs no pods keeps the account named after the component.
+	// The trait's `serviceAccountName` names an existing account where the
+	// component states none: written on a component that states one or runs
+	// pods, the account belongs on the component.
+	authored, accountAuthored := props["serviceAccountName"].(string)
+	if accountAuthored {
+		if err := checkAuthoredObjectName("serviceAccountName", "the ServiceAccount the rules are granted to", authored); err != nil {
+			return nil, errors.Wrap(err, "rbac")
+		}
+	}
 	serviceAccountName := app.Name
 	if namer, ok := app.Config.(oam.ServiceAccountNamer); ok {
 		name, runsPods := namer.ServiceAccountName()
 		switch {
+		case accountAuthored && (name != "" || runsPods):
+			return nil, errors.Errorf("rbac: component %q states the ServiceAccount itself; leave serviceAccountName out of the trait and write it on the component", app.Name)
 		case name != "":
 			serviceAccountName = name
 		case runsPods:
 			return nil, errors.Errorf("rbac: component %q runs as no ServiceAccount of its own; set serviceAccountName to the existing ServiceAccount the rules are granted to", app.Name)
 		}
+	}
+	if accountAuthored {
+		serviceAccountName = authored
 	}
 
 	// One authored name for all four objects, used as written or refused
@@ -131,6 +155,8 @@ func (h *RBACHandler) parseProperties(props map[string]any, app *stack.Applicati
 		componentName:      app.Name,
 		objectName:         objectName,
 		serviceAccountName: serviceAccountName,
+		accountAuthored:    accountAuthored,
+		component:          app,
 		Namespace:          app.Namespace,
 		Rules:              rules,
 		ClusterWide:        clusterWide,
@@ -214,11 +240,97 @@ type rbacTraitConfig struct {
 	// leaves it unreported.
 	nameFilled bool
 	// serviceAccountName is the RoleBinding/ClusterRoleBinding subject; it never
-	// names the Role/RoleBinding objects themselves.
+	// names the Role/RoleBinding objects themselves. Over an oam.ObjectRenderer
+	// with no account authored on the trait, subject reads the rendered one.
 	serviceAccountName string
-	Namespace          string
-	Rules              []rbacRule
-	ClusterWide        bool
+	// accountAuthored says the trait's `serviceAccountName` wrote it.
+	accountAuthored bool
+	// component is the application the trait is on, whose rendered workloads and
+	// accounts subject reads; nil on a config built directly.
+	component   *stack.Application
+	Namespace   string
+	Rules       []rbacRule
+	ClusterWide bool
+}
+
+// subject is the ServiceAccount the bindings grant to. On a component whose
+// objects are the author's own (oam.ObjectRenderer) it is read from the
+// rendered pods, which the binding, of the application's namespace, must reach:
+// an authored account is refused only where the pods that run as it are all
+// elsewhere; without one, every workload must be there and name one account.
+func (c *rbacTraitConfig) subject() (string, error) {
+	rendered, ok, err := renderedObjects(c.component)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return c.subjectName(), nil
+	}
+	check := reachCheck{
+		trait: "rbac", object: "RoleBinding", component: c.componentName,
+		namespace: c.Namespace, sensitive: rendered.Sensitive,
+	}
+	refs := workloadRefs(rendered.Objects)
+
+	if c.accountAuthored {
+		var elsewhere *workloadRef
+		for i, w := range refs {
+			if cmp.Or(podAccount(w.podSpec), defaultServiceAccount) != c.serviceAccountName {
+				continue
+			}
+			if cmp.Or(w.namespace, c.Namespace) == c.Namespace {
+				return c.serviceAccountName, nil
+			}
+			if elsewhere == nil {
+				elsewhere = &refs[i]
+			}
+		}
+		if elsewhere == nil {
+			return c.serviceAccountName, nil
+		}
+		return "", check.refuse("workload", elsewhere.kind, elsewhere.name, elsewhere.namespace,
+			fmt.Sprintf("it grants to ServiceAccount %q of its own namespace, which no pod there runs as; move the workload to that namespace, or leave the trait out", c.serviceAccountName))
+	}
+
+	var accounts []string
+	named := false
+	for _, w := range refs {
+		if err := check.refuse("workload", w.kind, w.name, w.namespace,
+			"it grants to a ServiceAccount of its own namespace; move the workload to that namespace, or leave the trait out"); err != nil {
+			return "", err
+		}
+		account := podAccount(w.podSpec)
+		named = named || account != ""
+		if account = cmp.Or(account, defaultServiceAccount); !slices.Contains(accounts, account) {
+			accounts = append(accounts, account)
+		}
+	}
+	switch {
+	case len(refs) == 0:
+		return c.subjectName(), nil
+	case len(accounts) > 1:
+		which := "several ServiceAccounts"
+		if !rendered.Sensitive {
+			quoted := make([]string, len(accounts))
+			for i, a := range accounts {
+				quoted[i] = strconv.Quote(a)
+			}
+			which = "the ServiceAccounts " + strings.Join(quoted, ", ")
+		}
+		return "", errors.Errorf("rbac: component %q renders pods that run as %s; write serviceAccountName on the trait to name the one the rules are granted to", c.componentName, which)
+	case !named:
+		return "", errors.Errorf("rbac: component %q runs as no ServiceAccount of its own; write serviceAccountName on the trait, and have the pods name that account in the source or the chart values", c.componentName)
+	}
+	return accounts[0], nil
+}
+
+// defaultServiceAccount is the account a pod that names none runs as.
+const defaultServiceAccount = "default"
+
+// podAccount is the ServiceAccount spec names, "" when it names none:
+// serviceAccountName, else the deprecated serviceAccount.
+func podAccount(spec *corev1.PodSpec) string {
+	return cmp.Or(spec.ServiceAccountName, spec.DeprecatedServiceAccount)
 }
 
 // ComponentName returns the OAM component this sub-app belongs to, for resource
@@ -289,6 +401,11 @@ func (c *rbacTraitConfig) nameOf(kind string) string {
 }
 
 func (c *rbacTraitConfig) Generate(app *stack.Application) ([]*client.Object, error) {
+	subject, err := c.subject()
+	if err != nil {
+		return nil, err
+	}
+
 	// A label map per object, never one map shared between them: these leave
 	// the package on objects a caller owns and edits, and a shared map turns a
 	// label added to the Role into a label on the RoleBinding as well.
@@ -309,7 +426,7 @@ func (c *rbacTraitConfig) Generate(app *stack.Application) ([]*client.Object, er
 	}
 	kubernetes.AddRoleBindingSubject(rb, rbacv1.Subject{
 		Kind:      rbacv1.ServiceAccountKind,
-		Name:      c.subjectName(),
+		Name:      subject,
 		Namespace: c.Namespace,
 	})
 
@@ -338,7 +455,7 @@ func (c *rbacTraitConfig) Generate(app *stack.Application) ([]*client.Object, er
 	}
 	kubernetes.AddClusterRoleBindingSubject(crb, rbacv1.Subject{
 		Kind:      rbacv1.ServiceAccountKind,
-		Name:      c.subjectName(),
+		Name:      subject,
 		Namespace: c.Namespace,
 	})
 

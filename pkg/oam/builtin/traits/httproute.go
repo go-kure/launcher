@@ -35,6 +35,7 @@ func (h *HTTPRouteHandler) Apply(trait *oam.Trait, app *stack.Application, bundl
 		return err
 	}
 	config.selectorLabels = trait.SelectorLabels(app.Name)
+	config.component = app
 
 	def := config.Name
 	if def == "" {
@@ -1015,10 +1016,13 @@ type HTTPRouteConfig struct {
 	// (routingObjectNameOr).
 	objectName    string
 	componentName string
-	ParentRefs    []ParentRef
-	Hostnames     []string
-	Rules         []HTTPRouteRule
-	Annotations   map[string]string
+	// component is the application the trait is on, whose rendered Services the
+	// backends must reach; nil on a config built directly.
+	component   *stack.Application
+	ParentRefs  []ParentRef
+	Hostnames   []string
+	Rules       []HTTPRouteRule
+	Annotations map[string]string
 
 	// sources/ports are populated in parseProperties from the platform-reserved
 	// networkPolicy.trafficSources rendering; they drive auto-NetworkPolicy synthesis.
@@ -1034,6 +1038,26 @@ type HTTPRouteConfig struct {
 	// BuiltinDefaultLog holds the values parseProperties filled
 	// (oam.BuiltinDefaultReporter).
 	oam.BuiltinDefaultLog
+}
+
+// backendNames are the Service names the route sends to: every backendRef, and
+// the backend of every RequestMirror and ExternalAuth filter.
+func (c *HTTPRouteConfig) backendNames() []string {
+	var names []string
+	for _, rule := range c.Rules {
+		for _, ref := range rule.BackendRefs {
+			names = append(names, ref.Name)
+		}
+		for _, f := range rule.Filters {
+			if f.RequestMirror != nil {
+				names = append(names, f.RequestMirror.BackendRef.Name)
+			}
+			if f.ExternalAuth != nil {
+				names = append(names, f.ExternalAuth.BackendRef.Name)
+			}
+		}
+	}
+	return names
 }
 
 // TrafficSources implements the cluster-level trafficSourceCollector contract.
@@ -1215,6 +1239,11 @@ type BackendRef struct {
 
 // Generate creates a Gateway API HTTPRoute resource.
 func (c *HTTPRouteConfig) Generate(app *stack.Application) ([]*client.Object, error) {
+	check := reachCheck{trait: "httproute", object: "HTTPRoute", component: c.componentName, namespace: app.Namespace}
+	if err := check.checkServiceReach(c.component, c.backendNames(),
+		"the HTTPRoute names a backend with no namespace, so a Service of its own; move the Service to that namespace, or name another backend"); err != nil {
+		return nil, err
+	}
 	route := kubernetes.CreateHTTPRoute(routingObjectNameOr(c.objectName, app), app.Namespace)
 	route.Labels = componentLabels(c.selectorLabels, c.componentName)
 	// A map per result: the config keeps c.Annotations, and the caller owns the route.

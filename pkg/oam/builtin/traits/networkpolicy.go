@@ -131,6 +131,7 @@ func (h *NetworkPolicyHandler) Apply(trait *oam.Trait, app *stack.Application, b
 		return err
 	}
 	config.selectorLabels = trait.SelectorLabels(app.Name)
+	config.component = app
 	// The policy's name: the authored one parseProperties stored, else the
 	// consumer hook's, else the default (go-kure/launcher#787).
 	config.Name, config.nameFilled, err = resolveObjectName(trait, oam.NameRoleNetworkPolicy,
@@ -888,6 +889,9 @@ type NetworkPolicyConfig struct {
 	// selectorLabels is oam.Trait.SelectorLabels, read at Apply.
 	selectorLabels map[string]string
 	componentName  string
+	// component is the application the trait is on, whose rendered workloads the
+	// policy must reach; nil on a config built directly.
+	component *stack.Application
 	// Name is the policy's name (go-kure/launcher#787). Apply stores the resolved
 	// one: the authored name, used as written, else the consumer hook's, else
 	// the default. "" on a config built directly leaves the default,
@@ -951,11 +955,37 @@ func (c *NetworkPolicyConfig) defaultName() string {
 	return oam.ShortenNameWithSuffix(c.componentName, "-allow", oam.ShortenLimitSubdomain)
 }
 
+// checkReach refuses a component that renders a workload outside namespace,
+// whose pods the policy named name would not select.
+func (c *NetworkPolicyConfig) checkReach(name, namespace string) error {
+	rendered, ok, err := renderedObjects(c.component)
+	if err != nil || !ok {
+		return err
+	}
+	check := reachCheck{
+		trait: "networkpolicy", object: fmt.Sprintf("NetworkPolicy %q", name),
+		component: c.componentName, namespace: namespace, sensitive: rendered.Sensitive,
+	}
+	if rendered.Sensitive {
+		check.object = "NetworkPolicy"
+	}
+	for _, w := range workloadRefs(rendered.Objects) {
+		if err := check.refuse("workload", w.kind, w.name, w.namespace,
+			"a NetworkPolicy selects pods of its own namespace only; move the workload to that namespace, or leave the trait out"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Generate creates a Kubernetes NetworkPolicy resource.
 func (c *NetworkPolicyConfig) Generate(app *stack.Application) ([]*client.Object, error) {
 	name := c.Name
 	if name == "" {
 		name = c.defaultName()
+	}
+	if err := c.checkReach(name, app.Namespace); err != nil {
+		return nil, err
 	}
 	np := kubernetes.CreateNetworkPolicy(name, app.Namespace)
 	np.Labels = componentLabels(c.selectorLabels, c.componentName)

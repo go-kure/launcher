@@ -1,6 +1,7 @@
 package traits
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"reflect"
@@ -257,6 +258,7 @@ func (h *IngressHandler) Apply(trait *oam.Trait, app *stack.Application, bundle 
 		return err
 	}
 	config.selectorLabels = trait.SelectorLabels(app.Name)
+	config.component = app
 
 	def := config.Name
 	if def == "" {
@@ -687,7 +689,10 @@ type IngressConfig struct {
 	// (routingObjectNameOr).
 	objectName    string
 	componentName string
-	Annotations   map[string]string
+	// component is the application the trait is on, whose rendered Services the
+	// backends must reach; nil on a config built directly.
+	component   *stack.Application
+	Annotations map[string]string
 	// platformAnnotations are the annotations the platform set
 	// (platformAnnotationsProperty), which Generate writes beside Annotations.
 	platformAnnotations map[string]string
@@ -789,6 +794,17 @@ type IngressTLS struct {
 
 // Generate creates a Kubernetes Ingress resource.
 func (c *IngressConfig) Generate(app *stack.Application) ([]*client.Object, error) {
+	var backends []string
+	for _, rule := range c.Rules {
+		for _, p := range rule.Paths {
+			backends = append(backends, cmp.Or(p.ServiceName, c.ServiceName))
+		}
+	}
+	check := reachCheck{trait: "ingress", object: "Ingress", component: c.componentName, namespace: app.Namespace}
+	if err := check.checkServiceReach(c.component, backends,
+		"an Ingress sends to a Service of its own namespace only; move the Service to that namespace, or name another backend"); err != nil {
+		return nil, err
+	}
 	ingress := kubernetes.CreateIngress(routingObjectNameOr(c.objectName, app), app.Namespace)
 	ingress.Labels = componentLabels(c.selectorLabels, c.componentName)
 	ingress.Annotations = c.annotations()
