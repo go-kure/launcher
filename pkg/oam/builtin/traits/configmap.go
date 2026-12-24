@@ -99,7 +99,7 @@ func (h *ConfigMapHandler) Apply(trait *oam.Trait, app *stack.Application, bundl
 	bundle.Applications = append(bundle.Applications, cmApp)
 
 	if mountPath != "" {
-		app.Config = newConfigMapDecorator(app.Config, objectName, name, mountPath, spec, trait.ComponentType(), nil)
+		app.Config = newConfigMapDecorator(app.Config, cmApp, objectName, name, mountPath, spec, trait.ComponentType(), nil)
 	}
 
 	return nil
@@ -161,6 +161,10 @@ type ConfigMapDecorator struct {
 	componentType string
 	// specErr is a Target the constructor refused; Generate returns it.
 	specErr error
+	// objectApp is the trait's sub-application, whose namespace at Generate is
+	// the ConfigMap's. nil on a decorator built by hand, which mounts an object
+	// of a namespace it does not know.
+	objectApp *stack.Application
 }
 
 // volume is the name of the volume the decorator adds.
@@ -176,16 +180,18 @@ func (d *ConfigMapDecorator) volume() string {
 // only for the one workload of a component and the main container of a webservice or worker
 // (Target.ComponentType); several are read as one holding all their names. A target is held to
 // the rules of a document's properties, and refused by Generate: a name used twice, or one with
-// no mountPath to write.
+// no mountPath to write. The namespace of the ConfigMap is not known here, so it is not
+// compared with the workload's: a pod mounts a ConfigMap of its own namespace only.
 func NewConfigMapDecorator(inner stack.ApplicationConfig, configMapName, mountPath string, target ...Target) stack.ApplicationConfig {
 	t := mergeTargets(target)
 	spec, err := t.spec("configmap", true)
-	return newConfigMapDecorator(inner, configMapName, "", mountPath, spec, t.ComponentType, err)
+	return newConfigMapDecorator(inner, nil, configMapName, "", mountPath, spec, t.ComponentType, err)
 }
 
-func newConfigMapDecorator(inner stack.ApplicationConfig, configMapName, volumeName, mountPath string, spec targetSpec, componentType string, specErr error) stack.ApplicationConfig {
+func newConfigMapDecorator(inner stack.ApplicationConfig, objectApp *stack.Application, configMapName, volumeName, mountPath string, spec targetSpec, componentType string, specErr error) stack.ApplicationConfig {
 	dec := &ConfigMapDecorator{
 		decoratorBase: decoratorBase{Inner: inner},
+		objectApp:     objectApp,
 		ConfigMapName: configMapName,
 		volumeName:    volumeName,
 		MountPath:     mountPath,
@@ -224,7 +230,7 @@ func (d *ConfigMapDecorator) Generate(app *stack.Application) ([]*client.Object,
 		return nil, err
 	}
 	for _, t := range targets {
-		if err := d.check(t); err != nil {
+		if err := d.check(app, t); err != nil {
 			return nil, err
 		}
 	}
@@ -248,7 +254,13 @@ func (d *ConfigMapDecorator) Generate(app *stack.Application) ([]*client.Object,
 
 // check refuses what would make the pod invalid or the volume silently not the one written,
 // for one workload and the containers of it the mount goes to.
-func (d *ConfigMapDecorator) check(t resolvedTarget) error {
+func (d *ConfigMapDecorator) check(app *stack.Application, t resolvedTarget) error {
+	if d.objectApp != nil && d.MountPath != "" {
+		if err := checkPodNamespace(t, app.Namespace, d.objectApp.Namespace, "configmap mountPath", "mounts", "ConfigMap", d.ConfigMapName,
+			"leave mountPath out, or write the ConfigMap and its mount in the workload's own manifests"); err != nil {
+			return err
+		}
+	}
 	hint := "rename the configmap via the 'name' property"
 	if err := checkStatefulSetClaimTemplate(t.workload.object, d.volume(), "configmap mountPath", hint); err != nil {
 		return err

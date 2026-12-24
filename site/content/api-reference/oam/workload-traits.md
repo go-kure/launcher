@@ -278,9 +278,9 @@ joins them with its `mountPath` (go-kure/launcher#2074):
 
 | Trait | Takes | Writes |
 |---|---|---|
-| `configmap`, with `mountPath` | `workload`, `container` | The volume once in each named pod, the mount in each named container. |
+| `configmap`, with `mountPath` | `workload`, `container` | The volume once in each named pod, the mount in each named container. A named workload in a namespace other than the ConfigMap's is refused. |
 | `pvc`, with `mountPath` | `workload`, `container` | The claim's volume once in each named pod, the mount in each named container. A `ReadWriteOnce` or `ReadWriteOncePod` claim without `ReadWriteMany` holds each named Deployment to one replica and `Recreate`. A named workload in a namespace other than the claim's is refused. |
-| `external-secret`, with `envFrom` or `mountPath` | `workload`, `container` | The `envFrom` and the mount in each named container, the volume once in each named pod. |
+| `external-secret`, with `envFrom` or `mountPath` | `workload`, `container` | The `envFrom` and the mount in each named container, the volume once in each named pod. A named workload in a namespace other than the Secret's is refused. |
 | `security-context` | `workload` | The security contexts of the named pod, every container and init container of it. |
 | `metadata`, with `podMetadata` | `workload` | The pod template metadata of the named workload. `labels` and `annotations` still go on every object. |
 | `topology-spread` | `workload` | The spread constraints of the named Deployment. A workload that is not a Deployment is refused. |

@@ -114,11 +114,9 @@ func (d *pvcMountDecorator) Generate(app *stack.Application) ([]*client.Object, 
 }
 
 func (d *pvcMountDecorator) check(t resolvedTarget) error {
-	// A manifests source may write a namespace of its own; an object without one
-	// takes the application's, as the claim does.
-	if ns := t.workload.object.GetNamespace(); ns != "" && ns != d.claimApp.Namespace {
-		return errors.Errorf("pvc mountPath: %s/%s is in namespace %q and the claim %q in namespace %q: a pod mounts a claim of its own namespace only; leave mountPath out, or write the claim in the workload's own manifests",
-			t.workload.kind, t.workload.name, ns, d.claimName, d.claimApp.Namespace)
+	if err := checkPodNamespace(t, d.app.Namespace, d.claimApp.Namespace, "pvc mountPath", "mounts", "claim", d.claimName,
+		"leave mountPath out, or write the claim in the workload's own manifests"); err != nil {
+		return err
 	}
 	hint := "rename the claim via the 'name' property"
 	if err := checkStatefulSetClaimTemplate(t.workload.object, d.volumeName, "pvc mountPath", hint); err != nil {
