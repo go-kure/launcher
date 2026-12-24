@@ -31,6 +31,16 @@ func (h *ServiceMonitorHandler) CanHandle(componentType string) bool {
 // field by its json name. Structured fields are open objects whose content is
 // checked by the strict decode, not by this schema.
 func (h *ServiceMonitorHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("servicemonitor", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ServiceMonitorHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("servicemonitor", h.declaredSchema())
+}
+
+// declaredSchema is what the kind says of each of its fields by hand.
+func (h *ServiceMonitorHandler) declaredSchema() map[string]oam.PropertySchema {
 	return withNestedEnums("servicemonitor", monitoringSchema(monitoringScrapeSchema("ServiceMonitor"), map[string]oam.PropertySchema{
 		"jobLabel": {
 			Type:        oam.PropertyTypeString,

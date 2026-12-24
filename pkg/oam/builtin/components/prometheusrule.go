@@ -31,6 +31,16 @@ func (h *PrometheusRuleHandler) CanHandle(componentType string) bool {
 // field by its json name. A group is an open object whose content is checked
 // by the strict decode, not by this schema.
 func (h *PrometheusRuleHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("prometheusrule", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *PrometheusRuleHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("prometheusrule", h.declaredSchema())
+}
+
+// declaredSchema is what the kind says of each of its fields by hand.
+func (h *PrometheusRuleHandler) declaredSchema() map[string]oam.PropertySchema {
 	return map[string]oam.PropertySchema{
 		"groups": {
 			Type:        oam.PropertyTypeArray,

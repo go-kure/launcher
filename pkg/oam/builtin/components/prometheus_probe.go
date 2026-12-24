@@ -34,7 +34,12 @@ func (h *PrometheusProbeHandler) CanHandle(componentType string) bool {
 // fields are open objects whose content is checked by the strict decode, not
 // by this schema.
 func (h *PrometheusProbeHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("prometheus-probe", h.declaredSchema())
+	return derivedSchema("prometheus-probe", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *PrometheusProbeHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("prometheus-probe", publishNestedRequired("prometheus-probe", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.
@@ -135,7 +140,7 @@ var prometheusProbeKind = &policyFreeKind[monitoringv1.ProbeSpec]{
 		}
 		for i, param := range spec.Params {
 			if param.Name == "" {
-				return errors.Errorf("params[%d].name: required (the name of the query parameter)", i)
+				return errors.Errorf("params[%d].name: required (%s)", i, probeParamNameRequired)
 			}
 		}
 		return nil
@@ -151,6 +156,10 @@ var prometheusProbeKind = &policyFreeKind[monitoringv1.ProbeSpec]{
 // its validate refuses whether or not the prober was authored: the type
 // writes the prober either way.
 const proberURLRequired = "the address of the prober, as address:port; the object always holds a prober, and the API server refuses one without a url"
+
+// probeParamNameRequired is what the kind says of a query parameter without a
+// name, which the CRD requires and validate refuses empty.
+const probeParamNameRequired = "the name of the query parameter"
 
 // prometheusProbeRequired is the required list of the prometheus-probe kind,
 // generated (kind_required.go) as alertmanagerRequired is, with the username

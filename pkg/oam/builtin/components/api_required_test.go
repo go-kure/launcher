@@ -199,6 +199,13 @@ func TestAPIRequired_NoBuildFillsARequiredField(t *testing.T) {
 				t.Fatalf("%s %s: the document does not hold the parent", kind, strings.Join(path, "."))
 			}
 			delete(holder.(map[string]any), strings.TrimSuffix(field, "[]"))
+			// A basic auth of the Prometheus operator is refused without both of
+			// its keys, so the username's fields are measured beside a password.
+			if i := slices.Index(path, "basicAuth"); i >= 0 && i+1 < len(path) && path[i+1] == "username" && strings.HasPrefix(pkg, "github.com/prometheus-operator/") {
+				if auth, ok := valueAtPath(props, path[:i+1]); ok {
+					auth.(map[string]any)["password"] = map[string]any{"name": "a", "key": "a"}
+				}
+			}
 			if kind == "certificate" && field == "cron" {
 				holder.(map[string]any)["windowDuration"] = "1h" // completed writes "a", no duration
 			}
@@ -264,6 +271,7 @@ var requiredPackages = []string{
 	"github.com/fluxcd/", "github.com/controlplaneio-fluxcd/",
 	"github.com/external-secrets/",
 	"github.com/cloudnative-pg/",
+	"github.com/prometheus-operator/",
 }
 
 // isStoreProviderPath says name is the provider of a secret store: a document
