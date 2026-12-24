@@ -9,15 +9,21 @@ import (
 // CheckInputs holds the input declarations of a document that is no model, and its
 // exclusive groups, to the rules of a model's inputs, with the same refusals. One
 // rule differs: a group may be required: true, since the caller enforces it.
-func CheckInputs(inputs map[string]oam.PropertySchema, groups []oam.ExclusiveGroup) error {
+//
+// It returns the declarations to use for the values: a caller reads these, not the
+// ones it gave, which are not changed.
+func CheckInputs(inputs map[string]oam.PropertySchema, groups []oam.ExclusiveGroup) (map[string]oam.PropertySchema, error) {
 	if err := validateInputs(inputs); err != nil {
-		return err
+		return nil, err
 	}
 	atMostOne := slices.Clone(groups)
 	for i := range atMostOne {
 		atMostOne[i].Required = false
 	}
-	return validateExclusive(atMostOne, inputs)
+	if err := validateExclusive(atMostOne, inputs); err != nil {
+		return nil, err
+	}
+	return inputs, nil
 }
 
 // FillInputs returns the values an expression reads for inputs declared as schemas

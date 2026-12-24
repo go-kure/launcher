@@ -339,6 +339,20 @@ func TestReadValuesFile_MappingSize(t *testing.T) {
 	}
 }
 
+// A loaded package is checked any number of times, and no check writes into its
+// declarations.
+func TestCheckValues_LeavesThePackage(t *testing.T) {
+	pkg := valuesPkg(t, valuesPackage)
+	values := Values{Files: files("tls: {secretName: web}\nhost: a\n"), Set: []string{"replicas=2"}}
+	first := requireValues(t, pkg, values, ProfileSource{})
+	if second := requireValues(t, pkg, values, ProfileSource{}); !reflect.DeepEqual(first, second) {
+		t.Errorf("second check = %v, first = %v", second, first)
+	}
+	if !reflect.DeepEqual(pkg.Spec, valuesPkg(t, valuesPackage).Spec) {
+		t.Errorf("the check changed the package: %#v", pkg.Spec)
+	}
+}
+
 // A package input is declared under the rules of a model input, in the same words.
 func TestCheckValues_DeclarationsAreThoseOfAModel(t *testing.T) {
 	for name, inputs := range map[string]string{
