@@ -290,7 +290,11 @@ ExternalSecret and a ClusterExternalSecret.
 
 **Authored.** The properties are the top-level json fields of the spec type,
 decoded strictly at every depth: an unknown key is refused wherever it sits
-(a provider, an authentication method, a `data` entry, a template).
+(a provider, an authentication method, a `data` entry, a template). The
+published schema declares every field below them, with its description, its
+required mark and, where the operator's CRD has one, its fixed set; a value
+outside a set is refused by the schema check (see
+["External Secrets kinds"](conventions.md#external-secrets-kinds)).
 - `secretstore` and `clustersecretstore` (`SecretStoreSpec`, which the two
   objects share): `provider`, with one provider under its key (`aws`,
   `vault`, `kubernetes`, `webhook` and the others the API lists),
@@ -376,11 +380,11 @@ is not asked for: the list follows what was authored.
   an `externalsecret` requires; and the `key` and `operator` of a match
   expression authored in `namespaceSelector` or in an entry of
   `namespaceSelectors`, presence only. 28 paths, 26 of them generated.
-- The published schema marks the two top-level ones as required:
-  `provider` of a `secretstore` and of a
-  `clustersecretstore`, and `externalSecretSpec` of a
-  `clusterexternalsecret`. That refuses no component that built before,
-  since the kind refused each without it already.
+- The published schema marks each of these as required in its node, so it is
+  enforced where the parent is authored: `provider` of a `secretstore` and of
+  a `clustersecretstore`, `externalSecretSpec` of a `clusterexternalsecret`,
+  and the paths listed above, at any depth. That refuses no component that
+  built before, since the kind refused each without it already.
 
 The lists are derived from the source of the linked module, which ships no
 CRD: the markers its CRDs are generated from are read from the Go files. A

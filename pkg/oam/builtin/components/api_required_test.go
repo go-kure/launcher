@@ -185,6 +185,9 @@ func TestAPIRequired_NoBuildFillsARequiredField(t *testing.T) {
 			if kind == "helmrelease" && path[0] == "chart" {
 				base = chartTemplate(path)
 			}
+			if isStoreProviderPath(kind, path[0]) {
+				base = map[string]any{}
+			}
 			props := completed(base, root, parent).(map[string]any)
 			if kind == "service" && path[0] == "sessionAffinityConfig" {
 				props["sessionAffinity"] = "ClientIP" // the only affinity that takes it
@@ -255,6 +258,14 @@ func TestAPIRequired_NoBuildFillsARequiredField(t *testing.T) {
 var requiredPackages = []string{
 	"k8s.io/", "sigs.k8s.io/gateway-api/", "github.com/cert-manager/",
 	"github.com/fluxcd/", "github.com/controlplaneio-fluxcd/",
+	"github.com/external-secrets/",
+}
+
+// isStoreProviderPath says name is the provider of a secret store: a document
+// that writes below it takes no provider from the fixture, since a store takes
+// exactly one.
+func isStoreProviderPath(kind, name string) bool {
+	return name == "provider" && (kind == "secretstore" || kind == "clustersecretstore")
 }
 
 // chartTemplate is a HelmRelease that writes a chart template, which stands

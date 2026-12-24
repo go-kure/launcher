@@ -30,10 +30,15 @@ func (h *ClusterSecretStoreHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level esv1.SecretStoreSpec field by its
-// json name. Structured fields are open objects whose content is checked by
-// the strict decode, not by this schema.
+// json name, with the fields of each below it (withAPIDepth).
+// ToApplicationConfig also decodes the whole map strictly into the spec.
 func (h *ClusterSecretStoreHandler) PropertySchema() map[string]oam.PropertySchema {
-	return oam.DeclareBounds(secretStoreSchema("ClusterSecretStore"), secretStoreBounds())
+	return derivedSchema("clustersecretstore", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ClusterSecretStoreHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("clustersecretstore", oam.DeclareBounds(publishNestedRequired("clustersecretstore", secretStoreSchema("ClusterSecretStore")), secretStoreBounds()))
 }
 
 // clusterSecretStoreKind is the clustersecretstore kind: secretStoreKind,

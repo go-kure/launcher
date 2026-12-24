@@ -194,7 +194,7 @@ func TestKindEnums_DeclareEveryFixedSet(t *testing.T) {
 		}
 		schema := p.PropertySchema()
 		for _, typ := range typesOf[kind] {
-			w := &enumWalk{src: src, kind: kind, used: used}
+			w := &enumWalk{t: t, src: src, kind: kind, used: used}
 			w.object("", typ, schema, map[reflect.Type]bool{})
 			checked += w.checked
 			for _, defect := range w.defects {
@@ -438,6 +438,7 @@ func enumKindTypes(t *testing.T) map[string][]reflect.Type {
 
 // enumWalk compares one kind's schema with its Go type.
 type enumWalk struct {
+	t       *testing.T // reads the CRD of an External Secrets kind
 	src     *enumSource
 	kind    string
 	used    map[string]bool
@@ -527,6 +528,11 @@ func (w *enumWalk) set(path string, owner reflect.Type, field string, typ reflec
 		}
 	}
 	if len(values) == 0 {
+		return
+	}
+	// The CRD of an External Secrets kind decides: where it has the field and
+	// puts no set on it, none is published.
+	if len(enum) == 0 && slices.Contains(externalSecretKinds, w.kind) && components.CRDHoldsNoSet(w.t, w.kind, path) {
 		return
 	}
 	key := w.kind + "." + path

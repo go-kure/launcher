@@ -37,10 +37,11 @@ import (
 // template's metadata) are text in which a reference to a fetched value and a
 // literal look alike.
 //
-// The API's types publish no field descriptions and the module ships no CRD,
-// so the markers its CRDs are generated from are the source, as for the
-// Prometheus operator's kinds. Each kind's required list is generated from
-// them (kind_required.go), TestExternalSecretsKinds_RequiredMatchSource holds
+// The API's types publish no field descriptions and the module ships no CRD.
+// The published fields' descriptions and fixed sets are generated from the
+// vendored CRDs (zz_generated_crd_fields.go). The required lists are read from
+// the markers those CRDs are generated from, as for the Prometheus operator's
+// kinds: each kind's list is generated from them (kind_required.go), TestExternalSecretsKinds_RequiredMatchSource holds
 // the list to this API's own reader of them, TestExternalSecretsKinds_Rules
 // every expression and property-count rule to what the kinds do about it, and
 // TestExternalSecretsKinds_DefaultedZeros the claim that a CRD default, read
