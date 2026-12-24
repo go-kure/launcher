@@ -166,6 +166,34 @@ func TestNetworkSchemas_StillTake(t *testing.T) {
 	}
 }
 
+// The decode drops a null entry of a map at any depth, and the schema check
+// holds only the other entries to the value type: a document with one builds, as
+// it did where the object above the map was open.
+func TestNetworkSchemas_StillTakeANullMapEntry(t *testing.T) {
+	labels := func(entries map[string]any) map[string]any { return map[string]any{"matchLabels": entries} }
+	for name, entries := range map[string]map[string]any{
+		"a null entry": {"tier": nil},
+		"no entry":     {},
+		"one entry":    {"tier": "web", "zone": nil},
+	} {
+		for kind, props := range map[string]map[string]any{
+			"cilium-egressgatewaypolicy": {
+				"selectors":        []any{map[string]any{"podSelector": labels(entries)}},
+				"destinationCIDRs": []any{"0.0.0.0/0"},
+				"egressGateway":    map[string]any{"nodeSelector": labels(entries)},
+			},
+			"cilium-nodeconfig":       {"defaults": entries, "nodeSelector": labels(entries)},
+			"metallb-l2advertisement": {"nodeSelectors": []any{labels(entries)}},
+		} {
+			t.Run(kind+" "+name, func(t *testing.T) {
+				if err := certBuild(kind, networkKinds[kind], props); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+	}
+}
+
 // A field the API requires under an optional parent is refused by the schema
 // check, where only the build refused it.
 func TestNetworkSchemas_RefuseALeftOutRequiredField(t *testing.T) {

@@ -51,6 +51,14 @@ var nullMapSeeds = []struct {
 	{"helmrelease", "chart/metadata", "chart/spec/sourceRef", map[string]any{"kind": "HelmRepository", "name": "podinfo"}},
 	{"imageupdateautomation", "git/", "git/commit/author/email", "bot@example.com"},
 	{"volumeattributesclass", "parameters", "driverName", "csi.example.com"},
+	// A selector is allowed with CiliumPodIPPool, not with the fixture's PodCIDR.
+	{"cilium-bgpadvertisement", "selector", "advertisements[]/advertisementType", "CiliumPodIPPool"},
+	{"cilium-nodeconfig", "defaults", "nodeSelector", map[string]any{}},
+	{"cilium-nodeconfig", "nodeSelector", "defaults", map[string]any{}},
+	{"garage-bucket", "websiteExposure/", "website/enabled", true},
+	{"garage-bucket", "websiteExposure/gateway", "websiteExposure/gateway/parentRefs", []any{map[string]any{"name": "web"}}},
+	{"metallb-ipaddresspool", "serviceAllocation", "addresses", []any{"192.0.2.0/24"}},
+	{"metallb-l2advertisement", "preferredNodeSelectors", "preferredNodeSelectors[]/weight", 1},
 }
 
 // podSpecAt is where the kinds that carry a pod spec write it.
@@ -148,6 +156,12 @@ func schemaMapPaths(schema map[string]oam.PropertySchema) []string {
 	return out
 }
 
+// nullMapModules are the modules of the API types whose kinds
+// TestFullDepth_NullMapEntries reads.
+var nullMapModules = []string{
+	"k8s.io/", "github.com/cilium/", "go.universe.tf/metallb/", "github.com/rajsinghtech/garage-operator/",
+}
+
 // TestFullDepth_NullMapEntries holds a null entry of every typed map to what the
 // parser says of it. The schema check drops the entry, so a parser that refuses
 // it would never see it, and the document would build without a word.
@@ -158,7 +172,8 @@ func TestFullDepth_NullMapEntries(t *testing.T) {
 	handlers := registry.ComponentHandlers()
 	for _, kind := range slices.Sorted(maps.Keys(enumKindTypes(t))) {
 		provider, ok := handlers[kind].(oam.PropertySchemaProvider)
-		if !ok || fullDepthOwnShape[kind] || !strings.HasPrefix(enumKindTypes(t)[kind][0].PkgPath(), "k8s.io/") {
+		pkg := enumKindTypes(t)[kind][0].PkgPath()
+		if !ok || fullDepthOwnShape[kind] || !slices.ContainsFunc(nullMapModules, func(m string) bool { return strings.HasPrefix(pkg, m) }) {
 			continue
 		}
 		parse := func(props map[string]any) error {
