@@ -1885,6 +1885,10 @@ objects of one group name one constant. `PolicyResult.PlatformNeeds` reports the
 the traits of each lowered component beside the component's own, one name where both
 declare it.
 
+Each need also states the kinds the trait can write, as `group/version/Kind`, the optional ones
+included (`PlatformNeed.Kinds`). `Transformer.CanFill` asks a ClusterProfile for each of them, and
+`pkg/oam/jsonschema` publishes those of a need without a When as `x-launcher-api-kinds`.
+
 | Trait | Group it declares | Emits |
 |---|---|---|
 | `certificate` | `cert-manager.io` | `Certificate` |

@@ -796,7 +796,7 @@ supplied otherwise. **Breaking library change**: `ContractMetadata` gained the
 field, so an unkeyed composite literal of it no longer compiles.
 
 `PlatformNeeds` lists the capabilities the platform must serve for the output of an
-entity of this contract to work. Each `PlatformNeed{ Capability, When }` is a name,
+entity of this contract to work. Each `PlatformNeed{ Capability, When, Kinds }` is a name,
 never an installation, so the consumer chooses how a need is met: for a built-in kind
 that emits custom resources, `Capability` is the API group of those resources, for
 example `postgresql.cnpg.io`. `When` is text for a reader, as in `ContractPrerequisite`
@@ -831,6 +831,18 @@ Kubernetes or it writes none, and `pkg/kurel` renders every trait on its host an
 when a trait adds a custom group it does not declare, and, but for `expose`, when it
 declares one it does not add; `expose` must declare the union of the traits it lowers into
 (go-kure/launcher#2036).
+
+A built-in trait also states in `Kinds`, as `group/version/Kind`, every object of that
+group it can write, the optional ones included: `monitoring` states `VMPodScrape`,
+`VMRule` and `VMServiceScrape`, and `volsync` both of its replication objects. A component
+kind states none. `Transformer.CanFill(traitType, profile)` reports what a `ClusterProfile`
+lacks for a trait type, nothing when it can fill it: a `FillGap` for each `class` property
+with no class of its kinds, and one for each kind of a need without a When that the profile
+does not serve (`ClusterProfileSpec.ServesAPI`; a need with no `Kinds` is held to its
+group). It asks about no need with a When, such as the one of `expose`, and about no
+capability binding. An unregistered trait type is an error. `pkg/oam/jsonschema` publishes
+the same kinds on a trait's schema as `x-launcher-api-kinds`
+(go-kure/launcher#2074).
 
 Two places carry a need, and they answer different questions.
 `Transformer.HandlerContracts()` publishes what each type declares: for a lowering

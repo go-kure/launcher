@@ -30,10 +30,19 @@ func contract(typ string, capabilityKeys ...string) oam.ContractMetadata {
 	return oam.ContractMetadata{Family: typ, Version: builtin.ContractVersion, RequiredCapabilityKeys: capabilityKeys}
 }
 
-// needing is meta declaring the one API group its objects belong to.
-func needing(meta oam.ContractMetadata, group string) oam.ContractMetadata {
-	meta.PlatformNeeds = []oam.PlatformNeed{{Capability: group}}
+// needing is meta declaring the one API group its objects belong to, and every
+// kind of it the trait can write, each as version/Kind.
+func needing(meta oam.ContractMetadata, group string, kinds ...string) oam.ContractMetadata {
+	meta.PlatformNeeds = []oam.PlatformNeed{need(group, kinds...)}
 	return meta
+}
+
+func need(group string, kinds ...string) oam.PlatformNeed {
+	full := make([]string, len(kinds))
+	for i, kind := range kinds {
+		full[i] = group + "/" + kind
+	}
+	return oam.PlatformNeed{Capability: group, Kinds: full}
 }
 
 // ContractMetadata implements oam.ContractDescriber.
@@ -41,13 +50,13 @@ func (h *IngressHandler) ContractMetadata() oam.ContractMetadata { return contra
 
 // ContractMetadata implements oam.ContractDescriber.
 func (h *HTTPRouteHandler) ContractMetadata() oam.ContractMetadata {
-	return needing(contract("httproute"), components.GatewayAPIGroup)
+	return needing(contract("httproute"), components.GatewayAPIGroup, gatewayRouteKind)
 }
 
 // ContractMetadata implements oam.ContractDescriber. The "certificate"
 // capability is required (CapabilityRequired).
 func (h *CertificateHandler) ContractMetadata() oam.ContractMetadata {
-	return needing(contract("certificate", "certificate"), components.CertManagerGroup)
+	return needing(contract("certificate", "certificate"), components.CertManagerGroup, "v1/Certificate")
 }
 
 // ContractMetadata implements oam.ContractDescriber.
@@ -59,7 +68,7 @@ func (h *PVCHandler) ContractMetadata() oam.ContractMetadata { return contract("
 // ContractMetadata implements oam.ContractDescriber. The "external-secret"
 // capability is read when present and not required (CapabilityRequired).
 func (h *ExternalSecretHandler) ContractMetadata() oam.ContractMetadata {
-	return needing(contract("external-secret"), components.ExternalSecretsGroup)
+	return needing(contract("external-secret"), components.ExternalSecretsGroup, "v1/ExternalSecret")
 }
 
 // ContractMetadata implements oam.ContractDescriber.
@@ -75,12 +84,13 @@ func (h *NetworkPolicyHandler) ContractMetadata() oam.ContractMetadata {
 
 // ContractMetadata implements oam.ContractDescriber.
 func (h *CiliumNetworkPolicyHandler) ContractMetadata() oam.ContractMetadata {
-	return needing(contract("cilium-networkpolicy"), components.CiliumGroup)
+	return needing(contract("cilium-networkpolicy"), components.CiliumGroup, "v2/CiliumNetworkPolicy")
 }
 
 // ContractMetadata implements oam.ContractDescriber.
 func (h *VolSyncHandler) ContractMetadata() oam.ContractMetadata {
-	return needing(contract("volsync"), components.VolsyncGroup)
+	return needing(contract("volsync"), components.VolsyncGroup,
+		"v1alpha1/ReplicationDestination", "v1alpha1/ReplicationSource")
 }
 
 // ContractMetadata implements oam.ContractDescriber.
@@ -113,7 +123,8 @@ func (h *DisruptionHandler) ContractMetadata() oam.ContractMetadata {
 
 // ContractMetadata implements oam.ContractDescriber.
 func (h *MonitoringHandler) ContractMetadata() oam.ContractMetadata {
-	return needing(contract("monitoring"), components.VictoriaMetricsGroup)
+	return needing(contract("monitoring"), components.VictoriaMetricsGroup,
+		vmAPIVersion+"/"+vmPodScrapeKind.Kind, vmAPIVersion+"/"+vmRuleKind.Kind, vmAPIVersion+"/"+vmServiceScrapeKind.Kind)
 }
 
 // ContractMetadata implements oam.ContractDescriber.
@@ -147,9 +158,15 @@ func (h *InitContainerHandler) ContractMetadata() oam.ContractMetadata {
 // need of its own.
 func (ExposeRule) ContractMetadata() oam.ContractMetadata {
 	meta := contract("expose", "expose")
-	meta.PlatformNeeds = []oam.PlatformNeed{{Capability: components.GatewayAPIGroup, When: "controllerType gateway"}}
+	route := need(components.GatewayAPIGroup, gatewayRouteKind)
+	route.When = "controllerType gateway"
+	meta.PlatformNeeds = []oam.PlatformNeed{route}
 	return meta
 }
+
+// gatewayRouteKind is the kind of the route `httproute` writes, which `expose`
+// may lower into.
+const gatewayRouteKind = "v1/HTTPRoute"
 
 // LoweringTargets implements oam.LoweringTargetDeclarer: the trait of the
 // exposure the "expose" capability selects.
