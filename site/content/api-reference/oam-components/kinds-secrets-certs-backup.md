@@ -383,8 +383,10 @@ is not asked for: the list follows what was authored.
 - The published schema marks each of these as required in its node, so it is
   enforced where the parent is authored: `provider` of a `secretstore` and of
   a `clustersecretstore`, `externalSecretSpec` of a `clusterexternalsecret`,
-  and the paths listed above, at any depth. That refuses no component that
-  built before, since the kind refused each without it already.
+  and the paths listed above, at any depth, except the four defaulted fields
+  of a store: the CRD does not require them, so only the build asks for them.
+  No mark refuses a component that built before, since the kind refused each
+  without the field already.
 
 The lists are derived from the source of the linked module, which ships no
 CRD: the markers its CRDs are generated from are read from the Go files. A

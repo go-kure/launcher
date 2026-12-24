@@ -215,6 +215,18 @@ func CRDHoldsNoSet(t *testing.T, component, path string) bool {
 	return len(node.Enum) == 0
 }
 
+// crdFieldCorrections are launcher's texts for a field whose CRD text misleads,
+// each with that text, so that a changed CRD is read again.
+var crdFieldCorrections = map[string]struct{ was, is string }{
+	// Cut off upstream.
+	esTypes + "FindName.regexp": {"Finds secrets base", "The regular expression a secret's name must match to be found."},
+	// Upstream copied the access key's sentence.
+	esTypes + "ScalewayProvider.secretKey": {
+		"SecretKey is the non-secret part of the api key.",
+		"The secret part of the API key. Name a Secret with secretRef: under a secret store policy, a value written inline is refused.",
+	},
+}
+
 // crdFieldOverrides are launcher's own texts, by type and json name, for a field
 // the CRD leaves without one, or that two CRD schemas describe in different
 // words. An entry neither of the two needs fails the generator.
@@ -401,6 +413,13 @@ func crdTables(t *testing.T) []byte {
 			reading := reader.found[key][name]
 			field := key + "." + name
 			doc, ok := oneReading(reading.docs)
+			if c, has := crdFieldCorrections[field]; has {
+				used[field] = true
+				if doc != c.was {
+					t.Errorf("crdFieldCorrections corrects %q of %s, and the CRDs say %s", c.was, field, readings(reading.docs))
+				}
+				doc = c.is
+			}
 			if override, has := crdFieldOverrides[field]; has {
 				used[field] = true
 				if ok && doc != "" {
@@ -432,6 +451,11 @@ func crdTables(t *testing.T) []byte {
 	for _, field := range slices.Sorted(maps.Keys(crdFieldOverrides)) {
 		if !used[field] {
 			t.Errorf("crdFieldOverrides names %s, which no row reaches", field)
+		}
+	}
+	for _, field := range slices.Sorted(maps.Keys(crdFieldCorrections)) {
+		if !used[field] {
+			t.Errorf("crdFieldCorrections names %s, which no row reaches", field)
 		}
 	}
 

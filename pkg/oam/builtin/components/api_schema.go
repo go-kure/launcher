@@ -107,7 +107,7 @@ func apiSchema(typ reflect.Type, desc string) oam.PropertySchema {
 		s.Type = oam.PropertyTypeInteger
 	default:
 		// No field of a published type is of another kind: the node declares no
-		// type, and TestPodSchemas_CoverAPITypes fails on it.
+		// type, and TestComponentSchemas_FullDepth fails on it.
 	}
 	return s
 }
@@ -156,7 +156,7 @@ func apiFields(typ reflect.Type) map[string]oam.PropertySchema {
 
 // crdFieldSet is the fixed set the CRD puts on the field name of owner, whose
 // type is typ; a set launcher states itself (fieldSet) wins over it. "" is
-// listed with a set of strings, as the strict decode takes it.
+// listed with a set of strings, once, as the strict decode takes it.
 func crdFieldSet(owner reflect.Type, name string, typ reflect.Type) []any {
 	set := crdFieldSets[crdTypeKey(owner)][name]
 	if set == nil {
@@ -169,7 +169,7 @@ func crdFieldSet(owner reflect.Type, name string, typ reflect.Type) []any {
 	if stated := fieldSet(owner, name, typ); stated != nil {
 		return stated
 	}
-	if typ.Kind() == reflect.String {
+	if typ.Kind() == reflect.String && !slices.Contains(set, any("")) {
 		return append(slices.Clone(set), "")
 	}
 	return set
@@ -425,7 +425,24 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 	for _, path := range slices.Sorted(maps.Keys(nestedRequiredPaths(kind))) {
 		out = requireAt(out, strings.Split(path, "."), nil)
 	}
+	for _, path := range refusedWholeRequired[kind] {
+		out = requireAt(out, strings.Split(path, "."), nil)
+	}
 	return out
+}
+
+// refusedWholeRequired are the fields the CRD requires of a block the kind's
+// build refuses however it is written, a generator in a data entry: no build
+// reaches them, so neither the generated nor the hand-refused list holds them.
+var refusedWholeRequired = map[string][]string{
+	"externalsecret": {
+		"data[].sourceRef.generatorRef.kind",
+		"data[].sourceRef.generatorRef.name",
+	},
+	"clusterexternalsecret": {
+		"externalSecretSpec.data[].sourceRef.generatorRef.kind",
+		"externalSecretSpec.data[].sourceRef.generatorRef.name",
+	},
 }
 
 // selectorTakesAnyOperator takes the operator set of the label selector type off
