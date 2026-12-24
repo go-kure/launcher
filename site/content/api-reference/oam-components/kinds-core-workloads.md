@@ -283,15 +283,18 @@ declare none. It emits no Service.
 **Traits.** `scaler` is available: the HorizontalPodAutoscaler scales the
 Deployment, and the Deployment is built without `spec.replicas`. An authored
 `replicas` beside a `scaler` is refused, as on `webservice`. `disruption` is
-admitted. The pod-spec traits (`security-context`, a `configmap` trait's
+admitted. The pod-spec traits (`security-context`, a `configmap` or `pvc` trait's
 `mountPath`, an `external-secret` trait's `envFrom` and `mountPath`) change the
 Deployment's pod template as they do on the other kinds. The `topology-spread` trait works
 when the selector is made of `matchLabels` only, and is refused when the
 template already carries `topologySpreadConstraints`. A routing trait needs an
 explicit Service (see ["Deployment-level
 properties"](common-config.md#deployment-level-properties-webservice-worker)).
-The `scaler` trait's non-RWX check does not apply: the kind has no `pvc` volume
-type and reports no claim.
+The kind has no `pvc` volume type and reports no claim of its own, so the
+`scaler` trait's non-RWX check does not apply to its volumes. It does apply to a
+claim that the `pvc` trait's `mountPath` mounts, when the claim asks for
+`ReadWriteOnce` or `ReadWriteOncePod` and not for `ReadWriteMany`: a
+`maxReplicas` above 1 is then refused.
 
 The config implements `oam.ServiceAccountNamer`, reading the template's
 `serviceAccountName` as the `pod` kind reads its own. No account is generated.
@@ -881,7 +884,7 @@ ReplicationController, DaemonSet, StatefulSet or Pooler template. See
 
 ### Outputs
 
-**Traits.** The pod is a trait target: `security-context`, a `configmap`
+**Traits.** The pod is a trait target: `security-context`, a `configmap` or `pvc`
 trait's `mountPath` and an `external-secret` trait's `envFrom`/`mountPath`
 change its spec as they change a workload kind's pod template.
 `topology-spread` is Deployment-only and refuses a `pod` component.
@@ -1088,7 +1091,7 @@ authored selector that differs from the derived one, from a ReplicaSet that exis
 API server refuses.
 
 **Traits.** A trait target as the `pod` kind is: `security-context`, a
-`configmap` trait's `mountPath` and an `external-secret` trait's
+`configmap` or `pvc` trait's `mountPath` and an `external-secret` trait's
 `envFrom`/`mountPath` change its pod template. `topology-spread` and
 `scaler` are not available on it.
 
@@ -1206,7 +1209,7 @@ refused, the object's own `kind`, `apiVersion` and `metadata` included
 the handler adds no label of its own to the template (an authored one is
 carried as written), the config reports no ServiceAccount
 (`oam.ServiceAccountNamer` is not implemented, so an `rbac` trait binds the
-component name), and it is not a trait target: a `configmap` trait's
+component name), and it is not a trait target: a `configmap` or `pvc` trait's
 `mountPath`, an `external-secret` trait's `envFrom`/`mountPath` and a
 `security-context` trait's pod-spec properties (`runAsUser` and the five
 others) are refused on it, naming the component and the kinds they apply
@@ -1592,7 +1595,7 @@ on it.
 **Traits.** `scaler` is available: the HorizontalPodAutoscaler scales the
 StatefulSet, and the StatefulSet is built without `spec.replicas`. An authored
 `replicas` beside a `scaler` is refused, as on `webservice`. `disruption` is
-admitted. The pod-spec traits (`security-context`, a `configmap` trait's
+admitted. The pod-spec traits (`security-context`, a `configmap` or `pvc` trait's
 `mountPath`, an `external-secret` trait's `envFrom` and `mountPath`) change the
 StatefulSet's pod template as they do on the other kinds. The `topology-spread`
 trait is Deployment-only and refuses a component whose output holds none.
@@ -1767,7 +1770,7 @@ component's application and component labels to expose the pods, and put routing
 
 **Traits.** `scaler` and `disruption` are not available: the kind has no scale
 subresource for an autoscaler, and the `disruption` trait refuses it. The
-pod-spec traits (`security-context`, a `configmap` trait's `mountPath`, an
+pod-spec traits (`security-context`, a `configmap` or `pvc` trait's `mountPath`, an
 `external-secret` trait's `envFrom` and `mountPath`) change the DaemonSet's pod
 template as they do on the other kinds. The `topology-spread` trait is
 Deployment-only and refuses a component whose output holds none.
@@ -1892,7 +1895,7 @@ on every object a component owns.
 **Endpoints.** None: a cronjob may declare container ports but serves nothing.
 It emits no Service.
 
-**Traits.** The pod-spec traits (`security-context`, a `configmap` trait's
+**Traits.** The pod-spec traits (`security-context`, a `configmap` or `pvc` trait's
 `mountPath`, an `external-secret` trait's `envFrom` and `mountPath`) change the
 pod template of the job template as they do on the other kinds. `topology-spread`
 is refused: the component generates no Deployment.

@@ -1188,7 +1188,7 @@ server does:
 A decode failure is reported as `decoding rendered manifests: …`. `Generate`
 returns a fresh copy of the decoded objects on every call, as `manifests` does,
 so a trait that decorates a typed workload (`topology-spread`,
-`security-context`, a mounted `configmap`, `external-secret`) acts on a chart's
+`security-context`, a mounted `configmap` or `pvc`, `external-secret`) acts on a chart's
 Deployment as on an authored one, and generating the same result twice gives the
 same output.
 

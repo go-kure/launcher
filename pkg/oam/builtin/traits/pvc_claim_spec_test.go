@@ -19,13 +19,14 @@ import (
 // pkg/cmd/kurel (TestPVCTwin_SameClaimBothWays).
 
 // TestPVCHandler_SchemaIsTheKindsWithNameAndClass: the trait publishes every
-// key the kind publishes, `name` on top, and `class` in place of
-// `storageClassName` (go-kure/launcher#2074).
+// key the kind publishes, `class` in place of `storageClassName`, and on top
+// `name` and the mount's `mountPath`, `workload` and `container`
+// (go-kure/launcher#2074).
 func TestPVCHandler_SchemaIsTheKindsWithNameAndClass(t *testing.T) {
 	kind := slices.Sorted(maps.Keys((&components.PersistentVolumeClaimHandler{}).PropertySchema()))
 	trait := slices.Sorted(maps.Keys((&traits.PVCHandler{}).PropertySchema()))
 	want := slices.DeleteFunc(slices.Clone(kind), func(key string) bool { return key == "storageClassName" })
-	want = append(want, "class", "name")
+	want = append(want, "class", "name", "mountPath", "workload", "container")
 	slices.Sort(want)
 	if !slices.Equal(trait, want) {
 		t.Fatalf("pvc trait schema keys = %v\nwant: %v", trait, want)

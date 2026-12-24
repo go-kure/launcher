@@ -471,6 +471,41 @@ func nonRWXFillsStrategy(pvcs []PVCConfig, strategy *appsv1.DeploymentStrategy) 
 	return hasNonRWXPVC(pvcs) && strategy == nil
 }
 
+// NonRWXClaim reports whether claim holds the Deployment that mounts it to one
+// pod: it asks for ReadWriteOnce or ReadWriteOncePod and not for ReadWriteMany.
+// The claim has to be named (Name or ClaimName), here and in
+// ApplyNonRWXConstraint: a nameless claim counts as none.
+func NonRWXClaim(claim PVCConfig) bool { return hasNonRWXPVC([]PVCConfig{claim}) }
+
+// ApplyNonRWXConstraint is the rule a component's own claim meets, for a claim
+// mounted into dep after it was built (the pvc trait's mountPath). The object's
+// replica count and strategy stand for the authored ones: an unset count is one
+// replica and a zero strategy is none written. filled reports that the rule set
+// strategy.type.
+func ApplyNonRWXConstraint(dep *appsv1.Deployment, claim PVCConfig) (filled bool, err error) {
+	replicas := int32(1)
+	if dep.Spec.Replicas != nil {
+		replicas = *dep.Spec.Replicas
+	}
+	var strategy *appsv1.DeploymentStrategy
+	if dep.Spec.Strategy != (appsv1.DeploymentStrategy{}) {
+		written := dep.Spec.Strategy
+		strategy = &written
+	}
+	claims := []PVCConfig{claim}
+	// The component parser refuses a rollingUpdate block beside Recreate; an
+	// object that was not parsed can hold one, and setting the strategy would
+	// drop it.
+	if NonRWXClaim(claim) && strategy != nil && strategy.Type == appsv1.RecreateDeploymentStrategyType && strategy.RollingUpdate != nil {
+		return false, errors.Errorf("deployment %q: strategy.rollingUpdate is written beside strategy.type %s, which takes none; remove it", dep.Name, strategy.Type)
+	}
+	filled = nonRWXFillsStrategy(claims, strategy)
+	if err := applyNonRWXConstraint(dep, dep.Name, claims, replicas, strategy); err != nil {
+		return false, err
+	}
+	return filled, nil
+}
+
 // schemaDeploymentSpec describes the DeploymentSpec-level properties (see
 // parseDeploymentSpec). The key set is pinned to deploymentSpecPropertyKeys.
 func schemaDeploymentSpec() map[string]oam.PropertySchema {

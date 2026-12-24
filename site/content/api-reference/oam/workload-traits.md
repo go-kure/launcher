@@ -176,9 +176,11 @@ Refused:
 - **A container name or a port name the pod already uses**, and **a volume used in the wrong mode**
   (a Block volume mounted, or a device that names a volume that is not Block). These are the
   component's own checks, run again against the pod of each named workload. The mode of a claim
-  that the component only references is not known to the build, so a mount or a device that names
-  such a volume is left out of the mode check, unless a container of the pod already attaches the
-  volume as a device: it then counts as Block, and a mount of it is refused.
+  that the component only references, or of a `pvc` trait's claim, is read off the pod: a volume a
+  container already attaches as a device counts as Block, so a mount of it is refused, and one a
+  container already mounts counts as a filesystem, so a device that names it is refused. Where the
+  pod does neither, the mode is not known to the build, and a mount or a device that names such a
+  volume is left out of the mode check.
 - **A regular sidecar on a Job or a CronJob.** A container that never exits keeps the Job from
   completing. The refusal names the alternative: an `init-container` with `restartPolicy: Always`.
 - **A limit written `unlimited`, and `fileKeyRef` in the container's `env`.** Set either on the
@@ -271,11 +273,13 @@ builds one workload. Nothing of this ships in the binary.
 
 ## The other traits that write into a pod
 
-Five older traits write into a pod too, and take the same target properties (go-kure/launcher#2023):
+Five older traits write into a pod too, and take the same target properties (go-kure/launcher#2023); `pvc`
+joins them with its `mountPath` (go-kure/launcher#2074):
 
 | Trait | Takes | Writes |
 |---|---|---|
 | `configmap`, with `mountPath` | `workload`, `container` | The volume once in each named pod, the mount in each named container. |
+| `pvc`, with `mountPath` | `workload`, `container` | The claim's volume once in each named pod, the mount in each named container. A `ReadWriteOnce` or `ReadWriteOncePod` claim without `ReadWriteMany` holds each named Deployment to one replica and `Recreate`. A named workload in a namespace other than the claim's is refused. |
 | `external-secret`, with `envFrom` or `mountPath` | `workload`, `container` | The `envFrom` and the mount in each named container, the volume once in each named pod. |
 | `security-context` | `workload` | The security contexts of the named pod, every container and init container of it. |
 | `metadata`, with `podMetadata` | `workload` | The pod template metadata of the named workload. `labels` and `annotations` still go on every object. |
@@ -283,10 +287,10 @@ Five older traits write into a pod too, and take the same target properties (go-
 
 The same rules hold: `workload` may be left out only when the component builds one workload, and
 `container` only on a `webservice` or a `worker`. A target is refused where the trait would write no
-pod: `configmap` without `mountPath`, `external-secret` with neither `envFrom` nor `mountPath`,
-`metadata` without `podMetadata`. The ConfigMap and the ExternalSecret are built as before.
+pod: `configmap` or `pvc` without `mountPath`, `external-secret` with neither `envFrom` nor `mountPath`,
+`metadata` without `podMetadata`. The ConfigMap, the claim and the ExternalSecret are built as before.
 
-This changes output before GA, with no compatibility path. These traits used to write every
+This changes output before GA, with no compatibility path. The five older traits used to write every
 workload they found, and the two mount traits wrote the first container. A component that builds
 several workloads and asks one of them for a pod write, or a mount with no `container` on a type that
 is not a `webservice` or a `worker`, is now refused until the target is named. A trait that asks for no
