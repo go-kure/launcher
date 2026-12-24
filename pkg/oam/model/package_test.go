@@ -85,7 +85,12 @@ func TestPackage_CheckOfAComponentsModel(t *testing.T) {
 			t.Errorf("refusal = %q, want it to hold %q", err, want)
 		}
 	}
-	if strings.Contains(err.Error(), `component "shop":`) {
-		t.Errorf("refusal = %q, names the application as a component", err)
+	// nor do the errors it wraps: a caller that unwraps to the check reads the same component
+	for inner := err; inner != nil; inner = errors.Unwrap(inner) {
+		for _, wrong := range []string{`component "shop":`, `component "shop" (`} {
+			if strings.Contains(inner.Error(), wrong) {
+				t.Errorf("refusal = %q, names the application as a component", inner)
+			}
+		}
 	}
 }

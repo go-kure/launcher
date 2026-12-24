@@ -149,8 +149,10 @@ subdomain, the namespace a DNS-1123 label. In this order:
 
 A package gives at most 50 components (`model.MaxComponents`), and at least one. A component whose type is a
 model is lowered later, by `Transform`, under that build's own limits. `Expand` has no limit over the whole
-expansion: each expression has its own cost limit, and a done `ctx` stops a comprehension, so a service that
-expands packages it does not trust sets a deadline.
+expansion: each expression has its own cost limit, and a done `ctx` stops a comprehension of the package, so
+a service that expands packages it does not trust sets a deadline. Where a component's type is a model with
+outputs, `Expand` also renders that model to learn them, under the model build's own time limit and not under
+`ctx`.
 
 ## What it must not do
 
