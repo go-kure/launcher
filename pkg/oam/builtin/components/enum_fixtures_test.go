@@ -98,10 +98,12 @@ var enumFixtures = map[string]func() map[string]any{
 			"egressGateway":    map[string]any{"nodeSelector": map[string]any{}},
 		}
 	},
-	"backendtlspolicy": backendTLSPolicyMinimal,
-	"listenerset":      func() map[string]any { return listenerSetWith(gatewayListener()) },
-	"cnpg-backup":      cnpgBackupFull,
-	"cnpg-database":    minimalDatabase,
+	"cilium-clusterwidenetworkpolicy": ciliumPolicyMinimal,
+	"cilium-networkpolicy":            ciliumPolicyMinimal,
+	"backendtlspolicy":                backendTLSPolicyMinimal,
+	"listenerset":                     func() map[string]any { return listenerSetWith(gatewayListener()) },
+	"cnpg-backup":                     cnpgBackupFull,
+	"cnpg-database":                   minimalDatabase,
 	// A role takes a client certificate only when it may log in.
 	"cnpg-databaserole": func() map[string]any {
 		props := cnpgDatabaseRoleMinimal()
@@ -402,6 +404,15 @@ func enumZones() map[string]any {
 
 func enumSecretStore() map[string]any {
 	return map[string]any{"provider": map[string]any{"fake": map[string]any{"data": []any{map[string]any{"key": "k", "value": "v"}}}}}
+}
+
+// ciliumPolicyMinimal holds a rule under both of a network policy's properties,
+// each call with its own maps: a path is written into one of them.
+func ciliumPolicyMinimal() map[string]any {
+	rule := func() map[string]any {
+		return map[string]any{"endpointSelector": map[string]any{}, "ingress": []any{map[string]any{}}}
+	}
+	return map[string]any{"spec": rule(), "specs": []any{rule()}}
 }
 
 // enumBase is the fixture of a component type, or no properties.

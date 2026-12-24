@@ -39,6 +39,9 @@ var handRefusedRequired = map[string]map[string]string{
 		"advertisements[].interface.name":    "the local interface whose addresses are advertised",
 		"advertisements[].service.addresses": "at least one of the Service address types to advertise: ClusterIP, ExternalIP or LoadBalancerIP",
 	},
+	// A policy kind's list is kept by hand (ciliumNetworkPolicyRequired).
+	"cilium-clusterwidenetworkpolicy": ciliumPolicyMarks(ciliumClusterwideNetworkPolicyRequired),
+	"cilium-networkpolicy":            ciliumPolicyMarks(ciliumNetworkPolicyRequired, "spec.nodeSelector", "specs[].nodeSelector"),
 	// The CRD requires it, and the type leaves an unauthored one out too.
 	"helmrelease":       {"chart.spec.sourceRef.kind": "the kind of the source: HelmRepository, GitRepository or Bucket"},
 	"cnpg-database":     {"cluster.name": cnpgClusterRefText},
@@ -51,6 +54,18 @@ var handRefusedRequired = map[string]map[string]string{
 	"tcproute":   {"rules[].backendRefs": gatewayRouteBackendRefsText},
 	"tlsroute":   {"rules[].backendRefs": gatewayRouteBackendRefsText},
 	"udproute":   {"rules[].backendRefs": gatewayRouteBackendRefsText},
+}
+
+// ciliumPolicyMarks is a policy kind's required list as the schema publishes
+// it: without a label's key, since no label is published, and without what is
+// below the fields the kind refuses.
+func ciliumPolicyMarks(required map[string]string, refused ...string) map[string]string {
+	out := maps.Clone(required)
+	maps.DeleteFunc(out, func(path, _ string) bool {
+		return strings.HasSuffix(path, ".labels[].key") ||
+			slices.ContainsFunc(refused, func(field string) bool { return strings.HasPrefix(path, field+".") })
+	})
+	return out
 }
 
 // gatewayRouteBackendRefsText is what a route kind says of the backends of a

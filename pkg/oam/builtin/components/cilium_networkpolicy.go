@@ -53,14 +53,25 @@ func (h *CiliumNetworkPolicyHandler) AtLeastOneProperties() []oam.AtLeastOneGrou
 }
 
 // PropertySchema declares the two authorable ciliumv2.CiliumNetworkPolicy
-// fields by their json names: open objects whose content is checked by the
-// strict decode, not by this schema.
+// fields by their json names. Below each are the fields of a Cilium rule
+// (withAPIDepth), its labels apart; the objects stay open, and an unknown key
+// is left to the strict decode.
 func (h *CiliumNetworkPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
-	const rule = "`endpointSelector` (required; {} selects every endpoint of the namespace) and at least one of `ingress`, `ingressDeny`, `egress` and `egressDeny` with a rule in it, plus the rest of the Cilium rule (`labels`, `enableDefaultDeny`, `description`, `log`). `nodeSelector` is refused: it belongs to a CiliumClusterwideNetworkPolicy."
+	return derivedSchema("cilium-networkpolicy", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *CiliumNetworkPolicyHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("cilium-networkpolicy", publishNestedRequired("cilium-networkpolicy", h.declaredSchema()))
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *CiliumNetworkPolicyHandler) declaredSchema() map[string]oam.PropertySchema {
+	const rule = "`endpointSelector` (required; {} selects every endpoint of the namespace) and a rule in `ingress`, `ingressDeny`, `egress` or `egressDeny`. `nodeSelector` is refused. " + ciliumRuleLabelsText
 	return map[string]oam.PropertySchema{
 		"spec": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
-			Description: "CiliumNetworkPolicy spec: one rule. " + rule + " At least one of spec and specs is required.",
+			Description: "CiliumNetworkPolicy spec: one rule. " + rule + " Give spec, specs or both.",
 		},
 		"specs": {
 			Type:        oam.PropertyTypeArray,
@@ -72,6 +83,10 @@ func (h *CiliumNetworkPolicyHandler) PropertySchema() map[string]oam.PropertySch
 		},
 	}
 }
+
+// ciliumRuleLabelsText is what a policy kind's schema says of a rule's labels,
+// which it publishes no node for.
+const ciliumRuleLabelsText = "`labels` is not listed below: each is a string (\"k8s:owner=platform\") or an object with key, value and source."
 
 // ciliumNetworkPolicyRequired is the required list of a cilium-networkpolicy
 // component: that of a Cilium rule (requiredfields.CiliumRule), under `spec` and

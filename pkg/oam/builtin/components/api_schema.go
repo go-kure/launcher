@@ -130,7 +130,8 @@ func apiFields(typ reflect.Type) map[string]oam.PropertySchema {
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
 		switch {
 		case name == "" && f.Anonymous:
-			maps.Copy(fields, apiFields(f.Type))
+			// Cilium's endpoint selector embeds a pointer.
+			maps.Copy(fields, apiFields(baseType(f.Type)))
 		// The cluster writes a claim's status: what a claim template authors
 		// there is carried into the object and not checked, so no field of it
 		// is published.
@@ -269,6 +270,10 @@ func withAPIFields(prop, derived oam.PropertySchema) oam.PropertySchema {
 // Cilium, of MetalLB and of the Garage operator, and the scrape and rule kinds
 // of the Prometheus operator (go-kure/launcher#2069).
 var apiDepthKinds = map[string]reflect.Type{
+	// A policy has no spec type: its two properties are rules.
+	"cilium-clusterwidenetworkpolicy": reflect.TypeFor[ciliumNetworkPolicyProperties](),
+	"cilium-networkpolicy":            reflect.TypeFor[ciliumNetworkPolicyProperties](),
+
 	"cilium-bgpadvertisement":      reflect.TypeFor[ciliumv2.CiliumBGPAdvertisementSpec](),
 	"cilium-bgpclusterconfig":      reflect.TypeFor[ciliumv2.CiliumBGPClusterConfigSpec](),
 	"cilium-bgpnodeconfigoverride": reflect.TypeFor[ciliumv2.CiliumBGPNodeConfigOverrideSpec](),
@@ -485,6 +490,16 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 		out = withoutRefusedEmpty(out, garageBucketDefaultedZeros)
 	case "garage-key":
 		out = withoutRefusedEmpty(out, garageKeyDefaultedZeros)
+	// A rule label is an object or a short string, and a union holds no object
+	// member: no node is published, and the strict decode holds what is authored.
+	case "cilium-networkpolicy", "cilium-clusterwidenetworkpolicy":
+		delete(out["spec"].Properties, "labels")
+		delete(out["specs"].Items.Properties, "labels")
+		// The namespaced kind refuses every nodeSelector at build.
+		if kind == "cilium-networkpolicy" {
+			delete(out["spec"].Properties, "nodeSelector")
+			delete(out["specs"].Items.Properties, "nodeSelector")
+		}
 	// The CRDs of MetalLB and of a CiliumNodeConfig put no set on a
 	// selector's operator.
 	case "cilium-nodeconfig":

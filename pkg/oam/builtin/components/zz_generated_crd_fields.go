@@ -539,6 +539,184 @@ var crdDescriptions = map[string]map[string]string{
 		"operator": "operator represents a key's relationship to a set of values. Valid operators are In, NotIn, Exists and DoesNotExist.",
 		"values":   "values is an array of string values. If the operator is In or NotIn, the values array must be non-empty. If the operator is Exists or DoesNotExist, the values array must be empty. This array is replaced during a strategic merge patch.",
 	},
+	"github.com/cilium/cilium/pkg/labels.Label": {
+		"":       "Label is Cilium's representation of a label.",
+		"key":    "The key of the label.",
+		"source": "Source can be one of the above values (e.g.: LabelSourceK8s).",
+		"value":  "The value of the label.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.AWSGroup": {
+		"labels":              "Labels selects AWS ENIs by labels. Multiple labels are AND-ed together.",
+		"region":              "Deprecated: Region is unused.",
+		"securityGroupsIds":   "SecurityGroupsIds selects VPC SecurityGroups by IDs. If multiple IDs are specified, they are OR-ed together. Note that this may be AND-ed with any Names specified. Specifying both IDs and Names is not recommended.",
+		"securityGroupsNames": "SecurityGroupsNames selects VPC SecurityGroups by name. If multiple names are specified, they are OR-ed together. Note that this may be AND-ed with any IDs specified. Specifying both IDs and Names is not recommended.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.Authentication": {
+		"mode": "Mode is the required authentication mode for the allowed traffic, if any.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.CIDRRule": {
+		"":                  "CIDRRule is a rule that specifies a CIDR prefix to/from which outside communication is allowed, along with an optional list of subnets within that CIDR prefix to/from which outside communication is not allowed.",
+		"cidr":              "CIDR is a CIDR prefix / IP Block.",
+		"cidrGroupRef":      "CIDRGroupRef is a reference to a CiliumCIDRGroup object. A CiliumCIDRGroup contains a list of CIDRs that the endpoint, subject to the rule, can (Ingress/Egress) or cannot (IngressDeny/EgressDeny) receive connections from.",
+		"cidrGroupSelector": "CIDRGroupSelector selects CiliumCIDRGroups by their labels, rather than by name.",
+		"except":            "ExceptCIDRs is a list of IP blocks that this rule does not match, even though they fall within Cidr or the selected CiliumCIDRGroups. With Cidr, each entry must be contained within the prefix.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.DefaultDenyConfig": {
+		"egress":  "Whether or not the endpoint should have a default-deny rule applied to egress traffic.",
+		"ingress": "Whether or not the endpoint should have a default-deny rule applied to ingress traffic.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.EgressCommonRule": {
+		"toCIDR":      "ToCIDR is a list of IP blocks which the endpoint subject to the rule is allowed to initiate connections. Only connections destined for outside of the cluster and not targeting the host will be subject to CIDR rules. This will match on the destination IP address of outgoing connections. Adding a prefix into ToCIDR or into ToCIDRSet with no ExcludeCIDRs is equivalent.",
+		"toCIDRSet":   "ToCIDRSet is a list of IP blocks which the endpoint subject to the rule is allowed to initiate connections to in addition to connections which are allowed via ToEndpoints, along with a list of subnets contained within their corresponding IP block to which traffic should not be allowed. This will match on the destination IP address of outgoing connections.",
+		"toEndpoints": "ToEndpoints is a list of endpoints identified by an EndpointSelector to which the endpoints subject to the rule are allowed to communicate. Example: Any endpoint with the label \"role=frontend\" can communicate with any endpoint carrying the label \"role=backend\".",
+		"toEntities":  "ToEntities is a list of special entities to which the endpoint subject to the rule is allowed to initiate connections. Supported entities are `world`, `cluster`, `cluster-mesh`, `host`, `remote-node`, `kube-apiserver`, `ingress`, `init`, `health`, `unmanaged`, `none` and `all`.",
+		"toGroups":    "ToGroups allows policies to reference CIDRs provided by external integrations. Currently, only AWS is supported, and the rule can select by multiple sub directives. ToGroups entries are functionally equivalent to toCIDR, and have the same limitiations. They cannot select traffic originating from within the cluster. Example: toGroups: - aws: securityGroupsIds: - 'sg-XXXXXXXXXXXXX'",
+		"toNodes":     "ToNodes is a list of nodes identified by an EndpointSelector to which endpoints subject to the rule is allowed to communicate.",
+		"toRequires":  "Deprecated.",
+		"toServices":  "ToServices is a list of services to which the endpoint subject to the rule is allowed to initiate connections. Currently Cilium only supports toServices for K8s services.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.EgressDenyRule": {
+		"":        "EgressDenyRule contains all rule types which can be applied at egress, i.e. network traffic that originates inside the endpoint and exits the endpoint selected by the endpointSelector. - All members of this structure are optional.",
+		"icmps":   "ICMPs is a list of ICMP rule identified by type number which the endpoint subject to the rule is not allowed to connect to. Example: Any endpoint with the label \"app=httpd\" is not allowed to initiate type 8 ICMP connections.",
+		"toPorts": "ToPorts is a list of destination ports identified by port number and protocol which the endpoint subject to the rule is not allowed to connect to. Example: Any endpoint with the label \"role=frontend\" is not allowed to initiate connections to destination port 8080/tcp",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.EgressRule": {
+		"":               "EgressRule contains all rule types which can be applied at egress, i.e. network traffic that originates inside the endpoint and exits the endpoint selected by the endpointSelector. - All members of this structure are optional.",
+		"authentication": "Authentication is the required authentication type for the allowed traffic, if any.",
+		"icmps":          "ICMPs is a list of ICMP rule identified by type number which the endpoint subject to the rule is allowed to connect to. Example: Any endpoint with the label \"app=httpd\" is allowed to initiate type 8 ICMP connections.",
+		"toFQDNs":        "ToFQDN allows whitelisting DNS names in place of IPs. The IPs that result from DNS resolution of `ToFQDN.MatchName`s are added to the same EgressRule object as ToCIDRSet entries, and behave accordingly. Any L4 and L7 rules within this EgressRule will also apply to these IPs.",
+		"toPorts":        "ToPorts is a list of destination ports identified by port number and protocol which the endpoint subject to the rule is allowed to connect to. Example: Any endpoint with the label \"role=frontend\" is allowed to initiate connections to destination port 8080/tcp",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.EndpointSelector": {
+		"": "EndpointSelector is a wrapper for k8s LabelSelector.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.EnvoyConfig": {
+		"kind": "Kind is the resource type being referred to. Defaults to CiliumEnvoyConfig or CiliumClusterwideEnvoyConfig for CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy, respectively. The only case this is currently explicitly needed is when referring to a CiliumClusterwideEnvoyConfig from CiliumNetworkPolicy, as using a namespaced listener from a cluster scoped policy is not allowed.",
+		"name": "Name is the resource name of the CiliumEnvoyConfig or CiliumClusterwideEnvoyConfig where the listener is defined in.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.FQDNSelector": {
+		"matchName":    "MatchName matches literal DNS names. A trailing \".\" is automatically added when missing.",
+		"matchPattern": "MatchPattern allows using wildcards to match DNS names. All wildcards are case insensitive. The wildcards are: - \"*\" matches 0 or more DNS valid characters, and may occur anywhere in the pattern. As a special case a \"*\" as the leftmost character, without a following \".\" matches all subdomains as well as the name to the right.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.Groups": {
+		"":    "Groups allows referencing CIDRs that are resolved from an external integration.",
+		"aws": "AWSGroup is an structure that can be used to whitelisting information from AWS integration",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.HeaderMatch": {
+		"":         "HeaderMatch extends the HeaderValue for matching requirement of a named header field against an immediate string or a secret value. If none of the optional fields is present, then the header value is not matched, only presence of the header is enough.",
+		"mismatch": "Mismatch identifies what to do in case there is no match. The default is to drop the request. Otherwise the overall rule is still considered as matching, but the mismatches are logged in the access log.",
+		"name":     "Name identifies the header.",
+		"secret":   "Secret refers to a secret that contains the value to be matched against. The secret must only contain one entry. If the referred secret does not exist, and there is no \"Value\" specified, the match will fail.",
+		"value":    "Value matches the exact value of the header. Can be specified either alone or together with \"Secret\"; will be used as the header value if the secret can not be found in the latter case.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.ICMPField": {
+		"":       "ICMPField is a ICMP field.",
+		"family": "Family is a IP address version. Currently, we support `IPv4` and `IPv6`. `IPv4` is set as default.",
+		"type":   "Type is a ICMP-type. It should be an 8bit code (0-255), or it's CamelCase name (for example, \"EchoReply\").",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.ICMPRule": {
+		"":       "ICMPRule is a list of ICMP fields.",
+		"fields": "Fields is a list of ICMP fields.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.IngressCommonRule": {
+		"fromCIDR":      "FromCIDR is a list of IP blocks which the endpoint subject to the rule is allowed to receive connections from. Only connections which do *not* originate from the cluster or from the local host are subject to CIDR rules. In order to allow in-cluster connectivity, use the FromEndpoints field. This will match on the source IP address of incoming connections.",
+		"fromCIDRSet":   "FromCIDRSet is a list of IP blocks which the endpoint subject to the rule is allowed to receive connections from in addition to FromEndpoints, along with a list of subnets contained within their corresponding IP block from which traffic should not be allowed. This will match on the source IP address of incoming connections.",
+		"fromEndpoints": "FromEndpoints is a list of endpoints identified by an EndpointSelector which are allowed to communicate with the endpoint subject to the rule. Example: Any endpoint with the label \"role=backend\" can be consumed by any endpoint carrying the label \"role=frontend\".",
+		"fromEntities":  "FromEntities is a list of special entities which the endpoint subject to the rule is allowed to receive connections from. Supported entities are `world`, `cluster`, `cluster-mesh`, `host`, `remote-node`, `kube-apiserver`, `ingress`, `init`, `health`, `unmanaged`, `none` and `all`.",
+		"fromGroups":    "FromGroups allows policies to reference CIDRs provided by external integrations. Currently, only AWS is supported, and the rule can select by multiple sub directives. FromGroups entries are functionally equivalent to FromCIDR, and have the same limitiations. They cannot select traffic originating from within the cluster. Example: fromGroups: - aws: securityGroupsIds: - 'sg-XXXXXXXXXXXXX'",
+		"fromNodes":     "FromNodes is a list of nodes identified by an EndpointSelector which are allowed to communicate with the endpoint subject to the rule.",
+		"fromRequires":  "Deprecated.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.IngressDenyRule": {
+		"":        "IngressDenyRule contains all rule types which can be applied at ingress, i.e. network traffic that originates outside of the endpoint and is entering the endpoint selected by the endpointSelector. - All members of this structure are optional.",
+		"icmps":   "ICMPs is a list of ICMP rule identified by type number which the endpoint subject to the rule is not allowed to receive connections on. Example: Any endpoint with the label \"app=httpd\" can not accept incoming type 8 ICMP connections.",
+		"toPorts": "ToPorts is a list of destination ports identified by port number and protocol which the endpoint subject to the rule is not allowed to receive connections on. Example: Any endpoint with the label \"app=httpd\" can not accept incoming connections on port 80/tcp.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.IngressRule": {
+		"":               "IngressRule contains all rule types which can be applied at ingress, i.e. network traffic that originates outside of the endpoint and is entering the endpoint selected by the endpointSelector. - All members of this structure are optional.",
+		"authentication": "Authentication is the required authentication type for the allowed traffic, if any.",
+		"icmps":          "ICMPs is a list of ICMP rule identified by type number which the endpoint subject to the rule is allowed to receive connections on. Example: Any endpoint with the label \"app=httpd\" can only accept incoming type 8 ICMP connections.",
+		"toPorts":        "ToPorts is a list of destination ports identified by port number and protocol which the endpoint subject to the rule is allowed to receive connections on. Example: Any endpoint with the label \"app=httpd\" can only accept incoming connections on port 80/tcp.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.K8sServiceNamespace": {
+		"namespace":   "The namespace of the Service.",
+		"serviceName": "The name of the Service.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.K8sServiceSelectorNamespace": {
+		"namespace": "The namespace of the selected Services.",
+		"selector":  "ServiceSelector is a label selector for k8s services",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.L7Rules": {
+		"dns":  "DNS-specific rules.",
+		"http": "HTTP specific rules.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.Listener": {
+		"envoyConfig": "EnvoyConfig is a reference to the CEC or CCEC resource in which the listener is defined.",
+		"name":        "Name is the name of the listener.",
+		"priority":    "Priority for this Listener that is used when multiple rules would apply different listeners to a policy map entry. Behavior of this is implementation dependent.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.LogConfig": {
+		"value": "Value is a free-form string that is included in Hubble flows that match this policy. The string is limited to 32 printable characters.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.PortDenyRule": {
+		"":      "PortDenyRule is a list of ports/protocol that should be used for deny policies. This structure lacks the L7Rules since it's not supported in deny policies.",
+		"ports": "Ports is a list of L4 port/protocol",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.PortProtocol": {
+		"":         "PortProtocol specifies an L4 port with an optional transport protocol",
+		"endPort":  "A nonzero EndPort specifies the inclusive end of a range. It requires a numeric Port and must be greater than or equal to Port.",
+		"port":     "Port can be an L4 port number, or a name in the form of \"http\" or \"http-8080\".",
+		"protocol": "Protocol is the L4 protocol. If \"ANY\", omitted or empty, any protocols with transport ports (TCP, UDP, SCTP) match. Accepted values: \"TCP\", \"UDP\", \"SCTP\", \"VRRP\", \"IGMP\", \"GRE\", \"IPIP\", \"IPV6\", \"ESP\", \"AH\", \"ANY\" Tunnel/encapsulation protocols (GRE, IPIP, IPV6, ESP, AH) and other extended IP protocols (VRRP, IGMP) require the --enable-extended-ip-protocols flag to be set.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.PortRule": {
+		"":               "PortRule is a list of ports/protocol combinations with optional Layer 7 rules which must be met.",
+		"listener":       "listener specifies the name of a custom Envoy listener to which this traffic should be redirected to.",
+		"originatingTLS": "OriginatingTLS is the TLS context for the connections originated by the L7 proxy. For egress policy this specifies the client-side TLS parameters for the upstream connection originating from the L7 proxy to the remote destination. For ingress policy this specifies the client-side TLS parameters for the connection from the L7 proxy to the local endpoint.",
+		"ports":          "Ports is a list of L4 port/protocol",
+		"rules":          "Rules is a list of additional port level rules which must be met in order for the PortRule to allow the traffic. If omitted or empty, no layer 7 rules are enforced.",
+		"serverNames":    "ServerNames is a list of allowed TLS SNI values. If not empty, then TLS must be present and one of the provided SNIs must be indicated in the TLS handshake.",
+		"terminatingTLS": "TerminatingTLS is the TLS context for the connection terminated by the L7 proxy. For egress policy this specifies the server-side TLS parameters to be applied on the connections originated from the local endpoint and terminated by the L7 proxy.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.PortRuleDNS": {
+		"":             "PortRuleDNS is a list of allowed DNS lookups.",
+		"matchName":    "MatchName matches literal DNS names. A trailing \".\" is automatically added when missing.",
+		"matchPattern": "MatchPattern allows using wildcards to match DNS names. All wildcards are case insensitive. The wildcards are: - \"*\" matches 0 or more DNS valid characters, and may occur anywhere in the pattern. As a special case a \"*\" as the leftmost character, without a following \".\" matches all subdomains as well as the name to the right.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.PortRuleHTTP": {
+		"":              "PortRuleHTTP is a list of HTTP protocol constraints. All fields are optional, if all fields are empty or missing, the rule does not have any effect. All fields of this type are extended POSIX regex as defined by IEEE Std 1003.1, (i.e this follows the egrep/unix syntax, not the perl syntax) matched against the path of an incoming request.",
+		"headerMatches": "HeaderMatches is a list of HTTP headers which must be present and match against the given values. Mismatch field can be used to specify what to do when there is no match.",
+		"headers":       "Headers is a list of HTTP headers which must be present in the request. If omitted or empty, requests are allowed regardless of headers present.",
+		"host":          "Host is an extended POSIX regex matched against the host header of a request. Examples: - foo.bar.com will match the host fooXbar.com or foo-bar.com - foo\\.bar\\.com will only match the host foo.bar.com If omitted or empty, the value of the host header is ignored.",
+		"method":        "Method is an extended POSIX regex matched against the method of a request, e.g. \"GET\", \"POST\", \"PUT\", \"PATCH\", \"DELETE\", ... If omitted or empty, all methods are allowed.",
+		"path":          "Path is an extended POSIX regex matched against the path of a request. Currently it can contain characters disallowed from the conventional \"path\" part of a URL as defined by RFC 3986. If omitted or empty, all paths are all allowed.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.Rule": {
+		"description":       "Description is a free form string, it can be used by the creator of the rule to store human readable explanation of the purpose of this rule. Rules cannot be identified by comment.",
+		"egress":            "Egress is a list of EgressRule which are enforced at egress. If omitted or empty, this rule does not apply at egress.",
+		"egressDeny":        "EgressDeny is a list of EgressDenyRule which are enforced at egress. Any rule inserted here will be denied regardless of the allowed egress rules in the 'egress' field. If omitted or empty, this rule does not apply at egress.",
+		"enableDefaultDeny": "EnableDefaultDeny determines whether this policy configures the subject endpoint(s) to have a default deny mode. If enabled, this causes all traffic not explicitly allowed by a network policy to be dropped. If not specified, the default is true for each traffic direction that has rules, and false otherwise.",
+		"endpointSelector":  "EndpointSelector selects all endpoints which should be subject to this rule. EndpointSelector and NodeSelector cannot be both empty and are mutually exclusive.",
+		"ingress":           "Ingress is a list of IngressRule which are enforced at ingress. If omitted or empty, this rule does not apply at ingress.",
+		"ingressDeny":       "IngressDeny is a list of IngressDenyRule which are enforced at ingress. Any rule inserted here will be denied regardless of the allowed ingress rules in the 'ingress' field. If omitted or empty, this rule does not apply at ingress.",
+		"labels":            "Labels is a list of optional strings which can be used to re-identify the rule or to store metadata. It is possible to lookup or delete strings based on labels. Labels are not required to be unique, multiple rules can have overlapping or identical labels.",
+		"log":               "Log specifies custom policy-specific Hubble logging configuration.",
+		"nodeSelector":      "NodeSelector selects all nodes which should be subject to this rule. EndpointSelector and NodeSelector cannot be both empty and are mutually exclusive. Can only be used in CiliumClusterwideNetworkPolicies.",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.Secret": {
+		"name":      "Name is the name of the secret.",
+		"namespace": "Namespace is the namespace in which the secret exists. Context of use determines the default value if left out (e.g., \"default\").",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.Service": {
+		"":                   "Service selects policy targets that are bundled as part of a logical load-balanced service. Currently only Kubernetes-based Services are supported.",
+		"k8sService":         "K8sService selects service by name and namespace pair",
+		"k8sServiceSelector": "K8sServiceSelector selects services by k8s labels and namespace",
+	},
+	"github.com/cilium/cilium/pkg/policy/api.TLSContext": {
+		"certificate": "Certificate is the file name or k8s secret item name for the certificate chain. If omitted, 'tls.crt' is assumed, if it exists. If given, the item must exist.",
+		"privateKey":  "PrivateKey is the file name or k8s secret item name for the private key matching the certificate chain. If omitted, 'tls.key' is assumed, if it exists. If given, the item must exist.",
+		"secret":      "Secret is the secret that contains the certificates and private key for the TLS context. By default, Cilium will search in this secret for the following items: - 'ca.crt' - Which represents the trusted CA to verify remote source. - 'tls.crt' - Which represents the public key certificate. - 'tls.key' - Which represents the private key matching the public key certificate.",
+		"trustedCA":   "TrustedCA is the file name or k8s secret item name for the trusted CA. If omitted, 'ca.crt' is assumed, if it exists. If given, the item must exist.",
+	},
 	"github.com/cloudnative-pg/barman-cloud/pkg/api.AzureCredentials": {
 		"connectionString":           "The connection string to be used",
 		"inheritFromAzureAD":         "Use the Azure AD based authentication without providing explicitly the keys.",
@@ -4222,6 +4400,27 @@ var crdFieldSets = map[string]map[string][]any{
 	},
 	"github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1.LabelSelectorRequirement": {
 		"operator": {"In", "NotIn", "Exists", "DoesNotExist"},
+	},
+	"github.com/cilium/cilium/pkg/policy/api.Authentication": {
+		"mode": {"disabled", "required", "test-always-fail"},
+	},
+	"github.com/cilium/cilium/pkg/policy/api.EgressCommonRule": {
+		"toEntities": {"all", "world", "cluster", "cluster-mesh", "host", "init", "ingress", "unmanaged", "remote-node", "health", "none", "kube-apiserver"},
+	},
+	"github.com/cilium/cilium/pkg/policy/api.EnvoyConfig": {
+		"kind": {"CiliumEnvoyConfig", "CiliumClusterwideEnvoyConfig"},
+	},
+	"github.com/cilium/cilium/pkg/policy/api.HeaderMatch": {
+		"mismatch": {"LOG", "ADD", "DELETE", "REPLACE"},
+	},
+	"github.com/cilium/cilium/pkg/policy/api.ICMPField": {
+		"family": {"IPv4", "IPv6"},
+	},
+	"github.com/cilium/cilium/pkg/policy/api.IngressCommonRule": {
+		"fromEntities": {"all", "world", "cluster", "cluster-mesh", "host", "init", "ingress", "unmanaged", "remote-node", "health", "none", "kube-apiserver"},
+	},
+	"github.com/cilium/cilium/pkg/policy/api.PortProtocol": {
+		"protocol": {"TCP", "UDP", "SCTP", "VRRP", "IGMP", "GRE", "IPIP", "IPV6", "ESP", "AH", "ANY"},
 	},
 	"github.com/cloudnative-pg/barman-cloud/pkg/api.BarmanObjectStoreConfiguration": {
 		"s3AddressingStyle": {"auto", "virtual", "path"},
