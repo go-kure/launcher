@@ -45,7 +45,7 @@ separate question: see
 
 The words of the [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md),
 which launcher does not build yet. The `Package` document launcher reads today has another format.
-A `ClusterProfile` can state what the cluster serves in the design's form; no build reads that yet.
+A `ClusterProfile` can state what the cluster serves in the design's form; a build reads its `classes`.
 
 | Term | What it is | In a document |
 |---|---|---|

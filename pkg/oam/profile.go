@@ -24,7 +24,7 @@ type ClusterProfileMetadata struct {
 }
 
 // ClusterProfileSpec holds what a cluster states about itself. A build reads
-// Capabilities, KubernetesVersion and FeatureGates.
+// Capabilities, KubernetesVersion, FeatureGates and Classes.
 type ClusterProfileSpec struct {
 	// GitopsEngine names the GitOps engine whose delivery CRs the built-in
 	// components emit. Accepted values: "fluxcd" (default). Empty string is normalized to

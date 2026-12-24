@@ -319,8 +319,9 @@ the run) and the same reads of `components.<id>.name`:
   `model.ErrInvalid`.
 - A trait on an added component is sealed at trait position, as the engine seals the output of any trait rule:
   it takes no capability step, so a `ClusterProfile` binding is not merged into it and a missing
-  binding is not refused. A trait that needs the platform's rendering (`expose`) fails for what it
-  lacks, so a trait document cannot use one on a component it adds.
+  binding is not refused. A trait that needs the platform's rendering fails for what it
+  lacks, so a trait document cannot use one on a component it adds. `expose` needs none: its class
+  comes from the profile's `spec.classes`, which a sealed trait reads too.
 - The carrier is the component as the engine holds it in the round that lowers the trait. Where a
   component rule forwarded the trait to one of its members (a `webservice` sends a trait of a
   custom type to its `role-deployment` member), the carrier is that member, which keeps the

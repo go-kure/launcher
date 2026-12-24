@@ -33,7 +33,7 @@ Values       defaults only
 Classes      db / storage.class    StorageClass  fast     -> local-path   FALLBACK: no class serves fast
              app / pvc attachments StorageClass  bulk     -> local-path   FALLBACK: no class serves bulk
              app / expose          IngressClass  internal -> nginx        serves (Ingress; cert-manager makes the certificate)
-Hosts        notes.dev.example.internal; issuer office-ca has no zones: not checked
+Hosts        notes.dev.example.internal  matches *.dev.example.internal: ok
 Create these Secrets in namespace notes-dev before you apply (no secret store in the platform file):
   notes-db    keys: username, password   Login for the database (read by notes-db, notes-app)
   notes-app   keys: sessionKey           Session signing key (read by notes-app)

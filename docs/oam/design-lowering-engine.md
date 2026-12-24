@@ -212,6 +212,8 @@ fixture, `pkg/cmd/kurel/testdata/app.yaml`, carried the same now-redundant inlin
 `controllerType: ingress` line and was missed in that earlier pass; it was found and
 fixed the same way — `pkg/cmd/kurel/testdata/cluster.yaml` already supplies
 `controllerType` via capability rendering, so deleting the inline line is the whole fix.
+(That was so at that change: `expose` takes its route from the profile's classes now,
+go-kure/launcher#2076.)
 `flatschema.go`'s flat allow-sets (`kurelParamKeys`, `capabilityPropKeys`) are untouched,
 by design: a capability rendering schema describes what the platform *may set*, so
 "platform-reserved" is meaningless at that call site, exactly like

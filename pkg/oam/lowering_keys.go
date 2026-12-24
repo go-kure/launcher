@@ -53,7 +53,7 @@ type LoweredWhen struct {
 // condition of When holds. For a component's place props are the component's
 // authored properties. For a trait rule's place they are the trait's properties
 // after the capability merge, since a condition may read a value the platform's
-// rendering supplies (the expose rule's controllerType). A condition's key
+// rendering supplies. A condition's key
 // matches a property in any letter case, and a property that holds anything but
 // a string or null matches no value.
 func (k LoweredKey) LiveFor(props map[string]any) bool {

@@ -36,7 +36,7 @@ below.
 | 11 | [11-helm.yaml](11-helm.yaml) | helm | — | minimal |
 | 12 | [12-daemonset.yaml](12-daemonset.yaml) | daemonset | — | minimal |
 | 13 | [13-statefulset.yaml](13-statefulset.yaml) | statefulset, service (headless) | — | minimal |
-| 14 | [14-full-stack.yaml](14-full-stack.yaml) | webservice×3, worker, cronjob, postgresql, helm, daemonset, statefulset, service | expose, expose.internal, certificate, external-secret, configmap, scaler | gateway-certmanager-aws |
+| 14 | [14-full-stack.yaml](14-full-stack.yaml) | webservice×3, worker, cronjob, postgresql, helm, daemonset, statefulset, service | expose (classes `public` and `internal`), certificate, external-secret, configmap, scaler | gateway-certmanager-aws |
 | 15 | [15-passthrough-minimal.yaml](15-passthrough-minimal.yaml) | passthrough (SparkApplication CRD + cluster-scoped ClusterRole) | — | minimal |
 
 **Profile compatibility notes:**
@@ -51,10 +51,10 @@ below.
 
 | File | Profile name | Capabilities and classes | Use for |
 |------|-------------|-------------|---------|
-| [minimal.yaml](cluster-profiles/minimal.yaml) | `staging-minimal` | expose (Traefik ingress) | dev/staging with no TLS or secrets |
-| [nginx-certmanager-vault.yaml](cluster-profiles/nginx-certmanager-vault.yaml) | `prod-nginx` | expose (NGINX), a `public` ClusterIssuer class (Let's Encrypt), a default ClusterSecretStore class (Vault) | production with NGINX and Vault |
-| [gateway-certmanager-aws.yaml](cluster-profiles/gateway-certmanager-aws.yaml) | `prod-gateway` | expose (Gateway API), expose.internal (internal gateway), an `internal` ClusterIssuer class (internal CA), a default ClusterSecretStore class (AWS Secrets Manager) | production with Gateway API and AWS |
-| [custom-capability.yaml](cluster-profiles/custom-capability.yaml) | `staging-with-redis-sidecar` | expose (NGINX), redis-sidecar (custom) | custom-capability library example only |
+| [minimal.yaml](cluster-profiles/minimal.yaml) | `staging-minimal` | a `public` IngressClass class (Traefik) | dev/staging with no TLS or secrets |
+| [nginx-certmanager-vault.yaml](cluster-profiles/nginx-certmanager-vault.yaml) | `prod-nginx` | a `public` IngressClass class (NGINX), a `public` ClusterIssuer class (Let's Encrypt), a default ClusterSecretStore class (Vault) | production with NGINX and Vault |
+| [gateway-certmanager-aws.yaml](cluster-profiles/gateway-certmanager-aws.yaml) | `prod-gateway` | `public` and `internal` Gateway classes, an `internal` ClusterIssuer class (internal CA), a default ClusterSecretStore class (AWS Secrets Manager) | production with Gateway API and AWS |
+| [custom-capability.yaml](cluster-profiles/custom-capability.yaml) | `staging-with-redis-sidecar` | a `public` IngressClass class (NGINX), redis-sidecar (custom) | custom-capability library example only |
 
 ## Custom component model example
 

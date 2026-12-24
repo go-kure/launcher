@@ -13,16 +13,15 @@ in `pkg/oam/builtin/registry`) — it lowers into a terminal `ingress` or `httpr
 than building a resource itself, so it is never also present in the dispatchable
 trait-handler map (a lowerable type and a dispatchable handler type are mutually
 exclusive by construction; see the [OAM model](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam)'s
-Lowering section for the general mechanism). Some traits are **capability-aware** and
-draw platform choices (such as the gateway or the ingress controller) from the `ClusterProfile`'s `capabilities`;
-`expose` requires a binding (`CapabilityRequired`). The `certificate`, `pvc` and `external-secret`
-traits take their issuer, StorageClass and secret store from the profile's `classes`. Both apply
-to dispatchable handlers and lowering rules.
+Lowering section for the general mechanism). Some traits draw platform choices from
+the `ClusterProfile`: `expose`, `certificate`, `pvc` and `external-secret` from its `classes`,
+and others, such as `ingress`, `httproute` and `volsync`, from a capability rendering — this
+applies to both dispatchable handlers and lowering rules.
 Every built-in trait handler also implements `oam.PropertySchemaProvider`
 (`PropertySchema()`), declaring a constrained schema for its user-facing properties so
 the downstream runtime can validate them before invocation. This includes the platform-reserved keys a
 handler reads from merged properties (e.g. `networkPolicy`, `allowedHostnameWildcard`,
-`controllerType`, the `ingress` trait's `platformAnnotations`). Some deeply nested or K8s-adjacent shapes are kept shallow/open
+the `ingress` trait's `platformAnnotations`). Some deeply nested or K8s-adjacent shapes are kept shallow/open
 (`additionalProperties`) rather than modeled field-by-field, but strictness-sensitive traits are
 **closed**: the `rbac` rule object
 enumerates its fields and sets `additionalProperties: false` (unknown keys rejected), matching the
@@ -36,8 +35,9 @@ API Reference.
 
 Every built-in trait handler, and the `expose` rule, implements `oam.ContractDescriber`
 (go-kure/launcher#789): family is the Trait Kind, version is `builtin.ContractVersion`
-(`v1alpha1`), and `RequiredCapabilityKeys` is the Trait Kind for the one whose
-`CapabilityRequired` returns `true` (`expose`) and empty for the rest. The
+(`v1alpha1`), and `RequiredCapabilityKeys` is the Trait Kind for one whose
+`CapabilityRequired` returns `true`, and empty otherwise; no built-in trait requires a
+capability binding. The
 `expose` rule also implements `oam.LoweringTargetDeclarer`: it lowers into the `ingress` and
 `httproute` traits, so `Transformer.Seal`, which every transform runs first, refuses a
 registry that holds `ExposeRule` without both, with `registry incomplete: lowering rule
@@ -52,7 +52,7 @@ each of its properties lands on the trait it emits, read through
 
 Capability-injected fields are **not** marked `Required` in a handler's schema, because
 they are supplied by capability rendering (validated in `ValidateAndApplyDefaults`), not by
-the OAM author — e.g. `expose.controllerType` is optional in the user-facing schema.
+the OAM author — e.g. `external-secret`'s `secretStoreRef` is optional in the user-facing schema.
 Marking a capability-injected field user-required would make a consumer's schema
 preflight reject every valid use of the trait.
 
@@ -63,7 +63,7 @@ preflight reject every valid use of the trait.
 |--------|----------|----------------|
 | `ingress` | Ingress | `rules[]` (`host`, `paths[]`), `ingressClassName`, `tls[]`, `annotations`; `platformAnnotations` and `managedTLS` are platform-reserved (see below). A path's `pathType` is `Prefix` (the default where it is left out or holds a null), `Exact` or `ImplementationSpecific`; another word is refused. **Pre-GA tightening** (go-kure/launcher#1598): the handler used to read a `pathType` that is not a string (a number, a list, a map, a bool) as left out, and now refuses it, with the path and the accepted words. A backend Service the component renders only in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
 | `httproute` | Gateway API HTTPRoute | `rules[]` (`matches`/`backendRefs`/`filters`/`timeouts`), `hostnames[]`, `annotations`; `parentRefs[]` optional — synthesized from the `gatewayName`/`gatewayNamespace` capability when omitted. A match's `path.type` is `PathPrefix` (the default where it is left out), `Exact` or `RegularExpression`, and a header's `type` is `Exact` (the default) or `RegularExpression`. **Pre-GA tightening** (go-kure/launcher#1592, go-kure/launcher#1598): any other word, the empty string included, and a value that is not a string (a number, a list, a map, a bool) used to build with the default type and are now refused, with the path and the accepted words. A `type` that is left out or holds a null keeps the default. A backend Service the component renders only in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
-| `expose` | Ingress **or** HTTPRoute | `rules[]`, `hostnames[]` — controller chosen by ClusterProfile (`controllerType`) |
+| `expose` | Ingress **or** HTTPRoute | `class` (`public` or `internal`), `rules[]`, `hostnames[]`, `httpsRedirect`, `allowedGroups`, `secretName`; see [The expose trait](#the-expose-trait) |
 | `networkpolicy` | NetworkPolicy | `ingress[]`/`egress[]` (`from`/`to`, `ports`), `name` (optional; the policy's name, default `<component>-allow`). A rendered workload in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
 | `cilium-networkpolicy` | CiliumNetworkPolicy | `name`, `endpointSelector` (required), `ingress`/`egress` (raw Cilium rules, at least one rule between them — decoded strictly, and a field the CRD requires must be authored where its parent is, see below) |
 
@@ -210,24 +210,45 @@ the intent: in those conditional terms when the intent is its only reason, as fo
 when the object also carries the Flux force annotation or its bundle sets `Force`
 (go-kure/launcher#720; see the `pkg/oam` README).
 
-## Capability-aware traits
+## The expose trait
 
-The platform — not the app — chooses the implementation of these. `expose` requires a
-`ClusterProfile` capability; `external-secret` takes its store from the profile's `classes`,
-and its capability binding is refused:
+`expose` is a `TraitLoweringRule`, not a dispatchable handler (see above). Its `class` is an
+alias the Cluster Profile's [classes](/site/content/api-reference/oam/transform-and-lowering.md)
+resolve to a `gateway.networking.k8s.io/v1/Gateway` or `networking.k8s.io/v1/IngressClass`
+class; the type of the class decides between an `httproute` and an `ingress` trait.
 
-- **expose** (a `TraitLoweringRule`, not a dispatchable handler — see above) →
-  `controllerType` (ingress vs gateway) + gateway/ingress details.
-  On the **ingress** path, expose is platform-managed for TLS: it derives `spec.tls[]`
-  from the rule hosts under a deterministic `<component>-tls` secret and emits the
-  `cert-manager.io/cluster-issuer` annotation from the `certManagerClusterIssuer`
-  capability field (empty ⇒ managed TLS disabled). Users do **not** author the TLS
-  block on the expose trait (use the low-level `ingress` trait for full TLS control),
-  but may author `secretName` to override just the managed secret's name (still
-  ingress-only, hosts stay rule-derived, and it requires the cluster-issuer capability;
-  a `secretName` on the gateway path or without managed TLS is a `ValidationError`).
-  This lets a component carry several expose ingress traits (distinct `name`/`scope`)
-  each naming its own cert secret.
+- `class: public` needs a class that serves `public`. The default does not stand in.
+- `class: internal` takes the class that serves `internal`, else the default class, with a warning.
+- Without `class` the trait takes the default class of the two types. With none, the build fails.
+
+The class also says which host names it accepts (`hostnames`), where its traffic comes from
+(`trafficFrom`, without which no NetworkPolicy admits it, with a warning) and, on an
+IngressClass, which sign-in it offers (`auth`). An `expose` or `expose.<scope>` capability
+binding is refused. So are the properties the binding used to take, each with where its value
+is stated now: `controllerType`, `ingressClassName`, `gatewayName` and `gatewayNamespace`
+(write `class`); `certManagerClusterIssuer` (a ClusterIssuer class); `allowedHostnameWildcard`
+(`hostnames` on the class, `zones` on the ClusterIssuer); `authURL`, `authSigninURL` and
+`authResponseHeaders` (`auth` on the IngressClass); `sslRedirect` and `forceSslRedirect`
+(`httpsRedirect`); `scope` (write `name` to expose one component twice); `networkPolicy`
+(`trafficFrom` on the class).
+
+A component that needs both an Ingress and an HTTPRoute on one host writes `expose` with a
+class that is an IngressClass, and an `httproute` trait with its own `parentRefs`.
+
+- **TLS on an IngressClass** is platform-managed. The ClusterIssuer class that serves the
+  written alias signs for the route; without a written one, the alias is the one the class
+  serves, and where it serves none or both, the default ClusterIssuer class signs. A profile that
+  lists ClusterIssuer classes but none for `public` fails the build; for `internal` the default
+  stands in. The trait then derives `spec.tls[]` from the rule hosts under a `<component>-tls`
+  Secret and emits the `cert-manager.io/cluster-issuer` annotation. A host outside the class's
+  `hostnames` or the issuer's `zones` is refused; where neither is stated, the build report says
+  that host names are not checked. Where the profile gives no ClusterIssuer class for the route (it lists
+  none, also for `public`, or has no default to take) the Ingress serves plain HTTP, and the
+  build report says so. Users do **not**
+  author the TLS block on the expose trait (use the low-level `ingress` trait for full TLS
+  control), but may write `secretName` to override the Secret's name; a `secretName` on a
+  Gateway or without a signing class is a `ValidationError`. This lets a component carry several
+  expose Ingresses (distinct `name`), each naming its own certificate Secret.
   **The managed TLS entry** (go-kure/launcher#787). The rule does not write the managed entry
   into the emitted `ingress` trait's `tls[]`: it reaches that trait in the platform-reserved
   `managedTLS` property (`hosts`, and `secretName` when authored), which the trait adds after
@@ -236,25 +257,22 @@ and its capability binding is refused:
   answer, else `<component>-tls` as before. A rendering of the `ingress` capability may supply
   `managedTLS` as well: it is consumer-supplied, never author-supplied. Authored on an
   `ingress` trait it is refused (`ErrPlatformReserved`). An `ingress` trait's own
-  `tls[].secretName` is used as written, and no hook is asked for it. Both paths
-  validate user hostnames against the `allowedHostnameWildcard` capability field (empty ⇒
-  no validation); a violation is a `ValidationError`.
-  Both paths accept a bare `hostnames: [...]` shorthand when `rules` is absent, each
-  expanding it the way its own controller expects: ingress gets one rule per host with
-  `path: /` + the component service port and drops `hostnames`; gateway gets a single
-  catch-all rule backed by the component service and keeps `hostnames` on the route,
-  which is where a Gateway API route matches them (supply `rules` for finer control;
-  both together keep `rules` for routing while all hosts are still
-  wildcard-validated). Platform-default `ssl-redirect` / `force-ssl-redirect`
-  come from the `sslRedirect` / `forceSslRedirect` capability fields (author-overridable via
-  the same inline properties).
-  External-auth (oauth2-proxy): authoring `allowedGroups: [...]` on an ingress expose emits the
-  nginx `auth-url` / `auth-signin` / `auth-response-headers` annotations from the capability's
-  `authURL` / `authSigninURL` / `authResponseHeaders` (`authSigninURL` is override-able inline;
-  `authURL` must be a bare base URL). `allowedGroups` must be non-empty, and the capability must
-  supply `authURL` or the trait is rejected. That refusal is an `*oam.CapabilityError` with
-  `Capability` `expose`, the trait type, even when the matched binding is `expose.<scope>`.
-  **The annotations expose writes** (go-kure/launcher#790). On the ingress path the rule
+  `tls[].secretName` is used as written, and no hook is asked for it.
+- **Hosts** of both routes are held to the class's `hostnames`; with none stated they are not
+  checked, with a warning. Both accept a bare `hostnames: [...]` shorthand when `rules` is
+  absent, each expanding it the way its own controller expects: an Ingress gets one rule per
+  host with `path: /` + the component service port and drops `hostnames`; an HTTPRoute gets a
+  single catch-all rule backed by the component service and keeps `hostnames` on the route,
+  which is where a Gateway API route matches them (supply `rules` for finer control; both
+  together keep `rules` for routing while all hosts are still checked).
+- **`httpsRedirect`** (default `true`) writes `ssl-redirect` and `force-ssl-redirect` on an
+  Ingress with TLS. On a Gateway the listener decides, and a written value draws a warning.
+- **Sign-in** (`auth` on the class): writing `allowedGroups: [...]` emits the nginx `auth-url` /
+  `auth-signin` / `auth-response-headers` annotations from the class's `auth.url`,
+  `auth.signinURL` and `auth.responseHeaders`. These annotations work with ingress-nginx only:
+  on another controller the application stays open. `allowedGroups` must be non-empty, and the
+  class must state `auth` or the trait is rejected.
+- **The annotations expose writes** (go-kure/launcher#790). On the ingress path the rule
   writes up to six annotations: `cert-manager.io/cluster-issuer`, and under
   `nginx.ingress.kubernetes.io/` the keys `ssl-redirect`, `force-ssl-redirect`, `auth-url`,
   `auth-signin` and `auth-response-headers`. It does not write them into the authored
@@ -263,9 +281,9 @@ and its capability binding is refused:
   annotation of one of these keys must hold the value the rule writes; another value is a
   `ValidationError` on `annotations.<key>` that names where the rule's value comes from
   (`annotation nginx.ingress.kubernetes.io/ssl-redirect is platform-managed by the expose
-  trait and cannot be overridden: the trait writes "true" from the sslRedirect property (its
-  own, else the capability's default); remove the annotation`). Without the property or capability value that makes the rule write
-  a key, an annotation of that key is an authored one and is left as written.
+  trait and cannot be overridden: the trait writes "true" from the httpsRedirect property;
+  remove the annotation`). Where the rule does not write a key (no signing class, no
+  `allowedGroups`), an annotation of that key is an authored one and is left as written.
   `platformAnnotations` is not a property of `expose`: authored there it is a
   `ValidationError`, on either path.
   **Breaking for documents:** a raw `ssl-redirect`, `force-ssl-redirect`, `auth-url`,
@@ -276,8 +294,12 @@ and its capability binding is refused:
   by its text, as the `ingress` trait writes it: `ssl-redirect: true` says the same as
   `"true"`. A null states no value: it is not refused and the trait's value is written, as
   before.
-  Remove the annotation, or set the typed property (`sslRedirect`, `forceSslRedirect`,
-  `authSigninURL`) to the value meant.
+  Remove the annotation, or set `httpsRedirect` to the value meant.
+
+## The external-secret trait
+
+The platform — not the app — chooses the store:
+
 - **external-secret** → `store`: the name of a `ClusterSecretStore` class of the profile
   (`external-secrets.io/v1/ClusterSecretStore` under `spec.classes`), or nothing for the default
   one. A name the profile does not list, or no default where `store` is left out, is a build error.
@@ -1966,7 +1988,7 @@ for each of them, and `pkg/oam/jsonschema` publishes them as `x-launcher-api-kin
 | `cilium-networkpolicy` | `cilium.io` | `CiliumNetworkPolicy` |
 | `httproute` | `gateway.networking.k8s.io` | `HTTPRoute` |
 | `monitoring` | `operator.victoriametrics.com` | `VMServiceScrape` or `VMPodScrape`, and `VMRule` with `rules` |
-| `expose` | `gateway.networking.k8s.io`, with When `controllerType gateway` | nothing itself: it lowers into `ingress` or `httproute` |
+| `expose` | `gateway.networking.k8s.io`, with When `a Gateway class` | nothing itself: it lowers into `ingress` or `httproute` |
 
 Every other trait declares none: its objects are of core Kubernetes (`ingress`,
 `networkpolicy`, `scaler`, `pvc`, `configmap`, `secret`, `rbac`, `disruption`) or it writes

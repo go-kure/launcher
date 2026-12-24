@@ -550,7 +550,7 @@ declares: `scope`. It is read by the transform engine rather than by a handler â
 Kind, so a `volsync` trait can select a scoped `ClusterProfile` binding
 even though its handler declares no such property. The `pvc`, `certificate` and
 `external-secret` traits take their class from the profile's `classes`, and refuse `scope` when
-they are built. `expose`, `ingress` and
+they are built, as `expose` does. `ingress` and
 `httproute` do declare it, but for an unrelated reason (sub-application naming), and
 their own declaration wins over the engine default. Engine-owned keys are checked even
 on a trait whose handler or lowering rule declares no `PropertySchema` at all (for
@@ -796,8 +796,8 @@ Every built-in handler and lowering rule implements `ContractDescriber`. The sch
 registered under (`webservice`, `expose`, `placement`), `Version` is
 `builtin.ContractVersion` (`v1alpha1`, one value for all of them), and
 `RequiredCapabilityKeys` is the type name for a built-in whose
-`CapabilityAware.CapabilityRequired` returns `true` (`expose`) and
-empty otherwise. No built-in is deprecated. A built-in rule's identity therefore
+`CapabilityAware.CapabilityRequired` returns `true`, and empty
+otherwise; no built-in requires a capability binding. No built-in is deprecated. A built-in rule's identity therefore
 reads `component/webservice@v1alpha1`, on `Origin.Rule`, on `LoweringStep.Rule` and
 in a `LoweringError` chain, where it read `component/webservice`.
 
@@ -853,7 +853,7 @@ that emits a custom resource declares its group the same way: `certificate`
 (`volsync.backube`), `cilium-networkpolicy` (`cilium.io`), `httproute`
 (`gateway.networking.k8s.io`) and `monitoring` (`operator.victoriametrics.com`). The
 `expose` rule declares the superset of what it lowers into, the Gateway API group with
-When `controllerType gateway`. Every other trait declares none, as its objects are of core
+When `a Gateway class`; on an IngressClass it needs none. Every other trait declares none, as its objects are of core
 Kubernetes or it writes none, and `pkg/kurel` renders every trait on its host and fails
 when a trait adds a custom group it does not declare, and, but for `expose`, when it
 declares one it does not add; `expose` must declare the union of the traits it lowers into
@@ -1104,30 +1104,26 @@ The `expose` trait rule publishes a map too. `Transformer.TraitLoweringKeys()` r
 the maps of the registered trait lowering rules by the Trait Kind each claims, as a
 copy. On these places `Trait` is the trait the rule emits, `ingress` or `httproute`,
 `Path` is a path in that trait's properties, and `Member` is empty: match the
-component, the Trait Kind and the path, whatever member the report names. Every place
-has a condition on `controllerType`. The platform's capability rendering supplies that
-key, so pass `LiveFor` the trait's properties after the capability merge.
+component, the Trait Kind and the path, whatever member the report names. No place has a
+condition: whether the rule emits an `ingress` or an `httproute` follows the type of the
+class, which no property states, so both traits' places are listed.
 
-| Key | `controllerType: ingress`, on `ingress` | `controllerType: gateway`, on `httproute` |
-|-----|-----------------------------------------|-------------------------------------------|
-| `annotations`, `name`, `scope`, `servicePort`, `serviceName`, `networkPolicy` | same key | same key |
-| `rules` | `rules`, `managedTLS.hosts` | `rules` |
-| `hostnames` | `rules`, `managedTLS.hosts` | `hostnames`, `rules` |
-| `ingressClassName` | same key | no place |
-| `certManagerClusterIssuer` | `platformAnnotations`, `managedTLS` | no place |
+| Key | on `ingress` | on `httproute` |
+|-----|--------------|----------------|
+| `annotations`, `name`, `servicePort`, `serviceName` | same key | same key |
+| `class` | `ingressClassName`, `platformAnnotations`, `managedTLS`, `networkPolicy.trafficSources` | `parentRefs`, `networkPolicy.trafficSources` |
+| `rules` | `rules`, `managedTLS.hosts`, `platformAnnotations` | `rules` |
+| `hostnames` | `rules`, `managedTLS.hosts`, `platformAnnotations` | `hostnames`, `rules` |
 | `secretName` | `managedTLS.secretName` | no place |
-| `sslRedirect`, `forceSslRedirect`, `allowedGroups`, `authURL`, `authSigninURL`, `authResponseHeaders` | `platformAnnotations` | no place |
-| `gatewayName`, `gatewayNamespace` | no place | `parentRefs` |
-| `controllerType`, `allowedHostnameWildcard` | no place | no place |
+| `httpsRedirect`, `allowedGroups` | `platformAnnotations` | no place |
 
-`Unchanged` are the places under the key's own name. Where the rule keeps a key that has
-no place under the `controllerType` on the trait it emits, the transform refuses that
-trait, whose schema has no such property. A live place is where the value
-can land, not a promise that the trait holds it: `managedTLS` is built only with a
-`certManagerClusterIssuer`; `authURL`, `authSigninURL` and `authResponseHeaders` write
-nothing without `allowedGroups`; and `hostnames` build `rules` only where `rules` is
-left out. `platformAnnotations` is one path for these annotations. A place names no
-trait index, so two traits of one emitted type on one component are not told apart.
+`Unchanged` are the places under the key's own name. A listed place is where the value
+can land, not a promise that the trait holds it: `managedTLS` is built only where a
+ClusterIssuer class signs for the route; `httpsRedirect` writes nothing on an Ingress
+without TLS or on a Gateway; `allowedGroups` needs a class with `auth`; and `hostnames`
+build `rules` only where `rules` is left out. `platformAnnotations` is one path for
+these annotations. A place names no trait index, so two traits of one emitted type on
+one component are not told apart.
 
 A Component Kind defined by a model publishes no map.
 

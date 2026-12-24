@@ -16,8 +16,8 @@ A `ClusterProfile` describes one cluster: what it serves, and how it implements 
 The platform team writes it once per cluster, and every application deployed to that cluster
 is built against it. An application says what it needs; the profile says what that is here.
 
-**A build reads `capabilities`, `kubernetesVersion`, `featureGates` and the `StorageClass`,
-`ClusterIssuer` and `ClusterSecretStore` entries of `classes`.** `apis`, `classes`, `networkPolicies`, `metrics` and
+**A build reads `capabilities`, `kubernetesVersion`, `featureGates` and every class of `classes`.**
+`apis`, `classes`, `networkPolicies`, `metrics` and
 `facts` are checked whenever the profile is read, by `kurel build` too. Beyond that check, the library
 call `Transformer.CheckPackageObjects` reads `apis`, `classes` and `networkPolicies`, and
 `Transformer.CanFill` reads `apis` and `classes`; no command makes either call, and nothing acts
@@ -125,8 +125,7 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
 - `auth` is the external sign-in of an IngressClass: `url` (required: an absolute `http` or
   `https` address without a query or a fragment), `signinURL` and `responseHeaders`, one header
   name in each entry (letters, digits, `-` and `_`). **It works only with the
-  ingress-nginx controller: with another controller the application stays open.** A build
-  does not read it yet.
+  ingress-nginx controller: with another controller the application stays open.**
 - A setting that the type does not take is refused, also when it is an empty list.
 
 **Storage classes in a build.** A `pvc` trait writes `class: fast`, `bulk` or `shared`.
@@ -176,7 +175,7 @@ stays an empty string.
 | `spec.kubernetesVersion` | string | The Kubernetes release the cluster runs, optional: `1.35`, `v1.35` or `v1.35.2`, the forms `helm template --kube-version` takes; a patch level is read and ignored, and only major `1` is accepted. When set, `kurel build` refuses an authored property whose Kubernetes feature gate is off by default at that release (see "Target Kubernetes version" below). Absent means unknown: nothing is checked and the build is what it was before the field existed. A release newer than the `k8s.io/api` version launcher is built against is a valid target and reads as every known gate on. |
 | `spec.featureGates` | map of string to bool | Optional. Overrides, per gate, the state `spec.kubernetesVersion` implies, for a cluster that sets a gate other than the release default. A gate set `true` is on and a gate set `false` is off, at any version. A name outside the gate table (see "Target Kubernetes version" below) is refused with the known names, and the field needs `spec.kubernetesVersion`: a profile that sets one without the other is refused with `spec.featureGates needs spec.kubernetesVersion`. |
 | `spec.apis` | list of strings | Optional. The APIs a controller on the cluster acts on (above). |
-| `spec.classes` | list | Optional. The cluster's classes (above). A build reads the `StorageClass`, `ClusterIssuer` and `ClusterSecretStore` entries only. |
+| `spec.classes` | list | Optional. The cluster's classes (above). |
 | `spec.metrics.trafficFrom` | list | Optional. Where the metrics collector connects from. Not read by a build yet. |
 | `spec.networkPolicies` | string | Optional. `unenforced`, or absent. Not read by a build yet. |
 | `spec.facts` | map | Optional. Well-known facts by name, others under `custom`. Not read by a build yet. |
@@ -333,15 +332,15 @@ resolution:
 
 1. **Scoped key** — `<type>.<scope>` where `scope` comes from the trait's
    `properties.scope` field, if set. Allows a cluster to configure multiple
-   implementations of the same trait type (e.g. public and internal ingress).
+   implementations of the same trait type (e.g. two secret stores).
 2. **Bare key** — `<type>` — used when `scope` is absent or no scoped entry is found.
 
 ```
-trait.type = "expose"
+trait.type = "external-secret"
 trait.properties.scope = "internal"
 
-→ look up "expose.internal" in capabilities
-→ if not found, look up "expose" in capabilities
+→ look up "external-secret.internal" in capabilities
+→ if not found, look up "external-secret" in capabilities
 → if not found, no capability is resolved (handler proceeds without platform values)
 ```
 
@@ -350,14 +349,20 @@ Both key forms may be present in the same profile:
 ```yaml
 spec:
   capabilities:
-    expose:            # bare key — matches any expose trait without a scope
+    external-secret:            # bare key — matches any external-secret trait without a scope
       rendering:
-        controllerType: ingress
-    expose.internal:   # scoped key — matched only when trait.properties.scope = "internal"
+        secretStoreRef:
+          name: vault-backend
+          kind: ClusterSecretStore
+    external-secret.internal:   # scoped key — matched only when trait.properties.scope = "internal"
       rendering:
-        controllerType: gateway
-        gatewayName: internal-gateway
+        secretStoreRef:
+          name: internal-vault
+          kind: ClusterSecretStore
 ```
+
+The `certificate`, `expose` and `pvc` traits read no capability: they take a `class` from
+`spec.classes`, and a binding for one of them is refused.
 
 ---
 
@@ -428,14 +433,13 @@ spec:
       type: cert-manager.io/v1/ClusterIssuer
       default: true
       serves: [public]
+    - name: nginx
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      serves: [public]
     - name: vault-backend
       type: external-secrets.io/v1/ClusterSecretStore
       default: true
-  capabilities:
-    expose:
-      rendering:
-        controllerType: ingress
-        ingressClassName: nginx
 ```
 
 ### Gateway API + cert-manager (internal CA) + AWS Secrets Manager
@@ -451,20 +455,20 @@ spec:
       type: cert-manager.io/v1/ClusterIssuer
       default: true
       serves: [internal]
+    - name: prod-gateway
+      type: gateway.networking.k8s.io/v1/Gateway
+      namespace: gateway-system
+      tls: gateway
+      default: true
+      serves: [public]
+    - name: internal-gateway
+      type: gateway.networking.k8s.io/v1/Gateway
+      namespace: gateway-system
+      tls: gateway
+      serves: [internal]
     - name: aws-secretsmanager
       type: external-secrets.io/v1/ClusterSecretStore
       default: true
-  capabilities:
-    expose:
-      rendering:
-        controllerType: gateway
-        gatewayName: prod-gateway
-        gatewayNamespace: gateway-system
-    expose.internal:
-      rendering:
-        controllerType: gateway
-        gatewayName: internal-gateway
-        gatewayNamespace: gateway-system
 ```
 
 ### Minimal (ingress only)
@@ -475,20 +479,19 @@ kind: ClusterProfile
 metadata:
   name: staging-minimal
 spec:
-  capabilities:
-    expose:
-      rendering:
-        controllerType: ingress
-        ingressClassName: traefik
+  classes:
+    - name: traefik
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      serves: [public]
 ```
 
 ---
 
 ## 6. CapabilityAware handlers
 
-Some trait handlers require a capability to produce correct output — for example, the
-`expose` handler must know `controllerType` to dispatch to the right implementation.
-These handlers implement the `CapabilityAware` interface (defined in `pkg/oam`):
+A trait handler may require a capability to produce correct output; no built-in trait does.
+Such a handler implements the `CapabilityAware` interface (defined in `pkg/oam`):
 
 ```go
 type CapabilityAware interface {
