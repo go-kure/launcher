@@ -462,7 +462,7 @@ where the container has no port of that name is still refused, on any of the
 three probes (`startupProbe` too, which the operator does not write), as the
 probe fails. The same holds under `listenLocal`, where the pods get no web port
 and the operator writes no probe that names one: an `httpGet` or a `tcpSocket`
-naming `portName` is refused unless the entry lists a port of that name
+naming `portName` is refused where no port of the merged container has that name
 (`containers[0] "alertmanager": the patch's readiness probe names portName
 "web", which no port of the container has under listenLocal, …`), and there a
 probe with no handler, an `exec` one or one by port number builds. Where
@@ -1163,7 +1163,8 @@ operator's probes name `portName` unless `listenLocal` is set, under which each
 is an exec and no web port is given (`BuildProbes` and `buildProbeHandler`,
 `pkg/prometheus/promcfg.go:1398-1451` at prometheus-operator v0.94.1). Under
 `listenLocal`, an `httpGet` or a `tcpSocket` of the patch's naming `portName` is
-refused unless the entry lists a port of that name, as on `alertmanager`. Where
+refused where no port of the merged container has that name, as on
+`alertmanager`. Where
 `serviceName` is unset the governing Service the operator creates targets
 `portName` (9090) and, where `thanos` is set, `grpc` (10901) by name, the
 `grpc` port also under `listenLocal`. The endpoint controller resolves a name
