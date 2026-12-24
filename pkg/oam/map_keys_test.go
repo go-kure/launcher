@@ -25,7 +25,7 @@ func TestCheckMapKeys(t *testing.T) {
 	for _, tc := range refused {
 		t.Run(tc.name, func(t *testing.T) {
 			line, err := oam.CheckMapKeys([]byte(tc.doc))
-			want := `map key "` + tc.key + `" is a timestamp: write the key as a quoted string`
+			want := `map key "` + tc.key + `" is a timestamp: write the key as a quoted string, without a !!timestamp tag`
 			if err == nil || err.Error() != want || line != tc.line {
 				t.Fatalf("got line %d, %v, want line %d, %s", line, err, tc.line, want)
 			}

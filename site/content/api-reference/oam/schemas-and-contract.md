@@ -50,7 +50,8 @@ A kurel parameter's `Type` is `string`, `integer`, `boolean`, `array` or `object
 the parameter checks only that shape (its default too, and a string default is refused); the
 substituted value is checked by `ValidateAuthoredProperties` against the consuming handler's schema
 like any authored property. Such a parameter cannot be embedded in a larger string, in the template
-or in another parameter's string default.
+or in another parameter's string default. A `string` parameter refuses a value that YAML reads as
+a time, and a map with such a key is refused for every parameter type: write it in quotes.
 
 `Types` is the union idiom: a leaf that accepts more than one type
 lists them, and a value is accepted when any member's single `Type` accepts it — whatever order the

@@ -9,22 +9,28 @@ import (
 )
 
 // CheckMapKeys refuses a map key that YAML reads as a timestamp, such as an unquoted 2026-01-01,
-// in any document of data, and gives the line of the key. A time whose offset is that of the machine
-// is read in the machine's zone: whether two spellings of one time are one key can depend on the
-// machine, and as text such a key holds the name of the zone. So a package would not build the same
-// everywhere. The check reads the node tree, before any decode can drop one of two keys.
+// in any document of data, and gives the line of the key. A time written with a numeric offset that
+// is the machine's is read in the machine's zone: whether two spellings of one time are one key can
+// depend on the machine, and as text such a key holds the name of the zone. So a package would not
+// build the same everywhere. The check reads the node tree, before any decode can drop one of two
+// keys.
 //
-// Every parse function of an authored document calls it. Data that is no YAML passes, for the
-// decode that follows to report.
+// The parse functions of an Application call it, as does the model loader. Data that is no YAML
+// passes, for the decode that follows to report.
 func CheckMapKeys(data []byte) (int, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	// the loop ends at the end of the stream, or where the data is no YAML
 	for doc := new(yaml.Node); dec.Decode(doc) == nil; doc = new(yaml.Node) {
 		if key := timestampKey(doc); key != nil {
-			return key.Line, errors.Errorf("map key %.64q is a timestamp: write the key as a quoted string", key.Value)
+			return key.Line, timestampKeyError(key.Value)
 		}
 	}
 	return 0, nil
+}
+
+// timestampKeyError is the refusal of a time as a map key.
+func timestampKeyError(key string) error {
+	return errors.Errorf("map key %.64q is a timestamp: write the key as a quoted string, without a !!timestamp tag", key)
 }
 
 // timestampKey returns the first map key of the tree that is a timestamp, or nil. An alias is read

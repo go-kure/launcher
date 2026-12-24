@@ -186,7 +186,10 @@ See [Parsing and type identity](/site/content/api-reference/oam/parsing-and-type
 
 The `Parse` functions of an Application refuse a map key that YAML reads as a timestamp, such as an
 unquoted `2026-01-01`, in any position: the error names the line and the key, and the key goes in
-quotes. `CheckMapKeys` is the check, and `model.Load` and `model.LoadTrait` call it too.
+quotes, with no `!!timestamp` tag. `CheckMapKeys` is the check, and `model.Load` and
+`model.LoadTrait` call it too. `ResolveParameters` refuses such a key in the value of an `array` or
+`object` parameter. A `string` parameter refuses a value that YAML reads as a time, or a map with
+such a key: `ParsePackage` for a default, `ResolveParameters` for a supplied value.
 
 A library caller's own Component Kind is registered with `Transformer.RegisterAuthoredComponent`
 instead of `RegisterComponent`, so that `ParseWithExtraTypes` with that transformer's
