@@ -26,7 +26,8 @@ handler reads from merged properties (e.g. `networkPolicy`, `allowedHostnameWild
 enumerates its fields and sets `additionalProperties: false` (unknown keys rejected), matching the
 downstream single-owner adoption of these builtins. `prune-protection` and
 `force-replace` accept no properties of their own and so declare an empty schema (the
-engine-owned `scope`, legal on every trait, is still accepted); any other authored key is a build
+engine-owned `scope` is still accepted, as on every trait but `pvc`, `certificate` and
+`external-secret`, which refuse it); any other authored key is a build
 error. `topology-spread` declares `workload` alone (go-kure/launcher#2023). Every property (including nested object fields and
 array item schemas at every depth) carries a `Description`, surfaced in the downstream runtime's generated Handler
 API Reference.
@@ -1598,9 +1599,9 @@ name from the namespace that object moves to: a `helmrelease`'s `valuesFrom`, a 
 `secretRef` or `certSecretRef` and the like. That one moves with it — the ExternalSecret or
 Certificate moves, and with it the Secret it writes; the remote key an ExternalSecret defaults from
 the application namespace does not change (go-kure/launcher#740). The `ClusterSecretStore` the
-`external-secret` trait names serves it there unchanged. Likewise a Certificate's `ClusterIssuer` serves it anywhere, while
-a namespaced `Issuer` must exist in the Flux namespace. The transform cannot see which stores or
-issuers a cluster has, so it does not check this. The four sub-application
+`external-secret` trait names serves it there unchanged, and so does the `ClusterIssuer` of the
+`certificate` trait's Certificate. The transform cannot see which stores or issuers a cluster has,
+so it does not check that they exist. The four sub-application
 configs name their object through `FluxNamespaceInput() (kind, name string)`, and say through
 `ProducesFluxNamespaceInput() bool` whether their trait makes it: true for the `secret`,
 `certificate` and `configmap` traits, and for `external-secret` except under creationPolicy `Merge`

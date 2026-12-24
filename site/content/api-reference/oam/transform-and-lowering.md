@@ -529,8 +529,9 @@ document kind must not be claimed by both document registrars):
 | `TraitLoweringRule` | `RegisterTraitLowering` | `spec.components[].traits[]` | `Traits`, `Components`, `Policies` |
 | `PolicyLoweringRule` | `RegisterPolicyLowering` | `spec.policies[]` | `Policies` |
 
-A `TraitLoweringRule` receives the StorageClass name, not the alias, in a `class` property
-the engine resolves. A rule that passes it on to a trait it emits sets it with
+A `TraitLoweringRule` receives the name of the resolved class, not the alias, in a `class`
+property the engine resolves: a StorageClass name, or a ClusterIssuer's for an issuer class
+property. A rule that passes a StorageClass name on to a trait it emits sets it with
 `Trait.SetStorageClassName`: written back into `class` it is read as an alias. A
 `RawDocumentLoweringRule` cannot set that name, and `LowerRaws` refuses a trait that holds one.
 

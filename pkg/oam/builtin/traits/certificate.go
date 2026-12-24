@@ -255,9 +255,8 @@ func (c *CertificateConfig) ComponentName() string { return c.componentName }
 // FluxNamespaceInput names the Secret cert-manager writes beside the
 // Certificate, so the Certificate follows its component's Flux object to the
 // Flux namespace when that object reads the Secret (a helmrepository's
-// certSecretRef). A namespaced Issuer it names must then exist in the Flux
-// namespace; a ClusterIssuer needs nothing. Satisfies
-// pkg/oam.fluxNamespaceInput.
+// certSecretRef). Its issuer is a ClusterIssuer, which serves it there
+// unchanged. Satisfies pkg/oam.fluxNamespaceInput.
 func (c *CertificateConfig) FluxNamespaceInput() (kind, name string) { return "Secret", c.SecretName }
 
 // ProducesFluxNamespaceInput is true: cert-manager writes the Secret from the

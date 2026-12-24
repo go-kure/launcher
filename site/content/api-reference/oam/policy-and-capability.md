@@ -531,7 +531,9 @@ validates a capability rendering of that type. It returns true when a registered
 trait handler or trait lowering rule implements `ValidateAndApplyDefaults`, or
 when a non-built-in type has a `CapabilityDefinition` whose schema is applied.
 With none of those validators, `EvaluateProfile` passes the binding through
-unchecked.
+unchecked. A `pvc`, `certificate` or `external-secret` binding, scoped or not, is refused
+instead, by `EvaluateProfile` and by `Transform`: those traits take their class from the
+profile's `classes`.
 
 **Pre-GA behavior change**: `EvaluateProfile` now also checks a binding whose type has
 a `CapabilityDefinition` but no trait handler and no trait lowering rule. The schema

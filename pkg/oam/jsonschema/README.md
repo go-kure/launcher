@@ -82,7 +82,7 @@ The schema **refuses** what launcher accepts:
 | a required key left out that a component's capability default would supply | the schema describes the whole element |
 | no key of a required exclusive group, or of an at-least-one group, at the top level of a type | as above |
 | on a trait, a key beside an unwritten on-by-default feature of its exclusive group, where a capability switches the feature off | as above |
-| `scope`, a string or `null`, on a trait whose closed schema does not declare it | launcher reads it on any trait to pick a capability binding |
+| `scope`, a string or `null`, on a trait whose closed schema does not declare it | launcher reads it on any trait to pick a capability binding; the `pvc`, `certificate` and `external-secret` traits then refuse it when they are built |
 | a Go time handed in at a field that takes no string, decoded into an API type and declaring no enum | only authored validation accepts it, and the handler's decode refuses it, as the schema does |
 
 The schema **accepts** what launcher refuses:
