@@ -199,6 +199,18 @@ func TestFeature_CapabilityMaySwitchItOff(t *testing.T) {
 	}
 }
 
+// TestFeature_SwitchThatIsNoBoolean: only a boolean switches, so anything else leaves
+// the default in force, a rendering's included.
+func TestFeature_SwitchThatIsNoBoolean(t *testing.T) {
+	tr := NewTransformer(nil, map[string]TraitHandler{"mail": featureTrait{}})
+	app := storeApp(Component{Name: "web", Type: "webservice", Traits: []Trait{{Type: "mail", Properties: map[string]any{"url": "u"}}}})
+	text := map[string]CapabilityBinding{"mail": {Rendering: map[string]any{"smtp": map[string]any{"enabled": "false"}}}}
+	_, err := tr.ValidateAuthoredPropertiesWithCapabilities(app, text)
+	if err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
+		t.Fatalf("error = %v, want the two refused together", err)
+	}
+}
+
 // TestRequiredWhen_KeyDefault: a key holds its default while nobody wrote it.
 func TestRequiredWhen_KeyDefault(t *testing.T) {
 	schema := map[string]PropertySchema{

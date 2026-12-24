@@ -605,9 +605,10 @@ func setsExclusive(field PropertySchema, v any) (on, byDefault bool) {
 	}
 	if obj, ok := asObjectValue(v); ok {
 		obj = asDeclared(field.Properties, obj, foldsKeys(field))
-		if written, has := obj[featureSwitch]; has && !isNullValue(written) {
-			rv := reflect.ValueOf(written)
-			return rv.Kind() == reflect.Bool && rv.Bool(), false
+		// Only a boolean switches. Anything else leaves the default in force, and is
+		// left to the check of the value's type.
+		if rv := reflect.ValueOf(obj[featureSwitch]); rv.Kind() == reflect.Bool {
+			return rv.Bool(), false
 		}
 	}
 	return *field.EnabledByDefault, *field.EnabledByDefault

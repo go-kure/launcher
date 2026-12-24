@@ -78,7 +78,7 @@ The schema **refuses** what launcher accepts:
 | Written | Why |
 |---|---|
 | `null` at an optional key that has a type or an enum, or under a map key whose value schema has one | launcher treats it as not written |
-| a required key in another letter case, on an open object a handler decodes into an API type | launcher reads it as the declared key; JSON Schema has no case-insensitive names |
+| a required key, or a feature's `enabled: false` beside another key of its exclusive group, in another letter case, on an open object a handler decodes into an API type | launcher reads it as the declared key; JSON Schema has no case-insensitive names |
 | a required key left out that a component's capability default would supply | the schema describes the whole element |
 | no key of a required exclusive group, or of an at-least-one group, at the top level of a type | as above |
 | on a trait, a key beside an unwritten on-by-default feature of its exclusive group, where a capability switches the feature off | as above |
