@@ -301,9 +301,12 @@ The full property lists, the refusal texts and the checks are in the
 
 ## The traits that write beside the pods
 
-`networkpolicy`, `rbac`, `ingress` and `httproute` write an object in the application's namespace,
-which reaches only into it. On a `manifests` or `helmtemplate` component, a rendered workload in
-another namespace is refused by `networkpolicy` and `rbac`, and a backend Service rendered only in
-another namespace is refused by `ingress`, `httproute` and `expose` (go-kure/launcher#2125). `rbac`
-reads the account from the rendered pods; where they name none or several, write `serviceAccountName`
-on the trait. The full rules are in the [Trait Handlers](../oam-traits.md) reference.
+`networkpolicy`, `rbac`, `ingress` and `httproute` write an object in the application's namespace
+that selects pods, grants to a ServiceAccount or sends to Services of that namespace only. On a
+`manifests` or `helmtemplate` component, a rendered workload in another namespace is refused by
+`networkpolicy`, and a backend Service rendered only in another namespace is refused by `ingress`,
+`httproute` and `expose` (go-kure/launcher#2125). `rbac` reads the account from the rendered pods:
+every workload must be in the application's namespace, and where they name no account or run as
+several, write `serviceAccountName` on the trait. With it written, `rbac` refuses only where the pods
+that run as that account are all in another namespace. The full rules are in the
+[Trait Handlers](../oam-traits.md) reference.

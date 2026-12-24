@@ -257,7 +257,8 @@ type rbacTraitConfig struct {
 // objects are the author's own (oam.ObjectRenderer) it is read from the
 // rendered pods, which the binding, of the application's namespace, must reach:
 // an authored account is refused only where the pods that run as it are all
-// elsewhere; without one, every workload must be there and name one account.
+// elsewhere; without one, every workload must be there, and all must run as one
+// account that at least one of them names.
 func (c *rbacTraitConfig) subject() (string, error) {
 	rendered, ok, err := renderedObjects(c.component)
 	if err != nil {

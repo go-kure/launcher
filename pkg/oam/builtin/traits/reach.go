@@ -8,11 +8,12 @@ import (
 )
 
 // What the networkpolicy, rbac, ingress and httproute traits write sits in the
-// application's namespace and reaches only into it. On a component whose objects
-// are the author's own (oam.ObjectRenderer), a workload or Service may be in
-// another one; the trait then refuses the build instead of writing an object that
-// does nothing (go-kure/launcher#2125). Every other component's objects are
-// launcher's, in the application's namespace.
+// application's namespace and names only pods, Services or a ServiceAccount of
+// it (rbac's clusterWide widens what the account may do, not which account). On
+// a component whose objects are the author's own (oam.ObjectRenderer), a workload
+// or Service may be in another one; the trait then refuses the build instead of
+// writing an object that does nothing (go-kure/launcher#2125). Every other
+// component's objects are launcher's, in the application's namespace.
 
 // renderedObjects reads what component renders, ok false where its config is no
 // oam.ObjectRenderer, or where component is nil (a trait config built directly).

@@ -282,6 +282,14 @@ func TestTraitReach_RBAC(t *testing.T) {
 		}
 		wantSubject(t, objects, "runner")
 	})
+	// A pod naming none runs as `default`: one account, which the other names.
+	t.Run("default named by one, none by another", func(t *testing.T) {
+		objects, err := build(rbacTrait(nil), reachWorkload("api", "", "default"), reachWorkload("web", "", ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantSubject(t, objects, "default")
+	})
 	t.Run("an account named after the component", func(t *testing.T) {
 		unwritten, err := build(rbacTrait(nil), reachWorkload("api", "", "app"))
 		if err != nil {
