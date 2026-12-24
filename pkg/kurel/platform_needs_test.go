@@ -408,8 +408,22 @@ func TestBuiltinTransformer_CanFill(t *testing.T) {
 			}
 		})
 	}
-	if _, err := tr.CanFill("nosuch", classed); err == nil {
-		t.Error("CanFill answers for a trait type that is not registered")
+	// Every name an application may write for the trait answers: the short name
+	// above, and the identity a published schema names it by.
+	id, err := tr.ResolveTraitType("pvc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, written := range []string{id.String(), id.Name} {
+		got, err := tr.CanFill(written, oam.ClusterProfileSpec{})
+		if err != nil || len(got) != 1 || got[0].Property != "class" {
+			t.Errorf("CanFill(%q) = %+v, %v, want the class gap of pvc", written, got, err)
+		}
+	}
+	for _, unknown := range []string{"nosuch", "nosuch@v1", "pvc@v9"} {
+		if _, err := tr.CanFill(unknown, classed); err == nil {
+			t.Errorf("CanFill(%q) answers for a trait type that is not registered", unknown)
+		}
 	}
 }
 
