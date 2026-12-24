@@ -635,19 +635,29 @@ func checkFeatureSwitch(field PropertySchema, obj map[string]any, path, capabili
 }
 
 // CheckFeatureSwitches refuses, in sorted order, a feature of schema that props
-// writes without the switch its schema requires, in the words of the document
-// check. It is for a rule that reads properties no document check saw, so that
-// settings are not dropped as those of a feature that is off. path names props in
-// the refusal. It checks the properties of schema alone, not what is below them.
+// writes without the switch its schema requires, as no object, or with a switch
+// that is no boolean, in the words of the document check. It is for a rule that
+// reads properties no document check saw, so that settings are not dropped as
+// those of a feature that is off. path names props in the refusal. It checks each
+// feature of schema and its switch alone, not the other properties.
 func CheckFeatureSwitches(schema map[string]PropertySchema, props map[string]any, path string) error {
 	for _, name := range slices.Sorted(maps.Keys(schema)) {
-		if isNullValue(props[name]) {
+		field := schema[name]
+		if field.EnabledByDefault == nil || isNullValue(props[name]) {
 			continue
 		}
-		if obj, ok := asObjectValue(props[name]); ok {
-			if err := checkFeatureSwitch(schema[name], obj, path+"."+name, ""); err != nil {
-				return err
-			}
+		at := path + "." + name
+		obj, ok := asObjectValue(props[name])
+		if !ok {
+			return propertyErrorf(PropertyErrorType, at, "expected object, got %T", props[name])
+		}
+		if err := checkFeatureSwitch(field, obj, at, ""); err != nil {
+			return err
+		}
+		// A build reads anything but a boolean as off, whatever the default says.
+		held := asDeclared(field.Properties, obj, foldsKeys(field))[featureSwitch]
+		if !isNullValue(held) && reflect.ValueOf(held).Kind() != reflect.Bool {
+			return propertyErrorf(PropertyErrorType, at+"."+featureSwitch, "expected boolean, got %T", held)
 		}
 	}
 	return nil
