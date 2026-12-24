@@ -29,12 +29,13 @@ This page describes what works now. The page "Kurel Design" describes what is pl
 
 Test an optional input without a default with `inputs.x == null`. CEL's `has()` is refused.
 
-Every declared key of an object input is there too, at every depth: it holds the value written, its
-default or `null`, so `'size' in inputs.database` is always true for a declared `size`. An object
-nobody wrote, with no default of its own, is `null` as a whole. To give such a key a value of your own,
-test both, as in
+An object nobody wrote, with no default of its own, is `null` as a whole. In an object that is there,
+every declared key is there too, at every depth: it holds the value written, its default or `null`, so
+`'size' in inputs.database` is true for a declared `size`. To give such a key a value of your own,
+test both the object and the key, as in
 `inputs.database == null || inputs.database.size == null ? '10Gi' : inputs.database.size`.
-A boolean inside an object input has no checked type, so a `when` compares it: `${ inputs.database.enabled == true }`.
+A boolean inside an object input has no checked type, so a `when` compares it, after the same test of
+the object: `${ inputs.database != null && inputs.database.enabled == true }`.
 
 ## Functions
 
@@ -70,6 +71,9 @@ beside it.
 | `'  x '.trim()` | `'x'` |
 | `'%s-%d'.format(['web', 3])` | `'web-3'` |
 | `strings.quote('a"b')` | `'"a\\"b"'` |
+
+`format` prints a map whose keys are strings, ints, uints or bools, no two of which print alike, as
+`1` and `'1'` do. A key of another type is refused: write `string(key)`.
 
 ### Lists and maps
 
@@ -193,7 +197,7 @@ An expression cannot ask for the current time. A timestamp or a duration goes in
 `string(value)`.
 
 A timestamp keeps the offset its text was written with, on every machine. A time function takes
-`'UTC'` or an offset such as `'+01:00'` as its zone, and no zone name such as `'Europe/Brussels'`,
+`'UTC'`, the empty text or an offset such as `'+01:00'` as its zone, and no zone name such as `'Europe/Brussels'`,
 because the rules of a named zone differ between machines. The property `timeZone` of a `cronjob`
 component, or of a schedule of a Flux input provider, is another thing: the cluster reads it, and it
 takes zone names.

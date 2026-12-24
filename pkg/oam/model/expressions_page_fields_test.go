@@ -11,12 +11,15 @@ import (
 // the key written.
 func TestExpressionsPageObjectInputExample(t *testing.T) {
 	const example = "inputs.database == null || inputs.database.size == null ? '10Gi' : inputs.database.size"
+	const when = "${ inputs.database != null && inputs.database.enabled == true }"
 	page, err := os.ReadFile("../../../docs/kurel/expressions.md")
 	if err != nil {
 		t.Fatalf("read the page: %v", err)
 	}
-	if !strings.Contains(string(page), "`"+example+"`") {
-		t.Fatalf("the page does not show %s", example)
+	for _, shown := range []string{example, when} {
+		if !strings.Contains(string(page), "`"+shown+"`") {
+			t.Fatalf("the page does not show %s", shown)
+		}
 	}
 
 	const inputs = `  inputs:
@@ -32,7 +35,7 @@ func TestExpressionsPageObjectInputExample(t *testing.T) {
 `) + `    - id: on
       name: "on"
       type: configmap@v1
-      when: "${ inputs.database != null && inputs.database.enabled == true }"
+      when: "` + when + `"
       properties:
         data:
           a: b

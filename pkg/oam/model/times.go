@@ -2,6 +2,7 @@ package model
 
 import (
 	"strings"
+	"sync"
 	"time"
 
 	"cel.dev/cel-go/common/types"
@@ -9,11 +10,47 @@ import (
 	"cel.dev/cel-go/interpreter"
 )
 
-// cel-go reads two things from the machine that evaluates, so a package would not build the same
-// on every machine. timestamp(string) gives a time of the zone of the machine where the offset of
-// the text is the offset of that zone, and a sum then follows the summer time of the machine. A
-// time function reads a zone name from the zone files of the machine. The two nodes below close
-// both.
+// The zone of the machine that evaluates can reach a result in two ways, so a package would not
+// build the same on every machine. A time read from a text, by timestamp() or by the YAML decoder,
+// has the zone of the machine where the offset of the text is the offset of that zone, and a sum
+// then follows the summer time of the machine. A time function of cel-go reads a zone name from
+// the zone files of the machine. The adapter and the two nodes below close these.
+
+// offsetZones holds one zone for each offset. A map key that is a timestamp is found only by a
+// time of the same zone value, so two times of one offset share it.
+var offsetZones sync.Map // int, the offset in seconds, to *time.Location
+
+// atWrittenOffset gives t the zone of its own offset and nothing else: UTC for the offset zero.
+func atWrittenOffset(t time.Time) time.Time {
+	_, offset := t.Zone()
+	if offset == 0 {
+		return t.UTC()
+	}
+	zone, ok := offsetZones.Load(offset)
+	if !ok {
+		zone, _ = offsetZones.LoadOrStore(offset, time.FixedZone("", offset))
+	}
+	return t.In(zone.(*time.Location))
+}
+
+// offsetAdapter is the type adapter of the environment. A property or a default can hold a
+// time.Time: YAML reads an unquoted timestamp as one, in the zone of the machine where its offset
+// is that zone's. An expression reads it at its written offset, also inside a list or a map.
+type offsetAdapter struct{ types.Adapter }
+
+func (a offsetAdapter) NativeToValue(v any) ref.Val {
+	switch x := v.(type) {
+	case time.Time:
+		return types.Timestamp{Time: atWrittenOffset(x)}
+	case map[string]any:
+		return types.NewStringInterfaceMap(a, x)
+	case map[any]any:
+		return types.NewDynamicMap(a, x)
+	case []any:
+		return types.NewDynamicList(a, x)
+	}
+	return a.Adapter.NativeToValue(v)
+}
 
 // writtenOffsetTime is timestamp(). Its result has a zone that is the offset of the text and
 // nothing else.
@@ -27,8 +64,7 @@ func (e *writtenOffsetTime) Eval(a interpreter.Activation) ref.Val {
 func (e *writtenOffsetTime) Exec(f *interpreter.ExecutionFrame) ref.Val {
 	v := e.InterpretableCall.Exec(f)
 	if t, ok := v.(types.Timestamp); ok {
-		_, offset := t.Zone()
-		return types.Timestamp{Time: t.In(time.FixedZone("", offset))}
+		return types.Timestamp{Time: atWrittenOffset(t.Time)}
 	}
 	return v
 }

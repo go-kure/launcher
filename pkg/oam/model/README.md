@@ -305,9 +305,10 @@ as they are. `yaml.encode` indents by two spaces and ends with a newline.
 
 **Times.** A package builds the same on every machine, so nothing is read from the machine's time
 zones. `timestamp` of a text gives a time whose zone is the offset written in the text, so
-`string()` of it, and of a sum or difference with a duration, keeps that offset. (cel-go alone gives
-the machine's zone where the offset is that zone's, and the sum then follows its summer time.) A
-time function with a zone takes `'UTC'`, the empty text or an offset such as `'+01:00'`. A zone name
+`string()` of it, and of a sum or difference with a duration, keeps that offset. The same holds for a
+time that a property or a default holds, as an unquoted YAML timestamp does. (cel-go alone gives the
+machine's zone where the offset is that zone's, and the sum then follows its summer time.) A time
+function with a zone takes `'UTC'`, the empty text or an offset such as `'+01:00'`. A zone name
 such as `'Europe/Brussels'` or `'Local'` is refused when the call runs, because cel-go would read its
 rules from the machine's files.
 
@@ -746,8 +747,10 @@ or map argument is walked as a tree. The walk spends one step of the comparison 
 values for one evaluation) for each value it reads, so a shared nest is never walked in full and a
 loop of calls cannot walk without limit. The bound is above the real
 size, so a `format` whose real result is within that slack of 1,000,000 bytes can be refused though
-it would fit. The walk also refuses two things that have no one text: a quantity, and a map with two
-keys that print alike, such as `1` and `'1'`, because cel-go sorts the entries by the printed keys.
+it would fit. The walk also refuses three things: a quantity; a map key that is no string, int, uint
+or bool, the key types of CEL (cel-go would print a list or a map as a key and build its text again at
+every map that holds it, outside the budget); and a map with two keys that print alike, such as `1`
+and `'1'`, because cel-go sorts the entries by the printed keys, so their order would not be fixed.
 Every other result and error is that of cel-go.
 
 **Comparisons and flatten.** The cost does not bound a comparison of nested lists that share their elements:
