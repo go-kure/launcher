@@ -22,7 +22,7 @@ var kindTraitPairs = []struct {
 	{
 		// The trait's `name` is required: its object has no default name.
 		typ: "cilium-networkpolicy", identity: `CiliumNetworkPolicy.cilium.io "default/api-policy"`,
-		trait: claimCiliumTrait("api-policy"), object: "api-policy",
+		trait: claimCiliumTrait("policy"), object: "api-policy",
 		traitOwner: `component "api" traits[0] "cilium-networkpolicy" (its own object, set by name)`,
 		kind: `        spec:
           endpointSelector:

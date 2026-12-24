@@ -28,7 +28,7 @@ func TestPolicyRefusalClass_TraitSubApplication(t *testing.T) {
 			trait:  oam.Trait{Type: "secret", Properties: map[string]any{"name": "creds", "stringData": map[string]any{"password": secretSentinel}}},
 			policy: noExplicitSecrets{},
 			class:  oam.RefusalExplicitSecret,
-			text:   `secret "creds": the environment policy forbids explicit secrets; reference a Secret created out of band instead`,
+			text:   `secret "app-creds": the environment policy forbids explicit secrets; reference a Secret created out of band instead`,
 		},
 		{
 			name:   "scaler over the replica maximum",
@@ -42,7 +42,7 @@ func TestPolicyRefusalClass_TraitSubApplication(t *testing.T) {
 			trait:  oam.Trait{Type: "pvc", Properties: map[string]any{"name": "data", "size": "20Gi"}},
 			policy: &stubPVCPolicy{maxStorageSize: "10Gi"},
 			class:  oam.RefusalStorageMaximum,
-			text:   `PVC "data": storageSize "20Gi" exceeds enforced maximum "10Gi"`,
+			text:   `PVC "app-data": storageSize "20Gi" exceeds enforced maximum "10Gi"`,
 		},
 	}
 	for _, tc := range cases {

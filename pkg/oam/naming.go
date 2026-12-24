@@ -794,6 +794,21 @@ func (t *Trait) resolveNameFrom(spec NameSpec) (string, nameSource, error) {
 	return name, source, err
 }
 
+// SetObjectName gives a trait that a lowering rule builds the whole name of the
+// object it creates. A `configmap`, `secret`, `pvc`, `certificate` or
+// `cilium-networkpolicy` trait names its object `<component>-<name>`; a rule
+// that already holds the object's name, because something else it emits refers to
+// it, sets it here. It is not a property: no document can write it.
+//
+// The name is carried beside the properties, so copy the trait and do not rebuild
+// it: a new Trait made from Type and Properties loses the name without a word,
+// and its object is named `<component>-<name>`, a second time over where `name`
+// already holds the component's name.
+func (t *Trait) SetObjectName(name string) { t.objectName = name }
+
+// ObjectName returns what SetObjectName set, "" when nothing did.
+func (t Trait) ObjectName() string { return t.objectName }
+
 // ClaimObjectName claims the name of an object the trait generates and names
 // itself: one that has no name role, whose name is the handler's own property
 // or its own default, and for which the Naming hook is not asked (the

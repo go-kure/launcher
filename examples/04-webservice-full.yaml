@@ -33,7 +33,7 @@ spec:
             port: 8080
     - type: certificate
       properties:
-        secretName: my-app-tls
+        name: public-tls
         dnsNames:
         - my-app.example.com
     - type: external-secret

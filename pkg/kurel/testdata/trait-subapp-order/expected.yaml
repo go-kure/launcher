@@ -76,7 +76,7 @@ metadata:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
     launcher.gokure.dev/part: api
-  name: api-cache
+  name: api-api-cache
   namespace: default
 spec:
   accessModes:

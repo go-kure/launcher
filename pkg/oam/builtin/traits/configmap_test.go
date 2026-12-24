@@ -257,7 +257,7 @@ func TestTransform_FluxNamespace_ReachesHelmRelease(t *testing.T) {
 						{
 							Type: "configmap",
 							Properties: map[string]any{
-								"name": "metrics-config",
+								"name": "config",
 								"data": map[string]any{"key": "val"},
 								// no mountPath — configmap adds sibling, does not wrap
 							},
@@ -265,7 +265,7 @@ func TestTransform_FluxNamespace_ReachesHelmRelease(t *testing.T) {
 						{
 							Type: "configmap",
 							Properties: map[string]any{
-								"name": "other-config",
+								"name": "other",
 								"data": map[string]any{"key": "val"},
 							},
 						},
@@ -329,7 +329,7 @@ func TestTransform_FluxNamespace_ReachesHelmRelease(t *testing.T) {
 	}
 
 	// The ConfigMap the release reads follows it; the other one stays.
-	want := map[string]string{"metrics-config": "custom-flux", "other-config": "default"}
+	want := map[string]string{"metrics-config": "custom-flux", "metrics-other": "default"}
 	for _, bundleApp := range allApps {
 		ns, ok := want[bundleApp.Name]
 		if !ok {

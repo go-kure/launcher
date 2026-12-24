@@ -32,7 +32,7 @@ func pvcTwinApp(t *testing.T, viaTrait bool, name string, props map[string]any, 
 	}
 	var comp map[string]any
 	if viaTrait {
-		traitProps := map[string]any{"name": name}
+		traitProps := map[string]any{"name": strings.TrimPrefix(name, "owner-")}
 		for k, v := range props {
 			traitProps[k] = v
 		}
@@ -149,21 +149,21 @@ func TestPVCTwin_SameClaimBothWays(t *testing.T) {
 			if tc.trait == nil {
 				tc.trait = tc.props
 			}
-			kindDocs, kindErr, err := buildPVCDocsWithProfile(t, pvcTwinApp(t, false, "data", tc.props, tc.ownerTraits...), twinClassClusterYAML)
+			kindDocs, kindErr, err := buildPVCDocsWithProfile(t, pvcTwinApp(t, false, "owner-data", tc.props, tc.ownerTraits...), twinClassClusterYAML)
 			if err != nil {
 				t.Fatalf("kind path: %v\n%s", err, kindErr)
 			}
-			traitDocs, traitErr, err := buildPVCDocsWithProfile(t, pvcTwinApp(t, true, "data", tc.trait, tc.ownerTraits...), twinClassClusterYAML)
+			traitDocs, traitErr, err := buildPVCDocsWithProfile(t, pvcTwinApp(t, true, "owner-data", tc.trait, tc.ownerTraits...), twinClassClusterYAML)
 			if err != nil {
 				t.Fatalf("trait path: %v\n%s", err, traitErr)
 			}
-			kindClaim := claimDoc(t, kindDocs, "data")
-			traitClaim := claimDoc(t, traitDocs, "data")
+			kindClaim := claimDoc(t, kindDocs, "owner-data")
+			traitClaim := claimDoc(t, traitDocs, "owner-data")
 
 			// The ownership field: the component label names whoever owns the
 			// claim (go-kure/launcher#788).
-			if got := labelOf(kindClaim, kurelComponentLabel); got != "data" {
-				t.Errorf("kind claim component label = %q, want %q", got, "data")
+			if got := labelOf(kindClaim, kurelComponentLabel); got != "owner-data" {
+				t.Errorf("kind claim component label = %q, want %q", got, "owner-data")
 			}
 			if got := labelOf(traitClaim, kurelComponentLabel); got != "owner" {
 				t.Errorf("trait claim component label = %q, want the owner %q", got, "owner")
@@ -184,9 +184,9 @@ func TestPVCTwin_SameClaimBothWays(t *testing.T) {
 			// on the application that holds it (go-kure/launcher#782), which on
 			// the trait path is a sub-application the engine carries the owner's
 			// intent to.
-			assertTwinDeliveryIntent(t, "data", tc.ownerTraits,
-				pvcTwinApp(t, false, "data", tc.props, tc.ownerTraits...),
-				pvcTwinApp(t, true, "data", tc.trait, tc.ownerTraits...))
+			assertTwinDeliveryIntent(t, "owner-data", tc.ownerTraits,
+				pvcTwinApp(t, false, "owner-data", tc.props, tc.ownerTraits...),
+				pvcTwinApp(t, true, "owner-data", tc.trait, tc.ownerTraits...))
 			assertNoFluxObjectKeys(t, kindClaim, traitClaim)
 		})
 	}
@@ -225,11 +225,11 @@ func TestPVCTwin_DefaultClassBothWays(t *testing.T) {
 				if viaTrait {
 					props = tc.trait
 				}
-				docs, stderr, err := buildPVCDocsWithProfile(t, pvcTwinApp(t, viaTrait, "data", props), twinClassClusterYAML)
+				docs, stderr, err := buildPVCDocsWithProfile(t, pvcTwinApp(t, viaTrait, "owner-data", props), twinClassClusterYAML)
 				if err != nil {
 					t.Fatalf("viaTrait=%v: %v\n%s", viaTrait, err, stderr)
 				}
-				claim := claimDoc(t, docs, "data")
+				claim := claimDoc(t, docs, "owner-data")
 				spec, _ := claim["spec"].(map[string]any)
 				got, present := spec["storageClassName"]
 				if !present {
@@ -254,15 +254,15 @@ func TestPVCTwin_DefaultClassBothWays(t *testing.T) {
 
 // roleVolumeTwinApp returns an Application with one role component "api" of
 // kind that mounts the claim "api-data" at /data either way: as a pvc volume
-// "data" describing the claim, or as an authored pvc trait "api-data" the
-// volume references by claimName. props are the claim fields as the chosen way
+// "data" describing the claim, or as an authored pvc trait "data" the
+// volume references by claimName "api-data". props are the claim fields as the chosen way
 // names them.
 func roleVolumeTwinApp(t *testing.T, kind string, viaTrait bool, props map[string]any) string {
 	t.Helper()
 	vol := map[string]any{"name": "data", "type": "pvc", "mountPath": "/data"}
 	comp := map[string]any{"name": "api", "type": kind}
 	if viaTrait {
-		traitProps := map[string]any{"name": "api-data"}
+		traitProps := map[string]any{"name": "data"}
 		maps.Copy(traitProps, props)
 		vol["claimName"] = "api-data"
 		comp["traits"] = []any{map[string]any{"type": "pvc", "properties": traitProps}}
@@ -412,11 +412,11 @@ func TestPVCTwin_ClaimTemplateTakesTheDefaultClass(t *testing.T) {
 			if tc.trait == nil {
 				return
 			}
-			docs, stderr, err = buildPVCDocsWithProfile(t, pvcTwinApp(t, true, "data", tc.trait), twinClassClusterYAML)
+			docs, stderr, err = buildPVCDocsWithProfile(t, pvcTwinApp(t, true, "owner-data", tc.trait), twinClassClusterYAML)
 			if err != nil {
 				t.Fatalf("trait: %v\n%s", err, stderr)
 			}
-			traitSpec, _ := claimDoc(t, docs, "data")["spec"].(map[string]any)
+			traitSpec, _ := claimDoc(t, docs, "owner-data")["spec"].(map[string]any)
 			if !reflect.DeepEqual(templateSpec, traitSpec) {
 				ts, _ := yaml.Marshal(templateSpec)
 				tr, _ := yaml.Marshal(traitSpec)
@@ -479,7 +479,7 @@ func TestPVCTwin_SameRefusalsBothWays(t *testing.T) {
 				if viaTrait && tc.kindOnly {
 					continue
 				}
-				_, stderr, err := buildPVCDocs(t, pvcTwinApp(t, viaTrait, "data", tc.props))
+				_, stderr, err := buildPVCDocs(t, pvcTwinApp(t, viaTrait, "owner-data", tc.props))
 				if err == nil {
 					t.Errorf("viaTrait=%v: build succeeded, want a refusal containing %q", viaTrait, tc.want)
 					continue

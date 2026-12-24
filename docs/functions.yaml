@@ -50,7 +50,7 @@ functions:
   - id: settings-secrets-certificates
     name: Settings, secrets and certificates
     does: "Set an application's settings, secrets and TLS certificates: in the file, from a secret store or cert-manager."
-    read: 2026-12-19
+    read: 2026-12-24
     surfaces:
       - /component/certificate
       - /component/clusterexternalsecret
@@ -70,7 +70,7 @@ functions:
   - id: storage-and-backup
     name: Storage and backups
     does: Describe disks, snapshots and VolSync backups, mount volumes, and give a claim its storage class by alias or default.
-    read: 2026-12-23
+    read: 2026-12-24
     surfaces:
       - /component/csidriver
       - /component/persistentvolume

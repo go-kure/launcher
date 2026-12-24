@@ -41,7 +41,7 @@ spec:
       serviceAccountName: api
       volumes:
       - configMap:
-          name: api-config
+          name: api-api-config
         name: api-config
 ---
 apiVersion: v1
@@ -86,5 +86,5 @@ metadata:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
     launcher.gokure.dev/part: api
-  name: api-config
+  name: api-api-config
   namespace: default

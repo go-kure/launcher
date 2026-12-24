@@ -33,14 +33,16 @@ func with(props map[string]any, key, value string) map[string]any {
 // that is a valid object name is used as written, at the full 253 characters
 // too; one that is too long or has a character an object name cannot hold is
 // refused with the property in the error, never shortened or passed on for the
-// API server to refuse. An authored empty string is refused as well.
+// API server to refuse. An authored empty string is refused as well. A
+// configmap trait's `name` is held to the same rule, and its object is named
+// `<component>-<name>` (go-kure/launcher#2075).
 func TestAuthoredObjectName_UsedAsWrittenOrRefused(t *testing.T) {
 	app := stack.NewApplication("web", "ns", nil)
 	volsync := map[string]any{"sourcePVC": "data", "schedule": "0 3 * * *"}
 	certificate := map[string]any{
-		"secretName": "tls",
-		"issuerRef":  map[string]any{"name": "ca"},
-		"dnsNames":   []any{"example.com"},
+		"name":      "tls",
+		"issuerRef": map[string]any{"name": "ca"},
+		"dnsNames":  []any{"example.com"},
 	}
 	externalSecret := map[string]any{
 		"secretName": "creds",
@@ -56,57 +58,59 @@ func TestAuthoredObjectName_UsedAsWrittenOrRefused(t *testing.T) {
 		site     string
 		property string
 		use      func(value string) (string, error)
+		// composed marks an object named after the component and the value.
+		composed bool
 	}{
-		{"volsync repository Secret", "repository", func(v string) (string, error) {
+		{site: "volsync repository Secret", property: "repository", use: func(v string) (string, error) {
 			c, err := (&VolSyncHandler{}).parseProperties(with(volsync, "repository", v), app)
 			if err != nil {
 				return "", err
 			}
 			return c.Repository, nil
 		}},
-		{"volsync source claim", "sourcePVC", func(v string) (string, error) {
+		{site: "volsync source claim", property: "sourcePVC", use: func(v string) (string, error) {
 			c, err := (&VolSyncHandler{}).parseProperties(with(volsync, "sourcePVC", v), app)
 			if err != nil {
 				return "", err
 			}
 			return c.SourcePVC, nil
 		}},
-		{"certificate Certificate and Secret", "secretName", func(v string) (string, error) {
-			c, err := (&CertificateHandler{}).parseProperties(with(certificate, "secretName", v), app)
+		{site: "certificate Certificate and Secret", property: "name", use: func(v string) (string, error) {
+			c, err := (&CertificateHandler{}).parseProperties(with(certificate, "name", v), app)
 			if err != nil {
 				return "", err
 			}
 			return c.SecretName, nil
 		}},
-		{"external-secret ExternalSecret", "secretName", func(v string) (string, error) {
+		{site: "external-secret ExternalSecret", property: "secretName", use: func(v string) (string, error) {
 			c, err := (&ExternalSecretHandler{}).parseProperties(with(externalSecret, "secretName", v), app)
 			if err != nil {
 				return "", err
 			}
 			return c.SecretName, nil
 		}},
-		{"external-secret produced Secret", "targetSecretName", func(v string) (string, error) {
+		{site: "external-secret produced Secret", property: "targetSecretName", use: func(v string) (string, error) {
 			c, err := (&ExternalSecretHandler{}).parseProperties(with(externalSecret, "targetSecretName", v), app)
 			if err != nil {
 				return "", err
 			}
 			return c.TargetSecretName, nil
 		}},
-		{"cilium-networkpolicy CiliumNetworkPolicy", "name", func(v string) (string, error) {
+		{site: "cilium-networkpolicy CiliumNetworkPolicy", property: "name", use: func(v string) (string, error) {
 			c, err := (&CiliumNetworkPolicyHandler{}).parseProperties(with(cilium, "name", v), app)
 			if err != nil {
 				return "", err
 			}
 			return c.Name, nil
 		}},
-		{"configmap ConfigMap", "name", func(v string) (string, error) {
+		{site: "configmap ConfigMap", property: "name", composed: true, use: func(v string) (string, error) {
 			return appliedSubApplicationName(&ConfigMapHandler{},
 				map[string]any{"name": v, "data": map[string]any{"key": "val"}})
 		}},
-		{"ingress Ingress", "name", func(v string) (string, error) {
+		{site: "ingress Ingress", property: "name", use: func(v string) (string, error) {
 			return appliedSubApplicationName(&IngressHandler{}, with(scopedIngressProps(""), "name", v))
 		}},
-		{"httproute HTTPRoute", "name", func(v string) (string, error) {
+		{site: "httproute HTTPRoute", property: "name", use: func(v string) (string, error) {
 			return appliedSubApplicationName(&HTTPRouteHandler{}, with(scopedHTTPRouteProps(""), "name", v))
 		}},
 	}
@@ -123,11 +127,18 @@ func TestAuthoredObjectName_UsedAsWrittenOrRefused(t *testing.T) {
 	for _, s := range sites {
 		t.Run(s.site, func(t *testing.T) {
 			for _, name := range []string{"web-tls", "a.b", fits} {
+				want := name
+				if s.composed {
+					var err error
+					if want, err = oam.GeneratedName("web", name); err != nil {
+						t.Fatal(err)
+					}
+				}
 				got, err := s.use(name)
 				if err != nil {
 					t.Errorf("%s = %q: %v, want it accepted", s.property, name, err)
-				} else if got != name {
-					t.Errorf("%s = %q was used as %q, want it as written", s.property, name, got)
+				} else if got != want {
+					t.Errorf("%s = %q was used as %q, want %q", s.property, name, got, want)
 				}
 			}
 			for why, name := range refused {

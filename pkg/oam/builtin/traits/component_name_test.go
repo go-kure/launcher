@@ -76,9 +76,9 @@ func TestTraitConfigs_ComponentName(t *testing.T) {
 			handler: &traits.CertificateHandler{},
 			app:     newApp(component, "default"),
 			trait: &oam.Trait{Type: "certificate", Properties: map[string]any{
-				"secretName": "my-tls",
-				"issuerRef":  map[string]any{"name": "letsencrypt-prod", "kind": "ClusterIssuer"},
-				"dnsNames":   []any{"example.com"},
+				"name":      "my-tls",
+				"issuerRef": map[string]any{"name": "letsencrypt-prod", "kind": "ClusterIssuer"},
+				"dnsNames":  []any{"example.com"},
 			}},
 		},
 		{

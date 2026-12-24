@@ -185,6 +185,8 @@ func roleClaims(comp *oam.Component, depProps map[string]any, lctx oam.LoweringC
 			}
 		}
 		trait := oam.Trait{Type: "pvc", Properties: props}
+		// The volume above mounts the claim by this name, so it is the whole name.
+		trait.SetObjectName(claim)
 		if v, present := authoredValue(m, "storageClass"); present {
 			sc, ok := v.(string)
 			if !ok {

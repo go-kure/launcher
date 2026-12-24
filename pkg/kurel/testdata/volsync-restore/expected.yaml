@@ -30,7 +30,7 @@ spec:
       volumes:
       - name: data
         persistentVolumeClaim:
-          claimName: data
+          claimName: db-data
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -39,7 +39,7 @@ metadata:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: db
     launcher.gokure.dev/part: db
-  name: data
+  name: db-data
   namespace: default
 spec:
   accessModes:
@@ -47,7 +47,7 @@ spec:
   dataSourceRef:
     apiGroup: volsync.backube
     kind: ReplicationDestination
-    name: data-restore
+    name: db-data-restore
   resources:
     requests:
       storage: 10Gi
@@ -59,7 +59,7 @@ metadata:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: db
     launcher.gokure.dev/part: db
-  name: data-backup
+  name: db-data-backup
   namespace: default
 spec:
   restic:
@@ -71,7 +71,7 @@ spec:
       daily: 7
       monthly: 3
       weekly: 4
-  sourcePVC: data
+  sourcePVC: db-data
   trigger:
     schedule: '@daily'
 ---
@@ -82,7 +82,7 @@ metadata:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: db
     launcher.gokure.dev/part: db
-  name: data-restore
+  name: db-data-restore
   namespace: default
 spec:
   restic:

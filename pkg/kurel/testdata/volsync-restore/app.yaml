@@ -25,10 +25,11 @@ spec:
             volumes:
               - name: data
                 persistentVolumeClaim:
-                  claimName: data
+                  claimName: db-data
       traits:
         # The claim of the data is filled from the ReplicationDestination the
-        # volsync trait's restore writes, named <sourcePVC>-restore.
+        # volsync trait's restore writes, named <sourcePVC>-restore. The claim
+        # is named <component>-<name>, and every reference writes that.
         - type: pvc
           properties:
             name: data
@@ -36,10 +37,10 @@ spec:
             dataSourceRef:
               apiGroup: volsync.backube
               kind: ReplicationDestination
-              name: data-restore
+              name: db-data-restore
         - type: volsync
           properties:
-            sourcePVC: data
+            sourcePVC: db-data
             schedule: "@daily"
             restore:
               capacity: 10Gi

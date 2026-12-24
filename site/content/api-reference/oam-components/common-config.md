@@ -920,7 +920,8 @@ three probe fields, `volumeMounts`, `volumeDevices`).
 
 A `pvc` volume with `claimName` mounts an existing claim instead of generating
 one. The claim usually comes from a
-`persistentvolumeclaim` component or a `pvc` trait, but it can be any claim in
+`persistentvolumeclaim` component or a `pvc` trait (whose claim is named
+`<component>-<name>`), but it can be any claim in
 the namespace. The volume generates no object, and its claim name is used
 exactly as written: it is not qualified with the component name the way a
 role kind's claim is.

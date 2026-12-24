@@ -935,13 +935,16 @@ func helmValuesConfigMap(release map[string]any, name func(digest string) (strin
 	}
 
 	entry := map[string]any{"kind": "ConfigMap", "name": cmName, "valuesKey": helmValuesKey}
-	return &oam.Trait{
+	trait := &oam.Trait{
 		Type: "configmap",
 		Properties: map[string]any{
 			"name": cmName,
 			"data": map[string]any{helmValuesKey: string(data)},
 		},
-	}, entry, nil
+	}
+	// The valuesFrom entry reads the ConfigMap by this name, so it is the whole name.
+	trait.SetObjectName(cmName)
+	return trait, entry, nil
 }
 
 // helmPrependValuesFrom puts the generated valuesFrom entries, in order, ahead

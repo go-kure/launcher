@@ -217,6 +217,8 @@ type Trait struct {
 	selectors selectorScope
 	// storageClass is what Trait.SetStorageClassName set.
 	storageClass *string
+	// objectName is what Trait.SetObjectName set.
+	objectName string
 }
 
 // Origin returns the trait's authored provenance and whether the lowering engine ever

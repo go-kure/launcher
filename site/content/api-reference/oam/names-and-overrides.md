@@ -103,11 +103,15 @@ The `bundle` and `group` defaults carry no namespace: two applications of one na
 order gives the same group name, get the same bundle names wherever they are deployed. Keeping
 them apart across applications is the consumer's job, through the `Naming` hook.
 
-The `cilium-networkpolicy` trait's CiliumNetworkPolicy has no role: it is author-named, and
-the hook is not asked, by design. Its `name` is required, and an authored name is never put to
-the hook. The trait claims the name, so a second owner of it is refused as under any role. The
-`configmap`, `secret` and `pvc` traits' objects have no role for the same reason, and are
-claimed the same way.
+The object a `configmap`, `secret`, `pvc`, `certificate` or `cilium-networkpolicy` trait
+creates is named `<component>-<name>`, from the component's name and the trait's required
+`name` (the Certificate and the Secret it writes both), shortened with a digest when it is too
+long (go-kure/launcher#2075). So two components, or two applications, that write one `name` do
+not write one object. It has no role: the hook is not asked, by design. The trait claims the
+name, so a second owner of it is refused as under any role. A property that refers to the
+object is written with the whole name and is never rewritten; a short name refers to whatever
+else has it. A lowering rule that already holds the whole name sets it with
+`(*Trait).SetObjectName`.
 
 The `volsync` trait's repository Secret has no role either: launcher generates no such Secret,
 it only names it in the ReplicationSource (`spec.restic.repository`). The author sets that
@@ -477,12 +481,12 @@ component's Cluster is a name collision.
 A sub-application's name is resolved and validated, and kept apart within its bundle once the
 bundle's traits have run: two applications of one name in one bundle are refused, a component's
 own application and a trait's sub-application as well as two sub-applications. A `configmap`
-trait and a `pvc` trait both named `dup` each add a sub-application `dup`, one holding a
+trait and a `pvc` trait both named `dup` on component `web` each add a sub-application `web-dup`, one holding a
 ConfigMap and one a PersistentVolumeClaim, and the transform refuses them, naming both and
 where each name came from:
 
 ```
-bundle "shop": name collision: application "dup" is named by component "web" traits[0] "configmap" (role "sub-application", its default) and by component "web" traits[1] "pvc" (role "sub-application", its default); give one of them another name
+bundle "shop": name collision: application "web-dup" is named by component "web" traits[0] "configmap" (role "sub-application", its default) and by component "web" traits[1] "pvc" (role "sub-application", its default); give one of them another name
 ```
 
 The names are read after every trait of the bundle and every sub-application's `ApplyPolicy`
@@ -524,24 +528,25 @@ word for word included. A handler reads it to report the name as a fill
 A trait that names its object itself, under no role, claims the name with
 `(*Trait).ClaimObjectName(kind, namespace, name, property)`, or, for an object the trait
 generates, `(*Trait).ClaimGeneratedObjectName` (below): the `cilium-networkpolicy` trait's
-CiliumNetworkPolicy, whose required `name` leaves the hook nothing to be asked. The name is the handler's own and is
+CiliumNetworkPolicy, named `<component>-<name>`, which leaves the hook nothing to be asked. The
+name is the handler's own and is
 not changed, and the `Naming` hook is not asked about it: there is no role for the object. The
 claim only holds the name against every other one of the transform, so that a second owner of
 the same kind, namespace and name is refused with both named, whichever comes first:
 
 ```
-name collision: CiliumNetworkPolicy.cilium.io "default/allow-dns" is named by component "web" traits[0] "cilium-networkpolicy" (its own object, set by name) and by component "api" traits[0] "cilium-networkpolicy" (its own object, set by name); give one of them another name
+name collision: CiliumNetworkPolicy.cilium.io "default/web-allow-dns" is named by component "web" traits[0] "cilium-networkpolicy" (its own object, set by name) and by component "web" traits[1] "cilium-networkpolicy" (its own object, set by name); give one of them another name
 ```
 
 `property` is the property the author wrote the name in, empty for the default. On a trait
 built outside a transform nothing is claimed.
 
-More objects are named by a required property and claimed the same way, with no role: the Secret
-the `certificate` trait has cert-manager write (`secretName`), whose referrers (a secret volume,
-an `ingress` trait's `tls[]` entry) are authored apart, the `external-secret` trait's
-ExternalSecret (`secretName`), the `configmap` trait's ConfigMap, the `secret` trait's Secret and
-the `pvc` trait's PersistentVolumeClaim (each `name`). A required name leaves no default for a
-hook to replace. The Secret an ExternalSecret produces is the `external-secret` role's, and is
+More objects are named from a required property and claimed the same way, with no role: the Secret
+the `certificate` trait has cert-manager write (`<component>-<name>`), whose referrers (a secret
+volume, an `ingress` trait's `tls[]` entry) are authored apart, the `external-secret` trait's
+ExternalSecret (`secretName`, as written), the `configmap` trait's ConfigMap, the `secret` trait's
+Secret and the `pvc` trait's PersistentVolumeClaim (each `<component>-<name>`). A required name
+leaves no default for a hook to replace. The Secret an ExternalSecret produces is the `external-secret` role's, and is
 claimed under kind `Secret` too, so a `certificate` or `secret` trait's Secret of the same name
 is refused.
 
@@ -576,7 +581,7 @@ objects of one name are still refused by the generated-object check
 (`CheckInDocumentCollisions`). Every other claim of a sealed trait is made as an authored
 trait's: a name a component's role resolved, or another component's rule did, and any name
 claimed with `ClaimObjectName` or `ClaimFluxInputName`. So a `certificate` trait a rule emits
-with the `secretName` of the `helm` rule's values Secret is refused: cert-manager would write
+whose Secret has the name of the `helm` rule's values Secret is refused: cert-manager would write
 over that Secret, and no generated-object check sees the Secret it writes.
 
 ### Outputs: the names a component's objects get
@@ -699,7 +704,7 @@ characters, a Job's at most 63).
 
 It names the object alone. The component keeps its name everywhere else: the component label, the
 pod template's labels, the selectors, the main container, and every name
-a trait derives (`<component>-hpa`, a `configmap` trait's default). The one exception is the
+a trait derives (`<component>-hpa`, a `configmap` trait's `<component>-<name>`). The one exception is the
 endpoint selector of a `cnpg-cluster` or `cnpg-pooler` component: it matches the pods the
 object owns, so it is built from the object name.
 

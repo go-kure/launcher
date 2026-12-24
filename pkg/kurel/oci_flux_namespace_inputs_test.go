@@ -39,11 +39,11 @@ func TestFluxNamespace_OCIKeptSourceReadsTraitSecret(t *testing.T) {
 		moved string // the trait's object, "Kind"
 	}{
 		{"external-secret read by secretRef", "secretRef", externalSecretTrait("shared"), "ExternalSecret"},
-		{"secret read by secretRef", "secretRef", secretTrait("shared"), "Secret"},
+		{"secret read by secretRef", "secretRef", wholeNamed(secretTrait("shared")), "Secret"},
 		{"external-secret read by certSecretRef", "certSecretRef", externalSecretTrait("shared"), "ExternalSecret"},
-		{"certificate read by certSecretRef", "certSecretRef", certificateTrait("shared"), "Certificate"},
+		{"certificate read by certSecretRef", "certSecretRef", wholeNamed(certificateTrait("shared")), "Certificate"},
 		{"external-secret read by proxySecretRef", "proxySecretRef", externalSecretTrait("shared"), "ExternalSecret"},
-		{"secret read by proxySecretRef", "proxySecretRef", secretTrait("shared"), "Secret"},
+		{"secret read by proxySecretRef", "proxySecretRef", wholeNamed(secretTrait("shared")), "Secret"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Run("moved with the source", func(t *testing.T) {
@@ -173,11 +173,11 @@ func TestFluxNamespace_OCISharedSourceTraitSecretMoves(t *testing.T) {
 		moved string // the trait's object, "Kind"
 	}{
 		{"external-secret read by secretRef", "secretRef", externalSecretTrait("shared"), "ExternalSecret"},
-		{"secret read by secretRef", "secretRef", secretTrait("shared"), "Secret"},
+		{"secret read by secretRef", "secretRef", wholeNamed(secretTrait("shared")), "Secret"},
 		{"external-secret read by certSecretRef", "certSecretRef", externalSecretTrait("shared"), "ExternalSecret"},
-		{"certificate read by certSecretRef", "certSecretRef", certificateTrait("shared"), "Certificate"},
+		{"certificate read by certSecretRef", "certSecretRef", wholeNamed(certificateTrait("shared")), "Certificate"},
 		{"external-secret read by proxySecretRef", "proxySecretRef", externalSecretTrait("shared"), "ExternalSecret"},
-		{"secret read by proxySecretRef", "proxySecretRef", secretTrait("shared"), "Secret"},
+		{"secret read by proxySecretRef", "proxySecretRef", wholeNamed(secretTrait("shared")), "Secret"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pair := func() []oam.Component {
@@ -295,11 +295,11 @@ func TestFluxNamespace_OCISharedSourceLateMaker(t *testing.T) {
 		refused  bool
 	}{
 		{"refused: external-secret by secretRef", "secretRef", externalSecretTrait("shared"), true, later, true},
-		{"refused: secret by proxySecretRef", "proxySecretRef", secretTrait("shared"), true, later, true},
-		{"refused: certificate by certSecretRef", "certSecretRef", certificateTrait("shared"), true, later, true},
+		{"refused: secret by proxySecretRef", "proxySecretRef", wholeNamed(secretTrait("shared")), true, later, true},
+		{"refused: certificate by certSecretRef", "certSecretRef", wholeNamed(certificateTrait("shared")), true, later, true},
 		{"admitted: external-secret, the default delivery", "secretRef", externalSecretTrait("shared"), false, later, false},
-		{"admitted: secret, the default delivery", "proxySecretRef", secretTrait("shared"), false, later, false},
-		{"admitted: certificate, the default delivery", "certSecretRef", certificateTrait("shared"), false, later, false},
+		{"admitted: secret, the default delivery", "proxySecretRef", wholeNamed(secretTrait("shared")), false, later, false},
+		{"admitted: certificate, the default delivery", "certSecretRef", wholeNamed(certificateTrait("shared")), false, later, false},
 		{"admitted: the maker in the earliest group", "secretRef", externalSecretTrait("shared"), true, earliest, false},
 		{"admitted: creationPolicy Merge", "secretRef", policyTrait("Merge"), true, later, false},
 		{"admitted: creationPolicy None", "secretRef", policyTrait("None"), true, later, false},

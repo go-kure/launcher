@@ -28,7 +28,7 @@ spec:
             property: api_token
     - type: configmap
       properties:
-        name: my-worker-config
+        name: config
         data:
           BATCH_SIZE: "50"
           TIMEOUT_SECONDS: "30"

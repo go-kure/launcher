@@ -78,13 +78,16 @@ func helmSecretValuesTrait(values any, secretValues map[string]any, name func(di
 	}
 
 	entry := map[string]any{"kind": "Secret", "name": secretName, "valuesKey": helmValuesKey}
-	return &oam.Trait{
+	trait := &oam.Trait{
 		Type: "secret",
 		Properties: map[string]any{
 			"name":       secretName,
 			"stringData": map[string]any{helmValuesKey: string(data)},
 		},
-	}, entry, nil
+	}
+	// The valuesFrom entry reads the Secret by this name, so it is the whole name.
+	trait.SetObjectName(secretName)
+	return trait, entry, nil
 }
 
 // jsonObject encodes v as JSON and decodes it into a map, numbers kept exact

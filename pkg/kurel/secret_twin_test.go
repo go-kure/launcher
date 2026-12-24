@@ -75,8 +75,8 @@ func TestSecretTwin_SameSecretBothWays(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			kindApp := secretTwinApp(t, false, "creds", tc.props, tc.ownerTraits...)
-			traitApp := secretTwinApp(t, true, "creds", tc.props, tc.ownerTraits...)
+			kindApp := secretTwinApp(t, false, "owner-creds", tc.props, tc.ownerTraits...)
+			traitApp := secretTwinApp(t, true, "owner-creds", tc.props, tc.ownerTraits...)
 			kindDocs, kindErr, err := buildPVCDocs(t, kindApp)
 			if err != nil {
 				t.Fatalf("kind path: %v\n%s", err, kindErr)
@@ -85,13 +85,13 @@ func TestSecretTwin_SameSecretBothWays(t *testing.T) {
 			if err != nil {
 				t.Fatalf("trait path: %v\n%s", err, traitErr)
 			}
-			kindSecret := secretDoc(t, kindDocs, "creds")
-			traitSecret := secretDoc(t, traitDocs, "creds")
+			kindSecret := secretDoc(t, kindDocs, "owner-creds")
+			traitSecret := secretDoc(t, traitDocs, "owner-creds")
 
 			// The ownership fields: the component label names whoever owns the Secret.
 			for _, label := range []string{kurelComponentLabel} {
-				if got := labelOf(kindSecret, label); got != "creds" {
-					t.Errorf("kind Secret label %s = %q, want %q", label, got, "creds")
+				if got := labelOf(kindSecret, label); got != "owner-creds" {
+					t.Errorf("kind Secret label %s = %q, want %q", label, got, "owner-creds")
 				}
 				if got := labelOf(traitSecret, label); got != "owner" {
 					t.Errorf("trait Secret label %s = %q, want the owner %q", label, got, "owner")
@@ -127,7 +127,7 @@ func TestSecretTwin_SameSecretBothWays(t *testing.T) {
 					t.Errorf("Secret %s = %#v (emitted %t), want %#v (authored %t)", field, got, emitted, want, authored)
 				}
 			}
-			assertTwinDeliveryIntent(t, "creds", tc.ownerTraits, kindApp, traitApp)
+			assertTwinDeliveryIntent(t, "owner-creds", tc.ownerTraits, kindApp, traitApp)
 			assertNoFluxObjectKeys(t, kindSecret, traitSecret)
 		})
 	}
@@ -161,7 +161,7 @@ func TestSecretTwin_SameRefusalsBothWays(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, viaTrait := range []bool{false, true} {
-				_, stderr, err := buildPVCDocs(t, secretTwinApp(t, viaTrait, "creds", tc.props))
+				_, stderr, err := buildPVCDocs(t, secretTwinApp(t, viaTrait, "owner-creds", tc.props))
 				if err == nil {
 					t.Errorf("viaTrait=%v: build succeeded, want a refusal containing %q", viaTrait, tc.want)
 					continue
@@ -251,7 +251,7 @@ func TestSecretTwin_FormsFindEachLeakedForm(t *testing.T) {
 func TestSecretTwin_PolicyForbidsBothWays(t *testing.T) {
 	entries := map[string]any{"stringData": map[string]any{"password": secretSentinel}}
 	cases := map[string]oam.Component{
-		"kind": {Name: "creds", Type: "secret", Properties: entries},
+		"kind": {Name: "owner-creds", Type: "secret", Properties: entries},
 		"trait": {Name: "owner", Type: "configmap", Properties: map[string]any{"data": map[string]any{"k": "v"}},
 			Traits: []oam.Trait{{Type: "secret", Properties: map[string]any{
 				"name": "creds", "stringData": map[string]any{"password": secretSentinel}}}}},
@@ -276,8 +276,8 @@ func TestSecretTwin_PolicyForbidsBothWays(t *testing.T) {
 						}
 					}
 				}
-				if !reflect.DeepEqual(secrets, []string{"default/creds"}) {
-					t.Errorf("%s: built Secrets %v, want default/creds alone", name, secrets)
+				if !reflect.DeepEqual(secrets, []string{"default/owner-creds"}) {
+					t.Errorf("%s: built Secrets %v, want default/owner-creds alone", name, secrets)
 				}
 			}
 		})

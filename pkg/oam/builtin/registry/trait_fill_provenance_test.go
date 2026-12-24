@@ -96,7 +96,7 @@ func traitFillCases() []traitFillCase {
 	issuer := map[string]oam.CapabilityBinding{"certificate": {Rendering: map[string]any{
 		"issuerRef": map[string]any{"name": "letsencrypt", "kind": "ClusterIssuer"},
 	}}}
-	cert := map[string]any{"secretName": "tls", "dnsNames": []any{"a.example.com"}}
+	cert := map[string]any{"name": "tls", "dnsNames": []any{"a.example.com"}}
 	add("certificate", "duration", "duration", cert, issuer, "100h", "duration")
 	add("certificate", "renewBefore", "renewBefore", cert, issuer, "10h", "renewBefore")
 	// A binding that went through EvaluateProfile holds the issuer's kind; one
@@ -441,7 +441,7 @@ func TestTraitFills_HTTPRouteUnknownMatchTypeIsRefused(t *testing.T) {
 func TestTraitFills_ReplacedCapabilityValueIsBuiltin(t *testing.T) {
 	c := traitFillCase{trait: "certificate"}
 	prov, _ := traitProvenance(t, c, traitDoc{
-		props: map[string]any{"secretName": "tls", "dnsNames": []any{"a.example.com"}},
+		props: map[string]any{"name": "tls", "dnsNames": []any{"a.example.com"}},
 		caps: map[string]oam.CapabilityBinding{"certificate": {Rendering: map[string]any{
 			"issuerRef": map[string]any{"name": "letsencrypt", "kind": "ClusterIssuer"},
 			"duration":  "",

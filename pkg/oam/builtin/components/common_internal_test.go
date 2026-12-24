@@ -2160,6 +2160,8 @@ func TestRoleClaims_RewritesVolumesToClaims(t *testing.T) {
 	}}}
 	// The volume's storageClass is a name, so it travels beside the properties.
 	want[0].SetStorageClassName("fast")
+	// The claim keeps its whole name: the rule composed it already.
+	want[0].SetObjectName("api-data")
 	if !reflect.DeepEqual(traits, want) {
 		t.Fatalf("traits = %#v, want %#v", traits, want)
 	}

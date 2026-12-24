@@ -869,7 +869,7 @@ namespace the CR lands in, so under a Flux namespace the objects it names must l
 `helmchart` whose `sourceRef` names a source component in the same document finds it there:
 both move to the Flux namespace. So does the Secret of an `external-secret` or `certificate`
 trait (or the ConfigMap of a `configmap` trait) on the component when one of the Secret
-references names it — a `certSecretRef` naming a `certificate` trait's `secretName` moves that
+references names it — a `certSecretRef` naming a `certificate` trait's Secret (`<component>-<name>`) moves that
 Certificate
 (`FluxNamespaceReads`); a trait object no reference names stays in the
 application namespace. *Required reads*: a source cannot become Ready without the Secrets it

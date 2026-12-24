@@ -962,7 +962,7 @@ var traitLabelFixtures = map[string]traitLabelFixture{
 		"backendRefs": []any{map[string]any{"name": "other-svc", "port": 8080}}}}},
 		longHost: true, longLabelled: true},
 	"expose":      {props: map[string]any{"rules": []any{map[string]any{"host": "app.example.com", "paths": []any{map[string]any{"path": "/"}}}}}},
-	"certificate": {props: map[string]any{"secretName": "app-tls", "dnsNames": []any{"app.example.com"}}, longHost: true},
+	"certificate": {props: map[string]any{"name": "app-tls", "dnsNames": []any{"app.example.com"}}, longHost: true},
 	"scaler":      {props: map[string]any{"minReplicas": 2, "maxReplicas": 5, "enablePDB": true}, selectors: 3},
 	"pvc":         {props: map[string]any{"name": "shared-data", "size": "5Gi"}, longHost: true, longLabelled: true},
 	"external-secret": {props: map[string]any{"secretName": "app-credentials", "data": []any{map[string]any{

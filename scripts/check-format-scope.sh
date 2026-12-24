@@ -155,6 +155,7 @@ ACCEPT_PATHS=(
   pkg/oam/netpol_synthesis.go
   pkg/oam/object_metadata.go
   pkg/oam/object_name.go
+  pkg/oam/part_selector.go
   pkg/oam/flatschema.go
   pkg/oam/featuregates.go
   pkg/oam/service_name_gate.go
@@ -199,7 +200,6 @@ LEFT_OUT_PATHS=(
   # The refusal is decided elsewhere (go-kure/launcher#1362, go-kure/launcher#1367).
   pkg/oam/policy_refusal.go
   pkg/oam/hook_group_name.go
-  pkg/oam/part_selector.go
   pkg/oam/lowering_targets.go
   # No refusal of an authored document: the package comment, files that only pass on an
   # error they received, and a declaration that reads no document.

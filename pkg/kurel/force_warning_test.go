@@ -94,7 +94,7 @@ func TestWarnForcedVolumes_BothClaimSources(t *testing.T) {
 	// A role kind turns a described volume claim into a synthesized `pvc` trait
 	// (go-kure/launcher#702), so it is attributed as a sub-application too.
 	volumeClaim := `PersistentVolumeClaim default/api-cache (sub-application "api-cache" of component "api")` + forceIntentOnly
-	traitClaim := `PersistentVolumeClaim default/shared-data (sub-application "shared-data" of component "api")` + forceIntentOnly
+	traitClaim := `PersistentVolumeClaim default/api-shared-data (sub-application "api-shared-data" of component "api")` + forceIntentOnly
 	cases := []struct {
 		name, app string
 		want      []string
@@ -199,7 +199,7 @@ func TestBuild_ForcedClaimWarnsOnStderr(t *testing.T) {
 	}
 	forcedOut, forcedErr := build(forced)
 	want := "warning: PersistentVolumeClaim default/api-cache (sub-application \"api-cache\" of component \"api\")" + forceIntentOnly + "\n" +
-		"warning: PersistentVolumeClaim default/shared-data (sub-application \"shared-data\" of component \"api\")" + forceIntentOnly + "\n"
+		"warning: PersistentVolumeClaim default/api-shared-data (sub-application \"api-shared-data\" of component \"api\")" + forceIntentOnly + "\n"
 	if forcedErr != want {
 		t.Errorf("stderr =\n%s\nwant\n%s", forcedErr, want)
 	}

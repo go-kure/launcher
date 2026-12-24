@@ -77,7 +77,7 @@ metadata:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
     launcher.gokure.dev/part: api
-  name: api-allow-ingress
+  name: api-api-allow-ingress
   namespace: default
 spec:
   endpointSelector:

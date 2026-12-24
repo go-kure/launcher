@@ -79,5 +79,5 @@ metadata:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
     launcher.gokure.dev/part: api
-  name: api-config
+  name: api-api-config
   namespace: default

@@ -16,6 +16,16 @@ func secretTrait(name string) oam.Trait {
 	return oam.Trait{Type: "secret", Properties: map[string]any{"name": name, "stringData": map[string]any{"K": "v"}}}
 }
 
+// wholeNamed is tr with its object named by its `name` as it stands, as a rule
+// that composes the name itself does (oam.Trait.SetObjectName). The claim and
+// namespace tests use it to have two owners ask for one name, or a source read a
+// name one component's trait makes.
+func wholeNamed(tr oam.Trait) oam.Trait {
+	name, _ := tr.Properties["name"].(string)
+	tr.SetObjectName(name)
+	return tr
+}
+
 // fluxNSTransformErr transforms comps under the Flux namespace, as fluxNSObjects
 // does, and returns the transform's error.
 func fluxNSTransformErr(comps ...oam.Component) error {
@@ -38,8 +48,8 @@ func TestStorageClaims_FluxInputClaimedWhereItLands(t *testing.T) {
 		name, kind string
 		trait      oam.Trait
 	}{
-		{"configmap", "ConfigMap", configMapTrait("vals")},
-		{"secret", "Secret", secretTrait("vals")},
+		{"configmap", "ConfigMap", wholeNamed(configMapTrait("vals"))},
+		{"secret", "Secret", wholeNamed(secretTrait("vals"))},
 	} {
 		reads := map[string]any{"valuesFrom": []any{map[string]any{"kind": tt.kind, "name": "vals"}}}
 		t.Run(tt.name+" read by both", func(t *testing.T) {
@@ -81,7 +91,7 @@ type certificateRule struct{ secretName string }
 func (certificateRule) TraitType() string { return "issued-tls" }
 
 func (r certificateRule) LowerTrait(_ *oam.Trait, _ oam.LoweringContext) (oam.LoweringResult, error) {
-	cert := certificateTrait(r.secretName)
+	cert := wholeNamed(certificateTrait(r.secretName))
 	cert.Properties["issuerRef"] = map[string]any{"name": "letsencrypt-prod", "kind": "ClusterIssuer"}
 	return oam.LoweringResult{Traits: []oam.Trait{cert}}, nil
 }
@@ -141,7 +151,7 @@ func TestStorageClaims_RuleEmittedCertificateSecretClaimed(t *testing.T) {
 // Two pvc traits of one name on two components are one claim: refused with
 // both named.
 func TestStorageClaims_PVCTraitClaimed(t *testing.T) {
-	pvc := oam.Trait{Type: "pvc", Properties: map[string]any{"name": "data", "size": "1Gi"}}
+	pvc := wholeNamed(oam.Trait{Type: "pvc", Properties: map[string]any{"name": "data", "size": "1Gi"}})
 	err := fluxNSTransformErr(
 		fluxNSComponent(t, "a", "helmrelease", nil, pvc),
 		fluxNSComponent(t, "b", "helmrelease", nil, pvc),

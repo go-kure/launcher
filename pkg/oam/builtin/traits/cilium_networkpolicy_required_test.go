@@ -124,7 +124,7 @@ func buildCiliumTrait(props map[string]any) (*ciliumv2.CiliumNetworkPolicy, erro
 // wantCiliumTraitRefusal fails unless err refuses the required field at path.
 func wantCiliumTraitRefusal(t *testing.T, err error, path string) {
 	t.Helper()
-	if want := `cilium-networkpolicy "api-edge": ` + path + ": required ("; err == nil || !strings.Contains(err.Error(), want) {
+	if want := `cilium-networkpolicy "api-api-edge": ` + path + ": required ("; err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("err = %v, want one mentioning %q", err, want)
 	}
 }

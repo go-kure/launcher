@@ -48,7 +48,7 @@ func (h *CertificateHandler) ValidateAndApplyDefaults(rendering map[string]any) 
 // PropertySchema declares the certificate trait's user-facing properties.
 func (h *CertificateHandler) PropertySchema() map[string]oam.PropertySchema {
 	return map[string]oam.PropertySchema{
-		"secretName": {Type: oam.PropertyTypeString, Required: true, Description: "Name of the Secret that stores the issued certificate and its private key."},
+		"name": {Type: oam.PropertyTypeString, Required: true, Description: "Name of the trait's object: the Certificate, and the Secret that stores the issued certificate and its private key, are both named <component>-<name>, and a reference writes that whole name."},
 		// issuerRef is capability-injected (CapabilityRequired; validated in
 		// ValidateAndApplyDefaults), so the parent is NOT user-required. If a user does
 		// supply issuerRef, its name is still required so `issuerRef: {}` fails in schema
@@ -86,16 +86,19 @@ func (h *CertificateHandler) Apply(trait *oam.Trait, app *stack.Application, bun
 	if err != nil {
 		return err
 	}
-	// The Secret cert-manager writes is named by the required secretName, so no
-	// hook could be asked for it, and what refers to it (a secret volume, an
-	// ingress trait's tls entry) is authored apart: its name is claimed as written,
-	// in the namespace it lands in (a Flux object that reads it moves it).
-	if err := trait.ClaimFluxInputName(secretKind, app.Namespace, config.SecretName, "secretName",
+	// The Secret cert-manager writes is named as the Certificate is, so no hook
+	// is asked for it, and what refers to it (a secret volume, an ingress
+	// trait's tls entry) is authored apart: its name is claimed in the namespace
+	// it lands in (a Flux object that reads it moves it).
+	if config.SecretName, err = traitObjectName(trait, app.Name, config.SecretName); err != nil {
+		return err
+	}
+	if err := trait.ClaimFluxInputName(secretKind, app.Namespace, config.SecretName, "name",
 		"Secret", config.SecretName); err != nil {
 		return err
 	}
 
-	subAppName, err := resolveSubApplicationName(trait, app.Name+"-certificate")
+	subAppName, err := resolveSubApplicationName(trait, config.SecretName)
 	if err != nil {
 		return err
 	}
@@ -115,14 +118,15 @@ func (h *CertificateHandler) parseProperties(props map[string]any, app *stack.Ap
 		RenewBefore:   "360h",
 	}
 
-	secretName, ok := props["secretName"].(string)
-	if !ok || secretName == "" {
-		return nil, errors.New("required property 'secretName' missing or not a string")
+	// SecretName holds the written name until Apply composes the object's.
+	name, ok := props["name"].(string)
+	if !ok || name == "" {
+		return nil, errors.New("required property 'name' missing or not a string")
 	}
-	if err := checkAuthoredObjectName("secretName", "the Certificate and its Secret", secretName); err != nil {
+	if err := checkAuthoredObjectName("name", "the Certificate and its Secret", name); err != nil {
 		return nil, err
 	}
-	config.SecretName = secretName
+	config.SecretName = name
 
 	issuerRef, ok := props["issuerRef"].(map[string]any)
 	if !ok || issuerRef == nil {

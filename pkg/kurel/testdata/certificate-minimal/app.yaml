@@ -13,6 +13,6 @@ spec:
       traits:
         - type: certificate
           properties:
-            secretName: frontend-tls
+            name: frontend-tls
             dnsNames:
               - frontend.example.com

@@ -187,12 +187,12 @@ func TestRule_EmitHookTraitsAreACopy(t *testing.T) {
 	if changed != 5 {
 		t.Fatalf("the hook changed %d traits, want 5", changed)
 	}
-	cm, ok := objs[[2]string{"ConfigMap", "web-extra"}]
+	cm, ok := objs[[2]string{"ConfigMap", "orders-web-web-extra"}]
 	if !ok {
-		t.Fatalf("the build made no ConfigMap web-extra: %v", names(objs, "ConfigMap"))
+		t.Fatalf("the build made no ConfigMap orders-web-web-extra: %v", names(objs, "ConfigMap"))
 	}
 	if got := prop(t, cm, "data", "k"); got != "kept" {
-		t.Errorf("web-extra: the build read data.k = %v after the hook changed its copy, want kept", got)
+		t.Errorf("orders-web-web-extra:the build read data.k = %v after the hook changed its copy, want kept", got)
 	}
 	for name, want := range map[string]float64{"orders-web-hpa": 4, "orders-api-a-hpa": 3, "orders-api-b-hpa": 5} {
 		hpa, ok := objs[[2]string{"HorizontalPodAutoscaler", name}]

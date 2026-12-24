@@ -31,7 +31,9 @@ func configMapTwinApp(t *testing.T, viaTrait bool, name string, props map[string
 }
 
 // kindTraitTwinApp is configMapTwinApp for any type that is both a kind
-// component and a trait taking the kind's properties beside `name`.
+// component and a trait taking the kind's properties beside `name`. name is
+// the object's: the trait sits on component "owner", so it writes name without
+// that prefix.
 func kindTraitTwinApp(t *testing.T, typ string, viaTrait bool, name string, props map[string]any, ownerTraits ...string) string {
 	t.Helper()
 	var decs []any
@@ -40,7 +42,7 @@ func kindTraitTwinApp(t *testing.T, typ string, viaTrait bool, name string, prop
 	}
 	var comp map[string]any
 	if viaTrait {
-		traitProps := map[string]any{"name": name}
+		traitProps := map[string]any{"name": strings.TrimPrefix(name, "owner-")}
 		for k, v := range props {
 			traitProps[k] = v
 		}
@@ -103,21 +105,21 @@ func TestConfigMapTwin_SameConfigMapBothWays(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			kindDocs, kindErr, err := buildPVCDocs(t, configMapTwinApp(t, false, "settings", tc.props, tc.ownerTraits...))
+			kindDocs, kindErr, err := buildPVCDocs(t, configMapTwinApp(t, false, "owner-settings", tc.props, tc.ownerTraits...))
 			if err != nil {
 				t.Fatalf("kind path: %v\n%s", err, kindErr)
 			}
-			traitDocs, traitErr, err := buildPVCDocs(t, configMapTwinApp(t, true, "settings", tc.props, tc.ownerTraits...))
+			traitDocs, traitErr, err := buildPVCDocs(t, configMapTwinApp(t, true, "owner-settings", tc.props, tc.ownerTraits...))
 			if err != nil {
 				t.Fatalf("trait path: %v\n%s", err, traitErr)
 			}
-			kindCM := configMapDoc(t, kindDocs, "settings")
-			traitCM := configMapDoc(t, traitDocs, "settings")
+			kindCM := configMapDoc(t, kindDocs, "owner-settings")
+			traitCM := configMapDoc(t, traitDocs, "owner-settings")
 
 			// The ownership field: the component label names whoever owns the
 			// ConfigMap (go-kure/launcher#788).
-			if got := labelOf(kindCM, kurelComponentLabel); got != "settings" {
-				t.Errorf("kind ConfigMap component label = %q, want %q", got, "settings")
+			if got := labelOf(kindCM, kurelComponentLabel); got != "owner-settings" {
+				t.Errorf("kind ConfigMap component label = %q, want %q", got, "owner-settings")
 			}
 			if got := labelOf(traitCM, kurelComponentLabel); got != "owner" {
 				t.Errorf("trait ConfigMap component label = %q, want the owner %q", got, "owner")
@@ -149,9 +151,9 @@ func TestConfigMapTwin_SameConfigMapBothWays(t *testing.T) {
 			// on the application that holds it (go-kure/launcher#782), which on
 			// the trait path is a sub-application the engine carries the owner's
 			// intent to.
-			assertTwinDeliveryIntent(t, "settings", tc.ownerTraits,
-				configMapTwinApp(t, false, "settings", tc.props, tc.ownerTraits...),
-				configMapTwinApp(t, true, "settings", tc.props, tc.ownerTraits...))
+			assertTwinDeliveryIntent(t, "owner-settings", tc.ownerTraits,
+				configMapTwinApp(t, false, "owner-settings", tc.props, tc.ownerTraits...),
+				configMapTwinApp(t, true, "owner-settings", tc.props, tc.ownerTraits...))
 			assertNoFluxObjectKeys(t, kindCM, traitCM)
 		})
 	}
@@ -185,7 +187,7 @@ func TestConfigMapTwin_SameRefusalsBothWays(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, viaTrait := range []bool{false, true} {
-				_, stderr, err := buildPVCDocs(t, configMapTwinApp(t, viaTrait, "settings", tc.props))
+				_, stderr, err := buildPVCDocs(t, configMapTwinApp(t, viaTrait, "owner-settings", tc.props))
 				if err == nil {
 					t.Errorf("viaTrait=%v: build succeeded, want a refusal containing %q", viaTrait, tc.want)
 					continue

@@ -95,9 +95,23 @@ var (
 	externalSecretKind = schema.GroupKind{Group: esv1.SchemeGroupVersion.Group, Kind: esv1.ExtSecretKind}
 )
 
+// traitObjectName is the name of the object a configmap, secret, pvc,
+// certificate or cilium-networkpolicy trait creates: `<component>-<name>`, name
+// being the trait's `name`, so that two components, or two applications, that
+// write one name do not write one object (go-kure/launcher#2075). It is
+// composed, so it is shortened with a digest when it is too long, as every
+// default is. A lowering rule that set the whole name keeps it
+// (oam.Trait.SetObjectName).
+func traitObjectName(trait *oam.Trait, component, name string) (string, error) {
+	if whole := trait.ObjectName(); whole != "" {
+		return whole, nil
+	}
+	return oam.GeneratedName(component, name)
+}
+
 // The kinds of the configmap and pvc traits' objects, claimed under no role:
-// their `name` is required, so no hook could be asked for it. The secret
-// trait's Secret is secretKind.
+// their `name` is required and the object's name follows from it, so no hook is
+// asked for it. The secret trait's Secret is secretKind.
 var (
 	configMapKind = schema.GroupKind{Kind: "ConfigMap"}
 	pvcKind       = schema.GroupKind{Kind: "PersistentVolumeClaim"}
@@ -107,11 +121,11 @@ var (
 // itself, under no name role (oam.Trait.ClaimGeneratedObjectName), in the
 // namespace it is generated in: the `cilium-networkpolicy` trait's
 // CiliumNetworkPolicy and the pvc trait's claim, whose `name` is required, so
-// no hook could be asked for it. The name is the one the handler settled and
-// is not changed; the claim refuses a second owner of it, a second trait's
-// object or a kind component's, with both named. authored is the value of the
-// trait's `name` as the handler parsed it, "" when the name is the trait's
-// default.
+// no hook is asked for it. The name is the one the handler settled
+// (traitObjectName) and is not changed; the claim refuses a second owner of it,
+// a second trait's object or a kind component's, with both named. authored is
+// the value of the trait's `name` as the handler parsed it, "" when the name is
+// the trait's default.
 func claimOwnObjectName(trait *oam.Trait, kind schema.GroupKind, namespace, name, authored string) error {
 	property := ""
 	if authored != "" {

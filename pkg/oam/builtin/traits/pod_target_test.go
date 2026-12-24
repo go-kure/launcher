@@ -86,8 +86,8 @@ func TestPodComponent_ConfigMapMounts(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	pod := generatedPod(t, app)
-	if len(pod.Spec.Volumes) != 1 || pod.Spec.Volumes[0].ConfigMap == nil || pod.Spec.Volumes[0].ConfigMap.Name != "cfg" {
-		t.Fatalf("volumes = %+v, want one ConfigMap volume named cfg", pod.Spec.Volumes)
+	if len(pod.Spec.Volumes) != 1 || pod.Spec.Volumes[0].ConfigMap == nil || pod.Spec.Volumes[0].ConfigMap.Name != "runner-cfg" {
+		t.Fatalf("volumes = %+v, want one volume cfg of ConfigMap runner-cfg", pod.Spec.Volumes)
 	}
 	mounts := pod.Spec.Containers[0].VolumeMounts
 	if len(mounts) != 1 || mounts[0].Name != "cfg" || mounts[0].MountPath != "/etc/cfg" {
