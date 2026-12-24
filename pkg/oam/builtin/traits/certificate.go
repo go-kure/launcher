@@ -50,8 +50,8 @@ func (h *CertificateHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type:        oam.PropertyTypeObject,
 			Description: "Private key options; when omitted cert-manager applies its own defaults (RSA 2048).",
 			Properties: map[string]oam.PropertySchema{
-				"algorithm":      {Type: oam.PropertyTypeString, Enum: []any{"RSA", "ECDSA", "Ed25519"}, Description: "Private key algorithm (RSA, ECDSA, or Ed25519)."},
-				"size":           {Type: oam.PropertyTypeInteger, Description: "Private key size in bits; valid values depend on the algorithm."},
+				"algorithm":      {Type: oam.PropertyTypeString, Enum: []any{"RSA", "ECDSA", "Ed25519", "MLDSA"}, Description: "Private key algorithm (RSA, ECDSA, Ed25519 or MLDSA). MLDSA needs cert-manager's MLDSAPrivateKeys feature gate."},
+				"size":           {Type: oam.PropertyTypeInteger, Description: "Private key size in bits, or the MLDSA parameter set (44, 65 or 87); valid values depend on the algorithm."},
 				"encoding":       {Type: oam.PropertyTypeString, Enum: []any{"PKCS1", "PKCS8"}, Description: "Private key encoding (PKCS1 or PKCS8)."},
 				"rotationPolicy": {Type: oam.PropertyTypeString, Enum: []any{"Never", "Always"}, Description: "Whether cert-manager regenerates the private key on renewal (Never or Always)."},
 			},
@@ -163,8 +163,8 @@ func parsePrivateKey(props map[string]any, config *CertificateConfig) error {
 	}
 
 	if alg, ok := pk["algorithm"].(string); ok && alg != "" {
-		if alg != "RSA" && alg != "ECDSA" && alg != "Ed25519" {
-			return errors.Errorf("privateKey.algorithm %q is invalid (allowed: RSA, ECDSA, Ed25519)", alg)
+		if alg != "RSA" && alg != "ECDSA" && alg != "Ed25519" && alg != "MLDSA" {
+			return errors.Errorf("privateKey.algorithm %q is invalid (allowed: RSA, ECDSA, Ed25519, MLDSA)", alg)
 		}
 		config.PKAlgorithm = alg
 	}
@@ -219,6 +219,10 @@ func validatePrivateKeySize(algorithm string, size int) error {
 		}
 	case "Ed25519":
 		return errors.New("privateKey.size must not be set for Ed25519 (key size is fixed)")
+	case "MLDSA":
+		if size != 44 && size != 65 && size != 87 {
+			return errors.Errorf("privateKey.size %d is invalid for MLDSA (allowed: 44, 65, 87)", size)
+		}
 	}
 	return nil
 }

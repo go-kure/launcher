@@ -3,6 +3,7 @@ package traits_test
 import (
 	"fmt"
 	"maps"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -611,6 +612,35 @@ func TestCertificateConfig_Generate_NoPrivateKey(t *testing.T) {
 	}
 }
 
+// The trait takes the key algorithms of the certificate component: MLDSA too,
+// with its parameter set as the size or with none.
+func TestCertificateConfig_Generate_MLDSAPrivateKey(t *testing.T) {
+	for _, size := range []int{0, 44, 65, 87} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			pk := map[string]any{"algorithm": "MLDSA"}
+			if size != 0 {
+				pk["size"] = size
+			}
+			h := &traits.CertificateHandler{}
+			trait := &oam.Trait{Type: "certificate", Properties: map[string]any{
+				"name": "my-tls", "class": "letsencrypt-prod", "dnsNames": []any{"example.com"}, "privateKey": pk,
+			}}
+			bundle := newBundle()
+			if err := h.Apply(trait, newApp("frontend", "default"), bundle); err != nil {
+				t.Fatalf("Apply: %v", err)
+			}
+			objects, err := bundle.Applications[0].Generate()
+			if err != nil {
+				t.Fatalf("Generate: %v", err)
+			}
+			want := &certv1.CertificatePrivateKey{Algorithm: certv1.MLDSAKeyAlgorithm, Size: size}
+			if got := (*objects[0]).(*certv1.Certificate).Spec.PrivateKey; !reflect.DeepEqual(got, want) {
+				t.Errorf("spec.privateKey = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
 func TestCertificateHandler_Apply_PrivateKeyInvalid(t *testing.T) {
 	cases := map[string]map[string]any{
 		"unknown algorithm":      {"algorithm": "DSA"},
@@ -620,6 +650,7 @@ func TestCertificateHandler_Apply_PrivateKeyInvalid(t *testing.T) {
 		"RSA size mismatch":      {"algorithm": "RSA", "size": 256},
 		"ECDSA size mismatch":    {"algorithm": "ECDSA", "size": 2048},
 		"Ed25519 with size":      {"algorithm": "Ed25519", "size": 256},
+		"MLDSA size mismatch":    {"algorithm": "MLDSA", "size": 2048},
 	}
 	for name, pk := range cases {
 		t.Run(name, func(t *testing.T) {
