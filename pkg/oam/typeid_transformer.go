@@ -376,6 +376,24 @@ func (t *Transformer) ComponentLoweringRuleFor(ref string) (ComponentLoweringRul
 	return r, ok
 }
 
+// TraitPropertySchema returns the property schema of the Trait Kind ref names, an
+// authored plain name or identity (ResolveTraitType), whether a handler or a
+// lowering rule holds it, and nil when the Kind is unknown or declares none.
+func (t *Transformer) TraitPropertySchema(ref string) map[string]PropertySchema {
+	key, _, err := resolveRef(t.traitTypes, ref, byKey)
+	if err != nil {
+		return nil
+	}
+	var registered any = t.traitHandlers[key]
+	if rule, ok := t.traitLoweringRules[key]; ok {
+		registered = rule
+	}
+	if p, ok := registered.(PropertySchemaProvider); ok {
+		return p.PropertySchema()
+	}
+	return nil
+}
+
 // typeForm is the text a resolved type reference is rewritten to.
 type typeForm int
 

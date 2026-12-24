@@ -73,9 +73,9 @@ func TestStatefulset_DefaultClassInEveryShapeARuleBuilds(t *testing.T) {
 				Classes:   []oam.ClusterClass{{Name: "standard", Type: "storage.k8s.io/v1/StorageClass", Default: true}},
 			})
 			if err != nil {
-				// A shape the engine refuses is loud, so no claim loses its class.
-				t.Logf("refused: %v", err)
-				return
+				// A refusal loses no class, but a shape that starts to be refused
+				// no longer proves anything here: list it, with why.
+				t.Fatalf("refused: %v", err)
 			}
 			apps, err := oam.GenerateApplications(cluster)
 			if err != nil {

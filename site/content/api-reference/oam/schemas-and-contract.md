@@ -862,8 +862,8 @@ program's type may declare, is met only by an `apis` entry that is its `Capabili
 one with neither asks for nothing). It asks about no need with a When, such as the one of
 `expose`, and about no capability binding. An unregistered trait type is an error.
 `pkg/oam/jsonschema` publishes the same kinds on a trait's schema as `x-launcher-api-kinds`
-(go-kure/launcher#2074). A built-in states every kind it can write, not what one use
-writes, so a gap can be too strict:
+(go-kure/launcher#2074). A built-in states every kind it can write outside Kubernetes' own
+groups, not what one use writes, so a gap can be too strict:
 `monitoring` without rules, on a component with a Service, writes only a VMServiceScrape,
 yet a profile that lists only that kind gets VMRule and VMPodScrape as gaps.
 

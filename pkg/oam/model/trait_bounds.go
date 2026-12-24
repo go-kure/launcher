@@ -31,18 +31,29 @@ func inputReadsOf(ast *cel.Ast) []string {
 	return names
 }
 
-// wholeInputOf names the input a checked expression is exactly one read of, as `${ inputs.x }`
-// and `${ ( inputs.x ) }` are, and gives the empty string for any other expression.
-func wholeInputOf(ast *cel.Ast) string {
-	root := ast.NativeRep().Expr()
-	if root.Kind() != celast.IdentKind {
-		return ""
+// inputPathOf names what a checked expression is exactly one read of: an input, as
+// `${ inputs.x }` and `${ ( inputs.x ) }` are, or a field selected below one, as
+// `${ inputs.x.y }` is, the input first. Any other expression gives nil.
+func inputPathOf(ast *cel.Ast) []string {
+	e := ast.NativeRep().Expr()
+	var fields []string
+	for e.Kind() == celast.SelectKind {
+		sel := e.AsSelect()
+		if sel.IsTestOnly() {
+			return nil
+		}
+		fields = append(fields, sel.FieldName())
+		e = sel.Operand()
 	}
-	name, ok := strings.CutPrefix(root.AsIdent(), inputsPrefix)
+	if e.Kind() != celast.IdentKind {
+		return nil
+	}
+	name, ok := strings.CutPrefix(e.AsIdent(), inputsPrefix)
 	if !ok {
-		return ""
+		return nil
 	}
-	return name
+	slices.Reverse(fields)
+	return append([]string{name}, fields...)
 }
 
 // derivedInputs returns the inputs of a trait as the rule publishes them: the inputs of the
@@ -88,11 +99,12 @@ func derivedInputs(t *Trait, c *Compiled, tr *oam.Transformer) map[string]oam.Pr
 				}
 			case string:
 				s := c.sites[path]
-				if s == nil || s.wholeInput == "" || uses[s.wholeInput] != 1 {
+				if s == nil || len(s.inputPath) != 1 || uses[s.inputPath[0]] != 1 {
 					return
 				}
+				name := s.inputPath[0]
 				classes := boundsAt(schema, keys)
-				in, declared := t.Spec.Inputs[s.wholeInput]
+				in, declared := t.Spec.Inputs[name]
 				if len(classes) == 0 || !declared {
 					return
 				}
@@ -100,7 +112,7 @@ func derivedInputs(t *Trait, c *Compiled, tr *oam.Transformer) map[string]oam.Pr
 					out, copied = maps.Clone(t.Spec.Inputs), true
 				}
 				in.BoundedBy = slices.Clone(classes)
-				out[s.wholeInput] = in
+				out[name] = in
 			}
 		}
 		walk("spec.components["+strconv.Itoa(i)+"].properties", p.Properties, nil)

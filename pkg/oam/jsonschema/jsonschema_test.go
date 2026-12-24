@@ -109,6 +109,22 @@ func TestClassProperty(t *testing.T) {
 	}
 }
 
+// TestClassPropertyRefusesAWrongOf: a class property the engine takes no value
+// for is not published as one with no aliases, or with those of a part of it.
+func TestClassPropertyRefusesAWrongOf(t *testing.T) {
+	const storage = "storage.k8s.io/v1/StorageClass"
+	for name, of := range map[string][]string{
+		"without `of`":  nil,
+		"no class type": {storage, "apps/v1/Deployment"},
+		"property set":  {storage, "gateway.networking.k8s.io/v1/Gateway"},
+	} {
+		_, err := jsonschema.Property(oam.PropertySchema{Type: oam.PropertyTypeClass, Of: of})
+		if err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("of %v: err = %v, want a refusal that says %q", of, err, name)
+		}
+	}
+}
+
 // TestTypeAndTypesTogether pins the refusal of a declaration that holds both:
 // writing one of them would drop the other.
 func TestTypeAndTypesTogether(t *testing.T) {

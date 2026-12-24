@@ -1184,7 +1184,9 @@ nothing is released, so the list can still change freely. The initial list is th
   `--values` as well, it prints the one class each property gets in this install, and why (§10).
 
 Today a class property is built for StorageClasses only: the `pvc` trait takes `class`, and the
-engine resolves it against the profile's `classes` (`pkg/oam/class.go`). Elsewhere the profile
+engine resolves it against the profile's `classes` (`pkg/oam/class.go`). A `Model` or `Trait`
+document may declare a class input and pass it to that property (`pkg/oam/model`); a `Package`
+has no loader yet. Elsewhere the profile
 entry is still selected by key name: the engine reads a trait property named `scope` on any
 trait (`pkg/oam/transform.go`, `buildCapabilityKey`), among the built-in traits only `expose`,
 `ingress` and `httproute` declare it and `pvc` refuses it, and a missing entry silently gets
@@ -2522,7 +2524,7 @@ transitional `Render` (`pkg/kurel/render.go`). This design adds:
 | `Pack(pkg)`, `Unpack(documents)` | The two forms of §3.9. *Later (§12.3).* |
 | `Expand(pkg, name, namespace, values, profileSpec)` | Checks the values and evaluates the package into an OAM Application. |
 | `Build(...)` | `Expand`, the pipeline with every built-in registered, the checks on the final objects. Returns the objects and a report. |
-| `Transformer.CanFill(traitType, profileSpec)` | Says what a profile lacks for a trait type, nothing when it can fill it: each top-level class property needs a class with a `type` in its `of` list, and each API kind the trait can write outside Kubernetes' own groups needs to be served, by `apis` or by a class of the same group and version (a `networking.k8s.io/v1/NetworkPolicy` only by its own `apis` entry). A gap can be too strict: `monitoring` without rules, on a component with a Service, writes only a VMServiceScrape, yet a profile that lists only that kind gets VMRule and VMPodScrape as gaps. A need of one use only is not checked. |
+| `Transformer.CanFill(traitType, profileSpec)` | Says what a profile lacks for a trait type, nothing when it can fill it: each top-level class property needs a class with a `type` in its `of` list, and each API kind the trait states needs to be served, by `apis` or by a class of the same group and version (a `networking.k8s.io/v1/NetworkPolicy` only by its own `apis` entry). A built-in states every kind it can write outside Kubernetes' own groups. A gap can be too strict: `monitoring` without rules, on a component with a Service, writes only a VMServiceScrape, yet a profile that lists only that kind gets VMRule and VMPodScrape as gaps. A need of one use only is not checked. |
 | A JSON Schema conversion | Turns a property schema, and the whole schema of a trait or a component, into JSON Schema 2020-12 (below). |
 
 **The JSON Schema.** Launcher publishes the JSON Schema of what it defines, so a consumer copies no

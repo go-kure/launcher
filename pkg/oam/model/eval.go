@@ -108,10 +108,11 @@ type site struct {
 	out    *cel.Type // the type of the result
 	reads  []componentRead
 	// inputReads names the input of every read of `inputs.<name>` in the site's expressions,
-	// once per read, and wholeInput the input the site is exactly one read of, or empty
-	// (inputReadsOf, wholeInputOf). RegisterTrait derives the bounds of an input from them.
+	// once per read, and inputPath the input, and the fields below it, that the site is
+	// exactly one read of, or nil (inputReadsOf, inputPathOf). RegisterTrait derives the
+	// bounds of an input from them, and checkClassWiring what fills a class property.
 	inputReads []string
-	wholeInput string
+	inputPath  []string
 }
 
 // Compiled is a model whose expression sites are compiled and typed. It is safe for
@@ -477,7 +478,7 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 		}
 		if s.single {
 			s.out = out
-			s.wholeInput = wholeInputOf(ast)
+			s.inputPath = inputPathOf(ast)
 		}
 		s.reads = appendComponentReads(s.reads, ast, w.conds)
 		s.inputReads = append(s.inputReads, inputReadsOf(ast)...)

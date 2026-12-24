@@ -41,11 +41,14 @@ type Rule struct {
 }
 
 // compiled returns the compiled model, compiling it at the first use where registration did
-// not. A failure is kept, so every use reports it, and it names the lazy rule's source.
+// not, and making there the check of registration that needs the sites (checkClassWiring). A
+// failure is kept, so every use reports it, and it names the lazy rule's source.
 func (r *Rule) compiled() (*Compiled, error) {
 	r.once.Do(func() {
 		if r.c == nil {
-			r.c, r.cerr = Compile(r.m)
+			if r.c, r.cerr = Compile(r.m); r.cerr == nil {
+				r.cerr = checkClassWiring(r.m, r.c, r.t)
+			}
 		}
 	})
 	if r.cerr != nil {

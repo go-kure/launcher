@@ -77,6 +77,12 @@ func (g *Registry) register(m *Model, eager bool, source string) (err error) {
 	if err != nil {
 		return err
 	}
+	// A lazy model is checked at its first compile (Rule.compiled).
+	if c != nil {
+		if err := checkClassWiring(m, c, g.t); err != nil {
+			return err
+		}
+	}
 	// The Transformer cannot unregister a rule, so the declaration is checked before the rule
 	// is registered, and it is the only step that can refuse after it.
 	ids := map[string]oam.TypeID{key: m.Identity()}
@@ -173,6 +179,9 @@ func (g *Registry) RegisterTrait(t *Trait) (err error) {
 		if _, err := g.t.ResolveTraitType(ct.Type); err != nil {
 			return errors.Errorf("model: spec.carrierTraits[%d].type: %w", i, err)
 		}
+	}
+	if err := checkClassWiring(m, c, g.t); err != nil {
+		return err
 	}
 	// The Transformer cannot unregister a rule, so the declaration is checked before the rule
 	// is registered, and it is the only step that can refuse after it.

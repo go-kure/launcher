@@ -47,11 +47,11 @@ const (
 	readWriteManyValue = "ReadWriteMany"
 )
 
-// checkClassAlias checks a value of a class property: the schema first, then
+// CheckClassAlias checks a value of a class property: the schema first, then
 // that the value is one of the aliases of the kinds the schema names, in exact
-// lower case.
-func checkClassAlias(schema PropertySchema, value any, path string) (string, error) {
-	aliases, err := schemaAliases(schema)
+// lower case. It returns the alias; the error names path.
+func CheckClassAlias(schema PropertySchema, value any, path string) (string, error) {
+	aliases, err := ClassSchemaAliases(schema)
 	if err != nil {
 		return "", propertyErrorf(PropertyErrorSchema, path, "%s", err.Error())
 	}
@@ -72,9 +72,10 @@ func checkClassAlias(schema PropertySchema, value any, path string) (string, err
 		written, strings.Join(aliases, ", "))
 }
 
-// schemaAliases returns the aliases a class property accepts, or what is wrong
-// with its schema.
-func schemaAliases(schema PropertySchema) ([]string, error) {
+// ClassSchemaAliases returns the aliases a property of type class accepts, or
+// what is wrong with its schema: `of` names at least one class type, every kind
+// takes an alias, and all of them share one property set.
+func ClassSchemaAliases(schema PropertySchema) ([]string, error) {
 	if len(schema.Of) == 0 {
 		return nil, errors.New("schema declares a class property without `of`")
 	}
@@ -222,7 +223,7 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 	}
 	for _, key := range keys {
 		s := schema[key]
-		if _, err := schemaAliases(s); err != nil {
+		if _, err := ClassSchemaAliases(s); err != nil {
 			return trait, errors.Wrapf(err, "property %q", key)
 		}
 		done := ClassResolution{Component: owner.component, Trait: owner.trait, Path: key}
@@ -238,7 +239,7 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 			}
 			done.How = ClassDefaulted
 		} else {
-			alias, err := checkClassAlias(s, written, "properties."+key)
+			alias, err := CheckClassAlias(s, written, "properties."+key)
 			if err != nil {
 				return trait, err
 			}

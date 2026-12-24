@@ -219,14 +219,9 @@ func TestRule_ClassInputRefusesWhatIsNoAlias(t *testing.T) {
 	}
 }
 
-// A trait document gets the alias its user wrote, not the class name the engine resolves for a
-// trait that builds objects: its parts resolve the alias themselves.
-func TestTraitRule_ClassInputReachesAClaim(t *testing.T) {
-	const volume = `    storage:
-      type: class
-      of: [` + scKind + `]
-`
-	doc := traitHeader + "  inputs:\n" + volume + `  components:
+// volumeDoc is a trait document of the inputs given that emits a component with one claim.
+func volumeDoc(inputs, class string) string {
+	return traitHeader + "  inputs:\n" + inputs + `  components:
     - id: extra
       name: extra
       type: ` + webType + `
@@ -238,8 +233,180 @@ func TestTraitRule_ClassInputReachesAClaim(t *testing.T) {
           properties:
             name: data
             size: 1Gi
-            class: "${ inputs.storage }"
+            class: "` + class + `"
 `
+}
+
+// volumeModel is a model named volume that passes its class input to a claim.
+const volumeType = "volume.acme.example@v1"
+
+func volumeModel(of, parts string) string {
+	return "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: volume.acme.example\n  version: v1\nspec:\n  inputs:\n" +
+		"    storage:\n      type: class\n      of: [" + of + "]\n" +
+		"    many:\n      type: array\n      items:\n        type: class\n        of: [" + of + "]\n" +
+		"  outputs: {}\n  components:\n" + parts
+}
+
+// overVolume is a model of the inputs given whose one part is the volume model.
+func overVolume(inputs, props string) string {
+	return classModel(inputs, "    - id: vol\n      name: vol\n      type: "+volumeType+"\n      properties:\n"+props)
+}
+
+// registerAfter registers the model doc on a registry that already holds the volume model.
+func registerAfter(t *testing.T, volume, doc string) error {
+	t.Helper()
+	_, reg := registered(t, volume)
+	m, err := model.Load([]byte(doc))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	return reg.Register(m)
+}
+
+func refusesWiring(t *testing.T, err error, wants ...string) {
+	t.Helper()
+	if !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("want ErrInvalid, got %v", err)
+	}
+	for _, want := range append(wants, "type: class") {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%v\nwant it to say %q", err, want)
+		}
+	}
+}
+
+const stringInput = `    storage:
+      type: string
+`
+
+// An input that is the whole value of a class property is a class input of the property's kinds.
+func TestRegister_ClassWiring(t *testing.T) {
+	const gwAndIngress = gatewayKind + ", networking.k8s.io/v1/IngressClass"
+	const objectInput = "    cfg:\n      type: object\n      properties:\n        name:\n          type: string\n        storage:\n          type: class\n          of: [" + scKind + "]\n"
+	register := func(t *testing.T, doc string) error {
+		t.Helper()
+		m, err := model.Load([]byte(doc))
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		return model.NewRegistry(expandTransformer(t)).Register(m)
+	}
+	registerTrait := func(t *testing.T, doc string) error {
+		t.Helper()
+		tt, err := model.LoadTrait([]byte(doc))
+		if err != nil {
+			t.Fatalf("LoadTrait: %v", err)
+		}
+		return model.NewRegistry(expandTransformer(t)).RegisterTrait(tt)
+	}
+
+	t.Run("a string input on a part trait", func(t *testing.T) {
+		err := register(t, classModel(stringInput, volumeParts("${ inputs.storage }")))
+		refusesWiring(t, err, "inputs.storage", "spec.components[0].traits[0].properties.class", scKind)
+	})
+	t.Run("a string field of an object input", func(t *testing.T) {
+		err := register(t, classModel(objectInput, volumeParts("${ inputs.cfg.name }")))
+		refusesWiring(t, err, "inputs.cfg.name")
+	})
+	t.Run("a class field of an object input", func(t *testing.T) {
+		tr, _ := registered(t, classModel(objectInput, volumeParts("${ inputs.cfg.storage }")))
+		claim, err := claimOf(t, tr, []oam.Component{{Name: "orders", Type: webappType, Properties: map[string]any{"cfg": map[string]any{"storage": "fast"}}}})
+		if err != nil {
+			t.Fatalf("Transform: %v", err)
+		}
+		if got := prop(t, claim, "spec", "storageClassName"); got != "nvme" {
+			t.Errorf("storageClassName = %v, want nvme", got)
+		}
+	})
+	t.Run("what is not judged", func(t *testing.T) {
+		for _, class := range []string{"${ inputs.cfg['name'] }", "${ inputs.cfg.name + '' }", "fast"} {
+			if err := register(t, classModel(objectInput, volumeParts(class))); err != nil {
+				t.Errorf("class: %s: %v", class, err)
+			}
+		}
+	})
+	t.Run("a component property", func(t *testing.T) {
+		err := registerAfter(t, volumeModel(scKind, volumeParts("${ inputs.storage }")),
+			overVolume(stringInput, "        storage: \"${ inputs.storage }\"\n"))
+		refusesWiring(t, err, "spec.components[0].properties.storage")
+	})
+	t.Run("an element of a list", func(t *testing.T) {
+		err := registerAfter(t, volumeModel(scKind, volumeParts("${ inputs.storage }")),
+			overVolume(stringInput, "        many: [fast, \"${ inputs.storage }\"]\n"))
+		refusesWiring(t, err, "spec.components[0].properties.many[1]")
+	})
+	t.Run("fewer kinds than the property takes", func(t *testing.T) {
+		err := registerAfter(t, volumeModel(gwAndIngress, plainParts),
+			overVolume("    route:\n      type: class\n      of: ["+gatewayKind+"]\n", "        storage: \"${ inputs.route }\"\n"))
+		if err != nil {
+			t.Fatalf("Register: %v", err)
+		}
+	})
+	t.Run("more kinds than the property takes", func(t *testing.T) {
+		err := registerAfter(t, volumeModel(gatewayKind, plainParts),
+			overVolume("    route:\n      type: class\n      of: ["+gwAndIngress+"]\n", "        storage: \"${ inputs.route }\"\n"))
+		refusesWiring(t, err, "inputs.route", gatewayKind)
+	})
+	t.Run("a trait document, part trait", func(t *testing.T) {
+		refusesWiring(t, registerTrait(t, volumeDoc(stringInput, "${ inputs.storage }")), "inputs.storage")
+	})
+	t.Run("a trait document, carrier trait", func(t *testing.T) {
+		doc := traitHeader + "  inputs:\n" + stringInput + "  components:\n" + plainParts +
+			"  carrierTraits:\n    - id: vol\n      type: " + pvcType + "\n      properties:\n        name: data\n        size: 1Gi\n        class: \"${ inputs.storage }\"\n"
+		refusesWiring(t, registerTrait(t, doc), "spec.carrierTraits[0].properties.class")
+	})
+	t.Run("a lazy model", func(t *testing.T) {
+		tr := expandTransformer(t)
+		m, err := model.Load([]byte(classModel(stringInput, volumeParts("${ inputs.storage }"))))
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if err := model.NewRegistry(tr).RegisterLazy(m, "shipped/webapp.yaml"); err != nil {
+			t.Fatalf("RegisterLazy: %v", err)
+		}
+		_, err = claimOf(t, tr, []oam.Component{{Name: "orders", Type: webappType, Properties: map[string]any{"storage": "fast"}}})
+		if err == nil || !strings.Contains(err.Error(), "type: class") || !strings.Contains(err.Error(), "shipped/webapp.yaml") {
+			t.Fatalf("want the wiring refused and the source named, got %v", err)
+		}
+	})
+}
+
+// A wrong alias on a trait document is refused at the trait's own property, not at its part.
+func TestTraitRule_ClassInputRefusesWhatIsNoAlias(t *testing.T) {
+	tr, _ := registeredTrait(t, volumeDoc(storageInput, "${ inputs.storage }"))
+	_, err := claimOf(t, tr, stamped("orders", map[string]any{"storage": "nvme"}))
+	if err == nil {
+		t.Fatal("the alias nvme was taken")
+	}
+	for _, want := range []string{"unknown class alias", "stamp.acme.example", "properties.storage"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%v\nwant it to say %q", err, want)
+		}
+	}
+}
+
+// A trait document that was given no class leaves it unwritten: its part takes the default and
+// reports the one resolution.
+func TestTraitRule_UnwrittenClassInputIsResolvedOnce(t *testing.T) {
+	tr, _ := registeredTrait(t, volumeDoc(storageInput, "${ inputs.storage }"))
+	app := &oam.Application{
+		APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+		Metadata: oam.Metadata{Name: "shop", Namespace: "demo"},
+		Spec:     oam.ApplicationSpec{Components: stamped("orders", nil)},
+	}
+	_, res, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "demo", Classes: storageClasses()})
+	if err != nil {
+		t.Fatalf("TransformWithPolicy: %v", err)
+	}
+	if len(res.Classes) != 1 || res.Classes[0].Class != "standard" || res.Classes[0].Trait == stampType || res.Classes[0].How != oam.ClassDefaulted {
+		t.Fatalf("Classes = %+v, want one default, reported at the claim", res.Classes)
+	}
+}
+
+// A trait document gets the alias its user wrote, not the class name the engine resolves for a
+// trait that builds objects: its parts resolve the alias themselves.
+func TestTraitRule_ClassInputReachesAClaim(t *testing.T) {
+	doc := volumeDoc(storageInput, "${ inputs.storage }")
 	for _, tc := range []struct {
 		name  string
 		props map[string]any

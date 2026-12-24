@@ -859,6 +859,17 @@ type AuthoredTraitEmitter interface {
 	EmitsAuthoredTraits() bool
 }
 
+// ClassAliasReader is an optional interface for a TraitLoweringRule that takes
+// the alias of a class property as its document writes it. A trait rule is
+// otherwise handed the name of the class the alias resolves to, as a handler is,
+// because what it builds names that class. A trait document's rule is a reader:
+// it hands its inputs to traits of its parts, which resolve the alias themselves
+// and would refuse a class name. An unwritten property stays unwritten for it,
+// so the part takes the default class and reports the one resolution.
+type ClassAliasReader interface {
+	ReadsClassAliases() bool
+}
+
 // AuthoredComponentEmitter is an optional interface for a ComponentLoweringRule whose
 // emitted components carry the author's own property values, with at most the defaults
 // the rule fills itself, and nothing rendered from the platform: the composite Component Kinds
@@ -2099,8 +2110,10 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 					return false, steps, atOrigin(err, traitOrigin)
 				}
 			}
-			// The rule receives class names, as a handler does (applyTraits).
-			if declaresSchema {
+			// The rule receives class names, as a handler does (applyTraits),
+			// unless it reads the aliases itself (ClassAliasReader).
+			reader, ok := rule.(ClassAliasReader)
+			if declaresSchema && (!ok || !reader.ReadsClassAliases()) {
 				var err error
 				owner := classOwner{component: comp.Name, trait: trait.Type}
 				if resolvedTrait, err = t.resolveTraitClasses(owner, resolvedTrait, p.PropertySchema(), ctx, inputSources); err != nil {

@@ -17,7 +17,7 @@ func celType(s oam.PropertySchema) *cel.Type {
 	}
 	switch s.Type {
 	case oam.PropertyTypeString, oam.PropertyTypeClass:
-		// The loader refuses a class input; its value is a string where one is read.
+		// A class value is its alias, a string.
 		return cel.StringType
 	case oam.PropertyTypeInteger:
 		return cel.IntType

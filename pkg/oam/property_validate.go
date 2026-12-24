@@ -947,7 +947,7 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 
 	switch schema.Type {
 	case PropertyTypeClass:
-		alias, err := checkClassAlias(schema, value, path)
+		alias, err := CheckClassAlias(schema, value, path)
 		if err != nil {
 			return value, err
 		}

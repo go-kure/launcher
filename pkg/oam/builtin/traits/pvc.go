@@ -97,7 +97,7 @@ func claimProperties(trait *oam.Trait) (map[string]any, error) {
 	}
 	class, written := props["class"]
 	delete(props, "class")
-	if written && class != nil {
+	if written && !oam.IsNullValue(class) {
 		props["storageClassName"] = class
 	} else if name, set := trait.StorageClassName(); set {
 		props["storageClassName"] = name

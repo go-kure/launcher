@@ -163,7 +163,9 @@ func convert(s oam.PropertySchema) (map[string]any, error) {
 	}
 	switch {
 	case s.Type == oam.PropertyTypeClass:
-		writeClass(out, s)
+		if err := writeClass(out, s); err != nil {
+			return nil, err
+		}
 	case s.Type != "":
 		out["type"] = string(s.Type)
 	case len(s.Types) > 0:
@@ -194,18 +196,16 @@ func convert(s oam.PropertySchema) (map[string]any, error) {
 }
 
 // writeClass writes a class property as the string it is in a document: one of
-// the aliases of its kinds, taken from oam.ClassAliases.
-func writeClass(out map[string]any, s oam.PropertySchema) {
+// the aliases of its kinds (oam.ClassSchemaAliases), whose refusal of the
+// schema it passes on.
+func writeClass(out map[string]any, s oam.PropertySchema) error {
+	aliases, err := oam.ClassSchemaAliases(s)
+	if err != nil {
+		return err
+	}
 	out["type"] = string(oam.PropertyTypeString)
-	var aliases []string
-	for _, a := range oam.ClassAliases() {
-		if slices.ContainsFunc(a.APIKinds, func(kind string) bool { return slices.Contains(s.Of, kind) }) {
-			aliases = append(aliases, a.Name)
-		}
-	}
-	if len(aliases) > 0 {
-		out["enum"] = list(aliases)
-	}
+	out["enum"] = list(aliases)
+	return nil
 }
 
 func writeValues(out map[string]any, s oam.PropertySchema) error {

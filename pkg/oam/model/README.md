@@ -60,7 +60,7 @@ spec:
 | `apiVersion`, `kind` | `launcher.gokure.dev/v1alpha1` and `Model`. |
 | `metadata.name` | `<name>.<domain>`. It must have a domain, so a model never takes the name of a Kubernetes kind. It follows the type identity grammar in `pkg/oam` (`oam.ValidateTypeIdentity`). |
 | `metadata.version` | `v<major>`, `v<major>.<minor>` or `v<major>.<minor>.<patch>`. A short version is exact: `v2` is `v2.0.0`. |
-| `spec.inputs` | Map of input name to `oam.PropertySchema`. Each name is a CEL identifier. Each schema has a `type` or `types`. A schema may set `additionalPropertiesSchema`, the schema of the values of an object's open keys, on an object only; the loader checks it as it checks `properties` and `items`. A schema may not set `boundedBy`, at any depth, `additionalPropertiesSchema` included, an empty list included: a bound is published where a test holds it, and nothing holds one a model states (go-kure/launcher#1580). It may not set `derived` or `derivedKind` either (go-kure/launcher#1956). Nor may it set `of` or `type: class`: an input cannot be a class property (go-kure/launcher#2074). |
+| `spec.inputs` | Map of input name to `oam.PropertySchema`. Each name is a CEL identifier. Each schema has a `type` or `types`. A schema may set `additionalPropertiesSchema`, the schema of the values of an object's open keys, on an object only; the loader checks it as it checks `properties` and `items`. A schema may not set `boundedBy`, at any depth, `additionalPropertiesSchema` included, an empty list included: a bound is published where a test holds it, and nothing holds one a model states (go-kure/launcher#1580). It may not set `derived` or `derivedKind` either (go-kure/launcher#1956). A schema of `type: class` holds a class alias (go-kure/launcher#2074): it names the class kinds in `of`, its `default` and each `enum` value are aliases of those kinds, and `class` is not a member of `types`. No other type sets `of`. See "Class inputs" below. |
 | `spec.locals` | Ordered list of `{name, expr}`. A local reads inputs and earlier locals only. Each name is a CEL identifier and is unique. |
 | `spec.outputs` | Required: the key must be there, and a model with no `outputs` (left out, or `null`) is refused when it is registered, naming the model. `outputs: {}` says the model publishes nothing. Otherwise a map of output key to exactly one `${ }` hole that is one read of the name of a record of an entry of `spec.components`, `${ components.<id>.name }` or `${ components.<id>.<key>.name }` (see `components[].id`); text around the hole, a computed name, a read of a record itself and an entry with `when` or `forEach` are refused when the model compiles, and the error names `spec.outputs.<key>` and the two forms. A key is a CEL identifier and is neither `name` nor `kind`. The model publishes each as an output of its own component, with the kind and the name the emitted component publishes: a model that emits this one reads it as `components.<id>.<key>.name`. The build holds each against the component the model emitted. Computed outputs are not supported: a string carries no provenance, so the build could not tell two objects of one name apart. |
 | `spec.exclusive` | Optional list of groups `{keys: [a, b]}` of top-level input names, of which a component sets at most one. The shape and the rules are those of an exclusive group of an input's `properties` (`oam.ExclusiveGroup`): at least two keys, each a declared input, no key in two groups, no key `required`. A group's own `required` is refused at load, naming `spec.exclusive[i].required`: the engine enforces at most one at the top level of a component and does not enforce "exactly one". The model publishes the groups (`oam.ExclusivePropertiesProvider`), so the engine refuses a component that sets two keys of a group, naming both: `ValidateAuthoredProperties` (which `kurel build` runs) refuses an authored component before any component is evaluated, and the lowering refuses a component another model emits before it lowers it. `Transform` alone does not run the authored check, for a model or for any handler. Where the emitted model publishes `outputs` and the entry that emits it has no `forEach`, the outer model's expansion asks for them first, and that query renders the model, so a component that fails when it is evaluated is reported before the group is refused; the group is refused all the same. An entry with `forEach` is not queried, so the group is refused before the model is rendered. A group is checked on what the author wrote, so an input that only has a default does not count as set, and a `null` counts as not set. `HandlerSchemas().Exclusive` lists the groups. |
@@ -134,6 +134,44 @@ of decoded values do not look at the value under a null key. The refusal of anch
 and merge keys reads the whole document before the decoding, so it applies under a null key
 too.
 The path in an error names a key as it decodes: `!!binary aW1hZ2U=` appears as `image`.
+
+### Class inputs
+
+An input of `type: class` lets a user pick a class alias and hands it on
+(go-kure/launcher#2074). Its value is the alias, checked where it is written, so a real class
+name is refused. The inputs of a model and of a trait document work alike, and a declared field
+of an object input or an element of a list may be one.
+
+```yaml
+inputs:
+  storage:
+    type: class
+    of: [storage.k8s.io/v1/StorageClass]
+components:
+  - id: app
+    # ...
+    traits:
+      - type: pvc.launcher.gokure.dev@v1
+        properties:
+          name: data
+          size: 1Gi
+          class: "${ inputs.storage }"
+```
+
+An input left unwritten that has no `default` stays unwritten, so the property takes the
+profile's default class.
+
+**Wiring.** Where a property of `type: class` (of a component, of a trait on it, or of a carrier
+trait) is filled by exactly one read of an input, or of a field selected below an object input
+(`${ inputs.storage.class }`), that input or field must be `type: class` with an `of` inside the
+property's. Registration refuses anything else, naming the input and the property; a lazy model
+is refused at its first compile. An expression, a local, a loop variable and a read by key
+(`inputs.storage['class']`) are not judged here: the build holds their result to the property's
+aliases. A class input read into a plain string property is accepted, and hands over the alias.
+
+**A trait document** is handed the alias (`oam.ClassAliasReader`), where a trait lowering rule
+is otherwise handed the class name: its inputs go to traits of its components, which resolve
+them.
 
 ## Trait document
 

@@ -78,6 +78,10 @@ func (r *TraitRule) PropertySchema() map[string]oam.PropertySchema { return r.in
 // ExclusiveProperties (oam.ExclusivePropertiesProvider) publishes the groups of spec.exclusive.
 func (r *TraitRule) ExclusiveProperties() []oam.ExclusiveGroup { return r.t.Spec.Exclusive }
 
+// ReadsClassAliases (oam.ClassAliasReader) asks for the alias of a class input as the component
+// writes it: the trait hands its inputs to traits of its components, which resolve the alias.
+func (*TraitRule) ReadsClassAliases() bool { return true }
+
 // ContractMetadata (oam.ContractDescriber) gives the family and the version the trait's metadata
 // declares, with the version in the canonical form of its registry key, so the rule's identity in
 // Origin.Rule names the version once. A trait states no Level.
