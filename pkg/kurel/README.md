@@ -106,12 +106,13 @@ It holds, in this order:
 3. The files and then each `Set` entry, merged. The keys `presets` and `secrets` are refused: not supported yet.
 4. The facts of the values: a well-known name or `facts.custom.<name>`, a non-empty string, and none that the
    profile states, even with the same value.
-5. The merged values to the declarations and `spec.exclusive`, as `oam.ValidateInputValues` does.
+5. The merged values to the declarations and `spec.exclusive`, as `oam.ValidateInputValues` does. A default
+   written on an object applies only while nobody writes that object; a default on each field stays.
 
-The merge and `--set` rules are `docs/kurel/design.md` §4. The first failure is returned. It names the path and,
-where a file or a `Set` entry wrote it, which one. It never prints a value the user gave, which may be a
-credential written in the wrong place (go-kure/launcher#1878), with one exception: a refused change of a stated
-fact prints both values.
+The merge and `--set` rules are `docs/kurel/design.md` §4. The first failure is returned. A file that is not read is
+named, with the line where one is at fault. Any other refusal names the path and, where a file or a `Set` entry wrote
+it, which one. No refusal prints a value the user gave, which may be a credential written in the wrong place
+(go-kure/launcher#1878), with one exception: a refused change of a stated fact prints both values.
 
 ## What it must not do
 
