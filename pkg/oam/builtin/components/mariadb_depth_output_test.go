@@ -3,6 +3,7 @@ package components_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -72,6 +73,42 @@ func fullMariadbBackup() map[string]any {
 		"backoffLimit":     3,
 		"restartPolicy":    "Never",
 		"inheritMetadata":  metadata(),
+	}
+}
+
+// TestMariadbDepth_SetReadsAnyKeyCase holds that a published set binds a key in
+// any letter case, as the strict decode reads it: a value outside is refused as
+// under the exact key, and a member builds what the exact key builds.
+func TestMariadbDepth_SetReadsAnyKeyCase(t *testing.T) {
+	with := func(key, effect string) map[string]any {
+		props := fullMariadbBackup()
+		props["tolerations"] = []any{map[string]any{"key": "db", "operator": "Equal", "value": "yes", key: effect}}
+		return props
+	}
+
+	exact, _ := buildDocument("mariadb-backup", with("effect", "Custom"))
+	folded, _ := buildDocument("mariadb-backup", with("Effect", "Custom"))
+	// The two messages differ only in the path, which names the key as written.
+	if exact == nil || folded == nil || !strings.Contains(exact.Error(), "not in allowed set") ||
+		strings.Replace(folded.Error(), ".Effect:", ".effect:", 1) != exact.Error() {
+		t.Errorf("schema check of a value outside the set:\neffect: %v\nEffect: %v", exact, folded)
+	}
+
+	checkErr, buildErr := buildDocument("mariadb-backup", with("Effect", "NoSchedule"))
+	if checkErr != nil || buildErr != nil {
+		t.Fatalf("Effect: NoSchedule: check %v, build %v", checkErr, buildErr)
+	}
+	got, err := buildWorkload("mariadb-backup", with("Effect", "NoSchedule"))
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	// The golden file was taken with the exact key, before full depth.
+	want, err := os.ReadFile(filepath.Join("testdata", "mariadb_depth_backup.golden.yaml"))
+	if err != nil {
+		t.Fatalf("read the golden file: %v", err)
+	}
+	if got != string(want) {
+		t.Errorf("Effect: NoSchedule builds another object:\n%s", got)
 	}
 }
 

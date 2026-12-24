@@ -1217,8 +1217,9 @@ Opening lines of an entry:
   (`TestMariadbKinds_SchemaCoversSpec` holds it both ways), so a field the operator adds,
   removes or retypes fails a test at the next version bump. The four job kinds publish every
   field below the top level too (`withAPIDepth`), with the CRD's descriptions, required marks and
-  sets; `mariadb` publishes its top level, the nested fields its build requires and a few nested
-  sets. The kinds are built on
+  sets; where the CRD has no description, `crdFieldOverrides` gives one, and `setsWithoutCRD`
+  lists the sets published before that the CRD does not have. `mariadb` is not published to full
+  depth. The kinds are built on
   `policyHeldKind` and applied by **one walk of the decoded type**
   (`mariadb_common.go`, `mariadbWalk`), not by a list of paths: every `ResourceRequirements`
   gets the cpu and memory maxima, every `SecurityContext` gets `privileged` and the
