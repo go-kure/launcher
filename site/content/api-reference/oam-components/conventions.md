@@ -105,6 +105,29 @@ and `chart.metadata.annotations` of a `helmrelease`, and a `helmrepository`'s
 empty, and an empty selector selects every namespace. A `resourcesetinputprovider`'s
 `defaultValues` takes any JSON value per key. The `oci` component publishes what it published.
 
+### Workload types
+
+`webservice`, `worker` and `role-deployment` declare their own properties rather than an API
+type's. Their `probes`, `lifecycle` and `volumes`, those of a sidecar and of an init container,
+and the entry of the `volume`, `sidecar` and `init-container` traits declare every field a
+document may write below them, derived from the Kubernetes types and cut to the keys the parser
+takes. `nodeSelector`, `podMetadata.labels`, `podMetadata.annotations`,
+`affinity.nodeSelector` and a topology spread constraint's `matchLabels` declare a string value.
+A probe takes at most one of `httpGet`, `tcpSocket`, `exec` and `grpc`, and a hook at most one of
+`httpGet`, `exec` and `sleep`; a `readiness` probe declares no `terminationGracePeriodSeconds`.
+`httpGet.scheme` declares no fixed set, as the build takes `HTTP` and `HTTPS` in any letter case.
+The objects stay open, so the parser refuses an unknown key as before.
+
+A build writes what it wrote before. The schema check now refuses, with its own text, a wrong
+type, a missing field or a second handler below these properties, which the build refused before.
+It also newly refuses a volume source that leaves out a field the API server requires, which the
+build took: the `key` or `path` of a `configMap` or `secret` item; the `path` of a downward API
+item, its `fieldRef.fieldPath` and `resourceFieldRef.resource`; the `path` of a projected token or
+cluster trust bundle; a pod certificate's `keyType` and `signerName`; an ephemeral claim
+template's `spec`; and the `kind` and `name` of its data source. A `null` handler beside another
+one, and a `null` entry of a label map under a key that is no label name, are now dropped where
+the build refused the document.
+
 A property's `Description` says what the property means and what an author may set. It
 never names an issue or a pull request: a consumer publishes each description verbatim, for
 example as JSON Schema text in a page or an editor tooltip, and a number tells its reader
@@ -735,8 +758,9 @@ kinds not published to full depth sit under such nodes: one authored in another 
 `name`), which the decoder would read, is refused by schema validation as missing. Any other key
 of such a node written in another case is not checked against the declared one. The exception is
 an open node with no value schema that was declared by hand and takes over the fields of the API
-type, in the kinds published to full depth: it reads a declared key, a required one included, in
-any letter case.
+type, in the kinds published to full depth and in the volume source objects of the
+[workload types](#workload-types): it reads a declared key, a required one included, in any letter
+case.
 
 A field
 the handler does not otherwise describe is declared with the type its API gives it

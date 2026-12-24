@@ -899,8 +899,8 @@ mount of it in each container its `container` property names, init containers in
 traits. The entry is read by the component's own parser, so the keys of a source mean what they mean on a component,
 and a typo in a key is refused by name. Its properties are held to the trait's published schema in `Apply`, a profile
 rendering merged into them included (`oam.ValidateTraitProperties`); `mountPath` is required (checked in `Apply`, after
-the refusal of a claim), and may come from a rendering. A property written as null counts as absent. The keys of a flat source that the component's schema leaves open (`path`, `sizeLimit`, `configMapName`,
-`secretName`) are declared by the trait.
+the refusal of a claim), and may come from a rendering. A property written as null counts as absent. The schema is
+the component's entry, so it declares the keys of every source and the fields below them.
 
 - **A volume is added once.** A name the pod already has is refused, whether a volume, a raw block device, a mount in the
   first container or, on a StatefulSet, a claim template of that StatefulSet; a claim template of a StatefulSet the trait
