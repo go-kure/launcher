@@ -12,8 +12,10 @@ import (
 
 // The parts of a Cluster Profile that state what the cluster serves
 // (docs/kurel/design.md §5.1, go-kure/launcher#2074). ParseClusterProfile
-// checks them. A build reads the StorageClass and ClusterIssuer classes
-// (class.go); nothing acts on the rest at build time yet.
+// checks them. A transform resolves the StorageClass and ClusterIssuer classes
+// (class.go), and a package build checks its output against `apis`, `classes`
+// and `networkPolicies` (package_build.go). Nothing acts on `metrics` or `facts`
+// yet.
 
 // The API kinds a class of a Cluster Profile may have.
 const (
