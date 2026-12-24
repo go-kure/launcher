@@ -31,10 +31,14 @@ func (h *CnpgBackupHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level cnpgv1.BackupSpec field by its json
-// name. Structured fields are open objects whose content is checked by the
-// strict decode, not by this schema.
+// name, with the fields of each below it (withAPIDepth).
 func (h *CnpgBackupHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("cnpg-backup", cnpgBackupSchema("Backup", "the backup is taken of"))
+	return derivedSchema("cnpg-backup", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *CnpgBackupHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("cnpg-backup", publishNestedRequired("cnpg-backup", cnpgBackupSchema("Backup", "the backup is taken of")))
 }
 
 // cnpgBackupDefaultedZeroFields lists the BackupSpec fields on which an

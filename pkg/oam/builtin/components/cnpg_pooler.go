@@ -126,15 +126,15 @@ func (h *CnpgPoolerHandler) Endpoints(component *oam.Component) ([]netpol.Endpoi
 }
 
 // PropertySchema declares every top-level cnpgv1.PoolerSpec field by its json
-// name. Scalars carry their type; structured fields are open objects whose
-// content is checked by the strict decode, not by this schema.
+// name, with the fields of each below it (withAPIDepth); the template declares
+// its own (podTemplateFields).
 func (h *CnpgPoolerHandler) PropertySchema() map[string]oam.PropertySchema {
 	return derivedSchema("cnpg-pooler", h.schema)
 }
 
 // schema derives what PropertySchema publishes.
 func (h *CnpgPoolerHandler) schema() map[string]oam.PropertySchema {
-	return publishNestedRequired("cnpg-pooler", h.declaredSchema())
+	return withAPIDepth("cnpg-pooler", publishNestedRequired("cnpg-pooler", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.

@@ -31,10 +31,14 @@ func (h *CnpgSubscriptionHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level cnpgv1.SubscriptionSpec field by its
-// json name. Structured fields are open objects whose content is checked by
-// the strict decode, not by this schema.
+// json name, with the fields of each below it (withAPIDepth).
 func (h *CnpgSubscriptionHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("cnpg-subscription", h.declaredSchema())
+	return derivedSchema("cnpg-subscription", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *CnpgSubscriptionHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("cnpg-subscription", publishNestedRequired("cnpg-subscription", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.

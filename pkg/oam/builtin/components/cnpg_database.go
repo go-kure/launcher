@@ -33,10 +33,14 @@ func (h *CnpgDatabaseHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level cnpgv1.DatabaseSpec field by its
-// json name. Scalars carry their type; structured fields are open objects
-// whose content is checked by the strict decode, not by this schema.
+// json name, with the fields of each below it (withAPIDepth).
 func (h *CnpgDatabaseHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("cnpg-database", h.declaredSchema())
+	return derivedSchema("cnpg-database", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *CnpgDatabaseHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("cnpg-database", publishNestedRequired("cnpg-database", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.

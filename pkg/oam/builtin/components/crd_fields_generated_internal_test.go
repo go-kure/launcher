@@ -23,6 +23,8 @@ import (
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
 
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
+	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
+	barmanv1 "github.com/cloudnative-pg/plugin-barman-cloud/api/v1"
 	esv1 "github.com/external-secrets/external-secrets/apis/externalsecrets/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
@@ -81,11 +83,133 @@ func crdFieldRows() []crdFieldRow {
 		{component: "clustersecretstore", typ: reflect.TypeFor[esv1.SecretStoreSpec](), sets: true},
 		{component: "externalsecret", typ: reflect.TypeFor[esv1.ExternalSecretSpec](), sets: true},
 		{component: "secretstore", typ: reflect.TypeFor[esv1.SecretStoreSpec](), sets: true},
+		{component: "cnpg-backup", typ: reflect.TypeFor[cnpgv1.BackupSpec](), sets: true},
+		{component: "cnpg-cluster", typ: reflect.TypeFor[cnpgv1.ClusterSpec](), sets: true},
+		{component: "cnpg-clusterimagecatalog", typ: reflect.TypeFor[cnpgv1.ImageCatalogSpec](), sets: true},
+		{component: "cnpg-database", typ: reflect.TypeFor[cnpgv1.DatabaseSpec](), sets: true},
+		{component: "cnpg-databaserole", typ: reflect.TypeFor[cnpgv1.DatabaseRoleSpec](), sets: true},
+		{component: "cnpg-imagecatalog", typ: reflect.TypeFor[cnpgv1.ImageCatalogSpec](), sets: true},
+		{component: "cnpg-objectstore", typ: reflect.TypeFor[barmanv1.ObjectStoreSpec](), sets: true},
+		{component: "cnpg-pooler", typ: reflect.TypeFor[cnpgv1.PoolerSpec](), sets: true},
+		{component: "cnpg-publication", typ: reflect.TypeFor[cnpgv1.PublicationSpec](), sets: true},
+		{component: "cnpg-scheduledbackup", typ: reflect.TypeFor[cnpgv1.ScheduledBackupSpec](), sets: true},
+		{component: "cnpg-subscription", typ: reflect.TypeFor[cnpgv1.SubscriptionSpec](), sets: true},
 		{component: "certificate", typ: reflect.TypeFor[certv1.CertificateSpec](), sets: true},
 		{component: "clusterissuer", typ: reflect.TypeFor[certv1.IssuerSpec](), sets: true},
 		{component: "issuer", typ: reflect.TypeFor[certv1.IssuerSpec](), sets: true},
 	}
 	return rows
+}
+
+// setsWithoutCRD are, per component, the paths that publish a set although the
+// CRD of the kind has none there: the sets published before the kind published
+// its fields to the full depth. A set newly derived from a reused type is taken
+// off instead, so the list only shrinks. TestCRDSchemas_SetsTakeWhatTheCRDTakes
+// holds it both ways.
+var setsWithoutCRD = map[string][]string{
+	"cnpg-cluster": {
+		"imagePullPolicy",
+		"podSecurityContext.fsGroupChangePolicy",
+		"podSecurityContext.seLinuxChangePolicy",
+		"podSecurityContext.supplementalGroupsPolicy",
+		"seccompProfile.type",
+		"securityContext.procMount",
+		"topologySpreadConstraints[].nodeAffinityPolicy",
+		"topologySpreadConstraints[].nodeTaintsPolicy",
+		"topologySpreadConstraints[].whenUnsatisfiable",
+	},
+	"cnpg-pooler": {
+		"deploymentStrategy.type",
+		"template.spec.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution[].preference.matchExpressions[].operator",
+		"template.spec.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution[].preference.matchFields[].operator",
+		"template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[].matchExpressions[].operator",
+		"template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[].matchFields[].operator",
+		"template.spec.affinity.podAffinity.preferredDuringSchedulingIgnoredDuringExecution[].podAffinityTerm.labelSelector.matchExpressions[].operator",
+		"template.spec.affinity.podAffinity.preferredDuringSchedulingIgnoredDuringExecution[].podAffinityTerm.namespaceSelector.matchExpressions[].operator",
+		"template.spec.affinity.podAffinity.requiredDuringSchedulingIgnoredDuringExecution[].labelSelector.matchExpressions[].operator",
+		"template.spec.affinity.podAffinity.requiredDuringSchedulingIgnoredDuringExecution[].namespaceSelector.matchExpressions[].operator",
+		"template.spec.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[].podAffinityTerm.labelSelector.matchExpressions[].operator",
+		"template.spec.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[].podAffinityTerm.namespaceSelector.matchExpressions[].operator",
+		"template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[].labelSelector.matchExpressions[].operator",
+		"template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[].namespaceSelector.matchExpressions[].operator",
+		"template.spec.containers[].imagePullPolicy",
+		"template.spec.containers[].lifecycle.postStart.httpGet.protocol",
+		"template.spec.containers[].lifecycle.postStart.httpGet.scheme",
+		"template.spec.containers[].lifecycle.preStop.httpGet.protocol",
+		"template.spec.containers[].lifecycle.preStop.httpGet.scheme",
+		"template.spec.containers[].lifecycle.stopSignal",
+		"template.spec.containers[].livenessProbe.grpc.mode",
+		"template.spec.containers[].livenessProbe.httpGet.protocol",
+		"template.spec.containers[].livenessProbe.httpGet.scheme",
+		"template.spec.containers[].ports[].protocol",
+		"template.spec.containers[].readinessProbe.grpc.mode",
+		"template.spec.containers[].readinessProbe.httpGet.protocol",
+		"template.spec.containers[].readinessProbe.httpGet.scheme",
+		"template.spec.containers[].resizePolicy[].resourceName",
+		"template.spec.containers[].resizePolicy[].restartPolicy",
+		"template.spec.containers[].restartPolicy",
+		"template.spec.containers[].restartPolicyRules[].action",
+		"template.spec.containers[].restartPolicyRules[].exitCodes.operator",
+		"template.spec.containers[].securityContext.appArmorProfile.type",
+		"template.spec.containers[].securityContext.procMount",
+		"template.spec.containers[].securityContext.seccompProfile.type",
+		"template.spec.containers[].startupProbe.grpc.mode",
+		"template.spec.containers[].startupProbe.httpGet.protocol",
+		"template.spec.containers[].startupProbe.httpGet.scheme",
+		"template.spec.containers[].terminationMessagePolicy",
+		"template.spec.containers[].volumeMounts[].mountPropagation",
+		"template.spec.containers[].volumeMounts[].recursiveReadOnly",
+		"template.spec.dnsPolicy",
+		"template.spec.initContainers[].imagePullPolicy",
+		"template.spec.initContainers[].lifecycle.postStart.httpGet.protocol",
+		"template.spec.initContainers[].lifecycle.postStart.httpGet.scheme",
+		"template.spec.initContainers[].lifecycle.preStop.httpGet.protocol",
+		"template.spec.initContainers[].lifecycle.preStop.httpGet.scheme",
+		"template.spec.initContainers[].lifecycle.stopSignal",
+		"template.spec.initContainers[].livenessProbe.grpc.mode",
+		"template.spec.initContainers[].livenessProbe.httpGet.protocol",
+		"template.spec.initContainers[].livenessProbe.httpGet.scheme",
+		"template.spec.initContainers[].ports[].protocol",
+		"template.spec.initContainers[].readinessProbe.grpc.mode",
+		"template.spec.initContainers[].readinessProbe.httpGet.protocol",
+		"template.spec.initContainers[].readinessProbe.httpGet.scheme",
+		"template.spec.initContainers[].resizePolicy[].resourceName",
+		"template.spec.initContainers[].resizePolicy[].restartPolicy",
+		"template.spec.initContainers[].restartPolicy",
+		"template.spec.initContainers[].restartPolicyRules[].action",
+		"template.spec.initContainers[].restartPolicyRules[].exitCodes.operator",
+		"template.spec.initContainers[].securityContext.appArmorProfile.type",
+		"template.spec.initContainers[].securityContext.procMount",
+		"template.spec.initContainers[].securityContext.seccompProfile.type",
+		"template.spec.initContainers[].startupProbe.grpc.mode",
+		"template.spec.initContainers[].startupProbe.httpGet.protocol",
+		"template.spec.initContainers[].startupProbe.httpGet.scheme",
+		"template.spec.initContainers[].terminationMessagePolicy",
+		"template.spec.initContainers[].volumeMounts[].mountPropagation",
+		"template.spec.initContainers[].volumeMounts[].recursiveReadOnly",
+		"template.spec.os.name",
+		"template.spec.preemptionPolicy",
+		"template.spec.restartPolicy",
+		"template.spec.securityContext.appArmorProfile.type",
+		"template.spec.securityContext.fsGroupChangePolicy",
+		"template.spec.securityContext.seLinuxChangePolicy",
+		"template.spec.securityContext.seccompProfile.type",
+		"template.spec.securityContext.supplementalGroupsPolicy",
+		"template.spec.tolerations[].effect",
+		"template.spec.tolerations[].operator",
+		"template.spec.topologySpreadConstraints[].labelSelector.matchExpressions[].operator",
+		"template.spec.topologySpreadConstraints[].nodeAffinityPolicy",
+		"template.spec.topologySpreadConstraints[].nodeTaintsPolicy",
+		"template.spec.topologySpreadConstraints[].whenUnsatisfiable",
+		"template.spec.volumes[].azureDisk.cachingMode",
+		"template.spec.volumes[].azureDisk.kind",
+		"template.spec.volumes[].ephemeral.volumeClaimTemplate.spec.accessModes[]",
+		"template.spec.volumes[].ephemeral.volumeClaimTemplate.spec.selector.matchExpressions[].operator",
+		"template.spec.volumes[].ephemeral.volumeClaimTemplate.spec.volumeMode",
+		"template.spec.volumes[].hostPath.type",
+		"template.spec.volumes[].image.pullPolicy",
+		"template.spec.volumes[].projected.sources[].clusterTrustBundle.labelSelector.matchExpressions[].operator",
+	},
 }
 
 // TestCRDSchemas_SetsTakeWhatTheCRDTakes holds each set a kind of a row with
@@ -114,6 +238,17 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 		"clustersecretstore":       &ClusterSecretStoreHandler{},
 		"externalsecret":           &ExternalSecretHandler{},
 		"secretstore":              &SecretStoreHandler{},
+		"cnpg-backup":              &CnpgBackupHandler{},
+		"cnpg-cluster":             &CnpgClusterHandler{},
+		"cnpg-clusterimagecatalog": &CnpgClusterImageCatalogHandler{},
+		"cnpg-database":            &CnpgDatabaseHandler{},
+		"cnpg-databaserole":        &CnpgDatabaseRoleHandler{},
+		"cnpg-imagecatalog":        &CnpgImageCatalogHandler{},
+		"cnpg-objectstore":         &CnpgObjectStoreHandler{},
+		"cnpg-pooler":              &CnpgPoolerHandler{},
+		"cnpg-publication":         &CnpgPublicationHandler{},
+		"cnpg-scheduledbackup":     &CnpgScheduledBackupHandler{},
+		"cnpg-subscription":        &CnpgSubscriptionHandler{},
 		"certificate":              &CertificateHandler{},
 		"clusterissuer":            &ClusterIssuerHandler{},
 		"issuer":                   &IssuerHandler{},
@@ -129,6 +264,12 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 		"udproute":                 &UDPRouteHandler{},
 	}
 	sets := 0
+	unused := map[string]bool{}
+	for component, paths := range setsWithoutCRD {
+		for _, path := range paths {
+			unused[component+"."+path] = true
+		}
+	}
 	var walk func(published oam.PropertySchema, node apiextensionsv1.JSONSchemaProps, path string)
 	walk = func(published oam.PropertySchema, node apiextensionsv1.JSONSchemaProps, path string) {
 		if len(published.Enum) > 0 {
@@ -144,7 +285,11 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 				listed = append(listed, string(encoded))
 			}
 			if len(node.Enum) == 0 {
-				t.Errorf("%s publishes the set %q, and the CRD takes any value", path, listed)
+				component, at, _ := strings.Cut(path, ".")
+				if !slices.Contains(setsWithoutCRD[component], at) {
+					t.Errorf("%s publishes the set %q, and the CRD takes any value", path, listed)
+				}
+				delete(unused, path)
 			}
 			for _, raw := range node.Enum {
 				if member := string(raw.Raw); !slices.Contains(listed, member) {
@@ -183,10 +328,16 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 	if sets == 0 {
 		t.Error("no published set was read")
 	}
+	for _, path := range slices.Sorted(maps.Keys(unused)) {
+		t.Errorf("setsWithoutCRD lists %s, which publishes no set the CRD lacks", path)
+	}
 }
 
 // esTypes is the package of the External Secrets types in crdFieldOverrides.
 const esTypes = "github.com/external-secrets/external-secrets/apis/externalsecrets/v1."
+
+// cnpgTypes is the package of the CloudNativePG types in crdFieldOverrides.
+const cnpgTypes = "github.com/cloudnative-pg/cloudnative-pg/api/v1."
 
 // CRDHoldsNoSet reports whether the CRD of component has the field at path,
 // below spec, and puts no fixed set on it: dotted json names, "[]" after a list.
@@ -270,6 +421,10 @@ var crdFieldOverrides = map[string]string{
 	esTypes + "Tag.key":                                               "The key of the session tag.",
 	esTypes + "Tag.value":                                             "The value of the session tag.",
 	esTypes + "TemplateFrom.literal":                                  "Template text written here.",
+
+	cnpgTypes + "DatabaseRoleRef.name":               "The name of the PostgreSQL role that owns the tablespace.",
+	cnpgTypes + "EmbeddedObjectMetadata.annotations": "Annotations set on every object the operator creates for the Cluster.",
+	cnpgTypes + "EmbeddedObjectMetadata.labels":      "Labels set on every object the operator creates for the Cluster.",
 
 	"sigs.k8s.io/gateway-api/apis/v1.Fraction.numerator":   "The numerator of the fraction: 0 or more, and no greater than the denominator.",
 	"sigs.k8s.io/gateway-api/apis/v1.Fraction.denominator": "The denominator of the fraction: 1 or more, 100 when unset.",
@@ -376,7 +531,7 @@ func (r crdFieldReader) set(node apiextensionsv1.JSONSchemaProps) string {
 
 func describesItself(typ reflect.Type) bool {
 	_, ok := reflect.Zero(typ).Interface().(interface{ SwaggerDoc() map[string]string })
-	return ok
+	return ok && !promotedSwaggerDoc[typ]
 }
 
 // crdText is a CRD description as a schema states it. "PKCS#12", and that term (allow-ref)

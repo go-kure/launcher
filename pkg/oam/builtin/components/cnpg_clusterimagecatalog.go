@@ -32,7 +32,12 @@ func (h *CnpgClusterImageCatalogHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every top-level cnpgv1.ImageCatalogSpec field by its
 // json name, as cnpg-imagecatalog does.
 func (h *CnpgClusterImageCatalogHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("cnpg-clusterimagecatalog", cnpgImageCatalogSchema("ClusterImageCatalog"))
+	return derivedSchema("cnpg-clusterimagecatalog", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *CnpgClusterImageCatalogHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("cnpg-clusterimagecatalog", publishNestedRequired("cnpg-clusterimagecatalog", cnpgImageCatalogSchema("ClusterImageCatalog")))
 }
 
 // cnpgClusterImageCatalogKind is the cnpg-clusterimagecatalog kind: what

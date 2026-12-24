@@ -150,9 +150,13 @@ func (h *CnpgClusterHandler) Endpoints(component *oam.Component) ([]netpol.Endpo
 }
 
 // PropertySchema declares every top-level cnpgv1.ClusterSpec field by its json
-// name. Scalars carry their type; structured fields are open objects or arrays
-// whose content is checked by the strict decode, not by this schema.
+// name, with the fields of each below it (withAPIDepth).
 func (h *CnpgClusterHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("cnpg-cluster", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *CnpgClusterHandler) schema() map[string]oam.PropertySchema {
 	const ref = " Decoded strictly into the CloudNativePG API type: see the ClusterSpec reference in the CloudNativePG documentation for its fields."
 	str := func(desc string) oam.PropertySchema {
 		return oam.PropertySchema{Type: oam.PropertyTypeString, Description: desc}
@@ -173,7 +177,7 @@ func (h *CnpgClusterHandler) PropertySchema() map[string]oam.PropertySchema {
 			Items:       &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: itemDesc},
 		}
 	}
-	return oam.DeclareBounds(withNestedEnums("cnpg-cluster", map[string]oam.PropertySchema{
+	return withAPIDepth("cnpg-cluster", oam.DeclareBounds(withNestedEnums("cnpg-cluster", map[string]oam.PropertySchema{
 		"description":               str("Description of this PostgreSQL cluster."),
 		"inheritedMetadata":         obj("Labels and annotations inherited by every object related to the Cluster."),
 		"imageName":                 str("Container image for the instances, by tag or digest. When omitted, the operator takes the image from imageCatalogRef or, without one, chooses its own. A policy registry allowlist applies to an authored image, and refuses a Cluster that sets neither."),
@@ -231,7 +235,7 @@ func (h *CnpgClusterHandler) PropertySchema() map[string]oam.PropertySchema {
 		"plugins":                   arr("Plugins loaded by the cluster.", "A single plugin configuration."),
 		"probes":                    obj("Configuration of the probes injected into the instance pods."),
 		"primaryLease":              obj("Timings of the Lease used for primary election."),
-	}), cnpgClusterBounds())
+	}), cnpgClusterBounds()))
 }
 
 // ToApplicationConfig decodes an OAM cnpg-cluster component into a

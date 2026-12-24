@@ -11,15 +11,23 @@ import (
 
 // schemaNode returns the node of schema at path, and whether every node on the
 // way is declared and able to hold the next one (an object for a field, an
-// array of objects for a segment ending in `[]`).
+// array of objects for a segment ending in `[]`, a typed map for one with `{}`
+// before that).
 func schemaNode(schema map[string]oam.PropertySchema, path string) (oam.PropertySchema, bool) {
 	var node oam.PropertySchema
 	properties := schema
 	for _, segment := range strings.Split(path, ".") {
 		key, isArray := strings.CutSuffix(segment, "[]")
+		key, isMap := strings.CutSuffix(key, "{}")
 		var ok bool
 		if node, ok = properties[key]; !ok {
 			return node, false
+		}
+		if isMap {
+			if node.Type != oam.PropertyTypeObject || node.AdditionalPropertiesSchema == nil {
+				return node, false
+			}
+			node = *node.AdditionalPropertiesSchema
 		}
 		if isArray {
 			if node.Type != oam.PropertyTypeArray || node.Items == nil {
@@ -244,28 +252,34 @@ func TestHandRefusedRequired_RefusedByBuild(t *testing.T) {
 	}
 }
 
-// TestCnpgPooler_NestedKeyIsReadByExactSpelling pins what the published schema
-// does with a key authored in another case: it reads it by its exact spelling,
-// at the top level and one level down, so `Name` does not satisfy a required
-// `name` although the build's decoder would read it. Each case must fail for
-// the reason it pins: the nested key leaves `name` missing, and the top-level
-// key is refused as an unsupported field. The behaviour is
-// documented in the conventions page; a change to it is made on purpose.
-func TestCnpgPooler_NestedKeyIsReadByExactSpelling(t *testing.T) {
+// TestCnpgPooler_KeyInAnotherCase pins what a key authored in another case
+// does. Below the top level the schema takes it, as the build's decoder reads
+// it: `Name` satisfies the required `name` and builds as `name`. At the top
+// level it is refused as an unsupported field. The behaviour is documented in
+// the conventions page; a change to it is made on purpose.
+func TestCnpgPooler_KeyInAnotherCase(t *testing.T) {
 	h := &CnpgPoolerHandler{}
-	for _, tc := range []struct {
-		name  string
-		props map[string]any
-		want  string
-	}{
-		{"nested", map[string]any{"cluster": map[string]any{"Name": "db"}, "pgbouncer": map[string]any{}}, `"name" is required`},
-		{"top", map[string]any{"Cluster": map[string]any{"name": "db"}, "pgbouncer": map[string]any{}}, `unsupported field "Cluster"`},
-	} {
-		app := &oam.Application{Spec: oam.ApplicationSpec{Components: []oam.Component{{Name: "web", Type: "cnpg-pooler", Properties: tc.props}}}}
+	validate := func(component oam.Component) error {
+		app := &oam.Application{Spec: oam.ApplicationSpec{Components: []oam.Component{component}}}
 		_, err := oam.NewTransformer(map[string]oam.ComponentHandler{"cnpg-pooler": h}, nil).ValidateAuthoredProperties(app)
-		if err == nil || !strings.Contains(err.Error(), tc.want) {
-			t.Errorf("%s: ValidateAuthoredProperties = %v, want a refusal containing %s; the schema reads keys by exact spelling", tc.name, err, tc.want)
-		}
+		return err
+	}
+
+	nested := oam.Component{Name: "web", Type: "cnpg-pooler", Properties: map[string]any{"cluster": map[string]any{"Name": "db"}, "pgbouncer": map[string]any{}}}
+	if err := validate(nested); err != nil {
+		t.Fatalf("nested: ValidateAuthoredProperties = %v, want the key taken", err)
+	}
+	config, err := h.ToApplicationConfig(&nested, "default")
+	if err != nil {
+		t.Fatalf("nested: build: %v", err)
+	}
+	if got := config.(*CnpgPoolerConfig).Spec.Cluster.Name; got != "db" {
+		t.Errorf("nested: spec.cluster.name = %q, want db", got)
+	}
+
+	top := oam.Component{Name: "web", Type: "cnpg-pooler", Properties: map[string]any{"Cluster": map[string]any{"name": "db"}, "pgbouncer": map[string]any{}}}
+	if err := validate(top); err == nil || !strings.Contains(err.Error(), `unsupported field "Cluster"`) {
+		t.Errorf("top: ValidateAuthoredProperties = %v, want the unsupported field refusal", err)
 	}
 }
 
