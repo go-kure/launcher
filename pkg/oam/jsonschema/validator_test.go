@@ -65,6 +65,21 @@ func TestSchemaAgainstValidator(t *testing.T) {
 	when := map[string]S{"mode": str, "name": {Type: oam.PropertyTypeString, RequiredWhen: &oam.RequiredWhen{Key: "mode", Equals: "named"}}}
 	whenWritten := map[string]S{"mode": str, "name": {Type: oam.PropertyTypeString, RequiredWhen: &oam.RequiredWhen{Key: "mode"}}}
 
+	// A feature as a loader builds it, and a plain property beside it in a group.
+	feature := func(on bool) S {
+		return S{Type: oam.PropertyTypeObject, EnabledByDefault: &on, Properties: map[string]S{
+			"enabled": {Type: oam.PropertyTypeBoolean, Default: on, Required: !on},
+			"host":    {Type: oam.PropertyTypeString, RequiredWhen: &oam.RequiredWhen{Key: "enabled", Equals: true}},
+		}}
+	}
+	besideURL := func(on bool, required bool) probe {
+		return probe{
+			properties: map[string]S{"url": str, "p": feature(on)},
+			exclusive:  []oam.ExclusiveGroup{{Keys: []string{"url", "p"}, Required: required}},
+		}
+	}
+	defaulted := map[string]S{"mode": {Type: oam.PropertyTypeString, Default: "named"}, "name": {Type: oam.PropertyTypeString, RequiredWhen: &oam.RequiredWhen{Key: "mode", Equals: "named"}}}
+
 	const (
 		stricterNull = "stricter: launcher treats a null there as not written"
 		stricterAll  = "stricter: the schema describes the whole element"
@@ -109,6 +124,19 @@ func TestSchemaAgainstValidator(t *testing.T) {
 		{"required-when holds, key left out", one(object(when)), value(map[string]any{"mode": "named"}), false, false, ""},
 		{"required-when does not hold", one(object(when)), value(map[string]any{"mode": "other"}), true, true, ""},
 		{"required-when on any value, key left out", one(object(whenWritten)), value(map[string]any{"mode": "other"}), false, false, ""},
+		{"required-when on the key's default, nothing written", one(object(defaulted)), value(map[string]any{}), false, false, ""},
+		{"required-when on the key's default, another value", one(object(defaulted)), value(map[string]any{"mode": "other"}), true, true, ""},
+		{"a feature off by default, written without its switch", one(feature(false)), value(map[string]any{"host": "h"}), false, false, ""},
+		{"a feature off by default, switched off", one(feature(false)), value(map[string]any{"enabled": false}), true, true, ""},
+		{"a feature switched on without its field", one(feature(false)), value(map[string]any{"enabled": true}), false, false, ""},
+		{"a feature on by default, written empty", one(feature(true)), value(map[string]any{}), false, false, ""},
+		{"a feature on by default, switched off", one(feature(true)), value(map[string]any{"enabled": false}), true, true, ""},
+		{"exclusive, a feature off by default beside a value", besideURL(false, false), map[string]any{"url": "u"}, true, true, ""},
+		{"exclusive, a feature switched off beside a value", besideURL(false, false), map[string]any{"url": "u", "p": map[string]any{"enabled": false}}, true, true, ""},
+		{"exclusive, a feature switched on beside a value", besideURL(false, false), map[string]any{"url": "u", "p": map[string]any{"enabled": true, "host": "h"}}, false, false, ""},
+		{"exclusive, a feature on by default beside a value", besideURL(true, false), map[string]any{"url": "u"}, false, false, ""},
+		{"exclusive, a default-on feature switched off beside a value", besideURL(true, false), map[string]any{"url": "u", "p": map[string]any{"enabled": false}}, true, true, ""},
+		{"required exclusive, a default-on feature alone and not written", besideURL(true, true), map[string]any{}, true, true, ""},
 		{"undeclared key of a closed object", one(object(ab)), value(map[string]any{"c": "1"}), false, false, ""},
 		{"any key of an open object", one(S{Type: oam.PropertyTypeObject, AdditionalProperties: true}), value(map[string]any{"c": "1"}), true, true, ""},
 		{"a key in another letter case", one(object(ab)), value(map[string]any{"A": "1"}), false, false, ""},

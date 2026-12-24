@@ -464,6 +464,9 @@ func validateSchema(path string, s oam.PropertySchema) error {
 	if s.Derived != "" || s.DerivedKind != "" {
 		return invalid(path, "derived and derivedKind are not supported on an input of a model or a trait: the document cannot declare which of its inputs launcher computes")
 	}
+	if s.EnabledByDefault != nil {
+		return invalid(path, "enabledByDefault is not supported on an input of a model or a trait")
+	}
 	switch {
 	case s.Type == "" && len(s.Types) == 0:
 		return invalid(path, "type is required")
