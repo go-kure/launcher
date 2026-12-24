@@ -613,7 +613,7 @@
                   "properties": {
                     "command": {
                       "type": "array",
-                      "description": "Command line run in the container, from its root directory. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.",
+                      "description": "Command line run in the container. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.",
                       "required": true,
                       "items": {
                         "type": "string",
@@ -708,7 +708,7 @@
                   "properties": {
                     "command": {
                       "type": "array",
-                      "description": "Command line run in the container, from its root directory. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.",
+                      "description": "Command line run in the container. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.",
                       "required": true,
                       "items": {
                         "type": "string",
@@ -923,7 +923,7 @@
                 },
                 "initialDelaySeconds": {
                   "type": "integer",
-                  "description": "Seconds after the container has started before the probe is first run."
+                  "description": "Seconds to wait after the container has started before the probe may first run."
                 },
                 "periodSeconds": {
                   "type": "integer",
@@ -1067,7 +1067,7 @@
                 },
                 "initialDelaySeconds": {
                   "type": "integer",
-                  "description": "Seconds after the container has started before the probe is first run."
+                  "description": "Seconds to wait after the container has started before the probe may first run."
                 },
                 "periodSeconds": {
                   "type": "integer",
@@ -1207,7 +1207,7 @@
                 },
                 "initialDelaySeconds": {
                   "type": "integer",
-                  "description": "Seconds after the container has started before the probe is first run."
+                  "description": "Seconds to wait after the container has started before the probe may first run."
                 },
                 "periodSeconds": {
                   "type": "integer",
@@ -1679,7 +1679,7 @@
             "properties": {
               "command": {
                 "type": "array",
-                "description": "Command line run in the container, from its root directory. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.",
+                "description": "Command line run in the container. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.",
                 "required": true,
                 "items": {
                   "type": "string",
@@ -1774,7 +1774,7 @@
             "properties": {
               "command": {
                 "type": "array",
-                "description": "Command line run in the container, from its root directory. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.",
+                "description": "Command line run in the container. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.",
                 "required": true,
                 "items": {
                   "type": "string",
@@ -2256,7 +2256,7 @@
           },
           "initialDelaySeconds": {
             "type": "integer",
-            "description": "Seconds after the container has started before the probe is first run."
+            "description": "Seconds to wait after the container has started before the probe may first run."
           },
           "periodSeconds": {
             "type": "integer",
@@ -2400,7 +2400,7 @@
           },
           "initialDelaySeconds": {
             "type": "integer",
-            "description": "Seconds after the container has started before the probe is first run."
+            "description": "Seconds to wait after the container has started before the probe may first run."
           },
           "periodSeconds": {
             "type": "integer",
@@ -2540,7 +2540,7 @@
           },
           "initialDelaySeconds": {
             "type": "integer",
-            "description": "Seconds after the container has started before the probe is first run."
+            "description": "Seconds to wait after the container has started before the probe may first run."
           },
           "periodSeconds": {
             "type": "integer",
@@ -3196,7 +3196,7 @@
                   "properties": {
                     "command": {
                       "type": "array",
-                      "description": "Command line run in the container, from its root directory. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.",
+                      "description": "Command line run in the container. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.",
                       "required": true,
                       "items": {
                         "type": "string",
@@ -3291,7 +3291,7 @@
                   "properties": {
                     "command": {
                       "type": "array",
-                      "description": "Command line run in the container, from its root directory. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.",
+                      "description": "Command line run in the container. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.",
                       "required": true,
                       "items": {
                         "type": "string",
@@ -3506,7 +3506,7 @@
                 },
                 "initialDelaySeconds": {
                   "type": "integer",
-                  "description": "Seconds after the container has started before the probe is first run."
+                  "description": "Seconds to wait after the container has started before the probe may first run."
                 },
                 "periodSeconds": {
                   "type": "integer",
@@ -3650,7 +3650,7 @@
                 },
                 "initialDelaySeconds": {
                   "type": "integer",
-                  "description": "Seconds after the container has started before the probe is first run."
+                  "description": "Seconds to wait after the container has started before the probe may first run."
                 },
                 "periodSeconds": {
                   "type": "integer",
@@ -3790,7 +3790,7 @@
                 },
                 "initialDelaySeconds": {
                   "type": "integer",
-                  "description": "Seconds after the container has started before the probe is first run."
+                  "description": "Seconds to wait after the container has started before the probe may first run."
                 },
                 "periodSeconds": {
                   "type": "integer",

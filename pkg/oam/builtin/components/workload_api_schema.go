@@ -75,7 +75,7 @@ func handlerNode(typ reflect.Type, description string, handlers []string, others
 		case "exec":
 			// The API's text for command speaks of health, which a hook has none of.
 			if typ == reflect.TypeFor[corev1.LifecycleHandler]() {
-				describe(handler, "command", "Command line run in the container, from its root directory. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.")
+				describe(handler, "command", "Command line run in the container. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.")
 			}
 			markRequired(handler, "command")
 		case "sleep":
@@ -111,7 +111,7 @@ func probeSchema(kind, description string) oam.PropertySchema {
 		}
 		node := handlerNode(reflect.TypeFor[corev1.Probe](), description+" Set exactly one of httpGet, tcpSocket, exec or grpc.", probeHandlerKeys, numbers...)
 		// The API's text speaks of liveness probes for all three.
-		describe(node, "initialDelaySeconds", "Seconds after the container has started before the probe is first run.")
+		describe(node, "initialDelaySeconds", "Seconds to wait after the container has started before the probe may first run.")
 		return node
 	})
 }

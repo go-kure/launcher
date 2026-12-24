@@ -125,8 +125,8 @@ The objects stay open, so the parser refuses an unknown key as before.
 A build writes what it wrote before. The schema check now refuses, with its own text, a wrong
 type, a missing field or a second handler below these properties, which the build refused before.
 It also newly refuses what the API server refuses and the build took: a value outside a fixed set
-below a volume source (an image's `pullPolicy`, a claim template's `accessModes`, `volumeMode` and
-selector `operator`), and a volume source that leaves out a field the API server requires: the `key` or `path` of a `configMap` or `secret` item; the `path` of a downward API
+below a volume source (an image's `pullPolicy`, a claim template's `accessModes` and
+`volumeMode`), and a volume source that leaves out a field the API server requires: the `key` or `path` of a `configMap` or `secret` item; the `path` of a downward API
 item, its `fieldRef.fieldPath` and `resourceFieldRef.resource`; the `path` of a projected token or
 cluster trust bundle; a pod certificate's `keyType` and `signerName`; an ephemeral claim
 template's `spec`; and the `kind` and `name` of its data source. A `null` handler beside another
