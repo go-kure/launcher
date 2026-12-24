@@ -82,8 +82,8 @@ func (h *ResourceSetInputProviderHandler) schema() map[string]oam.PropertySchema
 				Description: "One selector: `name`, or `matchLabels` and `matchExpressions`; and `namespace` (`*` for every namespace) or `namespaceSelector`, a label selector over namespaces (empty matches all). With neither, the object's own namespace is listed.",
 				// The CRD describes none of these three.
 				Properties: map[string]oam.PropertySchema{
-					"name":      {Type: oam.PropertyTypeString, Description: "The name of the ExternalArtifact; without one, the selector matches by label."},
-					"namespace": {Type: oam.PropertyTypeString, Description: "The namespace to list; `*` for every namespace."},
+					"name":      {Type: oam.PropertyTypeString, GoValue: true, Description: "The name of the ExternalArtifact; without one, the selector matches by label."},
+					"namespace": {Type: oam.PropertyTypeString, GoValue: true, Description: "The namespace to list; `*` for every namespace."},
 					"namespaceSelector": {
 						Type: oam.PropertyTypeObject, AdditionalProperties: true,
 						Description: "A label selector over namespaces; empty matches all.",
