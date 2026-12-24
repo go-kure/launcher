@@ -377,6 +377,11 @@ func TestPackageBuild_FinalObjects(t *testing.T) {
 		requireRefused(t, check(nil, generated("raw", object("networking.k8s.io/v1", "NetworkPolicy", ""))),
 			"lists neither", "has no namespace")
 	})
+	t.Run("no build namespace", func(t *testing.T) {
+		app := generated("raw", object("v1", "ConfigMap", ""))
+		err := NewBuiltinTransformer().CheckPackageObjects([]oam.GeneratedApplication{app}, "", packageProfile(t).Spec)
+		requireRefused(t, err, "a package build needs a namespace")
+	})
 }
 
 func TestPackageBuild_CRDScope(t *testing.T) {
