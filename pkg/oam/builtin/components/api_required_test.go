@@ -219,7 +219,10 @@ func TestAPIRequired_NoBuildFillsARequiredField(t *testing.T) {
 			if err != nil {
 				// A build that refuses the field fills nothing. One that refuses
 				// another part of the document has checked nothing.
-				at, _, _ := strings.Cut(strings.TrimPrefix(err.Error(), kind+": "), ": ")
+				// The Garage kinds name the field after their operator's preamble.
+				message := strings.TrimPrefix(err.Error(), kind+": ")
+				message = strings.TrimPrefix(message, "refused by the Garage operator's validation: ")
+				at, _, _ := strings.Cut(message, ": ")
 				// The refusal names a map's key as [k], the walk as .k.
 				at = strings.ReplaceAll(at, "[k]", ".k")
 				at, left := listIndex.ReplaceAllString(at, ""), listIndex.ReplaceAllString(strings.Join(path, "."), "")

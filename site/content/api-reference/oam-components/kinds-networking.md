@@ -727,12 +727,13 @@ field, at any depth: `afi`, `safi`, a service address type, a well-known
 community, an `autoDiscovery`'s `mode`, the `addressFamily` of a
 `defaultGateway`, and a match expression's `operator`. An empty string passes
 the schema check wherever the build takes it, though the CRD's set does not
-hold it.
+hold it, except as an `operator`: that one built before and is now refused, as
+the API server refuses it.
 
 **Not checked**, and the API server's to refuse:
 - an authored empty value in a required field (`bgpInstances: []`, an instance's
-  `name: ""`). It is a value. The two fields above are the exception: the type
-  leaves an empty one out;
+  `name: ""`). It is a value. An advertisement's `interface.name` and
+  `service.addresses` are the exception: the type leaves an empty one out;
 - every other value rule of the API: the ranges of
   an ASN, a port, a timer, an aggregation length and `ebgpMultihop`, the forms
   of an address, a router ID and a community, the number of instances (one to
@@ -887,7 +888,9 @@ that is added or reworded.
 field, at any depth: `allowFirstLastIPs`, the `protocol` of a redirect policy's
 port (`TCP` or `UDP`, in that spelling) and a match expression's `operator`,
 which a `cilium-nodeconfig`'s CRD gives no set. An empty string passes the
-schema check wherever the build takes it, though the CRD's set does not hold it.
+schema check wherever the build takes it, though the CRD's set does not hold it,
+except as an `operator`: that one built before and is now refused, as the API
+server refuses it.
 
 **Not checked**, and the API server's to refuse:
 - a gateway's `egressIP` being an IP address, the CRD's rule on

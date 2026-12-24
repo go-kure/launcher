@@ -30,6 +30,7 @@ var networkKinds = map[string]interface {
 	"cilium-localredirectpolicy": &components.CiliumLocalRedirectPolicyHandler{},
 	"cilium-nodeconfig":          &components.CiliumNodeConfigHandler{},
 	"garage-bucket":              &components.GarageBucketHandler{},
+	"garage-key":                 &components.GarageKeyHandler{},
 	"metallb-l2advertisement":    &components.MetalLBL2AdvertisementHandler{},
 }
 
@@ -135,6 +136,10 @@ func TestNetworkSchemas_RefuseAValueOutsideACRDSet(t *testing.T) {
 		},
 		"a lifecycle status":        {"garage-bucket", bucketWithRule("Paused"), "lifecycle.rules[0].status"},
 		"an empty lifecycle status": {"garage-bucket", bucketWithRule(""), "lifecycle.rules[0].status"},
+		// Cilium's selector types take the Kubernetes set, which has no "".
+		"an empty selector operator": {"cilium-loadbalancerippool", map[string]any{
+			"serviceSelector": selectorWith(""),
+		}, "serviceSelector.matchExpressions[0].operator"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := certBuild(tc.kind, networkKinds[tc.kind], tc.props)
@@ -297,6 +302,11 @@ func TestNetworkSchemas_RefuseALeftOutRequiredField(t *testing.T) {
 			"redirectFrontend": map[string]any{"addressMatcher": map[string]any{"toPorts": []any{}}},
 			"redirectBackend":  map[string]any{"localEndpointSelector": map[string]any{}, "toPorts": []any{}},
 		}, "redirectFrontend.addressMatcher", "ip"},
+		// The operator refuses it, and its CRD does not require it.
+		"an imported key's secret without a name": {"garage-key", map[string]any{
+			"clusterRef": map[string]any{"name": "garage"},
+			"importKey":  map[string]any{"secretRef": map[string]any{}},
+		}, "importKey.secretRef", "name"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tr := oam.NewTransformer(map[string]oam.ComponentHandler{tc.kind: networkKinds[tc.kind]}, nil)

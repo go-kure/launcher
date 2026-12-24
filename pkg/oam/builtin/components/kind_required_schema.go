@@ -46,9 +46,11 @@ var handRefusedRequired = map[string]map[string]string{
 	"cnpg-publication":  {"cluster.name": cnpgClusterRefText},
 	"cnpg-subscription": {"cluster.name": cnpgClusterRefText},
 	"prometheus-probe":  {"prober.url": proberURLRequired, "params[].name": probeParamNameRequired},
-	"tcproute":          {"rules[].backendRefs": gatewayRouteBackendRefsText},
-	"tlsroute":          {"rules[].backendRefs": gatewayRouteBackendRefsText},
-	"udproute":          {"rules[].backendRefs": gatewayRouteBackendRefsText},
+	// The operator refuses it, and its CRD does not require it.
+	"garage-key": {"importKey.secretRef.name": "the name of the Secret that holds the imported access key"},
+	"tcproute":   {"rules[].backendRefs": gatewayRouteBackendRefsText},
+	"tlsroute":   {"rules[].backendRefs": gatewayRouteBackendRefsText},
+	"udproute":   {"rules[].backendRefs": gatewayRouteBackendRefsText},
 }
 
 // gatewayRouteBackendRefsText is what a route kind says of the backends of a
