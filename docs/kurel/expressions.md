@@ -21,7 +21,7 @@ This page describes what works now. The page "Kurel Design" describes what is pl
 
 | Name | Holds |
 |---|---|
-| `inputs.<name>` | An input, typed by its schema: the value written. One not written, or written as `null`, takes its default, and is `null` without one |
+| `inputs.<name>` | An input, typed by its schema: the value written. One not written, or written as `null`, takes its default; an optional input without a default is `null` |
 | `locals.<name>` | A local declared earlier |
 | `self.name`, `self.application` | The name of the component (for a trait, of the component that carries it) and of its application |
 | `self.selector` | The two labels that select the pods of that component |
@@ -164,7 +164,8 @@ Kubernetes quantities, with the functions of the Kubernetes CEL library, ported,
 - A result of `add` or `sub` must be one that `quantity` reads back: `-4Ei` plus `-4Ei` is refused,
   because its text, `-8Ei`, is.
 - `isInteger` and `asInteger` follow the Kubernetes library, where the answer depends on how the
-  quantity is held: both say no for `1000m`, `1.0` and a number written with 19 digits.
+  quantity is held: both say no for `1000m`, `1.0` and a number written with 19 digits, leading
+  zeros not counted.
 
 ### Times and durations
 
@@ -187,7 +188,8 @@ An expression cannot ask for the current time. A timestamp or a duration goes in
 
 Two things read the time zones of the machine that builds, so their result can differ between
 machines: a zone name other than `'UTC'` as the argument of a time function (`'Europe/Brussels'`,
-`'Local'`), and `string()` of a sum of a duration and a timestamp whose text has a numeric offset.
+`'Local'`), and `string()` of a sum or difference of a duration and a timestamp whose text has a
+numeric offset.
 A numeric offset such as `'+01:00'` as the zone argument does not.
 
 ## Optional values

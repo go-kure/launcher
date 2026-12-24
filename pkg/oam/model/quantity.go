@@ -188,6 +188,11 @@ func quantityFunctions() []cel.EnvOption {
 		}),
 		read("asApproximateFloat", "quantity_get_float", cel.DoubleType, func(v quantityValue) ref.Val {
 			c := v.q.DeepCopy()
+			// A zero can be held with a large exponent, where AsApproximateFloat64 multiplies it by
+			// infinity and gives NaN.
+			if c.Sign() == 0 {
+				return types.Double(0)
+			}
 			return types.Double(c.AsApproximateFloat64())
 		}),
 		read("asInteger", "quantity_get_int", cel.IntType, func(v quantityValue) ref.Val {

@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"cel.dev/cel-go/common/types"
+	"cel.dev/cel-go/common/types/ref"
 )
 
 // A quantity exists only inside one expression: a document holds no such value, so a hole or a
@@ -137,6 +140,54 @@ func TestFormatRefusesTheSameValueInEveryRun(t *testing.T) {
 		}
 		if len(seen) != 1 {
 			t.Errorf("%s gave %d different errors", expr, len(seen))
+		}
+	}
+}
+
+// An argument over maxValueSize is refused for its cost, also where it holds a quantity: the size
+// does not depend on the order of a map.
+func TestFormatRefusesALargeValueWithAQuantityForItsCost(t *testing.T) {
+	const expr = "cel.bind(s, lists.range(20000).map(i, 'xxxxxxxxxx').join(''), " +
+		"'%s'.format([[{'a': quantity('1'), 'b': lists.range(6).map(i, s)}, 1][0]]))"
+	for range 100 {
+		got, err := evalValue(t, expr)
+		if err == nil || !strings.Contains(err.Error(), chargeStopMessage) {
+			t.Fatalf("got %v, %v, want %q", got, err, chargeStopMessage)
+		}
+	}
+}
+
+// The walk of format stops at the value that passes maxValueSize, inside a list too, so no later
+// addition can wrap an int of 32 bits.
+func TestFormatBoundStopsAtTheLimit(t *testing.T) {
+	text := types.String(strings.Repeat("x", maxValueSize/2))
+	inner := types.NewRefValList(types.DefaultTypeAdapter, []ref.Val{text, text, text, text, text})
+	list := types.NewRefValList(types.DefaultTypeAdapter, []ref.Val{inner})
+	budget := newCompareBudget()
+	before := budget.left
+	defer func() {
+		if recover() == nil {
+			t.Fatal("formatBound did not stop the evaluation")
+		}
+		// the inner list and two of its texts
+		if read := before - budget.left; read != 3 {
+			t.Errorf("the walk read %d values, want 3", read)
+		}
+	}()
+	formatBound("%s", list, budget)
+}
+
+// A zero is 0 as a float, whatever exponent it is held with.
+func TestQuantityZeroAsApproximateFloat(t *testing.T) {
+	for _, expr := range []string{
+		"quantity('0e999')",
+		"quantity('0e999').add(0)",
+		"quantity('0e999').sub(0)",
+		"quantity('0e999').sub(quantity('0e999'))",
+	} {
+		got, err := evalValue(t, expr+".asApproximateFloat()")
+		if err != nil || got != float64(0) {
+			t.Errorf("%s gave %v, %v, want 0", expr, got, err)
 		}
 	}
 }

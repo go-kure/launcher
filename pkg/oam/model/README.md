@@ -306,7 +306,8 @@ prints no quantity. `isQuantity` is true exactly
 when `quantity` reads the text. A quantity lives inside one expression: a hole and a local hold no
 quantity, at any depth, so end it with `string(value)`. `isInteger` and `asInteger` follow the
 Kubernetes library, where the answer depends on how the quantity is held: both say no for `1000m`,
-`1.0` and a number written with 19 digits.
+`1.0` and a number written with 19 digits, leading zeros not counted. `asApproximateFloat` of a
+zero is `0`, also where the Kubernetes library gives `NaN` (`quantity('0e999')`).
 
 **Parsed values.**
 
