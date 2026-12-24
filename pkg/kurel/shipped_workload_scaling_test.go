@@ -61,14 +61,14 @@ func TestShippedWorkloadReplicas(t *testing.T) {
 // TestShippedWorkloadScaling: `scaling` writes a HorizontalPodAutoscaler for the workload in each
 // mode that has one, and the Deployment carries no count.
 func TestShippedWorkloadScaling(t *testing.T) {
-	const scaling = "        scaling: {minReplicas: 2, maxReplicas: 5}\n"
+	const scaling = "        scaling: {enabled: true, minReplicas: 2, maxReplicas: 5}\n"
 	tests := []struct {
 		name, props string
 		present     []string
 	}{
 		{"service", "        image: reg/orders:1\n" + scaling, []string{"Deployment", "Service", "ServiceAccount", "HorizontalPodAutoscaler"}},
 		{"worker", "        mode: worker\n        image: reg/orders:1\n" + scaling, []string{"Deployment", "ServiceAccount", "HorizontalPodAutoscaler"}},
-		{"service with exposure", "        image: reg/orders:1\n        exposure: {hostnames: [orders.example.org]}\n" + scaling,
+		{"service with exposure", "        image: reg/orders:1\n        exposure: {enabled: true, hostnames: [orders.example.org]}\n" + scaling,
 			[]string{"Deployment", "Service", "ServiceAccount", "Ingress", "HorizontalPodAutoscaler"}},
 	}
 	for _, tt := range tests {
@@ -96,14 +96,14 @@ func TestShippedWorkloadScaling(t *testing.T) {
 func TestShippedWorkloadScalingKeys(t *testing.T) {
 	t.Run("memory target", func(t *testing.T) {
 		docs := mustBuildWorkload(t, workloadComponent("orders",
-			"        image: reg/orders:1\n        scaling: {minReplicas: 2, maxReplicas: 5, memoryUtilization: 70}\n"))
+			"        image: reg/orders:1\n        scaling: {enabled: true, minReplicas: 2, maxReplicas: 5, memoryUtilization: 70}\n"))
 		if got := hpaMetricNames(t, objectsOf(docs, "HorizontalPodAutoscaler")[0]); len(got) != 1 || got[0] != "memory" {
 			t.Errorf("HPA metrics = %v, want [memory]", got)
 		}
 	})
 	t.Run("both targets", func(t *testing.T) {
 		docs := mustBuildWorkload(t, workloadComponent("orders",
-			"        image: reg/orders:1\n        scaling: {minReplicas: 2, maxReplicas: 5, cpuUtilization: 60, memoryUtilization: 70}\n"))
+			"        image: reg/orders:1\n        scaling: {enabled: true, minReplicas: 2, maxReplicas: 5, cpuUtilization: 60, memoryUtilization: 70}\n"))
 		if got := hpaMetricNames(t, objectsOf(docs, "HorizontalPodAutoscaler")[0]); len(got) != 2 {
 			t.Errorf("HPA metrics = %v, want cpu and memory", got)
 		}
@@ -112,7 +112,7 @@ func TestShippedWorkloadScalingKeys(t *testing.T) {
 		// The trait wants a minimum from the caller or from a policy default; the build has no
 		// policy, so it is refused with the trait's own text. A null that reached the trait as a
 		// value would be refused as a type error instead.
-		_, err := buildWorkload(t, workloadComponent("orders", "        image: reg/orders:1\n        scaling: {maxReplicas: 5}\n"))
+		_, err := buildWorkload(t, workloadComponent("orders", "        image: reg/orders:1\n        scaling: {enabled: true, maxReplicas: 5}\n"))
 		requireRefused(t, err, "minReplicas must be >= 1")
 		if err != nil && strings.Contains(err.Error(), "coerce") {
 			t.Errorf("a null reached the scaler as a value: %v", err)
@@ -123,7 +123,7 @@ func TestShippedWorkloadScalingKeys(t *testing.T) {
 // TestShippedWorkloadReplicasAndScalingAreExclusive: both set is refused, naming both.
 func TestShippedWorkloadReplicasAndScalingAreExclusive(t *testing.T) {
 	_, err := buildWorkload(t, workloadComponent("orders",
-		"        image: reg/orders:1\n        replicas: 3\n        scaling: {minReplicas: 2, maxReplicas: 5}\n"))
+		"        image: reg/orders:1\n        replicas: 3\n        scaling: {enabled: true, minReplicas: 2, maxReplicas: 5}\n"))
 	// The text of the engine's exclusive-group refusal, so that the unsupported-field refusal of a
 	// model that does not declare `scaling` (which also names both words) does not pass this case.
 	requireRefused(t, err, `"replicas" and "scaling" are mutually exclusive`)
@@ -134,6 +134,6 @@ func TestShippedWorkloadReplicasAndScalingAreExclusive(t *testing.T) {
 // the other parts, and the trait refuses a component type that has no workload to scale.
 func TestShippedWorkloadScalingIsRefusedInJobMode(t *testing.T) {
 	_, err := buildWorkload(t, workloadComponent("orders",
-		"        mode: job\n        image: reg/orders:1\n        scaling: {minReplicas: 2, maxReplicas: 5}\n"))
+		"        mode: job\n        image: reg/orders:1\n        scaling: {enabled: true, minReplicas: 2, maxReplicas: 5}\n"))
 	requireRefused(t, err, `trait "scaler" is not supported on Component Kind "job"`)
 }

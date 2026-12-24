@@ -634,6 +634,25 @@ func checkFeatureSwitch(field PropertySchema, obj map[string]any, path, capabili
 	return underCapability(propertyErrorf(PropertyErrorRequired, path, "%q is required: write enabled: true to use this group, or enabled: false to keep its settings while it is off", featureSwitch).withKey(featureSwitch), capability)
 }
 
+// CheckFeatureSwitches refuses, in sorted order, a feature of schema that props
+// writes without the switch its schema requires, in the words of the document
+// check. It is for a rule that reads properties no document check saw, so that
+// settings are not dropped as those of a feature that is off. path names props in
+// the refusal. It checks the properties of schema alone, not what is below them.
+func CheckFeatureSwitches(schema map[string]PropertySchema, props map[string]any, path string) error {
+	for _, name := range slices.Sorted(maps.Keys(schema)) {
+		if isNullValue(props[name]) {
+			continue
+		}
+		if obj, ok := asObjectValue(props[name]); ok {
+			if err := checkFeatureSwitch(schema[name], obj, path+"."+name, ""); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // featureSwitch is the property that switches a feature
 // (PropertySchema.EnabledByDefault).
 const featureSwitch = "enabled"

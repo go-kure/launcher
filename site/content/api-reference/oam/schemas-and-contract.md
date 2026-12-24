@@ -165,7 +165,9 @@ or on by default and not written `enabled: false`. On a trait that a capability 
 its default has on is counted after the rendering is merged, since the rendering may switch it off.
 `EnabledByDefault` on anything but a property of an object that is itself an object with a boolean
 `enabled` property is a schema error. No built-in property is a feature. The two flat call sites
-and a model or trait input refuse the key.
+refuse the key. An input of a model or a trait document may be a feature, and the model engine writes
+the two rules above itself; no property below an input may. `CheckFeatureSwitches` is the refusal of a
+missing switch for a rule whose properties no document check saw, over the schema's own properties.
 
 `Description` is optional (`json:"description,omitempty"`) but every built-in property populates it —
 including nested object fields and array item schemas at every depth — so the downstream runtime can surface prose in

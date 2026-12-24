@@ -209,16 +209,16 @@ func TestShippedWorkloadDatabaseVersion(t *testing.T) {
 	}
 	for _, mode := range []string{"service", "job"} {
 		t.Run(mode, func(t *testing.T) {
-			if got, want := image(t, mode, `{storageSize: 1Gi, version: "17"}`), "ghcr.io/cloudnative-pg/postgresql:17"; got != want {
+			if got, want := image(t, mode, `{enabled: true, storageSize: 1Gi, version: "17"}`), "ghcr.io/cloudnative-pg/postgresql:17"; got != want {
 				t.Errorf("version 17: imageName = %q, want %q", got, want)
 			}
-			if got, want := image(t, mode, `{storageSize: 1Gi}`), "ghcr.io/cloudnative-pg/postgresql:16"; got != want {
+			if got, want := image(t, mode, `{enabled: true, storageSize: 1Gi}`), "ghcr.io/cloudnative-pg/postgresql:16"; got != want {
 				t.Errorf("version unset: imageName = %q, want %q", got, want)
 			}
 		})
 	}
 	t.Run("empty", func(t *testing.T) {
-		_, err := buildWorkload(t, workloadComponent("orders", inputProps("service", `        database: {storageSize: 1Gi, version: ""}`+"\n")))
+		_, err := buildWorkload(t, workloadComponent("orders", inputProps("service", `        database: {enabled: true, storageSize: 1Gi, version: ""}`+"\n")))
 		requireRefused(t, err, "version: must not be empty")
 	})
 }

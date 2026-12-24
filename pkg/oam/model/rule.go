@@ -262,8 +262,9 @@ func selfOf(name, application string, selector map[string]string) Self {
 // scopeInputs is what the inputs of a build read: every declared input as props writes it, filled
 // with the defaults at every depth (filled.value). An explicit null reads as absent (the authored
 // path keeps the key, the emitted path deletes it), so it never overwrites a default. An input
-// that is null has no entry. It also gives the record of the keys that hold a filled null. props
-// is not changed. All inputs together are filled with at most maxResultElements values; past that
+// that is null has no entry. A settings group that is not required is there when nobody wrote it
+// (filled.group). It also gives the record of the keys that hold a filled null. props is not
+// changed. All inputs together are filled with at most maxResultElements values; past that
 // the record says so and the scope is refused (filled.err).
 func scopeInputs(schemas map[string]oam.PropertySchema, props map[string]any) (map[string]any, *filled) {
 	inputs := make(map[string]any, len(schemas))
@@ -274,7 +275,11 @@ func scopeInputs(schemas map[string]oam.PropertySchema, props map[string]any) (m
 		}
 	}
 	for key, s := range schemas {
-		if v := record.value(s, props[key], false); v != nil {
+		v := record.value(s, props[key], false)
+		if isSettingsGroup(s) {
+			v = record.group(s, v)
+		}
+		if v != nil {
 			inputs[key] = v
 		}
 	}
@@ -293,6 +298,12 @@ func (r *Rule) renderFor(name string, props map[string]any, self Self, lctx oam.
 	// may fill a plain string, where nothing later would refuse a real class name.
 	written := oam.PropertySchema{Type: oam.PropertyTypeObject, Properties: r.m.Spec.Inputs}
 	if err := oam.CheckClassAliases(written, props, "properties"); err != nil {
+		return nil, nil, errors.Wrapf(err, "model: %s", r.m.Key())
+	}
+	// Transform alone does not run the authored check either, and settings written into a
+	// feature nobody switched would be left out of the build. A feature is an input itself,
+	// never a group below one.
+	if err := oam.CheckFeatureSwitches(r.m.Spec.Inputs, props, "properties"); err != nil {
 		return nil, nil, errors.Wrapf(err, "model: %s", r.m.Key())
 	}
 	inputs, record := scopeInputs(r.m.Spec.Inputs, props)

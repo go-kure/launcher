@@ -66,7 +66,7 @@ func TestWorkloadScalingIgnoresAPolicyDefaultCount(t *testing.T) {
 			deps, hpas := buildWorkloadObjects(t, map[string]any{
 				"mode":    mode,
 				"image":   "reg/orders:1",
-				"scaling": map[string]any{"minReplicas": 2, "maxReplicas": 5},
+				"scaling": map[string]any{"enabled": true, "minReplicas": 2, "maxReplicas": 5},
 			})
 			if len(deps) != 1 || len(hpas) != 1 {
 				t.Fatalf("%d Deployments and %d HorizontalPodAutoscalers, want one of each", len(deps), len(hpas))

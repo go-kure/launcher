@@ -6,12 +6,12 @@ import (
 	"testing"
 )
 
-// The page shows how to give a key of an object input a value of one's own. The expression is
-// right in each of the three states of the key: the object not written, the key not written and
-// the key written.
+// The page shows how to give a key of a group of settings a value of one's own, and how a
+// feature's switch gates a part. Both are right in each state of the group: not written,
+// switched off and switched on.
 func TestExpressionsPageObjectInputExample(t *testing.T) {
-	const example = "inputs.database == null || inputs.database.size == null ? '10Gi' : inputs.database.size"
-	const when = "${ inputs.database != null && inputs.database.enabled == true }"
+	const example = "inputs.database.size == null ? '10Gi' : inputs.database.size"
+	const when = "${ inputs.database.enabled }"
 	page, err := os.ReadFile("../../../docs/kurel/expressions.md")
 	if err != nil {
 		t.Fatalf("read the page: %v", err)
@@ -25,13 +25,12 @@ func TestExpressionsPageObjectInputExample(t *testing.T) {
 	const inputs = `  inputs:
     database:
       type: object
+      enabledByDefault: false
       properties:
         size: {type: string}
-        enabled: {type: boolean}
 `
 	doc := strings.Replace(modelHeader, "  components:\n", inputs+"  components:\n", 1) +
 		dataPart(`          size: "${ `+example+` }"
-          there: "${ inputs.database == null ? false : 'size' in inputs.database }"
 `) + `    - id: on
       name: "on"
       type: configmap@v1
@@ -45,16 +44,15 @@ func TestExpressionsPageObjectInputExample(t *testing.T) {
 		props map[string]any
 		parts int
 		size  string
-		there bool
 	}{
-		{"nothing written", map[string]any{}, 1, "10Gi", false},
-		{"key not written", map[string]any{"database": map[string]any{}}, 1, "10Gi", true},
-		{"key written", map[string]any{"database": map[string]any{"size": "1Gi", "enabled": true}}, 2, "1Gi", true},
+		{"not written", map[string]any{}, 1, "10Gi"},
+		{"switched off", map[string]any{"database": map[string]any{"enabled": false}}, 1, "10Gi"},
+		{"switched on", map[string]any{"database": map[string]any{"enabled": true, "size": "1Gi"}}, 2, "1Gi"},
 	}
 	for _, state := range states {
 		t.Run(state.name, func(t *testing.T) {
 			got := emitted(t, doc, state.props, state.parts)
-			wantData(t, got[0], map[string]any{"size": state.size, "there": state.there})
+			wantData(t, got[0], map[string]any{"size": state.size})
 		})
 	}
 }

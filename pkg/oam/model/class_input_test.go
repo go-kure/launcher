@@ -492,10 +492,10 @@ func TestTraitRule_UnwrittenClassInputIsResolvedOnce(t *testing.T) {
 	}
 }
 
-// A class field of a group that is switched off, left out or written null, is no error and
-// chooses no class: the part the group gates is not built.
+// A class field of a feature that is switched off, left out or written null, is no error and
+// chooses no class: the part the switch gates is not built.
 func TestClassInput_InASwitchedOffGroup(t *testing.T) {
-	const inputs = "    cfg:\n      type: object\n      properties:\n        enabled:\n          type: boolean\n" +
+	const inputs = "    cfg:\n      type: object\n      enabledByDefault: false\n      properties:\n" +
 		"        storage:\n          type: class\n          of: [" + scKind + "]\n"
 	// A field of an object input reads as dyn, so the gate compares it to be a bool.
 	const when = "      when: \"${ inputs.cfg.enabled == true }\"\n"
@@ -526,6 +526,7 @@ func TestClassInput_InASwitchedOffGroup(t *testing.T) {
 			cfg     map[string]any
 			classes []string
 		}{
+			{"not written", nil, nil},
 			{"off, left out", map[string]any{"enabled": false}, nil},
 			{"off, null", map[string]any{"enabled": false, "storage": nil}, nil},
 			// The control: the same documents choose a class once the group is on.

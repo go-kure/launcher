@@ -44,8 +44,16 @@ func datastoreProps(image, size string, replicas int) map[string]any {
 		"image":    image,
 		"replicas": replicas,
 		"ports":    []any{map[string]any{"name": "db", "port": 3306}},
-		"storage":  map[string]any{"size": size},
+		"storage":  map[string]any{"enabled": true, "size": size},
 	}
+}
+
+// A volume written without its switch is refused by the build itself, for a caller that
+// runs no document check: it is never left out in silence.
+func TestDatastoreRefusesStorageNobodySwitched(t *testing.T) {
+	props := datastoreProps("reg.example/db:1", "10Gi", 1)
+	props["storage"] = map[string]any{"size": "10Gi"}
+	wantError(t, buildDatastore(t, &oam.NoopPolicy{}, props), "properties.storage", "enabled: true", "enabled: false")
 }
 
 // TestDatastorePolicyRefusals: a replica count, a storage size and an image over the environment

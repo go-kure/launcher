@@ -23,6 +23,7 @@ spec:
           protocol: {type: string, default: TCP}
     storage:
       type: object
+      enabledByDefault: false
       properties:
         size: {type: string, required: true}
         mountPath: {type: string, default: /data}
@@ -52,11 +53,13 @@ spec:
     args: {type: array, items: {type: string}}
     config:
       type: object
+      enabledByDefault: false
       properties:
         mountPath: {type: string, required: true}
         data: {type: object, required: true, additionalPropertiesSchema: {type: string}}
     disruption:
       type: object
+      enabledByDefault: false
       properties:
         maxUnavailable: {types: [integer, string], required: true}
     restartToken: {type: string}
@@ -83,7 +86,7 @@ spec:
 
     - id: config
       type: configmap@v1
-      when: ${ inputs.config != null }
+      when: ${ inputs.config.enabled }
       properties:
         data: "${ inputs.config.data }"
 
@@ -113,20 +116,20 @@ spec:
                   ${ inputs.ports.map(p, {'name': p.name, 'containerPort': p.port,
                   'protocol': p.protocol}) }
                 volumeMounts: >-
-                  ${ (inputs.storage != null ?
+                  ${ (inputs.storage.enabled ?
                   [{'name': 'data', 'mountPath': inputs.storage.mountPath}] : []) +
-                  (inputs.config != null ?
+                  (inputs.config.enabled ?
                   [{'name': 'config', 'mountPath': inputs.config.mountPath}] : []) }
             volumes: >-
-              ${ inputs.config != null ?
+              ${ inputs.config.enabled ?
               [{'name': 'config', 'configMap': {'name': components.config.name}}] : [] }
         volumeClaimTemplates: >-
-          ${ inputs.storage != null ?
+          ${ inputs.storage.enabled ?
           [{'metadata': {'name': 'data'},
           'spec': {'accessModes': ['ReadWriteOnce'], 'resources': {'requests': {'storage': inputs.storage.size}}}}] : [] }
       traits:
         - type: disruption.launcher.gokure.dev@v1
-          when: ${ inputs.disruption != null }
+          when: ${ inputs.disruption.enabled }
           properties:
             maxUnavailable: "${ inputs.disruption.maxUnavailable }"
             pdbName: "${ self.name }-budget"

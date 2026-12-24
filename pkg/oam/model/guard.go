@@ -1,12 +1,17 @@
 package model
 
 import (
+	"maps"
 	"math"
+	"slices"
+	"strconv"
 	"strings"
 
 	"cel.dev/cel-go/cel"
 	celast "cel.dev/cel-go/common/ast"
 	"cel.dev/cel-go/common/types"
+
+	"github.com/go-kure/launcher/pkg/oam"
 )
 
 // An entry of spec.components that has a when is emitted only when the when is true, so a read of
@@ -22,24 +27,129 @@ type condComponent struct {
 	pure     bool          // its terms read only the variables of the model (pureTerms)
 }
 
+// The switch of a feature is guarded the same way (go-kure/launcher#2072). A field that a feature
+// requires holds a value only while the feature is on, so it, and the group as a whole, is read only
+// where inputs.<feature>.enabled is known to be true. The sets of guarded and allowed names hold the
+// id of an entry whose when holds, and "inputs.<feature>" for a switch that is true; an id holds no
+// dot, so the two never meet.
+
 // formScope is what the form scan knows about the entries of spec.components: the names that are not
-// readable yet, the entries that have a when, and the ones whose when the reading entry's own when
-// already holds.
+// readable yet, the entries that have a when, and the names that the reading entry's own when already
+// holds. groups are the inputs that are settings groups.
 type formScope struct {
 	notYet  map[string]bool
 	conds   map[string]condComponent
 	allowed map[string]bool
+	groups  map[string]settingsGroup
 }
 
-// scanState is the position of the scan: hidesLocals and hidesComponents are true inside the scope
-// of a loop or bind variable of that name, which hides the model's own, inComp inside a
+// settingsGroup is what the form scan knows of one input that is a settings group: its declared
+// keys, whether it is a feature, and the fields of it that hold a value only while it is on.
+type settingsGroup struct {
+	feature  bool
+	declared map[string]bool
+	required map[string]bool
+}
+
+func settingsGroups(inputs map[string]oam.PropertySchema) map[string]settingsGroup {
+	out := map[string]settingsGroup{}
+	for name, s := range inputs {
+		if !isSettingsGroup(s) {
+			continue
+		}
+		g := settingsGroup{feature: s.EnabledByDefault != nil, declared: map[string]bool{}, required: map[string]bool{}}
+		for key, field := range s.Properties {
+			g.declared[key] = true
+			// Required is how a model built without Load writes it.
+			when := field.RequiredWhen
+			if g.feature && key != switchField && (field.Required || when != nil && when.Key == switchField && when.Equals == true) {
+				g.required[key] = true
+			}
+		}
+		out[name] = g
+	}
+	return out
+}
+
+// scanState is the position of the scan: hidesInputs, hidesLocals and hidesComponents are true inside
+// the scope of a loop or bind variable of that name, which hides the model's own, inComp inside a
 // comprehension or a bind, where such a variable can hide a name of a test, and guarded holds the
-// entries whose when holds here.
+// names that hold here.
 type scanState struct {
+	hidesInputs     bool
 	hidesLocals     bool
 	hidesComponents bool
 	inComp          bool
 	guarded         map[string]bool
+}
+
+// groupRead names the settings group that e reads, as `inputs.<group>` does.
+func (f *formScope) groupRead(e celast.Expr, st scanState) (string, settingsGroup, bool) {
+	if e.Kind() != celast.SelectKind || e.AsSelect().IsTestOnly() || e.AsSelect().Operand().Kind() != celast.IdentKind {
+		return "", settingsGroup{}, false
+	}
+	// A leading dot names the global even where a loop or bind variable hides it.
+	if id := e.AsSelect().Operand().AsIdent(); id != ".inputs" && (st.hidesInputs || id != "inputs") {
+		return "", settingsGroup{}, false
+	}
+	name := e.AsSelect().FieldName()
+	g, ok := f.groups[name]
+	return name, g, ok
+}
+
+// switchOf gives "inputs.<feature>" for a term that is that feature's switch read alone. A
+// comparison with true, or a local that holds the switch, is another term and guards nothing.
+func (f *formScope) switchOf(term celast.Expr) (string, bool) {
+	if term.Kind() != celast.SelectKind || term.AsSelect().IsTestOnly() || term.AsSelect().FieldName() != switchField {
+		return "", false
+	}
+	name, g, ok := f.groupRead(term.AsSelect().Operand(), scanState{})
+	return inputsPrefix + name, ok && g.feature
+}
+
+// guardText says where a value that the feature name requires may be read.
+func guardText(name string) string {
+	on := inputsPrefix + name + "." + switchField
+	return "read it only where " + on + " is true: in the true branch of " + on + " ? a : b, right of !" + on +
+		" || or of " + on + " &&, or below a when of a component or a trait that holds " + on
+}
+
+// refuseFieldRead says why a read of a field of a settings group is refused at st, or returns the
+// empty string.
+func (f *formScope) refuseFieldRead(name string, g settingsGroup, field string, st scanState) string {
+	key := inputsPrefix + name
+	if !g.required[field] || st.guarded[key] || f.allowed[key] {
+		return ""
+	}
+	return key + "." + field + " is required only while the feature is on, so " + guardText(name)
+}
+
+// refuseGroupRead is refuseFieldRead for the group as a whole, which a read can take any field of.
+func (f *formScope) refuseGroupRead(name string, g settingsGroup, st scanState) string {
+	key := inputsPrefix + name
+	if len(g.required) == 0 || st.guarded[key] || f.allowed[key] {
+		return ""
+	}
+	return key + " as a whole holds " + strings.Join(slices.Sorted(maps.Keys(g.required)), ", ") +
+		", required only while the feature is on, so " + guardText(name)
+}
+
+// refuseNullTest says why `inputs.<group> == null` is refused.
+func refuseNullTest(name string, g settingsGroup) string {
+	repair := "compare one of its keys with null"
+	if g.feature {
+		repair = "test " + inputsPrefix + name + "." + switchField
+	}
+	return inputsPrefix + name + " is always there, so it is never null: " + repair
+}
+
+// refuseKeyTest says why a test for the declared key of a group is refused.
+func refuseKeyTest(name string, g settingsGroup, key string) string {
+	repair := "compare " + inputsPrefix + name + "." + key + " with null"
+	if g.feature {
+		repair = "test " + inputsPrefix + name + "." + switchField
+	}
+	return strconv.Quote(key) + " is a declared key of " + inputsPrefix + name + ", which is always there: " + repair
 }
 
 // refuseComponentRead says why a read of components.<id> is refused at st, or returns the empty
@@ -64,46 +174,58 @@ func (f *formScope) refuseComponentRead(id string, st scanState) string {
 	return ""
 }
 
-// guardedBy returns guarded with every entry added whose when the test holds.
+// guardedBy returns guarded with every name added that holds where the test is true.
 func (f *formScope) guardedBy(guarded map[string]bool, test celast.Expr) map[string]bool {
-	have := andTerms(test)
-	out := guarded
-	for id, c := range f.conds {
-		if guarded[id] || !holdsAll(have, c.terms) {
-			continue
-		}
-		if len(out) == len(guarded) {
-			out = make(map[string]bool, len(guarded)+1)
-			for k := range guarded {
-				out[k] = true
-			}
-		}
-		out[id] = true
+	out := f.allowedBy(andTerms(test))
+	if out == nil {
+		return guarded
 	}
+	maps.Copy(out, guarded)
 	return out
 }
 
-// allowedBy returns the entries whose when the terms of a reading entry's own when hold: the reading
-// entry is emitted only when they are.
+// guardedByFalse is guardedBy for what runs only where the test is false, the right side of
+// `test ||`: each term `!x` of the test is false, so x is true.
+func (f *formScope) guardedByFalse(guarded map[string]bool, test celast.Expr) map[string]bool {
+	for _, t := range operands(test, "_||_") {
+		if t.Kind() == celast.CallKind && t.AsCall().FunctionName() == "!_" {
+			guarded = f.guardedBy(guarded, t.AsCall().Args()[0])
+		}
+	}
+	return guarded
+}
+
+// allowedBy returns the names that the terms have hold: the entries whose when they hold, and the
+// switches among them. For the terms of a reading entry's own when, the reading entry is emitted only
+// when they hold.
 func (f *formScope) allowedBy(have []celast.Expr) map[string]bool {
-	var out map[string]bool
+	out := map[string]bool{}
 	for id, c := range f.conds {
 		if holdsAll(have, c.terms) {
-			if out == nil {
-				out = map[string]bool{}
-			}
 			out[id] = true
 		}
+	}
+	for _, term := range have {
+		if key, ok := f.switchOf(term); ok {
+			out[key] = true
+		}
+	}
+	if len(out) == 0 {
+		return nil
 	}
 	return out
 }
 
 // andTerms is the top-level && terms of e: the operands of a chain of &&, whatever its shape.
-func andTerms(e celast.Expr) []celast.Expr {
-	if e.Kind() == celast.CallKind && e.AsCall().FunctionName() == "_&&_" {
+func andTerms(e celast.Expr) []celast.Expr { return operands(e, "_&&_") }
+
+// operands is the operands of a chain of the operator op, whatever its shape, and e itself where it
+// is no such chain.
+func operands(e celast.Expr, op string) []celast.Expr {
+	if e.Kind() == celast.CallKind && e.AsCall().FunctionName() == op {
 		var out []celast.Expr
 		for _, a := range e.AsCall().Args() {
-			out = append(out, andTerms(a)...)
+			out = append(out, operands(a, op)...)
 		}
 		return out
 	}

@@ -107,7 +107,7 @@ func TestWorkloadTakesOuterTraitsInEveryMode(t *testing.T) {
 		kind  string
 	}{
 		"service": {map[string]any{"image": "reg/orders:1", "port": 8080}, "Deployment"},
-		"exposed": {map[string]any{"image": "reg/orders:1", "port": 8080, "exposure": map[string]any{"hostnames": []any{"orders.example"}}}, "Deployment"},
+		"exposed": {map[string]any{"image": "reg/orders:1", "port": 8080, "exposure": map[string]any{"enabled": true, "hostnames": []any{"orders.example"}}}, "Deployment"},
 		"worker":  {map[string]any{"image": "reg/orders:1", "mode": "worker"}, "Deployment"},
 		"job":     {map[string]any{"image": "reg/orders:1", "mode": "job"}, "Job"},
 	} {

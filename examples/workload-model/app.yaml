@@ -24,14 +24,17 @@ spec:
           - name: POD_NAME
             valueFrom: {fieldRef: {fieldPath: metadata.name}}
         volume:
+          enabled: true
           size: 1Gi
           mountPath: /data
           backup:
             schedule: "0 3 * * *"
             repository: orders-restic
         exposure:
+          enabled: true
           hostnames: [orders.example.org]
         database:
+          enabled: true
           storageSize: 5Gi
           version: "17"
           backup:
@@ -43,6 +46,7 @@ spec:
             schedules:
               - {name: daily, schedule: "0 0 3 * * *"}
         monitoring:
+          enabled: true
           path: /metrics
           interval: 30s
           rules:
@@ -58,7 +62,7 @@ spec:
         mode: worker
         image: registry.example.org/ledger-sync:1.0.0
         replicas: 2
-        monitoring: {port: 9090}
+        monitoring: {enabled: true, port: 9090}
 
     # A job that writes to a volume.
     - name: nightly-report
@@ -70,4 +74,4 @@ spec:
         resources:
           requests: {cpu: 100m, memory: 128Mi}
           limits: {memory: 256Mi}
-        volume: {size: 1Gi, mountPath: /out}
+        volume: {enabled: true, size: 1Gi, mountPath: /out}

@@ -14,7 +14,9 @@ import (
 // input, at the top level of the schema, that set the key.
 type inputFieldDecision struct {
 	accepted bool
-	body     []string
+	// inputOnly accepts the key on the input itself and refuses it below.
+	inputOnly bool
+	body      []string
 }
 
 // inputFieldDecisions holds a decision for every field of oam.PropertySchema, by
@@ -50,9 +52,9 @@ var inputFieldDecisions = map[string]inputFieldDecision{
 	// it, and nothing holds one a model document states (go-kure/launcher#1956).
 	"derived":     {body: []string{"type: string", "derived: The component name."}},
 	"derivedKind": {body: []string{"type: string", "derivedKind: name"}},
-	// enabledByDefault is refused until the loader builds a feature from it: an
-	// input that only carried it would have no switch (go-kure/launcher#2072).
-	"enabledByDefault": {body: []string{"type: object", "properties: {enabled: {type: boolean, default: true}}", "enabledByDefault: true"}},
+	// enabledByDefault makes an input a feature, and only the input itself
+	// (go-kure/launcher#2072).
+	"enabledByDefault": {inputOnly: true, body: []string{"type: object", "properties: {a: {type: string}}", "enabledByDefault: true"}},
 	// A rule sits on a property of an object and names a sibling, so the body is
 	// an object whose property b is required when its sibling a is set.
 	"requiredWhen": {accepted: true, body: []string{"type: object", "properties: {a: {type: string}, b: {type: string, requiredWhen: {key: a}}}"}},
@@ -98,12 +100,13 @@ func TestLoad_InputSchemaFieldDecisions(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				m, err := loadNoPanic(withInputs(t, inputBlock(nesting, d.body)))
+				accepted := d.accepted || d.inputOnly && nesting == ""
 				switch {
-				case d.accepted && err != nil:
+				case accepted && err != nil:
 					t.Errorf("an input that sets %q was refused, and the recorded decision accepts it: %v", key, err)
-				case !d.accepted && err == nil:
+				case !accepted && err == nil:
 					t.Errorf("an input that sets %q was accepted, and the recorded decision refuses it: %+v", key, m.Spec.Inputs)
-				case !d.accepted && (!errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), path+": ") || !strings.Contains(err.Error(), key)):
+				case !accepted && (!errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), path+": ") || !strings.Contains(err.Error(), key)):
 					t.Errorf("error %q must wrap ErrInvalid, name %s and say %s", err, path, key)
 				}
 			})

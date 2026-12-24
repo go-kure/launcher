@@ -93,7 +93,8 @@ func TestCompile_AReadersWhenCarriesTheGuard(t *testing.T) {
 	}{
 		"its when holds the terms":     {"      when: \"${ inputs.db && inputs.x }\"\n", "${ components.db.name }", nil},
 		"in any order":                 {"      when: \"${ inputs.x && inputs.db }\"\n", "${ components.db.app_secret.name }", nil},
-		"its own when reads it":        {"      when: \"${ inputs.db && components.db.name == 'db' }\"\n", "x", []string{"spec.components[1].when", "components.db", "not readable"}},
+		"its own when reads it":        {"      when: \"${ components.db.name == 'db' && inputs.db }\"\n", "x", []string{"spec.components[1].when", "components.db", "not readable"}},
+		"its own when tests it first":  {"      when: \"${ inputs.db && components.db.name == 'db' }\"\n", "x", nil},
 		"its when lacks the terms":     {"      when: \"${ inputs.x }\"\n", "${ components.db.name }", []string{"spec.components[1].properties.data.x", "components.db", "not readable"}},
 		"its when has only one of two": {"      when: \"${ inputs.db }\"\n", "${ components.db.name }", nil},
 	} {

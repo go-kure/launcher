@@ -107,7 +107,9 @@ object: a key the object does not declare, the property itself, a `required` pro
 of another type than the key's or outside its `enum`. It refuses a `requiredWhen` on a node that is
 no property of an object (an input itself, an array's `items`, an `additionalPropertiesSchema`), which
 has no sibling to name. A rule with `equals` reads the sibling's `default` while the sibling is not
-written. The loader refuses `enabledByDefault` at any depth (go-kure/launcher#2072). A node that sets both `default` and `required: true` is refused with its
+written. The loader takes `enabledByDefault` on an input that is an object with declared fields, and
+refuses it on anything else and at any depth below an input; see "Settings groups and features"
+below (go-kure/launcher#2072). A node that sets both `default` and `required: true` is refused with its
 path: a field with a default is never missing. For the same reason a `default` that leaves out a
 `required` field of an object in it is refused. So is a default that has a key that is no string
 in an object with declared fields or a value schema. The defaults of all inputs, expanded with the
@@ -438,9 +440,29 @@ for a declared key, and still tests a key that an open object does not declare. 
 refused, because an input is a variable and not a map field. A null in an operator or a method
 call, such as `inputs.x + 'a'`, compiles and fails at run time.
 
-An object that nobody wrote and that has no default is null as a whole: `inputs.obj.key` fails on
-it, so test `inputs.obj != null` first. Writing it, as `obj: {}` does, fills its fields. A nested
-field is `dyn`, so a `when` cannot be the bare field: write `${ inputs.obj.flag == true }`.
+An object below an input that nobody wrote and that has no default is null as a whole:
+`inputs.obj.sub.key` fails on it, so test `inputs.obj.sub != null` first. Writing it, as `sub: {}`
+does, fills its fields. A nested field is `dyn`, so a `when` cannot be the bare field: write
+`${ inputs.obj.flag == true }`.
+
+**Settings groups and features.** An input that is an object with declared fields is a settings
+group, and it is there in every expression: a group nobody wrote reads its defaults. A group with a
+`required` field must be written, unless it is a feature that is off by default. A group that
+declares `enabledByDefault` is a feature, switched by the boolean field `enabled` that the loader
+adds; a group may not declare that field itself. A feature that is off by default and written says
+`enabled: true` or `enabled: false`, an empty group included, and the document check and the build
+refuse it otherwise. A `required` field of a feature is required only while it is on. A feature may
+not be declared `required` or with a `default`, and a group that must always be written may not be a
+key of `spec.exclusive`.
+
+An expression reads the switch as `inputs.<group>.enabled`, which is never null. A field that is
+required only while the feature is on, and a whole group that holds one, is read only where the
+switch is known to be true: below a `when` of the component or trait that holds
+`inputs.<group>.enabled` as a term of `&&`, in the true branch of `inputs.<group>.enabled ? a : b`,
+right of `!inputs.<group>.enabled ||` and right of `inputs.<group>.enabled &&`. A comparison of the
+switch with `true`, a local that holds it and a test inside a comprehension grant nothing.
+`inputs.<group> == null`, `!= null` and `'field' in inputs.<group>` with a declared field are refused
+when the model is registered, since their answer never changes.
 
 A field that is null only because the input did not write it is not written into a property. A
 model can pass an input object on whole (`resources: ${ inputs.resources }`), and the component

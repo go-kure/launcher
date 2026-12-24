@@ -25,6 +25,8 @@ func inputReadsOf(ast *cel.Ast) []string {
 			return
 		}
 		if name, ok := strings.CutPrefix(e.AsIdent(), inputsPrefix); ok {
+			// The switch of a feature is a variable of its own, and a read of its input.
+			name, _, _ = strings.Cut(name, ".")
 			names = append(names, name)
 		}
 	}))
@@ -53,7 +55,8 @@ func inputPathOf(ast *cel.Ast) []string {
 		return nil
 	}
 	slices.Reverse(fields)
-	return append([]string{name}, fields...)
+	// The name of a feature's switch holds its input and the field.
+	return append(strings.Split(name, "."), fields...)
 }
 
 // derivedInputs returns the inputs of a trait as the rule publishes them: the inputs of the
