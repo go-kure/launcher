@@ -147,14 +147,18 @@ func TestComponentSchemas_FullDepth(t *testing.T) {
 		} else {
 			// The descriptions are held on the kinds of the Kubernetes API, of
 			// the Gateway API, of cert-manager, of External Secrets, of
-			// CloudNativePG, of the mariadb-operator and of the Prometheus operator,
-			// which are complete; the others follow with their gaps.
+			// CloudNativePG, of the mariadb-operator, of the Prometheus operator,
+			// Cilium, MetalLB and the Garage operator, which are complete; the
+			// others follow with their gaps.
 			w.described = strings.HasPrefix(types[0].PkgPath(), "k8s.io/") || strings.HasPrefix(types[0].PkgPath(), "sigs.k8s.io/gateway-api/") ||
 				strings.HasPrefix(types[0].PkgPath(), "github.com/cert-manager/") ||
 				strings.HasPrefix(types[0].PkgPath(), "github.com/external-secrets/") ||
 				strings.HasPrefix(types[0].PkgPath(), "github.com/cloudnative-pg/") ||
 				strings.HasPrefix(types[0].PkgPath(), "github.com/mariadb-operator/") ||
-				strings.HasPrefix(types[0].PkgPath(), "github.com/prometheus-operator/")
+				strings.HasPrefix(types[0].PkgPath(), "github.com/prometheus-operator/") ||
+				strings.HasPrefix(types[0].PkgPath(), "github.com/cilium/") ||
+				strings.HasPrefix(types[0].PkgPath(), "go.universe.tf/metallb/") ||
+				strings.HasPrefix(types[0].PkgPath(), "github.com/rajsinghtech/garage-operator/")
 			props := map[string]oam.PropertySchema{}
 			for name, node := range schema {
 				if _, renamed := coreKindRenamedFields[kind][name]; !renamed {

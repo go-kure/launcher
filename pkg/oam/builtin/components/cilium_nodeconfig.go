@@ -44,7 +44,7 @@ func (h *CiliumNodeConfigHandler) declaredSchema() map[string]oam.PropertySchema
 	return map[string]oam.PropertySchema{
 		"defaults": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true, Required: true,
-			Description: "Required. CiliumNodeConfig spec.defaults: Cilium configuration keys with their values, all strings, read by the agent of a selected node as it reads its configuration ConfigMap. Launcher checks neither a key nor a value.",
+			Description: "Required. CiliumNodeConfig spec.defaults: Cilium configuration keys with their values, all strings, read by the agent of a selected node as it reads its configuration ConfigMap. Launcher takes any key, and holds a value that is not null to being a string, no more.",
 		},
 		"nodeSelector": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true, Required: true,

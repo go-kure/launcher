@@ -1,8 +1,11 @@
 package components_test
 
 import (
+	"reflect"
 	"strings"
 	"testing"
+
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/components"
@@ -167,30 +170,49 @@ func TestNetworkSchemas_StillTake(t *testing.T) {
 }
 
 // The decode drops a null entry of a map at any depth, and the schema check
-// holds only the other entries to the value type: a document with one builds, as
-// it did where the object above the map was open.
+// holds only the other entries to the value type: a document with one builds the
+// objects it builds without it, as it did where the object above the map was
+// open. An entry written as "" is kept, which the last case of a kind holds.
 func TestNetworkSchemas_StillTakeANullMapEntry(t *testing.T) {
 	labels := func(entries map[string]any) map[string]any { return map[string]any{"matchLabels": entries} }
-	for name, entries := range map[string]map[string]any{
-		"a null entry": {"tier": nil},
-		"no entry":     {},
-		"one entry":    {"tier": "web", "zone": nil},
-	} {
-		for kind, props := range map[string]map[string]any{
-			"cilium-egressgatewaypolicy": {
+	for kind, document := range map[string]func(map[string]any) map[string]any{
+		"cilium-egressgatewaypolicy": func(entries map[string]any) map[string]any {
+			return map[string]any{
 				"selectors":        []any{map[string]any{"podSelector": labels(entries)}},
 				"destinationCIDRs": []any{"0.0.0.0/0"},
 				"egressGateway":    map[string]any{"nodeSelector": labels(entries)},
-			},
-			"cilium-nodeconfig":       {"defaults": entries, "nodeSelector": labels(entries)},
-			"metallb-l2advertisement": {"nodeSelectors": []any{labels(entries)}},
+			}
+		},
+		"cilium-nodeconfig": func(entries map[string]any) map[string]any {
+			return map[string]any{"defaults": entries, "nodeSelector": labels(entries)}
+		},
+		"metallb-l2advertisement": func(entries map[string]any) map[string]any {
+			return map[string]any{"nodeSelectors": []any{labels(entries)}}
+		},
+	} {
+		build := func(t *testing.T, entries map[string]any) []*client.Object {
+			t.Helper()
+			objects, checkErr, buildErr := buildObjects(kind, document(entries))
+			if checkErr != nil || buildErr != nil {
+				t.Fatalf("%v does not build: %v %v", entries, checkErr, buildErr)
+			}
+			return objects
+		}
+		for name, tc := range map[string]struct{ entries, same map[string]any }{
+			"a null entry":            {map[string]any{"tier": nil}, map[string]any{}},
+			"one entry beside a null": {map[string]any{"tier": "web", "zone": nil}, map[string]any{"tier": "web"}},
 		} {
 			t.Run(kind+" "+name, func(t *testing.T) {
-				if err := certBuild(kind, networkKinds[kind], props); err != nil {
-					t.Error(err)
+				if !reflect.DeepEqual(build(t, tc.entries), build(t, tc.same)) {
+					t.Errorf("%v builds other objects than %v", tc.entries, tc.same)
 				}
 			})
 		}
+		t.Run(kind+" an empty string is an entry", func(t *testing.T) {
+			if reflect.DeepEqual(build(t, map[string]any{"tier": ""}), build(t, map[string]any{})) {
+				t.Error(`an entry written as "" is lost`)
+			}
+		})
 	}
 }
 

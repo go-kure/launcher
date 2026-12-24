@@ -2,11 +2,13 @@ package components_test
 
 import (
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
@@ -163,11 +165,12 @@ var nullMapModules = []string{
 }
 
 // TestFullDepth_NullMapEntries holds a null entry of every typed map to what the
-// parser says of it. The schema check drops the entry, so a parser that refuses
-// it would never see it, and the document would build without a word.
+// parser makes of it. The schema check drops the entry, so a parser that refuses
+// it would never see it, and one that writes it would lose it without a word.
 func TestFullDepth_NullMapEntries(t *testing.T) {
 	null := map[string]any{"k": nil}
 	compared := 0
+	walked := map[string]bool{}
 
 	handlers := registry.ComponentHandlers()
 	for _, kind := range slices.Sorted(maps.Keys(enumKindTypes(t))) {
@@ -176,24 +179,33 @@ func TestFullDepth_NullMapEntries(t *testing.T) {
 		if !ok || fullDepthOwnShape[kind] || !slices.ContainsFunc(nullMapModules, func(m string) bool { return strings.HasPrefix(pkg, m) }) {
 			continue
 		}
-		parse := func(props map[string]any) error {
+		parse := func(props map[string]any) ([]*client.Object, error) {
 			config, err := handlers[kind].ToApplicationConfig(&oam.Component{Name: "web", Type: kind, Properties: props}, "data")
 			if err != nil {
-				return err
+				return nil, err
 			}
-			_, err = config.Generate(stack.NewApplication("web", "data", config))
-			return err
+			return config.Generate(stack.NewApplication("web", "data", config))
 		}
 		for _, path := range schemaMapPaths(provider.PropertySchema()) {
 			compared++
+			for _, module := range nullMapModules {
+				walked[module] = walked[module] || strings.HasPrefix(pkg, module)
+			}
 			if checkErr, buildErr := buildDocument(kind, nullMapDocument(kind, path, map[string]any{})); checkErr != nil || buildErr != nil {
 				t.Errorf("%s %s: the case does not build without the null: %v %v", kind, path, checkErr, buildErr)
 				continue
 			}
-			if err := parse(nullMapDocument(kind, path, null)); err != nil {
-				if checkErr, buildErr := buildDocument(kind, nullMapDocument(kind, path, null)); checkErr == nil && buildErr == nil {
+			parsed, err := parse(nullMapDocument(kind, path, null))
+			checked, checkErr, buildErr := buildObjects(kind, nullMapDocument(kind, path, null))
+			switch {
+			case err != nil:
+				if checkErr == nil && buildErr == nil {
 					t.Errorf("%s %s: the parser refuses a null entry and the document builds: %v", kind, path, err)
 				}
+			case checkErr != nil || buildErr != nil:
+				t.Errorf("%s %s: the parser takes a null entry and the document is refused: %v %v", kind, path, checkErr, buildErr)
+			case !reflect.DeepEqual(parsed, checked):
+				t.Errorf("%s %s: the schema check changes what a null entry builds", kind, path)
 			}
 		}
 	}
@@ -228,5 +240,10 @@ func TestFullDepth_NullMapEntries(t *testing.T) {
 	// A walk that finds no map passes every case above.
 	if compared < 100 {
 		t.Errorf("compared %d typed maps, want the maps of the pod specs and more", compared)
+	}
+	for _, module := range nullMapModules {
+		if !walked[module] {
+			t.Errorf("no typed map of a kind of %s was compared", module)
+		}
 	}
 }

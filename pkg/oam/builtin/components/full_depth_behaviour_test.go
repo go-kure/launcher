@@ -9,6 +9,7 @@ import (
 	"github.com/go-kure/kure/pkg/stack"
 	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
@@ -17,20 +18,26 @@ import (
 // buildDocument checks a one-component document of the given kind against its
 // schema and builds what the check returns, as a build of the document does.
 func buildDocument(kind string, props map[string]any) (checkErr, buildErr error) {
+	_, checkErr, buildErr = buildObjects(kind, props)
+	return checkErr, buildErr
+}
+
+// buildObjects is buildDocument with the objects the build emits.
+func buildObjects(kind string, props map[string]any) (objects []*client.Object, checkErr, buildErr error) {
 	handler := registry.ComponentHandlers()[kind]
 	transformer := oam.NewTransformer(map[string]oam.ComponentHandler{kind: handler}, nil)
 	app, err := transformer.ValidateAuthoredProperties(&oam.Application{Spec: oam.ApplicationSpec{
 		Components: []oam.Component{{Name: "web", Type: kind, Properties: props}},
 	}})
 	if err != nil {
-		return err, nil
+		return nil, err, nil
 	}
 	config, err := handler.ToApplicationConfig(&app.Spec.Components[0], "data")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	_, err = config.Generate(stack.NewApplication("web", "data", config))
-	return nil, err
+	objects, err = config.Generate(stack.NewApplication("web", "data", config))
+	return objects, nil, err
 }
 
 func depthIngress(rule map[string]any) map[string]any {
