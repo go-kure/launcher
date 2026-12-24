@@ -38,12 +38,6 @@ func ExpandedParts(c *Compiled, tr *oam.Transformer, sc Scope) (map[string]map[s
 	return exp.components, published, nil
 }
 
-// CheckInputs checks the inputs of a document as a load does, and returns them as the
-// engine reads them.
-func CheckInputs(inputs map[string]oam.PropertySchema) (map[string]oam.PropertySchema, error) {
-	return validateInputs(inputs)
-}
-
 // SetBuildClock replaces the time source of the build deadline and returns the undo.
 func SetBuildClock(f func() time.Time) func() {
 	old := buildClock

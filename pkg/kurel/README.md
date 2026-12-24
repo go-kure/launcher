@@ -91,8 +91,10 @@ err := kurel.CheckValues(ctx, pkg,
 
 It holds, in this order:
 
-1. The input declarations of the package to the rules of a model's inputs, in the same words. An input cannot be
-   named `facts`, `presets` or `secrets`, which are keys of the values. The type `image` is refused: image inputs
+1. The input declarations of the package to the rules of a model's inputs, in the same words. Settings groups and
+   features are read as a model reads them: a feature is switched by `enabled`, as in
+   `--set database.enabled=true`. An input cannot be named `facts`, `presets` or `secrets`, which are keys of the
+   values. The type `image` is refused: image inputs
    are not built yet, and the step that builds them moves these rules to the load.
 2. Each values file: a mapping or nothing, one document, at most 1 MiB, at most 10000 keys in one mapping at any
    depth, no anchors, aliases or merge keys (as in a package document), no NaN or Inf. The key and alias rules

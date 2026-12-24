@@ -13,17 +13,18 @@ import (
 // It returns the declarations to use for the values: a caller reads these, not the
 // ones it gave, which are not changed.
 func CheckInputs(inputs map[string]oam.PropertySchema, groups []oam.ExclusiveGroup) (map[string]oam.PropertySchema, error) {
-	if err := validateInputs(inputs); err != nil {
+	declared, err := validateInputs(inputs)
+	if err != nil {
 		return nil, err
 	}
 	atMostOne := slices.Clone(groups)
 	for i := range atMostOne {
 		atMostOne[i].Required = false
 	}
-	if err := validateExclusive(atMostOne, inputs); err != nil {
+	if err := validateExclusive(atMostOne, declared); err != nil {
 		return nil, err
 	}
-	return inputs, nil
+	return declared, nil
 }
 
 // FillInputs returns the values an expression reads for inputs declared as schemas
