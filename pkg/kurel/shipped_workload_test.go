@@ -176,8 +176,8 @@ func TestShippedWorkloadModeIsRefused(t *testing.T) {
 
 // TestShippedWorkloadParts: each optional input switches its part on, in every mode it applies to.
 func TestShippedWorkloadParts(t *testing.T) {
-	const volume = "        volume: {size: 1Gi, mountPath: /data}\n"
-	const database = "        database: {storageSize: 1Gi}\n"
+	const volume = "        volume: {enabled: true, size: 1Gi, mountPath: /data}\n"
+	const database = "        database: {enabled: true, storageSize: 1Gi}\n"
 	tests := []struct {
 		name, props string
 		present     []string
@@ -193,11 +193,12 @@ func TestShippedWorkloadParts(t *testing.T) {
 			[]string{"Deployment", "Service", "ServiceAccount", "Cluster"}, []string{"name: DATABASE_URI", "name: orders-db-app", "key: uri"}},
 		{"database in job mode", "        mode: job\n        image: reg/orders:1\n" + database,
 			[]string{"Job", "Cluster"}, []string{"name: DATABASE_URI", "name: orders-db-app"}},
-		{"exposure", "        image: reg/orders:1\n        exposure: {hostnames: [orders.example.org]}\n",
+		{"exposure", "        image: reg/orders:1\n        exposure: {enabled: true, hostnames: [orders.example.org]}\n",
 			[]string{"Deployment", "Service", "ServiceAccount", "Ingress"}, []string{"host: orders.example.org", "name: orders-app"}},
-		{"volume backup", "        image: reg/orders:1\n        volume: {size: 1Gi, mountPath: /data, backup: {schedule: \"0 3 * * *\", repository: restic-secret}}\n",
+		{"volume backup", "        image: reg/orders:1\n        volume: {enabled: true, size: 1Gi, mountPath: /data, backup: {schedule: \"0 3 * * *\", repository: restic-secret}}\n",
 			[]string{"Deployment", "Service", "ServiceAccount", "PersistentVolumeClaim", "ReplicationSource"}, []string{"sourcePVC: orders-data", "repository: restic-secret"}},
 		{"database backup", "        image: reg/orders:1\n" + `        database:
+          enabled: true
           storageSize: 1Gi
           backup:
             objectStore:
@@ -208,15 +209,15 @@ func TestShippedWorkloadParts(t *testing.T) {
             schedules:
               - {name: daily, schedule: "0 0 3 * * *"}
 `, []string{"Deployment", "Service", "ServiceAccount", "Cluster", "ObjectStore", "ScheduledBackup"}, []string{"name: orders-db-daily", "method: plugin"}},
-		{"monitoring in service mode", "        image: reg/orders:1\n        monitoring: {path: /metrics}\n",
+		{"monitoring in service mode", "        image: reg/orders:1\n        monitoring: {enabled: true, path: /metrics}\n",
 			[]string{"Deployment", "Service", "ServiceAccount", "VMServiceScrape"}, nil},
 		// A worker and a job write no container port, so only a number is a usable endpoint: the
 		// model writes it as portNumber.
-		{"monitoring in worker mode", "        mode: worker\n        image: reg/orders:1\n        monitoring: {port: 9090}\n",
+		{"monitoring in worker mode", "        mode: worker\n        image: reg/orders:1\n        monitoring: {enabled: true, port: 9090}\n",
 			[]string{"Deployment", "ServiceAccount", "VMPodScrape"}, []string{"portNumber: 9090"}},
-		{"monitoring in job mode", "        mode: job\n        image: reg/orders:1\n        monitoring: {port: 9090}\n",
+		{"monitoring in job mode", "        mode: job\n        image: reg/orders:1\n        monitoring: {enabled: true, port: 9090}\n",
 			[]string{"Job", "VMPodScrape"}, []string{"portNumber: 9090"}},
-		{"monitoring rules", "        image: reg/orders:1\n        monitoring:\n          rules:\n            - name: availability\n              rules:\n                - {alert: Down, expr: \"up == 0\", for: 5m}\n",
+		{"monitoring rules", "        image: reg/orders:1\n        monitoring:\n          enabled: true\n          rules:\n            - name: availability\n              rules:\n                - {alert: Down, expr: \"up == 0\", for: 5m}\n",
 			[]string{"Deployment", "Service", "ServiceAccount", "VMServiceScrape", "VMRule"}, []string{"alert: Down"}},
 	}
 	for _, tt := range tests {
@@ -246,6 +247,7 @@ func TestShippedWorkloadDatabases(t *testing.T) {
           - name: AUDIT_DB_PASSWORD
             valueFrom: {secretKeyRef: {name: audit-credentials, key: password}}
         database:
+          enabled: true
           storageSize: 1Gi
           managedRoles:
             - {name: audit, login: true, passwordSecret: audit-credentials}
@@ -280,7 +282,7 @@ func TestShippedWorkloadDatabases(t *testing.T) {
 // TestShippedWorkloadDatabasesNeedAnOwner: a databases entry takes a name and an owner, as the
 // postgresql component does.
 func TestShippedWorkloadDatabasesNeedAnOwner(t *testing.T) {
-	_, err := buildWorkload(t, workloadComponent("orders", "        image: reg/orders:1\n        database:\n          databases:\n            - {name: audit}\n"))
+	_, err := buildWorkload(t, workloadComponent("orders", "        image: reg/orders:1\n        database:\n          enabled: true\n          databases:\n            - {name: audit}\n"))
 	requireRefused(t, err, "owner")
 }
 
@@ -299,7 +301,7 @@ func TestShippedWorkloadMonitoringPortInServiceMode(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			docs := mustBuildWorkload(t, workloadComponent("orders", "        image: reg/orders:1\n        port: 8080\n        monitoring: {path: /m"+tt.port+"}\n"))
+			docs := mustBuildWorkload(t, workloadComponent("orders", "        image: reg/orders:1\n        port: 8080\n        monitoring: {enabled: true, path: /m"+tt.port+"}\n"))
 			scrapes := objectsOf(docs, "VMServiceScrape")
 			if len(scrapes) != 1 {
 				t.Fatalf("%d VMServiceScrape, want 1", len(scrapes))
@@ -329,7 +331,7 @@ func TestShippedWorkloadMonitoringPortInServiceMode(t *testing.T) {
 func TestShippedWorkloadMonitoringNeedsAPortOutsideServiceMode(t *testing.T) {
 	for _, mode := range []string{"worker", "job"} {
 		t.Run(mode, func(t *testing.T) {
-			_, err := buildWorkload(t, workloadComponent("orders", "        mode: "+mode+"\n        image: reg/orders:1\n        monitoring: {path: /metrics}\n"))
+			_, err := buildWorkload(t, workloadComponent("orders", "        mode: "+mode+"\n        image: reg/orders:1\n        monitoring: {enabled: true, path: /metrics}\n"))
 			// The index moves when an entry is added to spec.components before the scrape: the test
 			// then names the new index, which is the point of pinning the whole text.
 			requireRefused(t, err, "model: evaluate spec.components[8].properties.podMetricsEndpoints[0]: no such key: port is required in worker and job mode")
@@ -369,7 +371,7 @@ func TestShippedWorkloadMonitoringMatchesTheTrait(t *testing.T) {
 	delete(match, kurelPartLabel)
 
 	t.Run("set", func(t *testing.T) {
-		docs := mustBuildWorkload(t, workloadComponent("orders", "        image: reg/orders:1\n        monitoring: {path: /metrics, interval: 30s}\n"))
+		docs := mustBuildWorkload(t, workloadComponent("orders", "        image: reg/orders:1\n        monitoring: {enabled: true, path: /metrics, interval: 30s}\n"))
 		got := objectsOf(docs, "VMServiceScrape")
 		if len(got) != 1 {
 			t.Fatalf("%d VMServiceScrape, want 1", len(got))
@@ -379,7 +381,7 @@ func TestShippedWorkloadMonitoringMatchesTheTrait(t *testing.T) {
 		}
 	})
 	t.Run("unset", func(t *testing.T) {
-		docs := mustBuildWorkload(t, workloadComponent("orders", "        image: reg/orders:1\n        monitoring: {}\n"))
+		docs := mustBuildWorkload(t, workloadComponent("orders", "        image: reg/orders:1\n        monitoring: {enabled: true}\n"))
 		got := objectsOf(docs, "VMServiceScrape")
 		if len(got) != 1 {
 			t.Fatalf("%d VMServiceScrape, want 1", len(got))

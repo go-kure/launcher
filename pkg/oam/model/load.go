@@ -325,9 +325,16 @@ func validateInputs(inputs map[string]oam.PropertySchema) error {
 		if err := checkIdent(path, name); err != nil {
 			return err
 		}
-		if err := validateNonProperty(path, inputs[name]); err != nil {
+		if err := checkSettingsGroup(path, inputs[name]); err != nil {
 			return err
 		}
+		// An input may be a feature; validateSchema refuses the mark anywhere below.
+		written := inputs[name]
+		written.EnabledByDefault = nil
+		if err := validateNonProperty(path, written); err != nil {
+			return err
+		}
+		inputs[name] = expandSettingsGroup(inputs[name])
 		if err := checkDefaults(path, inputs[name], &left); err != nil {
 			return err
 		}
@@ -437,6 +444,13 @@ func validateExclusive(groups []oam.ExclusiveGroup, inputs map[string]oam.Proper
 			return invalid("spec.exclusive["+strconv.Itoa(i)+"].required", "is not supported: a model's groups allow at most one key, and \"exactly one\" is not enforced at the top level of a component")
 		}
 	}
+	for i, g := range groups {
+		for _, key := range g.Keys {
+			if s := inputs[key]; s.Required && isSettingsGroup(s) {
+				return invalid("spec.exclusive["+strconv.Itoa(i)+"]", "%q must always be written, since it is required or has a required field, so it cannot be one of keys of which at most one is set", key)
+			}
+		}
+	}
 	node := oam.PropertySchema{Type: oam.PropertyTypeObject, Properties: inputs, Exclusive: groups}
 	if err := oam.CheckSchemaNodeGroups(node, "spec.exclusive"); err != nil {
 		return errors.Errorf("%w: %s", ErrInvalid, err.Error())
@@ -483,9 +497,6 @@ func validateSchema(path string, s oam.PropertySchema) error {
 	if s.Derived != "" || s.DerivedKind != "" {
 		return invalid(path, "derived and derivedKind are not supported on an input of a model or a trait: the document cannot declare which of its inputs launcher computes")
 	}
-	if s.EnabledByDefault != nil {
-		return invalid(path, "enabledByDefault is not supported on an input of a model or a trait")
-	}
 	switch {
 	case s.Type == "" && len(s.Types) == 0:
 		return invalid(path, "type is required")
@@ -519,6 +530,12 @@ func validateSchema(path string, s oam.PropertySchema) error {
 	}
 	if err := validateUnion(path, s.Types, s.Items); err != nil {
 		return err
+	}
+	// Before the groups, whose check would name this node and not the property.
+	for _, k := range slices.Sorted(maps.Keys(s.Properties)) {
+		if s.Properties[k].EnabledByDefault != nil {
+			return invalid(path+".properties."+k, "enabledByDefault is only for an input itself: a group below an input is not a feature")
+		}
 	}
 	// The key groups of this node follow the rules of pkg/oam, which checks one
 	// node and leaves the walk to this function. Its error names the path it is given.

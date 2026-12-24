@@ -150,7 +150,7 @@ func TestTwoApplicationsSelectOnlyTheirOwnPods(t *testing.T) {
 func TestTwoApplicationsDatastoresSelectOnlyTheirOwnPods(t *testing.T) {
 	db := map[string]any{"name": "db", "type": "datastore@v1", "properties": map[string]any{
 		"image": "reg/db:1", "ports": []any{map[string]any{"name": "db", "port": 3306}},
-		"disruption": map[string]any{"maxUnavailable": 1}}}
+		"disruption": map[string]any{"enabled": true, "maxUnavailable": 1}}}
 	shop := renderLabelInvariant(t, twoLabelApp("shop", db))
 	blog := renderLabelInvariant(t, twoLabelApp("blog", db))
 	kinds := []string{"StatefulSet", "Service", "PodDisruptionBudget"}

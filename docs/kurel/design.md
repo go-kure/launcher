@@ -294,13 +294,20 @@ items too, and before any expression runs.
 missing, and so is a default that leaves out a `required` field. This rule is built
 (`pkg/oam/model/fill.go`, go-kure/launcher#2072). A field that is null only because nobody wrote it
 is read by expressions and is not written into a component's properties, so an object passed on
-whole adds no `key: null` to an object the target leaves open. Until rule 2 is built, a group that nobody wrote and that has no default is null as a whole, so a
-model reads a field of it behind `inputs.<group> != null`.
+whole adds no `key: null` to an object the target leaves open.
 
-**Rule 2: a group is always there. A group that is a feature declares `enabledByDefault`.**
+**Rule 2: a group is always there. A group that is a feature declares `enabledByDefault`.** A group
+is an input that is an object with declared fields; an object below an input is not one. This rule is
+built (`pkg/oam/model/feature.go`, go-kure/launcher#2072).
 
 - `enabledByDefault: false` (off unless switched on) or `true` (on unless switched off) gives the
-  group a boolean field `enabled` with that default.
+  group a boolean field `enabled`, which has the default `true` where the feature is on.
+- A feature that is off by default and written says which it is: `enabled: true` or
+  `enabled: false`, an empty group included. Without it the document check and the build refuse, so
+  written settings are never left out in silence.
+- A test for the presence of a group (`inputs.<group> == null`, `'field' in inputs.<group>`) is
+  refused when the model is registered, since its answer never changes; a model reads
+  `inputs.<group>.enabled`.
 - What the build does with it:
   1. A `required` field of the group is required only while `enabled` is true. Launcher adds the
      `requiredWhen` itself; that mechanism exists today (`pkg/oam/schema.go`).
@@ -2276,8 +2283,8 @@ nor required). The user wrote `database.enabled: true` and `database.size: 20Gi`
 
 | The author wants | Today | With this design |
 |---|---|---|
-| The database version, 17 if the user gave none | Built: `inputs.database.version` gives `"17"` once `database` is written; a group nobody wrote is null until features are built | `inputs.database.version` gives `"17"` |
-| To know whether the user asked for a database | The natural test, CEL's `has()` on the input, is refused (`pkg/oam/model/compile.go`). The author writes `inputs.database != null` | `inputs.database.enabled` |
+| The database version, 17 if the user gave none | Built: `inputs.database.version` gives `"17"`, whether `database` was written or not | `inputs.database.version` gives `"17"` |
+| To know whether the user asked for a database | Built: `inputs.database.enabled` | `inputs.database.enabled` |
 | The backup bucket if given, otherwise an empty string | Built: `inputs.database.backupBucket == null ? '' : inputs.database.backupBucket`, once `database` is written | `inputs.database.backupBucket == null ? '' : inputs.database.backupBucket` |
 | To name a computed value and the parts of a model | Built: `spec.locals` with `locals.x`; `spec.components` with `components.web` | The same words in a `Package`, a `Model` and a `Trait` |
 
@@ -2573,7 +2580,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 |---|---|---|---|
 | 1 | Model engine | Rename `spec.values` to `spec.locals` and `spec.parts` to `spec.components` in `Model` and `Trait`, the shipped models, examples and docs. Remove `spec.celEnv`. | built: the two renames and the `celEnv` removal (`pkg/oam/model/types.go`, `load.go`) |
 | 2 | Model engine | Every declared field present at every depth, in list items too: its value, its default, or `null`. `default` with `required` refused. | `pkg/oam/model/rule.go`, `schematype.go` |
-| 3 | Model engine | Features: the group key `enabledByDefault`, the reserved field `enabled`, the implied `requiredWhen` on the group's required fields, the guard check for reads of those fields, `exclusive` counting enabled features. | `pkg/oam/schema.go`, `property_validate.go` |
+| 3 | Model engine | Features: the group key `enabledByDefault`, the reserved field `enabled`, the implied `requiredWhen` on the group's required fields, the guard check for reads of those fields, `exclusive` counting enabled features. | built (go-kure/launcher#2072), `pkg/oam/model/feature.go`, `guard.go` |
 | 4 | Model engine | `spec.checks` in `Model`, `Trait` and `Package`. | new |
 | 5 | Models | `spec.traitsTo`; forward outer traits; object-wide traits to every component of any model. A code comment at the routing site names the routing table per trait kind as the planned extension (§6.2). | built (go-kure/launcher#2058), `pkg/oam/model/traits.go` |
 | 6 | Profile | Add `apis` (three precisions) and `facts` (well-known, and `custom`); replace `capabilities` by `classes`, a list of entries with `name`, full `type`, `serves`, `default` and the type's settings (`namespace`, `tls`, `hostnames` on a Gateway; `zones` on an issuer; `keyPattern` on a store); a class's type counts as a served API; the `reloader` section; the `metrics` section with `trafficFrom`; remove `gitopsEngine`. | `pkg/oam/profile.go` |

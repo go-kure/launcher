@@ -54,6 +54,7 @@ spec:
     replicas: {type: integer}
     scaling:
       type: object
+      enabledByDefault: false
       properties:
         minReplicas: {type: integer}
         maxReplicas: {type: integer}
@@ -62,6 +63,7 @@ spec:
     port: {type: integer}
     volume:
       type: object
+      enabledByDefault: false
       properties:
         size: {type: string, required: true}
         mountPath: {type: string, required: true}
@@ -72,10 +74,12 @@ spec:
             repository: {type: string, required: true}
     exposure:
       type: object
+      enabledByDefault: false
       properties:
         hostnames: {type: array, required: true, items: {type: string}}
     database:
       type: object
+      enabledByDefault: false
       properties:
         storageSize: {type: string}
         version: {type: string}
@@ -141,6 +145,7 @@ spec:
               inRoles: {type: array, items: {type: string}}
     monitoring:
       type: object
+      enabledByDefault: false
       properties:
         port: {types: [string, integer]}
         path: {type: string, default: /metrics}
@@ -176,13 +181,13 @@ spec:
     - id: claim
       name: data
       type: persistentvolumeclaim@v1
-      when: ${ inputs.volume != null }
+      when: ${ inputs.volume.enabled }
       properties:
         size: "${ inputs.volume.size }"
 
     - id: db
       type: postgresql@v1
-      when: ${ inputs.database != null }
+      when: ${ inputs.database.enabled }
       properties:
         storageSize: "${ inputs.database.storageSize }"
         version: "${ inputs.database.version }"
@@ -199,24 +204,24 @@ spec:
     - id: svc
       name: app
       type: webservice@v1
-      when: ${ inputs.mode == 'service' && inputs.exposure == null }
+      when: ${ inputs.mode == 'service' && !inputs.exposure.enabled }
       properties:
         image: "${ inputs.image }"
         port: "${ inputs.port }"
-        replicas: "${ inputs.scaling == null && inputs.replicas == null ? 1 : inputs.replicas }"
+        replicas: "${ !inputs.scaling.enabled && inputs.replicas == null ? 1 : inputs.replicas }"
         command: "${ inputs.command }"
         args: "${ inputs.args }"
         resources: "${ inputs.resources }"
         envFrom: "${ inputs.envFrom }"
         env: >-
-          ${ (inputs.env == null ? [] : inputs.env) + (inputs.database != null ?
+          ${ (inputs.env == null ? [] : inputs.env) + (inputs.database.enabled ?
           [{'name': 'DATABASE_URI', 'valueFrom': {'secretKeyRef': {'name': components.db.app_secret.name, 'key': 'uri'}}}] : []) }
         volumes: >-
-          ${ inputs.volume != null ?
+          ${ inputs.volume.enabled ?
           [{'name': 'data', 'type': 'pvc', 'mountPath': inputs.volume.mountPath, 'claimName': components.claim.name}] : [] }
       traits:
         - type: scaler.launcher.gokure.dev@v1
-          when: ${ inputs.scaling != null }
+          when: ${ inputs.scaling.enabled }
           properties:
             minReplicas: "${ inputs.scaling.minReplicas }"
             maxReplicas: "${ inputs.scaling.maxReplicas }"
@@ -226,27 +231,27 @@ spec:
     - id: svcx
       name: app
       type: webservice@v1
-      when: ${ inputs.mode == 'service' && inputs.exposure != null }
+      when: ${ inputs.mode == 'service' && inputs.exposure.enabled }
       properties:
         image: "${ inputs.image }"
         port: "${ inputs.port }"
-        replicas: "${ inputs.scaling == null && inputs.replicas == null ? 1 : inputs.replicas }"
+        replicas: "${ !inputs.scaling.enabled && inputs.replicas == null ? 1 : inputs.replicas }"
         command: "${ inputs.command }"
         args: "${ inputs.args }"
         resources: "${ inputs.resources }"
         envFrom: "${ inputs.envFrom }"
         env: >-
-          ${ (inputs.env == null ? [] : inputs.env) + (inputs.database != null ?
+          ${ (inputs.env == null ? [] : inputs.env) + (inputs.database.enabled ?
           [{'name': 'DATABASE_URI', 'valueFrom': {'secretKeyRef': {'name': components.db.app_secret.name, 'key': 'uri'}}}] : []) }
         volumes: >-
-          ${ inputs.volume != null ?
+          ${ inputs.volume.enabled ?
           [{'name': 'data', 'type': 'pvc', 'mountPath': inputs.volume.mountPath, 'claimName': components.claim.name}] : [] }
       traits:
         - type: expose.launcher.gokure.dev@v1
           properties:
             hostnames: "${ inputs.exposure.hostnames }"
         - type: scaler.launcher.gokure.dev@v1
-          when: ${ inputs.scaling != null }
+          when: ${ inputs.scaling.enabled }
           properties:
             minReplicas: "${ inputs.scaling.minReplicas }"
             maxReplicas: "${ inputs.scaling.maxReplicas }"
@@ -259,20 +264,20 @@ spec:
       when: ${ inputs.mode == 'worker' }
       properties:
         image: "${ inputs.image }"
-        replicas: "${ inputs.scaling == null && inputs.replicas == null ? 1 : inputs.replicas }"
+        replicas: "${ !inputs.scaling.enabled && inputs.replicas == null ? 1 : inputs.replicas }"
         command: "${ inputs.command }"
         args: "${ inputs.args }"
         resources: "${ inputs.resources }"
         envFrom: "${ inputs.envFrom }"
         env: >-
-          ${ (inputs.env == null ? [] : inputs.env) + (inputs.database != null ?
+          ${ (inputs.env == null ? [] : inputs.env) + (inputs.database.enabled ?
           [{'name': 'DATABASE_URI', 'valueFrom': {'secretKeyRef': {'name': components.db.app_secret.name, 'key': 'uri'}}}] : []) }
         volumes: >-
-          ${ inputs.volume != null ?
+          ${ inputs.volume.enabled ?
           [{'name': 'data', 'type': 'pvc', 'mountPath': inputs.volume.mountPath, 'claimName': components.claim.name}] : [] }
       traits:
         - type: scaler.launcher.gokure.dev@v1
-          when: ${ inputs.scaling != null }
+          when: ${ inputs.scaling.enabled }
           properties:
             minReplicas: "${ inputs.scaling.minReplicas }"
             maxReplicas: "${ inputs.scaling.maxReplicas }"
@@ -295,16 +300,16 @@ spec:
                 resources: "${ inputs.resources }"
                 envFrom: "${ inputs.envFrom }"
                 env: >-
-                  ${ (inputs.env == null ? [] : inputs.env) + (inputs.database != null ?
+                  ${ (inputs.env == null ? [] : inputs.env) + (inputs.database.enabled ?
                   [{'name': 'DATABASE_URI', 'valueFrom': {'secretKeyRef': {'name': components.db.app_secret.name, 'key': 'uri'}}}] : []) }
                 volumeMounts: >-
-                  ${ inputs.volume != null ? [{'name': 'data', 'mountPath': inputs.volume.mountPath}] : [] }
+                  ${ inputs.volume.enabled ? [{'name': 'data', 'mountPath': inputs.volume.mountPath}] : [] }
             volumes: >-
-              ${ inputs.volume != null ?
+              ${ inputs.volume.enabled ?
               [{'name': 'data', 'persistentVolumeClaim': {'claimName': components.claim.name}}] : [] }
       traits:
         - type: scaler.launcher.gokure.dev@v1
-          when: ${ inputs.scaling != null }
+          when: ${ inputs.scaling.enabled }
           properties:
             minReplicas: "${ inputs.scaling.minReplicas }"
             maxReplicas: "${ inputs.scaling.maxReplicas }"
@@ -317,11 +322,11 @@ spec:
     # referenced and never built.
     - id: backup
       type: serviceaccount@v1
-      when: ${ inputs.volume != null && inputs.volume.backup != null }
+      when: ${ inputs.volume.enabled && inputs.volume.backup != null }
       traits:
         - type: volsync.launcher.gokure.dev@v1
           properties:
-            sourcePVC: "${ inputs.volume != null ? components.claim.name : null }"
+            sourcePVC: "${ inputs.volume.enabled ? components.claim.name : null }"
             schedule: "${ inputs.volume.backup.schedule }"
             repository: "${ inputs.volume.backup.repository }"
 
@@ -330,7 +335,7 @@ spec:
     - id: scrape
       name: "${ inputs.monitoring.scrapeName }"
       type: vmservicescrape.operator.victoriametrics.com@v1beta1
-      when: ${ inputs.monitoring != null && inputs.mode == 'service' }
+      when: ${ inputs.monitoring.enabled && inputs.mode == 'service' }
       properties:
         selector:
           matchLabels: "${ self.selector }"
@@ -345,7 +350,7 @@ spec:
     - id: podscrape
       name: "${ inputs.monitoring.scrapeName }"
       type: vmpodscrape.operator.victoriametrics.com@v1beta1
-      when: ${ inputs.monitoring != null && inputs.mode != 'service' }
+      when: ${ inputs.monitoring.enabled && inputs.mode != 'service' }
       properties:
         selector:
           matchLabels: "${ self.selector }"
@@ -364,6 +369,6 @@ spec:
     - id: rules
       name: "${ inputs.monitoring.ruleName }"
       type: vmrule.operator.victoriametrics.com@v1beta1
-      when: ${ inputs.monitoring != null && inputs.monitoring.rules != null }
+      when: ${ inputs.monitoring.enabled && inputs.monitoring.rules != null }
       properties:
         groups: "${ inputs.monitoring.rules }"

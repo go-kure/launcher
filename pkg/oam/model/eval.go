@@ -3,6 +3,7 @@ package model
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"sort"
@@ -118,9 +119,10 @@ type site struct {
 // Compiled is a model whose expression sites are compiled and typed. It is safe for
 // concurrent use.
 type Compiled struct {
-	inputs []string // the declared input names, sorted
-	sites  map[string]*site
-	locals []Local // the locals of the model, in document order, for Expand
+	inputs   []string // the declared input names, sorted
+	features []string // the inputs that are features, whose switch is its own variable
+	sites    map[string]*site
+	locals   []Local // the locals of the model, in document order, for Expand
 	// components are the entries of spec.components, in document order, for Expand.
 	components []Component
 	// carriers are the carrier traits of a trait document, in document order, for Expand.
@@ -172,7 +174,7 @@ func Compile(m *Model) (*Compiled, error) { return CreateCache().Compile(m) }
 // the locals, then for each entry of spec.components: when, forEach.in, name, the properties (keys
 // sorted at every level), for each trait its when and then its properties, and the annotations.
 func (c *Cache) Compile(m *Model) (*Compiled, error) {
-	w := &walker{cache: c, key: m.Key(), declared: scopeTypes(m), notYet: map[string]bool{}, conds: map[string]condComponent{}, nulls: map[string]bool{}, sites: map[string]*site{}}
+	w := &walker{cache: c, key: m.Key(), declared: scopeTypes(m), groups: settingsGroups(m.Spec.Inputs), notYet: map[string]bool{}, conds: map[string]condComponent{}, nulls: map[string]bool{}, sites: map[string]*site{}}
 	for _, v := range m.Spec.Locals {
 		w.notYet[v.Name] = true
 	}
@@ -232,7 +234,8 @@ func (c *Cache) Compile(m *Model) (*Compiled, error) {
 		inputs = append(inputs, name)
 	}
 	sort.Strings(inputs)
-	return &Compiled{inputs: inputs, sites: w.sites, locals: m.Spec.Locals, components: m.Spec.Components, carriers: m.Spec.carrierTraits, outputs: outputs}, nil
+	features := slices.DeleteFunc(slices.Clone(inputs), func(name string) bool { return m.Spec.Inputs[name].EnabledByDefault == nil })
+	return &Compiled{inputs: inputs, features: features, sites: w.sites, locals: m.Spec.Locals, components: m.Spec.Components, carriers: m.Spec.carrierTraits, outputs: outputs}, nil
 }
 
 // carrierTrait compiles the sites of one carrier trait: its when, and its properties.
@@ -328,14 +331,15 @@ type walker struct {
 	notYet   map[string]bool          // the locals and entries that are not readable at this point
 	conds    map[string]condComponent // the earlier entries that have a when and no forEach
 	nulls    map[string]bool          // for each local: whether its own expression can give null
-	allowed  map[string]bool          // the entries whose when the when of the entry being walked holds
+	allowed  map[string]bool          // what the when of the entry being walked holds (formScope.allowed)
+	groups   map[string]settingsGroup // the inputs that are settings groups
 	env      *cel.Env
 	sites    map[string]*site
 }
 
 // forms is what the form scan needs to know at this point of the walk.
 func (w *walker) forms() *formScope {
-	return &formScope{notYet: w.notYet, conds: w.conds, allowed: w.allowed}
+	return &formScope{notYet: w.notYet, conds: w.conds, allowed: w.allowed, groups: w.groups}
 }
 
 // nullScope is what mayBeNull needs at this point of the walk.
@@ -552,7 +556,21 @@ func (w *walker) component(base string, p Component) error {
 				return err
 			}
 		}
-		if err := w.walkMap(tbase+".properties", t.Properties, spec); err != nil {
+		// The properties of a trait are built only where its when is true too.
+		entry := w.allowed
+		if t.When != "" {
+			terms, err := w.whenTerms(tbase+".when", t.When)
+			if err != nil {
+				return err
+			}
+			if held := w.forms().allowedBy(terms); held != nil {
+				maps.Copy(held, entry)
+				w.allowed = held
+			}
+		}
+		err := w.walkMap(tbase+".properties", t.Properties, spec)
+		w.allowed = entry
+		if err != nil {
 			return err
 		}
 	}
@@ -726,6 +744,11 @@ func (c *Compiled) eval(path string, sc Scope, keepNulls bool) (any, int64, erro
 	act := make(map[string]any, len(c.inputs)+len(sc.Locals)+len(sc.Components)+4)
 	for _, n := range c.inputs {
 		act["inputs."+n] = sc.Inputs[n]
+	}
+	for _, n := range c.features {
+		if group, ok := sc.Inputs[n].(map[string]any); ok {
+			act["inputs."+n+"."+switchField] = group[switchField]
+		}
 	}
 	act["self.name"] = sc.Self.Name
 	act["self.application"] = sc.Self.Application
@@ -989,6 +1012,12 @@ func (c *converter) toGo(v ref.Val) (any, error) {
 		}
 		if c.keepNulls {
 			c.filled.record(out, nulls)
+			if c.filled.unwritten(x.Value()) {
+				c.filled.markUnwritten(out)
+			}
+		} else if len(out) == 0 && c.filled.unwritten(x.Value()) {
+			// A settings group nobody wrote, with no value in it, is not written.
+			return nil, nil
 		}
 		return out, nil
 	case traits.Lister:

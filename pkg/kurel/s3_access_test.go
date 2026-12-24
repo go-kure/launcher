@@ -180,7 +180,7 @@ func TestS3AccessKnownWithEmptyAppDir(t *testing.T) {
 // ConfigMap, and no prefix gives a restic repository without a trailing path.
 func TestS3AccessSettings(t *testing.T) {
 	props := `{endpoint: "` + s3Endpoint + `", region: garage, bucket: backups, pathStyle: false, ` +
-		`caSecret: {name: s3-ca}, credentials: {values: {accessKeyId: ` + s3KeyID + `, secretAccessKey: ` + s3Secret + `, ` +
+		`caSecret: {enabled: true, name: s3-ca}, credentials: {values: {accessKeyId: ` + s3KeyID + `, secretAccessKey: ` + s3Secret + `, ` +
 		`format: restic, resticPassword: ` + s3Pass + `}}}`
 	objects := s3Build(t, props)
 	want := map[string]string{

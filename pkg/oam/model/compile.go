@@ -112,13 +112,17 @@ func compileModel(m *Model) (*compiledModel, error) {
 	return cm, nil
 }
 
-// scopeTypes maps `inputs.<name>`, `self.name`, `self.application` and `self.selector`
-// to their CEL types. A qualified name is one variable, so a comprehension over
-// `inputs.tags` sees the type of the schema.
+// scopeTypes maps `inputs.<name>`, `inputs.<feature>.enabled`, `self.name`,
+// `self.application` and `self.selector` to their CEL types. A qualified name is one
+// variable, so a comprehension over `inputs.tags` sees the type of the schema.
 func scopeTypes(m *Model) map[string]*cel.Type {
 	declared := make(map[string]*cel.Type, len(m.Spec.Inputs)+3)
 	for name, schema := range m.Spec.Inputs {
 		declared["inputs."+name] = inputType(schema)
+		if schema.EnabledByDefault != nil {
+			// The switch of a feature is never null, so a `when` may be that read alone.
+			declared["inputs."+name+"."+switchField] = cel.BoolType
+		}
 	}
 	declared["self.name"] = cel.StringType
 	declared["self.application"] = cel.StringType
@@ -144,6 +148,11 @@ func variables(declared map[string]*cel.Type) []cel.EnvOption {
 		vars = append(vars, cel.Variable(name, declared[name]))
 	}
 	return vars
+}
+
+// isNullLiteral reports whether e is the literal null.
+func isNullLiteral(e celast.Expr) bool {
+	return e.Kind() == celast.LiteralKind && e.AsLiteral() == types.NullValue
 }
 
 // compileHole compiles the one `${ }` hole in src and returns the type it gives.
@@ -318,6 +327,13 @@ func scanForm(e celast.Expr, st scanState, forms *formScope) string {
 				return msg
 			}
 		}
+		if name, g, ok := forms.groupRead(op, st); ok {
+			// A field of the group: the group itself is not read.
+			return forms.refuseFieldRead(name, g, sel.FieldName(), st)
+		}
+		if name, g, ok := forms.groupRead(e, st); ok {
+			return forms.refuseGroupRead(name, g, st)
+		}
 		return first(op)
 	case celast.CallKind:
 		call := e.AsCall()
@@ -346,7 +362,52 @@ func scanForm(e celast.Expr, st scanState, forms *formScope) string {
 			}
 			return scanForm(args[2], st, forms)
 		}
-		return first(call.Args()...)
+		args := call.Args()
+		switch fn := call.FunctionName(); {
+		case (fn == "_&&_" || fn == "_||_") && len(args) == 2:
+			// The right side runs only where the left one has not decided the result. As above, a
+			// test inside the body of a comprehension or a bind grants nothing.
+			right := st
+			if !st.inComp {
+				if fn == "_&&_" {
+					right.guarded = forms.guardedBy(st.guarded, args[0])
+				} else {
+					right.guarded = forms.guardedByFalse(st.guarded, args[0])
+				}
+			}
+			if msg := scanForm(args[0], st, forms); msg != "" {
+				return msg
+			}
+			return scanForm(args[1], right, forms)
+		case (fn == "_==_" || fn == "_!=_") && len(args) == 2:
+			for i := range args {
+				if name, g, ok := forms.groupRead(args[i], st); ok && isNullLiteral(args[1-i]) {
+					return refuseNullTest(name, g)
+				}
+			}
+		case (fn == operators.In || fn == operators.Index) && len(args) == 2:
+			// `'key' in inputs.g` and `inputs.g['key']` name one field where the key is written.
+			of, keyed := args[0], args[1]
+			if fn == operators.In {
+				of, keyed = args[1], args[0]
+			}
+			name, g, ok := forms.groupRead(of, st)
+			if !ok || keyed.Kind() != celast.LiteralKind {
+				break
+			}
+			key, isString := keyed.AsLiteral().(types.String)
+			if !isString {
+				break
+			}
+			if fn == operators.Index {
+				return forms.refuseFieldRead(name, g, string(key), st)
+			}
+			if g.declared[string(key)] {
+				return refuseKeyTest(name, g, string(key))
+			}
+			return ""
+		}
+		return first(args...)
 	case celast.ListKind:
 		if len(e.AsList().OptionalIndices()) > 0 {
 			return optionalSyntax
@@ -380,8 +441,8 @@ func scanForm(e celast.Expr, st scanState, forms *formScope) string {
 			return msg
 		}
 		hides := func(name string) bool { return c.IterVar() == name || c.IterVar2() == name || c.AccuVar() == name }
-		inLoop := scanState{hidesLocals: st.hidesLocals || hides("locals"), hidesComponents: st.hidesComponents || hides("components"), inComp: true, guarded: st.guarded}
-		inResult := scanState{hidesLocals: st.hidesLocals || c.AccuVar() == "locals", hidesComponents: st.hidesComponents || c.AccuVar() == "components", inComp: true, guarded: st.guarded}
+		inLoop := scanState{hidesInputs: st.hidesInputs || hides("inputs"), hidesLocals: st.hidesLocals || hides("locals"), hidesComponents: st.hidesComponents || hides("components"), inComp: true, guarded: st.guarded}
+		inResult := scanState{hidesInputs: st.hidesInputs || c.AccuVar() == "inputs", hidesLocals: st.hidesLocals || c.AccuVar() == "locals", hidesComponents: st.hidesComponents || c.AccuVar() == "components", inComp: true, guarded: st.guarded}
 		if msg := scanForm(c.LoopCondition(), inLoop, forms); msg != "" {
 			return msg
 		}

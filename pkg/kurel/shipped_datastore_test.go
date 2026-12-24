@@ -86,14 +86,15 @@ const datastoreAll = `        image: reg/db:1
         ports:
           - {name: db, port: 3306}
           - {name: metrics, port: 9104, protocol: TCP}
-        storage: {size: 10Gi, mountPath: /var/lib/db}
+        storage: {enabled: true, size: 10Gi, mountPath: /var/lib/db}
         env: [{name: MODE, value: replica}]
         command: [/entrypoint.sh]
         args: [--verbose]
         config:
+          enabled: true
           mountPath: /etc/db
           data: {db.cnf: "[mysqld]\nmax_connections=100\n"}
-        disruption: {maxUnavailable: 1}
+        disruption: {enabled: true, maxUnavailable: 1}
         restartToken: one
 `
 
@@ -197,7 +198,7 @@ func TestShippedDatastoreAllParts(t *testing.T) {
 
 // TestShippedDatastoreStorageDefaultsItsMountPath: a storage input with no mountPath mounts at /data.
 func TestShippedDatastoreStorageDefaultsItsMountPath(t *testing.T) {
-	docs := mustBuildDatastore(t, datastoreMinimal+"        storage: {size: 1Gi}\n")
+	docs := mustBuildDatastore(t, datastoreMinimal+"        storage: {enabled: true, size: 1Gi}\n")
 	sts := named(t, docs, "StatefulSet", "orders-store")
 	if got, want := mountPaths(t, sts), map[string]string{"data": "/data"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("volumeMounts (name to path) = %v, want %v", got, want)
@@ -238,9 +239,9 @@ func TestShippedDatastoreEachOptionalPartAlone(t *testing.T) {
 		name, props string
 		present     []string
 	}{
-		{"config", "        config: {mountPath: /etc/db, data: {a: b}}\n", []string{"StatefulSet", "Service", "ConfigMap"}},
-		{"disruption", "        disruption: {maxUnavailable: \"25%\"}\n", []string{"StatefulSet", "Service", "PodDisruptionBudget"}},
-		{"storage", "        storage: {size: 1Gi}\n", []string{"StatefulSet", "Service"}},
+		{"config", "        config: {enabled: true, mountPath: /etc/db, data: {a: b}}\n", []string{"StatefulSet", "Service", "ConfigMap"}},
+		{"disruption", "        disruption: {enabled: true, maxUnavailable: \"25%\"}\n", []string{"StatefulSet", "Service", "PodDisruptionBudget"}},
+		{"storage", "        storage: {enabled: true, size: 1Gi}\n", []string{"StatefulSet", "Service"}},
 		{"restart token", "        restartToken: x\n", []string{"StatefulSet", "Service"}},
 	}
 	for _, tt := range tests {
@@ -297,10 +298,10 @@ func TestShippedDatastoreRefusals(t *testing.T) {
 		{"unknown input", datastoreMinimal + "        flavour: x\n", []string{"flavour"}},
 		{"no image", "        ports: [{name: db, port: 3306}]\n", []string{"image"}},
 		{"no ports", "        image: reg/db:1\n", []string{"ports"}},
-		{"storage without size", datastoreMinimal + "        storage: {mountPath: /data}\n", []string{"size"}},
-		{"unknown storage key", datastoreMinimal + "        storage: {size: 1Gi, class: fast}\n", []string{"class"}},
-		{"config without data", datastoreMinimal + "        config: {mountPath: /etc/db}\n", []string{"data"}},
-		{"disruption without maxUnavailable", datastoreMinimal + "        disruption: {}\n", []string{"maxUnavailable"}},
+		{"storage without size", datastoreMinimal + "        storage: {enabled: true, mountPath: /data}\n", []string{"size"}},
+		{"unknown storage key", datastoreMinimal + "        storage: {enabled: true, size: 1Gi, class: fast}\n", []string{"class"}},
+		{"config without data", datastoreMinimal + "        config: {enabled: true, mountPath: /etc/db}\n", []string{"data"}},
+		{"disruption without maxUnavailable", datastoreMinimal + "        disruption: {enabled: true}\n", []string{"maxUnavailable"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -108,10 +108,11 @@ func TestTraitWhen_SkippedTraitPropertiesAreNotEvaluated(t *testing.T) {
       properties: {}
       traits:
         - type: first.acme.example@v1
-          when: "${ inputs.cfg != null }"
+          when: "${ inputs.scale }"
           properties:
             x: "${ inputs.cfg.name }"
 `)
+	// Expand fills nothing, so cfg is null here and its property cannot be evaluated.
 	if got := expandTraits(t, doc, map[string]any{}); !reflect.DeepEqual(got, [][]string{nil}) {
 		t.Fatalf("traits with cfg unset: %v, want none", got)
 	}
@@ -123,7 +124,7 @@ func TestTraitWhen_SkippedTraitPropertiesAreNotEvaluated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
-	sc := model.Scope{Inputs: map[string]any{"cfg": map[string]any{"name": "n"}}, Self: model.Self{Name: "shop", Application: "shop"}}
+	sc := model.Scope{Inputs: map[string]any{"scale": true, "cfg": map[string]any{"name": "n"}}, Self: model.Self{Name: "shop", Application: "shop"}}
 	comps, err := c.Expand(expandTransformer(t), sc, nil, nil)
 	if err != nil {
 		t.Fatalf("Expand: %v", err)

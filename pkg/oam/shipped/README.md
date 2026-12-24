@@ -203,7 +203,7 @@ of its type takes these inputs:
 | `bucket` | string | required | |
 | `prefix` | string | `""` | A path inside the bucket |
 | `pathStyle` | boolean | `true` | Path-style addressing, because a custom endpoint rarely has wildcard DNS |
-| `caSecret` | `{name, key}` | none | A Secret that holds the endpoint's CA; `key` defaults to `ca.crt`. Only named in the ConfigMap |
+| `caSecret` | `{name, key}` | off | A feature: write `enabled: true` with `name`. A Secret that holds the endpoint's CA; `key` defaults to `ca.crt`. Only named in the ConfigMap |
 | `credentials` | object | required | Exactly one of the three routes below |
 
 **Credentials routes.** `credentials` holds exactly one of these:
@@ -235,7 +235,7 @@ not an S3 setting, but VolSync reads it from the same Secret, which you cannot a
 `format` is `custom`.
 
 **The ConfigMap** `<component>-settings` always holds `endpoint`, `region`, `bucket-name`, `prefix`,
-`path-style` (`true` or `false`), `ca-secret-name`, `ca-secret-key` (both empty without `caSecret`) and
+`path-style` (`true` or `false`), `ca-secret-name`, `ca-secret-key` (both empty while `caSecret` is off) and
 `credentials-secret`, the name of the Secret to read: yours, the one the model writes, or the one the
 ExternalSecret creates (it takes the ExternalSecret's name). The model publishes the ConfigMap's name as
 its output `settings`.
@@ -257,8 +257,8 @@ components:
     properties:
       image: registry.example.org/orders:1.0.0
       port: 8080
-      volume: {size: 1Gi, mountPath: /data}
-      monitoring: {path: /metrics}
+      volume: {enabled: true, size: 1Gi, mountPath: /data}
+      monitoring: {enabled: true, path: /metrics}
 ```
 
 | Input | Type and default | What it does |
@@ -269,7 +269,7 @@ components:
 | `env` | list of `{name, value, valueFrom{secretKeyRef, configMapKeyRef, fieldRef, resourceFieldRef}}` | The container's environment. A key reference takes `{name, key, optional}`, `fieldRef` takes `{fieldPath, apiVersion}` and `resourceFieldRef` takes `{resource, containerName, divisor}`. With `database` set, `DATABASE_URI` is added from the `uri` key of the database's application Secret. |
 | `envFrom` | list of `{prefix, configMapRef{name, optional}, secretRef{name, optional}}` | Imports every key of a ConfigMap or a Secret as an environment variable, in every mode. |
 | `resources` | `{requests, limits}`, each a map of resource name to quantity | The container's requests and limits, in every mode. Unset in `service` and `worker` mode, the component's default applies, as on a plain `webservice` or `worker`; in `job` mode nothing is written. `limits.cpu: unlimited` and `limits.memory: unlimited` opt out of the default in `service` and `worker` mode and are refused in `job` mode, which has no default and takes a quantity. |
-| `replicas` | integer, no default | `service` and `worker`: the Deployment's replica count. Unset, and with no `scaling`, the model writes 1, as it did when 1 was the default (an environment policy's default count never reaches it). Refused beside `scaling`. |
+| `replicas` | integer, no default | `service` and `worker`: the Deployment's replica count. Unset, and with `scaling` off, the model writes 1, as it did when 1 was the default (an environment policy's default count never reaches it). Refused beside `scaling`. |
 | `scaling` | `{minReplicas, maxReplicas, cpuUtilization, memoryUtilization}`, no default | `service` and `worker`: the `scaler` trait on the workload, so the build writes a `HorizontalPodAutoscaler` and builds the Deployment with no `spec.replicas`, which the autoscaler owns. A key left out is left out of the trait: `minReplicas` and `maxReplicas` may come from an environment policy default, and with neither target the trait scales on CPU at 80. `enablePDB`, `hpaName` and `pdbName` are not inputs; a caller who wants them uses a plain `webservice`. Set together with `replicas`, the build refuses both (`"replicas" and "scaling" are mutually exclusive`). In `job` mode the build refuses it: a Job has nothing to scale, and the trait names the Component Kind (`trait "scaler" is not supported on Component Kind "job"`). |
 | `port` | integer, no default | `service`: the container port and the Service port. Unset, the model writes nothing and the `webservice` default applies, 80. Before go-kure/launcher#1757 the model wrote 8080. |
 | `volume` | `{size, mountPath, backup{schedule, repository}}` | Writes a claim named `<component>-data` and mounts it at `mountPath` in every mode. `backup` adds a `volsync` ReplicationSource for the claim; `repository` is the name of the restic Secret, which is referenced and never built. |
@@ -277,8 +277,11 @@ components:
 | `database` | `{storageSize, version, backup, databases, managedRoles}` | Writes a `postgresql` component. `version` is the major version, a string such as `"17"`, and defaults to the component's `16`; an empty string is refused. `backup` has the shape of that component's `backup` property (an S3 `objectStore`, `retentionPolicy`, `schedules`) and writes its object store and one ScheduledBackup for each schedule. `databases` and `managedRoles` are that component's properties of the same names, with the keys it reads: each `databases` entry writes one more `Database` object in the same Cluster, and each `managedRoles` entry one role of it (see "A second database" below). |
 | `monitoring` | `{port, path, interval, rules, scrapeName, ruleName}` | The property shape of the `monitoring` trait. Writes a `VMServiceScrape` in `service` mode, a `VMPodScrape` in `worker` and `job` mode, and a `VMRule` when `rules` is set. |
 
-Each optional input adds to what the model emits only when the input is set; a build
-with `image` alone writes the workload and nothing else. `port` of `monitoring` is a port name or
+`scaling`, `volume`, `exposure`, `database` and `monitoring` are features, all off unless switched
+on (go-kure/launcher#2072): a group that is written says `enabled: true` to be built, or
+`enabled: false` to keep its settings without building it, and the build refuses it with neither.
+Their `required` fields are required only while the feature is on. `resources` is a settings group
+that is always there. A build with `image` alone writes the workload and nothing else. `port` of `monitoring` is a port name or
 a number: in `service` mode it defaults to the Service's `http` port, a number is written as
 `targetPort`, which names a port of the pod, and the model declares only `port` on the pod, so use
 the number of `port` (the build does not check it); in `worker` and `job` mode it is required. A number is written as `portNumber`.
@@ -323,7 +326,7 @@ parse) and refuses them with its own text.
 **What the model format cannot express, and what the model does instead.**
 
 - The model format can make a trait conditional (`traits[].when`), and this model uses it for the
-  `scaler` trait, which sits on each workload entry under `when: ${ inputs.scaling != null }`. The two
+  `scaler` trait, which sits on each workload entry under `when: ${ inputs.scaling.enabled }`. The two
   older workarounds stay for now. The volume backup is still the `volsync` trait on a component of its own,
   a `serviceaccount` that exists to carry it, so a volume backup writes one extra ServiceAccount,
   `<component>-backup`. The `expose` trait must sit on the component that owns the Service, so the
@@ -346,9 +349,8 @@ parse) and refuses them with its own text.
   `monitoring.port` is required in `worker` and `job` mode; without it the build fails with
   `no such key: port is required in worker and job mode` and names the entry of `spec.components`.
   A model cannot state that check itself yet, so it reads a key that says why.
-- A group nobody wrote, such as `database`, `scaling` or `volume`, has no default and is null, so
-  the model switches its components on by `inputs.database != null`; an empty one (`database: {}`)
-  is written, and its fields are there.
+- The model switches its components on by the switch of each feature, such as
+  `when: ${ inputs.database.enabled }`; a feature's fields are there whether it was written or not.
 - The scrape selects the application and component labels (`self.selector`), so it does not depend
   on what the Deployment or the Job is named.
 
@@ -378,9 +380,9 @@ components:
       image: registry.example.org/mariadb:11.4
       replicas: 3
       ports: [{name: db, port: 3306}]
-      storage: {size: 10Gi, mountPath: /var/lib/mysql}
-      config: {mountPath: /etc/mysql/conf.d, data: {my.cnf: "[mysqld]\nmax_connections=200\n"}}
-      disruption: {maxUnavailable: 1}
+      storage: {enabled: true, size: 10Gi, mountPath: /var/lib/mysql}
+      config: {enabled: true, mountPath: /etc/mysql/conf.d, data: {my.cnf: "[mysqld]\nmax_connections=200\n"}}
+      disruption: {enabled: true, maxUnavailable: 1}
 ```
 
 | Input | Type and default | What it does |
@@ -390,7 +392,7 @@ components:
 | `replicas` | integer, 1 | The number of pods. |
 | `storage` | `{size, mountPath}` | One claim template `data`, `ReadWriteOnce`, mounted at `mountPath` (default `/data`). Without it the pods have no persistent data volume (a `config` still writes its own volume). |
 | `env`, `command`, `args` | as in the workload model | The container's environment, command and arguments. |
-| `config` | `{mountPath, data}` | Writes a ConfigMap from `data` (file name to text) and mounts it at `mountPath`. |
+| `config` | `{mountPath, data}` | Writes a ConfigMap from `data` (file name to text) and mounts it at `mountPath`. `storage`, `config` and `disruption` are features, off unless switched on: a written one says `enabled: true` or `enabled: false`. |
 | `disruption` | `{maxUnavailable}` | Writes a PodDisruptionBudget. `maxUnavailable` is a count or a percentage, and is required inside `disruption`. |
 | `restartToken` | string | Written as the pod template annotation `launcher.gokure.dev/restart-token`. Changing it rolls the pods. |
 
@@ -400,9 +402,9 @@ components:
 |---|---|---|
 | Service, `clusterIP: None` (the StatefulSet's governing Service) | `orders-headless` | always |
 | Service, with a virtual IP: the address a client connects to | `orders-client` | always |
-| ConfigMap | `orders-config` | `config` is set |
+| ConfigMap | `orders-config` | `config` is on |
 | StatefulSet | `orders-store` (pods `orders-store-0`, ...) | always |
-| PodDisruptionBudget | `orders-budget` | `disruption` is set |
+| PodDisruptionBudget | `orders-budget` | `disruption` is on |
 
 The StatefulSet selector, both Services and the budget select the application, component and
 part labels launcher puts on the store's pods; the model writes no selector label of its own. It

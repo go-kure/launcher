@@ -17,6 +17,7 @@ spec:
     pathStyle: {type: boolean, default: true, description: "Path-style addressing; a custom endpoint rarely has wildcard DNS"}
     caSecret:
       type: object
+      enabledByDefault: false
       description: "A Secret that holds the CA of the endpoint. Only named in the ConfigMap, never read"
       properties:
         name: {type: string, required: true}
@@ -154,8 +155,8 @@ spec:
           bucket-name: "${inputs.bucket}"
           prefix: "${inputs.prefix}"
           path-style: "${string(inputs.pathStyle)}"
-          ca-secret-name: "${inputs.caSecret == null ? '' : inputs.caSecret.name}"
-          ca-secret-key: "${inputs.caSecret == null ? '' : inputs.caSecret.key}"
+          ca-secret-name: "${inputs.caSecret.enabled ? inputs.caSecret.name : ''}"
+          ca-secret-key: "${inputs.caSecret.enabled ? inputs.caSecret.key : ''}"
           credentials-secret: |-
             ${ locals.route == 'existing' ? inputs.credentials.existingSecret
                : locals.route == 'secret' ? components.explicit.name

@@ -386,8 +386,11 @@ written (go-kure/launcher#2072). The schema declares `enabled` itself: `Required
 off unless switched on, so a group that is written says which it is, with `Default: true` where the
 feature is on (a default that disagrees with the field is a schema error), and a `RequiredWhen` on
 `enabled` for each property needed only while the feature is on. An exclusive group counts a feature while it is
-on, whether or not it is written. No built-in property is a feature, and a model or trait input refuses
-the key.
+on, whether or not it is written. No built-in property is a feature. An input of a model or a trait
+document may be one (the engine writes `enabled` itself there, see [`pkg/oam/model`](model/README.md)),
+and no property below an input may. `CheckFeatureSwitches` gives a rule that reads properties no
+document check saw the same refusal of a feature written without its required switch; it reads the
+properties of the schema alone, not what is below them.
 
 `Types` declares a union, a property that takes more than one type (a Kubernetes int-or-string field, or
 a name or a list of names). It lists at least two distinct members, each a scalar type (`string`,

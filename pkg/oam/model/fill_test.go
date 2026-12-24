@@ -121,7 +121,7 @@ func TestRule_EveryDeclaredFieldIsThere(t *testing.T) {
           itemQ: "${ inputs.list[0].q }"
           namedV: "${ inputs.byName['x'].v }"
           namedW: "${ inputs.byName['x'].w }"
-          has: "${ 'none' in inputs.obj }"
+          has: "${ 'b' in inputs.obj.deeper }"
 `))
 	got := emitted(t, doc, map[string]any{
 		"obj":    map[string]any{"set": "s", "deeper": map[string]any{}},
@@ -138,14 +138,14 @@ func TestRule_EveryDeclaredFieldIsThere(t *testing.T) {
 	})
 }
 
-// An object nobody wrote and with no default stays null. An explicit null reads as not written.
-func TestRule_AnUnwrittenObjectStaysNull(t *testing.T) {
-	doc := fillDoc(dataPart(`          obj: "${ inputs.other == null }"
-          deeper: "${ inputs.obj.deeper == null }"
+// An object below an input that nobody wrote and with no default stays null: only the input
+// itself is a settings group. An explicit null reads as not written.
+func TestRule_AnUnwrittenNestedObjectStaysNull(t *testing.T) {
+	doc := fillDoc(dataPart(`          deeper: "${ inputs.obj.deeper == null }"
           def: "${ inputs.obj.def }"
 `))
 	got := emitted(t, doc, map[string]any{"obj": map[string]any{"def": nil, "deeper": nil}}, 1)
-	wantData(t, got[0], map[string]any{"obj": true, "deeper": true, "def": "d"})
+	wantData(t, got[0], map[string]any{"deeper": true, "def": "d"})
 }
 
 func TestRule_AFilledNullIsNotWritten(t *testing.T) {

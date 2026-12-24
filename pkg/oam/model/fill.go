@@ -28,6 +28,53 @@ type filled struct {
 type filledMap struct {
 	m     map[string]any
 	nulls map[string]struct{}
+	// unwritten marks a settings group nobody wrote, which is written into a property only
+	// where it holds a value.
+	unwritten bool
+}
+
+// group is what an expression reads for the settings group of the schema s, v being what
+// value gave for it. A group nobody wrote is there, unless it is required: a required one is
+// refused before a build reads it. The switch of a feature reads its default.
+func (f *filled) group(s oam.PropertySchema, v any) any {
+	unwritten := v == nil
+	if unwritten {
+		if s.Required {
+			return nil
+		}
+		v = f.value(s, map[string]any{}, false)
+	}
+	out, ok := v.(map[string]any)
+	if !ok {
+		return v
+	}
+	if on := s.EnabledByDefault; on != nil && out[switchField] == nil {
+		out[switchField] = *on
+		delete(f.nulls(out), switchField)
+	}
+	if unwritten {
+		f.markUnwritten(out)
+	}
+	return out
+}
+
+// markUnwritten marks the recorded map m. A map with no filled null has no record, and holds
+// a value, so it needs no mark.
+func (f *filled) markUnwritten(m map[string]any) {
+	if f == nil {
+		return
+	}
+	key := reflect.ValueOf(m).Pointer()
+	if entry, recorded := f.maps[key]; recorded {
+		entry.unwritten = true
+		f.maps[key] = entry
+	}
+}
+
+// unwritten reports whether m is a settings group nobody wrote.
+func (f *filled) unwritten(m any) bool {
+	native, ok := m.(map[string]any)
+	return f != nil && ok && f.maps[reflect.ValueOf(native).Pointer()].unwritten
 }
 
 // take counts one value, and is false once the limit is passed.

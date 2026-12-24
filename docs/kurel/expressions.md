@@ -20,7 +20,8 @@ This page describes what works now. The page "Kurel Design" describes what is pl
 
 | Name | Holds |
 |---|---|
-| `inputs.<name>` | An input, typed by its schema: the value written. One not written, or written as `null`, takes its default; an optional input without a default is `null` |
+| `inputs.<name>` | An input, typed by its schema: the value written. One not written, or written as `null`, takes its default; an optional input without a default is `null`, unless it is a group of settings |
+| `inputs.<name>.enabled` | The switch of a feature, a boolean |
 | `locals.<name>` | A local declared earlier |
 | `self.name`, `self.application` | The name of the component (for a trait, of the component that carries it) and of its application |
 | `self.selector` | The two labels that select the pods of that component |
@@ -29,13 +30,23 @@ This page describes what works now. The page "Kurel Design" describes what is pl
 
 Test an optional input without a default with `inputs.x == null`. CEL's `has()` is refused.
 
-An object nobody wrote, with no default of its own, is `null` as a whole. In an object that is there,
-every declared key is there too, at every depth: it holds the value written, its default or `null`, so
-`'size' in inputs.database` is true for a declared `size`. To give such a key a value of your own,
-test both the object and the key, as in
-`inputs.database == null || inputs.database.size == null ? '10Gi' : inputs.database.size`.
-A boolean inside an object input has no checked type, so a `when` compares it, after the same test of
-the object: `${ inputs.database != null && inputs.database.enabled == true }`.
+An input that is an object with declared properties is a group of settings. It is there when nobody
+wrote it, so read its keys without a test of the object. In an object that is there, every declared
+key is there too, at every depth: it holds the value written, its default or `null`. To give such a
+key a value of your own, test the key, as in
+`inputs.database.size == null ? '10Gi' : inputs.database.size`. A group that declares
+`enabledByDefault` is a feature, switched by its boolean field `enabled`, so a `when` may be that read
+alone: `${ inputs.database.enabled }`.
+
+A required key of a feature is required only while the feature is on, so read it, or the whole group
+that holds it, only where the switch is known to be true: below a `when` that holds
+`inputs.database.enabled`, in the true branch of `inputs.database.enabled ? a : b`, right of
+`!inputs.database.enabled ||` or right of `inputs.database.enabled &&`. A group is never absent, so
+`inputs.database == null` and `'size' in inputs.database` are refused.
+
+An object below an input that nobody wrote, with no default of its own, is `null` as a whole. A
+boolean inside an object has no checked type, apart from a feature's `enabled`, so a `when` compares
+it with `== true`.
 
 ## Functions
 
