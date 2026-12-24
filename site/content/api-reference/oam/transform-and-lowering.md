@@ -543,8 +543,9 @@ it, so it is refused.
 
 The name of a class is not unique across kinds, so a `TraitLoweringRule` that needs the class
 itself, with its `namespace`, `hostnames` or `zones`, reads it with
-`LoweringContext.TraitClass(property)`. It is false where the profile gave the property no class,
-and for a `ClassAliasReader` that answers true.
+`LoweringContext.TraitClass(property)`, for a class property and for a `string` property with `of`.
+It is false where the profile gave the property no class, and for a `ClassAliasReader` that answers
+true.
 
 `LoweringContext.ResolveClass(path, kinds, alias)` resolves a class that no property of the
 element names, with `""` for the default, as the engine resolves a class property: the kinds

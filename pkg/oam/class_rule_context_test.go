@@ -88,6 +88,47 @@ func TestLoweringContext_TraitClass(t *testing.T) {
 	}
 }
 
+// storeProbeRule is a trait rule with a property that names a class by its name.
+type storeProbeRule struct{ seen *routeSeen }
+
+func (storeProbeRule) TraitType() string { return "store" }
+func (storeProbeRule) PropertySchema() map[string]PropertySchema {
+	return map[string]PropertySchema{"store": {Type: PropertyTypeString, Of: []string{clusterSecretStoreKind}}}
+}
+
+func (r storeProbeRule) LowerTrait(_ *Trait, lctx LoweringContext) (LoweringResult, error) {
+	r.seen.class, r.seen.classFound = lctx.TraitClass("store")
+	return LoweringResult{Components: []Component{{Name: "extra", Type: "claim", Properties: map[string]any{"who": "extra"}}}}, nil
+}
+
+func TestLoweringContext_TraitClassByName(t *testing.T) {
+	aws := ClusterClass{Name: "aws", Type: clusterSecretStoreKind}
+	vault := ClusterClass{Name: "vault", Type: clusterSecretStoreKind, Default: true}
+	for _, tc := range []struct {
+		name  string
+		props map[string]any
+		want  ClusterClass
+	}{
+		{"named", map[string]any{"store": "aws"}, aws},
+		{"unwritten", map[string]any{}, vault},
+	} {
+		var seen routeSeen
+		tr := NewTransformer(map[string]ComponentHandler{"claim": claimFillerHandler{map[string]claimSeen{}}}, map[string]TraitHandler{})
+		tr.RegisterTraitLowering(storeProbeRule{seen: &seen})
+		w := makeComponent("w", "claim")
+		w.Properties = map[string]any{"who": "w"}
+		w.Traits = []Trait{{Type: "store", Properties: tc.props}}
+		app := makeApp("myapp", w)
+		app.APIVersion, app.Kind = SupportedAPIVersion, terminalDocumentKind
+		if _, _, err := tr.TransformWithPolicy(app, TransformContext{Classes: []ClusterClass{aws, vault}}); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if !seen.classFound || !reflect.DeepEqual(seen.class, tc.want) {
+			t.Errorf("%s: TraitClass = %+v, %v; want %+v", tc.name, seen.class, seen.classFound, tc.want)
+		}
+	}
+}
+
 func TestLoweringContext_ResolveClass(t *testing.T) {
 	public := ClusterClass{Name: "acme", Type: clusterIssuerKind, Serves: []string{"public"}}
 	fallback := ClusterClass{Name: "office-ca", Type: clusterIssuerKind, Default: true}
