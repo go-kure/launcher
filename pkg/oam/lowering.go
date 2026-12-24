@@ -864,9 +864,10 @@ type AuthoredTraitEmitter interface {
 // otherwise handed the name of the class the alias resolves to, as a handler is,
 // because what it builds names that class. A trait document's rule is a reader:
 // it hands its inputs to the traits it emits, on its parts or as carrier traits,
-// which resolve the alias themselves and would refuse a class name. An unwritten
-// property stays unwritten for it, so the emitted trait takes the default class
-// and reports the one resolution.
+// which resolve the alias themselves and would refuse a class name. A property
+// that neither the document nor a capability rendering sets stays unwritten for
+// it, so the emitted trait takes the default class and reports the one
+// resolution.
 type ClassAliasReader interface {
 	ReadsClassAliases() bool
 }
