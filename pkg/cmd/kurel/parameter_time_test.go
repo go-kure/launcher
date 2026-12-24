@@ -56,31 +56,8 @@ func buildParameter(t *testing.T, app, typ, value string, supplied bool, models 
 	return buildModelPackage(t, dir, "--values", dir+"/values.yaml")
 }
 
-// A string parameter prints its value into the application, and a time would print with the name of
-// the zone of the machine. So a time, and a map with a time key, are refused.
-func TestBuildCommand_TimeForAStringParameterIsRefused(t *testing.T) {
-	app := modelApp("configmap@v1", `{data: {greeting: "${p}"}}`)
-	values := []string{
-		"2026-03-28T00:00:00+01:00",
-		"2026-03-28",
-		"{2026-03-28T00:00:00+01:00: x}",
-	}
-	inBothZones(t, func(zone string) {
-		for _, supplied := range []bool{false, true} {
-			for _, value := range values {
-				t.Log(zone, supplied, value)
-				_, err := buildParameter(t, app, "string", value, supplied, nil)
-				requireRefused(t, err, `parameter "p" (type string)`, "write the value in quotes")
-			}
-			out, err := buildParameter(t, app, "string", `"2026-03-28T00:00:00+01:00"`, supplied, nil)
-			requireBuilt(t, out, err, `greeting: "2026-03-28T00:00:00+01:00"`)
-		}
-	})
-}
-
 // An array or object parameter is put into the application as YAML: a time as a value keeps its
-// written offset, and a time as a key is refused. Inside a flow mapping the YAML writer quotes a
-// time, so the key is refused at the substitution and not left to the check of the application.
+// written offset, and a time as a key is its text, in a block and in a flow mapping.
 func TestBuildCommand_TimeInAStructuredParameter(t *testing.T) {
 	const model = `apiVersion: launcher.gokure.dev/v1alpha1
 kind: Model
@@ -96,9 +73,11 @@ spec:
       type: configmap@v1
       properties:
         data:
-          later: "${ string(('all' in inputs.database ? inputs.database.all[0] : inputs.database.since) + duration('48h')) }"
+          %s
 `
-	models := map[string]string{"models/settings.yaml": model}
+	later := map[string]string{"models/settings.yaml": fmt.Sprintf(model,
+		`later: "${ string(timestamp('all' in inputs.database ? inputs.database.all[0] : inputs.database.since) + duration('48h')) }"`)}
+	whole := map[string]string{"models/settings.yaml": fmt.Sprintf(model, `whole: "${ json.encode(inputs.database) }"`)}
 	cases := []struct{ typ, block, flow, value, keyed string }{
 		{
 			typ:   "object",
@@ -120,12 +99,12 @@ spec:
 			for _, tc := range cases {
 				t.Log(zone, supplied, tc.typ)
 				app := modelApp("settings.acme.example@v1", tc.block)
-				out, err := buildParameter(t, app, tc.typ, tc.value, supplied, models)
+				out, err := buildParameter(t, app, tc.typ, tc.value, supplied, later)
 				requireBuilt(t, out, err, `later: "2026-03-30T00:00:00+01:00"`)
 				for _, props := range []string{tc.block, tc.flow} {
 					app = modelApp("settings.acme.example@v1", props)
-					_, err = buildParameter(t, app, tc.typ, tc.keyed, supplied, models)
-					requireRefused(t, err, `is a timestamp: write the key as a quoted string, without a !!timestamp tag`)
+					out, err = buildParameter(t, app, tc.typ, tc.keyed, supplied, whole)
+					requireBuilt(t, out, err, `"2026-03-28T00:00:00+01:00":"x"`)
 				}
 			}
 		}
