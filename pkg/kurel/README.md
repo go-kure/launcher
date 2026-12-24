@@ -96,7 +96,9 @@ It holds, in this order:
 1. The input declarations of the package to the rules of a model's inputs, in the same words. An input cannot be
    named `facts`, `presets` or `secrets`, which are keys of the values. The type `image` is refused: image inputs
    are not built yet, and the step that builds them moves these rules to the load.
-2. Each values file: a mapping or nothing, one document, at most 1 MiB, no NaN or Inf.
+2. Each values file: a mapping or nothing, one document, at most 1 MiB, at most 10000 keys in one mapping at any
+   depth, no NaN or Inf. The key limit bounds the time to read a file: the YAML library compares every pair of
+   keys of a mapping.
 3. The files and then each `Set` entry, merged. The keys `presets` and `secrets` are refused: not supported yet.
 4. The facts of the values: a well-known name or `facts.custom.<name>`, a non-empty string, and none that the
    profile states, even with the same value.
