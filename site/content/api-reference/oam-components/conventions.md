@@ -172,7 +172,8 @@ sets generated from the CRDs of the linked modules. The schema check now refuses
 these sets, which the build took and only the API server refused:
 `advertisements[].attributes.communities.wellKnown[]`, `advertisements[].service.addresses[]`, an
 `autoDiscovery`'s `mode`, the `addressFamily` of a `defaultGateway`, the `protocol` of a redirect
-policy's frontend port and the `operator` of a Cilium kind's match expression. The sets published
+policy's frontend port and the `operator` of a match expression of the Cilium kinds other than
+`cilium-nodeconfig`. The sets published
 before are unchanged. A required field left out, and an empty or unknown `lifecycle.rules[].status`,
 were refused before and are now refused by the schema check. Build output does not change for a
 document that still builds. The CRDs of MetalLB and of a `cilium-nodeconfig` put no set on a
