@@ -32,10 +32,14 @@ func (h *CnpgScheduledBackupHandler) CanHandle(componentType string) bool {
 
 // PropertySchema declares every top-level cnpgv1.ScheduledBackupSpec field by
 // its json name: the fields of a Backup's spec (cnpgBackupSchema) and the four
-// of the schedule. Structured fields are open objects whose content is checked
-// by the strict decode, not by this schema.
+// of the schedule, with the fields of each below it (withAPIDepth).
 func (h *CnpgScheduledBackupHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("cnpg-scheduledbackup", h.declaredSchema())
+	return derivedSchema("cnpg-scheduledbackup", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *CnpgScheduledBackupHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("cnpg-scheduledbackup", publishNestedRequired("cnpg-scheduledbackup", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.

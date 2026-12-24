@@ -54,6 +54,7 @@ var fullDepthLeftOut = map[string]string{
 	"persistentvolumeclaim.dataSource":          "refused: dataSourceRef takes its place",
 	"persistentvolumeclaim.resources":           "refused: the request is authored as size",
 	"role.rules[].nonResourceURLs":              "refused: a Role takes no non-resource URL",
+	"cnpg-objectstore.configuration.serverName": "refused: the plugin's CRD forbids it on an ObjectStore",
 	"statefulset.volumeClaimTemplates[].status": "written by the cluster",
 
 	"resourcesetinputprovider.defaultValues": leftOutAnyJSON,
@@ -145,11 +146,13 @@ func TestComponentSchemas_FullDepth(t *testing.T) {
 			}
 		} else {
 			// The descriptions are held on the kinds of the Kubernetes API, of
-			// the Gateway API, of cert-manager and of External Secrets, which are
-			// complete; the others follow with their gaps.
+			// the Gateway API, of cert-manager, of External Secrets and of
+			// CloudNativePG, which are complete; the others follow with their
+			// gaps.
 			w.described = strings.HasPrefix(types[0].PkgPath(), "k8s.io/") || strings.HasPrefix(types[0].PkgPath(), "sigs.k8s.io/gateway-api/") ||
 				strings.HasPrefix(types[0].PkgPath(), "github.com/cert-manager/") ||
-				strings.HasPrefix(types[0].PkgPath(), "github.com/external-secrets/")
+				strings.HasPrefix(types[0].PkgPath(), "github.com/external-secrets/") ||
+				strings.HasPrefix(types[0].PkgPath(), "github.com/cloudnative-pg/")
 			props := map[string]oam.PropertySchema{}
 			for name, node := range schema {
 				if _, renamed := coreKindRenamedFields[kind][name]; !renamed {
@@ -218,8 +221,9 @@ func readDepthGaps(t *testing.T) map[string]bool {
 type depthWalk struct {
 	t    *testing.T
 	kind string
-	// described asks a description of 1 to descriptionCap bytes of every node
-	// below the component's own properties.
+	// described asks a description of 1 to descriptionCap bytes of each node
+	// value reaches below the component's own properties: not of a left-out
+	// node, and not of the item of a top-level list, which the kind describes.
 	described bool
 	leftOut   map[string]bool
 	used      map[string]bool

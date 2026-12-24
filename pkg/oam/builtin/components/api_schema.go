@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"unicode"
 
+	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
+	barmanv1 "github.com/cloudnative-pg/plugin-barman-cloud/api/v1"
 	fluxoperatorv1 "github.com/controlplaneio-fluxcd/flux-operator/api/v1"
 	esv1 "github.com/external-secrets/external-secrets/apis/externalsecrets/v1"
 	helmv2 "github.com/fluxcd/helm-controller/api/v2"
@@ -256,8 +258,8 @@ func withAPIFields(prop, derived oam.PropertySchema) oam.PropertySchema {
 
 // apiDepthKinds is the API type whose fields each component kind publishes to
 // the full depth: the kinds of the Kubernetes API, of the Gateway API, of
-// cert-manager, of External Secrets, of Flux and of the Flux Operator
-// (go-kure/launcher#2069).
+// cert-manager, of External Secrets, of Flux, of the Flux Operator, of
+// CloudNativePG and of its Barman Cloud plugin (go-kure/launcher#2069).
 var apiDepthKinds = map[string]reflect.Type{
 	"backendtlspolicy": reflect.TypeFor[gatewayv1.BackendTLSPolicySpec](),
 	"gateway":          reflect.TypeFor[gatewayv1.GatewaySpec](),
@@ -269,6 +271,18 @@ var apiDepthKinds = map[string]reflect.Type{
 	"tcproute":         reflect.TypeFor[gatewayv1.TCPRouteSpec](),
 	"tlsroute":         reflect.TypeFor[gatewayv1.TLSRouteSpec](),
 	"udproute":         reflect.TypeFor[gatewayv1.UDPRouteSpec](),
+
+	"cnpg-backup":              reflect.TypeFor[cnpgv1.BackupSpec](),
+	"cnpg-cluster":             reflect.TypeFor[cnpgv1.ClusterSpec](),
+	"cnpg-clusterimagecatalog": reflect.TypeFor[cnpgv1.ImageCatalogSpec](),
+	"cnpg-database":            reflect.TypeFor[cnpgv1.DatabaseSpec](),
+	"cnpg-databaserole":        reflect.TypeFor[cnpgv1.DatabaseRoleSpec](),
+	"cnpg-imagecatalog":        reflect.TypeFor[cnpgv1.ImageCatalogSpec](),
+	"cnpg-objectstore":         reflect.TypeFor[barmanv1.ObjectStoreSpec](),
+	"cnpg-pooler":              reflect.TypeFor[cnpgv1.PoolerSpec](),
+	"cnpg-publication":         reflect.TypeFor[cnpgv1.PublicationSpec](),
+	"cnpg-scheduledbackup":     reflect.TypeFor[cnpgv1.ScheduledBackupSpec](),
+	"cnpg-subscription":        reflect.TypeFor[cnpgv1.SubscriptionSpec](),
 
 	"certificate":   reflect.TypeFor[certv1.CertificateSpec](),
 	"clusterissuer": reflect.TypeFor[certv1.IssuerSpec](),
@@ -341,8 +355,12 @@ var apiDepthKinds = map[string]reflect.Type{
 // apiOpenMaps are the properties, as kind.property, that stay as declared. The
 // parser of configmap and secret refuses a null entry of these maps by name,
 // and the schema check drops the null entry of a typed map before the parser
-// reads it. An input of a resourcesetinputprovider takes any JSON value.
+// reads it. An input of a resourcesetinputprovider takes any JSON value. A
+// Pooler's template declares its own fields (podTemplateFields), and its
+// Deployment takes a template that names no container, which the pod type
+// requires.
 var apiOpenMaps = map[string]bool{
+	"cnpg-pooler.template":                   true,
 	"configmap.binaryData":                   true,
 	"configmap.data":                         true,
 	"resourcesetinputprovider.defaultValues": true,
@@ -413,6 +431,18 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 		selectorTakesAnyOperator(out["namespaceSelector"])
 		selectorTakesAnyOperator(*out["namespaceSelectors"].Items)
 		out = withoutRefusedEmpty(out, externalSecretDefaultedZeros("externalSecretSpec."))
+	case "cnpg-objectstore":
+		// The shared Barman type carries a server name, which an ObjectStore's
+		// CRD forbids (CnpgObjectStoreConfig.validate).
+		delete(out["configuration"].Properties, "serverName")
+	}
+	out = withoutSetsAt(out, cnpgUnsetPaths[kind])
+	// A CloudNativePG kind refuses "" where the operator would replace it.
+	if zeros, ok := cnpgRefusedZeros[kind]; ok {
+		// The Pooler's template is declared by the kind, with its own sets.
+		derived := maps.Clone(zeros)
+		maps.DeleteFunc(derived, func(path, _ string) bool { return strings.HasPrefix(path, "template.") })
+		out = withoutRefusedEmpty(out, cnpgDefaultedZeros(derived))
 	}
 	for _, path := range apiUntypedMaps[kind] {
 		out = changedAt(out, path, func(node oam.PropertySchema) oam.PropertySchema {
@@ -465,6 +495,45 @@ var issuerUnsetPaths = []string{
 	"acme.solvers[].http01.gatewayHTTPRoute.serviceType",
 	"acme.solvers[].http01.ingress.podTemplate",
 	"acme.solvers[].http01.ingress.serviceType",
+}
+
+// cnpgRefusedZeros are the fields of each CloudNativePG kind whose authored
+// zero value the kind refuses.
+var cnpgRefusedZeros = map[string]map[string]string{
+	"cnpg-backup":          cnpgBackupDefaultedZeroFields,
+	"cnpg-cluster":         cnpgClusterDefaultedZeroFields,
+	"cnpg-database":        cnpgDatabaseDefaultedZeroFields,
+	"cnpg-databaserole":    cnpgDatabaseRoleDefaultedZeroFields,
+	"cnpg-objectstore":     cnpgObjectStoreDefaultedZeroFields,
+	"cnpg-pooler":          cnpgPoolerDefaultedZeroFields,
+	"cnpg-publication":     cnpgPublicationDefaultedZeroFields,
+	"cnpg-scheduledbackup": cnpgScheduledBackupDefaultedZeroFields,
+	"cnpg-subscription":    cnpgSubscriptionDefaultedZeroFields,
+}
+
+// cnpgUnsetPaths are the nodes of a CloudNativePG kind below which its CRD puts
+// no fixed set and the reused Kubernetes type has one, as issuerUnsetPaths.
+// TestCRDSchemas_SetsTakeWhatTheCRDTakes holds the list to the CRDs.
+var cnpgUnsetPaths = map[string][]string{
+	"cnpg-cluster": {
+		"affinity",
+		"ephemeralVolumeSource",
+		"managed.services.additional[].serviceTemplate.spec",
+		"podSecurityContext.appArmorProfile",
+		"podSecurityContext.seccompProfile",
+		"podSelectorRefs[].selector",
+		"postgresql.extensions[].image",
+		"projectedVolumeTemplate",
+		"securityContext.appArmorProfile",
+		"securityContext.seccompProfile",
+		"storage.pvcTemplate",
+		"tablespaces[].storage.pvcTemplate",
+		"topologySpreadConstraints[].labelSelector",
+		"walStorage.pvcTemplate",
+	},
+	"cnpg-clusterimagecatalog": {"images[].extensions[].image"},
+	"cnpg-imagecatalog":        {"images[].extensions[].image"},
+	"cnpg-pooler":              {"serviceTemplate.spec"},
 }
 
 // withoutSetsAt returns schema with no fixed set at or below the node each of
@@ -582,10 +651,17 @@ func withoutRefusedEmpty(schema map[string]oam.PropertySchema, zeros defaultedZe
 // swaggerDoc is what typ says of its fields, "" holding what it says of itself:
 // its SwaggerDoc, else what its CRD says (crdDescriptions).
 func swaggerDoc(typ reflect.Type) map[string]string {
-	if doc, ok := reflect.Zero(typ).Interface().(interface{ SwaggerDoc() map[string]string }); ok {
+	if doc, ok := reflect.Zero(typ).Interface().(interface{ SwaggerDoc() map[string]string }); ok && !promotedSwaggerDoc[typ] {
 		return doc.SwaggerDoc()
 	}
 	return crdDescriptions[crdTypeKey(typ)]
+}
+
+// promotedSwaggerDoc are the types whose SwaggerDoc is that of the type they
+// embed: it says nothing of their own fields, so their CRD describes them.
+var promotedSwaggerDoc = map[reflect.Type]bool{
+	reflect.TypeFor[cnpgv1.ImageCatalogComponentRef](): true,
+	reflect.TypeFor[cnpgv1.ImageCatalogRef]():          true,
 }
 
 // apiElementDoc describes an element of the type typ: what a struct says of

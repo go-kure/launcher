@@ -15,7 +15,7 @@ consumer can offer the values as a selection. That holds for every property the 
 declares, and for the fields one level inside an object or list item it leaves open
 (`strategy.type`, `privateKey.algorithm`, `webhooks[].failurePolicy`): the schema declares
 those fields, and the object stays open for its other keys. A kind of the core Kubernetes API,
-of the Gateway API, of cert-manager, of External Secrets, of Flux or of the Flux Operator declares its fixed sets at every depth (below); on another kind, a field
+of the Gateway API, of cert-manager, of External Secrets, of CloudNativePG, of Flux or of the Flux Operator declares its fixed sets at every depth (below); on another kind, a field
 further down that the schema does not declare is left to the API server. The values are what the API server's
 validation accepts for that field: the CRD's enum, else the constants of the linked API type,
 narrowed where the validation takes fewer (a webhook's `sideEffects` is `None` or
@@ -99,6 +99,17 @@ refused before and is now refused by the schema check. Build output does not cha
 document that still builds. A match expression's `operator` carries no set: the CRDs put none
 there. Nor do the other fields whose CRD has none
 (`provider.gcpsm.secretVersionSelectionPolicy`).
+
+### CloudNativePG kinds
+
+The `cnpg-` kinds publish their fields to the full depth too, with descriptions, required marks and
+fixed sets generated from the CRDs of CloudNativePG and its Barman Cloud plugin. A value outside a
+published set (`backup.target`, `configuration.data.compression`) is refused by the schema check,
+and so is a required field left out. Build output does not change for a document that still builds.
+Where a CRD puts no set on a field of a reused Kubernetes type (an affinity, a claim template, a
+Service template), none is published below it; the sets a kind listed before stay. A
+`cnpg-pooler`'s `template` is declared as before, and a `cnpg-objectstore` declares no
+`configuration.serverName`, which it refuses.
 
 ### Flux kinds
 
@@ -749,7 +760,7 @@ that parent is authored. A `null` there counts as left out and is refused too: a
 value may be unset leaves out an optional parent instead.
 
 The kinds published to full depth (the core Kubernetes, Gateway API, cert-manager, External
-Secrets and Flux kinds)
+Secrets, CloudNativePG and Flux kinds)
 require, under an optional parent too:
 
 - every generated path and every field a kind's own check refuses (`gateway`
@@ -763,10 +774,8 @@ require, under an optional parent too:
   a field a new version declares required needs a verdict.
 
 The other kinds carry the generated paths whose every ancestor is itself a generated path
-(`cnpg-pooler` `cluster.name`), and the fields a kind's own check
-refuses that no generated list holds (the `cluster.name` of `cnpg-database`,
-`cnpg-databaserole`, `cnpg-publication` and `cnpg-subscription`, the `prober.url` of
-`prometheus-probe`).
+(`cilium-bgpclusterconfig` `bgpInstances[].name`), and the fields a kind's own check
+refuses that no generated list holds (the `prober.url` of `prometheus-probe`).
 
 At the top level the schema reads a key by its exact spelling. Below it, a node derived from the
 API type reads a declared key in any letter case, as the build's decoder does, and holds its
@@ -787,7 +796,7 @@ the handler does not otherwise describe is declared with the type its API gives 
 paths, and `TestNestedRequiredTypes_MatchTheAPI` holds each declared type to the API's.
 
 What the schema of a kind not published to full depth does not carry is a generated path under an
-optional parent (`cnpg-pooler` `pgbouncer.imageCatalogRef.key`, a field of a pod template): the
+optional parent: the
 build refuses it where the parent is authored, and publishing it would mean declaring the whole
 parent tree. Such a kind that has no generated list and refuses a nested field in its own check is
 carried only where `handRefusedRequired` names it.

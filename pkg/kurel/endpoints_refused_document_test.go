@@ -106,8 +106,8 @@ func TestEndpoints_DocumentTheBuildRefuses(t *testing.T) {
 		{
 			name:       "cnpg-cluster: a required string left out below its parent",
 			components: component("cnpg-cluster", "        replica:\n          enabled: true\n"),
-			stage:      "transform", want: `replica.source: required`,
-			answer: endpointRefused,
+			stage:      "validation", want: `properties.replica: "source" is required`,
+			answer: endpointRefusedOtherwise, otherwise: `replica.source: required`,
 		},
 		{
 			name:       "cnpg-cluster: an image without a tag",

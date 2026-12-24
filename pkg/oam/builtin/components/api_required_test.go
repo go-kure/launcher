@@ -144,7 +144,9 @@ func TestAPIRequired_IsPublishedAtEveryPosition(t *testing.T) {
 		}
 		schema := provider.PropertySchema()
 		components.EachJSONField(components.APIDepthKinds[kind], func(_ reflect.Type, name string, f reflect.StructField) {
-			if prop, ok := schema[name]; ok {
+			// A Pooler's template is declared by the kind, not derived from the
+			// type: its Deployment takes a template that names no container.
+			if prop, ok := schema[name]; ok && kind+" "+name != "cnpg-pooler template" {
 				walk(kind+" "+name, f.Type, prop)
 			}
 		})
@@ -211,6 +213,8 @@ func TestAPIRequired_NoBuildFillsARequiredField(t *testing.T) {
 				// A build that refuses the field fills nothing. One that refuses
 				// another part of the document has checked nothing.
 				at, _, _ := strings.Cut(strings.TrimPrefix(err.Error(), kind+": "), ": ")
+				// The refusal names a map's key as [k], the walk as .k.
+				at = strings.ReplaceAll(at, "[k]", ".k")
 				at, left := listIndex.ReplaceAllString(at, ""), listIndex.ReplaceAllString(strings.Join(path, "."), "")
 				if !strings.HasPrefix(left, at) && !strings.HasPrefix(at, left) {
 					t.Errorf("%s: left out, the build refuses another field: %v", name, err)
@@ -259,6 +263,7 @@ var requiredPackages = []string{
 	"k8s.io/", "sigs.k8s.io/gateway-api/", "github.com/cert-manager/",
 	"github.com/fluxcd/", "github.com/controlplaneio-fluxcd/",
 	"github.com/external-secrets/",
+	"github.com/cloudnative-pg/",
 }
 
 // isStoreProviderPath says name is the provider of a secret store: a document

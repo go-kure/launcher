@@ -209,10 +209,11 @@ func requiredLeaf(typ oam.PropertyType, says string) *oam.PropertySchema {
 // changed. It changes nothing where a node on the way is not declared.
 func requireAt(properties map[string]oam.PropertySchema, segments []string, leaf *oam.PropertySchema) map[string]oam.PropertySchema {
 	key, isArray := strings.CutSuffix(segments[0], "[]")
+	key, isMap := strings.CutSuffix(key, "{}")
 	node, declared := properties[key]
 	if len(segments) == 1 {
 		switch {
-		case isArray:
+		case isArray, isMap:
 			return properties
 		case declared:
 			node.Required = true
@@ -225,15 +226,21 @@ func requireAt(properties map[string]oam.PropertySchema, segments []string, leaf
 		if !declared {
 			return properties
 		}
-		if isArray {
-			if node.Items == nil {
+		if isMap {
+			if node.AdditionalPropertiesSchema == nil {
 				return properties
 			}
-			item := *node.Items
-			item.Properties = requireAt(maps.Clone(item.Properties), segments[1:], leaf)
-			node.Items = &item
+			value, ok := requireBelow(*node.AdditionalPropertiesSchema, isArray, segments[1:], leaf)
+			if !ok {
+				return properties
+			}
+			node.AdditionalPropertiesSchema = &value
 		} else {
-			node.Properties = requireAt(maps.Clone(node.Properties), segments[1:], leaf)
+			below, ok := requireBelow(node, isArray, segments[1:], leaf)
+			if !ok {
+				return properties
+			}
+			node = below
 		}
 	}
 	if properties == nil {
@@ -241,4 +248,21 @@ func requireAt(properties map[string]oam.PropertySchema, segments []string, leaf
 	}
 	properties[key] = node
 	return properties
+}
+
+// requireBelow applies requireAt below node: in its elements where list is set,
+// in its own fields otherwise. It reports false for a list that declares no
+// element.
+func requireBelow(node oam.PropertySchema, list bool, segments []string, leaf *oam.PropertySchema) (oam.PropertySchema, bool) {
+	if !list {
+		node.Properties = requireAt(maps.Clone(node.Properties), segments, leaf)
+		return node, true
+	}
+	if node.Items == nil {
+		return node, false
+	}
+	item := *node.Items
+	item.Properties = requireAt(maps.Clone(item.Properties), segments, leaf)
+	node.Items = &item
+	return node, true
 }

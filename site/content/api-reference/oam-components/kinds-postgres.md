@@ -977,9 +977,10 @@ name is refused at parse time, when endpoints are collected and by `Generate`
 (`cnpg-cluster name "db.main": must be a DNS-1035 label of at most 50 characters
 …`), although other kinds accept DNS-1123 subdomains of up to 253. Its
 properties are the `spec` of a `postgresql.cnpg.io/v1` `Cluster`, one schema key
-per `ClusterSpec` json field: scalars are typed, and every structured field is
-an open `object` or an `array` of open objects whose description points at the
-upstream type. `ToApplicationConfig` decodes the whole property map into
+per `ClusterSpec` json field, with the fields of each below it to the full depth
+of the type: type, description, required mark and fixed values (see
+["CloudNativePG kinds"](conventions.md#cloudnativepg-kinds)); the objects stay
+open. `ToApplicationConfig` decodes the whole property map into
 `cnpgv1.ClusterSpec` with `builtin.DecodeStrictJSON`, so a key the linked CNPG
 version does not declare, at any depth (`storage.sise`,
 `bootstrap.initdb.databse`), and a value of the wrong type (`storage.size: 5`)
@@ -1268,7 +1269,9 @@ PgBouncer's defaults); `cluster.name`, `name` and `owner` on the Database;
 the top-level property of each as required: `cluster` and `pgbouncer` of a
 `cnpg-pooler`; `cluster`, `name` and `owner` of a `cnpg-database`;
 `configuration` of a `cnpg-objectstore`. That refuses no component that built
-before, since the kind refused each without it already. The `template` of a
+before, since the kind refused each without it already. Below a property, the
+schema marks what the CRD requires there, so the schema check refuses it left
+out. The `template` of a
 `cnpg-pooler` is an open object, so its schema names the gated pod fields in
 `gatedPaths`, as the pod template kinds do: a gated field under `template.spec`
 is refused when the ClusterProfile's `kubernetesVersion` is below the release

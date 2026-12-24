@@ -357,19 +357,22 @@ func TestKindEnums_EmptyStringMatchesTheHandler(t *testing.T) {
 			// The External Secrets kinds hold every field to that.
 			// The build refuses a generator in a data entry whatever it holds.
 			refusedWhole := strings.Contains(name, "data[].sourceRef.generatorRef.")
-			if controlErr := build(listed); controlErr != nil && slices.Contains(externalSecretKinds, kind) && !refusedWhole {
+			if controlErr := build(listed); controlErr != nil && slices.Contains(completedKinds, kind) && !refusedWhole {
 				t.Errorf("%s: no document builds with a listed value: %v", name, controlErr)
 				continue
 			}
 			// Every published set of these kinds refuses a value outside it.
-			if slices.Contains(externalSecretKinds, kind) {
+			if slices.Contains(completedKinds, kind) {
 				var outside any = "outside-the-set"
+				at := strings.ReplaceAll(strings.Join(f.path, "."), "[]", "[0]")
 				if f.list {
 					outside = []any{outside}
+					at += "[0]"
 				}
 				refused := base()
 				setAtPath(refused, f.path, outside)
-				if checkErr, _ := buildDocument(kind, refused); checkErr == nil || !strings.Contains(checkErr.Error(), "not in allowed set") {
+				want := at + ": value outside-the-set not in allowed set"
+				if checkErr, _ := buildDocument(kind, refused); checkErr == nil || !strings.Contains(checkErr.Error(), want) {
 					t.Errorf("%s: the schema check of a value outside %q: %v", name, f.enum, checkErr)
 				}
 			}
@@ -405,10 +408,10 @@ func TestKindEnums_EmptyStringMatchesTheHandler(t *testing.T) {
 }
 
 // enumFieldBase is the fixture the field of kind at path is written into. For an
-// External Secrets kind it holds what each parent of the field requires, and for
-// a secret store that one provider alone.
+// External Secrets or CloudNativePG kind it holds what each parent of the field
+// requires, and for a secret store that one provider alone.
 func enumFieldBase(kind string, path []string) map[string]any {
-	if !slices.Contains(externalSecretKinds, kind) {
+	if !slices.Contains(completedKinds, kind) {
 		return enumBase(kind)
 	}
 	props := completedDocument(kind, path)
@@ -585,9 +588,9 @@ func (w *enumWalk) set(path string, owner reflect.Type, field string, typ reflec
 	if len(values) == 0 {
 		return
 	}
-	// The CRD of an External Secrets kind decides: where it has the field and
-	// puts no set on it, none is published.
-	if len(enum) == 0 && slices.Contains(externalSecretKinds, w.kind) && components.CRDHoldsNoSet(w.t, w.kind, path) {
+	// The CRD of an External Secrets or CloudNativePG kind decides: where it has
+	// the field and puts no set on it, none is published.
+	if len(enum) == 0 && slices.Contains(completedKinds, w.kind) && components.CRDHoldsNoSet(w.t, w.kind, path) {
 		return
 	}
 	key := w.kind + "." + path

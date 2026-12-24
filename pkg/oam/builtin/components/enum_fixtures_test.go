@@ -29,6 +29,8 @@ var enumFixtures = map[string]func() map[string]any{
 	"cnpg-cluster": func() map[string]any {
 		return map[string]any{"topologySpreadConstraints": enumSpread()}
 	},
+	"cnpg-clusterimagecatalog": enumImageCatalog,
+	"cnpg-imagecatalog":        enumImageCatalog,
 	"cnpg-objectstore": func() map[string]any {
 		return map[string]any{"configuration": map[string]any{"destinationPath": "s3://bucket/path"}}
 	},
@@ -86,11 +88,16 @@ var enumFixtures = map[string]func() map[string]any{
 	"cilium-bgpadvertisement": func() map[string]any {
 		return map[string]any{"advertisements": []any{map[string]any{"advertisementType": "PodCIDR"}}}
 	},
-	"backendtlspolicy":     backendTLSPolicyMinimal,
-	"listenerset":          func() map[string]any { return listenerSetWith(gatewayListener()) },
-	"cnpg-backup":          cnpgBackupFull,
-	"cnpg-database":        minimalDatabase,
-	"cnpg-databaserole":    cnpgDatabaseRoleMinimal,
+	"backendtlspolicy": backendTLSPolicyMinimal,
+	"listenerset":      func() map[string]any { return listenerSetWith(gatewayListener()) },
+	"cnpg-backup":      cnpgBackupFull,
+	"cnpg-database":    minimalDatabase,
+	// A role takes a client certificate only when it may log in.
+	"cnpg-databaserole": func() map[string]any {
+		props := cnpgDatabaseRoleMinimal()
+		props["login"] = true
+		return props
+	},
 	"cnpg-pooler":          enumPooler,
 	"cnpg-publication":     cnpgPublicationFull,
 	"cnpg-scheduledbackup": cnpgScheduledBackupFull,
@@ -303,6 +310,14 @@ func enumPooler() map[string]any {
 		"initContainers": []any{init},
 	}}
 	return props
+}
+
+// enumImageCatalog holds images the registry rules take: each names a tag.
+func enumImageCatalog() map[string]any {
+	return map[string]any{
+		"images":          []any{map[string]any{"major": 17, "image": "example.com/postgresql:17.2"}},
+		"componentImages": []any{map[string]any{"key": "pgbouncer", "image": "example.com/pgbouncer:1.24.0"}},
+	}
 }
 
 func enumContainer() map[string]any {

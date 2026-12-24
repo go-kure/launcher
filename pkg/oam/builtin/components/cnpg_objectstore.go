@@ -29,10 +29,15 @@ func (h *CnpgObjectStoreHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level barmanv1.ObjectStoreSpec field by
-// its json name. Scalars carry their type; structured fields are open objects
-// whose content is checked by the strict decode, not by this schema.
+// its json name, with the fields of each below it (withAPIDepth), less the
+// server name the kind refuses.
 func (h *CnpgObjectStoreHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("cnpg-objectstore", h.declaredSchema())
+	return derivedSchema("cnpg-objectstore", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *CnpgObjectStoreHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("cnpg-objectstore", publishNestedRequired("cnpg-objectstore", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.

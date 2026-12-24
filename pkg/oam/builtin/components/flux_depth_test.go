@@ -77,10 +77,22 @@ var fluxStringMapsLeftOpen = map[string][]string{
 // externalSecretKinds are the component types of an External Secrets API type.
 var externalSecretKinds = []string{"clusterexternalsecret", "clustersecretstore", "externalsecret", "secretstore"}
 
+// cloudNativePGKinds are the component types of a CloudNativePG or Barman Cloud
+// plugin API type.
+var cloudNativePGKinds = []string{
+	"cnpg-backup", "cnpg-cluster", "cnpg-clusterimagecatalog", "cnpg-database",
+	"cnpg-databaserole", "cnpg-imagecatalog", "cnpg-objectstore", "cnpg-pooler",
+	"cnpg-publication", "cnpg-scheduledbackup", "cnpg-subscription",
+}
+
+// completedKinds are the kinds whose documents are completed with what each
+// parent requires, and whose published schema is held strictly to the build.
+var completedKinds = slices.Concat(externalSecretKinds, cloudNativePGKinds)
+
 // depthKinds are the kinds whose full depth is held to what they build.
 func depthKinds(t *testing.T) []string {
 	t.Helper()
-	return append(fluxAPIKinds(t), externalSecretKinds...)
+	return append(fluxAPIKinds(t), completedKinds...)
 }
 
 // completedDocument is a document of kind that holds what each parent of path
@@ -106,6 +118,17 @@ func completedDocument(kind string, path []string) map[string]any {
 		if parent != nil && parent[key] == nil {
 			parent[key] = d[len(d)-1]
 		}
+	}
+	// The Cluster CRD takes an addressing style only beside S3 credentials.
+	if slices.Contains(path, "s3AddressingStyle") {
+		if store, ok := valueAtPath(props, path[:len(path)-1]); ok {
+			store.(map[string]any)["s3Credentials"] = map[string]any{"inheritFromIAMRole": true}
+		}
+	}
+	// A publication object is the tables of a schema or one table, never both.
+	if kind == "cnpg-publication" && slices.Contains(path[:len(path)-1], "table") {
+		object, _ := valueAtPath(props, []string{"target", "objects[]"})
+		delete(object.(map[string]any), "tablesInSchema")
 	}
 	return props
 }
@@ -152,7 +175,7 @@ func TestDepth_MapEntriesBuildAsWritten(t *testing.T) {
 				compared++
 				value := map[string]any{"k": entry}
 				document := func() map[string]any {
-					if !slices.Contains(externalSecretKinds, kind) {
+					if !slices.Contains(completedKinds, kind) {
 						return nullMapDocument(kind, path, value)
 					}
 					keys := strings.Split(path, "/")
@@ -277,6 +300,38 @@ externalSecretSpec:
 namespaceSelectors: [{matchLabels: {team: platform, empty: ""}, matchExpressions: [{key: env, operator: In, values: [prod]}]}]
 refreshTime: 1m
 `,
+		"cnpg-cluster": `
+instances: 3
+description: orders
+inheritedMetadata: {labels: {team: platform, unset: null}, annotations: {unset: null}}
+storage: {size: 10Gi, storageClass: fast, pvcTemplate: {accessModes: [ReadWriteOnce]}}
+walStorage: {size: 2Gi}
+tablespaces: [{name: hot, storage: {size: 1Gi}, owner: {name: app}, temporary: false}]
+postgresql:
+  parameters: {shared_buffers: 256MB, unset: null}
+  pg_hba: [host all all all scram-sha-256]
+  synchronous: {method: any, number: 1, dataDurability: preferred}
+bootstrap:
+  initdb:
+    database: app
+    owner: app
+    secret: {name: app-user}
+    postInitSQL: [SELECT 1]
+externalClusters: [{name: origin, connectionParameters: {host: origin, unset: null}, password: {name: origin, key: password}}]
+managed:
+  roles: [{name: reader, ensure: present, login: true, inRoles: [pg_monitor]}]
+  services: {disabledDefaultServices: [ro]}
+affinity: {enablePodAntiAffinity: true, topologyKey: kubernetes.io/hostname, nodeSelector: {disk: ssd, unset: null}}
+resources: {requests: {cpu: 500m, memory: 1Gi}, limits: {memory: 1Gi}}
+monitoring: {enablePodMonitor: false}
+`,
+		"cnpg-pooler": `
+cluster: {name: db}
+instances: 2
+type: rw
+pgbouncer: {poolMode: transaction, parameters: {max_client_conn: "500", unset: null}, pg_hba: [host all all all md5]}
+serviceTemplate: {metadata: {labels: {team: platform, unset: null}}, spec: {type: ClusterIP}}
+`,
 	} {
 		props := func() map[string]any {
 			var out map[string]any
@@ -318,6 +373,10 @@ func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
 		}
 		// A top-level field was declared before, so its null was dropped before.
 		for name, field := range registry.ComponentHandlers()[kind].(oam.PropertySchemaProvider).PropertySchema() {
+			// A Pooler's template is declared by the kind, as before.
+			if kind == "cnpg-pooler" && name == "template" {
+				continue
+			}
 			walk(name, field)
 		}
 		slices.Sort(paths)
@@ -339,7 +398,7 @@ func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
 				document := func() map[string]any {
 					keys := strings.Split(path, "/")
 					props := base()
-					if slices.Contains(externalSecretKinds, kind) {
+					if slices.Contains(completedKinds, kind) {
 						props = completedDocument(kind, keys)
 					}
 					setAtPath(props, keys, nil)
@@ -350,7 +409,7 @@ func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
 				// A store's choice of provider is all its document holds, and the
 				// build refuses a generator in a data entry whatever it holds.
 				choice := isStoreProviderPath(kind, "provider") && strings.Count(path, "/") == 1 && strings.HasPrefix(path, "provider/")
-				if slices.Contains(externalSecretKinds, kind) && !choice && !strings.Contains(path, "data[]/sourceRef/generatorRef") {
+				if slices.Contains(completedKinds, kind) && !choice && !strings.Contains(path, "data[]/sourceRef/generatorRef") {
 					if _, _, err := outcome(kind, completedDocument(kind, strings.Split(path, "/")), false); err != nil {
 						t.Errorf("%s %s: the document without the null is refused: %v", kind, path, err)
 					}
@@ -358,9 +417,22 @@ func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
 				want, _, buildErr := outcome(kind, document(), false)
 				got, checkErr, checkedBuildErr := outcome(kind, document(), true)
 				switch {
-				case checkErr != nil && buildErr == nil && slices.Contains(externalSecretKinds, kind):
+				case checkErr != nil && buildErr == nil && slices.Contains(completedKinds, kind):
 					t.Errorf("%s %s: a null builds as written and the schema check refuses it: %v", kind, path, checkErr)
 				case checkErr != nil || checkedBuildErr != nil && buildErr != nil:
+					// A refused null says why: the field is required. That holds
+					// for the fields completedDocument supplies too, since the
+					// null overwrites them.
+					if slices.Contains(completedKinds, kind) && !choice && !strings.Contains(path, "data[]/sourceRef/generatorRef") {
+						field := strings.TrimSuffix(path[strings.LastIndex(path, "/")+1:], "[]")
+						err := checkErr
+						if err == nil {
+							err = checkedBuildErr
+						}
+						if refusal := err.Error(); !strings.Contains(refusal, field) || !strings.Contains(refusal, "required") {
+							t.Errorf("%s %s: a null is refused for another reason than that the field is required: %s", kind, path, refusal)
+						}
+					}
 				case checkedBuildErr != nil:
 					t.Errorf("%s %s: a null builds as written and is refused after the schema check: %v", kind, path, checkedBuildErr)
 				case buildErr != nil:
@@ -499,6 +571,14 @@ func TestDepth_Refused(t *testing.T) {
 		{"clusterexternalsecret", nil, "externalSecretSpec/data[]/remoteRef/decodingStrategy", "Hex", "externalSecretSpec.data[0].remoteRef.decodingStrategy: value Hex not in allowed set"},
 		{"secretstore", nil, "provider", map[string]any{"vault": map[string]any{"server": "https://vault.example.com", "version": "v3"}}, "provider.vault.version: value v3 not in allowed set"},
 		{"clustersecretstore", nil, "conditions", []any{map[string]any{"namespaces": nullElement}}, "conditions[0].namespaces[0]: null is not a valid array element"},
+		{"cnpg-cluster", nil, "backup/target", "replica", "backup.target: value replica not in allowed set"},
+		{"cnpg-cluster", nil, "bootstrap", map[string]any{"initdb": map[string]any{"import": map[string]any{"type": "logical", "databases": []any{"a"}, "source": map[string]any{"externalCluster": "o"}}}}, "bootstrap.initdb.import.type: value logical not in allowed set"},
+		{"cnpg-cluster", nil, "postgresql", map[string]any{"synchronous": map[string]any{"method": "all", "number": 1}}, "postgresql.synchronous.method: value all not in allowed set"},
+		{"cnpg-cluster", nil, "managed", map[string]any{"roles": []any{map[string]any{"name": "a", "ensure": "gone"}}}, "managed.roles[0].ensure: value gone not in allowed set"},
+		{"cnpg-cluster", nil, "postgresql", map[string]any{"pg_hba": nullElement}, "postgresql.pg_hba[0]: null is not a valid array element"},
+		{"cnpg-database", nil, "schemas", []any{map[string]any{"name": "s", "ensure": "gone"}}, "schemas[0].ensure: value gone not in allowed set"},
+		{"cnpg-objectstore", nil, "configuration/data", map[string]any{"compression": "zip"}, "configuration.data.compression: value zip not in allowed set"},
+		{"cnpg-objectstore", nil, "instanceSidecarConfiguration", map[string]any{"logLevel": "loud"}, "instanceSidecarConfiguration.logLevel: value loud not in allowed set"},
 	} {
 		base := c.base
 		if base == nil {
