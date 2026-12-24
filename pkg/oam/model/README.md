@@ -130,9 +130,9 @@ with its value, as yaml.v3 skips
 it. A null key is written `~`, `null`, `Null`, `NULL` or with the `!!null` tag. Two null keys
 with different spelling, such as `~` and `null`, are no duplicate there; in a free-form value,
 such as a `default`, they are refused. Two null keys with the same
-spelling are refused by the YAML decoder. The checks of decoded values do not look at the value
-under a null key. The refusal of two keys of one text, and that of anchors, aliases and merge
-keys, read the whole document before the decoding, so they apply under a null key too.
+spelling are refused by the YAML decoder. Neither the decoder nor the checks of decoded values
+look at the value under a null key. The refusal of two keys of one text, and that of anchors,
+aliases and merge keys, read the whole document before the decoding, so they apply there too.
 The path in an error names a key as it decodes: `!!binary aW1hZ2U=` appears as `image`.
 
 ### Class inputs
