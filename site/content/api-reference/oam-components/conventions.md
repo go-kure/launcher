@@ -173,7 +173,7 @@ these sets, which the build took and only the API server refused:
 `advertisements[].attributes.communities.wellKnown[]`, `advertisements[].service.addresses[]`, an
 `autoDiscovery`'s `mode`, the `addressFamily` of a `defaultGateway`, the `protocol` of a redirect
 policy's frontend port and the `operator` of a match expression of the Cilium kinds other than
-`cilium-nodeconfig`. The sets published
+`cilium-nodeconfig`. An empty `operator` there built before and is now refused too. The sets published
 before keep their values, and the check now matches a key of an open object in any letter case, so a
 wrong value under `AFI` is refused as one under `afi` is, where the build took it. A required field
 left out, and an empty or unknown `lifecycle.rules[].status`, were refused before and are now refused
