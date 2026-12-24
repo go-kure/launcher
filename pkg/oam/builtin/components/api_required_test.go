@@ -271,6 +271,7 @@ var requiredPackages = []string{
 	"github.com/fluxcd/", "github.com/controlplaneio-fluxcd/",
 	"github.com/external-secrets/",
 	"github.com/cloudnative-pg/",
+	"github.com/mariadb-operator/",
 	"github.com/prometheus-operator/",
 }
 

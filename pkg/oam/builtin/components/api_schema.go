@@ -21,6 +21,7 @@ import (
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
 
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
+	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
@@ -260,8 +261,9 @@ func withAPIFields(prop, derived oam.PropertySchema) oam.PropertySchema {
 // apiDepthKinds is the API type whose fields each component kind publishes to
 // the full depth: the kinds of the Kubernetes API, of the Gateway API, of
 // cert-manager, of External Secrets, of Flux, of the Flux Operator, of
-// CloudNativePG and of its Barman Cloud plugin, and the scrape and rule kinds
-// of the Prometheus operator (go-kure/launcher#2069).
+// CloudNativePG and of its Barman Cloud plugin, of the mariadb-operator, and
+// the scrape and rule kinds of the Prometheus operator
+// (go-kure/launcher#2069).
 var apiDepthKinds = map[string]reflect.Type{
 	"backendtlspolicy": reflect.TypeFor[gatewayv1.BackendTLSPolicySpec](),
 	"gateway":          reflect.TypeFor[gatewayv1.GatewaySpec](),
@@ -315,6 +317,12 @@ var apiDepthKinds = map[string]reflect.Type{
 	"imageupdateautomation":    reflect.TypeFor[autov1.ImageUpdateAutomationSpec](),
 	"ocirepository":            reflect.TypeFor[sourcev1.OCIRepositorySpec](),
 	"resourcesetinputprovider": reflect.TypeFor[fluxoperatorv1.ResourceSetInputProviderSpec](),
+
+	// The mariadb-operator kinds.
+	"mariadb-backup":         reflect.TypeFor[mdbv1.BackupSpec](),
+	"mariadb-physicalbackup": reflect.TypeFor[mdbv1.PhysicalBackupSpec](),
+	"mariadb-restore":        reflect.TypeFor[mdbv1.RestoreSpec](),
+	"mariadb-sqljob":         reflect.TypeFor[mdbv1.SqlJobSpec](),
 
 	"apiservice":                       reflect.TypeFor[apiregistrationv1.APIServiceSpec](),
 	"clusterrole":                      reflect.TypeFor[rbacv1.ClusterRole](),
@@ -428,6 +436,8 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 		}})
 	case "clusterissuer", "issuer":
 		out = withoutSetsAt(out, issuerUnsetPaths)
+	case "mariadb-backup", "mariadb-physicalbackup", "mariadb-restore", "mariadb-sqljob":
+		out = withoutSetsAt(out, mariadbUnsetPaths[kind])
 	// The Prometheus operator's CRDs put no set on a match expression's
 	// operator.
 	case "podmonitor", "servicemonitor":
@@ -548,6 +558,41 @@ var cnpgUnsetPaths = map[string][]string{
 	"cnpg-imagecatalog":        {"images[].extensions[].image"},
 	"cnpg-pooler":              {"serviceTemplate.spec"},
 }
+
+// The nodes of the MariaDB job kinds where the operator's copies of the pod
+// types would publish a fixed set and the CRD has none, dotted json names with
+// "[]" after a list. TestCRDSchemas_SetsTakeWhatTheCRDTakes holds them to the
+// CRDs. The sets the kinds published before full depth are not listed.
+var (
+	mariadbAffinityUnset = []string{
+		"affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution[].preference.matchExpressions[].operator",
+		"affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution[].preference.matchFields[].operator",
+		"affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[].matchExpressions[].operator",
+		"affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[].matchFields[].operator",
+		"affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[].podAffinityTerm.labelSelector.matchExpressions[].operator",
+		"affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[].labelSelector.matchExpressions[].operator",
+	}
+	mariadbPodSecurityUnset = []string{
+		"podSecurityContext.appArmorProfile.type",
+		"podSecurityContext.seccompProfile.type",
+	}
+	mariadbStagingUnset = []string{
+		"stagingStorage.persistentVolumeClaim.accessModes[]",
+		"stagingStorage.persistentVolumeClaim.selector.matchExpressions[].operator",
+		"stagingStorage.volume.hostPath.type",
+	}
+	mariadbStorageUnset = []string{
+		"storage.persistentVolumeClaim.accessModes[]",
+		"storage.persistentVolumeClaim.selector.matchExpressions[].operator",
+		"storage.volume.hostPath.type",
+	}
+	mariadbUnsetPaths = map[string][]string{
+		"mariadb-backup":         slices.Concat(mariadbAffinityUnset, mariadbPodSecurityUnset, mariadbStagingUnset, mariadbStorageUnset),
+		"mariadb-physicalbackup": slices.Concat(mariadbPodSecurityUnset, mariadbStagingUnset, mariadbStorageUnset),
+		"mariadb-restore":        slices.Concat(mariadbAffinityUnset, mariadbPodSecurityUnset, mariadbStagingUnset, []string{"volume.hostPath.type"}),
+		"mariadb-sqljob":         slices.Concat(mariadbAffinityUnset, mariadbPodSecurityUnset),
+	}
+)
 
 // withoutSetsAt returns schema with no fixed set at or below the node each of
 // paths names. Neither schema nor any node of it is modified.

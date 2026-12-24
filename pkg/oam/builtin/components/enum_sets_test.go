@@ -592,9 +592,10 @@ func (w *enumWalk) set(path string, owner reflect.Type, field string, typ reflec
 	if len(values) == 0 {
 		return
 	}
-	// The CRD of an External Secrets or CloudNativePG kind decides: where it has
-	// the field and puts no set on it, none is published.
-	if len(enum) == 0 && slices.Contains(completedKinds, w.kind) && components.CRDHoldsNoSet(w.t, w.kind, path) {
+	// The CRD of an External Secrets, CloudNativePG or MariaDB job kind decides:
+	// where it has the field and puts no set on it, none has to be published.
+	crdDecides := slices.Contains(completedKinds, w.kind) || strings.HasPrefix(w.kind, "mariadb-")
+	if len(enum) == 0 && crdDecides && components.CRDHoldsNoSet(w.t, w.kind, path) {
 		return
 	}
 	key := w.kind + "." + path

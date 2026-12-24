@@ -26,6 +26,7 @@ import (
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	barmanv1 "github.com/cloudnative-pg/plugin-barman-cloud/api/v1"
 	esv1 "github.com/external-secrets/external-secrets/apis/externalsecrets/v1"
+	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
@@ -75,6 +76,12 @@ func crdFieldRows() []crdFieldRow {
 		{component: "prometheus-probe", typ: reflect.TypeFor[monitoringv1.ProbeSpec](), sets: true},
 		{component: "prometheusrule", typ: reflect.TypeFor[monitoringv1.PrometheusRuleSpec](), sets: true},
 		{component: "servicemonitor", typ: reflect.TypeFor[monitoringv1.ServiceMonitorSpec](), sets: true},
+
+		{component: "mariadb-backup", typ: reflect.TypeFor[mdbv1.BackupSpec](), sets: true},
+		{component: "mariadb-physicalbackup", typ: reflect.TypeFor[mdbv1.PhysicalBackupSpec](), sets: true},
+		{component: "mariadb-restore", typ: reflect.TypeFor[mdbv1.RestoreSpec](), sets: true},
+		{component: "mariadb-sqljob", typ: reflect.TypeFor[mdbv1.SqlJobSpec](), sets: true},
+
 		{component: "backendtlspolicy", typ: reflect.TypeFor[gatewayv1.BackendTLSPolicySpec](), sets: true},
 		{component: "gateway", typ: reflect.TypeFor[gatewayv1.GatewaySpec](), sets: true},
 		{component: "gatewayclass", typ: reflect.TypeFor[gatewayv1.GatewayClassSpec](), sets: true},
@@ -216,6 +223,26 @@ var setsWithoutCRD = map[string][]string{
 		"template.spec.volumes[].image.pullPolicy",
 		"template.spec.volumes[].projected.sources[].clusterTrustBundle.labelSelector.matchExpressions[].operator",
 	},
+	"mariadb-backup": {
+		"podSecurityContext.fsGroupChangePolicy",
+		"tolerations[].effect",
+		"tolerations[].operator",
+	},
+	"mariadb-physicalbackup": {
+		"podSecurityContext.fsGroupChangePolicy",
+		"tolerations[].effect",
+		"tolerations[].operator",
+	},
+	"mariadb-restore": {
+		"podSecurityContext.fsGroupChangePolicy",
+		"tolerations[].effect",
+		"tolerations[].operator",
+	},
+	"mariadb-sqljob": {
+		"podSecurityContext.fsGroupChangePolicy",
+		"tolerations[].effect",
+		"tolerations[].operator",
+	},
 }
 
 // TestCRDSchemas_SetsTakeWhatTheCRDTakes holds each set a kind of a row with
@@ -244,6 +271,10 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 		"prometheus-probe":         &PrometheusProbeHandler{},
 		"prometheusrule":           &PrometheusRuleHandler{},
 		"servicemonitor":           &ServiceMonitorHandler{},
+		"mariadb-backup":           &MariadbBackupHandler{},
+		"mariadb-physicalbackup":   &MariadbPhysicalBackupHandler{},
+		"mariadb-restore":          &MariadbRestoreHandler{},
+		"mariadb-sqljob":           &MariadbSqlJobHandler{},
 		"clusterexternalsecret":    &ClusterExternalSecretHandler{},
 		"clustersecretstore":       &ClusterSecretStoreHandler{},
 		"externalsecret":           &ExternalSecretHandler{},
@@ -335,6 +366,9 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 		}
 		walk(oam.PropertySchema{Properties: handler.PropertySchema()}, crd.Spec.Versions[at].Schema.OpenAPIV3Schema.Properties["spec"], row.component)
 	}
+	for _, path := range slices.Sorted(maps.Keys(unused)) {
+		t.Errorf("setsWithoutCRD lists %s, which publishes no set the CRD lacks", path)
+	}
 	if sets == 0 {
 		t.Error("no published set was read")
 	}
@@ -375,6 +409,9 @@ func CRDHoldsNoSet(t *testing.T, component, path string) bool {
 	}
 	return len(node.Enum) == 0
 }
+
+// mdbTypes is the package of the mariadb-operator types in crdFieldOverrides.
+const mdbTypes = "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1."
 
 // crdFieldCorrections are launcher's texts for a field whose CRD text misleads,
 // each with that text, so that a changed CRD is read again.
@@ -440,6 +477,53 @@ var crdFieldOverrides = map[string]string{
 	cnpgTypes + "DatabaseRoleRef.name":               "The name of the PostgreSQL role that owns the tablespace.",
 	cnpgTypes + "EmbeddedObjectMetadata.annotations": "Annotations set on every object the operator creates for the Cluster.",
 	cnpgTypes + "EmbeddedObjectMetadata.labels":      "Labels set on every object the operator creates for the Cluster.",
+
+	// The CRDs of the mariadb-operator leave its copies of the pod types bare.
+	mdbTypes + "CSIVolumeSource.driver":                                          "The name of the CSI driver that handles the volume.",
+	mdbTypes + "CSIVolumeSource.fsType":                                          "The type of the filesystem to mount, such as ext4.",
+	mdbTypes + "CSIVolumeSource.readOnly":                                        "Whether the volume is mounted read-only.",
+	mdbTypes + "CSIVolumeSource.volumeAttributes":                                "Properties of the volume passed to the CSI driver.",
+	mdbTypes + "ConfigMapKeySelector.key":                                        "The key of the ConfigMap to read.",
+	mdbTypes + "EmptyDirVolumeSource.sizeLimit":                                  "The most local storage the emptyDir volume may use.",
+	mdbTypes + "HostPathVolumeSource.path":                                       "The path of the file or directory on the host.",
+	mdbTypes + "HostPathVolumeSource.type":                                       "The kind of entry expected at the path, such as Directory; when empty, nothing is checked.",
+	mdbTypes + "LabelSelector.matchExpressions":                                  "Requirements on labels; all of them have to hold.",
+	mdbTypes + "LabelSelector.matchLabels":                                       "Labels an object has to carry, each with this value.",
+	mdbTypes + "LabelSelectorRequirement.key":                                    "The label key the requirement is about.",
+	mdbTypes + "LabelSelectorRequirement.values":                                 "The values the operator compares with: one or more for In and NotIn, none for Exists and DoesNotExist.",
+	mdbTypes + "LocalObjectReference.name":                                       "The name of the referenced object, in the same namespace.",
+	mdbTypes + "NFSVolumeSource.path":                                            "The path the NFS server exports.",
+	mdbTypes + "NFSVolumeSource.readOnly":                                        "Whether the export is mounted read-only.",
+	mdbTypes + "NFSVolumeSource.server":                                          "The host name or IP address of the NFS server.",
+	mdbTypes + "NodeAffinity.preferredDuringSchedulingIgnoredDuringExecution":    "Node requirements the scheduler tries to meet, each with a weight.",
+	mdbTypes + "NodeSelector.nodeSelectorTerms":                                  "Node selector terms; a node has to match one of them.",
+	mdbTypes + "NodeSelectorRequirement.key":                                     "The label or field key the requirement is about.",
+	mdbTypes + "NodeSelectorRequirement.values":                                  "The values the operator compares with: one or more for In and NotIn, none for Exists and DoesNotExist, one integer for Gt and Lt.",
+	mdbTypes + "NodeSelectorTerm.matchExpressions":                               "Requirements on the labels of a node.",
+	mdbTypes + "NodeSelectorTerm.matchFields":                                    "Requirements on the fields of a node.",
+	mdbTypes + "ObjectReference.name":                                            "The name of the referenced object.",
+	mdbTypes + "ObjectReference.namespace":                                       "The namespace of the referenced object.",
+	mdbTypes + "PersistentVolumeClaimSpec.accessModes":                           "The access modes the claim asks of its volume.",
+	mdbTypes + "PersistentVolumeClaimSpec.storageClassName":                      "The name of the StorageClass the claim asks for.",
+	mdbTypes + "PersistentVolumeClaimVolumeSource.claimName":                     "The name of a PersistentVolumeClaim in the same namespace.",
+	mdbTypes + "PersistentVolumeClaimVolumeSource.readOnly":                      "Whether the claim is mounted read-only.",
+	mdbTypes + "PodAffinityTerm.topologyKey":                                     "The node label that defines the domain the term applies within.",
+	mdbTypes + "PodAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution": "Anti-affinity terms the scheduler tries to meet, each with a weight.",
+	mdbTypes + "PodAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution":  "Anti-affinity terms a node has to meet for the pod to be scheduled on it.",
+	mdbTypes + "PodSecurityContext.fsGroup":                                      "A group ID that owns the volumes of the pod and is added to its processes.",
+	mdbTypes + "PodSecurityContext.runAsGroup":                                   "The group ID the processes of the containers run as.",
+	mdbTypes + "PodSecurityContext.runAsNonRoot":                                 "Whether the containers have to run as a user other than root.",
+	mdbTypes + "PodSecurityContext.runAsUser":                                    "The user ID the processes of the containers run as.",
+	mdbTypes + "PodSecurityContext.supplementalGroups":                           "Further group IDs added to the processes of the containers.",
+	mdbTypes + "PreferredSchedulingTerm.weight":                                  "The weight of the term, from 1 to 100.",
+	mdbTypes + "SecretKeySelector.key":                                           "The key of the Secret to read.",
+	mdbTypes + "SecurityContext.allowPrivilegeEscalation":                        "Whether a process may gain more privileges than its parent.",
+	mdbTypes + "SecurityContext.privileged":                                      "Whether the container runs privileged.",
+	mdbTypes + "SecurityContext.readOnlyRootFilesystem":                          "Whether the root filesystem of the container is read-only.",
+	mdbTypes + "SecurityContext.runAsGroup":                                      "The group ID the process of the container runs as.",
+	mdbTypes + "SecurityContext.runAsNonRoot":                                    "Whether the container has to run as a user other than root.",
+	mdbTypes + "SecurityContext.runAsUser":                                       "The user ID the process of the container runs as.",
+	mdbTypes + "WeightedPodAffinityTerm.weight":                                  "The weight of the term, from 1 to 100.",
 
 	"sigs.k8s.io/gateway-api/apis/v1.Fraction.numerator":   "The numerator of the fraction: 0 or more, and no greater than the denominator.",
 	"sigs.k8s.io/gateway-api/apis/v1.Fraction.denominator": "The denominator of the fraction: 1 or more, 100 when unset.",

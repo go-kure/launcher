@@ -26,11 +26,16 @@ func (h *MariadbSqlJobHandler) CanHandle(componentType string) bool {
 	return componentType == "mariadb-sqljob"
 }
 
-// PropertySchema declares every top-level SqlJobSpec field by its json name, and
-// publishes the nested fields the build refuses unauthored (publishNestedRequired).
+// PropertySchema declares every top-level SqlJobSpec field by its json name and,
+// below each, the fields of the operator's types (withAPIDepth).
 func (h *MariadbSqlJobHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("mariadb-sqljob", oam.DeclareBounds(mariadbSchema("SqlJob", mariadbSqlJobProps, mariadbJobNotes),
-		mariadbBounds(reflect.TypeFor[mdbv1.SqlJobSpec](), nil)))
+	return derivedSchema("mariadb-sqljob", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *MariadbSqlJobHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("mariadb-sqljob", publishNestedRequired("mariadb-sqljob", oam.DeclareBounds(mariadbSchema("SqlJob", mariadbSqlJobProps, mariadbJobNotes),
+		mariadbBounds(reflect.TypeFor[mdbv1.SqlJobSpec](), nil))))
 }
 
 var mariadbSqlJobKind = &policyHeldKind[mdbv1.SqlJobSpec]{
