@@ -493,10 +493,8 @@ domain: app.example.com
 - `default` values are type-checked at `ParsePackage` time; a string default that is
   not parseable as the declared type (e.g. `default: foo` for `type: integer`) is
   rejected immediately
-- A `string` parameter takes no unquoted date or time, as a default or a supplied value: YAML reads
-  it as a time, which would print with the zone of the machine. Write it in quotes
-- A map key that YAML reads as a timestamp is refused in the value of an `array` or `object`
-  parameter too
+- An unquoted date or time is its text, as a default or a supplied value, as in every document
+  launcher reads. A map key that is a number or a boolean is its text as written
 
 ---
 

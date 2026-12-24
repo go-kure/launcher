@@ -48,8 +48,8 @@ pkg, err := kurel.Load(ctx, os.DirFS("./hello"))
 
 `Digest` identifies the content, as `sha256:<64 hex>` (the format is `docs/kurel/design.md` §9 item 7). It
 covers every package document and data file. Comments, key order, block or flow style, the name of the file a
-document sits in, and inline against on disk do not change it; the path of a data file does. A number, a boolean
-or a date counts as it is written, so `1.5` and `1.50` differ.
+document sits in, and inline against on disk do not change it; the path of a data file does. A number or a boolean
+counts as it is written, so `1.5` and `1.50` differ. A date or a time is its text, quoted or not.
 
 - A **package document** is a YAML document with `apiVersion: launcher.gokure.dev/v1alpha1` and kind `Package`,
   `Model`, `Trait` or `ComponentDefinition`, in a `.yaml`, `.yml` or `.json` file. A file that holds one holds

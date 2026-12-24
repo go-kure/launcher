@@ -65,7 +65,7 @@ var libraryCases = []struct {
 	{"json.parse of a hex number", "json.parse('0x1p4').hasValue()", false},
 	{"yaml.parse", "yaml.parse('a: 1').value().a == 1", true},
 	{"yaml.parse with a type", "yaml.parse('a: 5', map).value().a", int64(5)},
-	{"yaml.parse rewrites a date", "yaml.parse('d: 2026-01-01').value().d", "2026-01-01T00:00:00Z"},
+	{"yaml.parse keeps a date", "yaml.parse('d: 2026-01-01').value().d", "2026-01-01"},
 	{
 		"yaml round trip keeps look-alike strings",
 		"cel.bind(x, ['123', 'true', 'null', '1e3', '2024-01-01', 'a: b', ''], yaml.parse(yaml.encode(x)).value() == x)",
@@ -249,8 +249,7 @@ func TestOptionalChoicesSpendTheBudget(t *testing.T) {
 // A parsed text that would give another value than it says is refused.
 func TestParsedTextThatWouldChange(t *testing.T) {
 	for _, tc := range []struct{ parser, text, want string }{
-		// one key of the value and two keys of the text: -0.0 is written -0
-		{"yaml", `{-0.0: first, "-0": second}`, "same text"},
+		{"yaml", `{!!binary YQ==: first, a: second}`, "same text"},
 		{"yaml", "a: !!binary /w==", "not UTF-8"},
 		{"yaml", "? !!binary /w==\n: 1", "not UTF-8"},
 		// no value of a document, so the parse would give none and hide the whole text
@@ -284,7 +283,7 @@ func TestParseLimitsOfTheText(t *testing.T) {
 		// above int64, cel-go gives a double and the last digits are lost
 		{"json above int64", "string(json.parse('18446744073709551615').value())", "1.8446744073709552e+19"},
 		{"yaml above int64", "string(yaml.parse('18446744073709551615').value())", "1.8446744073709552e+19"},
-		{"a date", `yaml.parse('d: 2026-01-01').value().d`, "2026-01-01T00:00:00Z"},
+		{"a date", `yaml.parse('d: 2026-01-01').value().d`, "2026-01-01"},
 		{"a quoted date", `yaml.parse('d: "2026-01-01"').value().d`, "2026-01-01"},
 		{"a second document", `yaml.parse('a: 1\n---\nb: 2').orValue('-')`, "-"},
 	}

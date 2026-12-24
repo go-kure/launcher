@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
 	"regexp"
 	"sort"
@@ -21,8 +22,10 @@ import (
 	"cel.dev/cel-go/common/types/traits"
 	"cel.dev/cel-go/interpreter"
 	yaml "go.yaml.in/yaml/v3"
+	docyaml "gopkg.in/yaml.v3"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
 )
 
 // The functions of the encoders and regex extensions that the evaluation replaces. cel-go prices
@@ -332,14 +335,14 @@ func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 			// refused gives the error wherever it stands. A text that does not parse is left to
 			// cel-go, which gives no value for it
 			dec := yaml.NewDecoder(strings.NewReader(string(str)))
-			// 64 bits wide also on a 32-bit platform, where the pairs of one large mapping overflow an int
-			pairs, noValue := int64(0), false
+			var seen yamlSeen
+			noValue := false
 			for {
 				var doc yaml.Node
 				if dec.Decode(&doc) != nil {
 					break
 				}
-				err := checkYAMLNode(&doc, &pairs)
+				err := checkYAMLNode(&doc, &seen)
 				if errors.Is(err, errNoValue) {
 					noValue = true
 					continue
@@ -352,7 +355,22 @@ func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 				return types.OptionalNone
 			}
 			// a text within maxValueSize has pairs that fit an int after the division
-			b.pay(int(pairs / keyPairsPerStep))
+			b.pay(int(seen.pairs / keyPairsPerStep))
+			if seen.asText {
+				text, fits, err := writtenAgain(string(str))
+				switch {
+				case errors.Is(err, errNoValue):
+					return types.OptionalNone
+				case err != nil:
+					return types.WrapErr(errors.Errorf("yaml.parse: %w", err))
+				case !fits:
+					return chargeStop()
+				}
+				// the price of the call counts the text as it stands in the expression, so what
+				// cel-go reads instead is paid for here
+				b.pay(len(text) / yamlBytesPerCost)
+				vals = append([]ref.Val{types.String(text)}, vals[1:]...)
+			}
 		}
 	}
 	// cel-go's typed parse reads every number of a list or a map as a double, and a null as an
@@ -401,13 +419,73 @@ func hasLongNumber(s string) bool {
 	return false
 }
 
-// checkYAMLNode refuses an alias, a merge key, a key that is a timestamp and a mapping with two
-// keys that have one text.
+// yamlSeen is what checkYAMLNode finds in a text.
+type yamlSeen struct {
+	// the pairs of keys of every mapping; 64 bits wide also on a 32-bit platform, where the pairs
+	// of one large mapping overflow an int
+	pairs int64
+	// there is a date, or a map key that is a number or a boolean: cel-go would not give its text,
+	// so it reads the text written again (writtenAgain)
+	asText bool
+}
+
+// boundedText takes at most maxValueSize bytes.
+type boundedText struct {
+	text strings.Builder
+	over bool
+}
+
+func (t *boundedText) Write(p []byte) (int, error) {
+	if t.text.Len()+len(p) > maxValueSize {
+		t.over = true
+		return 0, errors.New("the text is too long")
+	}
+	return t.text.Write(p)
+}
+
+// writtenAgain writes the YAML text s as a document reads it (oam.ReadAuthored): a date, and a map
+// key that is a number or a boolean, as a string of its own text. Every document of s is written,
+// so a text with two still has no value. fits is false where the result holds more than
+// maxValueSize bytes: the indent of a block can make it much longer than s.
+func writtenAgain(s string) (text string, fits bool, err error) {
+	var out boundedText
+	dec := docyaml.NewDecoder(strings.NewReader(s))
+	enc := docyaml.NewEncoder(&out)
+	enc.SetIndent(yamlIndent)
+	for {
+		var doc docyaml.Node
+		if err := dec.Decode(&doc); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			return "", true, errNoValue
+		}
+		if _, err := oam.ReadAuthored(&doc); err != nil {
+			return "", true, err
+		}
+		if err := enc.Encode(&doc); err != nil {
+			return "", !out.over, unlessOver(out.over, err)
+		}
+	}
+	if err := enc.Close(); err != nil {
+		return "", !out.over, unlessOver(out.over, err)
+	}
+	return out.text.String(), true, nil
+}
+
+// unlessOver is err, or nothing where the writer stopped because the text got too long.
+func unlessOver(over bool, err error) error {
+	if over {
+		return nil
+	}
+	return err
+}
+
+// checkYAMLNode refuses an alias, a merge key and a mapping with two keys that have one text.
 // A merge key adds the keys of another mapping, which the check of one mapping does not see.
 // It reads the nodes of go.yaml.in/yaml/v3, the parser of cel-go's yaml.parse, so both read one
-// document. It adds the pairs of keys of every mapping to pairs, and gives errNoValue for a key
-// that has no value in cel-go, only when it found nothing to refuse in the whole node.
-func checkYAMLNode(n *yaml.Node, pairs *int64) error {
+// document. It records in seen what it finds, and gives errNoValue for a key that has no value in
+// cel-go, only when it found nothing to refuse in the whole node.
+func checkYAMLNode(n *yaml.Node, seen *yamlSeen) error {
 	if n.Kind == yaml.AliasNode {
 		return errors.Errorf("an alias (*%s) is not allowed", n.Value)
 	}
@@ -415,35 +493,42 @@ func checkYAMLNode(n *yaml.Node, pairs *int64) error {
 		if err := checkYAMLScalar(n); err != nil {
 			return err
 		}
+		if n.ShortTag() == "!!timestamp" {
+			seen.asText = true
+		}
 	}
 	var noValue error
 	if n.Kind == yaml.MappingNode {
 		keys := len(n.Content) / 2
-		*pairs += int64(keys) * int64(keys-1) / 2
+		seen.pairs += int64(keys) * int64(keys-1) / 2
 		// cel-go names a key by its text, and yaml.v3 holds the keys in a Go map
-		texts, values := map[string]bool{}, map[any]bool{}
+		texts := map[string]bool{}
 		for i := 0; i < len(n.Content); i += 2 {
-			if isMergeKey(n.Content[i]) {
+			k := n.Content[i]
+			if isMergeKey(k) {
 				return errors.New("a merge key (<<) is not allowed")
 			}
-			// cel-go would name it by the text Go prints, which follows the time zone of the machine
-			if n.Content[i].Kind == yaml.ScalarNode && n.Content[i].ShortTag() == "!!timestamp" {
-				return errors.Errorf("a map key that YAML reads as a timestamp is not allowed, quote it: %.50q", n.Content[i].Value)
-			}
 			var key any
-			if n.Content[i].Kind != yaml.ScalarNode || n.Content[i].Decode(&key) != nil {
+			if k.Kind != yaml.ScalarNode || k.Decode(&key) != nil {
 				noValue = errNoValue
 				continue
 			}
+			// the name of a key is the text of a string, and the written text of any other scalar
 			text := fmt.Sprint(key)
-			if texts[text] || values[key] {
-				return errors.Errorf("two map keys have the same text or value: %.50q", text)
+			switch k.ShortTag() {
+			case "!!int", "!!float", "!!bool":
+				text, seen.asText = k.Value, true
+			case "!!timestamp":
+				text = k.Value
 			}
-			texts[text], values[key] = true, true
+			if texts[text] {
+				return errors.Errorf("two map keys have the same text: %.50q", text)
+			}
+			texts[text] = true
 		}
 	}
 	for _, c := range n.Content {
-		err := checkYAMLNode(c, pairs)
+		err := checkYAMLNode(c, seen)
 		if errors.Is(err, errNoValue) {
 			noValue = err
 			continue

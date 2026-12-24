@@ -1,7 +1,6 @@
 package oam
 
 import (
-	"bytes"
 	"maps"
 	"math"
 	"os"
@@ -81,10 +80,8 @@ func LoadCapabilityDefinitions(paths []string, definitionsDir string) (map[strin
 		}
 
 		// Strict parse — reject unknown fields.
-		dec := yaml.NewDecoder(bytes.NewReader(data))
-		dec.KnownFields(true)
 		var def CapabilityDefinition
-		if err := dec.Decode(&def); err != nil {
+		if err := NewAuthoredDecoder(data).Decode(&def); err != nil {
 			return nil, errors.Wrapf(err, "parsing capability definition file %q", filePath)
 		}
 

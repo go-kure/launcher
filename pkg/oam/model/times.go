@@ -33,9 +33,10 @@ func atWrittenOffset(t time.Time) time.Time {
 	return t.In(zone.(*time.Location))
 }
 
-// offsetAdapter is the type adapter of the environment. A property or a default can hold a
-// time.Time: YAML reads an unquoted timestamp as one, in the zone of the machine where its offset
-// is that zone's. An expression reads it at its written offset, also inside a list or a map.
+// offsetAdapter is the type adapter of the environment. A document gives a date or a time as its
+// text (oam.ReadAuthored), but a property or a default that a Go program builds can hold a
+// time.Time, in the zone of the machine where its offset is that zone's. An expression reads it at
+// its own offset, also inside a list or a map.
 type offsetAdapter struct{ types.Adapter }
 
 func (a offsetAdapter) NativeToValue(v any) ref.Val {
@@ -46,7 +47,6 @@ func (a offsetAdapter) NativeToValue(v any) ref.Val {
 		return types.NewStringInterfaceMap(a, x)
 	case map[any]any:
 		// its values are read as those of any map; no document holds a time as a key
-		// (oam.CheckMapKeys)
 		return types.NewDynamicMap(a, x)
 	case []any:
 		return types.NewDynamicList(a, x)

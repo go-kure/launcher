@@ -1,7 +1,6 @@
 package kurel
 
 import (
-	"bytes"
 	stderrors "errors"
 	"io"
 	"os"
@@ -137,8 +136,7 @@ func containedPath(baseDir, env, field, rel string) (string, error) {
 // parseEnvironmentSet decodes an EnvironmentSet document in strict mode and validates it.
 func parseEnvironmentSet(data []byte) (*environmentSet, error) {
 	var doc environmentSet
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
+	dec := oam.NewAuthoredDecoder(data)
 	if err := dec.Decode(&doc); err != nil {
 		return nil, errors.Wrap(err, "decoding")
 	}

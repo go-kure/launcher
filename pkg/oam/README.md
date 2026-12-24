@@ -190,12 +190,14 @@ See [Names and overrides](/site/content/api-reference/oam/names-and-overrides.md
 
 See [Parsing and type identity](/site/content/api-reference/oam/parsing-and-types.md#parsing).
 
-The `Parse` functions of an Application refuse a map key that YAML reads as a timestamp, such as an
-unquoted `2026-01-01`, in any position: the error names the line and the key, and the key goes in
-quotes, with no `!!timestamp` tag. `CheckMapKeys` is the check, and `model.Load` and
-`model.LoadTrait` call it too. `ResolveParameters` refuses such a key in the value of an `array` or
-`object` parameter. A `string` parameter refuses a value that YAML reads as a time, or a map with
-such a key: `ParsePackage` for a default, `ResolveParameters` for a supplied value.
+Every reader of an authored document reads it the same way: the `Parse` functions,
+`ParseClusterProfile`, `LoadCapabilityDefinitions`, `model.Load`, `model.LoadTrait`, the component
+definitions and the files of `kurel`. An unquoted date or time, such as `2026-01-01`, is its text,
+as a value and as a map key. A map key that is a number or a boolean is its text as written, so
+`0x10` stays `0x10`. Number and boolean values keep their type. Two keys that become one text are
+refused, with their line. A caller that reads a document of its own uses `DecodeAuthored`,
+`NewAuthoredDecoder` or, on a node tree, `ReadAuthored`. `ResolveParameters` writes a `time.Time`
+that a Go caller supplies for a `string` parameter in RFC 3339.
 
 A library caller's own Component Kind is registered with `Transformer.RegisterAuthoredComponent`
 instead of `RegisterComponent`, so that `ParseWithExtraTypes` with that transformer's

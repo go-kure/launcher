@@ -100,7 +100,8 @@ type InlineFile []byte
 // UnmarshalYAML decodes the two forms of an inline file.
 func (f *InlineFile) UnmarshalYAML(n *yaml.Node) error {
 	switch {
-	case n.Kind == yaml.ScalarNode && n.ShortTag() == "!!str":
+	// an unquoted date is its text, and the strict decode of the Package still tags it
+	case n.Kind == yaml.ScalarNode && (n.ShortTag() == "!!str" || n.ShortTag() == "!!timestamp"):
 		*f = InlineFile(n.Value)
 		return nil
 	case n.Kind == yaml.MappingNode && len(n.Content) == 2 && n.Content[0].Value == "base64" && n.Content[1].ShortTag() == "!!str":

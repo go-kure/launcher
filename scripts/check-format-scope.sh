@@ -21,6 +21,7 @@
 #   pkg/oam/types.go       the app.yaml model
 #   pkg/oam/capability.go  capability declarations
 #   pkg/oam/parser.go      the parse entry point
+#   pkg/oam/authored.go    how every reader of an authored document reads its YAML
 #   pkg/oam/package.go     the kurel.yaml document type
 #   pkg/oam/profile.go     the cluster.yaml document type
 #   pkg/oam/property_validate.go           the property validators
@@ -125,7 +126,7 @@ ACCEPT_PATHS=(
   pkg/oam/types.go
   pkg/oam/capability.go
   pkg/oam/parser.go
-  pkg/oam/map_keys.go
+  pkg/oam/authored.go
   pkg/oam/package.go
   pkg/oam/profile.go
   pkg/oam/profile_classes.go

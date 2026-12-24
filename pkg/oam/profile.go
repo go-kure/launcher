@@ -1,10 +1,6 @@
 package oam
 
 import (
-	"bytes"
-
-	"gopkg.in/yaml.v3"
-
 	"github.com/go-kure/launcher/pkg/errors"
 )
 
@@ -94,10 +90,8 @@ type CapabilityBinding struct {
 // metadata fields outside the launcher schema, and typos in the profile
 // structure all fail the build with a clear error.
 func ParseClusterProfile(data []byte) (*ClusterProfile, error) {
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
 	var profile ClusterProfile
-	if err := dec.Decode(&profile); err != nil {
+	if err := NewAuthoredDecoder(data).Decode(&profile); err != nil {
 		return nil, errors.Wrap(err, "parsing ClusterProfile")
 	}
 	if err := validateClusterProfile(&profile); err != nil {

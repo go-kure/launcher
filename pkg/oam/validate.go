@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"k8s.io/apimachinery/pkg/util/validation"
 
@@ -712,12 +711,9 @@ func validateParamDefault(p *ParameterDecl) error {
 		}
 	case "string":
 		switch p.Default.(type) {
-		case map[string]any, []any:
+		case map[string]any, map[any]any, []any:
 			return packageValidationError("parameters",
 				fmt.Sprintf("parameter %q (type string) has default of type %T; expected a scalar string value", p.Name, p.Default))
-		case map[any]any, time.Time:
-			return packageValidationError("parameters",
-				fmt.Sprintf("parameter %q (type string) has default of type %T; expected a string: write the value in quotes", p.Name, p.Default))
 		}
 	}
 	return nil

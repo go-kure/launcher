@@ -42,7 +42,7 @@ spec:
 		`"spec":{"components":[{"id":"web","properties":{"big":!!int 1_000,"debug":!!bool False,` +
 		`"image":"a<b>&c","m":"abc","one":!!int 1,"ratio":!!float 1.50,"replicas":!!int 0x1A,` +
 		`"sep":"a\u2028b\tc\b\u001b\"\\",` +
-		`"shift":"<<","since":!!timestamp 2026-01-01,"tag":null},"type":"webservice@v1"}]}}`
+		`"shift":"<<","since":"2026-01-01","tag":null},"type":"webservice@v1"}]}}`
 	lines := "doc Package tiny.example.org " + hexSum(document) + "\n" +
 		"file conf/a b " + hexSum("x\n") + "\n"
 	if want := "sha256:" + hexSum(lines); pkg.Digest != want {
