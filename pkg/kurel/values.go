@@ -226,21 +226,53 @@ func scalar(t oam.PropertyType, text string) (any, bool) {
 // value that begins with * is read as.
 var yamlValue = regexp.MustCompile("(?s)`.*`|anchor '.*'")
 
+// maxKeys is the most keys one mapping of a values file holds. The YAML library
+// compares every pair of keys of a mapping, so its time grows with the square.
+const maxKeys = 10000
+
+// largeMapping is the line of the first mapping at or below n that holds more than
+// maxKeys keys, or 0.
+func largeMapping(n *yaml.Node) int {
+	if n.Kind == yaml.MappingNode && len(n.Content) > 2*maxKeys {
+		return n.Line
+	}
+	for _, child := range n.Content {
+		if line := largeMapping(child); line > 0 {
+			return line
+		}
+	}
+	return 0
+}
+
 // readValuesFile reads one values file: a mapping, or nothing.
 func readValuesFile(f ValuesFile) (map[string]any, error) {
 	if len(f.Data) > maxDataFile {
 		return nil, errors.Errorf("%s: a values file holds at most 1 MiB", f.Name)
 	}
+	refused := func(err error) error {
+		return errors.Errorf("%s: %s", f.Name, yamlValue.ReplaceAllString(err.Error(), "`...`"))
+	}
+	// Parsing to nodes compares no keys, so the sizes are checked before a decode.
 	dec := yaml.NewDecoder(bytes.NewReader(f.Data))
-	var document, next any
-	err := dec.Decode(&document)
+	var node, next yaml.Node
+	err := dec.Decode(&node)
 	if err == nil {
 		if err = dec.Decode(&next); err == nil {
 			return nil, errors.Errorf("%s: holds more than one document; a values file is one document", f.Name)
 		}
 	}
 	if err != nil && !stderrors.Is(err, io.EOF) {
-		return nil, errors.Errorf("%s: %s", f.Name, yamlValue.ReplaceAllString(err.Error(), "`...`"))
+		return nil, refused(err)
+	}
+	if line := largeMapping(&node); line > 0 {
+		return nil, errors.Errorf("%s: line %d: a mapping of a values file holds at most %d keys", f.Name, line, maxKeys)
+	}
+	var document any
+	// An empty file parses to no node.
+	if node.Kind != 0 {
+		if err := node.Decode(&document); err != nil {
+			return nil, refused(err)
+		}
 	}
 	if document == nil {
 		return nil, nil

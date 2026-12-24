@@ -303,6 +303,42 @@ func TestMergeValues_LargeFiles(t *testing.T) {
 	}
 }
 
+// The YAML library compares every pair of keys of a mapping, so a values file holds
+// no large one.
+func TestReadValuesFile_MappingSize(t *testing.T) {
+	mapping := func(indent string, keys int) string {
+		var b strings.Builder
+		for i := range keys {
+			fmt.Fprintf(&b, "%ss3cr3t%d: 1\n", indent, i)
+		}
+		return b.String()
+	}
+	for name, tc := range map[string]struct {
+		text string
+		line string
+	}{
+		"at the top":       {mapping("", 10001), "line 1:"},
+		"one level down":   {"a: 1\nb:\n" + mapping("  ", 10001), "line 3:"},
+		"in a list":        {"a:\n- b: 1\n- " + strings.TrimPrefix(mapping("  ", 10001), "  "), "line 3:"},
+		"a later document": {"a: 1\n---\n" + mapping("", 10001), "one document"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := readValuesFile(ValuesFile{Name: "a.yaml", Data: []byte(tc.text)})
+			requireRefusal(t, err, "a.yaml", tc.line)
+			if strings.Contains(err.Error(), "s3cr3t") {
+				t.Errorf("the refusal prints a key: %v", err)
+			}
+		})
+	}
+	tree, err := readValuesFile(ValuesFile{Name: "a.yaml", Data: []byte("b:\n" + mapping("  ", 10000))})
+	if err != nil {
+		t.Fatalf("10000 keys: %v", err)
+	}
+	if under, ok := tree["b"].(map[string]any); !ok || len(under) != 10000 {
+		t.Errorf("10000 keys: %d read", len(under))
+	}
+}
+
 // A package input is declared under the rules of a model input, in the same words.
 func TestCheckValues_DeclarationsAreThoseOfAModel(t *testing.T) {
 	for name, inputs := range map[string]string{
