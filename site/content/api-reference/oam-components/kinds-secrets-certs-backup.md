@@ -437,8 +437,8 @@ nothing to either.
 **Beside the `external-secret` trait.** The trait derives an ExternalSecret
 for the workload it is attached to, from a few properties and a
 ClusterSecretStore of the profile's `classes` (`store`, else the default one), names
-it after its `secretName`, and mounts or injects the Secret into the
-workload. The `externalsecret` kind is the authored object, for what the
+it after its `secretName`, and, where `mountPath` or `envFrom` ask for it,
+mounts or injects the Secret into the workload. The `externalsecret` kind is the authored object, for what the
 trait does not express: the whole spec, and an ExternalSecret that belongs
 to no workload. The two type names differ (`external-secret`,
 `externalsecret`). The two objects are one kind: a trait's and a

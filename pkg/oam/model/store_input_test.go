@@ -78,12 +78,8 @@ func TestExternalSecretStoreOnAPart(t *testing.T) {
 				for _, c := range res.Classes {
 					got = append(got, c.Trait+" "+c.Path+" "+c.Kind+" "+c.Class+" "+string(c.How))
 				}
-				want := []string{"external-secret store " + cssKind + " " + tc.class + " " + string(tc.how)}
-				if len(got) != 1 {
-					t.Fatalf("Classes = %q, want one", got)
-				}
 				// The trait is reported under the name the part wrote.
-				got[0] = "external-secret" + got[0][len(res.Classes[0].Trait):]
+				want := []string{esType + " store " + cssKind + " " + tc.class + " " + string(tc.how)}
 				if !reflect.DeepEqual(got, want) {
 					t.Errorf("Classes = %q, want %q", got, want)
 				}

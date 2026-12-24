@@ -882,7 +882,8 @@ type AuthoredTraitEmitter interface {
 // which resolve the alias themselves and would refuse a class name. A property
 // that neither the document nor a capability rendering sets stays unwritten for
 // it, so the emitted trait takes the default class and reports the one
-// resolution.
+// resolution. Such a rule's schema declares no string with `of`: nothing would
+// resolve it, so it is refused.
 type ClassAliasReader interface {
 	ReadsClassAliases() bool
 }
@@ -2134,7 +2135,10 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				var err error
 				if reader, ok := rule.(ClassAliasReader); ok && reader.ReadsClassAliases() {
 					written := PropertySchema{Type: PropertyTypeObject, Properties: p.PropertySchema()}
-					err = CheckClassAliases(written, resolvedTrait.Properties, "properties")
+					// Nothing resolves a class by its own name for such a rule.
+					if err = refuseNestedNamedClass(written, "properties"); err == nil {
+						err = CheckClassAliases(written, resolvedTrait.Properties, "properties")
+					}
 				} else {
 					owner := classOwner{component: comp.Name, trait: trait.Type}
 					resolvedTrait, traitClasses, err = t.resolveTraitClasses(owner, resolvedTrait, p.PropertySchema(), ctx, inputSources)

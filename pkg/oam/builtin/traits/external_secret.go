@@ -604,7 +604,8 @@ func (c *ExternalSecretConfig) ComponentName() string { return c.componentName }
 // namespace, so it follows its component's Flux object to the Flux namespace
 // when that object reads the Secret (a helmrepository's secretRef). The remote
 // key it defaults from the application namespace does not change. Its store is
-// a ClusterSecretStore, which needs nothing in that namespace. Satisfies
+// a cluster-scoped ClusterSecretStore, so the reference stays; whether the store
+// admits that namespace (spec.conditions) is not checked. Satisfies
 // pkg/oam.fluxNamespaceInput.
 func (c *ExternalSecretConfig) FluxNamespaceInput() (kind, name string) {
 	return "Secret", c.TargetSecretName

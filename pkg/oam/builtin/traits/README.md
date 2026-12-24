@@ -210,8 +210,9 @@ when the object also carries the Flux force annotation or its bundle sets `Force
 
 ## Capability-aware traits
 
-These require (or optionally use) a `ClusterProfile` capability, so the platform —
-not the app — chooses the implementation:
+The platform — not the app — chooses the implementation of these. `expose` requires (or
+optionally uses) a `ClusterProfile` capability; `external-secret` takes its store from the
+profile's `classes`, and its capability binding is refused:
 
 - **expose** (a `TraitLoweringRule`, not a dispatchable handler — see above) →
   `controllerType` (ingress vs gateway) + gateway/ingress details.
@@ -1602,9 +1603,10 @@ name from the namespace that object moves to: a `helmrelease`'s `valuesFrom`, a 
 `secretRef` or `certSecretRef` and the like. That one moves with it — the ExternalSecret or
 Certificate moves, and with it the Secret it writes; the remote key an ExternalSecret defaults from
 the application namespace does not change (go-kure/launcher#740). The `ClusterSecretStore` the
-`external-secret` trait names serves it there unchanged, and so does the `ClusterIssuer` of the
-`certificate` trait's Certificate. The transform cannot see which stores or issuers a cluster has,
-so it does not check that they exist. The four sub-application
+`external-secret` trait names and the `ClusterIssuer` of the `certificate` trait's Certificate are
+cluster-scoped, so both references stay as written. The transform cannot see which stores or issuers
+a cluster has, or which namespaces a store admits (`spec.conditions`), so it checks neither. The four
+sub-application
 configs name their object through `FluxNamespaceInput() (kind, name string)`, and say through
 `ProducesFluxNamespaceInput() bool` whether their trait makes it: true for the `secret`,
 `certificate` and `configmap` traits, and for `external-secret` except under creationPolicy `Merge`

@@ -537,7 +537,9 @@ property. A rule that passes a StorageClass name on to a trait it emits sets it 
 
 A rule that implements `oam.ClassAliasReader` and answers true receives the alias instead, as it
 is written. The alias is still checked against the aliases of the property, and a property that
-neither the document nor a capability rendering sets stays unwritten.
+neither the document nor a capability rendering sets stays unwritten. The schema of such a rule
+declares no `string` property with `of`, which names a class by its own name: nothing would resolve
+it, so it is refused.
 
 The name of a class is not unique across kinds, so a `TraitLoweringRule` that needs the class
 itself, with its `namespace`, `hostnames` or `zones`, reads it with
