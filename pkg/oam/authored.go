@@ -24,19 +24,22 @@ import (
 // key is a string. A number or boolean value keeps its type. Null keys and merge keys are left as
 // they are, and so is a value with a tag it does not fit, for the decoder to report. It reports
 // whether it changed the tree. It refuses two keys of one mapping that read as one text, of which a
-// decode would silently keep one, with the path of the mapping and the line of the second. It
-// refuses nothing else.
+// decode would silently keep one, with the path of the mapping and the line of the second. Two keys
+// written alike, with one tag, it leaves to the decoder, which refuses them. It refuses nothing
+// else.
 //
 // Every read of an authored document in this module calls it: see NewAuthoredDecoder.
 func ReadAuthored(n *yaml.Node) (bool, error) {
-	changed, dup := readAuthored(n)
+	changed, dup := readAuthored(n, map[*yaml.Node]bool{})
 	if dup != nil {
 		return false, dup
 	}
 	return changed, nil
 }
 
-func readAuthored(n *yaml.Node) (bool, *duplicateKey) {
+// readAuthored reads the tree under n. replaced holds the anchored keys that a string took the place
+// of: an alias of one still means the value the key was.
+func readAuthored(n *yaml.Node, replaced map[*yaml.Node]bool) (bool, *duplicateKey) {
 	changed := false
 	// an alias is not followed: the node it names is read where that node stands
 	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!timestamp" && decodes(n) {
@@ -44,14 +47,22 @@ func readAuthored(n *yaml.Node) (bool, *duplicateKey) {
 		changed = true
 	}
 	if n.Kind == yaml.MappingNode {
-		keysChanged, dup := readAuthoredKeys(n)
+		keysChanged, dup := readAuthoredKeys(n, replaced)
 		if dup != nil {
 			return false, dup
 		}
 		changed = keysChanged
 	}
 	for i, c := range n.Content {
-		childChanged, dup := readAuthored(c)
+		// the node it names is no longer in the tree, so the tree could not be written out
+		if c.Kind == yaml.AliasNode && replaced[c.Alias] {
+			value := *c.Alias
+			value.Anchor, value.Line, value.Column = "", c.Line, c.Column
+			n.Content[i] = &value
+			changed = true
+			continue
+		}
+		childChanged, dup := readAuthored(c, replaced)
 		if dup != nil {
 			dup.under(n, i)
 			return false, dup
@@ -103,11 +114,17 @@ func keyText(key *yaml.Node) string {
 	return key.Value
 }
 
+// writtenKey is a key as its author wrote it.
+type writtenKey struct {
+	kind       yaml.Kind
+	tag, value string
+}
+
 // readAuthoredKeys makes each number, boolean or time key of the mapping a string.
-func readAuthoredKeys(n *yaml.Node) (bool, *duplicateKey) {
+func readAuthoredKeys(n *yaml.Node, replaced map[*yaml.Node]bool) (bool, *duplicateKey) {
 	changed := false
 	// the key each text was first written with
-	written := map[string]*yaml.Node{}
+	written := map[string]writtenKey{}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		key := n.Content[i]
 		target := key
@@ -118,8 +135,12 @@ func readAuthoredKeys(n *yaml.Node) (bool, *duplicateKey) {
 			continue
 		}
 		text := keyText(target)
-		switch target.ShortTag() {
-		case "!!str":
+		// before the key is changed
+		as := writtenKey{kind: key.Kind, tag: target.ShortTag(), value: key.Value}
+		// a key under any other tag, as `!local a`, reads as its text and takes part
+		switch as.tag {
+		case "!!null", "!!merge":
+			continue
 		case "!!binary":
 			var decoded string
 			if target.Decode(&decoded) != nil {
@@ -142,14 +163,15 @@ func readAuthoredKeys(n *yaml.Node) (bool, *duplicateKey) {
 			str.Line, str.Column = key.Line, key.Column
 			n.Content[i] = &str
 			changed = true
-		default:
-			continue
+			if key.Kind == yaml.ScalarNode && key.Anchor != "" {
+				replaced[key] = true
+			}
 		}
 		// two keys written alike are the decoder's to refuse
-		if first, ok := written[text]; ok && (first.Kind != key.Kind || first.Value != key.Value) {
+		if first, ok := written[text]; ok && first != as {
 			return false, &duplicateKey{line: key.Line, key: text}
 		}
-		written[text] = key
+		written[text] = as
 	}
 	return changed, nil
 }
@@ -175,28 +197,34 @@ func NewAuthoredDecoder(data []byte) *AuthoredDecoder {
 
 // Decode decodes the next document into v, which must be a pointer to a zero value: where the
 // document holds a date or a key that is no string, v is set to zero and decoded a second time. It
-// returns io.EOF at the end of the stream.
+// returns io.EOF at the end of the stream. After a document it refuses for what it holds, the next
+// call reads the next document.
 //
 // The first decode reads the bytes, so that an unknown field and a type error are reported as ever:
 // yaml.v3 refuses no unknown field when it decodes a node.
 func (d *AuthoredDecoder) Decode(v any) error {
-	if err := d.strict.Decode(v); err != nil {
+	err := d.strict.Decode(v)
+	// read whatever the first decode says, so that both stay at one document
+	var doc yaml.Node
+	nodeErr := d.nodes.Decode(&doc)
+	if err != nil {
 		return err // as it is: the callers read io.EOF and the YAML errors
 	}
-	var doc yaml.Node
-	if err := d.nodes.Decode(&doc); err != nil {
-		return errors.Wrap(err, "reading the document")
+	if nodeErr != nil {
+		return errors.Wrap(nodeErr, "reading the document")
 	}
 	return decodeAuthoredNode(&doc, v)
 }
 
 // Skip passes over the next document of the stream.
 func (d *AuthoredDecoder) Skip() error {
-	var n yaml.Node
-	if err := d.strict.Decode(&n); err != nil {
+	var strict, nodes yaml.Node
+	err := d.strict.Decode(&strict)
+	nodeErr := d.nodes.Decode(&nodes)
+	if err != nil {
 		return err // as it is, as from Decode
 	}
-	return d.nodes.Decode(&n) //nolint:wrapcheck // the same stream, read a second time
+	return nodeErr //nolint:wrapcheck // the same stream, read a second time
 }
 
 // decodeAuthoredNode decodes the document a second time into v where ReadAuthored changes it.
