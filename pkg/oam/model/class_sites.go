@@ -12,11 +12,11 @@ import (
 // This file checks how a document fills a property of type class (go-kure/launcher#2074).
 
 // checkClassWiring holds an input that is the whole value of a property of type class to that
-// property: the input, or the declared field of an object input that is read, must be of type
-// class with `of` within the property's, so that a user picks an alias where an alias is taken.
-// Component properties, the traits on them and the carrier traits of a trait document are
-// walked. What reaches such a property any other way, an expression, a local, a loop variable or
-// a value read by key, is left to the alias check of the build.
+// property: the input, or the field of an object input that is read, must be of type class with
+// `of` within the property's, so that a user picks an alias where an alias is taken. Component
+// properties, the traits on them and the carrier traits of a trait document are walked. What
+// reaches such a property any other way, an expression, a local, a loop variable, a value read by
+// key or a field its object declares no schema for, is left to the alias check of the build.
 func checkClassWiring(m *Model, c *Compiled, tr *oam.Transformer) error {
 	w := classWiring{inputs: m.Spec.Inputs, sites: c.sites}
 	for i, p := range m.Spec.Components {
@@ -47,22 +47,36 @@ func (w classWiring) properties(path string, schema map[string]oam.PropertySchem
 	return w.node(path, oam.PropertySchema{Type: oam.PropertyTypeObject, Properties: schema}, props)
 }
 
+// member is what s says of the value under key k of an object: the declared field, or else
+// the schema of its open keys.
+func member(s oam.PropertySchema, k string) (oam.PropertySchema, bool) {
+	if child, declared := s.Properties[k]; declared {
+		return child, true
+	}
+	if s.AdditionalPropertiesSchema == nil {
+		return oam.PropertySchema{}, false
+	}
+	return *s.AdditionalPropertiesSchema, true
+}
+
 // node walks v, written where the schema s holds, along the site paths of the compiler.
 func (w classWiring) node(path string, s oam.PropertySchema, v any) error {
 	switch x := v.(type) {
 	case map[string]any:
 		for _, k := range slices.Sorted(maps.Keys(x)) {
-			child, declared := s.Properties[k]
-			if !declared {
-				if s.AdditionalPropertiesSchema == nil {
-					continue
+			if child, ok := member(s, k); ok {
+				if err := w.node(path+"."+k, child, x[k]); err != nil {
+					return err
 				}
-				child = *s.AdditionalPropertiesSchema
-			}
-			if err := w.node(path+"."+k, child, x[k]); err != nil {
-				return err
 			}
 		}
+	case map[any]any:
+		// A map with a key that is no string; its site paths spell each key as keyText does.
+		byText := make(map[string]any, len(x))
+		for k, e := range x {
+			byText[keyText(k)] = e
+		}
+		return w.node(path, s, byText)
 	case []any:
 		if s.Items == nil {
 			return nil
@@ -91,7 +105,7 @@ func (w classWiring) filled(path string, target oam.PropertySchema) error {
 		if !declared {
 			break
 		}
-		source, declared = source.Properties[field]
+		source, declared = member(source, field)
 	}
 	if !declared {
 		return nil

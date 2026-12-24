@@ -289,6 +289,12 @@ func (r *Rule) renderFor(name string, props map[string]any, self Self, lctx oam.
 	if err := r.needNamer(lctx); err != nil {
 		return nil, nil, err
 	}
+	// A class input holds an alias. Transform alone does not run the authored check, and an input
+	// may fill a plain string, where nothing later would refuse a real class name.
+	written := oam.PropertySchema{Type: oam.PropertyTypeObject, Properties: r.m.Spec.Inputs}
+	if err := oam.CheckClassAliases(written, props, "properties"); err != nil {
+		return nil, nil, errors.Wrapf(err, "model: %s", r.m.Key())
+	}
 	inputs, record := scopeInputs(r.m.Spec.Inputs, props)
 	// The limits of the build are kept by the run, so every model of one Transform spends from
 	// the same budget. The context stops a long comprehension at the deadline of the build.

@@ -505,9 +505,10 @@ func validateSchema(path string, s oam.PropertySchema) error {
 			return invalid(path, "type %q is not string, integer, boolean, number, array, object or class", t)
 		}
 	}
+	// A class takes aliases of the class types `of` names; its enum is checked below.
 	if s.Type == oam.PropertyTypeClass {
-		if err := validateClass(path, s); err != nil {
-			return err
+		if _, err := oam.ClassSchemaAliases(s); err != nil {
+			return invalid(path, "%s", err.Error())
 		}
 	}
 	if err := validateUnion(path, s.Types, s.Items); err != nil {
@@ -538,19 +539,13 @@ func validateSchema(path string, s oam.PropertySchema) error {
 		}
 	}
 	if s.Items != nil {
-		return validateNonProperty(path+".items", *s.Items)
+		if err := validateNonProperty(path+".items", *s.Items); err != nil {
+			return err
+		}
 	}
-	return nil
-}
-
-// validateClass holds a node of type class to what pkg/oam asks of a class
-// property: an `of` that takes aliases, and an enum of aliases only.
-func validateClass(path string, s oam.PropertySchema) error {
-	if _, err := oam.ClassSchemaAliases(s); err != nil {
-		return invalid(path, "%s", err.Error())
-	}
+	// An enum member is allowed as a whole value, so a class anywhere inside it is an alias.
 	for i, v := range s.Enum {
-		if _, err := oam.CheckClassAlias(s, v, path+".enum["+strconv.Itoa(i)+"]"); err != nil {
+		if err := oam.CheckClassAliases(s, v, path+".enum["+strconv.Itoa(i)+"]"); err != nil {
 			return errors.Errorf("%w: %s", ErrInvalid, err.Error())
 		}
 	}

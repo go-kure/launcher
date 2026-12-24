@@ -192,16 +192,45 @@ func checkNoClaimCapability(capabilities map[string]CapabilityBinding) error {
 		"ClusterProfile capability %q is not read: state the cluster's StorageClasses under spec.classes", first))
 }
 
-// checkClassAliases holds each written class property at the top level of props
-// to its aliases, for a ClassAliasReader, whose properties are not resolved: a
-// wrong one is refused at the property that wrote it, not at what the rule emits.
-func checkClassAliases(schema map[string]PropertySchema, props map[string]any) error {
-	for _, key := range slices.Sorted(maps.Keys(schema)) {
-		s := schema[key]
-		if s.Type != PropertyTypeClass || isNullValue(props[key]) {
-			continue
+// CheckClassAliases holds every class value inside value to its aliases, at any
+// depth schema describes: object fields, the values of open keys and list items.
+// A null is not written and is not judged. It checks nothing else of the value.
+func CheckClassAliases(schema PropertySchema, value any, path string) error {
+	if isNullValue(value) {
+		return nil
+	}
+	if schema.Type == PropertyTypeClass {
+		_, err := CheckClassAlias(schema, value, path)
+		return err
+	}
+	if items, ok := asArrayValue(value); ok && schema.Items != nil {
+		for i, item := range items {
+			if err := CheckClassAliases(*schema.Items, item, fmt.Sprintf("%s[%d]", path, i)); err != nil {
+				return err
+			}
 		}
-		if _, err := CheckClassAlias(s, props[key], "properties."+key); err != nil {
+		return nil
+	}
+	object, ok := asObjectValue(value)
+	if m, isAny := value.(map[any]any); isAny {
+		// yaml.v3 gives a map with a key that is no string this way.
+		object, ok = make(map[string]any, len(m)), true
+		for k, v := range m {
+			object[fmt.Sprint(k)] = v
+		}
+	}
+	if !ok {
+		return nil
+	}
+	for _, key := range slices.Sorted(maps.Keys(object)) {
+		field, declared := schema.Properties[key]
+		if !declared {
+			if schema.AdditionalPropertiesSchema == nil {
+				continue
+			}
+			field = *schema.AdditionalPropertiesSchema
+		}
+		if err := CheckClassAliases(field, object[key], path+"."+key); err != nil {
 			return err
 		}
 	}
