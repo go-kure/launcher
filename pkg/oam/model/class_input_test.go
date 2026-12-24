@@ -102,6 +102,17 @@ func TestLoad_ClassInputRefused(t *testing.T) {
 			"    storage:\n      type: array\n      enum: [[fast], [nvme]]\n      items:\n        type: class\n        of: [" + scKind + "]\n",
 			"spec.inputs.storage.enum[1][0]", "unknown class alias",
 		},
+		{"a null enum member", class(of + "      enum: [null]\n"), "spec.inputs.storage.enum[0]", "string"},
+		{
+			"a null in an enum of lists",
+			"    storage:\n      type: array\n      enum: [[null]]\n      items:\n        type: class\n        of: [" + scKind + "]\n",
+			"spec.inputs.storage.enum[0][0]", "string",
+		},
+		{
+			"a null in a default list",
+			"    storage:\n      type: array\n      default: [fast, null]\n      items:\n        type: class\n        of: [" + scKind + "]\n",
+			"spec.inputs.storage.default[1]", "no class alias",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -361,6 +372,20 @@ func TestRegister_ClassWiring(t *testing.T) {
 		err := registerAfter(t, volumeModel(scKind, volumeParts("${ inputs.storage }")),
 			overVolume(stringInput, "        named:\n          1: \"${ inputs.storage }\"\n"))
 		refusesWiring(t, err, "spec.components[0].properties.named.1")
+	})
+	// The integer 1, written 01, and the text "1" are two keys of one path.
+	t.Run("two keys of one path", func(t *testing.T) {
+		for range 20 {
+			err := registerAfter(t, volumeModel(scKind, volumeParts("${ inputs.storage }")),
+				overVolume(stringInput, "        named:\n          01: \"${ inputs.storage }\"\n          \"1\": null\n"))
+			refusesWiring(t, err, "spec.components[0].properties.named.1")
+		}
+		schema := oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalPropertiesSchema: &oam.PropertySchema{Type: oam.PropertyTypeClass, Of: []string{scKind}}}
+		for range 20 {
+			if err := oam.CheckClassAliases(schema, map[any]any{1: "nvme", "1": nil}, "p"); err == nil {
+				t.Fatal("the alias nvme beside a null under the same text was taken")
+			}
+		}
 	})
 	t.Run("an open field of an object input", func(t *testing.T) {
 		open := func(value string) string {
