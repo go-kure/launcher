@@ -836,14 +836,16 @@ A built-in trait also states in `Kinds`, as `group/version/Kind`, every object o
 group it can write, the optional ones included: `monitoring` states `VMPodScrape`,
 `VMRule` and `VMServiceScrape`, and `volsync` both of its replication objects. A component
 kind states none. `Transformer.CanFill(traitType, profile)` reports what a `ClusterProfile`
-lacks for a trait type, nothing when it can fill it: a `FillGap` for each `class` property
-with no class of its kinds, and one for each kind of a need without a When that the profile
+lacks for a trait type, nothing when it can fill it: a `FillGap` for each top-level `class`
+property with no class of its kinds, and one for each kind of a need without a When that the profile
 does not serve (`ClusterProfileSpec.ServesAPI`; a need with no `Kinds`, as another
 program's type may declare, is met only by an `apis` entry that is its `Capability`). It
 asks about no need with a When, such as the one of `expose`, and about no
 capability binding. An unregistered trait type is an error. `pkg/oam/jsonschema` publishes
 the same kinds on a trait's schema as `x-launcher-api-kinds`
-(go-kure/launcher#2074).
+(go-kure/launcher#2074). The kinds are all a type can write, so a gap can be too strict:
+`monitoring` without rules writes only a VMServiceScrape, yet a profile that lists only
+that kind gets VMRule and VMPodScrape as gaps.
 
 Two places carry a need, and they answer different questions.
 `Transformer.HandlerContracts()` publishes what each type declares: for a lowering

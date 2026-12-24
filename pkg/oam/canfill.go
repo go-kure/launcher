@@ -13,7 +13,7 @@ type FillGap struct {
 	// platform need.
 	Property string
 	// Capability is what a platform need names (PlatformNeed.Capability); "" for
-	// a class property.
+	// a class property, and for a need that states kinds and no capability.
 	Capability string
 	// Kinds are API kinds as group/version/Kind. For a class property, a class of
 	// any one of them would fill it. For a need, the one kind the profile does
@@ -24,10 +24,14 @@ type FillGap struct {
 // CanFill reports what profile lacks for the trait type that traitType names,
 // by any name an application may write for it (go-kure/launcher#2074).
 //
-// Each class property of the type needs a class of one of its kinds, and each
-// platform need without a When needs every kind it states to be served
-// (ClusterProfileSpec.ServesAPI). A need that states no kinds is met only by an
-// `apis` entry that is its Capability as written.
+// Each class property at the top level of the type's properties needs a class of
+// one of its kinds, and each platform need without a When needs every kind it
+// states to be served (ClusterProfileSpec.ServesAPI). A need that states no
+// kinds is met only by an `apis` entry that is its Capability as written.
+//
+// The kinds of a need are all the type can write, so a gap can be too strict:
+// `monitoring` without rules writes only a VMServiceScrape, yet a profile that
+// lists only that kind gets VMRule and VMPodScrape as gaps.
 //
 // An empty answer covers those alone. A need with a When, which only one use of
 // the type has, is not checked: today that is the built-in `expose`, which a
@@ -66,9 +70,10 @@ func (t *Transformer) CanFill(traitType string, profile ClusterProfileSpec) ([]F
 	}
 	for _, need := range d.ContractMetadata().PlatformNeeds {
 		switch {
-		case need.When != "" || need.Capability == "":
+		case need.When != "":
 		case len(need.Kinds) == 0:
-			if !slices.Contains(profile.APIs, need.Capability) {
+			// A need that states nothing at all asks for nothing.
+			if need.Capability != "" && !slices.Contains(profile.APIs, need.Capability) {
 				gaps = append(gaps, FillGap{Capability: need.Capability})
 			}
 		default:

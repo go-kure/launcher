@@ -158,6 +158,21 @@ func TestCanFill_NeedWithNoKinds(t *testing.T) {
 	}
 }
 
+// TestCanFill_KindsWithoutCapability: the kinds a need states are asked for even
+// where it names no capability, as the schema publishes them too.
+func TestCanFill_KindsWithoutCapability(t *testing.T) {
+	tr := NewTransformer(nil, nil)
+	tr.RegisterTrait("needy", &needyTraitHandler{
+		stubTraitHandler: stubTraitHandler{typ: "needy"},
+		needs:            []PlatformNeed{{Kinds: []string{"x.example.io/v1/Widget"}}, {}},
+	})
+	got, err := tr.CanFill("needy", ClusterProfileSpec{})
+	want := []FillGap{{Kinds: []string{"x.example.io/v1/Widget"}}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("CanFill = %+v, %v, want %+v", got, err, want)
+	}
+}
+
 // TestPlatformNeeds_SortedDedupedAndNilWhenNone: two components declaring the same
 // need give one entry, several come sorted, and no declaration gives nil, not an
 // empty list.
