@@ -107,6 +107,8 @@ func TestParsedTextWrittenAgainIsBounded(t *testing.T) {
 		// the price of the call counts the text of the expression, half as long as what is read
 		{"the written text is paid for", "lists.range(15).all(i, yaml.parse(inputs.image).hasValue())", nest(600, "2026-01-01"), true},
 		{"and a string alone is not", "lists.range(15).all(i, yaml.parse(inputs.image).hasValue())", nest(600, "x"), false},
+		// two documents give no value, so nothing is written again
+		{"nor for two documents", "!yaml.parse(inputs.image).hasValue()", "d: 2026-01-01\n---\n'" + strings.Repeat(`\`, 500_000) + "'\n", false},
 	} {
 		got, err := evalText(t, tc.expr, tc.text)
 		if stopped := errors.Is(err, ErrCostLimit); stopped != tc.stops || !tc.stops && (err != nil || got != true) {
