@@ -273,6 +273,7 @@ var requiredPackages = []string{
 	"github.com/cloudnative-pg/",
 	"github.com/mariadb-operator/",
 	"github.com/prometheus-operator/",
+	"github.com/cilium/cilium/", "go.universe.tf/metallb/", "github.com/rajsinghtech/garage-operator/",
 }
 
 // isStoreProviderPath says name is the provider of a secret store: a document

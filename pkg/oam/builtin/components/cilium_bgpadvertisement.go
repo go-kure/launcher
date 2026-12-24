@@ -31,10 +31,16 @@ func (h *CiliumBGPAdvertisementHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level ciliumv2.CiliumBGPAdvertisementSpec
-// field by its json name. An entry is an open object whose content is checked
-// by the strict decode, not by this schema.
+// field by its json name. Below each are the fields of its type
+// (withAPIDepth); the objects stay open, and an unknown key is left to the
+// strict decode.
 func (h *CiliumBGPAdvertisementHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("cilium-bgpadvertisement", h.declaredSchema())
+	return derivedSchema("cilium-bgpadvertisement", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *CiliumBGPAdvertisementHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("cilium-bgpadvertisement", publishNestedRequired("cilium-bgpadvertisement", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.

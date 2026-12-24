@@ -34,6 +34,11 @@ var handRefusedRequired = map[string]map[string]string{
 		"renewal.windows[].cron":           "the cron expression of the moments the window opens",
 		"renewal.windows[].windowDuration": "how long the window stays open from each moment the cron expression names",
 	},
+	// The CRD requires both, and the Go type leaves an unauthored one out.
+	"cilium-bgpadvertisement": {
+		"advertisements[].interface.name":    "the local interface whose addresses are advertised",
+		"advertisements[].service.addresses": "at least one of the Service address types to advertise: ClusterIP, ExternalIP or LoadBalancerIP",
+	},
 	// The CRD requires it, and the type leaves an unauthored one out too.
 	"helmrelease":       {"chart.spec.sourceRef.kind": "the kind of the source: HelmRepository, GitRepository or Bucket"},
 	"cnpg-database":     {"cluster.name": cnpgClusterRefText},

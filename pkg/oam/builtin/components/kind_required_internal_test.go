@@ -769,6 +769,7 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 	"garage-key":               {garageModulePath, garageCRDs + "garagekeys.yaml"},
 	"metallb-ipaddresspool":    {metallbModulePath, metallbCRDDir + "/metallb.io_ipaddresspools.yaml"},
 	"metallb-l2advertisement":  {metallbModulePath, metallbCRDDir + "/metallb.io_l2advertisements.yaml"},
+	"metallb-community":        {metallbModulePath, metallbCRDDir + "/metallb.io_communities.yaml"},
 	// The VictoriaMetrics operator's types are the base library's, which ships the
 	// CRDs it holds them to.
 	"vl-agent":               {kureModulePath, vlCRDs + "vlagents.crd.yaml"},
@@ -833,6 +834,7 @@ var generatedKindCRDVersions = map[string]string{
 	"garage-key":                   "v1beta1",
 	"metallb-ipaddresspool":        metallbVersion,
 	"metallb-l2advertisement":      metallbVersion,
+	"metallb-community":            metallbVersion,
 	"cilium-bgpadvertisement":      ciliumBGPVersion,
 	"cilium-bgpclusterconfig":      ciliumBGPVersion,
 	"cilium-bgpnodeconfigoverride": ciliumBGPVersion,

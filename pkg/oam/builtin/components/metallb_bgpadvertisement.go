@@ -32,9 +32,20 @@ func (h *MetalLBBGPAdvertisementHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level metallbv1beta1.BGPAdvertisementSpec
-// field by its json name. Structured fields are open objects whose content is
-// checked by the strict decode, not by this schema.
+// field by its json name. Below each are the fields of its type
+// (withAPIDepth); the objects stay open, and an unknown key is left to the
+// strict decode.
 func (h *MetalLBBGPAdvertisementHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("metallb-bgpadvertisement", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *MetalLBBGPAdvertisementHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("metallb-bgpadvertisement", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before withAPIDepth.
+func (h *MetalLBBGPAdvertisementHandler) declaredSchema() map[string]oam.PropertySchema {
 	selectors := func(description string) oam.PropertySchema {
 		return oam.PropertySchema{
 			Type: oam.PropertyTypeArray, Description: description,

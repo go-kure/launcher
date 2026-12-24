@@ -29,11 +29,16 @@ func (h *CiliumLocalRedirectPolicyHandler) CanHandle(componentType string) bool 
 }
 
 // PropertySchema declares every top-level
-// ciliumv2.CiliumLocalRedirectPolicySpec field by its json name. Structured
-// fields are open objects whose content is checked by the strict decode, not
-// by this schema.
+// ciliumv2.CiliumLocalRedirectPolicySpec field by its json name. Below each
+// are the fields of its type (withAPIDepth); the objects stay open, and an
+// unknown key is left to the strict decode.
 func (h *CiliumLocalRedirectPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("cilium-localredirectpolicy", h.declaredSchema())
+	return derivedSchema("cilium-localredirectpolicy", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *CiliumLocalRedirectPolicyHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("cilium-localredirectpolicy", publishNestedRequired("cilium-localredirectpolicy", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.

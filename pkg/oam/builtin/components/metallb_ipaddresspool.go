@@ -29,9 +29,20 @@ func (h *MetalLBIPAddressPoolHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level metallbv1beta1.IPAddressPoolSpec
-// field by its json name. Structured fields are open objects whose content is
-// checked by the strict decode, not by this schema.
+// field by its json name. Below each are the fields of its type
+// (withAPIDepth); the objects stay open, and an unknown key is left to the
+// strict decode.
 func (h *MetalLBIPAddressPoolHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("metallb-ipaddresspool", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *MetalLBIPAddressPoolHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("metallb-ipaddresspool", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before withAPIDepth.
+func (h *MetalLBIPAddressPoolHandler) declaredSchema() map[string]oam.PropertySchema {
 	return map[string]oam.PropertySchema{
 		"addresses": {
 			Type: oam.PropertyTypeArray, Required: true,

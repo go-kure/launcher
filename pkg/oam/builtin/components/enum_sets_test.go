@@ -93,6 +93,18 @@ var enumOpenFields = map[string]bool{
 	"prometheus-probe.targets.ingress.selector.matchExpressions[].operator": true,
 	"servicemonitor.selector.matchExpressions[].operator":                   true,
 
+	"cilium-nodeconfig.nodeSelector.matchExpressions[].operator":                               true,
+	"metallb-bgpadvertisement.ipAddressPoolSelectors[].matchExpressions[].operator":            true,
+	"metallb-bgpadvertisement.nodeSelectors[].matchExpressions[].operator":                     true,
+	"metallb-bgpadvertisement.serviceSelectors[].matchExpressions[].operator":                  true,
+	"metallb-bgppeer.nodeSelectors[].matchExpressions[].operator":                              true,
+	"metallb-ipaddresspool.serviceAllocation.namespaceSelectors[].matchExpressions[].operator": true,
+	"metallb-ipaddresspool.serviceAllocation.serviceSelectors[].matchExpressions[].operator":   true,
+	"metallb-l2advertisement.ipAddressPoolSelectors[].matchExpressions[].operator":             true,
+	"metallb-l2advertisement.nodeSelectors[].matchExpressions[].operator":                      true,
+	"metallb-l2advertisement.preferredNodeSelectors[].preference.matchExpressions[].operator":  true,
+	"metallb-l2advertisement.serviceSelectors[].matchExpressions[].operator":                   true,
+
 	// The hook parser takes HTTP or HTTPS in any letter case, which a fixed set
 	// would refuse, so none is published (go-kure/launcher#2069).
 	"role-deployment.lifecycle.postStart.httpGet.scheme":                  true,

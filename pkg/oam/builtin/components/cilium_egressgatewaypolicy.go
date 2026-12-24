@@ -29,11 +29,16 @@ func (h *CiliumEgressGatewayPolicyHandler) CanHandle(componentType string) bool 
 }
 
 // PropertySchema declares every top-level
-// ciliumv2.CiliumEgressGatewayPolicySpec field by its json name. Structured
-// fields are open objects whose content is checked by the strict decode, not
-// by this schema.
+// ciliumv2.CiliumEgressGatewayPolicySpec field by its json name. Below each
+// are the fields of its type (withAPIDepth); the objects stay open, and an
+// unknown key is left to the strict decode.
 func (h *CiliumEgressGatewayPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("cilium-egressgatewaypolicy", h.declaredSchema())
+	return derivedSchema("cilium-egressgatewaypolicy", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *CiliumEgressGatewayPolicyHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("cilium-egressgatewaypolicy", publishNestedRequired("cilium-egressgatewaypolicy", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.

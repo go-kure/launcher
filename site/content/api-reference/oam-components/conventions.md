@@ -164,6 +164,17 @@ outside a published set under a key written in another letter case (`tolerations
 before, only `effect` was held to the set. A required field left out was refused before and is now
 refused by the schema check. `mariadb` is not published to full depth.
 
+### Cilium, MetalLB and Garage kinds
+
+The `cilium-` kinds other than the two network policies, the `metallb-` kinds, `garage-bucket` and
+`garage-key` publish their fields to the full depth too, with descriptions, required marks and fixed
+sets generated from the CRDs of the linked modules. A value outside a published set
+(`lifecycle.rules[].status`, `autoDiscovery.mode`) is refused by the schema check, where the build
+took it and only the API server refused it. A required field left out was refused before and is now
+refused by the schema check. Build output does not change for a document that still builds. The
+CRDs of MetalLB and of a `cilium-nodeconfig` put no set on a selector's `operator`, so none is
+published there.
+
 ### Workload types
 
 `webservice`, `worker` and `role-deployment` declare their own properties rather than an API
@@ -796,9 +807,9 @@ that parent is authored. A `null` there counts as left out and is refused too: a
 value may be unset leaves out an optional parent instead.
 
 The kinds published to full depth (the core Kubernetes, Gateway API, cert-manager, External
-Secrets, CloudNativePG, Flux and MariaDB job kinds, and the Prometheus operator's scrape and rule
-kinds)
-require, under an optional parent too:
+Secrets, CloudNativePG, Flux, MariaDB job, MetalLB and Garage kinds, the Cilium kinds other than
+the two network policies, and the Prometheus operator's scrape and rule kinds) require, under an
+optional parent too:
 
 - every generated path and every field a kind's own check refuses (`gateway`
   `tls.backend.clientCertificateRef.name`), except the `username` and `password` of a `basicAuth`
@@ -813,7 +824,7 @@ require, under an optional parent too:
   a field a new version declares required needs a verdict.
 
 The other kinds carry the generated paths whose every ancestor is itself a generated path
-(`cilium-bgpclusterconfig` `bgpInstances[].name`).
+(`vm-alert` `datasource.url`).
 
 At the top level the schema reads a key by its exact spelling. Below it, a node derived from the
 API type reads a declared key in any letter case, as the build's decoder does, and holds its

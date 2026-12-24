@@ -722,12 +722,16 @@ reworded. **Checked:**
   API fills where timers.keepAliveTimeSeconds is not set (30)`). A cluster whose
   installed CRD fills other defaults than the linked one is not known here.
 
+**Fixed sets.** The schema check refuses a value outside the set the CRD gives a
+field, at any depth: `afi`, `safi`, a service address type, a well-known
+community, an `autoDiscovery`'s `mode`, the `addressFamily` of a
+`defaultGateway`, and a match expression's `operator`.
+
 **Not checked**, and the API server's to refuse:
 - an authored empty value in a required field (`bgpInstances: []`, an instance's
   `name: ""`). It is a value. The two fields above are the exception: the type
   leaves an empty one out;
-- every other value rule of the API: the enumerations (`afi`,
-  `safi`, a service address type, a well-known community), the ranges of
+- every other value rule of the API: the ranges of
   an ASN, a port, a timer, an aggregation length and `ebgpMultihop`, the forms
   of an address, a router ID and a community, the number of instances (one to
   sixteen in a cluster configuration, at least one in an override), an instance
@@ -877,6 +881,11 @@ addressMatcher and serviceMatcher are both set; the API takes exactly one`).
 `TestCiliumPlainKinds_ExpressionRules` lists each with why, and fails on one
 that is added or reworded.
 
+**Fixed sets.** The schema check refuses a value outside the set the CRD gives a
+field, at any depth: `allowFirstLastIPs`, the `protocol` of a redirect policy's
+port (`TCP` or `UDP`, in that spelling) and a match expression's `operator`,
+which a `cilium-nodeconfig`'s CRD gives no set.
+
 **Not checked**, and the API server's to refuse:
 - a gateway's `egressIP` being an IP address, the CRD's rule on
   `egressGateway.egressIP` and on an `egressGateways` entry's: the form of one
@@ -890,9 +899,8 @@ that is added or reworded.
   does not know builds;
 - an authored empty value in a required field (`selectors: []`, a `serviceName:
   ""`). It is a value;
-- every other value rule of the API: the enumerations the schema does
-  not declare (the `protocol` of a redirect frontend's port), the forms of a CIDR, an address, a port and a port name,
-  and the number of `egressGateways` (at most 64);
+- every other value rule of the API: the forms of a CIDR, an address, a port and
+  a port name, and the number of `egressGateways` (at most 64);
 - what Cilium itself decides of an object the API server has admitted: a
   `serviceMatcher` whose `namespace` is not the policy's own, which Cilium's API
   says must match, and two pools whose blocks overlap, which the Cilium operator
