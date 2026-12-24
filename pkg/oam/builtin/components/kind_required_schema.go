@@ -207,11 +207,17 @@ func unconditionalPaths(paths []string) []string {
 	return out
 }
 
+// inClaimStatus reports whether path lies in the status of a claim template.
+func inClaimStatus(path string) bool {
+	return strings.Contains(path, "laimTemplate.status.") || strings.Contains(path, "laimTemplates[].status.")
+}
+
 // nestedRequiredPaths returns, by path, what the schema of a kind component
 // says of each field it publishes required below the top level: the kind's
 // generated paths, those under an optional parent only for a kind of
 // apiDepthKinds, the kindRequiredParents of such a kind, and its
-// handRefusedRequired ones.
+// handRefusedRequired ones. None lies in a claim's status: the cluster writes
+// it, and no kind publishes a field of it (apiFields).
 func nestedRequiredPaths(component string) map[string]string {
 	out := map[string]string{}
 	says := generatedKindRequired(component)
@@ -222,7 +228,9 @@ func nestedRequiredPaths(component string) map[string]string {
 		paths = slices.AppendSeq(slices.Clone(paths), maps.Keys(kindRequiredParents[component]))
 	}
 	for _, path := range paths {
-		out[path] = says[path]
+		if !inClaimStatus(path) {
+			out[path] = says[path]
+		}
 	}
 	maps.Copy(out, handRefusedRequired[component])
 	return out

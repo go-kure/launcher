@@ -22,6 +22,7 @@ import (
 
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
+	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	garagev1beta1 "github.com/rajsinghtech/garage-operator/api/v1beta1"
@@ -42,6 +43,7 @@ import (
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	apiregistrationv1 "k8s.io/kube-aggregator/pkg/apis/apiregistration/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
@@ -61,6 +63,14 @@ import (
 // document may write, in any spelling it reads. The derivation requires no
 // field; withAPIDepth marks those a kind's API requires (apiRequired,
 // nestedRequiredPaths).
+//
+// The types of the VictoriaMetrics operator are the base library's: their CRDs
+// leave many nodes open, so a kind of theirs publishes no set but its CRD's
+// beyond those it declares (crdSetPaths), and no required mark but those of
+// nestedRequiredPaths.
+
+// vmTypesPrefix starts the package path of each VictoriaMetrics API type.
+const vmTypesPrefix = "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/"
 
 // descriptionCap is the most bytes a published description holds.
 const descriptionCap = 400
@@ -87,6 +97,15 @@ func apiSchema(typ reflect.Type, desc string) oam.PropertySchema {
 		return s
 	case reflect.TypeFor[metav1.ObjectMeta]():
 		return apiMetadata(desc)
+	// The VictoriaMetrics types that read more forms than their kind says
+	// (TestVMKinds_SelfDecodedTypesAreStated holds the list to the types).
+	case reflect.TypeFor[vmv1beta1.BytesString]():
+		s.Types = []oam.PropertyType{oam.PropertyTypeString, oam.PropertyTypeInteger}
+		return s
+	case reflect.TypeFor[vmv1beta1.StringOrArray]():
+		s.Types = []oam.PropertyType{oam.PropertyTypeString, oam.PropertyTypeArray}
+		s.Items = &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "One entry of the list.", GoValue: true}
+		return s
 	}
 	switch typ.Kind() {
 	case reflect.Struct:
@@ -111,7 +130,7 @@ func apiSchema(typ reflect.Type, desc string) oam.PropertySchema {
 		s.Type = oam.PropertyTypeString
 	case reflect.Bool:
 		s.Type = oam.PropertyTypeBoolean
-	case reflect.Int, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint8, reflect.Uint32:
+	case reflect.Int, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint8, reflect.Uint32, reflect.Uint64:
 		s.Type = oam.PropertyTypeInteger
 	default:
 		// No field of a published type is of another kind: the node declares no
@@ -139,7 +158,7 @@ func apiFields(typ reflect.Type) map[string]oam.PropertySchema {
 		// Any JSON value (an ACME webhook solver's config): a node of one type
 		// would refuse the others, so none is published, and the object that
 		// holds it stays open.
-		case baseType(f.Type) == reflect.TypeFor[apiextensionsv1.JSON]():
+		case freeJSON(f.Type):
 		case name != "" && name != "-":
 			field := apiSchema(f.Type, shortDescription(docs[name]))
 			set, ok := apiFieldEnums[typ.Name()+"."+name]
@@ -161,6 +180,39 @@ func apiFields(typ reflect.Type) map[string]oam.PropertySchema {
 		narrowMatchFields(fields)
 	}
 	return fields
+}
+
+// freeJSON says a value of typ is any JSON value, or a list or a map of them.
+func freeJSON(typ reflect.Type) bool {
+	for typ.Kind() == reflect.Pointer || typ.Kind() == reflect.Slice || typ.Kind() == reflect.Map {
+		typ = typ.Elem()
+	}
+	return typ == reflect.TypeFor[apiextensionsv1.JSON]() || typ == reflect.TypeFor[runtime.RawExtension]()
+}
+
+// keepSets returns node, found at path, with no fixed set on it or below it but
+// at the paths of keep, dotted json names with "[]" after a list and ".*" after
+// a map; a path of a list keeps the set of its items. node is not modified.
+func keepSets(node oam.PropertySchema, path string, keep []string) oam.PropertySchema {
+	if !slices.Contains(keep, path) && !slices.Contains(keep, strings.TrimSuffix(path, "[]")) {
+		node.Enum = nil
+	}
+	if node.Properties != nil {
+		fields := make(map[string]oam.PropertySchema, len(node.Properties))
+		for name, field := range node.Properties {
+			fields[name] = keepSets(field, path+"."+name, keep)
+		}
+		node.Properties = fields
+	}
+	if node.Items != nil {
+		item := keepSets(*node.Items, path+"[]", keep)
+		node.Items = &item
+	}
+	if node.AdditionalPropertiesSchema != nil {
+		value := keepSets(*node.AdditionalPropertiesSchema, path+".*", keep)
+		node.AdditionalPropertiesSchema = &value
+	}
+	return node
 }
 
 // crdFieldSet is the fixed set the CRD puts on the field name of owner, whose
@@ -267,8 +319,9 @@ func withAPIFields(prop, derived oam.PropertySchema) oam.PropertySchema {
 // the full depth: the kinds of the Kubernetes API, of the Gateway API, of
 // cert-manager, of External Secrets, of Flux, of the Flux Operator, of
 // CloudNativePG and of its Barman Cloud plugin, of the mariadb-operator, of
-// Cilium, of MetalLB and of the Garage operator, and the scrape and rule kinds
-// of the Prometheus operator (go-kure/launcher#2069).
+// Cilium, of MetalLB and of the Garage operator, the scrape, rule and server
+// kinds of the Prometheus operator, and kinds of the VictoriaMetrics operator
+// (go-kure/launcher#2069).
 var apiDepthKinds = map[string]reflect.Type{
 	// A policy has no spec type: its two properties are rules.
 	"cilium-clusterwidenetworkpolicy": reflect.TypeFor[ciliumNetworkPolicyProperties](),
@@ -347,6 +400,14 @@ var apiDepthKinds = map[string]reflect.Type{
 	"imageupdateautomation":    reflect.TypeFor[autov1.ImageUpdateAutomationSpec](),
 	"ocirepository":            reflect.TypeFor[sourcev1.OCIRepositorySpec](),
 	"resourcesetinputprovider": reflect.TypeFor[fluxoperatorv1.ResourceSetInputProviderSpec](),
+
+	// The VictoriaMetrics operator kinds.
+	"vm-agent":               reflect.TypeFor[vmv1beta1.VMAgentSpec](),
+	"vm-alert":               reflect.TypeFor[vmv1beta1.VMAlertSpec](),
+	"vm-alertmanager":        reflect.TypeFor[vmv1beta1.VMAlertmanagerSpec](),
+	"vm-alertmanager-config": reflect.TypeFor[vmv1beta1.VMAlertmanagerConfigSpec](),
+	"vm-auth":                reflect.TypeFor[vmv1beta1.VMAuthSpec](),
+	"vm-single":              reflect.TypeFor[vmv1beta1.VMSingleSpec](),
 
 	// The mariadb-operator kinds.
 	"mariadb":                reflect.TypeFor[mdbv1.MariaDBSpec](),
@@ -435,11 +496,17 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 		return schema
 	}
 	derived := apiFields(typ)
+	vm := strings.HasPrefix(typ.PkgPath(), vmTypesPrefix)
 	out := maps.Clone(schema)
 	eachJSONField(typ, func(owner reflect.Type, name string, f reflect.StructField) {
 		if prop, ok := out[name]; ok && !apiOpenMaps[kind+"."+name] {
 			// The top level is what the kind declares: it fills some of it.
-			out[name] = withAPIRequired(f.Type, withAPIFields(prop, withFixedSets(owner, name, f.Type, derived[name])))
+			field := withFixedSets(owner, name, f.Type, derived[name])
+			if vm {
+				out[name] = withAPIFields(prop, keepSets(field, name, crdSetPaths[kind]))
+				return
+			}
+			out[name] = withAPIRequired(f.Type, withAPIFields(prop, field))
 		}
 	})
 	switch kind {
@@ -953,8 +1020,11 @@ func swaggerDoc(typ reflect.Type) map[string]string {
 // promotedSwaggerDoc are the types whose SwaggerDoc is that of the type they
 // embed: it says nothing of their own fields, so their CRD describes them.
 var promotedSwaggerDoc = map[reflect.Type]bool{
-	reflect.TypeFor[cnpgv1.ImageCatalogComponentRef](): true,
-	reflect.TypeFor[cnpgv1.ImageCatalogRef]():          true,
+	reflect.TypeFor[cnpgv1.ImageCatalogComponentRef]():         true,
+	reflect.TypeFor[cnpgv1.ImageCatalogRef]():                  true,
+	reflect.TypeFor[vmv1beta1.ConfigMapKeyReference]():         true,
+	reflect.TypeFor[vmv1beta1.EmbeddedPersistentVolumeClaim](): true,
+	reflect.TypeFor[vmv1beta1.SecurityContext]():               true,
 }
 
 // apiElementDoc describes an element of the type typ: what a struct says of

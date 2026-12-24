@@ -44,8 +44,14 @@ var vmAgentBoundsExtra = map[string][]oam.RefusalClass{
 	"vpa":                    {oam.RefusalResourceMaximum},
 }
 
-// PropertySchema declares every top-level VMAgentSpec field by its json name.
+// PropertySchema declares every top-level VMAgentSpec field by its json name,
+// and every field below it.
 func (h *VMAgentHandler) PropertySchema() map[string]oam.PropertySchema {
+	return vmDepthSchema("vm-agent", h.declaredSchema)
+}
+
+// declaredSchema declares the top-level fields.
+func (h *VMAgentHandler) declaredSchema() map[string]oam.PropertySchema {
 	notes := map[string]string{
 		"replicaCount":       "Held to the policy's replica maximum, for each shard.",
 		"hpa":                "maxReplicas and minReplicas are held to the policy's replica maximum.",

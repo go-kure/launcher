@@ -29,8 +29,13 @@ func (h *VMAlertmanagerConfigHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level VMAlertmanagerConfigSpec field by its
-// json name.
+// json name, and every field below it.
 func (h *VMAlertmanagerConfigHandler) PropertySchema() map[string]oam.PropertySchema {
+	return vmDepthSchema("vm-alertmanager-config", h.declaredSchema)
+}
+
+// declaredSchema declares the top-level fields.
+func (h *VMAlertmanagerConfigHandler) declaredSchema() map[string]oam.PropertySchema {
 	notes := map[string]string{
 		"receivers": "Under a policy that forbids explicit secrets, a literal Discord or Microsoft Teams webhook_url, a literal credential header and a URL with a password are refused.",
 		"route":     "Under a policy that forbids explicit secrets, a URL with a password anywhere in a child route is refused.",

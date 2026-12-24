@@ -47,8 +47,14 @@ var vmSingleBoundsExtra = map[string][]oam.RefusalClass{
 	"vpa":                    {oam.RefusalResourceMaximum},
 }
 
-// PropertySchema declares every top-level VMSingleSpec field by its json name.
+// PropertySchema declares every top-level VMSingleSpec field by its json name,
+// and every field below it.
 func (h *VMSingleHandler) PropertySchema() map[string]oam.PropertySchema {
+	return vmDepthSchema("vm-single", h.declaredSchema)
+}
+
+// declaredSchema declares the top-level fields.
+func (h *VMSingleHandler) declaredSchema() map[string]oam.PropertySchema {
 	notes := map[string]string{
 		"replicaCount":    "Held to the policy's replica maximum.",
 		"image":           "Under a registry allowlist it is held to it, and a repository left out is refused, since the operator then chooses the image. A digest goes in `tag`, as `sha256:<hex>`.",

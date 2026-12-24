@@ -211,6 +211,26 @@ are now refused by the schema check. Build output does not change for a document
 The CRDs of MetalLB and of a `cilium-nodeconfig` put no set on a selector's `operator`, so none is
 published there.
 
+### VictoriaMetrics kinds
+
+`vm-agent`, `vm-alert`, `vm-alertmanager`, `vm-alertmanager-config`, `vm-auth` and `vm-single`
+publish their fields to the full depth too, with descriptions and the fixed sets of the
+VictoriaMetrics operator's CRDs, and a required mark on each field the build refuses left out.
+Those CRDs leave some objects open (`serviceScrapeSpec`, `affinity`). The fields below them are
+published with their types and gain no fixed set from this. The other kinds of the operator
+declare their top-level properties and leave the structured ones open.
+
+Build output does not change. A required field left out was refused before and is now refused by
+the schema check. A value of the wrong type is refused by the schema check at any depth. A value
+outside a set the CRD has, and the schema did not publish before (`logLevel`,
+`updateStrategy`), is refused by the schema check, where the build took it and only the API server
+refused it.
+
+Some values have no schema: `vpa`, `vm-alertmanager-config`'s `route.routes` and
+`receivers[].jira_configs[].custom_fields`, and `vm-auth`'s `httpRoute.extraRules` are any
+JSON value, and the object that holds each stays open. A claim template's `status` is not
+published, as on every kind.
+
 ### Workload types
 
 `webservice`, `worker` and `role-deployment` declare their own properties rather than an API
