@@ -9,9 +9,10 @@ import (
 )
 
 // Under listenLocal the Prometheus operator gives the pods no web port, so a
-// probe of a patch's own that names portName resolves only to a port the entry
-// lists itself. The kind refuses one that names none, and leaves every other
-// probe: the operator's own are then commands (go-kure/launcher#2044).
+// probe of a patch's own that names portName resolves only where the merged
+// container has a port of that name, as one the entry lists. The kind refuses
+// one that resolves to none, and leaves every other probe: the operator's own
+// are then commands (go-kure/launcher#2044).
 func TestMonitoringWorkloads_ListenLocalProbeByName(t *testing.T) {
 	for typ, kind := range map[string]struct {
 		handler   oam.ComponentHandler
@@ -121,7 +122,7 @@ func TestMonitoringWorkloads_RenamedProbeSaysWhose(t *testing.T) {
 		want   string
 	}{
 		"both of the patch's": {[]string{"liveness", "readiness"}, probeOn("tcpSocket", "web"),
-			`whose name portName "web" the patch's liveness and readiness probes name; those probes then name a port the container does not have and fail, which restarts the container and keeps the pod unready; keep the name portName gives the port, set portName to it, or give the patch those probes on a port the container has`},
+			`whose name portName "web" the patch's liveness and readiness probes name; those probes then name a port the container does not have and fail, which restarts the container and keeps the pod unready; keep the name portName gives the port, or give the patch those probes on a port the container has`},
 		"one of each": {[]string{"readiness"}, probeOn("httpGet", "web"),
 			`whose name portName "web" the Prometheus operator's liveness probe and the patch's readiness probe name;`},
 	} {

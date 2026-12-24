@@ -474,9 +474,11 @@ func refuseRenamedProbedPort(containers []corev1.Container, container string, we
 		}
 	}
 	_, _, nameVerb, those := describeProbes(named)
-	give := those
+	// Setting portName to the new name moves the operator's probes only: one
+	// of the patch's still names the old one, and would then not be judged.
+	ways := "keep the name portName gives the port, set portName to it, or give the patch " + those
 	if len(authored) > 0 {
-		give += " on a port the container has"
+		ways = "keep the name portName gives the port, or give the patch " + those + " on a port the container has"
 	}
 	fails := "names a port the container does not have and fails"
 	if len(named) > 1 {
@@ -489,8 +491,8 @@ func refuseRenamedProbedPort(containers []corev1.Container, container string, we
 	if slices.Contains(named, "readiness") {
 		effects = append(effects, "keeps the pod unready")
 	}
-	return errors.Errorf("containers[%d] %q: %s %q at %s renames the web port, whose name portName %q %s %s; %s then %s, which %s; keep the name portName gives the port, set portName to it, or give the patch %s",
-		i, container, web.from, web.port.Name, portAt(web.port), portName, strings.Join(whose, " and "), nameVerb, those, fails, strings.Join(effects, " and "), give)
+	return errors.Errorf("containers[%d] %q: %s %q at %s renames the web port, whose name portName %q %s %s; %s then %s, which %s; %s",
+		i, container, web.from, web.port.Name, portAt(web.port), portName, strings.Join(whose, " and "), nameVerb, those, fails, strings.Join(effects, " and "), ways)
 }
 
 // containerProbeNames are the three probes of a container.

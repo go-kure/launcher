@@ -1935,8 +1935,8 @@ and by scope, whatever component or trait emits it.
     renames the web port while a probe the operator writes still names `portName`, which
     then names a port the container does not have (go-kure/launcher#963), or names one at
     another number than the web port, which the probe then reaches in its place
-    (go-kure/launcher#2044); a `containers` patch whose own `httpGet` or `tcpSocket` probe
-    names `portName` where no port of the container has it, on any of the three probes and
+    (go-kure/launcher#2044); a patch of the `alertmanager` container whose own `httpGet` or
+    `tcpSocket` probe names `portName` where no port of it has that name, on any of the three probes and
     under `listenLocal` too (go-kure/launcher#2044); a `containers` patch that leaves a target port name of
     the governing Service the operator creates (`portName`, `mesh-tcp`, `mesh-udp`) on no
     port of the Service port's protocol, or on a port of another number, the
@@ -2132,8 +2132,8 @@ and by scope, whatever component or trait emits it.
     same shared checks: a `portName` the API refuses on the container or the governing
     Service (`grpc` where `thanos` is set and `serviceName` is not); a `containers` patch
     that renames the web port while a probe the operator writes still names `portName`, one
-    whose own `httpGet` or `tcpSocket` probe names `portName` where no port of the container
-    has it (under `listenLocal` too), and
+    of the `prometheus` container whose own `httpGet` or `tcpSocket` probe names `portName`
+    where no port of it has that name (under `listenLocal` too), and
     one that leaves that name on a port of another number
     (go-kure/launcher#2044); one that leaves the name of a target port of the governing
     Service the operator creates (`portName`, and `grpc` where `thanos` is set) on no TCP
