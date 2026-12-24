@@ -264,9 +264,10 @@ func (l LoweringContext) DefaultStorageClass(path string) (string, bool) {
 	return c.Name, ok
 }
 
-// TraitClass returns the class the engine resolved for a class property of the
-// trait a TraitLoweringRule is lowering: the entry, since the name the property
-// now holds is not unique across the kinds it may have. It is false where the
+// TraitClass returns the class the engine resolved for a class property, or a
+// string property with `of`, of the trait a TraitLoweringRule is lowering: the
+// entry, since the name the property now holds is not unique across the kinds it
+// may have. It is false where the
 // profile gave the property no class, and for a ClassAliasReader that answers
 // true, which the engine resolves nothing for. The class is the profile's own,
 // read-only.
