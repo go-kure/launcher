@@ -387,7 +387,7 @@ off unless switched on, so a group that is written says which it is, with `Defau
 feature is on (a default that disagrees with the field is a schema error), and a `RequiredWhen` on
 `enabled` for each property needed only while the feature is on. An exclusive group counts a feature while it is
 on, whether or not it is written. No built-in property is a feature. An input of a model or a trait
-document may be one (the engine writes `enabled` itself there, see [`pkg/oam/model`](model/README.md)),
+document may be one (the engine writes `enabled` itself there, see [`pkg/oam/model`](/pkg/oam/model/README.md)),
 and no property below an input may. `CheckFeatureSwitches` gives a rule that reads properties no
 document check saw the refusals that decide what is built: a feature written without its required
 switch, as no object, or with a switch that is no boolean. It reads the schema's own features and

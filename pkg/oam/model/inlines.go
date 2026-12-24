@@ -42,8 +42,9 @@ type ManifestInline struct {
 //   - A when that guards its own expressions (`when: inputs.db != null` over `${ inputs.db.name }`)
 //     makes the whole call fail when db is null, for the expression runs unguarded. What that
 //     means is the caller's to decide. An entry behind `inputs.<group>.enabled` is evaluated
-//     too where the feature is off: it reads what was written, and for a field nobody wrote
-//     its default, or null without one.
+//     too where the feature is off: it reads what was written, and for a field nobody wrote,
+//     or one written null, its default, or null without one. The switch reads the feature's
+//     own default where nobody wrote it.
 //   - The limits count the entries whose when is false, so a model that emits within them can be
 //     refused here.
 //   - Index reads 0 for an entry with no forEach.
