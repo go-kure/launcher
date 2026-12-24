@@ -122,8 +122,9 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
 - `preferred` is one of the class's own `*.` wildcards in `hostnames`.
 - `trafficFrom` lists where the router connects from: each source a `namespace` and, optionally,
   a `podSelector` with `matchLabels`.
-- `auth` is the external sign-in of an IngressClass: `url` (required, without a query),
-  `signinURL` and `responseHeaders`, one header in each entry. **It works only with the
+- `auth` is the external sign-in of an IngressClass: `url` (required: an absolute `http` or
+  `https` address without a query or a fragment), `signinURL` and `responseHeaders`, one header
+  name in each entry (letters, digits, `-` and `_`). **It works only with the
   ingress-nginx controller: with another controller the application stays open.** A build
   does not read it yet.
 - A setting that the type does not take is refused, also when it is an empty list.

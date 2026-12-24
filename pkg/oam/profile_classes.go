@@ -2,11 +2,12 @@ package oam
 
 import (
 	"fmt"
+	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
-	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/go-kure/launcher/pkg/errors"
 )
@@ -238,8 +239,12 @@ func validateTrafficSources(path string, sources []ClusterTrafficSource) error {
 	return nil
 }
 
+// authHeaderName is what ingress-nginx takes as a header of the check's answer.
+var authHeaderName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
 // validateClusterAuth checks the sign-in of a class, where it states one. The
-// url takes no query: the groups a route allows are added as one.
+// url is an absolute http or https address and takes no query: the groups a
+// route allows are added as one. signinURL may be relative and may have one.
 func validateClusterAuth(path string, auth *ClusterAuth) error {
 	if auth == nil {
 		return nil
@@ -260,6 +265,16 @@ func validateClusterAuth(path string, auth *ClusterAuth) error {
 	if strings.Contains(auth.URL, "?") {
 		return refuse(".url", "write the url without a query")
 	}
+	if u, err := url.Parse(auth.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
+		u.Host == "" || strings.Contains(u.Host, "..") {
+		return refuse(".url", "write the url as an absolute http or https address")
+	}
+	if strings.ContainsAny(auth.SigninURL, " \t\r\n") {
+		return refuse(".signinURL", "write the url without spaces")
+	}
+	if _, err := url.Parse(auth.SigninURL); err != nil {
+		return refuse(".signinURL", "the sign-in url does not parse")
+	}
 	for i, header := range auth.ResponseHeaders {
 		field := fmt.Sprintf(".responseHeaders[%d]", i)
 		if header == "" {
@@ -268,8 +283,8 @@ func validateClusterAuth(path string, auth *ClusterAuth) error {
 		if strings.Contains(header, ",") {
 			return refuse(field, "write one header in each entry")
 		}
-		if errs := validation.IsHTTPHeaderName(header); len(errs) > 0 {
-			return refuse(field, fmt.Sprintf("%q is not a header name: %s", header, strings.Join(errs, "; ")))
+		if !authHeaderName.MatchString(header) {
+			return refuse(field, fmt.Sprintf("%q is not a header name: write letters, digits, - and _", header))
 		}
 	}
 	return nil

@@ -525,8 +525,8 @@ func (l LoweringContext) WithCapabilities(m map[string]CapabilityBinding) Loweri
 }
 
 // WithClasses returns a copy of l whose DefaultStorageClass and ResolveClass read
-// classes, for a test driver as WithCapabilities is. The copy records and reports
-// nothing.
+// classes, for a test driver as WithCapabilities is. What the copy reads of the
+// classes is neither recorded nor reported, and its Warnf writes nothing.
 func (l LoweringContext) WithClasses(classes []ClusterClass) LoweringContext {
 	l.classes = classes
 	l.defaulted = nil
