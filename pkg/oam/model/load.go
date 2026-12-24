@@ -84,6 +84,9 @@ func decodeDocument(data []byte, v any) (*yaml.Node, error) {
 	if err := refuseIndirection(&root); err != nil {
 		return nil, err
 	}
+	if line, err := oam.CheckMapKeys(data); err != nil {
+		return nil, errors.Errorf("model: line %d: %w", line, err)
+	}
 
 	strict := yaml.NewDecoder(bytes.NewReader(data))
 	strict.KnownFields(true)

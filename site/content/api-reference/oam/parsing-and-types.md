@@ -17,6 +17,10 @@ The implementation, history and tests of each section below are on the
 | `ParseWithExtraTraitTypes` | Parse allowing additional (custom) Trait Kinds. |
 | `ParseWithExtraTypes` | Parse allowing custom Trait Kinds **and** a `LowerableTypes` set — the document kinds, Component Kinds, Trait Kinds and Policy Kinds claimed by a transformer's registered lowering rules, the Policy Kinds it has a handler for, and the Component Kinds it was given with `RegisterAuthoredComponent`. |
 
+The `Parse` functions of an Application refuse a map key that YAML reads as a timestamp, such as an
+unquoted `2026-01-01`, in any position: the error names the line and the key, and the key goes in
+quotes. `CheckMapKeys` is the check.
+
 Standalone parsing validates each trait's `type` against this package's own allowlist
 of built-in Trait Kinds (the `security-context`, `topology-spread`, `force-replace`,
 `disruption`, `monitoring` and `metadata` traits are included, matching `SecurityContextHandler`,
