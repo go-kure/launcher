@@ -72,6 +72,8 @@ type TransformContext struct {
 	PackageBuild bool
 	// classResolutions collects what PolicyResult.Classes reports.
 	classResolutions *[]ClassResolution
+	// warn is the Transformer's warning handler, for LoweringContext.Warnf.
+	warn func(string)
 	// TargetVersion is the Kubernetes release of the cluster the objects are for,
 	// the ClusterProfile's spec.kubernetesVersion (go-kure/launcher#1230). When it
 	// is set, generating an object that names a Service starting with a digit is
@@ -1153,6 +1155,7 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	ctx.sourceLevel = SourceReferenceLevelOf(ctx.Policy)
 	ctx.consumedCapabilities = make(map[string]struct{})
 	ctx.classResolutions = &[]ClassResolution{}
+	ctx.warn = t.warnHandler
 	ctx.subAppDecorations = &[]subAppDecoration{}
 	ctx.traitSubApps = &[]traitSubApps{}
 	if ctx.provenance != nil {
@@ -2217,7 +2220,7 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			if p, ok := handler.(PropertySchemaProvider); ok {
 				var err error
 				owner := classOwner{component: entry.component.Name, trait: trait.Type}
-				if resolved, err = t.resolveTraitClasses(owner, resolved, p.PropertySchema(), ctx, rec); err != nil {
+				if resolved, _, err = t.resolveTraitClasses(owner, resolved, p.PropertySchema(), ctx, rec); err != nil {
 					return nil, &TransformError{
 						Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
 						Cause:   err,

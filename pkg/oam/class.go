@@ -175,6 +175,86 @@ func (l LoweringContext) DefaultStorageClass(path string) (string, bool) {
 	return c.Name, ok
 }
 
+// TraitClass returns the class the engine resolved for a class property of the
+// trait a TraitLoweringRule is lowering: the entry, since the name the property
+// now holds is not unique across the kinds it may have. It is false where the
+// profile gave the property no class, and for a ClassAliasReader, which the
+// engine resolves nothing for. The class is the profile's own, read-only.
+func (l LoweringContext) TraitClass(property string) (ClusterClass, bool) {
+	c, ok := l.traitClasses[property]
+	return c, ok
+}
+
+// ResolveClass resolves an alias against the classes of kinds, for a rule that
+// needs a class no property of its element names; "" asks for the default. It
+// resolves as the engine does a class property: an alias with no stand-in that
+// no class serves is an error, and a default that stands in is said in a warning.
+// path is what the report names as the place the class went to.
+//
+// It is false, with no error and nothing reported, where the profile lists no
+// class of kinds at all, also for an alias with no stand-in: the rule decides
+// what that means. It is false too where no default is there to take or to
+// stand in.
+func (l LoweringContext) ResolveClass(path string, kinds []string, alias string) (ClusterClass, bool, error) {
+	if !slices.ContainsFunc(l.classes, func(c ClusterClass) bool { return slices.Contains(kinds, c.Type) }) {
+		return ClusterClass{}, false, nil
+	}
+	done := ClassResolution{Trait: l.trait, Path: path, Alias: alias, How: ClassDefaulted}
+	if l.Component != nil {
+		done.Component = l.Component.Name
+	}
+	var class ClusterClass
+	if alias == "" {
+		var ok bool
+		if class, ok = defaultClass(l.classes, kinds); !ok {
+			return ClusterClass{}, false, nil
+		}
+	} else {
+		var err error
+		if class, done.How, err = resolveClassAlias(l.classes, kinds, alias); err != nil {
+			return ClusterClass{}, false, err
+		}
+	}
+	done.Class, done.Kind = class.Name, class.Type
+	if done.Kind == "" {
+		done.Kind = kinds[0]
+	}
+	if done.How == ClassFellBack {
+		l.Warnf("%s", fellBack(kinds, done))
+	}
+	if l.resolutions != nil {
+		*l.resolutions = append(*l.resolutions, done)
+	}
+	return class, done.Class != "", nil
+}
+
+// Warnf adds a line to the build report, through the handler of
+// Transformer.SetWarningHandler. The line names the component and, for a trait
+// lowering rule, the trait. Without a handler it does nothing.
+func (l LoweringContext) Warnf(format string, args ...any) {
+	if l.warn == nil {
+		return
+	}
+	line := fmt.Sprintf(format, args...)
+	switch {
+	case l.Component == nil:
+	case l.trait == "":
+		line = fmt.Sprintf("component %q: %s", l.Component.Name, line)
+	default:
+		line = fmt.Sprintf("component %q trait %q: %s", l.Component.Name, l.trait, line)
+	}
+	l.warn(line)
+}
+
+// fellBack says that no class serves a resolution's alias and what stands in.
+func fellBack(kinds []string, done ClassResolution) string {
+	taken := fmt.Sprintf("the default class %q stands in", done.Class)
+	if done.Class == "" {
+		taken = "the profile has no default class, so none is named"
+	}
+	return fmt.Sprintf("no %s class of the Cluster Profile serves %q; %s", kindNames(kinds), done.Alias, taken)
+}
+
 // checkNoClassCapability refuses a `pvc` or `certificate` binding, also a
 // scoped one: the trait takes its class from the classes, so nothing would read
 // it. Of several bindings it names the first in key order.
@@ -267,8 +347,9 @@ type classOwner struct {
 // resolveTraitClasses replaces each class property at the top level of trait's
 // properties with the name of the class it resolves to, and fills an unwritten
 // one with the default class. It returns a copy and never edits the properties
-// it was handed.
-func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema map[string]PropertySchema, ctx TransformContext, rec *ownerRecorder) (Trait, error) {
+// it was handed, and the class each property got.
+func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema map[string]PropertySchema, ctx TransformContext, rec *ownerRecorder) (Trait, map[string]ClusterClass, error) {
+	resolved := map[string]ClusterClass{}
 	var keys []string
 	for key, s := range schema {
 		if s.Type == PropertyTypeClass {
@@ -290,7 +371,7 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 	for _, key := range keys {
 		s := schema[key]
 		if _, err := ClassSchemaAliases(s); err != nil {
-			return trait, errors.Wrapf(err, "property %q", key)
+			return trait, nil, errors.Wrapf(err, "property %q", key)
 		}
 		done := ClassResolution{Component: owner.component, Trait: owner.trait, Path: key}
 		written := trait.Properties[key]
@@ -307,12 +388,15 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 		} else {
 			alias, err := CheckClassAlias(s, written, "properties."+key)
 			if err != nil {
-				return trait, err
+				return trait, nil, err
 			}
 			if class, done.How, err = resolveClassAlias(ctx.Classes, s.Of, alias); err != nil {
-				return trait, errors.Wrapf(err, "property %q", key)
+				return trait, nil, errors.Wrapf(err, "property %q", key)
 			}
 			done.Alias = alias
+		}
+		if class.Name != "" {
+			resolved[key] = class
 		}
 		done.Class, done.Kind = class.Name, class.Type
 		if done.Kind == "" {
@@ -331,21 +415,16 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 			}
 		}
 		if done.How == ClassFellBack && t.warnHandler != nil {
-			taken := fmt.Sprintf("the default class %q stands in", done.Class)
-			if done.Class == "" {
-				taken = "the profile has no default class, so none is named"
-			}
-			t.warnHandler(fmt.Sprintf("component %q trait %q: no %s class of the Cluster Profile serves %q; %s",
-				owner.component, owner.trait, kindNames(s.Of), done.Alias, taken))
+			t.warnHandler(fmt.Sprintf("component %q trait %q: %s", owner.component, owner.trait, fellBack(s.Of, done)))
 		}
 		if ctx.classResolutions != nil {
 			*ctx.classResolutions = append(*ctx.classResolutions, done)
 		}
 		if err := shareAccess(schema, s, done, trait.Properties, set); err != nil {
-			return trait, err
+			return trait, nil, err
 		}
 	}
-	return trait, nil
+	return trait, resolved, nil
 }
 
 // shareAccess holds a claim's accessModes to its storage alias: `shared` is

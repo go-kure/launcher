@@ -355,8 +355,20 @@ type LoweringContext struct {
 	// reads it only through Capability, so every key it reads is recorded
 	// (go-kure/launcher#686).
 	capabilities map[string]CapabilityBinding
-	// classes is TransformContext.Classes, read through DefaultStorageClass.
+	// classes is TransformContext.Classes, read through DefaultStorageClass and
+	// ResolveClass.
 	classes []ClusterClass
+	// traitClasses is the class the engine resolved for each class property of
+	// the trait being lowered, read through TraitClass.
+	traitClasses map[string]ClusterClass
+	// trait is the Trait Kind of the trait being lowered, empty at every other
+	// position: what ResolveClass and Warnf name beside the component.
+	trait string
+	// resolutions is TransformContext.classResolutions, the list ResolveClass
+	// records into. nil where nothing collects them (LowerRaws, a test driver).
+	resolutions *[]ClassResolution
+	// warn is the Transformer's warning handler, read through Warnf.
+	warn func(string)
 	// defaulted, where not nil, collects each default class a component's
 	// capability filler took.
 	defaulted *[]ClassResolution
@@ -412,7 +424,7 @@ func (l *LoweringContext) forComponent(comp *Component) {
 // are reachable without one, and they carry no capabilities. A field a query also
 // needs must be carried there too.
 func (ctx TransformContext) loweringContext() LoweringContext {
-	return LoweringContext{capabilities: ctx.Capabilities, classes: ctx.Classes, consumed: ctx.consumedCapabilities, imageLevel: ctx.imageLevel, sourceLevel: ctx.sourceLevel, reserved: ctx.reservedKeys, selectors: selectorScope{domain: ctx.Domain}}
+	return LoweringContext{capabilities: ctx.Capabilities, classes: ctx.Classes, resolutions: ctx.classResolutions, warn: ctx.warn, consumed: ctx.consumedCapabilities, imageLevel: ctx.imageLevel, sourceLevel: ctx.sourceLevel, reserved: ctx.reservedKeys, selectors: selectorScope{domain: ctx.Domain}}
 }
 
 // SourceLevel is the level the reference of an OCI source component is held to
@@ -512,11 +524,12 @@ func (l LoweringContext) WithCapabilities(m map[string]CapabilityBinding) Loweri
 	return l
 }
 
-// WithClasses returns a copy of l whose DefaultStorageClass reads classes, for a
-// test driver as WithCapabilities is. The copy records nothing.
+// WithClasses returns a copy of l whose DefaultStorageClass and ResolveClass read
+// classes, for a test driver as WithCapabilities is. The copy records nothing.
 func (l LoweringContext) WithClasses(classes []ClusterClass) LoweringContext {
 	l.classes = classes
 	l.defaulted = nil
+	l.resolutions = nil
 	return l
 }
 
@@ -2114,6 +2127,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			}
 			// The rule receives class names, as a handler does (applyTraits),
 			// unless it reads the aliases itself (ClassAliasReader).
+			var traitClasses map[string]ClusterClass
 			if declaresSchema {
 				var err error
 				if reader, ok := rule.(ClassAliasReader); ok && reader.ReadsClassAliases() {
@@ -2121,7 +2135,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 					err = CheckClassAliases(written, resolvedTrait.Properties, "properties")
 				} else {
 					owner := classOwner{component: comp.Name, trait: trait.Type}
-					resolvedTrait, err = t.resolveTraitClasses(owner, resolvedTrait, p.PropertySchema(), ctx, inputSources)
+					resolvedTrait, traitClasses, err = t.resolveTraitClasses(owner, resolvedTrait, p.PropertySchema(), ctx, inputSources)
 				}
 				if err != nil {
 					return false, steps, atOrigin(err, traitOrigin)
@@ -2144,6 +2158,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			}
 			lctx := ctx.loweringContext()
 			lctx.Document, lctx.Component, lctx.Origin, lctx.Namer = doc, &comp, traitOrigin, namer
+			lctx.trait, lctx.traitClasses = trait.Type, traitClasses
 			lctx.forComponent(&comp)
 			result, err := rule.LowerTrait(&resolvedTrait, lctx)
 			if err != nil {

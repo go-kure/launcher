@@ -1111,7 +1111,7 @@ entry; one list can hold a StorageClass `standard` and an IngressClass `standard
 | `type` | The full API kind of the instance, `group/version/Kind`. |
 | `serves` | The aliases from launcher's list that this class answers. An alias is served by at most one class of the types one class property accepts; two is a load error. |
 | `default: true` | The class used where a package writes no class, and where an alias falls back (table below). At most one per set of types that one class property accepts (§6.3). |
-| The settings of the type | Only what the type needs beside its name: a Gateway's `namespace`, `tls`, `hostnames` and `trafficFrom`; an IngressClass's `hostnames` and `trafficFrom`, both optional; an issuer's `zones`; a store's `keyPattern`. A StorageClass needs nothing: its name is the value kurel writes. |
+| The settings of the type | Only what the type needs beside its name: a Gateway's `namespace`, `tls`, `hostnames` and `trafficFrom`; an IngressClass's `hostnames`, `trafficFrom` and `auth` (external sign-in: `url`, `signinURL`, `responseHeaders`; it works only with the ingress-nginx controller, and with another controller the application stays open), all optional; an issuer's `zones`; a store's `keyPattern`. A StorageClass needs nothing: its name is the value kurel writes. |
 
 The list has one entry per instance, with its full API kind as `type`. There is no group word of our
 own per kind of class:
@@ -1373,9 +1373,10 @@ more, and say it exactly:
 
 A host is **usable** for an alias such as `public` when the class that serves it accepts it: in mode
 `gateway` the Gateway's `hostnames`, in mode `listenerSet` and for an Ingress the `zones` of the
-issuer class that serves `public`. The build reuses Gateway API's own rule for matching a host
-against a wildcard. *To settle in the build: whether a wildcard matches more than one label, against
-that rule.*
+issuer class that serves `public`. A Gateway's `hostnames` are matched by Gateway API's own rule:
+`*.example.com` holds every name below `example.com`, at any depth, and not `example.com` itself.
+An issuer's zone holds its own name and every name below it. Case does not count, and a wildcard
+host passes only where every name it stands for does.
 
 ```
 kurel describe ./shop --profile production.yaml
@@ -2696,8 +2697,7 @@ Each line is decided in the pull request that builds it, against the code.
   metrics collector (`metrics.trafficFrom`).
 - Whether `kurel profile discover` can propose `metrics.trafficFrom` from a well-known collector's
   labels (§5.1).
-- One ListenerSet listener per host name or per wildcard; whether a wildcard matches more than one
-  label (§5.1).
+- One ListenerSet listener per host name or per wildcard (§5.1).
 - Whether a missing optional property fails an ExternalSecret's sync, and the exact volume form of
   an optional key (§7.3).
 

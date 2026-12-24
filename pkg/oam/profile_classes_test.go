@@ -80,6 +80,14 @@ func TestParseClusterProfile_Refusals(t *testing.T) {
 		{"preferred no wildcard", "classes: [{name: a, " + gwOK + ", hostnames: [a.example.com], preferred: a.example.com}]", "spec.classes[0].preferred", "not a wildcard"},
 		{"preferred without hostnames", "classes: [{name: a, type: " + icType + ", preferred: '*.example.com'}]", "spec.classes[0].preferred", "not a wildcard"},
 
+		{"auth on a Gateway", "classes: [{name: a, " + gwOK + ", auth: {url: 'https://a.example.com/x'}}]", "spec.classes[0].auth", "takes no auth"},
+		{"auth without url", "classes: [{name: a, type: " + icType + ", auth: {}}]", "spec.classes[0].auth.url", "needs a url"},
+		{"auth url with a query", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x?y=z'}}]", "spec.classes[0].auth.url", "without a query"},
+		{"auth with an empty header", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x', responseHeaders: [X-User, '']}}]", "spec.classes[0].auth.responseHeaders[1]", "not empty"},
+		{"auth with two headers in one entry", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x', responseHeaders: ['X-User,X-Email']}}]", "spec.classes[0].auth.responseHeaders[0]", "one header"},
+		{"auth with an unknown key", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x', allowedGroups: [a]}}]", "", "field allowedGroups not found"},
+		{"null auth", "classes: [{name: a, type: " + icType + ", auth: null}]", "spec", nullRefusal},
+
 		{"networkPolicies unknown value", "networkPolicies: enforced", "spec.networkPolicies", `"unenforced"`},
 		{"unenforced beside the entry", "apis: [networking.k8s.io/v1/NetworkPolicy]\nnetworkPolicies: unenforced", "spec.networkPolicies", "contradict"},
 
@@ -164,6 +172,7 @@ func TestParseClusterProfile_Accepted(t *testing.T) {
 		"an empty trafficFrom on a class":   "classes: [{name: a, type: " + icType + ", trafficFrom: []}]",
 		"an IngressClass with a domain":     "classes: [{name: a, type: " + icType + ", hostnames: ['*.example.com'], preferred: '*.example.com'}]",
 		"a listener with no hostname":       "classes: [{name: a, " + gwOK + ", hostnames: ['*']}]",
+		"an IngressClass with sign-in":      "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/oauth2/auth', signinURL: 'https://a.example.com/oauth2/start?rd=$escaped_request_uri', responseHeaders: [X-User, X-Email]}}]",
 		"unenforced beside a wider entry":   "apis: [networking.k8s.io/v1]\nclasses: [{name: a, type: " + icType + "}]\nnetworkPolicies: unenforced",
 		"a custom fact":                     "facts: {clusterName: c, custom: {costCenter: cc-1}}",
 		"an empty string reads as left out": "networkPolicies: ''\nfacts: {region: '', custom: {a: ''}}",
@@ -174,6 +183,74 @@ func TestParseClusterProfile_Accepted(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+// A Gateway or IngressClass class lists host names, matched as Gateway API
+// matches them; an issuer lists DNS zones, which hold every name below them. A
+// wildcard host passes only where the list holds every name it stands for.
+func TestClusterClass_Hosts(t *testing.T) {
+	listed := []string{"*.example.com", "shop.example.net"}
+	for _, tc := range []struct {
+		host  string
+		names []string
+		want  bool
+	}{
+		{"a.example.com", listed, true},
+		{"a.b.example.com", listed, true},
+		{"example.com", listed, false},
+		{"notexample.com", listed, false},
+		{"A.Example.COM", listed, true},
+		{"shop.example.net", listed, true},
+		{"SHOP.example.net", listed, true},
+		{"a.shop.example.net", listed, false},
+		{"notes.other.org", listed, false},
+		{"*.example.com", listed, true},
+		{"*.a.example.com", listed, true},
+		{"*.EXAMPLE.com", listed, true},
+		{"*.example.net", listed, false},
+		{"*.example.com", []string{"foo.example.com"}, false},
+		{"*.example.com", []string{"*.a.example.com"}, false},
+		{"anything.at.all", []string{"*"}, true},
+		{"*.example.org", []string{"*"}, true},
+	} {
+		c := oam.ClusterClass{Name: "r", Type: gwType, Hostnames: tc.names}
+		if got, checked := c.AcceptsHost(tc.host); got != tc.want || !checked {
+			t.Errorf("hostnames %v: AcceptsHost(%q) = %v, %v; want %v, true", tc.names, tc.host, got, checked, tc.want)
+		}
+	}
+
+	zones := []string{"example.com", "Internal.Example.Net"}
+	for _, tc := range []struct {
+		host string
+		want bool
+	}{
+		{"example.com", true},
+		{"a.example.com", true},
+		{"a.b.example.com", true},
+		{"A.EXAMPLE.com", true},
+		{"notexample.com", false},
+		{"a.internal.example.net", true},
+		{"example.net", false},
+		{"*.example.com", true},
+		{"*.a.example.com", true},
+		{"*.example.net", false},
+		{"*.com", false},
+	} {
+		c := oam.ClusterClass{Name: "i", Type: issuerType, Zones: zones}
+		if got, checked := c.ProvesHost(tc.host); got != tc.want || !checked {
+			t.Errorf("zones %v: ProvesHost(%q) = %v, %v; want %v, true", zones, tc.host, got, checked, tc.want)
+		}
+	}
+
+	// A class that lists nothing checks nothing, written empty or left out.
+	for _, c := range []oam.ClusterClass{{}, {Hostnames: []string{}, Zones: []string{}}} {
+		if ok, checked := c.AcceptsHost("a.example.com"); !ok || checked {
+			t.Errorf("%+v: AcceptsHost = %v, %v; want true, false", c, ok, checked)
+		}
+		if ok, checked := c.ProvesHost("a.example.com"); !ok || checked {
+			t.Errorf("%+v: ProvesHost = %v, %v; want true, false", c, ok, checked)
+		}
 	}
 }
 

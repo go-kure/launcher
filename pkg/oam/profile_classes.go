@@ -15,8 +15,8 @@ import (
 // checks them. A transform resolves the StorageClass and ClusterIssuer classes
 // (class.go). `apis`, `classes` and `networkPolicies` are also read by the
 // library calls CheckPackageObjects (package_build.go) and CanFill (canfill.go,
-// not `networkPolicies`), which no command makes. Nothing acts on `metrics` or
-// `facts` yet.
+// not `networkPolicies`), which no command makes. Nothing acts on `metrics`,
+// `facts` or a class's `auth` yet.
 
 // The API kinds a class of a Cluster Profile may have.
 const (
@@ -44,7 +44,7 @@ func classTypes() []classType {
 	return []classType{
 		{storageClassKind, "storage", nil},
 		{gatewayKind, "route", []string{"namespace", "tls", "hostnames", "preferred", "trafficFrom"}},
-		{ingressClassKind, "route", []string{"hostnames", "preferred", "trafficFrom"}},
+		{ingressClassKind, "route", []string{"hostnames", "preferred", "trafficFrom", "auth"}},
 		{clusterIssuerKind, "issuer", []string{"zones"}},
 		{clusterSecretStoreKind, "store", []string{"keyPattern"}},
 	}
@@ -150,6 +150,9 @@ func validateClusterClasses(classes []ClusterClass) error {
 		if err := validateTrafficSources(at+".trafficFrom", c.TrafficFrom); err != nil {
 			return err
 		}
+		if err := validateClusterAuth(at+".auth", c.Auth); err != nil {
+			return err
+		}
 		id := [3]string{c.Type, c.Namespace, c.Name}
 		if names[id] {
 			return refuse("name", "the %s %q is listed twice", c.Type, c.Name)
@@ -195,6 +198,7 @@ func (c ClusterClass) settings() []string {
 		{"trafficFrom", c.TrafficFrom != nil},
 		{"zones", c.Zones != nil},
 		{"keyPattern", c.KeyPattern != ""},
+		{"auth", c.Auth != nil},
 	} {
 		if s.written {
 			stated = append(stated, s.name)
@@ -231,6 +235,75 @@ func validateTrafficSources(path string, sources []ClusterTrafficSource) error {
 		}
 	}
 	return nil
+}
+
+// validateClusterAuth checks the sign-in of a class, where it states one. The
+// url takes no query: the groups a route allows are added as one.
+func validateClusterAuth(path string, auth *ClusterAuth) error {
+	if auth == nil {
+		return nil
+	}
+	refuse := func(field, what string) error {
+		return profileValidationError(path+field, path+field+": "+what)
+	}
+	if auth.URL == "" {
+		return refuse(".url", "sign-in needs a url")
+	}
+	if strings.Contains(auth.URL, "?") {
+		return refuse(".url", "write the url without a query")
+	}
+	for i, header := range auth.ResponseHeaders {
+		field := fmt.Sprintf(".responseHeaders[%d]", i)
+		if header == "" {
+			return refuse(field, "a header name is not empty")
+		}
+		if strings.Contains(header, ",") {
+			return refuse(field, "write one header in each entry")
+		}
+	}
+	return nil
+}
+
+// AcceptsHost says whether the class's hostnames hold host, matched as Gateway
+// API matches a listener's hostname: "*.example.com" holds every name below
+// example.com, at any depth, and not example.com itself; "*" holds every host.
+// Case does not count. A wildcard host is held where every name it stands for
+// is. checked is false where the class lists no hostname, and accepted is then
+// true. It reads the hostnames of a Gateway or an IngressClass class.
+func (c ClusterClass) AcceptsHost(host string) (accepted, checked bool) {
+	if len(c.Hostnames) == 0 {
+		return true, false
+	}
+	host = strings.ToLower(host)
+	for _, name := range c.Hostnames {
+		name = strings.ToLower(name)
+		if name == "*" || name == host {
+			return true, true
+		}
+		if suffix, wildcard := strings.CutPrefix(name, "*"); wildcard &&
+			len(host) > len(suffix) && strings.HasSuffix(host, suffix) {
+			return true, true
+		}
+	}
+	return false, true
+}
+
+// ProvesHost says whether the class's zones hold host: a zone holds its own name
+// and every name below it. Case does not count. A wildcard host is held where
+// every name it stands for is. checked is false where the class lists no zone,
+// and proved is then true. It reads the zones of a ClusterIssuer class.
+func (c ClusterClass) ProvesHost(host string) (proved, checked bool) {
+	if len(c.Zones) == 0 {
+		return true, false
+	}
+	name := strings.TrimPrefix(strings.ToLower(host), "*.")
+	for _, zone := range c.Zones {
+		zone = strings.ToLower(zone)
+		if name == zone || strings.HasSuffix(name, "."+zone) {
+			return true, true
+		}
+	}
+	return false, true
 }
 
 // Fact returns what f states for name, a name of WellKnownFacts or
@@ -326,6 +399,23 @@ type ClusterClass struct {
 	Zones []string `yaml:"zones,omitempty" json:"zones,omitempty"`
 	// KeyPattern is how the keys of a ClusterSecretStore are named.
 	KeyPattern string `yaml:"keyPattern,omitempty" json:"keyPattern,omitempty"`
+	// Auth is the external sign-in of an IngressClass. It works only with the
+	// ingress-nginx controller: with another controller the application stays
+	// open.
+	Auth *ClusterAuth `yaml:"auth,omitempty" json:"auth,omitempty"`
+}
+
+// ClusterAuth is the external sign-in (nginx external auth) of an IngressClass
+// class. It works only with the ingress-nginx controller, which reads it from
+// annotations: with another controller the application stays open.
+type ClusterAuth struct {
+	// URL is the check the controller asks for every request, without a query.
+	URL string `yaml:"url" json:"url"`
+	// SigninURL is where a request that is not signed in is sent.
+	SigninURL string `yaml:"signinURL,omitempty" json:"signinURL,omitempty"`
+	// ResponseHeaders are the headers of the check's answer that reach the
+	// application.
+	ResponseHeaders []string `yaml:"responseHeaders,omitempty" json:"responseHeaders,omitempty"`
 }
 
 // ClusterTrafficSource is one source of traffic: a namespace and, optionally,

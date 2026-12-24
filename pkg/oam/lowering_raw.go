@@ -304,6 +304,7 @@ func (t *Transformer) lowerRawRound(seed []loweringDoc, ctx TransformContext, pr
 		}
 	}
 	namer.round = 0
+	ctx.warn = t.warnHandler
 
 	out := make([]loweringDoc, 0, len(seed))
 	chains := make([][]LoweringStep, len(seed))
