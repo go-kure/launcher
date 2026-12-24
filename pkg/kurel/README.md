@@ -101,8 +101,8 @@ It holds, in this order:
 2. Each values file: a mapping or nothing, one document, at most 1 MiB, at most 10000 keys in one mapping at any
    depth, no anchors, aliases or merge keys (as in a package document), no NaN or Inf. The key and alias rules
    bound the time to read a file: the YAML library compares every pair of keys of a mapping, again for each
-   alias of it. A date or a time is its text, quoted or not, and so is a number or boolean key. A key with a tag
-   is refused, as are two keys of one text.
+   alias of it. A date or a time is its text, quoted or not, and so is a number or boolean key. Every other key is
+   refused: one with a tag, a null, a mapping or a list, as are two keys of one text.
 3. The files and then each `Set` entry, merged. The keys `presets` and `secrets` are refused: not supported yet.
 4. The facts of the values: a well-known name or `facts.custom.<name>`, a non-empty string, and none that the
    profile states, even with the same value.

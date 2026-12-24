@@ -52,7 +52,7 @@ func resolveValues(ctx context.Context, pkg *Package, values Values, profile Pro
 	delete(merged.tree, factsKey)
 	written, err := oam.ValidateInputValues(declared, pkg.Spec.Exclusive, merged.tree)
 	if err != nil {
-		return nil, merged.blame(err, pkg.Spec.Exclusive)
+		return nil, merged.blame(err, declared, pkg.Spec.Exclusive)
 	}
 	inputs, err := model.FillInputs(declared, written)
 	if err != nil {
@@ -75,7 +75,7 @@ func checkPackageInputs(pkg *Package) (map[string]oam.PropertySchema, error) {
 }
 
 // blame adds to a refusal of the merged values who wrote what it refuses.
-func (m *merged) blame(err error, groups []oam.ExclusiveGroup) error {
+func (m *merged) blame(err error, declared map[string]oam.PropertySchema, groups []oam.ExclusiveGroup) error {
 	var pe *oam.PropertyError
 	if !stderrors.As(err, &pe) {
 		return err
@@ -92,6 +92,10 @@ func (m *merged) blame(err error, groups []oam.ExclusiveGroup) error {
 		return errors.Errorf("%w (%s)", err, source)
 	}
 	for _, g := range groups {
+		// The refusal is that of the first group that fails on its own.
+		if _, alone := oam.ValidateInputValues(declared, []oam.ExclusiveGroup{g}, m.tree); alone == nil {
+			continue
+		}
 		var written []string
 		for _, key := range slices.Sorted(slices.Values(g.Keys)) {
 			if at, ok := m.wrote.keys[key]; ok {
