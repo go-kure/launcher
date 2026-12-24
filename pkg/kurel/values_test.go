@@ -490,6 +490,26 @@ func TestCheckValues_ExclusiveBlame(t *testing.T) {
 	requireRefusal(t, err, "mutually exclusive", "(a from b.yaml, b from b.yaml)")
 }
 
+// An empty key deeper than a map of the merge is still named by who wrote it: in
+// a list, which one writer replaces whole, or above the value refused.
+func TestCheckValues_DeepEmptyKeyBlame(t *testing.T) {
+	pkg := valuesPkg(t, "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Package\nmetadata: {name: p.example.org, version: v1.0.0}\n"+
+		"spec:\n  inputs:\n    cfg:\n      type: object\n      properties:\n        name: {type: string}\n"+
+		"        rows: {type: array, items: {type: object, properties: {a: {type: string}}}}\n"+
+		"        tree: {type: object, additionalPropertiesSchema: {type: object, properties: {b: {type: string}}}}\n"+
+		"  components: [{id: web, type: webservice@v1}]\n")
+	for name, text := range map[string]string{
+		"in a list":       "cfg: {rows: [{'': x}]}\n",
+		"above the value": "cfg: {tree: {'': {b: [x]}}}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			// The later file writes the map above, and beside the refused key.
+			err := CheckValues(context.Background(), pkg, Values{Files: files(text, "cfg: {name: web, tree: {other: {}}}\n")}, ProfileSource{})
+			requireRefusal(t, err, "(a.yaml)")
+		})
+	}
+}
+
 // Where two groups fail, the writers named are those of the group the refusal is
 // about, although it has one written key or an earlier group has none.
 func TestCheckValues_FirstFailingGroup(t *testing.T) {

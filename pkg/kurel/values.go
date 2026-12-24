@@ -143,25 +143,26 @@ func (m *merged) at(keys []string) string {
 }
 
 // writer is who wrote path, or else the nearest map or list that holds it. A key
-// may hold a dot, so the longest key that fits is taken at each step.
+// may hold a dot, so the longest key that fits is taken at each step. A key may
+// be empty too, so a dot is always followed by a key.
 func (m *merged) writer(path string) string {
-	// An empty key, which the search below cannot tell from its map.
-	if path == "" || strings.HasSuffix(path, ".") {
-		return m.at(strings.Split(path, "."))
-	}
 	at := &m.wrote
-	for {
-		var found string
-		for key := range at.keys {
-			rest, ok := strings.CutPrefix(path, key)
-			if ok && len(key) > len(found) && (rest == "" || rest[0] == '.' || rest[0] == '[') {
-				found = key
-			}
-		}
-		if found == "" {
+	for rest := "." + path; ; {
+		after, more := strings.CutPrefix(rest, ".")
+		if !more {
 			return at.source
 		}
-		at, path = at.keys[found], strings.TrimPrefix(path[len(found):], ".")
+		found, ok := "", false
+		for key := range at.keys {
+			left, fits := strings.CutPrefix(after, key)
+			if fits && (!ok || len(key) > len(found)) && (left == "" || left[0] == '.' || left[0] == '[') {
+				found, ok = key, true
+			}
+		}
+		if !ok {
+			return at.source
+		}
+		at, rest = at.keys[found], after[len(found):]
 	}
 }
 
