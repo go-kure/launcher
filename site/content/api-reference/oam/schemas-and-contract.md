@@ -544,8 +544,8 @@ the merge. An optional object property that is left out entirely is not checked,
 the top level. An object property that is itself Required and is left out is refused as
 a missing key, like any other.
 
-One property is legal on **every** trait regardless of what its handler declares:
-`scope`. It is read by the transform engine rather than by a handler —
+The authored check accepts one property on **every** trait regardless of what its handler
+declares: `scope`. It is read by the transform engine rather than by a handler —
 `buildCapabilityKey` builds the `"<traitType>.<scope>"` capability key for every Trait
 Kind, so an `external-secret` or `volsync` trait can select a scoped `ClusterProfile` binding
 even though neither handler declares such a property. The `pvc` and `certificate` traits take

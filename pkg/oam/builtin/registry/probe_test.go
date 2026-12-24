@@ -54,6 +54,19 @@ func probeNamed(t *testing.T, name string) probe.Probe {
 	return probe.Probes()[i]
 }
 
+// A consumer can run one probe's document itself: RunWith takes the bindings
+// and the classes the probe states, and the certificate trait needs a class.
+func TestRunWith_TakesTheProbesClasses(t *testing.T) {
+	p := probeNamed(t, "deployment with a certificate")
+	_, out, err := probe.RunWith(newTransformer(), p.Components, probe.NoPolicy(), p.Capabilities, p.Classes...)
+	if err != nil {
+		t.Fatalf("RunWith: %v", err)
+	}
+	if !strings.Contains(string(out), "letsencrypt") {
+		t.Errorf("the generated objects do not name the class's issuer: %s", out)
+	}
+}
+
 // Fault B: the probe states a fill the library does not make. A statefulset fills
 // no restartPolicy, so a row stating one reports a fill that does not happen.
 func TestProbes_FaultB_AFillThatDoesNotHappen(t *testing.T) {

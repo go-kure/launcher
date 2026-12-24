@@ -506,8 +506,9 @@ func relaxFieldRequired(field PropertySchema) PropertySchema {
 // ingress and httproute — happen to declare `scope` in their own schema, but for an
 // unrelated reason: they use it to disambiguate sub-application names. That
 // coincidence is why the gap was invisible until the authored path was checked at
-// all. Authoring `scope` on any other trait (`pvc`, `certificate`, …) worked before
-// this file existed and must keep working.
+// all. Authoring `scope` on any other trait worked before this file existed, so
+// this check accepts it everywhere; a trait that reads no binding (`pvc`,
+// `certificate`) refuses it itself, with what to write instead.
 //
 // The declared type is deliberately string, matching what buildCapabilityKey
 // requires and what all three of those handlers already declare in their own schemas

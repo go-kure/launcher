@@ -48,8 +48,8 @@ type Probe struct {
 	Name       string
 	Components []oam.Component
 	// Capabilities are the capability bindings the transform runs with, by
-	// capability name: the platform's rendering a trait reads (a certificate's
-	// issuer, a route's gateway).
+	// capability name: the platform's rendering a trait reads (a secret store, a
+	// route's gateway).
 	Capabilities map[string]oam.CapabilityBinding
 	// Classes are the Cluster Profile classes the transform runs with, which
 	// resolve a `class` property (a certificate's issuer).
@@ -85,13 +85,9 @@ func Run(tr *oam.Transformer, comps []oam.Component, p oam.EnvironmentPolicy) (*
 	return RunWith(tr, comps, p, nil)
 }
 
-// RunWith is Run with the capability bindings the transform runs with.
-func RunWith(tr *oam.Transformer, comps []oam.Component, p oam.EnvironmentPolicy, caps map[string]oam.CapabilityBinding) (*oam.Provenance, []byte, error) {
-	return run(tr, comps, p, caps, nil)
-}
-
-// run is RunWith with the Cluster Profile classes too.
-func run(tr *oam.Transformer, comps []oam.Component, p oam.EnvironmentPolicy, caps map[string]oam.CapabilityBinding, classes []oam.ClusterClass) (*oam.Provenance, []byte, error) {
+// RunWith is Run with the capability bindings and the Cluster Profile classes
+// the transform runs with.
+func RunWith(tr *oam.Transformer, comps []oam.Component, p oam.EnvironmentPolicy, caps map[string]oam.CapabilityBinding, classes ...oam.ClusterClass) (*oam.Provenance, []byte, error) {
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
 		Kind:       "Application",

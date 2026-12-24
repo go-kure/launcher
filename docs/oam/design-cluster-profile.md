@@ -17,8 +17,9 @@ The platform team writes it once per cluster, and every application deployed to 
 is built against it. An application says what it needs; the profile says what that is here.
 
 **A build reads `capabilities`, `kubernetesVersion`, `featureGates` and the `StorageClass`
-and `ClusterIssuer` entries of `classes`.** `apis`, the other classes, `metrics`, `networkPolicies` and `facts`
-are checked when the profile is read, and nothing acts on them at build time yet. `capabilities` and `gitopsEngine` leave the format when classes take
+and `ClusterIssuer` entries of `classes`, and a package build also checks its output against
+`apis`, `classes` and `networkPolicies`.** `metrics` and `facts` are checked when the profile is
+read, and nothing acts on them at build time yet. `capabilities` and `gitopsEngine` leave the format when classes take
 over, so build nothing new on them. The whole design is in
 [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md), §5.1.
 
@@ -493,7 +494,8 @@ runtime returns `ErrMissingCapability` and the build fails with a message naming
 trait type and the cluster profile in use.
 
 Handlers that do not implement `CapabilityAware`, or whose `CapabilityRequired()` returns
-`false`, proceed without a capability and rely solely on Application inline properties.
+`false`, proceed without a capability: they take their values from the Application's inline
+properties and, for a `class` property, from the profile's `classes`.
 
 ---
 
