@@ -56,7 +56,7 @@ On a property:
 | `x-launcher-gate`, `x-launcher-gated-paths`, `x-launcher-value-gated-paths`, `x-launcher-value-gates` | `Gate`, `GatedPaths`, `ValueGatedPaths`, `ValueGates` |
 | `x-launcher-bounded-by` | `BoundedBy` |
 | `x-launcher-derived`, `x-launcher-derived-kind` | `Derived`, `DerivedKind` |
-| `x-launcher-of` | `Of`: the API kinds a `class` property may name a class of. Such a property is written as a `string` whose `enum` is the aliases of those kinds (`oam.ClassAliases`); a kind with no alias gets no `enum` |
+| `x-launcher-of` | `Of`: the API kinds a `class` property may name a class of. Such a property is written as a `string` whose `enum` is the aliases of those kinds (`oam.ClassSchemaAliases`); an `of` it refuses, as one naming a kind with no alias, is an error and no schema is written |
 | `x-launcher-enabled-by-default` | `EnabledByDefault`: the object is a feature that its `enabled` property switches, and the value is the switch while nobody writes it |
 
 Two rules read more than what is written. An exclusive group counts a feature while it is on: written
