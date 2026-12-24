@@ -69,6 +69,8 @@ counts as it is written, so `1.5` and `1.50` differ. A date or a time is its tex
   kind, name and path annotation only. No expression is evaluated.
 - Two documents of one kind and name are refused. The `launcher.gokure.dev/path` annotation of a document
   must be a path inside the package.
+- The entries of `spec.checks` have the shape of a model's (`model.Check`). The load keeps them as written and
+  does not check them yet.
 - An inline `.yaml`, `.yml` or `.json` file is data too: one that holds a package document is refused. So is
   any file, on disk or inline, that writes the `apiVersion` or `kind` of this group through an alias or a merge
   key.

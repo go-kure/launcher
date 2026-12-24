@@ -326,15 +326,13 @@ func TestShippedWorkloadMonitoringPortInServiceMode(t *testing.T) {
 }
 
 // TestShippedWorkloadMonitoringNeedsAPortOutsideServiceMode pins the refusal: the schema cannot
-// say that monitoring.port is required in worker and job mode, so the model reads a key that
-// names the reason and the build names the site (go-kure/launcher#1737, go-kure/launcher#2072).
+// say that monitoring.port is required in worker and job mode, so the model checks it
+// (go-kure/launcher#1737, go-kure/launcher#2072).
 func TestShippedWorkloadMonitoringNeedsAPortOutsideServiceMode(t *testing.T) {
 	for _, mode := range []string{"worker", "job"} {
 		t.Run(mode, func(t *testing.T) {
 			_, err := buildWorkload(t, workloadComponent("orders", "        mode: "+mode+"\n        image: reg/orders:1\n        monitoring: {enabled: true, path: /metrics}\n"))
-			// The index moves when an entry is added to spec.components before the scrape: the test
-			// then names the new index, which is the point of pinning the whole text.
-			requireRefused(t, err, "model: evaluate spec.components[8].properties.podMetricsEndpoints[0]: no such key: port is required in worker and job mode")
+			requireRefused(t, err, `model workload.launcher.gokure.dev@v1.0.0: component "orders": monitoring.port is required in worker and job mode (spec.checks[0])`)
 		})
 	}
 }

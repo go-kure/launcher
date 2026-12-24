@@ -123,6 +123,8 @@ type Compiled struct {
 	features []string // the inputs that are features, whose switch is its own variable
 	sites    map[string]*site
 	locals   []Local // the locals of the model, in document order, for Expand
+	checks   []Check // spec.checks, in document order, for Expand
+	doc      string  // how a refusal of a check names the document
 	// components are the entries of spec.components, in document order, for Expand.
 	components []Component
 	// carriers are the carrier traits of a trait document, in document order, for Expand.
@@ -171,7 +173,7 @@ func Compile(m *Model) (*Compiled, error) { return CreateCache().Compile(m) }
 
 // Compile compiles every expression site of m, reusing the sites already in the cache.
 // It reports the first failure, which wraps ErrInvalid and names the site. The order is
-// the locals, then for each entry of spec.components: when, forEach.in, name, the properties (keys
+// the locals, the checks, then for each entry of spec.components: when, forEach.in, name, the properties (keys
 // sorted at every level), for each trait its when and then its properties, and the annotations.
 func (c *Cache) Compile(m *Model) (*Compiled, error) {
 	w := &walker{cache: c, key: m.Key(), declared: scopeTypes(m), groups: settingsGroups(m.Spec.Inputs), notYet: map[string]bool{}, conds: map[string]condComponent{}, nulls: map[string]bool{}, sites: map[string]*site{}}
@@ -196,6 +198,19 @@ func (c *Cache) Compile(m *Model) (*Compiled, error) {
 	// skipped component has no outputs. Every other entry is refused by name.
 	for _, p := range m.Spec.Components {
 		w.notYet["components."+p.ID] = true
+	}
+	// A check runs after the locals and before every entry, so it reads none.
+	for i, check := range m.Spec.Checks {
+		path := "spec.checks[" + strconv.Itoa(i) + "].expr"
+		_, err := w.site(path, check.Expr, siteSpec{strict: true, check: func(out *cel.Type) error {
+			if out.Kind() != types.BoolKind {
+				return invalid(path, "must give a bool, got %s", out)
+			}
+			return nil
+		}})
+		if err != nil {
+			return nil, err
+		}
 	}
 	for i, p := range m.Spec.Components {
 		base := "spec.components[" + strconv.Itoa(i) + "]"
@@ -235,7 +250,7 @@ func (c *Cache) Compile(m *Model) (*Compiled, error) {
 	}
 	sort.Strings(inputs)
 	features := slices.DeleteFunc(slices.Clone(inputs), func(name string) bool { return m.Spec.Inputs[name].EnabledByDefault == nil })
-	return &Compiled{inputs: inputs, features: features, sites: w.sites, locals: m.Spec.Locals, components: m.Spec.Components, carriers: m.Spec.carrierTraits, outputs: outputs}, nil
+	return &Compiled{inputs: inputs, features: features, sites: w.sites, locals: m.Spec.Locals, checks: m.Spec.Checks, doc: documentName(m), components: m.Spec.Components, carriers: m.Spec.carrierTraits, outputs: outputs}, nil
 }
 
 // carrierTrait compiles the sites of one carrier trait: its when, and its properties.

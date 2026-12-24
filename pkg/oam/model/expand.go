@@ -291,12 +291,24 @@ func (c *Compiled) expand(tr *oam.Transformer, sc Scope, naming func(oam.NameReq
 		return nil, err
 	}
 	sc.filled = sc.filled.clone()
+	// A local that fails does not hide the checks: it may fail for the very reason a check
+	// states. The checks then run over the locals computed so far.
+	var localErr error
 	for i, v := range c.locals {
 		val, _, err := c.eval("spec.locals["+strconv.Itoa(i)+"].expr", sc, true)
 		if err != nil {
-			return nil, err
+			localErr = err
+			break
 		}
 		sc.Locals[v.Name] = val
+	}
+	if !sc.ignoreWhen {
+		if err := c.runChecks(sc, localErr); err != nil {
+			return nil, err
+		}
+	}
+	if localErr != nil {
+		return nil, localErr
 	}
 	exp := &expansion{components: sc.Components, published: sc.published}
 	for i, p := range c.components {

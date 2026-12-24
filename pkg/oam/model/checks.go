@@ -1,0 +1,115 @@
+package model
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
+)
+
+// This file runs spec.checks and words their refusal (go-kure/launcher#2072).
+
+// checkError is the refusal of one or more checks of one build, one line each. It names the
+// document and the component by itself, so no caller puts its own prefix before it.
+type checkError struct {
+	doc       string // "model <key>" or "trait <key>"
+	component string // the component the application wrote
+	part      string // the inner component whose checks failed, "" when it is component
+	lines     []string
+	causes    []error
+}
+
+func (e *checkError) Error() string {
+	where := fmt.Sprintf("%s: component %q", e.doc, e.component)
+	if e.part != "" {
+		where += fmt.Sprintf(" (part %q)", e.part)
+	}
+	out := make([]string, len(e.lines))
+	for i, l := range e.lines {
+		out[i] = where + ": " + strings.Join(strings.Fields(l), " ")
+	}
+	return strings.Join(out, "\n")
+}
+
+// Unwrap gives the errors of the expressions that failed, so errors.Is still finds them.
+func (e *checkError) Unwrap() []error { return e.causes }
+
+// add appends the line of err itself, and keeps err as a cause.
+func (e *checkError) add(err error) {
+	e.lines = append(e.lines, strings.TrimPrefix(err.Error(), "model: "))
+	e.causes = append(e.causes, err)
+}
+
+// documentName is how a refusal names m.
+func documentName(m *Model) string {
+	if m.Kind == TraitKind {
+		return "trait " + m.Key()
+	}
+	return "model " + m.Key()
+}
+
+// runChecks runs the checks in document order and gives a checkError of those that are not
+// true, or nil when all are. localErr is the failure of the local the run stopped at, nil
+// without one: a check that then errors may only read what is missing and is left out, and
+// localErr is the last line of the refusal.
+func (c *Compiled) runChecks(sc Scope, localErr error) error {
+	refused := &checkError{doc: c.doc, component: sc.Self.Name}
+	for i, check := range c.checks {
+		path := "spec.checks[" + strconv.Itoa(i) + "]"
+		val, _, err := c.Eval(path+".expr", sc)
+		if err != nil && localErr != nil {
+			continue
+		}
+		// A limit of the build is no answer of the check: it ends the run, after what already failed.
+		if errors.Is(err, ErrCostLimit) || errors.Is(err, ErrLimit) {
+			if len(refused.lines) == 0 {
+				return err
+			}
+			refused.add(err)
+			break
+		}
+		line := check.Message + " (" + path + ")"
+		if err != nil {
+			line += ": " + strings.TrimPrefix(err.Error(), "model: ")
+			refused.causes = append(refused.causes, err)
+		} else if ok, _ := val.(bool); ok {
+			continue
+		}
+		refused.lines = append(refused.lines, line)
+	}
+	if len(refused.lines) == 0 {
+		return nil
+	}
+	if localErr != nil {
+		refused.add(localErr)
+	}
+	return refused
+}
+
+// failedCheck is the checkError in err, naming the component the application wrote, or nil
+// when err holds none. name is what the model built the element under. Every model on the way
+// up from the failing one renames it, so the outermost answers.
+func failedCheck(err error, name string, lctx oam.LoweringContext) *checkError {
+	var e *checkError
+	if !errors.As(err, &e) {
+		return nil
+	}
+	authored := lctx.Origin.Component
+	if authored == "" && lctx.Component != nil {
+		if o, ok := lctx.Component.Origin(); ok {
+			authored = o.Component
+		}
+	}
+	if authored == "" {
+		authored = name
+	}
+	if e.component != authored {
+		if e.part == "" {
+			e.part = e.component
+		}
+		e.component = authored
+	}
+	return e
+}

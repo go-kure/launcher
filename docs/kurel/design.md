@@ -176,7 +176,7 @@ ServiceAccount named `hello-web`.
 | `spec.inputs`, `spec.exclusive` | Input name to schema (§3.3); groups of inputs of which a user sets at most one, or exactly one (§3.6). | yes |
 | `spec.presets` | Groups of named value sets; the value `presets` picks one per group (§3.6). | no |
 | `spec.files` | Inline data files (§3.7). | no |
-| `spec.locals`, `spec.checks` | A list of entries with `name` and `expr`, each computed once, in the order their reads need (§3.8); a local may read `components.<id>` (§3.5); rules that must hold (§3.6). | yes |
+| `spec.locals`, `spec.checks` | Locals are entries with `name` and `expr`, each computed once, in the order their reads need (§3.8); a local may read `components.<id>` (§3.5). Checks are entries with `expr` and `message`, rules that must hold (§3.6). | yes |
 | `spec.components` | The components (§3.5). | yes |
 | `spec.policies` | `dependency` policies: output order. They name components by `id` (§3.6). | no |
 | `spec.examples` | Named example builds: a list of `values` paths, a `profile` path, and an optional `name` and `namespace`. `kurel validate` builds each one. | no |
@@ -695,7 +695,9 @@ checks:
 Each `expr` gives true or false. Checks run after defaults, presets and values are merged, and
 before anything is generated. A false result fails the build with the message. **Every check runs,
 and the build reports every one that fails**, not only the first. Models and Trait Models get
-the same field. The schema alone can relate only sibling fields (`pkg/oam/schema.go`).
+the same field; there a check reads the inputs, `self` and the locals, and no component
+([model README](https://github.com/go-kure/launcher/blob/main/pkg/oam/model/README.md)). The schema alone can relate only sibling fields
+(`pkg/oam/schema.go`).
 
 **Order of components: reads first, then the `dependency` policy.** Most order needs no policy: a
 component that reads `components.db.name` already comes after `db` (§3.5). The `dependency` policy
