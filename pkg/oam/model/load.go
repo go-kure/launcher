@@ -219,9 +219,11 @@ func validate(m *Model) error {
 	if err := validateMetadata(&m.Metadata); err != nil {
 		return err
 	}
-	if err := validateInputs(m.Spec.Inputs); err != nil {
+	inputs, err := validateInputs(m.Spec.Inputs)
+	if err != nil {
 		return err
 	}
+	m.Spec.Inputs = inputs
 	if err := validateExclusive(m.Spec.Exclusive, m.Spec.Inputs); err != nil {
 		return err
 	}
@@ -313,7 +315,11 @@ func validateMetadata(md *Metadata) error {
 	return nil
 }
 
-func validateInputs(inputs map[string]oam.PropertySchema) error {
+// validateInputs checks the declared inputs and returns them as the engine reads them,
+// with the settings groups expanded, in a new map. It leaves its argument alone: the same
+// declarations may be checked again, or by two callers at once.
+func validateInputs(inputs map[string]oam.PropertySchema) (map[string]oam.PropertySchema, error) {
+	expanded := maps.Clone(inputs)
 	names := make([]string, 0, len(inputs))
 	for name := range inputs {
 		names = append(names, name)
@@ -323,23 +329,23 @@ func validateInputs(inputs map[string]oam.PropertySchema) error {
 	for _, name := range names {
 		path := "spec.inputs." + name
 		if err := checkIdent(path, name); err != nil {
-			return err
+			return nil, err
 		}
 		if err := checkSettingsGroup(path, inputs[name]); err != nil {
-			return err
+			return nil, err
 		}
 		// An input may be a feature; validateSchema refuses the mark anywhere below.
 		written := inputs[name]
 		written.EnabledByDefault = nil
 		if err := validateNonProperty(path, written); err != nil {
-			return err
+			return nil, err
 		}
-		inputs[name] = expandSettingsGroup(inputs[name])
-		if err := checkDefaults(path, inputs[name], &left); err != nil {
-			return err
+		expanded[name] = expandSettingsGroup(inputs[name])
+		if err := checkDefaults(path, expanded[name], &left); err != nil {
+			return nil, err
 		}
 	}
-	return nil
+	return expanded, nil
 }
 
 // checkDefaults expands every default at and below s the way the filling does (filled.value). A

@@ -40,9 +40,11 @@ func validateTrait(t *Trait) error {
 	if err := validateSupports(t.Spec.Supports); err != nil {
 		return err
 	}
-	if err := validateInputs(t.Spec.Inputs); err != nil {
+	inputs, err := validateInputs(t.Spec.Inputs)
+	if err != nil {
 		return err
 	}
+	t.Spec.Inputs = inputs
 	if err := validateExclusive(t.Spec.Exclusive, t.Spec.Inputs); err != nil {
 		return err
 	}
