@@ -3,6 +3,7 @@ package kurel
 import (
 	"context"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -361,6 +362,12 @@ func TestIsSecretTrait_AmbiguousName(t *testing.T) {
 	if isSecretTrait(tr, "secret") {
 		t.Error("an ambiguous name is read as the secret trait")
 	}
+
+	// Values that name the secret are not refused as naming none: the trait's
+	// type is what is wrong.
+	_, err := Expand(context.Background(), tr, valuesPkg(t, secretPkgHead+secretPkgComponent("api", "", dbTrait)), "shop", "prod",
+		Values{Files: files("secrets: {db: {secretName: mine}}\n")}, secretProfile(t, secretTraitProfile))
+	requireRefusal(t, err, "spec.components[0].traits[0].type", "ambiguous")
 }
 
 // The read of a secret's name in the trait that declares it needs a `when` on
@@ -383,6 +390,80 @@ func TestPackageSecrets_UndeclaredTransformer(t *testing.T) {
 	doc := secretPkgHead + "    - id: api\n      type: webservice@v1\n      traits:\n        - {type: secret, properties: {name: db, store: vault}}\n"
 	_, err := packageSecrets(oam.NewTransformer(nil, nil), valuesPkg(t, doc))
 	requireRefusal(t, err, "where a secret lives is not written in a package", "secrets.db.store")
+}
+
+// requiredSecrets expands doc, transforms what it gives, and returns the secrets
+// somebody has to provide.
+func requiredSecrets(t *testing.T, doc, profile, values string) []oam.RequiredSecret {
+	t.Helper()
+	var written Values
+	if values != "" {
+		written.Files = files(values)
+	}
+	got, err := expandSecrets(t, doc, profile, written)
+	if err != nil {
+		t.Fatalf("Expand: %v", err)
+	}
+	spec := secretProfile(t, profile).Profile.Spec
+	_, result, err := NewBuiltinTransformer().TransformWithPolicy(got.Application, oam.TransformContext{
+		ClusterID: "local", Namespace: "prod", Domain: kurelDomain,
+		Capabilities: spec.Capabilities, Classes: spec.Classes,
+	})
+	if err != nil {
+		t.Fatalf("TransformWithPolicy: %v", err)
+	}
+	return result.Secrets
+}
+
+// The build lists what a person must provide, one entry for each secret, sorted
+// by name: with a store, where in it each key is read from, and without one the
+// Secret to create. An optional secret the values do not name is not in it.
+func TestTransform_RequiredSecrets(t *testing.T) {
+	const apiKey = "name: api-key, keys: [{key: token, env: TOKEN}]"
+	const smtp = "name: smtp, optional: true, keys: [{key: password, env: SMTP_PASSWORD}]"
+	const unnamed = "name: extra, optional: true, keys: [{key: value, env: EXTRA}]"
+	doc := secretPkgHead +
+		secretPkgComponent("api", "", dbTrait, apiKey) +
+		secretPkgComponent("worker", "", dbTrait, smtp, unnamed)
+
+	want := []oam.RequiredSecret{
+		{
+			Name: "api-key", Namespace: "prod", SecretName: "shop-api-key",
+			Store: "vault", RemoteKey: "apps/prod/shop/api-key",
+			Keys: []oam.RequiredSecretKey{{Key: "token", Property: "token", Required: true}},
+		},
+		{
+			Name: "db", Description: "Login for the database", Namespace: "prod", SecretName: "shop-db",
+			Store: "vault", RemoteKey: "apps/prod/shop/db",
+			Keys: []oam.RequiredSecretKey{{Key: "ca.crt", Property: "ca.crt"}, {Key: "password", Property: "password", Required: true}},
+		},
+		{
+			Name: "smtp", Optional: true, Namespace: "prod", SecretName: "mail",
+			Store: "vault-team-a", RemoteKey: "shared/mail",
+			Keys: []oam.RequiredSecretKey{{Key: "password", Property: "pass", Required: true}},
+		},
+	}
+	got := requiredSecrets(t, doc, secretTraitProfile, "secrets: {smtp: {secretName: mail, store: vault-team-a, remoteKey: shared/mail, properties: {password: pass}}}\n")
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("with a store:\ngot  %#v\nwant %#v", got, want)
+	}
+
+	// Without a store there is nothing to read from: only the Secret is named.
+	for i := range want {
+		want[i].Store, want[i].RemoteKey = "", ""
+		for j := range want[i].Keys {
+			want[i].Keys[j].Property = ""
+		}
+	}
+	want[2].SecretName = "shop-smtp"
+	got = requiredSecrets(t, doc, classlessProfile, "secrets: {smtp: {}}\n")
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("without a store:\ngot  %#v\nwant %#v", got, want)
+	}
+
+	if got := requiredSecrets(t, secretPkgHead+secretPkgComponent("api", ""), secretTraitProfile, ""); got != nil {
+		t.Errorf("a package with no secret: %#v, want nil", got)
+	}
 }
 
 // The two reference packages expand on both reference profiles as they are

@@ -229,6 +229,9 @@ group answers false.
   the property of a key that only such a trait declares says nothing. Where a trait computes its keys,
   `CheckValues` refuses none, and a build that keeps a trait of the name refuses one that no built or
   plain-text key matches.
+- What a person has to provide comes from the build, not from `Expand`: `TransformWithPolicy` on
+  `exp.Application` returns it as `PolicyResult.Secrets`. An optional secret the values do not name is
+  not built and not listed.
 
 **Warnings.** `exp.Warnings` names, by path and sorted, each declared input or object field that no expression
 of the package reads, such as `inputs.database.size`; only the topmost of an unread part is named. Every
