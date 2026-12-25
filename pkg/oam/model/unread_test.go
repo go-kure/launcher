@@ -104,9 +104,10 @@ func TestPackage_UnreadInputs(t *testing.T) {
 			inputs: map[string]oam.PropertySchema{"db": {Type: oam.PropertyTypeObject, Properties: map[string]oam.PropertySchema{
 				"tls.name": str,
 				"tls":      {Type: oam.PropertyTypeObject, Properties: map[string]oam.PropertySchema{"name": str}},
+				`x["y"]`:   str,
 			}}},
 			doc:  model.PackageDocument{Components: entry("${ inputs.db.tls.name }")},
-			want: []string{"inputs.db['tls.name']"},
+			want: []string{`inputs.db["tls.name"]`, `inputs.db["x[\"y\"]"]`},
 		},
 		"the order is that of the whole path": {
 			inputs: map[string]oam.PropertySchema{"cfg": {Type: oam.PropertyTypeObject, Properties: map[string]oam.PropertySchema{
