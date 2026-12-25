@@ -274,14 +274,15 @@ type PropertySchema struct {
 	// component generates, a Service's for example, carries no mark.
 	//
 	// The convention: a field that names a component carries the mark, and its
-	// description says "name of a component" (or "a component of the
-	// application"). A test holds each built-in field worded so to the mark, and
-	// each mark to the refusal of an absent name.
+	// description says "name of a component" (or "of the component", "of a
+	// sibling component", "a component of the application"). A test holds each
+	// built-in field worded so to the mark, and each mark to the refusal of an
+	// absent name.
 	//
 	// It is a published fact, not a rule: nothing reads it to accept or refuse a
 	// value. Only meaningful for handler properties: the two flat call sites reject
 	// the key at decode time (flatschema.go's key allow-sets leave it out), and an
-	// input of a model or of a `kind: Trait` document may not declare it
+	// input of a model or of a `kind: Trait` document may not mark itself with it
 	// (pkg/oam/model).
 	//
 	// A consumer that predates ComponentRef ignores it; the field is additive for it.

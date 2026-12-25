@@ -490,8 +490,9 @@ class `marker-class-unstated` is about a definition as a whole, so no property d
 name, or in a package its id in `spec.components`. A program that renames a component, or a form that offers
 the application's components, reads it and keeps no list of fields. A name of an object a component
 generates, a Service's for example, carries no mark. A field that names a component carries the mark, and its
-description says "name of a component" or "a component of the application". Nothing reads it to accept or
-refuse a value. The two flat call sites and a model input refuse the key (go-kure/launcher#2167).
+description says "name of a component" (or "of the component", "of a sibling component") or "a component of
+the application". Nothing reads it to accept or refuse a value. The two flat call sites refuse the key, and a
+model input refuses `componentRef: true` (go-kure/launcher#2167).
 
 `Derived` (published as `derived`) marks a property launcher computes from other input when it is left
 out, and says how in one sentence; `DerivedKind` (published as `derivedKind`) says whether it is the

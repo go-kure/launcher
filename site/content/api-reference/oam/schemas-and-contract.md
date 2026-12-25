@@ -318,9 +318,9 @@ each entry of `dependsOn` of a `dependency` rule, `component` of a `placement` p
 `component` of a peer of the `networkpolicy` trait. A name of an object that a component
 generates carries no mark: `serviceName` and `backend` name a Service, which by default has the
 component's name. A field that names a component carries the mark, and its description says
-"name of a component" or "a component of the application". Nothing reads the mark to accept or
-refuse a value. The two flat call sites reject the key, and a component model or a trait
-document may not write it on an input.
+"name of a component" (or "of the component", "of a sibling component") or "a component of the
+application". Nothing reads the mark to accept or refuse a value. The two flat call sites
+reject the key, and a component model or a trait document may not set it to `true` on an input.
 
 ### Derived properties
 

@@ -95,7 +95,7 @@ func TestComponentRefIsPublished(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"type": "array", "items": map[string]any{"type": "string", jsonschema.KeyComponentRef: true}}
+	want := map[string]any{"type": "array", "items": map[string]any{"type": "string", "x-launcher-component-ref": true}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
