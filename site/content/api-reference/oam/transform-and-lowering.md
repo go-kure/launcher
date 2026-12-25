@@ -558,6 +558,12 @@ every trait of one transform with `Trait.RunState(key, newState)`, as a lowering
 true belongs to the application and to no component: it carries the application labels only, and no
 component's `metadata`, `prune-protection` or `force-replace` reaches it.
 
+A trait handler that cannot work without a class implements `TraitRequiredClass`:
+`RequiredClass(properties)` returns the name of the class property it needs from these
+properties, or `""` where it needs none, and the engine refuses a build whose profile has no
+class to take (an `*oam.MissingClassError`). It reports with `Trait.Warnf`, which puts the
+component and the trait before the text.
+
 A lowering rule gives the `secret` trait the values of a Secret to write with
 `Trait.SetLiteralSecretData` (`LiteralSecretData` reads them); no document can. The values are
 carried beside the properties, so copy the trait and do not rebuild it.

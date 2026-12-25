@@ -297,8 +297,8 @@ See [Transform, extension and lowering](/site/content/api-reference/oam/transfor
 A library caller can ask for what a package build refuses (go-kure/launcher#2080). The package
 build's `Build`, which does not exist yet, is the caller these are written for; no command asks.
 
-1. **Before generation.** With `TransformContext.PackageBuild`, `Transform` asks every component
-   and policy handler that implements `PackageBuildRefuser`, after lowering and before any handler
+1. **Before generation.** With `TransformContext.PackageBuild`, `Transform` asks every component,
+   trait and policy handler that implements `PackageBuildRefuser`, after lowering and before any handler
    runs, so before anything is rendered or fetched. It also refuses the `<domain>/tier` annotation.
 2. **On the final objects.** `Transformer.CheckPackageObjects(apps, namespace, spec)` reads what
    `GenerateApplications` returned, a list by its members, and refuses:
@@ -618,6 +618,11 @@ alias or class name, and its text is the refusal's own. A rule or handler marks 
 `NewMissingClassError`, and a handler reads the alias a trait wrote with `Trait.ClassAlias`
 (go-kure/launcher#2139; details under
 [Capability system](/site/content/api-reference/oam/policy-and-capability.md#capability-system)).
+
+A trait handler that cannot work without a class implements `TraitRequiredClass`:
+`RequiredClass(properties)` names the class property it needs from these properties, or `""`. The
+engine then refuses a profile with no class to take, naming the property. `Trait.Warnf` adds a
+build warning under the component and the trait (go-kure/launcher#2076).
 
 ### Capability rendering: types and nulls
 
