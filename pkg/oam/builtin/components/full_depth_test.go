@@ -37,6 +37,7 @@ var fullDepthOwnShape = map[string]bool{"role-deployment": true}
 var fullDepthLeftOut = map[string]string{
 	"alertmanager.storage.volumeClaimTemplate.status":     "written by the cluster",
 	"prometheus.storage.volumeClaimTemplate.status":       "written by the cluster",
+	"prometheus.thanos.volumeMounts[].bindMountOptions":   "not carried to the sidecar",
 	"prometheus.thanos.volumeMounts[].mountPropagation":   "not carried to the sidecar",
 	"prometheus.thanos.volumeMounts[].readOnly":           "not carried to the sidecar",
 	"prometheus.thanos.volumeMounts[].recursiveReadOnly":  "not carried to the sidecar",

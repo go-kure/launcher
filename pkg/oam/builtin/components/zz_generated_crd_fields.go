@@ -3814,7 +3814,7 @@ var crdDescriptions = map[string]map[string]string{
 		"trackTimestampsStaleness": "trackTimestampsStaleness defines whether Prometheus tracks staleness of the metrics that have an explicit timestamp present in scraped data. Has no effect if `honorTimestamps` is false. It requires Prometheus >= v2.48.0.",
 	},
 	"github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1.Exemplars": {
-		"maxSize": "maxSize defines the maximum number of exemplars stored in memory for all series. exemplar-storage itself must be enabled using the `spec.enableFeature` option for exemplars to be scraped in the first place. If not set, Prometheus uses its default value. A value of zero or less than zero disables the storage.",
+		"maxSize": "maxSize defines the maximum number of exemplars stored in memory for all series. exemplar-storage itself must be enabled using the `spec.enableFeatures` option for exemplars to be scraped in the first place. If not set, Prometheus uses its default value. A value of zero or less than zero disables the storage.",
 	},
 	"github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1.GRPCServerTLSConfig": {
 		"cipherSuites": "cipherSuites defines the list of supported cipher suites for TLS versions up to TLS 1.2. If not defined, the Go default cipher suites are used. Available cipher suites are documented in the Go documentation: https://golang.org/pkg/crypto/tls/#pkg-constants It requires Thanos >= v0.42.0. Note that the operator doesn't verify if the Thanos version supports the provided values.",
@@ -4110,7 +4110,7 @@ var crdDescriptions = map[string]map[string]string{
 		"oauth2":               "oauth2 configuration for the URL. It requires Prometheus >= v2.27.0. Cannot be set at the same time as `authorization`, or `basicAuth`.",
 		"readRecent":           "readRecent defines whether reads should be made for queries for time ranges that the local storage should have complete data for.",
 		"remoteTimeout":        "remoteTimeout defines the timeout for requests to the remote read endpoint.",
-		"requiredMatchers":     "requiredMatchers defines an optional list of equality matchers which have to be present in a selector to query the remote read endpoint.",
+		"requiredMatchers":     "requiredMatchers defines an optional map, label name to value, of equality matchers which have to be present in a selector to query the remote read endpoint.",
 		"tlsConfig":            "tlsConfig to use for the URL.",
 		"url":                  "url defines the URL of the endpoint to query from. It must use the HTTP or HTTPS scheme.",
 	},
@@ -4125,7 +4125,7 @@ var crdDescriptions = map[string]map[string]string{
 		"followRedirects":      "followRedirects defines whether HTTP requests follow HTTP 3xx redirects. It requires Prometheus >= v2.26.0 or Thanos >= v0.24.0.",
 		"googleIAM":            "googleIAM defines Google Cloud IAM authentication for the URL. It requires Prometheus >= v2.55.0 or Thanos >= v0.37.0. Cannot be set at the same time as `authorization`, `basicAuth`, `oauth2`, `sigv4`, or `azureAd`.",
 		"headers":              "headers defines the custom HTTP headers to be sent along with each remote write request. Be aware that headers that are set by Prometheus itself can't be overwritten. It requires Prometheus >= v2.25.0 or Thanos >= v0.24.0.",
-		"messageVersion":       "messageVersion defines the Remote Write message's version to use when writing to the endpoint. `Version1.0` corresponds to the `prometheus.WriteRequest` protobuf message introduced in Remote Write 1.0. `Version2.0` corresponds to the `io.prometheus.write.v2.Request` protobuf message introduced in Remote Write 2.0.",
+		"messageVersion":       "messageVersion defines the Remote Write message's version to use when writing to the endpoint. `V1.0` corresponds to the `prometheus.WriteRequest` protobuf message introduced in Remote Write 1.0. `V2.0` corresponds to the `io.prometheus.write.v2.Request` protobuf message introduced in Remote Write 2.0.",
 		"metadataConfig":       "metadataConfig defines how to send a series metadata to the remote storage. When the field is empty, **no metadata** is sent. But when the field is null, metadata is sent.",
 		"mode":                 "mode defines the optional Remote Write 2.0 mode to use when writing to the endpoint. `None` corresponds to `none` (default baseline Remote Write 2.0 behavior). `Stateless` corresponds to `stateless` and requires enabling `metadata-wal-records` or `type-and-unit-labels` via `spec.enableFeatures`. `StatelessST` corresponds to `stateless-st` and additionally requires enabling `st-storage` via...",
 		"name":                 "name of the remote write queue, it must be unique if specified. The name is used in metrics and logging in order to differentiate queues. It requires Prometheus >= v2.15.0 or Thanos >= 0.24.0.",
@@ -4240,7 +4240,7 @@ var crdDescriptions = map[string]map[string]string{
 		"externalId":         "externalId defines the external ID used when assuming an AWS role. Can only be used with roleArn. It requires Prometheus >= v3.11.0 or Alertmanager >= v0.34.0. Currently not supported by Thanos.",
 		"profile":            "profile defines the named AWS profile used to authenticate.",
 		"region":             "region defines the AWS region. If blank, the region from the default credentials chain used.",
-		"roleArn":            "roleArn defines the named AWS profile used to authenticate.",
+		"roleArn":            "roleArn defines the ARN of the AWS role to assume.",
 		"secretKey":          "secretKey defines the AWS API secret. If not specified, the environment variable `AWS_SECRET_ACCESS_KEY` is used.",
 		"serviceName":        "serviceName defines the name of the AWS service to sign requests for. If not specified, the default value is `aps` for Amazon Managed Service for Prometheus (AMP) or `s3` for S3-compatible remote write. It requires Prometheus >= v3.5.0 or Thanos >= v0.40.0. It is currently not supported by Alertmanager.",
 		"useFIPSSTSEndpoint": "useFIPSSTSEndpoint defines the FIPS mode for the AWS STS endpoint. It requires Prometheus >= v2.54.0.",
@@ -4387,8 +4387,8 @@ var crdDescriptions = map[string]map[string]string{
 	"github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1.WebHTTPHeaders": {
 		"contentSecurityPolicy":   "contentSecurityPolicy defines the Content-Security-Policy header to HTTP responses. Unset if blank.",
 		"strictTransportSecurity": "strictTransportSecurity defines the Strict-Transport-Security header to HTTP responses. Unset if blank. Please make sure that you use this with care as this header might force browsers to load Prometheus and the other applications hosted on the same domain and subdomains over HTTPS. https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security",
-		"xContentTypeOptions":     "xContentTypeOptions defines the X-Content-Type-Options header to HTTP responses. Unset if blank. Accepted value is nosniff. https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options",
-		"xFrameOptions":           "xFrameOptions defines the X-Frame-Options header to HTTP responses. Unset if blank. Accepted values are deny and sameorigin. https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options",
+		"xContentTypeOptions":     "xContentTypeOptions defines the X-Content-Type-Options header to HTTP responses. Unset if blank. Accepted value is NoSniff. https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options",
+		"xFrameOptions":           "xFrameOptions defines the X-Frame-Options header to HTTP responses. Unset if blank. Accepted values are Deny and SameOrigin. https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options",
 		"xXSSProtection":          "xXSSProtection defines the X-XSS-Protection header to all responses. Unset if blank. https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-XSS-Protection",
 	},
 	"github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1.WebTLSConfig": {

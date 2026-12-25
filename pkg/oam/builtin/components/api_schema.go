@@ -738,15 +738,17 @@ func withoutSetsAt(schema map[string]oam.PropertySchema, paths []string) map[str
 	return schema
 }
 
-// monitoringServerUnpublished are, by kind, the fields below the top level that
-// the kind refuses whenever they are set, so none is published. The objects that
-// hold them stay open.
+// monitoringServerUnpublished are, by kind, the fields below the top level of
+// which the kind refuses every value that asks for something, so none is
+// published: at most false, "", [] or 0 builds. The objects that hold them stay
+// open, so a document writing one of those builds as before.
 var monitoringServerUnpublished = map[string][]string{
 	// Of a sidecar mount the operator copies the name and the mount path alone.
 	"prometheus": {
 		"thanos.baseImage",
 		"thanos.sha",
 		"thanos.tag",
+		"thanos.volumeMounts[].bindMountOptions",
 		"thanos.volumeMounts[].mountPropagation",
 		"thanos.volumeMounts[].readOnly",
 		"thanos.volumeMounts[].recursiveReadOnly",

@@ -66,7 +66,7 @@ func (h *PrometheusProbeHandler) declaredSchema() map[string]oam.PropertySchema 
 		},
 		"scrapeTimeout": {
 			Type:        oam.PropertyTypeString,
-			Description: "Probe spec.scrapeTimeout: the timeout of a scrape of the prober, a Prometheus duration. Unset, Prometheus' global scrape timeout. The operator rejects one greater than the interval.",
+			Description: "Probe spec.scrapeTimeout: the timeout of a scrape of the prober, a Prometheus duration. Unset, Prometheus uses the smaller of its global scrape timeout and the scrape interval. The operator rejects one greater than the interval.",
 		},
 		"metricRelabelings": {
 			Type:        oam.PropertyTypeArray,

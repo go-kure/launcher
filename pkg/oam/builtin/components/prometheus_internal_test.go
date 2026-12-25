@@ -107,6 +107,11 @@ func TestThanosDroppedMountFields(t *testing.T) {
 	if !slices.Equal(fields, listed) {
 		t.Fatalf("listed %v, want every field of VolumeMount but name and mountPath: %v", listed, fields)
 	}
+	for _, name := range listed {
+		if !slices.Contains(monitoringServerUnpublished["prometheus"], "thanos.volumeMounts[]."+name) {
+			t.Errorf("%s is refused on a sidecar mount and published", name)
+		}
+	}
 	propagation, recursive := corev1.MountPropagationNone, corev1.RecursiveReadOnlyDisabled
 	full := corev1.VolumeMount{
 		Name: "data", MountPath: "/data",

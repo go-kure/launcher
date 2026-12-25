@@ -570,6 +570,31 @@ var crdFieldCorrections = map[string]struct{ was, is string }{
 		"scrapeTimeout defines the timeout for scraping metrics from the Prometheus exporter. If not specified, the Prometheus global scrape timeout is used. The value cannot be greater than the scrape interval otherwise the operator will reject the resource.",
 		"scrapeTimeout defines the timeout for scraping metrics from the Prometheus exporter. If not specified, Prometheus uses the smaller of the global scrape timeout and the scrape interval. The value cannot be greater than the scrape interval otherwise the operator will reject the resource.",
 	},
+	// Names a value or a field otherwise than it is written, or gives another field's text.
+	promTypes + "Exemplars.maxSize": {
+		"maxSize defines the maximum number of exemplars stored in memory for all series. exemplar-storage itself must be enabled using the `spec.enableFeature` option for exemplars to be scraped in the first place. If not set, Prometheus uses its default value. A value of zero or less than zero disables the storage.",
+		"maxSize defines the maximum number of exemplars stored in memory for all series. exemplar-storage itself must be enabled using the `spec.enableFeatures` option for exemplars to be scraped in the first place. If not set, Prometheus uses its default value. A value of zero or less than zero disables the storage.",
+	},
+	promTypes + "RemoteReadSpec.requiredMatchers": {
+		"requiredMatchers defines an optional list of equality matchers which have to be present in a selector to query the remote read endpoint.",
+		"requiredMatchers defines an optional map, label name to value, of equality matchers which have to be present in a selector to query the remote read endpoint.",
+	},
+	promTypes + "RemoteWriteSpec.messageVersion": {
+		"messageVersion defines the Remote Write message's version to use when writing to the endpoint. `Version1.0` corresponds to the `prometheus.WriteRequest` protobuf message introduced in Remote Write 1.0. `Version2.0` corresponds to the `io.prometheus.write.v2.Request` protobuf message introduced in Remote Write 2.0.",
+		"messageVersion defines the Remote Write message's version to use when writing to the endpoint. `V1.0` corresponds to the `prometheus.WriteRequest` protobuf message introduced in Remote Write 1.0. `V2.0` corresponds to the `io.prometheus.write.v2.Request` protobuf message introduced in Remote Write 2.0.",
+	},
+	promTypes + "Sigv4.roleArn": {
+		"roleArn defines the named AWS profile used to authenticate.",
+		"roleArn defines the ARN of the AWS role to assume.",
+	},
+	promTypes + "WebHTTPHeaders.xContentTypeOptions": {
+		"xContentTypeOptions defines the X-Content-Type-Options header to HTTP responses. Unset if blank. Accepted value is nosniff. https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options",
+		"xContentTypeOptions defines the X-Content-Type-Options header to HTTP responses. Unset if blank. Accepted value is NoSniff. https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options",
+	},
+	promTypes + "WebHTTPHeaders.xFrameOptions": {
+		"xFrameOptions defines the X-Frame-Options header to HTTP responses. Unset if blank. Accepted values are deny and sameorigin. https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options",
+		"xFrameOptions defines the X-Frame-Options header to HTTP responses. Unset if blank. Accepted values are Deny and SameOrigin. https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options",
+	},
 	// Cut off upstream.
 	esTypes + "FindName.regexp": {"Finds secrets base", "The regular expression a secret's name must match to be found."},
 	// Upstream copied the access key's sentence.
