@@ -126,6 +126,9 @@ type site struct {
 	// bounds of an input from them, and checkClassWiring what fills a class property.
 	inputReads []string
 	inputPath  []string
+	// inputChains are, for a package, the reads below `inputs` of the site's
+	// expressions (scopeReads.inputs).
+	inputChains [][]string
 	// files are the reads of data files of the site's expressions, and file the one
 	// the site is exactly, or nil.
 	files []fileRead
@@ -569,6 +572,7 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 				return nil, err
 			}
 			s.files = append(s.files, reads...)
+			s.inputChains = append(s.inputChains, scopeReadsOf(ast.NativeRep().Expr()).inputs...)
 			if s.single {
 				walkScope(ast.NativeRep().Expr(), func(e celast.Expr, global globalName) bool {
 					if r, ok := fileReadOf(e, global); ok {

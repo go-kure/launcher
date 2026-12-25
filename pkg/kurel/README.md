@@ -200,6 +200,12 @@ input of `domain` is a literal string. A class type, an alias or a well-known fa
 when the package is compiled; a `custom/` name is taken as written, and an API is held to its form only, so a mistyped
 group answers false.
 
+**Warnings.** `exp.Warnings` names, by path and sorted, each declared input or object field that no expression
+of the package reads, such as `inputs.database.size`; only the topmost of an unread part is named. Every
+expression counts, those of a switched-off component too. A field passed on inside a whole object is read, the
+items of a list and the values of a map are not looked at, and the switch of a feature is never named. A warning
+fails nothing and quotes no value.
+
 A failed expression prints no value of an input and no content of a data file. Some refusals are not held to
 that (go-kure/launcher#2131). Asking a component without `forEach` for its outputs can fail in words that quote
 what a property holds: its kind's own refusal, or that of an invalid `objectName`, label or annotation, or of a

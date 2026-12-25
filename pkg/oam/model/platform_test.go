@@ -55,7 +55,10 @@ var exposureInputs = map[string]oam.PropertySchema{
 	}},
 	"hosts": {Type: oam.PropertyTypeObject, AdditionalPropertiesSchema: &oam.PropertySchema{Type: oam.PropertyTypeString}},
 	// The schema check lets a string declare properties, which declare nothing.
-	"odd": {Type: oam.PropertyTypeString, Properties: map[string]oam.PropertySchema{"exposure": gatewayClass}},
+	// Only below an object does an expression get as far as asking for one.
+	"odd": {Type: oam.PropertyTypeObject, Properties: map[string]oam.PropertySchema{
+		"name": {Type: oam.PropertyTypeString, Properties: map[string]oam.PropertySchema{"exposure": gatewayClass}},
+	}},
 }
 
 var gatewayClass = oam.PropertySchema{Type: oam.PropertyTypeClass, Of: []string{"gateway.networking.k8s.io/v1/Gateway"}}
@@ -181,7 +184,7 @@ func TestPackage_PlatformRefusals(t *testing.T) {
 		"platform.domain('public', self.name)":                          "an argument is a literal string",
 		"platform.domain(inputs.host)":                                  "inputs.host is no input of type class",
 		"platform.domain(inputs.hosts.web)":                             "inputs.hosts.web is no input of type class",
-		"platform.domain(inputs.odd.exposure)":                          "inputs.odd.exposure is no input of type class",
+		"platform.domain(inputs.odd.name.exposure)":                     "inputs.odd.name.exposure is no input of type class",
 		"platform.domain(inputs.storage)":                               "inputs.storage has no domain",
 		"platform.domain(inputs.exposure + 'x')":                        "a literal alias or an input of type class",
 		"platform.fact('clustername')":                                  "no well-known fact \"clustername\"",

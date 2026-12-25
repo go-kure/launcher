@@ -2,6 +2,7 @@ package model
 
 import (
 	"slices"
+	"strings"
 
 	celast "cel.dev/cel-go/common/ast"
 )
@@ -18,8 +19,9 @@ type scopeReads struct {
 	components []string
 }
 
-// scopeReadsOf reads a parsed expression, which need not be type-checked. A name
-// that a comprehension or cel.bind binds is not a read.
+// scopeReadsOf reads an expression, parsed or type-checked. In a checked one an
+// input is a variable of its own, `inputs.<name>`, and so is the switch of a
+// feature. A name that a comprehension or cel.bind binds is not a read.
 func scopeReadsOf(e celast.Expr) scopeReads {
 	var r scopeReads
 	walkScope(e, func(x celast.Expr, global globalName) bool {
@@ -33,6 +35,9 @@ func scopeReadsOf(e celast.Expr) scopeReads {
 			return true
 		}
 		slices.Reverse(fields)
+		if name, ok := strings.CutPrefix(root, inputsPrefix); ok {
+			root, fields = "inputs", append(strings.Split(name, "."), fields...)
+		}
 		switch {
 		case root == "inputs":
 			if !slices.ContainsFunc(r.inputs, func(p []string) bool { return slices.Equal(p, fields) }) {

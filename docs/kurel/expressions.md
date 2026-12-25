@@ -222,6 +222,12 @@ Number and boolean values keep their type. A map key is written as plain or quot
 alias and without an anchor or a tag, and two keys that are one text are refused. The same holds for
 the text that `yaml.parse` reads. To compute with a time, write `timestamp(x)`.
 
+## Conditionals and `null`
+
+Both branches of `c ? a : b` need one type, and `null` has its own, so `c ? 'a' : null` is refused.
+Write an empty value of the other type: `''`, `0`, `[]` or a map with the same keys. A read from
+another component has no checked type, so `c ? components.db.name : null` is accepted.
+
 ## Optional values
 
 Some functions give an *optional* value, one that may be absent: `json.parse`, `yaml.parse` and

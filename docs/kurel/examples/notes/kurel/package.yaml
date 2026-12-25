@@ -88,11 +88,11 @@ spec:
       # makes the last branch unreachable, but the guard check reads expressions, not groups.
       expr: >-
         ${ inputs.database.enabled
-           ? {'host': components.db.name + '-rw', 'port': 5432, 'name': 'app', 'sslMode': 'disable'}
+           ? {'host': components.db.rw_service.name, 'port': 5432, 'name': 'app', 'sslMode': 'disable'}
            : inputs.externalDatabase.enabled
              ? {'host': inputs.externalDatabase.host, 'port': inputs.externalDatabase.port,
                 'name': inputs.externalDatabase.name, 'sslMode': inputs.externalDatabase.sslMode}
-             : null }
+             : {'host': '', 'port': 0, 'name': '', 'sslMode': ''} }
 
   checks:
     - expr: "${ !inputs.database.enabled || !quantity(inputs.database.size).isLessThan(quantity('5Gi')) }"
