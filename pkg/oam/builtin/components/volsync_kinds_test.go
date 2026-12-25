@@ -112,6 +112,98 @@ func volsyncDestinationVolume(own map[string]any) map[string]any {
 	return volsyncSourceVolume(withProperty(withProperty(own, "destinationPVC", "restored"), "cleanupTempPVC", true))
 }
 
+// volsyncMaps calls visit for each map of strings or of quantities that value
+// holds, in a fixed order.
+func volsyncMaps(value any, visit func(map[string]any)) {
+	switch v := value.(type) {
+	case map[string]any:
+		for _, name := range slices.Sorted(maps.Keys(v)) {
+			switch name {
+			case "parameters", "moverPodLabels", "serviceAnnotations", "matchLabels", "limits", "requests":
+				visit(v[name].(map[string]any))
+			}
+			volsyncMaps(v[name], visit)
+		}
+	case []any:
+		for _, item := range v {
+			volsyncMaps(item, visit)
+		}
+	}
+}
+
+// TestVolsyncKinds_SchemaCheckBuildsAsWritten: the schema check changes nothing
+// of what a document of every mover builds, with a null or an empty entry in a
+// map and with a top-level property null.
+func TestVolsyncKinds_SchemaCheckBuildsAsWritten(t *testing.T) {
+	for kind, full := range map[string]func() map[string]any{
+		"replicationsource":      replicationSourceFull,
+		"replicationdestination": replicationDestinationFull,
+	} {
+		document := func() map[string]any {
+			props := full()
+			// A pod affinity term holds the two selectors of a mover.
+			for _, name := range []string{"rsyncTLS", "rclone", "restic", "syncthing"} {
+				if mover, ok := props[name].(map[string]any); ok {
+					mover["moverAffinity"].(map[string]any)["podAntiAffinity"] = map[string]any{
+						"requiredDuringSchedulingIgnoredDuringExecution": []any{map[string]any{
+							"topologyKey":       "kubernetes.io/hostname",
+							"labelSelector":     map[string]any{"matchLabels": map[string]any{"app": "web"}},
+							"namespaceSelector": map[string]any{"matchLabels": map[string]any{"team": "a"}},
+						}},
+					}
+				}
+			}
+			return props
+		}
+		compare := func(name string, props func() map[string]any) {
+			want, _, buildErr := outcome(kind, props(), false)
+			got, checkErr, checkedBuildErr := outcome(kind, props(), true)
+			switch {
+			case buildErr != nil:
+				if checkErr == nil && checkedBuildErr == nil {
+					t.Errorf("%s %s: refused as written (%v) and builds after the schema check", kind, name, buildErr)
+				}
+			case checkErr != nil || checkedBuildErr != nil:
+				t.Errorf("%s %s: builds as written and is refused after the schema check: %v %v", kind, name, checkErr, checkedBuildErr)
+			case got != want:
+				t.Errorf("%s %s: builds\n%s\nand built\n%s", kind, name, got, want)
+			}
+		}
+
+		if _, _, err := outcome(kind, document(), false); err != nil {
+			t.Fatalf("%s: the full document is refused: %v", kind, err)
+		}
+		compare("the full document", document)
+
+		count := 0
+		volsyncMaps(document(), func(map[string]any) { count++ })
+		if count < 10 {
+			t.Fatalf("%s: %d maps in the full document", kind, count)
+		}
+		for i := range count {
+			for _, entry := range []any{nil, ""} {
+				compare(fmt.Sprintf("entry %#v in map %d", entry, i), func() map[string]any {
+					props, at := document(), 0
+					volsyncMaps(props, func(m map[string]any) {
+						if at == i {
+							m["k"] = entry
+						}
+						at++
+					})
+					return props
+				})
+			}
+		}
+		for name := range document() {
+			compare("a null "+name, func() map[string]any {
+				props := document()
+				props[name] = nil
+				return props
+			})
+		}
+	}
+}
+
 // replicationSourceFull is a value of every top-level field of a
 // ReplicationSource's spec, and under each mover of every field of its type.
 // The operator takes one mover per object; the kind leaves that to it, and the
