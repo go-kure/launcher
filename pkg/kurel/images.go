@@ -1,6 +1,7 @@
 package kurel
 
 import (
+	"context"
 	stderrors "errors"
 	"maps"
 	"slices"
@@ -9,6 +10,98 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/model"
 )
+
+// Image is one container image a package uses, and where it comes from.
+type Image struct {
+	// Reference is the image as the build writes it.
+	Reference string
+	// Inputs are the image inputs that give it, sorted.
+	Inputs []string
+	// Models are the components whose type chooses it, in document order.
+	Models []ModelUse
+}
+
+// ModelUse is an entry of spec.components whose type chooses an image.
+type ModelUse struct {
+	// Type is the entry's type as written, and Component its id.
+	Type, Component string
+}
+
+// InputImages lists the images that the image inputs of pkg give with values and
+// profile, each once, sorted by reference. It builds nothing and holds values and
+// profile as CheckValues does. An input is listed whether or not a component reads
+// it; one that is not set and has no default is left out. An image that a
+// component's type chooses, or that a component writes itself, is not listed.
+func InputImages(ctx context.Context, pkg *Package, values Values, profile ProfileSource) ([]Image, error) {
+	got, err := resolveValues(ctx, pkg, values, profile)
+	if err != nil {
+		return nil, err
+	}
+	return inputImages(pkg, got.inputs).sorted(), nil
+}
+
+// Images is InputImages with the images that the types of pkg's components choose
+// for them, such as the image postgresql takes from its version. It expands pkg as
+// Expand does, so it takes the same arguments, leaves out a component that is
+// switched off and fails where Expand fails; it builds no objects. An image that a
+// component writes itself, one that is not read from an image input, is not
+// listed, and neither is one that a component of a model uses inside the model.
+func Images(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespace string, values Values, profile ProfileSource) ([]Image, error) {
+	got, err := expandPackage(ctx, t, pkg, name, namespace, values, profile)
+	if err != nil {
+		return nil, err
+	}
+	images := inputImages(pkg, got.inputs)
+	for i := range got.application.Spec.Components {
+		component := &got.application.Spec.Components[i]
+		ref, err := t.PickedImage(component)
+		if err != nil {
+			return nil, errors.Errorf("package %s: component id %s: %w", pkg.Metadata.Name, got.ids[i], err)
+		}
+		if ref == "" {
+			continue
+		}
+		// A looped entry gives one component for each element.
+		use := ModelUse{Type: component.Type, Component: got.ids[i]}
+		if image := images.at(ref); !slices.Contains(image.Models, use) {
+			image.Models = append(image.Models, use)
+		}
+	}
+	return images.sorted(), nil
+}
+
+// imageList holds images by their reference.
+type imageList map[string]*Image
+
+// at is the image of ref, added where the list has none.
+func (l imageList) at(ref string) *Image {
+	if l[ref] == nil {
+		l[ref] = &Image{Reference: ref}
+	}
+	return l[ref]
+}
+
+// sorted is the list by reference, nil where it holds none.
+func (l imageList) sorted() []Image {
+	var images []Image
+	for _, ref := range slices.Sorted(maps.Keys(l)) {
+		images = append(images, *l[ref])
+	}
+	return images
+}
+
+// inputImages are the images of pkg's image inputs, whose values are inputs.
+func inputImages(pkg *Package, inputs map[string]any) imageList {
+	images := imageList{}
+	for _, name := range slices.Sorted(maps.Keys(imageDefaults(pkg))) {
+		value, _ := inputs[name].(map[string]any)
+		if ref, ok := value["ref"].(string); ok {
+			image := images.at(ref)
+			image.Inputs = append(image.Inputs, name)
+		}
+	}
+	return images
+}
 
 // imageDefaults are the image inputs of pkg by name, each with the parts its
 // default states, nil where it has none.

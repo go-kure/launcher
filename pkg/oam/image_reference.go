@@ -26,6 +26,29 @@ type ImageReferenced interface {
 	ImageReferences() []ImageReference
 }
 
+// ImagePicker is an optional interface of a ComponentLoweringRule that chooses
+// an image for a component that names none, as postgresql does from its version
+// (docs/kurel/design.md §3.3.1).
+type ImagePicker interface {
+	// PickedImage returns the image the rule chooses for comp, and "" where it
+	// chooses none, as for a comp that names its own.
+	PickedImage(comp *Component) (string, error)
+}
+
+// PickedImage returns the image that the lowering rule of comp's type chooses
+// for it, and "" where the type has no rule that chooses one. It builds nothing.
+func (t *Transformer) PickedImage(comp *Component) (string, error) {
+	rule, ok := t.ComponentLoweringRuleFor(comp.Type)
+	if !ok {
+		return "", nil
+	}
+	picker, ok := rule.(ImagePicker)
+	if !ok {
+		return "", nil
+	}
+	return picker.PickedImage(comp)
+}
+
 // versionTag is the tag the version level accepts: an optional v, one to three
 // numeric parts, and an optional suffix of what an OCI tag can hold after a
 // separator (v1.2, 1.2.3-alpine, 1.2.3-rc.1). Loose on purpose; it is no
