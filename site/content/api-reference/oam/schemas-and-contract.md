@@ -737,7 +737,8 @@ fixed, so the note is historical rather than a live caveat:
 ## JSON Schema
 
 `pkg/oam/jsonschema` writes the schema of every registered type as JSON Schema 2020-12, with the facts no keyword
-states under `x-launcher-` keys. The keys, and the known differences between such a schema and the build, are in the
+states under `x-launcher-` keys. `jsonschema.Share` holds the equal parts of such a schema once, under `$defs`. The
+keys, what a reader of a shared schema can rely on, and the known differences between a schema and the build are in the
 [package reference](../oam-jsonschema.md).
 
 ## Contract metadata

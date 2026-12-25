@@ -11,6 +11,8 @@ expose := all.Traits["expose"]            // by registered key; also all.Compone
 
 object, err := jsonschema.Object(properties, exclusive, atLeastOne) // a declared property map and its key groups
 property, err := jsonschema.Property(schema)                        // one oam.PropertySchema
+
+shared, err := jsonschema.Share(object) // the same document, equal parts held once
 ```
 
 `Types` covers the types of `Transformer.TypeCatalog`, so what a program registers (handlers, lowering rules,
@@ -19,6 +21,40 @@ that declares an empty one accepts no property.
 
 The result is `map[string]any` and `[]any` all the way down, new on every call: a caller may add its own facts and
 change what it gets.
+
+## Equal parts once
+
+`Types`, `Object` and `Property` write every part out where it stands, so a type that holds the same part many
+times, as a kind with several workloads does, has a large schema. `Share` takes a finished document and returns one
+that says the same and holds equal parts once, under `$defs`:
+
+```json
+{"$defs": {"a": {"description": "…", "type": "string"}},
+ "properties": {"a": {"$ref": "#/$defs/a"}, "b": {"$ref": "#/$defs/a"}},
+ "type": "object"}
+```
+
+What a reader of the result can rely on:
+
+- A reference is exactly `{"$ref": "#/$defs/<name>"}`: nothing stands beside it, and a name is made of letters,
+  digits, `.`, `_` and `-`, so the pointer needs no escaping.
+- A `$ref` stands only as a value of `properties`, as `items` or as `additionalProperties`. What stands under
+  `allOf`, `anyOf`, `oneOf`, `not`, `if`, `then` or `else` is written out.
+- `$defs` is at the root only. A part in it may refer to another; no part refers to itself through them.
+- A document has `$defs` only where that makes its JSON shorter, so a small one may come back without.
+- The same document gets the same names on every run. A name may change with the document or with launcher's
+  version: do not store one.
+
+What it asks of a caller and a reader:
+
+- Add your own keys before calling `Share`. Two parts are one where their JSON is equal, every key counting, so two
+  that differ in a `description` or an `x-` key stay two.
+- A reader resolves `$ref` where it reads a field. A JSON pointer into the document as `Types` wrote it may not
+  lead anywhere in the shared one.
+- `Share` leaves its argument as it was. It refuses a document that already holds `$ref`, `$defs` or
+  `$dynamicRef`, or `$id` below its root. It looks at the root and at every schema under the keywords the package
+  writes schemas under. What a caller added under another keyword, `patternProperties` for one, is copied as it is,
+  unread.
 
 ## The keys
 

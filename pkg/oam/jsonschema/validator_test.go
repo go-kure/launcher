@@ -194,6 +194,10 @@ func TestSchemaAgainstValidator(t *testing.T) {
 			if got := err == nil; got != tc.schema {
 				t.Errorf("schema accepts = %v, want %v (%v)", got, tc.schema, err)
 			}
+			err = compile(t, share(t, document)).Validate(asRead(t, tc.written))
+			if got := err == nil; got != tc.schema {
+				t.Errorf("shared schema accepts = %v, want %v (%v)", got, tc.schema, err)
+			}
 			if (tc.validator != tc.schema) != (tc.differs != "") {
 				t.Errorf("a difference needs its reason, and only a difference: %q", tc.differs)
 			}
@@ -313,7 +317,10 @@ func TestAcceptedDocumentsPass(t *testing.T) {
 			properties = map[string]any{}
 		}
 		checked++
-		schema := compile(t, document)
+		schema, shared := compile(t, document), compile(t, share(t, document))
+		if written, again := schema.Validate(asRead(t, properties)) == nil, shared.Validate(asRead(t, properties)) == nil; written != again {
+			t.Errorf("%s: the schema accepts = %v, its shared form %v", where, written, again)
+		}
 		if exception, ok := refusedAsWritten[where]; ok {
 			excepted[where] = true
 			if schema.Validate(asRead(t, properties)) == nil {
