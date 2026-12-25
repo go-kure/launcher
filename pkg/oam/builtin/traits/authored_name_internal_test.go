@@ -108,10 +108,10 @@ func TestAuthoredObjectName_UsedAsWrittenOrRefused(t *testing.T) {
 				map[string]any{"name": v, "data": map[string]any{"key": "val"}})
 		}},
 		{site: "ingress Ingress", property: "name", use: func(v string) (string, error) {
-			return appliedSubApplicationName(&IngressHandler{}, with(scopedIngressProps(""), "name", v))
+			return appliedSubApplicationName(&IngressHandler{}, with(plainIngressProps(), "name", v))
 		}},
 		{site: "httproute HTTPRoute", property: "name", use: func(v string) (string, error) {
-			return appliedSubApplicationName(&HTTPRouteHandler{}, with(scopedHTTPRouteProps(""), "name", v))
+			return appliedSubApplicationName(&HTTPRouteHandler{}, with(plainHTTPRouteProps(), "name", v))
 		}},
 	}
 
@@ -159,40 +159,6 @@ func TestAuthoredObjectName_UsedAsWrittenOrRefused(t *testing.T) {
 				t.Errorf("%s = \"\": error %q, want it to name the property", s.property, err)
 			}
 		})
-	}
-}
-
-// A routing trait's scope is authored and ends the generated object name. The
-// name is shortened when it is too long, which would hide an invalid character
-// of the scope behind the digest, so the scope's characters are checked on the
-// name as built. Its length is not: TestRoutingObjectName_OversizedScope.
-func TestRoutingScope_InvalidCharacterRefused(t *testing.T) {
-	handlers := map[string]struct {
-		h     oam.TraitHandler
-		props func(scope string) map[string]any
-	}{
-		"ingress":   {&IngressHandler{}, scopedIngressProps},
-		"httproute": {&HTTPRouteHandler{}, scopedHTTPRouteProps},
-	}
-	for kind, tc := range handlers {
-		for _, scope := range []string{"External", "ext_1", "external-", strings.Repeat("s", 300) + "_"} {
-			_, err := appliedSubApplicationName(tc.h, tc.props(scope))
-			if err == nil {
-				t.Errorf("%s: scope %q was accepted, want it refused", kind, scope)
-				continue
-			}
-			if !strings.Contains(err.Error(), "scope ") || !strings.Contains(err.Error(), "DNS-1123 subdomain") {
-				t.Errorf("%s: scope %q: error %q, want it to name the property and the rule", kind, scope, err)
-			}
-		}
-		if got, err := appliedSubApplicationName(tc.h, tc.props("external")); err != nil || got != "web-"+kind+"-external" {
-			t.Errorf("%s: scope \"external\" = (%q, %v), want web-%s-external", kind, got, err, kind)
-		}
-		// Beside an authored name the scope is no part of any name: it only
-		// selects a capability binding, and is not checked as a name.
-		if got, err := appliedSubApplicationName(tc.h, with(tc.props("External_1"), "name", "edge")); err != nil || got != "edge" {
-			t.Errorf("%s: scope \"External_1\" beside name \"edge\" = (%q, %v), want edge", kind, got, err)
-		}
 	}
 }
 

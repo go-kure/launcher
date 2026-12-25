@@ -338,7 +338,9 @@ func TestSiblingGroup_RoutingTraitOnTheServiceMember(t *testing.T) {
 	doc.Spec.Components[0].Traits = []oam.Trait{{Type: "ingress", Properties: map[string]any{
 		"rules": []any{map[string]any{"host": "web.example.com", "paths": []any{map[string]any{"path": "/"}}}},
 	}}}
-	cluster, _, err := webPairTransformer(webPairRule{}).TransformWithPolicy(doc, oam.TransformContext{})
+	cluster, _, err := webPairTransformer(webPairRule{}).TransformWithPolicy(doc, oam.TransformContext{Classes: []oam.ClusterClass{
+		{Name: "nginx", Type: "networking.k8s.io/v1/IngressClass", Default: true},
+	}})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}

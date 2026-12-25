@@ -7,4 +7,7 @@ spec:
     - name: store
       type: external-secrets.io/v1/ClusterSecretStore
       default: true
+    - name: nginx
+      type: networking.k8s.io/v1/IngressClass
+      default: true
   capabilities: {}

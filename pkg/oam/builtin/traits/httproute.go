@@ -30,16 +30,24 @@ func (h *HTTPRouteHandler) CanHandle(traitType string) bool {
 // If the optional 'name' property is set, that value is used as the sub-application
 // name, enabling multiple httproute traits on the same component without collision.
 func (h *HTTPRouteHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *stack.Bundle) error {
-	config, err := h.parseProperties(trait.Properties, app)
+	props, class, taken := withRouteClass(trait)
+	config, err := h.parseProperties(props, app)
 	if err != nil {
 		return err
+	}
+	if taken {
+		if err := checkRouteClass(trait, props, class, config.Hostnames, app.Name); err != nil {
+			return err
+		}
+	} else if oam.IsNullValue(props[platformClassProperty]) && len(config.Hostnames) > 0 {
+		trait.Warnf("parentRefs names the Gateway, so host names are not checked")
 	}
 	config.selectorLabels = trait.SelectorLabels(app.Name)
 	config.component = app
 
 	def := config.Name
 	if def == "" {
-		def = routingObjectName(app.Name, "httproute", config.Scope)
+		def = routingObjectName(app.Name, "httproute")
 	}
 	// A lowering rule that set the whole name (`expose`) decides the default of
 	// the HTTPRoute; `name` then names the sub-application alone.
@@ -85,20 +93,21 @@ func synthesizeParentRef(name, namespace string) map[string]any {
 
 // httpRouteDerivedNames and httpRouteDerivedValues are the derived marks of the trait's properties.
 var httpRouteDerivedNames = map[string]string{
-	"name": "<component>-httproute, with -<scope> when scope is set. Shortened past 253 characters.",
+	"name": "<component>-httproute. Shortened past 253 characters.",
 }
 
 var httpRouteDerivedValues = map[string]string{
 	"serviceName":         "The name of the component's Service, else the component name. An authored one needs servicePort beside it, so it is refused wherever servicePort is.",
 	"servicePort":         "The first port of the component's Service. None is derived without a Service, from an ExternalName one, even with ports, or from a headless one with no port. An authored one is refused where the component exposes a port, or its Service is an ExternalName one or headless with no port.",
-	"parentRefs":          "One reference to the Gateway gatewayName names, in gatewayNamespace.",
+	"parentRefs":          "One reference to the Gateway of the trait's class, where parentRefs is not written.",
 	"rules[].backendRefs": "One reference: the name from the trait's serviceName, else the component's Service name, else the component name; the port from the trait's servicePort, else the Service's first port.",
 }
 
 // PropertySchema declares the httproute trait's user-facing properties. The Gateway
 // API rule tree (matches/filters/backendRefs/timeouts) is deep, so rule items are
-// kept open beyond the enumerated backendRefs/matches/filters keys. `gatewayName`/
-// `gatewayNamespace`/`networkPolicy` are platform-reserved capability keys.
+// kept open beyond the enumerated backendRefs/matches/filters keys.
+// `platformClass` and `networkPolicy` are platform-reserved keys, written by the
+// expose rule that emits the trait.
 func (h *HTTPRouteHandler) PropertySchema() map[string]oam.PropertySchema {
 	// openArray builds an array of opaque objects; matches/backendRefs/filters share
 	// the shape but have different meanings, so an accurate description is passed in.
@@ -141,18 +150,27 @@ func (h *HTTPRouteHandler) PropertySchema() map[string]oam.PropertySchema {
 				},
 			},
 		},
-		"annotations":      {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Additional annotations to set on the generated HTTPRoute resource."},
-		"gatewayName":      {Type: oam.PropertyTypeString, Description: "Capability-supplied Gateway name used to synthesize parentRefs."},
-		"gatewayNamespace": {Type: oam.PropertyTypeString, Default: "gateway-system", Description: "Namespace of the capability-supplied Gateway."},
-		"servicePort":      {Type: oam.PropertyTypeInteger, Description: "Service port to route to when the component does not expose one."},
-		"serviceName":      {Type: oam.PropertyTypeString, Description: "Service name to route to; requires servicePort to also be set."},
-		"name":             {Type: oam.PropertyTypeString, Description: "Overrides the sub-application name, allowing multiple httproute traits per component."},
-		"scope":            {Type: oam.PropertyTypeString, Description: "Suffix appended to the sub-application name to disambiguate multiple httproute traits."},
-		"networkPolicy":    schemaNetworkPolicy(true),
+		"annotations": {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Additional annotations to set on the generated HTTPRoute resource."},
+		"class":       {Type: oam.PropertyTypeClass, Of: []string{gatewayClassType}, Description: "Which Gateway the route attaches to. Unwritten takes the Cluster Profile's default Gateway class; with none the build fails. Not written beside parentRefs."},
+		platformClassProperty: {
+			Type: oam.PropertyTypeObject, PlatformReserved: true,
+			Description: "Platform-reserved Gateway a lowering rule already chose (expose); no class is resolved beside it.",
+			Properties: map[string]oam.PropertySchema{
+				"name":      {Type: oam.PropertyTypeString, Required: true, Description: "Name of the Gateway."},
+				"namespace": {Type: oam.PropertyTypeString, Description: "Namespace of the Gateway (defaults to gateway-system)."},
+			},
+		},
+		"servicePort":   {Type: oam.PropertyTypeInteger, Description: "Service port to route to when the component does not expose one."},
+		"serviceName":   {Type: oam.PropertyTypeString, Description: "Service name to route to; requires servicePort to also be set."},
+		"name":          {Type: oam.PropertyTypeString, Description: "Overrides the sub-application name, allowing multiple httproute traits per component."},
+		"networkPolicy": schemaNetworkPolicy(true),
 	}, httpRouteDerivedNames, httpRouteDerivedValues)
 }
 
 func (h *HTTPRouteHandler) parseProperties(props map[string]any, app *stack.Application) (*HTTPRouteConfig, error) {
+	if err := refuseRemoved(props, httpRouteRemoved, "httproute"); err != nil {
+		return nil, err
+	}
 	defaultPort := resolveDefaultPort(app)
 	config := &HTTPRouteConfig{
 		componentName: app.Name,
@@ -196,19 +214,6 @@ func (h *HTTPRouteHandler) parseProperties(props map[string]any, app *stack.Appl
 		config.Name = name
 	}
 
-	// Optional: scope — sub-app name becomes {component}-httproute-{scope} when
-	// set and name is empty, enabling multiple httproute traits per component.
-	if scope, ok := props["scope"].(string); ok && scope != "" {
-		// The scope ends the generated name only; beside an authored name it
-		// names nothing and is left to the capability binding it selects.
-		if config.Name == "" {
-			if err := checkAuthoredNamePart("scope", scope, "the HTTPRoute", app.Name+"-httproute-"+scope); err != nil {
-				return nil, err
-			}
-		}
-		config.Scope = scope
-	}
-
 	// Optional: additional annotations on the generated HTTPRoute. Mirrors
 	// IngressHandler.parseProperties's identical block (ingress.go) — annotations
 	// are a generic Kubernetes concept, not nginx-ingress-specific, so both
@@ -223,24 +228,25 @@ func (h *HTTPRouteHandler) parseProperties(props map[string]any, app *stack.Appl
 		}
 	}
 
-	// parentRefs: user-authored take precedence; otherwise synthesize a single ref
-	// from the gatewayName/gatewayNamespace capability fields. This
-	// is optional-capability: a plain httproute with an explicit parentRefs still
-	// works with no capability.
+	// The Gateway is named by parentRefs, else by the class: one reference is
+	// built from it.
+	class, chosen, err := platformClassOf(props)
+	if err != nil {
+		return nil, err
+	}
 	rawParentRefs, err := authoredList(props, "parentRefs")
 	if err != nil {
 		return nil, err
 	}
-	if len(rawParentRefs) == 0 {
-		gatewayName, _ := props["gatewayName"].(string)
-		if gatewayName == "" {
-			return nil, errors.New("required property 'parentRefs' missing or empty (and no gatewayName capability to synthesize from)")
+	switch {
+	case len(rawParentRefs) > 0:
+		if chosen || !oam.IsNullValue(props["class"]) {
+			return nil, errors.New("`class` may not be written beside parentRefs, which names the Gateway itself: write one of the two")
 		}
-		gatewayNamespace, _ := props["gatewayNamespace"].(string)
-		if gatewayNamespace == "" {
-			reportFill(&config.BuiltinDefaultLog, "httproute", "gatewayNamespace")
-		}
-		rawParentRefs = []any{synthesizeParentRef(gatewayName, gatewayNamespace)}
+	case chosen:
+		rawParentRefs = []any{synthesizeParentRef(class.Name, class.Namespace)}
+	default:
+		return nil, errors.New("required property 'parentRefs' missing or empty (and no Gateway class to build it from)")
 	}
 	for i, rawRef := range rawParentRefs {
 		refMap, ok := rawRef.(map[string]any)
@@ -1052,7 +1058,6 @@ type HTTPRouteConfig struct {
 	// selectorLabels is oam.Trait.SelectorLabels, read at Apply.
 	selectorLabels map[string]string
 	Name           string // optional, overrides sub-app name for multi-httproute components
-	Scope          string // optional; sub-app name becomes {component}-httproute-{scope} when set and Name is empty
 	// objectName is the HTTPRoute's name as Apply resolved it: Name, else the
 	// naming hook's, else the default. "" on a config built directly
 	// (routingObjectNameOr).

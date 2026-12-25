@@ -4,10 +4,10 @@ entries:
   path: tls.enabled
   source:
     kind: authored
-  trait: ingress
+  trait: endpoint
 - component: web
   path: tls.issuer
   source:
     kind: capability
-    ref: ingress
-  trait: ingress
+    ref: endpoint
+  trait: endpoint

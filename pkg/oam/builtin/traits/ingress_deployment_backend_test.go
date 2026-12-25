@@ -41,7 +41,7 @@ func TestIngressHandler_Apply_DeploymentImplicitBackendErrors(t *testing.T) {
 	trait := &oam.Trait{
 		Type: "ingress",
 		Properties: map[string]any{
-			"ingressClassName": "nginx",
+			"platformClass": map[string]any{"name": "nginx"},
 			"rules": []any{
 				map[string]any{
 					"host":  "example.com",
@@ -68,9 +68,9 @@ func TestIngressHandler_Apply_DeploymentExplicitBackendRoutes(t *testing.T) {
 	trait := &oam.Trait{
 		Type: "ingress",
 		Properties: map[string]any{
-			"ingressClassName": "nginx",
-			"serviceName":      "api-svc",
-			"servicePort":      8080,
+			"platformClass": map[string]any{"name": "nginx"},
+			"serviceName":   "api-svc",
+			"servicePort":   8080,
 			"rules": []any{
 				map[string]any{
 					"host":  "example.com",

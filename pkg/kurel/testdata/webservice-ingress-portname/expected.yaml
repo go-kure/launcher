@@ -79,6 +79,7 @@ metadata:
   name: web-ingress
   namespace: default
 spec:
+  ingressClassName: nginx
   rules:
   - host: web.example.com
     http:

@@ -67,7 +67,7 @@ func transformServicePort(t *testing.T, traitType string, port any) ([]client.Ob
 			Name: "web", Type: "service-port-app", Properties: map[string]any{},
 		}}},
 	}
-	cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "default"})
+	cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses()})
 	if err != nil {
 		return nil, err
 	}

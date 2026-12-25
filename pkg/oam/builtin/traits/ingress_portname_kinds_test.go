@@ -65,7 +65,7 @@ func TestTransform_WorkloadKinds_ImplicitBackendPortName(t *testing.T) {
 						Name: "web", Type: k.kind, Properties: k.props, Traits: tc.traits,
 					}}},
 				}
-				_, _, err := workloadKindTransformer().TransformWithPolicy(app, oam.TransformContext{Namespace: "default"})
+				_, _, err := workloadKindTransformer().TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses()})
 				if tc.wantErr == "" {
 					if err != nil {
 						t.Fatalf("TransformWithPolicy: %v", err)
@@ -111,7 +111,7 @@ func TestTransform_NoServiceKinds_ImplicitBackendRefused(t *testing.T) {
 						Name: "web", Type: k.kind, Properties: k.props, Traits: []oam.Trait{ingressTrait(path)},
 					}}},
 				}
-				_, _, err := workloadKindTransformer().TransformWithPolicy(app, oam.TransformContext{Namespace: "default"})
+				_, _, err := workloadKindTransformer().TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses()})
 				if want := `component "web" has no service port`; err == nil || !strings.Contains(err.Error(), want) {
 					t.Fatalf("expected an error containing %q, got %v", want, err)
 				}

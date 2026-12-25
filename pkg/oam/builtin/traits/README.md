@@ -15,12 +15,12 @@ trait-handler map (a lowerable type and a dispatchable handler type are mutually
 exclusive by construction; see the [OAM model](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam)'s
 Lowering section for the general mechanism). Some traits draw platform choices from
 the `ClusterProfile`: `expose`, `certificate`, `pvc`, `external-secret` and `secret` from its
-`classes`, and others, such as `ingress`, `httproute` and `volsync`, from a capability rendering —
+`classes` (so do `ingress` and `httproute`), and others, such as `volsync`, from a capability rendering —
 this applies to both dispatchable handlers and lowering rules.
 Every built-in trait handler also implements `oam.PropertySchemaProvider`
 (`PropertySchema()`), declaring a constrained schema for its user-facing properties so
 the downstream runtime can validate them before invocation. This includes the platform-reserved keys a
-handler reads from merged properties (e.g. `networkPolicy`, `allowedHostnameWildcard`,
+handler reads from merged properties (e.g. `networkPolicy`, `platformClass`,
 the `ingress` trait's `platformAnnotations`). Some deeply nested or K8s-adjacent shapes are kept shallow/open
 (`additionalProperties`) rather than modeled field-by-field, but strictness-sensitive traits are
 **closed**: the `rbac` rule object
@@ -61,8 +61,8 @@ preflight reject every valid use of the trait.
 ### Networking
 | `type` | Produces | Key properties |
 |--------|----------|----------------|
-| `ingress` | Ingress | `rules[]` (`host`, `paths[]`), `ingressClassName`, `tls[]`, `annotations`; `platformAnnotations` and `managedTLS` are platform-reserved (see below). A rule or path is [read whole or refused](#a-routing-rule-is-read-whole-or-refused). A path's `pathType` is `Prefix` (the default where it is left out or holds a null), `Exact` or `ImplementationSpecific`; another word is refused. **Pre-GA tightening** (go-kure/launcher#1598): the handler used to read a `pathType` that is not a string (a number, a list, a map, a bool) as left out, and now refuses it, with the path and the accepted words. A backend Service the component renders only in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
-| `httproute` | Gateway API HTTPRoute | `rules[]` (`name`/`matches`/`backendRefs`/`filters`/`timeouts`/`retry`; a rule is [read whole or refused](#a-routing-rule-is-read-whole-or-refused)), `hostnames[]`, `annotations`; `parentRefs[]` optional — synthesized from the `gatewayName`/`gatewayNamespace` capability when omitted. A match's `path.type` is `PathPrefix` (the default where it is left out), `Exact` or `RegularExpression`, and a header's `type` is `Exact` (the default) or `RegularExpression`. **Pre-GA tightening** (go-kure/launcher#1592, go-kure/launcher#1598): any other word, the empty string included, and a value that is not a string (a number, a list, a map, a bool) used to build with the default type and are now refused, with the path and the accepted words. A `type` that is left out or holds a null keeps the default. A backend Service the component renders only in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
+| `ingress` | Ingress | `rules[]` (`host`, `paths[]`), `class` (see [The ingress and httproute traits take a class](#the-ingress-and-httproute-traits-take-a-class)), `tls[]`, `annotations`; `platformAnnotations`, `managedTLS` and `platformClass` are platform-reserved (see below). A rule or path is [read whole or refused](#a-routing-rule-is-read-whole-or-refused). A path's `pathType` is `Prefix` (the default where it is left out or holds a null), `Exact` or `ImplementationSpecific`; another word is refused. **Pre-GA tightening** (go-kure/launcher#1598): the handler used to read a `pathType` that is not a string (a number, a list, a map, a bool) as left out, and now refuses it, with the path and the accepted words. A backend Service the component renders only in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
+| `httproute` | Gateway API HTTPRoute | `rules[]` (`name`/`matches`/`backendRefs`/`filters`/`timeouts`/`retry`; a rule is [read whole or refused](#a-routing-rule-is-read-whole-or-refused)), `hostnames[]`, `annotations`, `class` (see [The ingress and httproute traits take a class](#the-ingress-and-httproute-traits-take-a-class)); `parentRefs[]` optional — built from the Gateway class when omitted. A match's `path.type` is `PathPrefix` (the default where it is left out), `Exact` or `RegularExpression`, and a header's `type` is `Exact` (the default) or `RegularExpression`. **Pre-GA tightening** (go-kure/launcher#1592, go-kure/launcher#1598): any other word, the empty string included, and a value that is not a string (a number, a list, a map, a bool) used to build with the default type and are now refused, with the path and the accepted words. A `type` that is left out or holds a null keeps the default. A backend Service the component renders only in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
 | `expose` | Ingress **or** HTTPRoute | `class` (`public` or `internal`), `rules[]`, `hostnames[]`, `httpsRedirect`, `allowedGroups`, `secretName`; see [The expose trait](#the-expose-trait) |
 | `networkpolicy` | NetworkPolicy | `ingress[]`/`egress[]` (`from`/`to`, `ports`), `name` (optional; the policy's name, default `<component>-allow`). A rendered workload in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
 | `cilium-networkpolicy` | CiliumNetworkPolicy | `name`, `endpointSelector` (required), `ingress`/`egress` (raw Cilium rules, at least one rule between them — decoded strictly, and a field the CRD requires must be authored where its parent is, see below) |
@@ -252,6 +252,27 @@ the intent: in those conditional terms when the intent is its only reason, as fo
 when the object also carries the Flux force annotation or its bundle sets `Force`
 (go-kure/launcher#720; see the `pkg/oam` README).
 
+## The ingress and httproute traits take a class
+
+An authored `ingress` writes `class`, an alias the Cluster Profile's `classes` resolve to a
+`networking.k8s.io/v1/IngressClass` class; an authored `httproute` resolves it to a
+`gateway.networking.k8s.io/v1/Gateway` class (go-kure/launcher#2076).
+
+- Without `class` the trait takes the default class of its type. With none, the build fails.
+  `class: public` and `class: internal` each need a class that serves the alias.
+- The class states the host names the route may take (`hostnames`; a host outside them is
+  refused) and where its traffic comes from (`trafficFrom`). Where it states neither, the build
+  report says so.
+- An `httproute` may name its Gateway in `parentRefs` instead. It then takes no class: host
+  names are not checked, which the report says where `hostnames` are written, and the class adds
+  no NetworkPolicy rule. `class` beside `parentRefs` is refused, and a package build refuses
+  `parentRefs`, which name a Gateway of one cluster.
+- An `ingress` or `httproute` capability binding, scoped or not, is refused. So are
+  `ingressClassName`, `gatewayName` and `gatewayNamespace` (write `class`),
+  `allowedHostnameWildcard` (`hostnames` on the class) and `scope` (write `name`).
+- Neither trait signs a user in or gets a certificate by itself: that is `expose`, or what the
+  trait's own `annotations` and `tls[]` say.
+
 ## The expose trait
 
 `expose` is a `TraitLoweringRule`, not a dispatchable handler (see above). Its `class` is an
@@ -303,8 +324,8 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
   `managedTLS` property (`hosts`, and `secretName` when authored), which the trait adds after
   its own `tls[]` entries. Its Secret's name is resolved under the `Naming` hook role
   `tls-secret` (`site/content/api-reference/oam/names-and-overrides.md`): the expose `secretName` when authored, else the hook's
-  answer, else `<component>-tls`, or `<component>-<name>-tls` with `name`. A rendering of the `ingress` capability may supply
-  `managedTLS` as well: it is consumer-supplied, never author-supplied. Authored on an
+  answer, else `<component>-tls`, or `<component>-<name>-tls` with `name`. Another lowering rule may write `managedTLS` too:
+  it is consumer-supplied, never author-supplied. Authored on an
   `ingress` trait it is refused (`ErrPlatformReserved`). An `ingress` trait's own
   `tls[].secretName` is used as written, and no hook is asked for it.
 - **Names** (go-kure/launcher#2076). The Ingress or HTTPRoute is `<component>`, or
@@ -1866,8 +1887,6 @@ step with the fill:
   `else` of the branch that reads the authored value, and the destination's name, in `Apply`;
 - the `accessModes` of `pvc`, by `components.ClaimAccessModesOmitted`, the predicate
   the claim parser fills by;
-- the `gatewayNamespace` of `httproute`, where the parent reference is built from a
-  `gatewayName` with no namespace;
 - the backend and port of an `ingress` path and the name and port of an `httproute`
   backendRef, once the entry passed its checks: where no service name was read, and
   where neither `port` nor (for `ingress`) `portName` gave the port;
@@ -2215,8 +2234,8 @@ The object names a trait generates by default follow the same shortening rule at
 characters (`oam.ShortenNameWithSuffix`, go-kure/launcher#793): the `scaler` HPA and PDB
 (`<component>-hpa`, `<component>-pdb`), the `networkpolicy` trait's policy
 (`<component>-allow`), the `ingress` Ingress and the `httproute` HTTPRoute
-(`<component>-ingress`, `<component>-httproute`, each followed by `-<scope>` when the trait
-sets one; from `expose`, `<component>` or `<component>-<name>`), the managed TLS Secret
+(`<component>-ingress`, `<component>-httproute`; from `expose`, `<component>` or
+`<component>-<name>`), the managed TLS Secret
 default (`<component>-tls`, or `<component>-<name>-tls` from `expose`), the `volsync`
 ReplicationSource (`<sourcePVC>-backup`), the `volsync` ReplicationDestination of `restore`
 (`<sourcePVC>-restore`) and the `volsync` default repository Secret name
@@ -2326,12 +2345,8 @@ trait's `scaleTargetRef`, a routing trait's own backend Service, and the `rbac` 
 `(*Trait).ComponentObjectName()`: the component name where the object carries it, and empty
 on a trait built outside a transform.
 
-A routing trait's `scope` (on `ingress` and `httproute`) is
-a part of a generated name, not a name: its length is never
-refused, because the name it ends is shortened, but a character an object name cannot hold is,
-checked on the name as built so the digest cannot hide it. Beside an authored `name` the scope
-is in no name and is not checked. A property that only refers to an
-object launcher never names (a `gatewayName`, an `ingress` `tls[].secretName`)
+A property that only refers to an
+object launcher never names (a `parentRefs[].name`, an `ingress` `tls[].secretName`)
 is passed through as written.
 
 The same holds for the traffic sources a routing trait retains (`TrafficSources()`):

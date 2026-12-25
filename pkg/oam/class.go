@@ -426,10 +426,23 @@ func fellBack(kinds []string, done ClassResolution) string {
 	return fmt.Sprintf("no %s class of the Cluster Profile serves %q; %s", kindNames(kinds), done.Alias, taken)
 }
 
-// checkNoClassCapability refuses a `pvc`, `certificate`, `external-secret` or
-// `expose` binding, also a scoped one: the trait takes its class from the
-// classes, so nothing would read it. Of several bindings it names the first in
-// key order.
+// noClassToTake says that the profile has no class for a property a trait cannot
+// do without (TraitRequiredClass), where no alias is written: an alias that no
+// class serves is refused where it is looked up.
+func noClassToTake(property string, schema PropertySchema) error {
+	aliases, err := ClassSchemaAliases(schema)
+	if err != nil {
+		return errors.Wrapf(err, "property %q", property)
+	}
+	return NewMissingClassError(schema.Of, "", errors.Errorf(
+		"no %s class to take: give the Cluster Profile a default %s class under spec.classes, or write a `%s` (%s) that one of its classes serves",
+		kindNames(schema.Of), strings.Join(schema.Of, " or "), property, strings.Join(aliases, " or ")))
+}
+
+// checkNoClassCapability refuses a `pvc`, `certificate`, `external-secret`,
+// `expose`, `ingress` or `httproute` binding, also a scoped one: the trait takes
+// its class from the classes, so nothing would read it. Of several bindings it
+// names the first in key order.
 func checkNoClassCapability(capabilities map[string]CapabilityBinding) error {
 	first, instead := "", ""
 	for key := range capabilities {
@@ -444,6 +457,10 @@ func checkNoClassCapability(capabilities map[string]CapabilityBinding) error {
 		case "expose":
 			say = "state the cluster's IngressClasses and Gateways under spec.classes, as entries of type " +
 				"networking.k8s.io/v1/IngressClass or gateway.networking.k8s.io/v1/Gateway, and its ClusterIssuers as entries of type cert-manager.io/v1/ClusterIssuer"
+		case "ingress":
+			say = "state the cluster's IngressClasses under spec.classes, as entries of type networking.k8s.io/v1/IngressClass"
+		case "httproute":
+			say = "state the cluster's Gateways under spec.classes, as entries of type gateway.networking.k8s.io/v1/Gateway"
 		default:
 			continue
 		}

@@ -9,8 +9,8 @@ import (
 
 // ingressTrafficSourcesApp builds a webservice + plain ingress trait (no
 // networkPolicy authored inline — it is platform-reserved, D3), which yields a
-// synthesized {comp}-allow-ingress-traffic policy after transform once
-// ingressTrafficSourcesCapabilities supplies it via capability rendering.
+// synthesized {comp}-allow-ingress-traffic policy after transform once the
+// trait's class states where its traffic comes from.
 func ingressTrafficSourcesApp() *oam.Application {
 	return &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
@@ -35,18 +35,6 @@ func ingressTrafficSourcesApp() *oam.Application {
 	}
 }
 
-// ingressTrafficSourcesCapabilities supplies networkPolicy via the "ingress"
-// capability's rendering — the only way to set it now that it is platform-reserved.
-func ingressTrafficSourcesCapabilities() map[string]oam.CapabilityBinding {
-	return map[string]oam.CapabilityBinding{
-		"ingress": {Rendering: map[string]any{
-			"networkPolicy": map[string]any{
-				"trafficSources": []any{map[string]any{"namespace": "ingress-nginx"}},
-			},
-		}},
-	}
-}
-
 func domainTestTransformer() *oam.Transformer {
 	tr := oam.NewTransformer(nil, nil)
 	registerWebservice(tr)
@@ -58,7 +46,7 @@ func domainTestTransformer() *oam.Transformer {
 func TestTransform_Domain_DrivesIngressSelector(t *testing.T) {
 	tr := domainTestTransformer()
 	cluster, _, err := tr.TransformWithPolicy(ingressTrafficSourcesApp(),
-		oam.TransformContext{Namespace: "default", Domain: "example.com", Capabilities: ingressTrafficSourcesCapabilities()})
+		oam.TransformContext{Namespace: "default", Domain: "example.com", Classes: ingressClasses("ingress-nginx")})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
@@ -75,7 +63,7 @@ func TestTransform_Domain_DrivesIngressSelector(t *testing.T) {
 func TestTransform_DefaultDomain_IngressSelector(t *testing.T) {
 	tr := domainTestTransformer()
 	cluster, _, err := tr.TransformWithPolicy(ingressTrafficSourcesApp(),
-		oam.TransformContext{Namespace: "default", Capabilities: ingressTrafficSourcesCapabilities()})
+		oam.TransformContext{Namespace: "default", Classes: ingressClasses("ingress-nginx")})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}

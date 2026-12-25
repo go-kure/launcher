@@ -86,7 +86,7 @@ func TestTransform_ExternalNameService_RefusesRoutingTrait(t *testing.T) {
 			externalNamePortCases(t, func(t *testing.T, ports []any) {
 				_, _, err := serviceKindTransformer().TransformWithPolicy(
 					headlessRoutingApp(externalNameService(ports, tt.trait)),
-					oam.TransformContext{Namespace: "default"})
+					oam.TransformContext{Namespace: "default", Classes: ingressClasses()})
 				if err == nil || !strings.Contains(err.Error(), tt.want) {
 					t.Fatalf("error = %v, want one containing %q", err, tt.want)
 				}
@@ -108,7 +108,7 @@ func TestTransform_ExternalNameService_CarriesRouteToAnotherBackend(t *testing.T
 		db := externalNameService(ports, ingressTrait(map[string]any{"path": "/", "backend": "api", "port": 80}))
 		cluster, _, err := serviceKindTransformer().TransformWithPolicy(
 			headlessRoutingApp(db, api),
-			oam.TransformContext{Namespace: "default", Capabilities: ingressNetworkPolicyCapabilities("ingress-nginx")})
+			oam.TransformContext{Namespace: "default", Classes: ingressClasses("ingress-nginx")})
 		if err != nil {
 			t.Fatalf("TransformWithPolicy: %v", err)
 		}
@@ -149,7 +149,7 @@ func routedCluster(t *testing.T, tr *oam.Transformer, db, route oam.Component) *
 	t.Helper()
 	cluster, _, err := tr.TransformWithPolicy(
 		headlessRoutingApp(db, route),
-		oam.TransformContext{Namespace: "default", Capabilities: ingressNetworkPolicyCapabilities("ingress-nginx")})
+		oam.TransformContext{Namespace: "default", Classes: ingressClasses("ingress-nginx")})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
@@ -268,7 +268,7 @@ func TestSiblingGroup_ExternalNameMemberRefusesRoutingTrait(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			_, _, err := externalNameGroupTransformer().TransformWithPolicy(
 				headlessRoutingApp(oam.Component{Name: "db", Type: "aliased-workload", Traits: []oam.Trait{ingressTrait(path)}}),
-				oam.TransformContext{Namespace: "default"})
+				oam.TransformContext{Namespace: "default", Classes: ingressClasses()})
 			if want := `component "db" has no service port`; err == nil || !strings.Contains(err.Error(), want) {
 				t.Fatalf("error = %v, want one containing %q", err, want)
 			}

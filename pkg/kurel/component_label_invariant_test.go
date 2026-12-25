@@ -941,7 +941,7 @@ func webserviceHost() (string, map[string]any) {
 }
 
 var traitLabelFixtures = map[string]traitLabelFixture{
-	"ingress": {props: map[string]any{"ingressClassName": "nginx", "rules": []any{map[string]any{
+	"ingress": {props: map[string]any{"rules": []any{map[string]any{
 		"host": "app.example.com", "paths": []any{map[string]any{"path": "/", "backend": "other-svc", "port": 8080}}}}},
 		longHost: true, longLabelled: true},
 	"httproute": {props: map[string]any{"parentRefs": []any{map[string]any{"name": "gw"}}, "rules": []any{map[string]any{

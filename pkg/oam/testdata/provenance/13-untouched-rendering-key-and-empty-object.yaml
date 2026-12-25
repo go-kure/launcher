@@ -4,21 +4,21 @@ entries:
   path: class
   source:
     kind: capability
-    ref: ingress
-  trait: ingress
+    ref: endpoint
+  trait: endpoint
 - component: web
   path: empty
   source:
     kind: capability
-    ref: ingress
-  trait: ingress
+    ref: endpoint
+  trait: endpoint
 - component: web
   path: labels
   source:
     kind: authored
-  trait: ingress
+  trait: endpoint
 - component: web
   path: options.enabled
   source:
     kind: authored
-  trait: ingress
+  trait: endpoint

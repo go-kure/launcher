@@ -3,6 +3,7 @@ package traits_test
 import (
 	stderrors "errors"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -524,19 +525,32 @@ func TestIngressHandler_PlatformAnnotations_InlineAuthoringRejected(t *testing.T
 	}
 }
 
-// TestIngressHandler_PlatformAnnotations_FromCapability: a rendering of the
-// ingress capability sets them on a directly authored ingress trait. They land
-// on the Ingress beside the authored ones and pass a reserved prefix; an
-// authored annotation of the same key must hold the same value.
-func TestIngressHandler_PlatformAnnotations_FromCapability(t *testing.T) {
-	ctx := oam.TransformContext{
-		Namespace:            "default",
-		ReservedMetadataKeys: reservedIngressPrefixes,
-		Capabilities: map[string]oam.CapabilityBinding{"ingress": {Rendering: map[string]any{
-			"platformAnnotations": map[string]any{kSSLRedirect: "true"},
-		}}},
+// appliedIngress runs the ingress handler on a webservice with the trait and
+// returns the Ingress it generates, or the first error.
+func appliedIngress(t *testing.T, trait oam.Trait) (*networkingv1.Ingress, error) {
+	t.Helper()
+	bundle := &stack.Bundle{}
+	if err := (&traits.IngressHandler{}).Apply(&trait, newWebApp("web", "default"), bundle); err != nil {
+		return nil, err
 	}
+	objs, err := bundle.Applications[0].Config.Generate(bundle.Applications[0])
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range objs {
+		if ing, ok := (*p).(*networkingv1.Ingress); ok {
+			return ing, nil
+		}
+	}
+	t.Fatal("no Ingress generated")
+	return nil, nil
+}
 
+// TestIngressHandler_PlatformAnnotations_BesideAuthored: they land on the Ingress
+// beside the authored ones, and an authored annotation of the same key must hold
+// the same value.
+func TestIngressHandler_PlatformAnnotations_BesideAuthored(t *testing.T) {
+	platform := map[string]any{kSSLRedirect: "true"}
 	for name, annotations := range map[string]map[string]any{
 		"no authored annotation":          nil,
 		"an authored unreserved one":      {"example.com/owner": "team-a"},
@@ -545,13 +559,13 @@ func TestIngressHandler_PlatformAnnotations_FromCapability(t *testing.T) {
 		"an authored null": {kSSLRedirect: nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			extra := map[string]any{}
+			extra := map[string]any{"platformAnnotations": platform}
 			if annotations != nil {
 				extra["annotations"] = annotations
 			}
-			ing, err := generatedIngress(t, webWithTrait(ingressTraitWith(extra)), ctx)
+			ing, err := appliedIngress(t, ingressTraitWith(extra))
 			if err != nil {
-				t.Fatalf("transform and generate: %v", err)
+				t.Fatalf("apply and generate: %v", err)
 			}
 			if got := ing.Annotations[kSSLRedirect]; got != "true" {
 				t.Errorf("annotation %s = %q, want the platform's true", kSSLRedirect, got)
@@ -562,23 +576,26 @@ func TestIngressHandler_PlatformAnnotations_FromCapability(t *testing.T) {
 		})
 	}
 
-	_, err := generatedIngress(t, webWithTrait(ingressTraitWith(map[string]any{"annotations": map[string]any{kSSLRedirect: "false"}})), ctx)
+	_, err := appliedIngress(t, ingressTraitWith(map[string]any{
+		"platformAnnotations": platform, "annotations": map[string]any{kSSLRedirect: "false"},
+	}))
 	if err == nil || !strings.Contains(err.Error(), "annotations."+kSSLRedirect) || !strings.Contains(err.Error(), "cannot override it") {
 		t.Fatalf("an authored value against the platform's: %v, want it refused by key", err)
 	}
 
-	// Another key under the reserved prefix stays an authored one.
-	_, err = generatedIngress(t, webWithTrait(ingressTraitWith(map[string]any{"annotations": map[string]any{kForceSSLRedirect: "true"}})), ctx)
+	// An authored key under a reserved prefix is refused as any authored one.
+	_, err = generatedIngress(t, webWithTrait(ingressTraitWith(map[string]any{"annotations": map[string]any{kForceSSLRedirect: "true"}})),
+		oam.TransformContext{Namespace: "default", ReservedMetadataKeys: reservedIngressPrefixes, Classes: exposeClasses()})
 	if !stderrors.Is(err, oam.ErrReservedMetadataKey) || !strings.Contains(err.Error(), `annotation "`+kForceSSLRedirect+`"`) {
 		t.Fatalf("an authored reserved annotation: %v, want ErrReservedMetadataKey naming it", err)
 	}
 }
 
-// TestIngressHandler_PlatformAnnotations_TypedCapabilityMap: a rendering is the
-// consumer's Go value, so its annotations may arrive in a typed map. They are
-// read like the map[string]any a decoder gives, and an authored annotation is
-// still held to them.
-func TestIngressHandler_PlatformAnnotations_TypedCapabilityMap(t *testing.T) {
+// TestIngressHandler_PlatformAnnotations_TypedMap: the platform's value is a Go
+// value, so its annotations may arrive in a typed map. They are read like the
+// map[string]any a decoder gives, and an authored annotation is still held to
+// them.
+func TestIngressHandler_PlatformAnnotations_TypedMap(t *testing.T) {
 	type annotationValue string
 	for name, rendered := range map[string]any{
 		"map[string]string":         map[string]string{kSSLRedirect: "true"},
@@ -587,24 +604,44 @@ func TestIngressHandler_PlatformAnnotations_TypedCapabilityMap(t *testing.T) {
 		"map[string]any, as before": map[string]any{kSSLRedirect: "true"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			ctx := oam.TransformContext{
-				Namespace:            "default",
-				ReservedMetadataKeys: reservedIngressPrefixes,
-				Capabilities: map[string]oam.CapabilityBinding{"ingress": {Rendering: map[string]any{
-					"platformAnnotations": rendered,
-				}}},
-			}
-			ing, err := generatedIngress(t, webWithTrait(ingressTraitWith(nil)), ctx)
+			ing, err := appliedIngress(t, ingressTraitWith(map[string]any{"platformAnnotations": rendered}))
 			if err != nil {
-				t.Fatalf("transform and generate: %v", err)
+				t.Fatalf("apply and generate: %v", err)
 			}
 			if got := ing.Annotations[kSSLRedirect]; got != "true" {
 				t.Errorf("annotation %s = %q, want the platform's true", kSSLRedirect, got)
 			}
 
-			_, err = generatedIngress(t, webWithTrait(ingressTraitWith(map[string]any{"annotations": map[string]any{kSSLRedirect: "false"}})), ctx)
+			_, err = appliedIngress(t, ingressTraitWith(map[string]any{
+				"platformAnnotations": rendered, "annotations": map[string]any{kSSLRedirect: "false"},
+			}))
 			if err == nil || !strings.Contains(err.Error(), "annotations."+kSSLRedirect) || !strings.Contains(err.Error(), "cannot override it") {
 				t.Fatalf("an authored value against the platform's: %v, want it refused by key", err)
+			}
+		})
+	}
+}
+
+// TestIngressHandler_ManagedTLS_AfterAuthored: managedTLS is the platform's
+// input too, so it may be any string-keyed map. Its entry comes after the
+// authored ones, under the component's TLS Secret name.
+func TestIngressHandler_ManagedTLS_AfterAuthored(t *testing.T) {
+	for name, managed := range map[string]any{
+		"a typed map":               map[string][]string{"hosts": {"shop.example.com"}},
+		"map[string]any, as before": map[string]any{"hosts": []any{"shop.example.com"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ing, err := appliedIngress(t, ingressTraitWith(map[string]any{
+				"tls":        []any{map[string]any{"hosts": []any{"own.example.com"}, "secretName": "own-tls"}},
+				"managedTLS": managed,
+			}))
+			if err != nil {
+				t.Fatalf("apply and generate: %v", err)
+			}
+			tls := ing.Spec.TLS
+			if len(tls) != 2 || tls[0].SecretName != "own-tls" || tls[1].SecretName != "web-tls" ||
+				!slices.Equal(tls[1].Hosts, []string{"shop.example.com"}) {
+				t.Errorf("Ingress TLS = %+v, want own-tls, then web-tls for shop.example.com", tls)
 			}
 		})
 	}

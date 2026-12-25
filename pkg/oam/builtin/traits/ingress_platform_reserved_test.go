@@ -1,7 +1,6 @@
 package traits_test
 
 import (
-	stderrors "errors"
 	"strings"
 	"testing"
 
@@ -43,38 +42,17 @@ func ingressWildcardTransformer() *oam.Transformer {
 	return tr
 }
 
-// TestIngressHandler_AllowedHostnameWildcard_InlineAuthoringRejected is the Finding-1
-// regression proof: before this fix, IngressHandler.PropertySchema() described
-// allowedHostnameWildcard as platform-reserved in prose only (the doc comment above
-// PropertySchema), without the PropertySchema.PlatformReserved flag that actually
-// wires into enforcePlatformReserved (transform.go's applyTraits, for a non-sealed,
-// directly-authored trait). That let an author set the platform's hostname wildcard.
-// This test proves it cannot:authoring allowedHostnameWildcard inline on a directly-authored ingress
-// trait is rejected exactly like an authored networkPolicy is (platform_reserved_test.go,
-// TestLower_RejectsAuthoredPlatformReservedTraitProperty, mirrored here for the ingress
-// trait handler position instead of the synthetic trait-lowering-rule position).
-func TestIngressHandler_AllowedHostnameWildcard_InlineAuthoringRejected(t *testing.T) {
+// The hosts a class accepts are the Cluster Profile's to state. An author cannot
+// write them on the trait, and the refusal says where they are stated.
+func TestIngressHandler_AllowedHostnameWildcard_Refused(t *testing.T) {
 	tr := ingressWildcardTransformer()
-	_, err := tr.Transform(ingressWildcardApp("*.apps.example.com"), oam.TransformContext{Namespace: "default"})
+	_, err := tr.Transform(ingressWildcardApp("*.apps.example.com"), oam.TransformContext{Namespace: "default", Classes: ingressClasses()})
 	if err == nil {
-		t.Fatal("want error: allowedHostnameWildcard is platform-reserved and must not be authorable inline on ingress")
+		t.Fatal("want error: allowedHostnameWildcard is no property of the ingress trait")
 	}
-	if !stderrors.Is(err, oam.ErrPlatformReserved) {
-		t.Errorf("expected the error to wrap ErrPlatformReserved, got: %v", err)
-	}
-	if !strings.Contains(err.Error(), "allowedHostnameWildcard") {
-		t.Errorf("expected the error to name allowedHostnameWildcard, got: %v", err)
-	}
-}
-
-// TestIngressHandler_AllowedHostnameWildcard_Reserved pins that the schema which
-// reads this key from capability rendering declares it platform-reserved.
-func TestIngressHandler_AllowedHostnameWildcard_Reserved(t *testing.T) {
-	schema, ok := (&traits.IngressHandler{}).PropertySchema()["allowedHostnameWildcard"]
-	if !ok {
-		t.Fatal("ingress declares no allowedHostnameWildcard property")
-	}
-	if !schema.PlatformReserved {
-		t.Error("ingress must declare allowedHostnameWildcard platform-reserved")
+	for _, want := range []string{"allowedHostnameWildcard", "state `hostnames` on the class under spec.classes of the Cluster Profile"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("Transform: %v, want it to contain %q", err, want)
+		}
 	}
 }

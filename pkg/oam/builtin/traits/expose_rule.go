@@ -95,11 +95,12 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 	component := lctx.Component.Name
 
 	// The annotations the rule writes itself reach the ingress trait apart from
-	// the authored ones, as its platformAnnotations, and the TLS entry it manages
-	// as its managedTLS: only what the rule writes may arrive under those keys.
-	// "tls" and "parentRefs" are among them: the rule manages the TLS entry of an
-	// Ingress and the parent of a route, and one a caller writes would be lost.
-	for _, reserved := range []string{platformAnnotationsProperty, managedTLSProperty, "tls", "parentRefs"} {
+	// the authored ones, as its platformAnnotations, the TLS entry it manages
+	// as its managedTLS and the class it chose as platformClass: only what the
+	// rule writes may arrive under those keys. "tls" and "parentRefs" are among
+	// them: the rule manages the TLS entry of an Ingress and the parent of a
+	// route, and one a caller writes would be lost.
+	for _, reserved := range []string{platformAnnotationsProperty, managedTLSProperty, platformClassProperty, "tls", "parentRefs"} {
 		if _, authored := trait.Properties[reserved]; authored {
 			return refuseExpose(component, reserved, reserved+" is not a property of the expose trait: the trait writes it on the route itself")
 		}
@@ -182,8 +183,10 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 				props["rules"] = []any{map[string]any{}}
 			}
 		}
-		props["parentRefs"] = []any{synthesizeParentRef(class.Name, class.Namespace)}
 		emitted = oam.Trait{Type: "httproute", Properties: props}
+		if err := emitted.RenderReserved(platformClassProperty, synthesizeParentRef(class.Name, class.Namespace)); err != nil {
+			return oam.LoweringResult{}, errors.Wrap(err, "expose trait")
+		}
 	} else {
 		built, err := exposeIngress(props, trait, class, hosts, groups, redirect, redirectWritten, component, lctx)
 		if err != nil {
@@ -239,8 +242,6 @@ func exposeIngress(props map[string]any, trait *oam.Trait, class oam.ClusterClas
 		}
 		secretName = s
 	}
-	props["ingressClassName"] = class.Name
-
 	authored, _ := props["annotations"].(map[string]any)
 	platform := &exposeAnnotations{component: component, authored: authored}
 	// A certificate covers the hosts the Ingress routes: where both rules and
@@ -290,6 +291,9 @@ func exposeIngress(props map[string]any, trait *oam.Trait, class oam.ClusterClas
 	}
 
 	emitted := oam.Trait{Type: "ingress", Properties: props}
+	if err := emitted.RenderReserved(platformClassProperty, map[string]any{"name": class.Name}); err != nil {
+		return oam.Trait{}, errors.Wrap(err, "expose trait")
+	}
 	if len(platform.written) > 0 {
 		// Recorded as rendered, so the ingress trait's D3 check accepts the
 		// reserved key whether or not the engine marks this rule's output
@@ -385,6 +389,14 @@ func checkExposeValues(props map[string]any, component string) error {
 		return err
 	}
 	for _, key := range slices.Sorted(maps.Keys(props)) {
+		// `rules` is read as the two routing traits read it, which names a
+		// value by its path and stops one that contains itself.
+		if key == "rules" {
+			if _, err := authoredRules(props[key]); err != nil {
+				return refuse(key, err.Error())
+			}
+			continue
+		}
 		if path, value, found := undecodedValue(key, props[key]); found {
 			return refuse(key, fmt.Sprintf("%s holds a %T, which a decoded document does not have", path, value))
 		}

@@ -488,30 +488,16 @@ func componentPurityCall(typ string, rule oam.ComponentLoweringRule) loweringCal
 	}
 }
 
-// purityCapabilities is the one capability the purity tests add to the profile:
-// a rendering with a nested map, which a rule must not write through.
-const purityCapabilities = `  capabilities:
-    ingress:
-      rendering:
-        networkPolicy:
-          trafficSources:
-            - namespace: ingress-nginx
-`
-
-// profileCapabilities evaluates labelInvariantProfile the way `kurel build`
-// does (ParseClusterProfile, then EvaluateProfile) and returns the bindings the
-// engine hands a rule through its LoweringContext.
+// profileCapabilities returns the bindings these tests hand a rule through its
+// LoweringContext: one rendering with a nested map, which a rule must not write
+// through. It is built here, afresh each call, for the rules of these tests: a
+// profile's `ingress` binding is not read (go-kure/launcher#2076), and the rules
+// that change their input stand on the ingress fixture.
 func profileCapabilities(t *testing.T) map[string]oam.CapabilityBinding {
 	t.Helper()
-	profile, err := oam.ParseClusterProfile([]byte(labelInvariantProfile + purityCapabilities))
-	if err != nil {
-		t.Fatalf("parsing the test profile: %v", err)
-	}
-	evaluated, err := NewBuiltinTransformer().EvaluateProfile(profile)
-	if err != nil {
-		t.Fatalf("evaluating the test profile: %v", err)
-	}
-	return evaluated.Spec.Capabilities
+	return map[string]oam.CapabilityBinding{"ingress": {Rendering: map[string]any{
+		"networkPolicy": map[string]any{"trafficSources": []any{map[string]any{"namespace": "ingress-nginx"}}},
+	}}}
 }
 
 // mergedTraitProps returns the trait properties the engine hands a rule: the

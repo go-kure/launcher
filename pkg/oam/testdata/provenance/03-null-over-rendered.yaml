@@ -4,10 +4,10 @@ entries:
   path: host
   source:
     kind: capability
-    ref: ingress
-  trait: ingress
+    ref: endpoint
+  trait: endpoint
 - component: web
   path: path
   source:
     kind: authored
-  trait: ingress
+  trait: endpoint

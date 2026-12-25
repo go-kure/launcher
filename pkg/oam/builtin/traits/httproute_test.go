@@ -115,42 +115,28 @@ func TestHTTPRouteHandler_Apply_SubAppNaming(t *testing.T) {
 	}
 }
 
-func TestHTTPRouteHandler_Apply_Scope(t *testing.T) {
-	h := &HTTPRouteHandler{}
+// The trait has no `scope`: `name` tells two traits of one component apart, and
+// a written `scope` is refused also beside one.
+func TestHTTPRouteHandler_Apply_ScopeRefused(t *testing.T) {
 	app := stack.NewApplication("web", "default", &mockServicePortConfig{port: 80})
-
-	bundle := &stack.Bundle{}
-	trait := &oam.Trait{
-		Type: "httproute",
-		Properties: map[string]any{
+	for _, name := range []string{"", "explicit"} {
+		props := map[string]any{
 			"scope":      "external",
 			"parentRefs": []any{map[string]any{"name": "gw"}},
 			"rules":      []any{map[string]any{}},
-		},
-	}
-	if err := h.Apply(trait, app, bundle); err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-	if bundle.Applications[0].Name != "web-httproute-external" {
-		t.Errorf("sub-app name = %q, want \"web-httproute-external\"", bundle.Applications[0].Name)
-	}
-
-	// name wins over scope
-	bundle2 := &stack.Bundle{}
-	trait2 := &oam.Trait{
-		Type: "httproute",
-		Properties: map[string]any{
-			"name":       "explicit",
-			"scope":      "external",
-			"parentRefs": []any{map[string]any{"name": "gw"}},
-			"rules":      []any{map[string]any{}},
-		},
-	}
-	if err := h.Apply(trait2, app, bundle2); err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-	if bundle2.Applications[0].Name != "explicit" {
-		t.Errorf("sub-app name = %q, want \"explicit\"", bundle2.Applications[0].Name)
+		}
+		if name != "" {
+			props["name"] = name
+		}
+		bundle := &stack.Bundle{}
+		err := (&HTTPRouteHandler{}).Apply(&oam.Trait{Type: "httproute", Properties: props}, app, bundle)
+		want := "scope is not a property of the httproute trait: write `name` to tell two traits of one component apart"
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("name %q: Apply = %v, want it to contain %q", name, err, want)
+		}
+		if len(bundle.Applications) != 0 {
+			t.Errorf("name %q: a refused trait added %d sub-applications", name, len(bundle.Applications))
+		}
 	}
 }
 

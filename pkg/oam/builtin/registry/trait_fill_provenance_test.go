@@ -155,20 +155,6 @@ func traitFillCases() []traitFillCase {
 	add("httproute", "", "rules[0].matches[0].headers[0].type",
 		route(map[string]any{"headers": []any{map[string]any{"name": "x-tenant", "value": "a"}}}),
 		nil, "RegularExpression", "rules", "matches", "headers", "type")
-	// The namespace of the gateway a capability names: filled when the rendering
-	// names the gateway alone, rendered when it names the namespace too.
-	gateway := func(rendering map[string]any) traitDoc {
-		return traitDoc{
-			props: map[string]any{"servicePort": 8080, "rules": []any{map[string]any{}}},
-			caps:  map[string]oam.CapabilityBinding{"httproute": {Rendering: rendering}},
-		}
-	}
-	cases = append(cases, traitFillCase{
-		trait: "httproute", schemaPath: "gatewayNamespace", path: "gatewayNamespace",
-		omitted: gateway(map[string]any{"gatewayName": "gw"}),
-		written: gateway(map[string]any{"gatewayName": "gw", "gatewayNamespace": "infra"}),
-	})
-
 	add("pvc", "accessModes", "accessModes", map[string]any{"name": "data", "size": "1Gi"}, nil, []any{"ReadWriteMany"}, "accessModes")
 
 	// The sidecar and init-container traits carry one entry of the component's own
@@ -216,16 +202,6 @@ func traitFillCases() []traitFillCase {
 	addName("ingress", "name", oam.NameRoleIngress, ing)
 	addName("httproute", "name", oam.NameRoleHTTPRoute, pathMatch)
 	addName("external-secret", "targetSecretName", oam.NameRoleExternalSecret, es)
-	// The managed TLS entry is platform-reserved: a capability renders it.
-	managed := func(entry map[string]any) traitDoc {
-		return traitDoc{props: ing, caps: map[string]oam.CapabilityBinding{"ingress": {Rendering: map[string]any{"managedTLS": entry}}}}
-	}
-	cases = append(cases, traitFillCase{
-		trait: "ingress", path: "managedTLS.secretName", nameRole: oam.NameRoleTLSSecret,
-		omitted: managed(map[string]any{"hosts": []any{"a.example.com"}}),
-		written: managed(map[string]any{"hosts": []any{"a.example.com"}, "secretName": "own-tls"}),
-	})
-
 	add("volsync", "", "repository", vs, nil, "own-repository", "repository")
 	add("external-secret", "", "data[0].remoteRef.key", es, nil, "team/db", "data", "remoteRef", "key")
 	add("external-secret", "", "data[0].remoteRef.property", es, nil, "pw", "data", "remoteRef", "property")
@@ -289,7 +265,12 @@ func traitFillApplication(t *testing.T, c traitFillCase, doc traitDoc) (*oam.App
 	if policy == nil {
 		policy = &defaultsPolicy{}
 	}
-	return validated, oam.TransformContext{Namespace: "default", Policy: policy, Capabilities: doc.caps, Classes: doc.classes}
+	classes := doc.classes
+	if c.trait == "ingress" {
+		// An authored ingress takes its IngressClass from the profile's classes.
+		classes = []oam.ClusterClass{{Name: "nginx", Type: "networking.k8s.io/v1/IngressClass", Default: true}}
+	}
+	return validated, oam.TransformContext{Namespace: "default", Policy: policy, Capabilities: doc.caps, Classes: classes}
 }
 
 // A value the handler filled is reported as built in, at the path the author
@@ -390,6 +371,27 @@ func TestTraitFills_PolicyFilledPathIsThePolicys(t *testing.T) {
 	}
 }
 
+// An ingress `expose` emitted is handed a managedTLS that names no Secret, so
+// the handler's default name is reported as built in. The class `expose` chose
+// is the rule's output.
+func TestTraitFills_ExposeEmittedIngress(t *testing.T) {
+	c := traitFillCase{trait: "expose"}
+	prov, _ := traitProvenance(t, c, traitDoc{
+		props: map[string]any{"hostnames": []any{"a.example.com"}, "servicePort": 8080},
+		classes: []oam.ClusterClass{
+			{Name: "nginx", Type: "networking.k8s.io/v1/IngressClass", Default: true},
+			{Name: "le", Type: "cert-manager.io/v1/ClusterIssuer", Default: true},
+		},
+	})
+	got := entriesOf(prov, owner{component: "app", trait: "ingress"})
+	if want := (oam.Source{Kind: oam.SourceBuiltin, Ref: "ingress.managedTLS.secretName"}); got["managedTLS.secretName"] != want {
+		t.Errorf("managedTLS.secretName = %+v, want %+v", got["managedTLS.secretName"], want)
+	}
+	if got["platformClass.name"].Kind != oam.SourceRendered {
+		t.Errorf("platformClass.name = %+v, want rendered by the rule", got["platformClass.name"])
+	}
+}
+
 // The scaler fills a CPU target only where the author wrote no target at all: a
 // memory target alone leaves no CPU target, so none is reported.
 func TestTraitFills_ScalerMemoryTargetAloneFillsNoCPUTarget(t *testing.T) {
@@ -428,26 +430,6 @@ func TestTraitFills_HTTPRouteUnknownMatchTypeIsRefused(t *testing.T) {
 				t.Fatalf("err = %v, want it to contain %q", err, tc.want)
 			}
 		})
-	}
-}
-
-// A value a capability rendered that the handler replaces with its own is a fill
-// as an authored one is: the entry names the fill, not the capability.
-func TestTraitFills_ReplacedCapabilityValueIsBuiltin(t *testing.T) {
-	c := traitFillCase{trait: "httproute"}
-	prov, _ := traitProvenance(t, c, traitDoc{
-		props: map[string]any{"servicePort": 8080, "rules": []any{map[string]any{}}},
-		caps: map[string]oam.CapabilityBinding{"httproute": {Rendering: map[string]any{
-			"gatewayName":      "gw",
-			"gatewayNamespace": "",
-		}}},
-	})
-	got := entriesOf(prov, owner{component: "app", trait: "httproute"})
-	if want := (oam.Source{Kind: oam.SourceBuiltin, Ref: "httproute.gatewayNamespace"}); got["gatewayNamespace"] != want {
-		t.Errorf("gatewayNamespace = %+v, want %+v", got["gatewayNamespace"], want)
-	}
-	if got["gatewayName"].Kind != oam.SourceCapability {
-		t.Errorf("gatewayName = %+v, want the capability: the handler keeps that value", got["gatewayName"])
 	}
 }
 

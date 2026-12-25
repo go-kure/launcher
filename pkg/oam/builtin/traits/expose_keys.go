@@ -16,7 +16,7 @@ var exposeConsumedByRule = []string{"class", "httpsRedirect", "allowedGroups", "
 // key map tests of the registry package.
 var exposeBuiltPlaces = map[string]map[string][]string{
 	"ingress": {
-		"class":      {"ingressClassName", platformAnnotationsProperty, managedTLSProperty, "networkPolicy.trafficSources"},
+		"class":      {platformClassProperty, platformAnnotationsProperty, managedTLSProperty, "networkPolicy.trafficSources"},
 		"secretName": {managedTLSProperty + ".secretName"},
 		// The first host brings TLS, and with it the redirect annotations.
 		"hostnames":     {"rules", managedTLSProperty + ".hosts", platformAnnotationsProperty},
@@ -25,7 +25,7 @@ var exposeBuiltPlaces = map[string]map[string][]string{
 		"allowedGroups": {platformAnnotationsProperty},
 	},
 	"httproute": {
-		"class":     {"parentRefs", "networkPolicy.trafficSources"},
+		"class":     {platformClassProperty, "networkPolicy.trafficSources"},
 		"hostnames": {"rules"},
 	},
 }

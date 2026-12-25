@@ -227,7 +227,7 @@ func exposeKeyVariants(trait string) map[string][]keyVariant {
 	}
 	if trait == "httproute" {
 		out["class"] = []keyVariant{{name: "the other gateway", base: hosted, value: "internal",
-			moves: at("parentRefs", "networkPolicy.trafficSources")}}
+			moves: at("platformClass", "networkPolicy.trafficSources")}}
 		out["rules"] = []keyVariant{{name: "gateway", base: bare, value: routes, moves: at("rules")}}
 		out["hostnames"] = []keyVariant{
 			{name: "gateway", base: bare, value: hosts, moves: at("hostnames", "rules")},
@@ -238,7 +238,7 @@ func exposeKeyVariants(trait string) map[string][]keyVariant {
 	}
 	internal := map[string]any{"class": "internal"}
 	out["class"] = []keyVariant{{name: "a class with no issuer", base: hosted, value: "internal",
-		moves: at("ingressClassName", "platformAnnotations", "managedTLS", "networkPolicy.trafficSources")}}
+		moves: at("platformClass", "platformAnnotations", "managedTLS", "networkPolicy.trafficSources")}}
 	out["rules"] = []keyVariant{
 		{name: "with an issuer", base: bare, value: rules, moves: at("rules", "managedTLS.hosts", "platformAnnotations")},
 		{name: "without one", base: internal, value: rules, moves: at("rules"), idle: at("managedTLS.hosts", "platformAnnotations")},
@@ -338,8 +338,7 @@ func TestLoweringKeys_TraitValueReachesTheDeclaredPlaces(t *testing.T) {
 // The report names an expose trait's places under whichever member of the
 // component holds the emitted trait, so a trait place is matched by component,
 // trait and path. What the class supplies reads as rendered by the rule: the
-// IngressClass name, and the namespace of the Gateway, which the rule moves to
-// the parent reference.
+// IngressClass name, and the namespace of the Gateway, both in platformClass.
 func TestLoweringKeys_ExposeInTheReport(t *testing.T) {
 	d, ok := keyedTraitRules()["expose"]
 	if !ok {
@@ -349,7 +348,7 @@ func TestLoweringKeys_ExposeInTheReport(t *testing.T) {
 	const image = "ghcr.io/org/app:v1"
 	annotations := map[string]any{"example.org/a": "b"}
 	// supplied is one path of each trait that only the class can have supplied.
-	supplied := map[string]string{"ingress": "ingressClassName", "httproute": "parentRefs[0].namespace"}
+	supplied := map[string]string{"ingress": "platformClass.name", "httproute": "platformClass.namespace"}
 	components := map[string]struct {
 		typ    string
 		props  map[string]any

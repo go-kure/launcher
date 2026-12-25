@@ -30,7 +30,6 @@ func traitServiceRoute(traitType, serviceName string, servicePort int) oam.Trait
 			"paths": []any{map[string]any{"path": "/"}},
 		}}
 	case "httproute":
-		props["parentRefs"] = []any{map[string]any{"name": "gw"}}
 		props["rules"] = []any{map[string]any{}}
 	}
 	return oam.Trait{Type: traitType, Properties: props}
@@ -46,11 +45,11 @@ func traitServiceTransformer() *oam.Transformer {
 	return tr
 }
 
-func traitServiceCapabilities(traitType string) map[string]oam.CapabilityBinding {
+func traitServiceClasses(traitType string) []oam.ClusterClass {
 	if traitType == "ingress" {
-		return ingressNetworkPolicyCapabilities("ingress-nginx")
+		return ingressClasses("ingress-nginx")
 	}
-	return httprouteNetworkPolicyCapabilities("gateway-system")
+	return gatewayClasses("gateway-system")
 }
 
 func traitServiceSourceNamespace(traitType string) string {
@@ -96,7 +95,7 @@ func transformTraitService(t *testing.T, traitType string, comps []oam.Component
 		Spec:       oam.ApplicationSpec{Components: comps},
 	}
 	cluster, _, err := traitServiceTransformer().TransformWithPolicy(app,
-		oam.TransformContext{Namespace: "default", Capabilities: traitServiceCapabilities(traitType)})
+		oam.TransformContext{Namespace: "default", Classes: traitServiceClasses(traitType)})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
@@ -244,7 +243,7 @@ func TestTransform_TraitServiceName_NamedBackendKeepsTheServicePort(t *testing.T
 		}, billingComponents()...)},
 	}
 	_, _, err := traitServiceTransformer().TransformWithPolicy(app,
-		oam.TransformContext{Namespace: "default", Capabilities: traitServiceCapabilities("ingress")})
+		oam.TransformContext{Namespace: "default", Classes: traitServiceClasses("ingress")})
 	if err == nil || !strings.Contains(err.Error(), "cannot route implicit backend to port 9000") {
 		t.Errorf("TransformWithPolicy: %v, want port 9000 refused on the default backend", err)
 	}

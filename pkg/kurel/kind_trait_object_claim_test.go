@@ -83,19 +83,15 @@ func claimKind(name, typ, properties string) string {
 // policies under a role too, as the same kind, so a networkpolicy component
 // under one of those names is refused with both named.
 func TestNetworkPolicyKind_HeldAgainstASynthesizedPolicy(t *testing.T) {
-	// A profile whose ingress capability names a traffic source: the synthesis
-	// then opens the backend's port to it.
+	// A profile whose IngressClass names a traffic source: the synthesis then
+	// opens the backend's port to it.
 	const profile = `apiVersion: launcher.gokure.dev/v1alpha1
 kind: ClusterProfile
 metadata:
   name: test-cluster
 spec:
-  capabilities:
-    ingress:
-      rendering:
-        networkPolicy:
-          trafficSources:
-            - namespace: ingress-nginx
+  classes:
+    - {name: nginx, type: networking.k8s.io/v1/IngressClass, default: true, trafficFrom: [{namespace: ingress-nginx}]}
 `
 	workload := claimWorkload("api", claimIngressTrait)
 	docs, err := buildWithProfile(t, duplicateApp(workload, "", ""), profile)

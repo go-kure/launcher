@@ -1,0 +1,148 @@
+package traits
+
+import (
+	"maps"
+	"slices"
+
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
+)
+
+// What the `ingress` and `httproute` traits share about their class
+// (go-kure/launcher#2076). An authored trait writes an alias in `class`, or
+// nothing, and the engine resolves it from the Cluster Profile. A lowering rule
+// that already chose the class (`expose`) writes it as platformClass, so the
+// engine resolves nothing for the trait it emits, and the rule's own checks and
+// report lines are the only ones.
+
+// platformClassProperty is the class a lowering rule chose: `name`, and
+// `namespace` for a Gateway. It is platform-reserved, so an author cannot write
+// it.
+const platformClassProperty = "platformClass"
+
+// The properties the routing traits no longer have, each with where its value is
+// stated now. `scope` is read off every trait by the engine, so the schema cannot
+// refuse it and the handler does.
+var (
+	ingressRemoved = map[string]string{
+		"ingressClassName":        exposeClassHint,
+		"allowedHostnameWildcard": "state `hostnames` on the class under spec.classes of the Cluster Profile",
+		"scope":                   routeScopeHint,
+	}
+	httpRouteRemoved = map[string]string{
+		"gatewayName":      exposeClassHint,
+		"gatewayNamespace": exposeClassHint,
+		"scope":            routeScopeHint,
+	}
+)
+
+const routeScopeHint = "write `name` to tell two traits of one component apart"
+
+// refuseRemoved refuses a property of removed, the first in key order.
+func refuseRemoved(props map[string]any, removed map[string]string, traitType string) error {
+	for _, key := range slices.Sorted(maps.Keys(removed)) {
+		if _, written := props[key]; written {
+			return errors.Errorf("%s is not a property of the %s trait: %s", key, traitType, removed[key])
+		}
+	}
+	return nil
+}
+
+// platformClassOf reads platformClass. Where it is written, `class` beside it is
+// refused: one of the two would be dropped.
+func platformClassOf(props map[string]any) (oam.ClusterClass, bool, error) {
+	raw := props[platformClassProperty]
+	if oam.IsNullValue(raw) {
+		return oam.ClusterClass{}, false, nil
+	}
+	object, ok := raw.(map[string]any)
+	if !ok {
+		return oam.ClusterClass{}, false, errors.Errorf("%s: expected object, got %T", platformClassProperty, raw)
+	}
+	name, _ := object["name"].(string)
+	if name == "" {
+		return oam.ClusterClass{}, false, errors.Errorf("%s: required field 'name' missing or not a string", platformClassProperty)
+	}
+	if !oam.IsNullValue(props["class"]) {
+		return oam.ClusterClass{}, false, errors.Errorf("`class` may not be written beside %s", platformClassProperty)
+	}
+	namespace, _ := object["namespace"].(string)
+	return oam.ClusterClass{Name: name, Namespace: namespace}, true, nil
+}
+
+// withRouteClass returns the trait's properties with the class the engine
+// resolved written as platformClass, and its trafficFrom as the network policy
+// sources where no rule wrote any. It returns the properties as they are, and
+// false, for a trait the engine resolved no class for.
+func withRouteClass(trait *oam.Trait) (map[string]any, oam.ClusterClass, bool) {
+	class, ok := trait.Class("class")
+	if !ok {
+		return trait.Properties, oam.ClusterClass{}, false
+	}
+	props := maps.Clone(trait.Properties)
+	delete(props, "class")
+	chosen := map[string]any{"name": class.Name}
+	if class.Namespace != "" {
+		chosen["namespace"] = class.Namespace
+	}
+	props[platformClassProperty] = chosen
+	if oam.IsNullValue(props["networkPolicy"]) && len(class.TrafficFrom) > 0 {
+		props["networkPolicy"] = map[string]any{"trafficSources": trafficSources(class.TrafficFrom)}
+	}
+	return props, class, true
+}
+
+// checkRouteClass holds the hosts of a route to the class it was given, and
+// reports what the class leaves unchecked. props are the ones withRouteClass
+// returned.
+func checkRouteClass(trait *oam.Trait, props map[string]any, class oam.ClusterClass, hosts []string, component string) error {
+	if err := checkClassHosts(class, hosts, component); err != nil {
+		return err
+	}
+	if len(hosts) > 0 && len(class.Hostnames) == 0 {
+		trait.Warnf("the class %q states no hostnames, so host names are not checked", class.Name)
+	}
+	if oam.IsNullValue(props["networkPolicy"]) {
+		trait.Warnf("the class %q states no trafficFrom, so the trait adds no NetworkPolicy rule for its traffic", class.Name)
+	}
+	return nil
+}
+
+// UnsupportedFieldHint points a written property the ingress trait no longer
+// has at where its value is stated now.
+func (h *IngressHandler) UnsupportedFieldHint(key string) string { return ingressRemoved[key] }
+
+// RequiredClass implements oam.TraitRequiredClass: an Ingress takes a class,
+// unless a lowering rule chose it.
+func (h *IngressHandler) RequiredClass(props map[string]any) string {
+	if !oam.IsNullValue(props[platformClassProperty]) {
+		return ""
+	}
+	return "class"
+}
+
+// UnsupportedFieldHint points a written property the httproute trait no longer
+// has at where its value is stated now.
+func (h *HTTPRouteHandler) UnsupportedFieldHint(key string) string { return httpRouteRemoved[key] }
+
+// RequiredClass implements oam.TraitRequiredClass: an HTTPRoute takes a Gateway
+// class, unless a lowering rule chose it or parentRefs names the Gateway. A
+// parentRefs that is no list is left to Apply to refuse.
+func (h *HTTPRouteHandler) RequiredClass(props map[string]any) string {
+	if !oam.IsNullValue(props[platformClassProperty]) {
+		return ""
+	}
+	if refs, err := authoredList(props, "parentRefs"); err != nil || len(refs) > 0 {
+		return ""
+	}
+	return "class"
+}
+
+// RefusePackageBuild implements oam.PackageBuildRefuser: a package is built for
+// no one cluster, so it takes no parentRefs, which name a Gateway of one.
+func (h *HTTPRouteHandler) RefusePackageBuild(props map[string]any) error {
+	if refs, err := authoredList(props, "parentRefs"); err == nil && len(refs) == 0 {
+		return nil
+	}
+	return errors.New("parentRefs names a Gateway of one cluster: write `class`, or nothing for the Cluster Profile's default Gateway class")
+}

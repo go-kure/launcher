@@ -50,7 +50,7 @@ func TestTransform_PortlessHeadlessService_RefusesTraitServicePort(t *testing.T)
 		t.Run(name, func(t *testing.T) {
 			_, _, err := serviceKindTransformer().TransformWithPolicy(
 				headlessRoutingApp(portlessHeadlessService(trait)),
-				oam.TransformContext{Namespace: "default"})
+				oam.TransformContext{Namespace: "default", Classes: ingressClasses()})
 			want := `servicePort may not be set on component "db": its Service has no ports`
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Fatalf("error = %v, want one containing %q", err, want)
@@ -77,7 +77,7 @@ func TestTransform_PortlessHeadlessService_IsNotAnExternalBackend(t *testing.T) 
 	}
 	cluster, _, err := serviceKindTransformer().TransformWithPolicy(
 		headlessRoutingApp(portlessHeadlessService(), web),
-		oam.TransformContext{Namespace: "default", Capabilities: ingressNetworkPolicyCapabilities("ingress-nginx")})
+		oam.TransformContext{Namespace: "default", Classes: ingressClasses("ingress-nginx")})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}

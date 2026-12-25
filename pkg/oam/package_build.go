@@ -25,10 +25,10 @@ import (
 // (CheckPackageObjects). The caller of both is the package build's Build
 // (go-kure/launcher#2080); no command asks for either.
 
-// PackageBuildRefuser is an optional interface of a ComponentHandler and of a
-// PolicyHandler. Under TransformContext.PackageBuild it is asked, after
-// lowering and before any handler runs, whether a package build takes the
-// component or the policy with these properties.
+// PackageBuildRefuser is an optional interface of a ComponentHandler, a
+// TraitHandler and a PolicyHandler. Under TransformContext.PackageBuild it is
+// asked, after lowering and before any handler runs, whether a package build
+// takes the component, the trait or the policy with these properties.
 type PackageBuildRefuser interface {
 	// RefusePackageBuild returns why a package build does not take it, nil when
 	// it does.
@@ -56,6 +56,13 @@ func (t *Transformer) refusePackageBuild(app *Application, domain string) error 
 		if r, ok := t.findComponentHandler(c.Type).(PackageBuildRefuser); ok {
 			if err := r.RefusePackageBuild(c.Properties); err != nil {
 				refuse(refusedComponent(c), err)
+			}
+		}
+		for _, trait := range c.Traits {
+			if r, ok := t.findTraitHandler(trait.Type).(PackageBuildRefuser); ok {
+				if err := r.RefusePackageBuild(trait.Properties); err != nil {
+					refuse(fmt.Sprintf("component %q: trait %q", authoredComponent(c), trait.Type), err)
+				}
 			}
 		}
 	}

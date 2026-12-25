@@ -19,27 +19,6 @@ import (
 	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
 
-// capabilityNetworkPolicy supplies networkPolicy via a trait's capability rendering —
-// the only way to set it now that it is platform-reserved (D3) — instead of authoring
-// it inline in the trait's own Properties.
-func capabilityNetworkPolicy(traitType string, networkPolicy map[string]any) map[string]oam.CapabilityBinding {
-	return map[string]oam.CapabilityBinding{
-		traitType: {Rendering: map[string]any{"networkPolicy": networkPolicy}},
-	}
-}
-
-func ingressNetworkPolicyCapabilities(namespace string) map[string]oam.CapabilityBinding {
-	return capabilityNetworkPolicy("ingress", map[string]any{
-		"trafficSources": []any{map[string]any{"namespace": namespace}},
-	})
-}
-
-func httprouteNetworkPolicyCapabilities(namespace string) map[string]oam.CapabilityBinding {
-	return capabilityNetworkPolicy("httproute", map[string]any{
-		"trafficSources": []any{map[string]any{"namespace": namespace}},
-	})
-}
-
 func ingressTrafficSourcesTrait(extra map[string]any) *oam.Trait {
 	props := map[string]any{
 		"rules": []any{
@@ -204,7 +183,7 @@ func TestTransform_IngressTrafficSources_SynthesizesNetworkPolicy(t *testing.T) 
 		},
 	}
 
-	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Capabilities: ingressNetworkPolicyCapabilities("ingress-nginx")})
+	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses("ingress-nginx")})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
@@ -370,7 +349,6 @@ func TestTransform_BackendRef_RetargetsToBackendComponent(t *testing.T) {
 					Traits: []oam.Trait{{
 						Type: "httproute",
 						Properties: map[string]any{
-							"parentRefs": []any{map[string]any{"name": "gw"}},
 							"rules": []any{map[string]any{
 								"backendRefs": []any{map[string]any{"name": "backend", "port": 9000}},
 							}},
@@ -386,7 +364,7 @@ func TestTransform_BackendRef_RetargetsToBackendComponent(t *testing.T) {
 		},
 	}
 
-	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Capabilities: httprouteNetworkPolicyCapabilities("gateway-system")})
+	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: gatewayClasses("gateway-system")})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
@@ -431,7 +409,6 @@ func TestTransform_BackendRef_Unresolvable_LeavesAuthored(t *testing.T) {
 				Traits: []oam.Trait{{
 					Type: "httproute",
 					Properties: map[string]any{
-						"parentRefs": []any{map[string]any{"name": "gw"}},
 						"rules": []any{map[string]any{
 							"backendRefs": []any{map[string]any{"name": "external-svc", "port": 9000}},
 						}},
@@ -441,7 +418,7 @@ func TestTransform_BackendRef_Unresolvable_LeavesAuthored(t *testing.T) {
 		},
 	}
 
-	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Capabilities: httprouteNetworkPolicyCapabilities("gateway-system")})
+	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: gatewayClasses("gateway-system")})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
@@ -492,7 +469,7 @@ func TestTransform_IngressBackendPath_RetargetsToBackend(t *testing.T) {
 		},
 	}
 
-	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Capabilities: ingressNetworkPolicyCapabilities("ingress-nginx")})
+	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses("ingress-nginx")})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
@@ -576,7 +553,7 @@ func backendPathPolicy(t *testing.T, port int) *networkingv1.NetworkPolicy {
 		},
 	}
 
-	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Capabilities: ingressNetworkPolicyCapabilities("ingress-nginx")})
+	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses("ingress-nginx")})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
@@ -612,7 +589,6 @@ func TestTransform_BackendRef_ResolvesViaServiceName(t *testing.T) {
 					Traits: []oam.Trait{{
 						Type: "httproute",
 						Properties: map[string]any{
-							"parentRefs": []any{map[string]any{"name": "gw"}},
 							"rules": []any{map[string]any{
 								// Names the statefulset's headless Service, not its component name.
 								"backendRefs": []any{map[string]any{"name": "db-headless", "port": 5432}},
@@ -630,7 +606,7 @@ func TestTransform_BackendRef_ResolvesViaServiceName(t *testing.T) {
 		},
 	}
 
-	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Capabilities: httprouteNetworkPolicyCapabilities("gateway-system")})
+	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: gatewayClasses("gateway-system")})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
@@ -675,7 +651,6 @@ func TestTransform_BackendRef_SelfTarget_Unchanged(t *testing.T) {
 				Traits: []oam.Trait{{
 					Type: "httproute",
 					Properties: map[string]any{
-						"parentRefs": []any{map[string]any{"name": "gw"}},
 						"rules": []any{map[string]any{
 							"backendRefs": []any{map[string]any{"name": "web", "port": 8080}},
 						}},
@@ -685,7 +660,7 @@ func TestTransform_BackendRef_SelfTarget_Unchanged(t *testing.T) {
 		},
 	}
 
-	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Capabilities: httprouteNetworkPolicyCapabilities("gateway-system")})
+	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: gatewayClasses("gateway-system")})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
@@ -804,9 +779,9 @@ func TestTransform_Domain_PodSelectorKeys(t *testing.T) {
 			}
 
 			ctx := oam.TransformContext{
-				Namespace:    "default",
-				Domain:       tc.domain,
-				Capabilities: ingressNetworkPolicyCapabilities("ingress-nginx"),
+				Namespace: "default",
+				Domain:    tc.domain,
+				Classes:   ingressClasses("ingress-nginx"),
 				EgressPeers: map[string][]netpol.EgressPeer{
 					"web": {{Namespace: "db", PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "postgres"}}, Ports: []intstr.IntOrString{intstr.FromInt32(5432)}}},
 				},
@@ -918,7 +893,7 @@ func TestTransform_ExternalBackend_Ingress_WithSelector_SynthesizesNP(t *testing
 	tr.RegisterBuiltinTrait("ingress", &traits.IngressHandler{})
 
 	app := ingressExternalBackendApp("external-svc", 8081, map[string]any{"app.kubernetes.io/name": "external"})
-	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Capabilities: ingressNetworkPolicyCapabilities("ingress-nginx")})
+	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses("ingress-nginx")})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
@@ -960,7 +935,6 @@ func TestTransform_ExternalBackend_HTTPRoute_WithSelector_SynthesizesNP(t *testi
 				Traits: []oam.Trait{{
 					Type: "httproute",
 					Properties: map[string]any{
-						"parentRefs": []any{map[string]any{"name": "gw"}},
 						"rules": []any{map[string]any{
 							"backendRefs": []any{map[string]any{
 								"name":            "external-svc",
@@ -973,7 +947,7 @@ func TestTransform_ExternalBackend_HTTPRoute_WithSelector_SynthesizesNP(t *testi
 			}},
 		},
 	}
-	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Capabilities: httprouteNetworkPolicyCapabilities("gateway-system")})
+	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: gatewayClasses("gateway-system")})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
@@ -994,7 +968,7 @@ func TestTransform_ExternalBackend_WithoutSelector_LeavesAuthored(t *testing.T) 
 	tr.RegisterBuiltinTrait("ingress", &traits.IngressHandler{})
 
 	app := ingressExternalBackendApp("external-svc", 8081, nil)
-	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default"})
+	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses()})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
@@ -1032,7 +1006,7 @@ func TestTransform_ExternalBackend_MixedSelectorPresence_DoesNotWiden(t *testing
 			}},
 		},
 	}
-	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Capabilities: ingressNetworkPolicyCapabilities("ingress-nginx")})
+	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses("ingress-nginx")})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
@@ -1074,7 +1048,7 @@ func TestTransform_ExternalBackend_ConflictingSelectorsInTrait_Rejected(t *testi
 			}},
 		},
 	}
-	_, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Capabilities: ingressNetworkPolicyCapabilities("ingress-nginx")})
+	_, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses("ingress-nginx")})
 	assertSelectorConflict(t, err, `backend service "external-svc" given conflicting backendSelector values`)
 }
 
@@ -1120,7 +1094,7 @@ func TestTransform_ExternalBackend_ConflictingSelectorsAcrossRouters_FailsTransf
 		Metadata:   oam.Metadata{Name: "myapp", Namespace: "default"},
 		Spec:       oam.ApplicationSpec{Components: []oam.Component{mkRouter("router-a", "external"), mkRouter("router-b", "other")}},
 	}
-	_, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Capabilities: ingressNetworkPolicyCapabilities("ingress-nginx")})
+	_, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses("ingress-nginx")})
 	assertSelectorConflict(t, err, `external backend Service "external-svc" in namespace "default" given conflicting backendSelector values`)
 }
 
@@ -1139,7 +1113,7 @@ func TestTransform_ExternalBackend_NameCollisionWithEmittedComponent_FailsTransf
 	newApp := func() *oam.Application {
 		return externalBackendCollisionApp()
 	}
-	ctx := oam.TransformContext{Namespace: "default", Capabilities: httprouteNetworkPolicyCapabilities("gateway-system")}
+	ctx := oam.TransformContext{Namespace: "default", Classes: gatewayClasses("gateway-system")}
 	want := `synthesized NetworkPolicy "db-allow-ingress-traffic": name collision: NetworkPolicy.networking.k8s.io "default/db-allow-ingress-traffic" is named by ` +
 		`component "db" (role "netpol-synth", its default) and by external backend Service "db" (role "netpol-synth", its default); give one of them another name`
 	if _, _, err := tr.TransformWithPolicy(newApp(), ctx); err == nil || !strings.Contains(err.Error(), want) {
@@ -1214,7 +1188,6 @@ func externalBackendCollisionApp() *oam.Application {
 					Traits: []oam.Trait{{
 						Type: "httproute",
 						Properties: map[string]any{
-							"parentRefs":  []any{map[string]any{"name": "gw"}},
 							"servicePort": 5432,
 							"rules":       []any{map[string]any{}},
 						},
@@ -1227,7 +1200,6 @@ func externalBackendCollisionApp() *oam.Application {
 					Traits: []oam.Trait{{
 						Type: "httproute",
 						Properties: map[string]any{
-							"parentRefs": []any{map[string]any{"name": "gw"}},
 							// Bare external Service "db", owned by no component → unresolved → db-allow-ingress-traffic.
 							"rules": []any{map[string]any{"backendRefs": []any{map[string]any{
 								"name": "db", "port": 8080,
@@ -1268,7 +1240,6 @@ func TestTransform_ExternalBackend_NameNoCollisionWhenComponentHasNoPolicy(t *te
 					Traits: []oam.Trait{{
 						Type: "httproute",
 						Properties: map[string]any{
-							"parentRefs": []any{map[string]any{"name": "gw"}},
 							"rules": []any{map[string]any{"backendRefs": []any{map[string]any{
 								"name": "db", "port": 8080,
 								"backendSelector": map[string]any{"matchLabels": map[string]any{"app.kubernetes.io/name": "external"}},
@@ -1279,7 +1250,7 @@ func TestTransform_ExternalBackend_NameNoCollisionWhenComponentHasNoPolicy(t *te
 			},
 		},
 	}
-	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Capabilities: httprouteNetworkPolicyCapabilities("gateway-system")})
+	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: gatewayClasses("gateway-system")})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
@@ -1309,7 +1280,6 @@ func TestTransform_ExternalBackend_SelectorOnSiblingComponent_Ignored(t *testing
 					Traits: []oam.Trait{{
 						Type: "httproute",
 						Properties: map[string]any{
-							"parentRefs": []any{map[string]any{"name": "gw"}},
 							"rules": []any{map[string]any{"backendRefs": []any{map[string]any{
 								"name": "backend", "port": 9000,
 								"backendSelector": map[string]any{"matchLabels": map[string]any{"app.kubernetes.io/name": "external"}},
@@ -1321,7 +1291,7 @@ func TestTransform_ExternalBackend_SelectorOnSiblingComponent_Ignored(t *testing
 			},
 		},
 	}
-	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Capabilities: httprouteNetworkPolicyCapabilities("gateway-system")})
+	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: gatewayClasses("gateway-system")})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
@@ -1362,7 +1332,7 @@ func TestTransform_ExternalBackend_SelectorOnSelfBackend_Rejected(t *testing.T) 
 			}},
 		},
 	}
-	if _, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default"}); err == nil {
+	if _, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses()}); err == nil {
 		t.Fatal("expected an error for backendSelector on a self/implicit backend")
 	}
 }
@@ -1374,7 +1344,7 @@ func TestTransform_ExternalBackend_EmptyMatchLabels_Rejected(t *testing.T) {
 	tr.RegisterBuiltinTrait("ingress", &traits.IngressHandler{})
 
 	app := ingressExternalBackendApp("external-svc", 8081, map[string]any{})
-	if _, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default"}); err == nil {
+	if _, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses()}); err == nil {
 		t.Fatal("expected an error for an empty matchLabels backendSelector")
 	}
 }
@@ -1409,7 +1379,7 @@ func TestTransform_ExternalBackend_MultipleServices_DistinctNames(t *testing.T) 
 			}},
 		},
 	}
-	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Capabilities: ingressNetworkPolicyCapabilities("ingress-nginx")})
+	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses("ingress-nginx")})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
@@ -1442,7 +1412,6 @@ func TestTransform_BackendRef_RetargetsAcrossTierBundles(t *testing.T) {
 					Traits: []oam.Trait{{
 						Type: "httproute",
 						Properties: map[string]any{
-							"parentRefs": []any{map[string]any{"name": "gw"}},
 							"rules": []any{map[string]any{
 								"backendRefs": []any{map[string]any{"name": "db-headless", "port": 5432}},
 							}},
@@ -1462,7 +1431,7 @@ func TestTransform_BackendRef_RetargetsAcrossTierBundles(t *testing.T) {
 		},
 	}
 
-	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Capabilities: httprouteNetworkPolicyCapabilities("gateway-system")})
+	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: gatewayClasses("gateway-system")})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}

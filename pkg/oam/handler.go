@@ -366,6 +366,18 @@ type TraitPlatformNeeds interface {
 	PlatformNeedsForTrait(trait Trait) []PlatformNeed
 }
 
+// TraitRequiredClass is an optional interface of a TraitHandler that takes a
+// class only for some traits, and cannot do without it then: an `httproute` that
+// names its Gateway itself takes none, and gets no default and no line in the
+// class report. Without it every class property of a trait is resolved, and one
+// with no class to take is left out. It must not mutate the properties.
+type TraitRequiredClass interface {
+	// RequiredClass returns the class property the trait with these properties
+	// needs a class for, or "" where it takes no class. The build fails where
+	// the profile has none to give that property.
+	RequiredClass(properties map[string]any) string
+}
+
 // ComponentNamed is an optional interface for trait/component sub-app
 // ApplicationConfig types that expose the OAM component they were emitted for.
 // Consumers use it to attribute each emitted resource to its owning component

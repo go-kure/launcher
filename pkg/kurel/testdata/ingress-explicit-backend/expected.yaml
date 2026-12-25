@@ -1,3 +1,4 @@
+warning: component "frontend" trait "ingress": the class "nginx" states no trafficFrom, so the trait adds no NetworkPolicy rule for its traffic
 apiVersion: apps/v1
 kind: Deployment
 metadata:

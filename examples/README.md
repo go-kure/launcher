@@ -53,7 +53,7 @@ below.
 |------|-------------|-------------|---------|
 | [minimal.yaml](cluster-profiles/minimal.yaml) | `staging-minimal` | a `public` IngressClass class (Traefik) | dev/staging with no TLS or secrets |
 | [nginx-certmanager-vault.yaml](cluster-profiles/nginx-certmanager-vault.yaml) | `prod-nginx` | a `public` IngressClass class (NGINX), a `public` ClusterIssuer class (Let's Encrypt), a default ClusterSecretStore class (Vault) | production with NGINX and Vault |
-| [gateway-certmanager-aws.yaml](cluster-profiles/gateway-certmanager-aws.yaml) | `prod-gateway` | `public` and `internal` Gateway classes, an `internal` ClusterIssuer class (internal CA), a default ClusterSecretStore class (AWS Secrets Manager) | production with Gateway API and AWS |
+| [gateway-certmanager-aws.yaml](cluster-profiles/gateway-certmanager-aws.yaml) | `prod-gateway` | a `public` Gateway class, an `internal` IngressClass class (NGINX), an `internal` ClusterIssuer class (internal CA), a default ClusterSecretStore class (AWS Secrets Manager) | production with Gateway API and AWS |
 | [custom-capability.yaml](cluster-profiles/custom-capability.yaml) | `staging-with-redis-sidecar` | a `public` IngressClass class (NGINX), redis-sidecar (custom) | custom-capability library example only |
 
 ## Custom component model example

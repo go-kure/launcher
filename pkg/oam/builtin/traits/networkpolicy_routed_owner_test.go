@@ -15,9 +15,19 @@ import (
 
 // ownerRoute is a routing trait on a component, as the cases below author it.
 type ownerRoute struct {
-	name  string
-	trait oam.Trait
-	caps  map[string]oam.CapabilityBinding
+	name    string
+	trait   oam.Trait
+	classes []oam.ClusterClass
+}
+
+// untraced is r on a cluster whose class for it names no traffic source.
+func (r ownerRoute) untraced() ownerRoute {
+	if r.trait.Type == "ingress" {
+		r.classes = ingressClasses()
+	} else {
+		r.classes = gatewayClasses()
+	}
+	return r
 }
 
 // ownerRoutesToOwnService routes to the component's own Service on port 80 through a trait-level
@@ -26,12 +36,11 @@ func ownerRoutesToOwnService() []ownerRoute {
 	rules := []any{map[string]any{"host": "api.example.com", "paths": []any{map[string]any{"path": "/"}}}}
 	return []ownerRoute{
 		{"ingress", oam.Trait{Type: "ingress", Properties: map[string]any{"servicePort": 80, "rules": rules}},
-			ingressNetworkPolicyCapabilities("ingress-nginx")},
+			ingressClasses("ingress-nginx")},
 		{"httproute", oam.Trait{Type: "httproute", Properties: map[string]any{
 			"servicePort": 80,
-			"parentRefs":  []any{map[string]any{"name": "gw"}},
 			"rules":       []any{map[string]any{"backendRefs": []any{map[string]any{"port": 80}}}},
-		}}, httprouteNetworkPolicyCapabilities("gateway-system")},
+		}}, gatewayClasses("gateway-system")},
 	}
 }
 
@@ -59,7 +68,7 @@ func frontService(ports ...any) oam.Component {
 	}
 }
 
-func transformOwnerCase(t *testing.T, caps map[string]oam.CapabilityBinding, components ...oam.Component) *stack.Cluster {
+func transformOwnerCase(t *testing.T, classes []oam.ClusterClass, components ...oam.Component) *stack.Cluster {
 	t.Helper()
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
@@ -68,7 +77,7 @@ func transformOwnerCase(t *testing.T, caps map[string]oam.CapabilityBinding, com
 		Spec:       oam.ApplicationSpec{Components: components},
 	}
 	cluster, _, err := serviceKindTransformer().TransformWithPolicy(app, oam.TransformContext{
-		Namespace: "default", Capabilities: caps,
+		Namespace: "default", Classes: classes,
 	})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
@@ -81,7 +90,7 @@ func transformOwnerCase(t *testing.T, caps map[string]oam.CapabilityBinding, com
 func TestTransform_SelfRoutedServiceOwnedByAnotherComponent_AllowsTheOwnersPods(t *testing.T) {
 	for _, r := range ownerRoutesToOwnService() {
 		t.Run(r.name, func(t *testing.T) {
-			cluster := transformOwnerCase(t, r.caps,
+			cluster := transformOwnerCase(t, r.classes,
 				apiRouter(r.trait),
 				frontService(map[string]any{"name": "http", "port": 80, "targetPort": 8080}),
 			)
@@ -108,7 +117,7 @@ func TestTransform_SelfRoutedServiceOwnedByAnotherComponent_NoMatchingPortAllows
 	for ownerName, owner := range owners {
 		for _, r := range ownerRoutesToOwnService() {
 			t.Run(ownerName+"/"+r.name, func(t *testing.T) {
-				cluster := transformOwnerCase(t, r.caps, apiRouter(r.trait), owner)
+				cluster := transformOwnerCase(t, r.classes, apiRouter(r.trait), owner)
 				for _, name := range []string{"api-allow-ingress-traffic", "front-allow-ingress-traffic"} {
 					if clusterHasApp(cluster, name) {
 						t.Errorf("unexpected %s; apps: %v", name, clusterAppNames(cluster))
@@ -124,7 +133,7 @@ func TestTransform_SelfRoutedServiceOwnedByAnotherComponent_NoMatchingPortAllows
 func TestTransform_SelfRoutedServiceOwnedByNoComponent_StaysOnTheRouter(t *testing.T) {
 	for _, r := range ownerRoutesToOwnService() {
 		t.Run(r.name, func(t *testing.T) {
-			cluster := transformOwnerCase(t, r.caps, apiRouter(r.trait))
+			cluster := transformOwnerCase(t, r.classes, apiRouter(r.trait))
 			assertAllow(t, synthesizedNetworkPolicy(t, cluster, "api-allow-ingress-traffic"),
 				map[string]string{"gokure.dev/application": "myapp", "gokure.dev/component": "api"}, intstr.FromInt32(80))
 		})
@@ -134,7 +143,7 @@ func TestTransform_SelfRoutedServiceOwnedByNoComponent_StaysOnTheRouter(t *testi
 func TestTransform_SelfRoutedServiceOwnedByAnotherComponent_NoTrafficSourcesGenerateNothing(t *testing.T) {
 	for _, r := range ownerRoutesToOwnService() {
 		t.Run(r.name, func(t *testing.T) {
-			cluster := transformOwnerCase(t, nil,
+			cluster := transformOwnerCase(t, r.untraced().classes,
 				apiRouter(r.trait),
 				frontService(map[string]any{"name": "http", "port": 80, "targetPort": 8080}),
 			)
@@ -171,7 +180,7 @@ func transformMetrics(t *testing.T, r ownerRoute, port int) *stack.Cluster {
 		Spec:       oam.ApplicationSpec{Components: []oam.Component{metricsWebservice(port, r.trait)}},
 	}
 	cluster, _, err := serviceKindTransformer().TransformWithPolicy(app, oam.TransformContext{
-		Namespace: "default", Capabilities: r.caps,
+		Namespace: "default", Classes: r.classes,
 		Naming: func(req oam.NameRequest) (string, bool) {
 			if req.Component == "metrics" && req.Role == oam.NameRoleWorkloadService {
 				return "metrics-http", true
@@ -190,11 +199,10 @@ func transformMetrics(t *testing.T, r ownerRoute, port int) *stack.Cluster {
 func routesToRenamedService() []ownerRoute {
 	return []ownerRoute{
 		{"ingress", ingressTrait(map[string]any{"path": "/", "backend": "metrics-http", "port": 9090}),
-			ingressNetworkPolicyCapabilities("ingress-nginx")},
+			ingressClasses("ingress-nginx")},
 		{"httproute", oam.Trait{Type: "httproute", Properties: map[string]any{
-			"parentRefs": []any{map[string]any{"name": "gw"}},
-			"rules":      []any{map[string]any{"backendRefs": []any{map[string]any{"name": "metrics-http", "port": 9090}}}},
-		}}, httprouteNetworkPolicyCapabilities("gateway-system")},
+			"rules": []any{map[string]any{"backendRefs": []any{map[string]any{"name": "metrics-http", "port": 9090}}}},
+		}}, gatewayClasses("gateway-system")},
 	}
 }
 
@@ -218,7 +226,7 @@ func TestTransform_RouteToTheGroupsRenamedService_AllowsTheGroup(t *testing.T) {
 func TestTransform_RouteToTheGroupsRenamedService_NoTrafficSourcesGenerateNothing(t *testing.T) {
 	for _, r := range routesToRenamedService() {
 		t.Run(r.name, func(t *testing.T) {
-			cluster := transformMetrics(t, ownerRoute{name: r.name, trait: r.trait}, 9090)
+			cluster := transformMetrics(t, r.untraced(), 9090)
 			if clusterHasApp(cluster, "metrics-allow-ingress-traffic") {
 				t.Errorf("unexpected allow with no traffic sources; apps: %v", clusterAppNames(cluster))
 			}

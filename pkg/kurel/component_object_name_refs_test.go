@@ -525,19 +525,16 @@ func TestObjectName_CollidesWithAGeneratedName(t *testing.T) {
 	}
 }
 
-// objectNameRouteProfile gives an `httproute` trait its traffic sources, so a
-// route's backends get a synthesized ingress NetworkPolicy.
+// objectNameRouteProfile has a Gateway class that gives an `httproute` trait its
+// traffic sources, so a route's backends get a synthesized ingress NetworkPolicy.
 const objectNameRouteProfile = `apiVersion: launcher.gokure.dev/v1alpha1
 kind: ClusterProfile
 metadata:
   name: test-cluster
 spec:
-  capabilities:
-    httproute:
-      rendering:
-        networkPolicy:
-          trafficSources:
-            - namespace: gateway-system
+  classes:
+    - {name: office, type: gateway.networking.k8s.io/v1/Gateway, namespace: gateway-system, tls: gateway, default: true,
+       trafficFrom: [{namespace: gateway-system}]}
 `
 
 // objectNameRouteApp is a `service` component "api" whose Service is renamed
@@ -568,8 +565,6 @@ spec:
       traits:
         - type: httproute
           properties:
-            parentRefs:
-              - name: gw
             rules:
               - backendRefs:
 ` + backendRefs

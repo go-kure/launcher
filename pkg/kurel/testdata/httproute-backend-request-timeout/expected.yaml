@@ -1,3 +1,4 @@
+warning: component "slowapi" trait "httproute": parentRefs names the Gateway, so host names are not checked
 apiVersion: apps/v1
 kind: Deployment
 metadata:

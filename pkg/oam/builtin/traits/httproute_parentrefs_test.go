@@ -1,6 +1,7 @@
 package traits_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack"
@@ -42,11 +43,17 @@ func httprouteTrait(extra map[string]any) *oam.Trait {
 	return &oam.Trait{Type: "httproute", Properties: props}
 }
 
-func TestHTTPRoute_SynthParentRefFromGateway(t *testing.T) {
+// classGateway is the Gateway class of a route as the engine or a lowering rule
+// hands it to the handler.
+func classGateway(namespace string) map[string]any {
+	return map[string]any{"name": "public", "namespace": namespace}
+}
+
+func TestHTTPRoute_SynthParentRefFromClass(t *testing.T) {
 	h := &traits.HTTPRouteHandler{}
 	app := newWebApp("web", "default")
 	bundle := &stack.Bundle{}
-	if err := h.Apply(httprouteTrait(map[string]any{"gatewayName": "public"}), app, bundle); err != nil {
+	if err := h.Apply(httprouteTrait(map[string]any{"platformClass": classGateway("gateway-system")}), app, bundle); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 	route := httprouteFromBundle(t, bundle)
@@ -66,10 +73,7 @@ func TestHTTPRoute_SynthParentRefRespectsNamespace(t *testing.T) {
 	h := &traits.HTTPRouteHandler{}
 	app := newWebApp("web", "default")
 	bundle := &stack.Bundle{}
-	err := h.Apply(httprouteTrait(map[string]any{
-		"gatewayName":      "public",
-		"gatewayNamespace": "infra",
-	}), app, bundle)
+	err := h.Apply(httprouteTrait(map[string]any{"platformClass": classGateway("infra")}), app, bundle)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -79,20 +83,42 @@ func TestHTTPRoute_SynthParentRefRespectsNamespace(t *testing.T) {
 	}
 }
 
+// The author's parentRefs name the Gateway, so the profile's default Gateway
+// class is not added; a class already chosen beside them is refused.
 func TestHTTPRoute_UserParentRefsWin(t *testing.T) {
-	h := &traits.HTTPRouteHandler{}
-	app := newWebApp("web", "default")
-	bundle := &stack.Bundle{}
-	err := h.Apply(httprouteTrait(map[string]any{
-		"gatewayName": "public", // present, but user parentRefs take precedence
-		"parentRefs":  []any{map[string]any{"name": "custom", "namespace": "other"}},
-	}), app, bundle)
+	trait := httprouteTrait(map[string]any{
+		"parentRefs": []any{map[string]any{"name": "custom", "namespace": "other"}},
+	})
+	tr := oam.NewTransformer(nil, nil)
+	registerWebservice(tr)
+	tr.RegisterBuiltinTrait("httproute", &traits.HTTPRouteHandler{})
+	cluster, err := tr.Transform(webWithTrait(*trait), oam.TransformContext{Namespace: "default", Classes: gatewayClasses()})
 	if err != nil {
-		t.Fatalf("Apply: %v", err)
+		t.Fatalf("Transform: %v", err)
 	}
-	route := httprouteFromBundle(t, bundle)
-	if string(route.Spec.ParentRefs[0].Name) != "custom" {
-		t.Errorf("user parentRef should win, got %q", route.Spec.ParentRefs[0].Name)
+	apps, err := oam.GenerateApplications(cluster)
+	if err != nil {
+		t.Fatalf("GenerateApplications: %v", err)
+	}
+	var refs []gatewayv1.ParentReference
+	for _, a := range apps {
+		for _, o := range a.Objects {
+			if route, ok := (*o).(*gatewayv1.HTTPRoute); ok {
+				refs = route.Spec.ParentRefs
+			}
+		}
+	}
+	if len(refs) != 1 || string(refs[0].Name) != "custom" {
+		t.Errorf("parentRefs = %+v, want the author's one alone", refs)
+	}
+
+	both := httprouteTrait(map[string]any{
+		"platformClass": classGateway("gateway-system"),
+		"parentRefs":    []any{map[string]any{"name": "custom"}},
+	})
+	err = (&traits.HTTPRouteHandler{}).Apply(both, newWebApp("web", "default"), &stack.Bundle{})
+	if err == nil || !strings.Contains(err.Error(), "`class` may not be written beside parentRefs") {
+		t.Errorf("Apply = %v, want the class beside parentRefs refused", err)
 	}
 }
 
@@ -101,6 +127,6 @@ func TestHTTPRoute_NoParentRefsNoGateway(t *testing.T) {
 	app := newWebApp("web", "default")
 	bundle := &stack.Bundle{}
 	if err := h.Apply(httprouteTrait(map[string]any{}), app, bundle); err == nil {
-		t.Fatal("expected error when neither parentRefs nor gatewayName is present")
+		t.Fatal("expected error when neither parentRefs nor a Gateway class is present")
 	}
 }

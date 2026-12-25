@@ -98,7 +98,7 @@ func TestTransform_ServiceKind_IngressTargetsSelectorPodsOnTargetPort(t *testing
 		}},
 	}
 	cluster, _, err := serviceKindTransformer().TransformWithPolicy(app, oam.TransformContext{
-		Namespace: "default", Capabilities: ingressNetworkPolicyCapabilities("ingress-nginx"),
+		Namespace: "default", Classes: ingressClasses("ingress-nginx"),
 	})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
@@ -124,7 +124,7 @@ func TestTransform_ServiceKind_DecoratedStillTargetsSelectorPods(t *testing.T) {
 		}},
 	}
 	cluster, _, err := serviceKindTransformer().TransformWithPolicy(app, oam.TransformContext{
-		Namespace: "default", Capabilities: ingressNetworkPolicyCapabilities("ingress-nginx"),
+		Namespace: "default", Classes: ingressClasses("ingress-nginx"),
 	})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
@@ -147,7 +147,6 @@ func TestTransform_ServiceKind_BackendRefRetargetsToSelectorPods(t *testing.T) {
 				Traits: []oam.Trait{{
 					Type: "httproute",
 					Properties: map[string]any{
-						"parentRefs": []any{map[string]any{"name": "gw"}},
 						"rules": []any{map[string]any{
 							"backendRefs": []any{map[string]any{"name": "api", "port": 80}},
 						}},
@@ -159,7 +158,7 @@ func TestTransform_ServiceKind_BackendRefRetargetsToSelectorPods(t *testing.T) {
 		}},
 	}
 	cluster, _, err := serviceKindTransformer().TransformWithPolicy(app, oam.TransformContext{
-		Namespace: "default", Capabilities: httprouteNetworkPolicyCapabilities("gateway-system"),
+		Namespace: "default", Classes: gatewayClasses("gateway-system"),
 	})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
@@ -179,7 +178,7 @@ func TestTransform_ServiceKind_NonFirstPortNeedsExplicitBackend(t *testing.T) {
 			apiServiceComponent(ingressTrait(map[string]any{"path": "/", "port": 53})),
 		}},
 	}
-	_, _, err := serviceKindTransformer().TransformWithPolicy(app, oam.TransformContext{Namespace: "default"})
+	_, _, err := serviceKindTransformer().TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses()})
 	if err == nil || !strings.Contains(err.Error(), "cannot route implicit backend to port 53") {
 		t.Fatalf("expected the implicit-backend port refusal, got %v", err)
 	}
@@ -218,7 +217,7 @@ func TestTransform_ServiceKind_ImplicitBackendPortName(t *testing.T) {
 					apiServiceComponent(tt.traits...),
 				}},
 			}
-			_, _, err := serviceKindTransformer().TransformWithPolicy(app, oam.TransformContext{Namespace: "default"})
+			_, _, err := serviceKindTransformer().TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses()})
 			if tt.wantErr == "" {
 				if err != nil {
 					t.Fatalf("TransformWithPolicy: %v", err)
@@ -259,7 +258,7 @@ func TestTransform_ServiceKind_SelfNamedBackendIsImplicit(t *testing.T) {
 					apiServiceComponent(tt.trait),
 				}},
 			}
-			_, _, err := serviceKindTransformer().TransformWithPolicy(app, oam.TransformContext{Namespace: "default"})
+			_, _, err := serviceKindTransformer().TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses()})
 			if err == nil || !strings.Contains(err.Error(), "cannot route implicit backend to port 53") {
 				t.Fatalf("expected the implicit-backend port refusal, got %v", err)
 			}
@@ -320,7 +319,6 @@ func TestTransform_ServiceKind_UDPOnlyRouteSynthesizesNothing(t *testing.T) {
 				Traits: []oam.Trait{{
 					Type: "httproute",
 					Properties: map[string]any{
-						"parentRefs": []any{map[string]any{"name": "gw"}},
 						"rules": []any{map[string]any{
 							"backendRefs": []any{map[string]any{"name": "api", "port": 53}},
 						}},
@@ -332,7 +330,7 @@ func TestTransform_ServiceKind_UDPOnlyRouteSynthesizesNothing(t *testing.T) {
 		}},
 	}
 	cluster, _, err := serviceKindTransformer().TransformWithPolicy(app, oam.TransformContext{
-		Namespace: "default", Capabilities: httprouteNetworkPolicyCapabilities("gateway-system"),
+		Namespace: "default", Classes: gatewayClasses("gateway-system"),
 	})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)

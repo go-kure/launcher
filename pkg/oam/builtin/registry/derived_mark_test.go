@@ -188,6 +188,10 @@ func derivedRows() []derivedRow {
 		{Type: "networking.k8s.io/v1/IngressClass", Name: "nginx", Serves: []string{"public"}, Default: true},
 		{Type: "cert-manager.io/v1/ClusterIssuer", Name: "letsencrypt", Serves: []string{"public"}, Default: true},
 	}
+	// The classes an authored route takes: an ingress the IngressClass, an
+	// httproute that names no parent the Gateway.
+	routeIngress := []oam.ClusterClass{{Type: "networking.k8s.io/v1/IngressClass", Name: "nginx", Default: true}}
+	routeGateway := []oam.ClusterClass{{Type: "gateway.networking.k8s.io/v1/Gateway", Name: "gw", Namespace: "gateway-system", TLS: "gateway", Default: true}}
 	kinds := []string{"deployment", "statefulset", "daemonset", "replicaset", "hardened-deployment", "hardened-statefulset", "hardened-daemonset"}
 	roles := []string{"webservice", "worker"}
 	chart := map[string]any{"chart": "podinfo", "version": "6.0.0", "source": map[string]any{"url": "https://charts.example.com"}}
@@ -311,16 +315,16 @@ func derivedRows() []derivedRow {
 			}}})),
 			write: derivedSuffixed(""), other: "elsewhere"},
 
-		{trait: true, types: []string{"ingress"}, path: "name", named: true, doc: derivedOnTrait(ingress), write: derivedSuffixed("-ingress"), other: "elsewhere"},
+		{trait: true, types: []string{"ingress"}, path: "name", named: true, doc: derivedOnTrait(ingress), classes: routeIngress, write: derivedSuffixed("-ingress"), other: "elsewhere"},
 		{trait: true, types: []string{"httproute"}, path: "name", named: true, doc: derivedOnTrait(ownPort), write: derivedSuffixed("-httproute"), other: "elsewhere"},
 		{trait: true, types: []string{"ingress", "httproute"}, path: "serviceName",
-			doc:   derivedRoute(map[string]map[string]any{"ingress": ingress, "httproute": ownPort}),
+			doc: derivedRoute(map[string]map[string]any{"ingress": ingress, "httproute": ownPort}), classes: routeIngress,
 			under: backends, holds: derivedContains("name: NAME-svc\n")},
 		{trait: true, types: []string{"expose"}, path: "serviceName",
 			doc: derivedRoute(map[string]map[string]any{"expose": expose}), classes: exposeIngress,
 			under: backends, holds: derivedContains("name: NAME-svc\n")},
 		{trait: true, types: []string{"ingress"}, path: "servicePort",
-			doc:   derivedPorted(map[string]map[string]any{"ingress": ingress}),
+			doc: derivedPorted(map[string]map[string]any{"ingress": ingress}), classes: routeIngress,
 			under: backends, holds: derivedNumber("number")},
 		{trait: true, types: []string{"httproute"}, path: "servicePort",
 			doc:   derivedPorted(map[string]map[string]any{"httproute": ownPort}),
@@ -331,16 +335,16 @@ func derivedRows() []derivedRow {
 		{trait: true, types: []string{"ingress"}, path: "rules[].paths[].backend",
 			doc: derivedOnTrait(map[string]any{"rules": []any{map[string]any{"host": "a.example.com",
 				"paths": []any{map[string]any{"port": 8080}}}}}),
-			write: derivedSuffixed(""), other: "elsewhere"},
+			classes: routeIngress, write: derivedSuffixed(""), other: "elsewhere"},
 		// The own backend routes to no other port, so the value is read from the objects.
 		{trait: true, types: []string{"ingress"}, path: "rules[].paths[].port",
-			doc:   derivedPorted(map[string]map[string]any{"ingress": ingress}),
+			doc: derivedPorted(map[string]map[string]any{"ingress": ingress}), classes: routeIngress,
 			under: backends, holds: derivedNumber("number")},
 		// A component with no Service has no first port: the path takes the trait's.
 		{trait: true, types: []string{"ingress"}, path: "rules[].paths[].port",
-			doc: derivedServiceless(ingress), under: backends, holds: derivedNumber("number")},
+			doc: derivedServiceless(ingress), classes: routeIngress, under: backends, holds: derivedNumber("number")},
 		{trait: true, types: []string{"httproute"}, path: "parentRefs",
-			doc:   derivedOnTrait(map[string]any{"rules": []any{map[string]any{}}, "gatewayName": "gw"}),
+			doc: derivedOnTrait(map[string]any{"rules": []any{map[string]any{}}}), classes: routeGateway,
 			write: derivedFixed([]any{map[string]any{"name": "gw", "namespace": "gateway-system"}}),
 			other: []any{map[string]any{"name": "other", "namespace": "infra"}}},
 		{trait: true, types: []string{"httproute"}, path: "rules[].backendRefs", doc: derivedOnTrait(ownPort),
