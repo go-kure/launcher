@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
@@ -21,7 +22,7 @@ import (
 // lost without a message and the route would match more than was written
 // (go-kure/launcher#2146). Each rule is therefore also checked whole against the type it
 // is written for: a key that type does not have, and a value of another type, are refused
-// by their path. No message quotes a value: a header's may be a credential.
+// by their path. These refusals quote no authored string: a header's may be a credential.
 
 // ingressRuleFields is what one `rules[]` entry of the ingress trait may hold.
 type ingressRuleFields struct {
@@ -40,6 +41,55 @@ type ingressRuleFields struct {
 type parentRefFields struct {
 	Name      string `json:"name"`
 	Namespace string `json:"namespace"`
+}
+
+// authoredRules is `rules` as asAuthored reads it, once it holds only what a decoded
+// document holds: nil, bool, string, a built-in number kind, []any and map[string]any.
+// Any other Go type is refused, a nil one too: a type that writes its own text does so
+// where it is nil, and no list of such methods stays complete. A nil pointer alone is
+// null, as it is to oam.IsNullValue: nothing writes text for it.
+func authoredRules(v any) (any, error) {
+	if err := checkDecoded(v, "rules", "rules", 0); err != nil {
+		return nil, err
+	}
+	return asAuthored(v, "rules")
+}
+
+// checkDecoded refuses, by its path and Go type, what no decoded document holds. top and
+// depth are authored's.
+func checkDecoded(v any, path, top string, depth int) error {
+	if depth <= 1 {
+		top = path
+	}
+	if depth > maxAuthoredDepth {
+		return nestedTooDeeply(top)
+	}
+	switch v := v.(type) {
+	case nil, bool, string, float32, float64,
+		int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
+	case []any:
+		for i, e := range v {
+			if err := checkDecoded(e, fmt.Sprintf("%s[%d]", path, i), top, depth+1); err != nil {
+				return err
+			}
+		}
+	case map[string]any:
+		for _, k := range slices.Sorted(maps.Keys(v)) {
+			if err := checkDecoded(v[k], path+"."+k, top, depth+1); err != nil {
+				return err
+			}
+		}
+	default:
+		if rv := reflect.ValueOf(v); rv.Kind() == reflect.Pointer && rv.IsNil() {
+			return nil
+		}
+		return errors.Errorf("%s: not a value a document can hold: %T", path, v)
+	}
+	return nil
+}
+
+func nestedTooDeeply(path string) error {
+	return errors.Errorf("%s: nested too deeply, or contains itself", path)
 }
 
 // asAuthored is v in the forms a document decodes to, so a Go caller's typed slices,
@@ -62,7 +112,7 @@ func authored(v any, path, top string, depth int) (any, error) {
 		top = path
 	}
 	if depth > maxAuthoredDepth {
-		return nil, errors.Errorf("%s: nested too deeply, or contains itself", top)
+		return nil, nestedTooDeeply(top)
 	}
 	rv := reflect.ValueOf(v)
 	if !rv.IsValid() {
@@ -82,7 +132,11 @@ func authored(v any, path, top string, depth int) (any, error) {
 	}
 	switch {
 	case rv.Kind() == reflect.String:
-		return rv.String(), nil
+		// What is not UTF-8 would be written with other characters in its place.
+		if s := rv.String(); utf8.ValidString(s) {
+			return s, nil
+		}
+		return nil, errors.Errorf("%s: not valid UTF-8", path)
 	case rv.Kind() == reflect.Bool:
 		return rv.Bool(), nil
 	case rv.CanInt():
@@ -129,6 +183,9 @@ func authoredMap(rv reflect.Value, path, top string, depth int) (map[string]any,
 	slices.SortFunc(keys, func(a, b reflect.Value) int { return strings.Compare(a.String(), b.String()) })
 	out := make(map[string]any, len(keys))
 	for _, k := range keys {
+		if !utf8.ValidString(k.String()) {
+			return nil, errors.Errorf("%s: a key is not valid UTF-8", path)
+		}
 		e, err := authored(rv.MapIndex(k).Interface(), path+"."+k.String(), top, depth+1)
 		if err != nil {
 			return nil, err
@@ -284,8 +341,20 @@ func expectedKind(t reflect.Type) string {
 }
 
 // checkRouteRule checks one httproute rule against the Gateway API rule type.
-// backendSelector is launcher's own key of a backend and is left to the parser.
 func checkRouteRule(rule map[string]any, path string) (*gatewayv1.HTTPRouteRule, error) {
+	return checkAuthored[gatewayv1.HTTPRouteRule](withoutSelectors(rule), path)
+}
+
+// checkKeys refuses the keys T has no field for. It runs before a parser, which would
+// otherwise answer a misspelled key with the field it then misses.
+func checkKeys[T any](rule map[string]any, path string) error {
+	_, err := knownFields(reflect.TypeFor[T](), rule, path)
+	return err
+}
+
+// withoutSelectors is rule without backendSelector, launcher's own key of a backend,
+// which is left to the parser.
+func withoutSelectors(rule map[string]any) map[string]any {
 	if refs, ok := rule["backendRefs"].([]any); ok {
 		stripped := make([]any, len(refs))
 		for i, ref := range refs {
@@ -299,7 +368,7 @@ func checkRouteRule(rule map[string]any, path string) (*gatewayv1.HTTPRouteRule,
 		rule = maps.Clone(rule)
 		rule["backendRefs"] = stripped
 	}
-	return checkAuthored[gatewayv1.HTTPRouteRule](rule, path)
+	return rule
 }
 
 // carryRouteFields copies into rule what authored holds and the parser does not read,

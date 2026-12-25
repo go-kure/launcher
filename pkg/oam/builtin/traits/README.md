@@ -104,7 +104,9 @@ second owner of that Secret in the document (another `certificate`, or the Secre
 
 A part of a rule that is not read makes the route match more than was written, so since
 go-kure/launcher#2146 `httproute` (and `expose` on a Gateway) checks each `rules[]` entry
-against the Gateway API `HTTPRouteRule` type. Refused, with the path (never the value):
+against the Gateway API `HTTPRouteRule` type. A misspelled key is named before anything is
+read, and a `port` that is not one is refused with its type, never its value. Refused, with
+the path:
 
 - a key the type does not have, a capitalised one (`Matches`) included and whatever it
   holds, and a value of another type
@@ -129,11 +131,13 @@ expose rule, which names the key and the class's type ([The expose trait](#the-e
 Every other refusal of a rule on a Gateway names trait `httproute`, the one `expose` emits, and
 the path as written under `expose`.
 
-On `httproute` and `ingress`, a Go caller's typed slices, string-keyed maps and named string,
-bool and number kinds are read like a document's. A Go value no document holds (a pointer, a
-struct, `[]byte`, `json.Number`, a type with its own `MarshalJSON` or `MarshalText`, on either
-receiver, nil or not) is refused by its path, and so is a value that contains itself. `expose`
-refuses every Go type a decoded document does not have, a typed slice or map included.
+A Go caller passes `rules` as a decoded document holds them: `nil`, `bool`, `string`, a
+built-in number type, `[]any` and `map[string]any`. Any other Go type inside `rules` (a typed
+slice or map, a named string or number, a struct, a non-nil pointer, `[]byte`, `json.Number`)
+is refused by its path and type, on `httproute`, `ingress` and `expose`; a nil pointer is read
+as left out on `httproute` and `ingress`. On those two, `parentRefs` and `hostnames` may be
+typed slices and maps. Text that is not UTF-8 is refused, and so is a value that contains
+itself.
 
 ### What `networkpolicy`, `rbac`, `ingress` and `httproute` reach
 

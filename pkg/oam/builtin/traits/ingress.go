@@ -470,11 +470,11 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 		config.IngressClassName = className
 	}
 
-	authoredRules, err := asAuthored(props["rules"], "rules")
+	decoded, err := authoredRules(props["rules"])
 	if err != nil {
 		return nil, err
 	}
-	rawRules, ok := authoredRules.([]any)
+	rawRules, ok := decoded.([]any)
 	if !ok || len(rawRules) == 0 {
 		return nil, errors.Errorf("required property 'rules' missing or empty")
 	}
@@ -482,6 +482,9 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 		ruleMap, ok := rawRule.(map[string]any)
 		if !ok || ruleMap == nil {
 			return nil, errors.Errorf("rules[%d]: expected object", i)
+		}
+		if err := checkKeys[ingressRuleFields](ruleMap, fmt.Sprintf("rules[%d]", i)); err != nil {
+			return nil, err
 		}
 
 		host, ok := ruleMap["host"].(string)
@@ -564,7 +567,7 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 			if rawPort, ok := pathMap["port"]; ok && !oam.IsNullValue(rawPort) {
 				port, ok := toIngressPort(rawPort)
 				if !ok {
-					return nil, errors.Errorf("rules[%d].paths[%d].port must be a valid port number (1–65535), got %v", i, j, rawPort)
+					return nil, errors.Errorf("rules[%d].paths[%d].port must be a valid port number (1–65535), got %T", i, j, rawPort)
 				}
 				p.Port = port
 				portExplicit = true
