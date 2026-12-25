@@ -278,6 +278,12 @@ var enumBranches = map[string]func() map[string]any{
 		props["resources"] = []any{map[string]any{"apiVersion": "v1", "kind": "GitRepository", "name": "x"}}
 		return props
 	},
+	// A point in time recovery returns before the operator derives a content type.
+	"mariadb.bootstrapFrom.backupContentType": func() map[string]any {
+		props := enumBase("mariadb")
+		props["bootstrapFrom"] = map[string]any{"pointInTimeRecoveryRef": map[string]any{"name": "a"}}
+		return props
+	},
 	// The operator skips its compression default for a backup of volume snapshots.
 	"mariadb-physicalbackup.compression": func() map[string]any {
 		return map[string]any{

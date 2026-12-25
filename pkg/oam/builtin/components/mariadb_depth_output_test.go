@@ -13,53 +13,59 @@ import (
 	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 )
 
-// mariadbNestedSets are the fixed sets a mariadb publishes below a property,
-// each with a value of the set.
-var mariadbNestedSets = map[string]string{
-	"bootstrapFrom.backupContentType":           "Logical",
-	"bootstrapFrom.logLevel":                    "debug",
-	"galera.agent.imagePullPolicy":              "Always",
-	"galera.initContainer.imagePullPolicy":      "Always",
-	"galera.sst":                                "rsync",
-	"initContainers[].imagePullPolicy":          "Always",
-	"metrics.exporter.imagePullPolicy":          "Always",
-	"primaryService.type":                       "NodePort",
-	"replication.agent.imagePullPolicy":         "IfNotPresent",
-	"replication.initContainer.imagePullPolicy": "IfNotPresent",
-	"replication.replica.gtid":                  "SlavePos",
-	"replication.semiSyncWaitPoint":             "AfterCommit",
-	"secondaryService.type":                     "NodePort",
-	"service.type":                              "NodePort",
-	"sidecarContainers[].imagePullPolicy":       "Always",
-	"updateStrategy.type":                       "OnDelete",
+// mariadbNestedSets are the fixed sets a mariadb publishes below a property.
+var mariadbNestedSets = []string{
+	"bootstrapFrom.backupContentType",
+	"bootstrapFrom.logLevel",
+	"galera.agent.imagePullPolicy",
+	"galera.initContainer.imagePullPolicy",
+	"galera.sst",
+	"initContainers[].imagePullPolicy",
+	"metrics.exporter.imagePullPolicy",
+	"primaryService.type",
+	"replication.agent.imagePullPolicy",
+	"replication.initContainer.imagePullPolicy",
+	"replication.replica.gtid",
+	"replication.semiSyncWaitPoint",
+	"secondaryService.type",
+	"service.type",
+	"sidecarContainers[].imagePullPolicy",
+	"updateStrategy.type",
 
 	// The CRD has no set on these; the kind published them before full depth.
-	"podSecurityContext.fsGroupChangePolicy":         "Always",
-	"primaryService.externalTrafficPolicy":           "Local",
-	"primaryService.sessionAffinity":                 "ClientIP",
-	"secondaryService.externalTrafficPolicy":         "Local",
-	"secondaryService.sessionAffinity":               "ClientIP",
-	"service.externalTrafficPolicy":                  "Local",
-	"service.sessionAffinity":                        "ClientIP",
-	"tolerations[].effect":                           "NoSchedule",
-	"tolerations[].operator":                         "Exists",
-	"topologySpreadConstraints[].nodeAffinityPolicy": "Honor",
-	"topologySpreadConstraints[].nodeTaintsPolicy":   "Ignore",
-	"topologySpreadConstraints[].whenUnsatisfiable":  "ScheduleAnyway",
+	"podSecurityContext.fsGroupChangePolicy",
+	"primaryService.externalTrafficPolicy",
+	"primaryService.sessionAffinity",
+	"secondaryService.externalTrafficPolicy",
+	"secondaryService.sessionAffinity",
+	"service.externalTrafficPolicy",
+	"service.sessionAffinity",
+	"tolerations[].effect",
+	"tolerations[].operator",
+	"topologySpreadConstraints[].nodeAffinityPolicy",
+	"topologySpreadConstraints[].nodeTaintsPolicy",
+	"topologySpreadConstraints[].whenUnsatisfiable",
 }
 
-// nestedSetPaths returns the path of every fixed set below a property of fields.
-func nestedSetPaths(path string, fields map[string]oam.PropertySchema) []string {
-	var out []string
+// nestedSets returns every fixed set below a property of fields, by path, that
+// of a list's elements or a map's values included.
+func nestedSets(path string, fields map[string]oam.PropertySchema) map[string][]any {
+	out := map[string][]any{}
 	for name, field := range fields {
 		at := path + name
-		if path != "" && len(field.Enum) > 0 {
-			out = append(out, at)
+		for below := path != ""; ; below = true {
+			if below && len(field.Enum) > 0 {
+				out[at] = field.Enum
+			}
+			if field.Items != nil {
+				at, field = at+"[]", *field.Items
+			} else if field.AdditionalPropertiesSchema != nil {
+				at, field = at+".*", *field.AdditionalPropertiesSchema
+			} else {
+				break
+			}
 		}
-		if field.Items != nil {
-			at, field = at+"[]", *field.Items
-		}
-		out = append(out, nestedSetPaths(at+".", field.Properties)...)
+		maps.Copy(out, nestedSets(at+".", field.Properties))
 	}
 	return out
 }
@@ -86,26 +92,34 @@ func withFieldAt(props map[string]any, path, key string, value any) map[string]a
 
 // TestMariadbDepth_ServerNestedSets holds every fixed set a mariadb publishes
 // below a property, under the exact key and another letter case: a value
-// outside is refused, naming the path as written, and a value of the set builds.
-// The empty string, which the build refuses at every place of the second list,
-// is refused by the schema too.
+// outside is refused, naming the path as written, and every value of the set
+// builds. The empty string, which the build refuses at every place of the second
+// list, is refused by the schema too.
 func TestMariadbDepth_ServerNestedSets(t *testing.T) {
-	published := nestedSetPaths("", (&components.MariadbHandler{}).PropertySchema())
-	slices.Sort(published)
-	if want := slices.Sorted(maps.Keys(mariadbNestedSets)); !slices.Equal(published, want) {
-		t.Errorf("published nested sets:\n%v\nwant:\n%v", published, want)
+	published := nestedSets("", (&components.MariadbHandler{}).PropertySchema())
+	if got, want := slices.Sorted(maps.Keys(published)), slices.Sorted(slices.Values(mariadbNestedSets)); !slices.Equal(got, want) {
+		t.Errorf("published nested sets:\n%v\nwant:\n%v", got, want)
 	}
-	for path, member := range mariadbNestedSets {
+	for _, path := range mariadbNestedSets {
 		last := path[strings.LastIndex(path, ".")+1:]
 		for _, key := range []string{last, strings.ToUpper(last[:1]) + last[1:]} {
 			t.Run(strconv.Quote(path+" as "+key), func(t *testing.T) {
+				at := "properties." + strings.ReplaceAll(strings.TrimSuffix(path, last), "[]", "[0]") + key
 				checkErr, _ := buildDocument("mariadb", withFieldAt(fullMariadb(), path, key, "Custom"))
-				if checkErr == nil || !strings.Contains(checkErr.Error(), key+": value Custom not in allowed set") {
+				if checkErr == nil || !strings.Contains(checkErr.Error(), at+": value Custom not in allowed set") {
 					t.Errorf("schema check of a value outside the set: %v", checkErr)
 				}
-				checkErr, buildErr := buildDocument("mariadb", withFieldAt(fullMariadb(), path, key, member))
-				if checkErr != nil || buildErr != nil {
-					t.Errorf("%s: check %v, build %v", member, checkErr, buildErr)
+				for _, member := range published[path] {
+					props := fullMariadb()
+					// The build takes an empty content type only with a point in
+					// time recovery.
+					if path == "bootstrapFrom.backupContentType" && member == "" {
+						props["bootstrapFrom"] = map[string]any{"pointInTimeRecoveryRef": map[string]any{"name": "a"}}
+					}
+					checkErr, buildErr := buildDocument("mariadb", withFieldAt(props, path, key, member))
+					if checkErr != nil || buildErr != nil {
+						t.Errorf("%q: check %v, build %v", member, checkErr, buildErr)
+					}
 				}
 			})
 		}
