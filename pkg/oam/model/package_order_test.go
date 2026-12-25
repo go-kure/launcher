@@ -280,7 +280,10 @@ func TestPackageOrder_Refused(t *testing.T) {
 
 // traitNamed is a consumer's kind whose object is named after its traits, which
 // no built-in type does.
-type traitNamed struct{}
+type traitNamed struct {
+	// outputs gives what the component publishes once it has this many traits.
+	outputs func(name string, traits int) []oam.OutputDecl
+}
 
 func (traitNamed) CanHandle(typ string) bool { return typ == "shifting" }
 
@@ -288,29 +291,99 @@ func (traitNamed) ToApplicationConfig(*oam.Component, string) (stack.Application
 	return nil, errors.New("not built in this test")
 }
 
-func (traitNamed) Outputs(c *oam.Component, _ oam.LoweringContext) ([]oam.OutputDecl, error) {
-	name := c.Name + "-" + strconv.Itoa(len(c.Traits))
-	return []oam.OutputDecl{{Key: oam.ObjectOutputKey, Role: oam.NameRoleObject, Kind: schema.GroupKind{Kind: "ConfigMap"}, Default: name, Name: name}}, nil
+func (h traitNamed) Outputs(c *oam.Component, _ oam.LoweringContext) ([]oam.OutputDecl, error) {
+	return h.outputs(c.Name, len(c.Traits)), nil
+}
+
+func objectDecl(key, kind, name string) oam.OutputDecl {
+	return oam.OutputDecl{Key: key, Role: oam.NameRoleObject, Kind: schema.GroupKind{Kind: kind}, Default: name, Name: name}
 }
 
 // What a component's traits read of its own outputs has to hold once it has them.
 func TestPackageOrder_OwnOutputsThatTheTraitsChange(t *testing.T) {
-	handlers := registry.ComponentHandlers()
-	handlers["shifting"] = traitNamed{}
-	tr := oam.NewTransformer(handlers, nil)
-	if err := tr.DeclareComponentTypes(map[string]oam.TypeID{"shifting": {Name: "shifting.example.com", Version: "v1"}}); err != nil {
-		t.Fatalf("DeclareComponentTypes: %v", err)
+	for name, outputs := range map[string]func(string, int) []oam.OutputDecl{
+		"a name": func(name string, traits int) []oam.OutputDecl {
+			return []oam.OutputDecl{objectDecl(oam.ObjectOutputKey, "ConfigMap", name+"-"+strconv.Itoa(traits))}
+		},
+		"a kind": func(name string, traits int) []oam.OutputDecl {
+			return []oam.OutputDecl{objectDecl(oam.ObjectOutputKey, []string{"ConfigMap", "Secret"}[traits], name)}
+		},
+		"an output more": func(name string, traits int) []oam.OutputDecl {
+			decls := []oam.OutputDecl{objectDecl(oam.ObjectOutputKey, "ConfigMap", name)}
+			if traits > 0 {
+				decls = append(decls, objectDecl("from_property", "Secret", name+"-extra"))
+			}
+			return decls
+		},
+		"an output less": func(name string, traits int) []oam.OutputDecl {
+			decls := []oam.OutputDecl{objectDecl(oam.ObjectOutputKey, "ConfigMap", name)}
+			if traits == 0 {
+				decls = append(decls, objectDecl("from_property", "Secret", name+"-extra"))
+			}
+			return decls
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			handlers := registry.ComponentHandlers()
+			handlers["shifting"] = traitNamed{outputs: outputs}
+			tr := oam.NewTransformer(handlers, nil)
+			if err := tr.DeclareComponentTypes(map[string]oam.TypeID{"shifting": {Name: "shifting.example.com", Version: "v1"}}); err != nil {
+				t.Fatalf("DeclareComponentTypes: %v", err)
+			}
+			p, err := compilePackage(t, model.PackageDocument{Components: []model.Component{{
+				ID: "app", Type: "shifting.example.com@v1",
+				Traits: []model.ComponentTrait{{Type: "expose@v1", Properties: map[string]any{"hostnames": []any{"${ components.app.name }"}}}},
+			}}})
+			if err != nil {
+				t.Fatalf("CompilePackage: %v", err)
+			}
+			_, _, err = p.Expand(context.Background(), tr, model.PackageBuild{Name: "shop", Namespace: "apps"}, nil)
+			if !errors.Is(err, model.ErrInvalid) || !strings.Contains(err.Error(), `spec.components entry "app"`) || !strings.Contains(err.Error(), "change its outputs") {
+				t.Fatalf("Expand = %v, want the refusal of changed outputs", err)
+			}
+			// An output key can be made of a property's value.
+			if strings.Contains(err.Error(), "from_property") {
+				t.Errorf("Expand = %v, want a refusal that names no output", err)
+			}
+		})
 	}
-	p, err := compilePackage(t, model.PackageDocument{Components: []model.Component{{
-		ID: "app", Type: "shifting.example.com@v1",
-		Traits: []model.ComponentTrait{{Type: "expose@v1", Properties: map[string]any{"hostnames": []any{"${ components.app.name }"}}}},
-	}}})
-	if err != nil {
-		t.Fatalf("CompilePackage: %v", err)
+}
+
+// A model names a component once it is built, so a trait that fails stops it
+// before its annotations are read and before its name is asked for.
+func TestModel_TraitFailsBeforeTheComponentIsNamed(t *testing.T) {
+	c := compileParts(t, `    - id: app
+      type: webservice@v1
+      annotations:
+        example.com/note: "${ string([1][3]) }"
+      properties: {image: "ghcr.io/example/app:1", port: 8080}
+      traits:
+        - type: expose@v1
+          properties:
+            hostnames: ["${ string([1][3]) }"]
+`)
+	_, err := c.Expand(expandTransformer(t), expandScope, nil, func(string) (string, error) {
+		t.Error("a name was asked for a component that does not build")
+		return "x", nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "traits[0]") {
+		t.Errorf("Expand = %v, want the trait's error", err)
 	}
-	_, _, err = p.Expand(context.Background(), tr, model.PackageBuild{Name: "shop", Namespace: "apps"}, nil)
-	if !errors.Is(err, model.ErrInvalid) || !strings.Contains(err.Error(), `spec.components entry "app"`) || !strings.Contains(err.Error(), "change the output") {
-		t.Errorf("Expand = %v, want the refusal of a changed output", err)
+}
+
+// Two keys of a Go map can have one text, and the read below either of them counts.
+func TestPackageOrder_KeysWithOneText(t *testing.T) {
+	// The order a map is walked in is random, so one build would not show it.
+	for range 64 {
+		app := readEntry("app", "x")
+		app.Properties["data"] = map[string]any{"nested": map[any]any{1: 5, "1": "${ components.db.name }"}}
+		p, err := compilePackage(t, model.PackageDocument{Components: []model.Component{app, readEntry("db", "x")}})
+		if err != nil {
+			t.Fatalf("CompilePackage: %v", err)
+		}
+		if order := p.Order(); len(order) != 1 || order[0].Component != "app" || order[0].After != "db" {
+			t.Fatalf("Order = %v, want app after db", order)
+		}
 	}
 }
 

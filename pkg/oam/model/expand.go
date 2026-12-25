@@ -2,7 +2,6 @@ package model
 
 import (
 	"maps"
-	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -458,50 +457,64 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 			return tr.ComponentOutputsNamed(sc.Self.Application, c, n)
 		}
 	}
-	ask := func(comp *oam.Component) ([]oam.Output, map[string]any, error) {
+	ask := func(comp *oam.Component) ([]oam.Output, error) {
 		outs, err := query(comp, naming)
 		if err != nil {
-			return nil, nil, errors.Wrapf(err, "model: %s: spec.components entry %q", base, p.ID)
+			return nil, errors.Wrapf(err, "model: %s: spec.components entry %q", base, p.ID)
 		}
-		return outs, boundOutputs(outs), nil
+		return outs, nil
+	}
+	rename := func(comp *oam.Component) error {
+		if componentName == nil {
+			return nil
+		}
+		name, err := componentName(comp.Name)
+		if err != nil {
+			return errors.Wrapf(err, "model: %s: spec.components entry %q", base, p.ID)
+		}
+		comp.Name = name
+		return nil
 	}
 	var comps []oam.Component
 	for _, el := range instances {
 		is := sc
 		is.Loop = el
-		var beforeTraits map[string]any
-		comp, err := c.buildComponent(base, p, is, func(comp *oam.Component) error {
-			if componentName != nil {
-				name, err := componentName(comp.Name)
-				if err != nil {
-					return errors.Wrapf(err, "model: %s: spec.components entry %q", base, p.ID)
+		// The traits of a package's entry may read its outputs, so it is named and
+		// asked for them before it has traits. Only such an entry is: any other is
+		// named once it is built, so a trait that fails asks for no name.
+		var early []oam.Output
+		var beforeTraits func(*oam.Component) error
+		if c.order.ownReads[p.ID] {
+			beforeTraits = func(comp *oam.Component) error {
+				if err := rename(comp); err != nil {
+					return err
 				}
-				comp.Name = name
+				var err error
+				early, err = ask(comp)
+				sc.Components[p.ID] = boundOutputs(early)
+				return err
 			}
-			if !c.order.ownReads[p.ID] {
-				return nil
-			}
-			// The traits read the outputs, so the component is asked before it has them.
-			var err error
-			_, beforeTraits, err = ask(comp)
-			sc.Components[p.ID] = beforeTraits
-			return err
-		})
+		}
+		comp, err := c.buildComponent(base, p, is, beforeTraits)
 		if err != nil {
 			return nil, err
 		}
+		if beforeTraits == nil {
+			if err := rename(&comp); err != nil {
+				return nil, err
+			}
+		}
 		if p.ForEach == nil {
-			outs, bound, err := ask(&comp)
+			outs, err := ask(&comp)
 			if err != nil {
 				return nil, err
 			}
-			// What the traits read has to hold for the component that has them.
-			for _, key := range slices.Sorted(maps.Keys(beforeTraits)) {
-				if !reflect.DeepEqual(beforeTraits[key], bound[key]) {
-					return nil, errors.Errorf("%w: %s: spec.components entry %q: its traits read its own outputs, and they change the output %q", ErrInvalid, base, p.ID, key)
-				}
+			// What the traits read has to hold for the component that has them. No
+			// output is named: a key can be made of a property's value.
+			if beforeTraits != nil && !sameOutputs(early, outs) {
+				return nil, errors.Errorf("%w: %s: spec.components entry %q: its traits read its own outputs, and they change its outputs", ErrInvalid, base, p.ID)
 			}
-			sc.Components[p.ID] = bound
+			sc.Components[p.ID] = boundOutputs(outs)
 			sc.published[p.ID] = publishedComponent{component: comp.Name, outs: outs}
 		}
 		comps = append(comps, comp)
@@ -524,9 +537,22 @@ func boundOutputs(outs []oam.Output) map[string]any {
 	return bound
 }
 
-// buildComponent evaluates the name, the properties, the annotations and the traits of mc in sc.
-// named is called on the component before its traits are built.
-func (c *Compiled) buildComponent(base string, mc Component, sc Scope, named func(*oam.Component) error) (oam.Component, error) {
+// sameOutputs tells whether a and b hold the same outputs, in any order.
+func sameOutputs(a, b []oam.Output) bool {
+	set := func(outs []oam.Output) map[oam.Output]bool {
+		m := make(map[oam.Output]bool, len(outs))
+		for _, o := range outs {
+			m[o] = true
+		}
+		return m
+	}
+	return maps.Equal(set(a), set(b))
+}
+
+// buildComponent evaluates the name, the properties, the traits and the annotations of mc in sc.
+// Where beforeTraits is given, it is called on the component with its annotations and before its
+// traits.
+func (c *Compiled) buildComponent(base string, mc Component, sc Scope, beforeTraits func(*oam.Component) error) (oam.Component, error) {
 	comp := oam.Component{Name: mc.ID, Type: mc.Type}
 	if c.pkg != nil {
 		comp.Name = sc.Self.Name + "-" + mc.ID
@@ -547,22 +573,31 @@ func (c *Compiled) buildComponent(base string, mc Component, sc Scope, named fun
 		return comp, err
 	}
 	comp.Properties = props
-	if len(mc.Annotations) > 0 {
+	annotate := func() error {
+		if len(mc.Annotations) == 0 {
+			return nil
+		}
 		comp.Annotations = make(map[string]string, len(mc.Annotations))
 		for k := range mc.Annotations {
 			val, _, err := c.Eval(base+".annotations."+k, sc)
 			if err != nil {
-				return comp, err
+				return err
 			}
 			s, ok := val.(string)
 			if !ok {
-				return comp, errors.Errorf("%w: %s.annotations.%s: must give a string, got %T", ErrInvalid, base, k, val)
+				return errors.Errorf("%w: %s.annotations.%s: must give a string, got %T", ErrInvalid, base, k, val)
 			}
 			comp.Annotations[k] = s
 		}
+		return nil
 	}
-	if err := named(&comp); err != nil {
-		return comp, err
+	if beforeTraits != nil {
+		if err := annotate(); err != nil {
+			return comp, err
+		}
+		if err := beforeTraits(&comp); err != nil {
+			return comp, err
+		}
 	}
 	for j, t := range mc.Traits {
 		tbase := base + ".traits[" + strconv.Itoa(j) + "]"
@@ -581,6 +616,11 @@ func (c *Compiled) buildComponent(base string, mc Component, sc Scope, named fun
 			return comp, err
 		}
 		comp.Traits = append(comp.Traits, oam.Trait{Type: t.Type, Properties: tp})
+	}
+	if beforeTraits == nil {
+		if err := annotate(); err != nil {
+			return comp, err
+		}
 	}
 	return comp, nil
 }

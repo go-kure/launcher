@@ -611,7 +611,7 @@ site reads only what is earlier. A package (`CompilePackage`) orders them by the
 - An entry with `forEach` is not read. A check reads no component, directly or through a local.
 - In its traits, and only there, an entry without `forEach` reads its own outputs, and the read adds no
   order. Its component is asked for its outputs before its traits are built and again with them, and a
-  build where the traits change one of them is refused.
+  build where the traits change them (a name or a kind, one output more or less) is refused.
 - A read of an entry with a `when` is guarded as `components[].when` says, in a local as in an entry.
 
 `(*Package).Order()` gives the reads between entries, as `ComponentOrder{Component, After, Path}`, and

@@ -324,11 +324,16 @@ func entryExpressions(base string, p Component) []expressionAt {
 				walk(path+"."+k, x[k], trait)
 			}
 		case map[any]any:
-			named := make(map[string]any, len(x))
+			// Two keys can have one text, the integer 1 and the string "1", so
+			// every value is walked: a map by text would keep one of them.
+			entries := make([]entry, 0, len(x))
 			for k, e := range x {
-				named[keyText(k)] = e
+				entries = append(entries, entry{keyText(k), e})
 			}
-			walk(path, named, trait)
+			slices.SortStableFunc(entries, func(a, b entry) int { return cmp.Compare(a.key, b.key) })
+			for _, e := range entries {
+				walk(path+"."+e.key, e.val, trait)
+			}
 		case []any:
 			for i, e := range x {
 				walk(path+"["+strconv.Itoa(i)+"]", e, trait)
