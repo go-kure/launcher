@@ -54,7 +54,8 @@ func (s ClusterProfileSpec) HasClass(kind, alias string) bool {
 // wildcard, or its only one, without "*.". It is false where the alias comes to
 // no class, and where the class has no wildcard, or several and prefers none.
 // It is an error where an IngressClass and a Gateway both serve alias and there
-// is no default route class to pick the type: a route of that alias stops too.
+// is no default route class to pick the type: an `expose` without `classType`
+// stops there too.
 func (s ClusterProfileSpec) RouteDomain(alias string) (string, bool, error) {
 	// The class is the zero value where the alias comes to none.
 	class, _, err := LoweringContext{classes: s.Classes}.ResolveClass("class", RouteClassTypes(), alias)
