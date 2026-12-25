@@ -872,6 +872,11 @@ type ComponentLoweringRule interface {
 // A model's component rule is one. Without it the engine seals every trait a rule
 // whose input counted as checked writes, which skips all four. A trait a rule
 // forwards from its input is not affected either way.
+//
+// A TraitLoweringRule may implement it too. It then adds the platform-reserved
+// refusal alone, on the traits it emits: they stay sealed, so they take no
+// capability binding, no missing-binding refusal and no consumption record. A
+// trait document's rule is one.
 type AuthoredTraitEmitter interface {
 	EmitsAuthoredTraits() bool
 }
@@ -2184,6 +2189,11 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				if err := t.enforceEmittedComponentReservations(result.Components, traitOrigin.Rule, nil); err != nil {
 					return false, steps, atOrigin(err, traitOrigin)
 				}
+			}
+			// A rule that states its traits as an author does is held to the
+			// reservation check on them too (AuthoredTraitEmitter), on the carrier
+			// and on its parts alike.
+			if authored, ok := rule.(AuthoredTraitEmitter); !inputChecked || (ok && authored.EmitsAuthoredTraits()) {
 				if err := t.enforceEmittedTraitReservations(result.Components, result.Traits, traitOrigin.Rule, nil); err != nil {
 					return false, steps, atOrigin(err, traitOrigin)
 				}

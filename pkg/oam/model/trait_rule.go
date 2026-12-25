@@ -84,6 +84,10 @@ func (r *TraitRule) ExclusiveProperties() []oam.ExclusiveGroup { return r.t.Spec
 // traits, which resolve the alias.
 func (*TraitRule) ReadsClassAliases() bool { return true }
 
+// EmitsAuthoredTraits (oam.AuthoredTraitEmitter) reports that the traits a trait document
+// writes, on its parts or as carrier traits, may not set a platform-reserved key.
+func (*TraitRule) EmitsAuthoredTraits() bool { return true }
+
 // ContractMetadata (oam.ContractDescriber) gives the family and the version the trait's metadata
 // declares, with the version in the canonical form of its registry key, so the rule's identity in
 // Origin.Rule names the version once. A trait states no Level.
