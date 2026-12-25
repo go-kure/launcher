@@ -20,9 +20,10 @@ is built against it. An application says what it needs; the profile says what th
 `apis`, `classes`, `networkPolicies`, `metrics` and
 `facts` are checked whenever the profile is read, by `kurel build` too. Beyond that check, the library
 call `Transformer.CheckPackageObjects` reads `apis`, `classes` and `networkPolicies`,
-`Transformer.CanFill` reads `apis` and `classes`, `kurel.CheckValues` reads `facts`, and a package
-transform takes `networkPolicies` from its caller; no command does any of these, and nothing acts
-on `metrics` yet. `capabilities` and `gitopsEngine` leave the format when classes take
+`Transformer.CanFill` reads `apis` and `classes`, `kurel.CheckValues` reads `facts`, the
+`platform.` functions of a package read `apis`, `classes` and `facts`, and a package transform takes
+`networkPolicies` from its caller; no command does any of these, and nothing acts on `metrics` yet.
+`capabilities` and `gitopsEngine` leave the format when classes take
 over, so build nothing new on them. The whole design is in
 [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md), §5.1.
 
