@@ -7,7 +7,6 @@ import (
 
 	helmv2 "github.com/fluxcd/helm-controller/api/v2"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -185,7 +184,7 @@ func addRenderedPods(got *peerPods, rendered RenderedObjects, name, namespace st
 					return errors.Errorf("component %q runs a workload on another cluster: %s", name, peerRemoteCluster)
 				}
 				ns = cmp.Or(target, obj.GetNamespace())
-			case !ok || !makesNoPods(gvk.GroupKind()):
+			case !ok || !makesNoPods(gvk.GroupKind()) && gvk.GroupKind() != crdKind:
 				got.unknown = true
 				continue
 			default:
@@ -204,10 +203,15 @@ func addRenderedPods(got *peerPods, rendered RenderedObjects, name, namespace st
 	return nil
 }
 
+// crdKind makes no pods. It is not among podlessKinds, which say what a
+// selector of a part means.
+var crdKind = schema.GroupKind{Group: "apiextensions.k8s.io", Kind: "CustomResourceDefinition"}
+
 // releaseObjectPlacement is ChartReleaseConfig.ReleasePlacement read off a
 // HelmRelease object, typed or unstructured.
 func releaseObjectPlacement(obj client.Object) (namespace string, remote bool, err error) {
-	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(obj)
+	// objectContent keeps the numbers of its values exact.
+	content, err := objectContent(obj)
 	if err != nil {
 		return "", false, errors.Wrap(err, "read a HelmRelease")
 	}

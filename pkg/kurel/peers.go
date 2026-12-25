@@ -44,10 +44,10 @@ func namedPeers(t *oam.Transformer, pkg *Package, components []oam.Component, id
 	}
 	// The built-in trait by its identity: another of the same short name makes
 	// that name ambiguous and leaves the identity.
-	builtin := registry.TraitTypeIDs()[networkPolicyType]
+	builtin := registry.TraitTypeIDs()[networkPolicyType].Canonical()
 	for i := range components {
 		for j, trait := range components[i].Traits {
-			if got, err := t.ResolveTraitType(trait.Type); trait.Type != networkPolicyType && (err != nil || got != builtin) {
+			if got, err := t.ResolveTraitType(trait.Type); trait.Type != networkPolicyType && (err != nil || got.Canonical() != builtin) {
 				continue
 			}
 			properties, changed, err := r.trait(trait.Properties, r.at[ids[i]]+": "+networkPolicyType+" trait: ")

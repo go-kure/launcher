@@ -8,9 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	helmv2 "github.com/fluxcd/helm-controller/api/v2"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -286,14 +288,14 @@ func TestComponentPeer_Refused(t *testing.T) {
 	}
 }
 
-// renderedOnly is a component of a rendered chart that holds no pods and yet
-// declares an endpoint.
-type renderedOnly struct{}
+// renderedOnly is a component of a rendered chart whose one object makes no pods
+// and that yet declares an endpoint.
+type renderedOnly struct{ object client.Object }
 
 func (renderedOnly) CanHandle(typ string) bool { return typ == "rendered-only" }
 
-func (renderedOnly) ToApplicationConfig(*oam.Component, string) (stack.ApplicationConfig, error) {
-	return renderedOnly{}, nil
+func (r renderedOnly) ToApplicationConfig(*oam.Component, string) (stack.ApplicationConfig, error) {
+	return r, nil
 }
 
 func (renderedOnly) Endpoints(*oam.Component) ([]netpol.Endpoint, error) {
@@ -302,25 +304,49 @@ func (renderedOnly) Endpoints(*oam.Component) ([]netpol.Endpoint, error) {
 
 func (renderedOnly) Generate(*stack.Application) ([]*client.Object, error) { return nil, nil }
 
-func (renderedOnly) RenderedObjects() (oam.RenderedObjects, bool, error) {
-	var object client.Object = &corev1.ConfigMap{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"}}
+func (r renderedOnly) RenderedObjects() (oam.RenderedObjects, bool, error) {
+	object := r.object
 	return oam.RenderedObjects{Objects: []*client.Object{&object}}, true, nil
 }
 
-// An endpoint does not make pods of a render that holds none.
-func TestComponentPeer_RenderedWithoutPods(t *testing.T) {
-	tr := kurel.NewBuiltinTransformer()
-	tr.RegisterComponent("rendered-only", renderedOnly{})
-	// The parser knows no such type, so the component is named after it is read.
-	app, err := oam.ParseWithExtraTypes([]byte(peerApp(fromOther, peerComponent("other", "configmap", "{}"))), nil, tr.LowerableTypes())
-	if err != nil {
-		t.Fatalf("parse: %v", err)
-	}
-	app.Spec.Components[1].Type = "rendered-only"
-	_, err = tr.Transform(app, oam.TransformContext{})
-	want := `component "other" runs no pods`
-	if err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("err = %v, want %q", err, want)
+// What a rendered component's peer is refused for: an endpoint does not make
+// pods of a render that holds none, and a typed release is held to the
+// namespace whatever its values hold.
+func TestComponentPeer_Rendered(t *testing.T) {
+	for name, tc := range map[string]struct {
+		object client.Object
+		want   string
+	}{
+		"a ConfigMap": {
+			&corev1.ConfigMap{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"}},
+			`component "other" runs no pods`,
+		},
+		"a CustomResourceDefinition": {
+			&apiextv1.CustomResourceDefinition{TypeMeta: metav1.TypeMeta{APIVersion: "apiextensions.k8s.io/v1", Kind: "CustomResourceDefinition"}},
+			`component "other" runs no pods`,
+		},
+		"a release with a number no float holds": {
+			&helmv2.HelmRelease{
+				TypeMeta: metav1.TypeMeta{APIVersion: "helm.toolkit.fluxcd.io/v2", Kind: "HelmRelease"},
+				Spec:     helmv2.HelmReleaseSpec{TargetNamespace: "elsewhere", Values: &apiextv1.JSON{Raw: []byte(`{"big":1e400}`)}},
+			},
+			`component "other" runs a workload in namespace "elsewhere"`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tr := kurel.NewBuiltinTransformer()
+			tr.RegisterComponent("rendered-only", renderedOnly{tc.object})
+			// The parser knows no such type, so the component is named after it is read.
+			app, err := oam.ParseWithExtraTypes([]byte(peerApp(fromOther, peerComponent("other", "configmap", "{}"))), nil, tr.LowerableTypes())
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			app.Spec.Components[1].Type = "rendered-only"
+			_, err = tr.Transform(app, oam.TransformContext{})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want %q", err, tc.want)
+			}
+		})
 	}
 }
 
