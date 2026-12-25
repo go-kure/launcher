@@ -247,6 +247,96 @@ func TestSecretTrait_Refusals(t *testing.T) {
 	}
 }
 
+// Nothing is mounted below a file where one of the two mounts is the secret
+// trait's, whichever trait runs first. What a file is comes from the volume. Two
+// mounts the trait has no part in are left as they are.
+func TestSecretTrait_NothingBelowAFile(t *testing.T) {
+	const (
+		cm     = "type: configMap, configMapName: settings"
+		cmPath = "type: configMap, configMap: {name: settings, items: [{key: ca, path: dir/ca}]}"
+		proj   = "type: projected, projected: {sources: [{secret: {name: certs}}]}"
+		projAt = "type: projected, projected: {sources: [{secret: {name: certs, items: [{key: ca, path: dir/ca}]}}]}"
+	)
+	for _, tc := range []struct {
+		name string
+		// file is the secret trait's, mount the volume trait's; each goes to
+		// the container named, the main one where it is empty.
+		file, secretIn, mount, mountIn string
+		// lower and upper are the two paths of the refusal, "" where the build
+		// is accepted.
+		lower, upper string
+	}{
+		{"below the secret's file", "/tls", "", cm + ", mountPath: /tls/ca, subPath: ca", "", "/tls/ca", "/tls"},
+		{"a directory below the secret's file", "/tls", "", cm + ", mountPath: /tls/ca", "", "/tls/ca", "/tls"},
+		{"below the secret's file in an init container", "/tls", "setup", cm + ", mountPath: /tls/ca", "setup", "/tls/ca", "/tls"},
+		{"below a key of a volume without items", "/tls/client", "", cm + ", mountPath: /tls, subPath: ca", "", "/tls/client", "/tls"},
+		{"below a key in an init container", "/tls/client", "setup", cm + ", mountPath: /tls, subPath: ca", "setup", "/tls/client", "/tls"},
+		{"below a literal subPathExpr", "/tls/client", "", cm + ", mountPath: /tls, subPathExpr: ca", "", "/tls/client", "/tls"},
+		{"below an item's path", "/tls/client", "", cmPath + ", mountPath: /tls, subPath: dir/ca", "", "/tls/client", "/tls"},
+		{"below a directory of the items", "/tls/client", "", cmPath + ", mountPath: /tls, subPath: dir", "", "", ""},
+		{"below a key of a projected volume", "/tls/client", "", proj + ", mountPath: /tls, subPath: ca", "", "/tls/client", "/tls"},
+		{"below a directory of a projected volume", "/tls/client", "", projAt + ", mountPath: /tls, subPath: dir", "", "", ""},
+		{"below a whole volume", "/tls/client", "", cm + ", mountPath: /tls", "", "", ""},
+		{"above, in another container", "/tls", "", cm + ", mountPath: /tls/ca", "setup", "", ""},
+	} {
+		container := func(name string) string {
+			if name == "" {
+				return ""
+			}
+			return ", container: " + name
+		}
+		secret := "        - type: secret\n          properties: {name: db, keys: [{key: a, file: " + tc.file + "}]" + container(tc.secretIn) + "}\n"
+		volume := "        - type: volume\n          properties: {name: cfg, " + tc.mount + container(tc.mountIn) + "}\n"
+		for _, order := range []struct{ name, traits string }{
+			{"secret first", secret + volume},
+			{"volume first", volume + secret},
+		} {
+			t.Run(tc.name+", "+order.name, func(t *testing.T) {
+				app := nothingBelowApp + order.traits
+				_, _, err := buildPVCDocsWithProfile(t, app, classlessProfile)
+				if tc.lower == "" {
+					if err != nil {
+						t.Fatalf("build: %v", err)
+					}
+					return
+				}
+				want := `mountPath "` + tc.lower + `" is below "` + tc.upper + `", which is a file`
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Errorf("err = %v, want it to contain %q", err, want)
+				}
+			})
+		}
+	}
+
+	t.Run("two mounts of the author's beside the trait", func(t *testing.T) {
+		app := nothingBelowApp +
+			"        - type: secret\n          properties: {name: db, keys: [{key: a, file: /etc/db/a}]}\n" +
+			"        - type: volume\n          properties: {name: cfg, " + cm + ", mountPath: /tls, subPath: ca}\n" +
+			"        - type: volume\n          properties: {name: more, " + cm + ", mountPath: /tls/more}\n"
+		if _, _, err := buildPVCDocsWithProfile(t, app, classlessProfile); err != nil {
+			t.Fatalf("build: %v", err)
+		}
+	})
+}
+
+const nothingBelowApp = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: shop
+  namespace: prod
+spec:
+  components:
+    - name: api
+      type: webservice
+      properties:
+        image: ghcr.io/example/api:v1.0.0
+        port: 8080
+        initContainers:
+          - name: setup
+            image: ghcr.io/example/setup:v1.0.0
+      traits:
+`
+
 // A build reports the operator only where a trait writes an ExternalSecret
 // (oam.TraitPlatformNeeds).
 func TestSecretTrait_PlatformNeedFollowsTheOutput(t *testing.T) {

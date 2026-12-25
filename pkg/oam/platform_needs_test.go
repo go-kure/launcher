@@ -308,6 +308,25 @@ func TestPlatformNeeds_ATraitAndItsComponentDeclareOnce(t *testing.T) {
 	}
 }
 
+// componentTypeNeedHandler answers a need that names the component type of the
+// trait it is given.
+type componentTypeNeedHandler struct{ stubTraitHandler }
+
+func (h *componentTypeNeedHandler) PlatformNeedsForTrait(trait Trait) []PlatformNeed {
+	return []PlatformNeed{{Capability: trait.ComponentType() + ".example.io"}}
+}
+
+// TestPlatformNeeds_ATraitAnswersForWhatApplyReceives: the trait a handler is
+// asked about carries what Apply's does, its component type included.
+func TestPlatformNeeds_ATraitAnswersForWhatApplyReceives(t *testing.T) {
+	tr := traitNeedsTransformer()
+	tr.RegisterTrait("t-typed", &componentTypeNeedHandler{stubTraitHandler{typ: "t-typed"}})
+	got := platformNeedsOf(t, tr, componentWithTraits("plain", "t-typed"))
+	if want := []string{"plain.example.io"}; !slices.Equal(got, want) {
+		t.Errorf("PlatformNeeds = %v, want %v", got, want)
+	}
+}
+
 // TestPlatformNeeds_ReportedThroughATraitLoweringRule: the need of the trait a rule
 // lowered into is reported and the rule's own declaration is not (the synthetic
 // rule declares a need of its own, apart from its target's, so the two cannot be

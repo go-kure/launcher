@@ -1773,8 +1773,13 @@ an empty file. A missing property can fail the sync of the whole Secret.
   restarts.
 - Refused: a target without a pod template launcher can write, a variable a container already has, a
   mount path or volume name already in use, and a workload of another namespace.
-- Refused too: a `file` below another `file` of this or another `secret` trait, a `file` below a
-  single mounted key of a Secret or ConfigMap, and a `file` above a mount the container has.
+- Refused too: a mount below a file, where one of the two mounts is a `secret` trait's. A
+  transform checks it on the finished pods, so the order of the traits does not matter. The volume
+  says what a file is: a mount of a Secret, ConfigMap, downwardAPI or projected volume with a
+  `subPath` (or a `subPathExpr` with no `$(VAR)`) is a file when the volume lists that path, or
+  when it takes a Secret or ConfigMap without `items` and lists no path below it. A mount of
+  another volume with a `subPath` is not judged, and two mounts the trait has no part in are left
+  as written.
 
 **Several components, one secret.** Each carries a `secret` trait with the same `name`. There is one
 Secret and at most one `ExternalSecret`. `name`, `description`, `optional`, each key with its

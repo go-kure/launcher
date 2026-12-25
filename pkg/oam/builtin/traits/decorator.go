@@ -381,6 +381,14 @@ func (a augmentingDecorator) BuiltinDefaults() []oam.BuiltinDefault {
 	return nil
 }
 
+// CheckFinishedPods forwards to the decorator it wraps, as BuiltinDefaults does.
+func (a augmentingDecorator) CheckFinishedPods(objs []*client.Object) error {
+	if c, ok := a.decoratedConfig.(oam.FinishedPodCheck); ok {
+		return c.CheckFinishedPods(objs)
+	}
+	return nil
+}
+
 // AugmentLayout forwards to the inner config's LayoutAugmenter implementation.
 // No decorator processes the augmented layout: every one rewrites only what its
 // inner Generate returns (security-context patching a PodSpec, for one). What

@@ -247,13 +247,6 @@ func readSecret(trait *oam.Trait, application, namespace string, props map[strin
 				return refuse("file %q is mounted by two keys", file)
 			}
 			seenFile[file] = true
-			for _, d := range deliveries {
-				for _, pair := range [][2]string{{file, d.file}, {d.file, file}} {
-					if d.file != "" && isBelow(pair[0], pair[1]) {
-						return refuse("file %q is below file %q; a key is mounted as a file, and nothing is mounted below a file", pair[0], pair[1])
-					}
-				}
-			}
 		default:
 			continue
 		}
@@ -548,31 +541,116 @@ func (c *secretDeliveryConfig) Generate(app *stack.Application) ([]*client.Objec
 	return objs, nil
 }
 
-// isBelow reports whether the clean path p is below dir.
-func isBelow(p, dir string) bool {
-	return strings.HasPrefix(p, strings.TrimSuffix(dir, "/")+"/")
-}
-
-// mountsOneKey reports whether m mounts one listed key of a Secret or ConfigMap
-// volume of pod, so that its mount path is a file.
-func mountsOneKey(pod *corev1.PodSpec, m corev1.VolumeMount) bool {
-	if m.SubPath == "" {
-		return false
+// CheckFinishedPods refuses a mount below a file where one of the two mounts is
+// this trait's (oam.FinishedPodCheck). It reads the finished pods, so a trait
+// that runs after this one is seen too.
+func (c *secretDeliveryConfig) CheckFinishedPods(objs []*client.Object) error {
+	var own []corev1.VolumeMount
+	for _, v := range c.volumes() {
+		own = append(own, v.mounts...)
 	}
-	named := func(items []corev1.KeyToPath) bool {
-		return slices.ContainsFunc(items, func(i corev1.KeyToPath) bool { return i.Path == m.SubPath })
+	isOwn := func(m corev1.VolumeMount) bool {
+		return slices.ContainsFunc(own, func(o corev1.VolumeMount) bool {
+			return o.Name == m.Name && o.MountPath == m.MountPath && o.SubPath == m.SubPath
+		})
 	}
-	for _, v := range pod.Volumes {
-		if v.Name == m.Name {
-			return v.Secret != nil && named(v.Secret.Items) || v.ConfigMap != nil && named(v.ConfigMap.Items)
+	for _, w := range workloadRefs(objs) {
+		for _, containers := range [][]corev1.Container{w.podSpec.InitContainers, w.podSpec.Containers} {
+			for _, container := range containers {
+				for _, upper := range container.VolumeMounts {
+					if !mountsAFile(w.podSpec, upper) {
+						continue
+					}
+					for _, lower := range container.VolumeMounts {
+						if isBelow(lower.MountPath, upper.MountPath) && (isOwn(lower) || isOwn(upper)) {
+							return errors.Errorf("secret %q: mountPath %q is below %q, which is a file, in container %q of %s/%s; nothing is mounted below a file, so change one of the two",
+								c.name, lower.MountPath, upper.MountPath, container.Name, w.kind, w.name)
+						}
+					}
+				}
+			}
 		}
 	}
-	return false
+	return nil
+}
+
+// isBelow reports whether the path p is below dir.
+func isBelow(p, dir string) bool {
+	return strings.HasPrefix(path.Clean(p), strings.TrimSuffix(path.Clean(dir), "/")+"/")
+}
+
+// mountsAFile reports whether the mount path of m is a file, which the volume
+// says and not who mounted it. A subPath is a file where the volume lists that
+// path, or takes a Secret or ConfigMap without items (a key holds no "/") and
+// lists nothing under it. A subPathExpr with a $(VAR) reference, and a volume
+// of another source, are not judged.
+func mountsAFile(pod *corev1.PodSpec, m corev1.VolumeMount) bool {
+	sub := m.SubPath
+	if sub == "" && !strings.Contains(m.SubPathExpr, "$(") {
+		sub = m.SubPathExpr
+	}
+	i := slices.IndexFunc(pod.Volumes, func(v corev1.Volume) bool { return v.Name == m.Name })
+	if sub == "" || i < 0 {
+		return false
+	}
+	sub = path.Clean(sub)
+	paths, whole := volumeFiles(pod.Volumes[i].VolumeSource)
+	switch {
+	case slices.Contains(paths, sub):
+		return true
+	case slices.ContainsFunc(paths, func(p string) bool { return isBelow(p, sub) }):
+		return false
+	}
+	return whole
+}
+
+// volumeFiles returns the file paths a Secret, ConfigMap, downwardAPI or
+// projected volume lists, and whether it also takes a Secret or ConfigMap
+// without items, each key of which is a file under its own name.
+func volumeFiles(v corev1.VolumeSource) (paths []string, whole bool) {
+	keys := func(items []corev1.KeyToPath) {
+		whole = whole || len(items) == 0
+		for _, item := range items {
+			paths = append(paths, item.Path)
+		}
+	}
+	fields := func(items []corev1.DownwardAPIVolumeFile) {
+		for _, item := range items {
+			paths = append(paths, item.Path)
+		}
+	}
+	switch {
+	case v.Secret != nil:
+		keys(v.Secret.Items)
+	case v.ConfigMap != nil:
+		keys(v.ConfigMap.Items)
+	case v.DownwardAPI != nil:
+		fields(v.DownwardAPI.Items)
+	case v.Projected != nil:
+		for _, s := range v.Projected.Sources {
+			switch {
+			case s.Secret != nil:
+				keys(s.Secret.Items)
+			case s.ConfigMap != nil:
+				keys(s.ConfigMap.Items)
+			case s.DownwardAPI != nil:
+				fields(s.DownwardAPI.Items)
+			case s.ServiceAccountToken != nil:
+				paths = append(paths, s.ServiceAccountToken.Path)
+			case s.ClusterTrustBundle != nil:
+				paths = append(paths, s.ClusterTrustBundle.Path)
+			case s.PodCertificate != nil:
+				paths = append(paths, s.PodCertificate.CredentialBundlePath, s.PodCertificate.KeyPath, s.PodCertificate.CertificateChainPath)
+			}
+		}
+	}
+	return paths, whole
 }
 
 // check refuses what the pod cannot take: a Secret of another namespace, a
-// volume name or a mount path it already uses, a mount below a file, and a
-// variable a container already has.
+// volume name or a mount path it already uses, and a variable a container
+// already has. A mount below a file is refused once every trait has run
+// (CheckFinishedPods).
 func (c *secretDeliveryConfig) check(ctx targetContext, objs []*client.Object, t resolvedTarget, namespace string, volumes []secretVolume) error {
 	if err := checkPodNamespace(t, namespace, namespace, secretTraitType, "reads", "Secret", c.secretName,
 		"put the workload in the application's namespace"); err != nil {
@@ -594,19 +672,6 @@ func (c *secretDeliveryConfig) check(ctx targetContext, objs []*client.Object, t
 			for _, m := range v.mounts {
 				if err := checkContainerMountPath(container, m.MountPath, secretTraitType, "change the file of this secret trait, or drop one of the two"); err != nil {
 					return errors.Errorf("%w (container %q of %s/%s)", err, container.Name, t.workload.kind, t.workload.name)
-				}
-				for _, other := range container.VolumeMounts {
-					var lower, upper string
-					switch {
-					case isBelow(other.MountPath, m.MountPath):
-						lower, upper = other.MountPath, m.MountPath
-					case isBelow(m.MountPath, other.MountPath) && mountsOneKey(t.workload.podSpec, other):
-						lower, upper = m.MountPath, other.MountPath
-					default:
-						continue
-					}
-					return errors.Errorf("secret %q: mountPath %q is below %q, which is a file, in container %q of %s/%s; nothing is mounted below a file, so change one of the two",
-						c.name, lower, upper, container.Name, t.workload.kind, t.workload.name)
 				}
 			}
 		}

@@ -1162,8 +1162,8 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	ctx.imageLevel = ImageReferenceLevelOf(ctx.Policy)
 	ctx.sourceLevel = SourceReferenceLevelOf(ctx.Policy)
 	ctx.consumedCapabilities = make(map[string]struct{})
-	// One allocation for both lists: a run without provenance allocates no more
-	// than before (TestProvenance_ZeroCostOff).
+	// One allocation for both lists. The needs list allocates its own backing
+	// only when a TraitPlatformNeeds handler answers with a need.
 	collected := &struct {
 		classes []ClassResolution
 		needs   []PlatformNeed
@@ -2255,9 +2255,6 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				resolved.classes = classes
 				resolved.classAliases = aliases
 			}
-			if p, ok := handler.(TraitPlatformNeeds); ok && ctx.traitNeeds != nil {
-				*ctx.traitNeeds = append(*ctx.traitNeeds, p.PlatformNeedsForTrait(resolved)...)
-			}
 			// What the trait's handler resolves its names through. A decorating
 			// trait keeps it for its later Apply calls (decorateSubApplications),
 			// which then resolve the same names for the same owner.
@@ -2286,6 +2283,10 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 						setter.SetFluxNamespace(ctx.FluxNamespace)
 					}
 				}
+			}
+			// Asked here, where the trait carries all that Apply receives.
+			if p, ok := handler.(TraitPlatformNeeds); ok && ctx.traitNeeds != nil {
+				*ctx.traitNeeds = append(*ctx.traitNeeds, p.PlatformNeedsForTrait(resolved)...)
 			}
 			prev := slices.Clone(bundle.Applications)
 			// A trait may rename a sub-application an earlier one added.
