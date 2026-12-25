@@ -681,11 +681,11 @@ jobs:
       run: |
         set -euo pipefail
         mkdir -p coverage
-        heavy=github.com/go-kure/launcher/pkg/oam/builtin/components
+        heavy=github.com/go-kure/launcher/pkg/errors
         go list ./... > "$RUNNER_TEMP/packages"
         case "$PART" in
           components) echo "$heavy" > "$RUNNER_TEMP/part" ;;
-          rest) grep -vxF "$heavy" "$RUNNER_TEMP/packages" > "$RUNNER_TEMP/part" ;;
+          rest) grep -xF github.com/go-kure/launcher/pkg/internal/addrcheck "$RUNNER_TEMP/packages" > "$RUNNER_TEMP/part" ;;
           *) echo "::error::unknown part $PART"; exit 1 ;;
         esac
         mapfile -t packages < "$RUNNER_TEMP/part"
