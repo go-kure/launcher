@@ -215,8 +215,11 @@ func (h *HTTPRouteHandler) parseProperties(props map[string]any, app *stack.Appl
 	// from the gatewayName/gatewayNamespace capability fields. This
 	// is optional-capability: a plain httproute with an explicit parentRefs still
 	// works with no capability.
-	rawParentRefs, ok := props["parentRefs"].([]any)
-	if !ok || len(rawParentRefs) == 0 {
+	rawParentRefs, err := authoredList(props, "parentRefs")
+	if err != nil {
+		return nil, err
+	}
+	if len(rawParentRefs) == 0 {
 		gatewayName, _ := props["gatewayName"].(string)
 		if gatewayName == "" {
 			return nil, errors.New("required property 'parentRefs' missing or empty (and no gatewayName capability to synthesize from)")
@@ -240,22 +243,32 @@ func (h *HTTPRouteHandler) parseProperties(props map[string]any, app *stack.Appl
 		if ns, ok := refMap["namespace"].(string); ok {
 			ref.Namespace = ns
 		}
+		if _, err := checkAuthored[parentRefFields](refMap, fmt.Sprintf("parentRefs[%d]", i)); err != nil {
+			return nil, err
+		}
 		config.ParentRefs = append(config.ParentRefs, ref)
 	}
 
-	// Optional: hostnames
-	if rawHostnames, ok := props["hostnames"].([]any); ok {
-		for _, rawHost := range rawHostnames {
-			s, ok := rawHost.(string)
-			if !ok {
-				return nil, errors.New("hostnames entries must be strings")
-			}
-			config.Hostnames = append(config.Hostnames, s)
+	// Optional: hostnames. A value that is not a list would leave the route on every
+	// host, so it is refused.
+	rawHostnames, err := authoredList(props, "hostnames")
+	if err != nil {
+		return nil, err
+	}
+	for _, rawHost := range rawHostnames {
+		s, ok := rawHost.(string)
+		if !ok {
+			return nil, errors.New("hostnames entries must be strings")
 		}
+		config.Hostnames = append(config.Hostnames, s)
 	}
 
 	// Required: rules
-	rawRules, ok := props["rules"].([]any)
+	authoredRules, err := asAuthored(props["rules"], "rules")
+	if err != nil {
+		return nil, err
+	}
+	rawRules, ok := authoredRules.([]any)
 	if !ok || len(rawRules) == 0 {
 		return nil, errors.New("required property 'rules' missing or empty")
 	}
@@ -458,6 +471,17 @@ func (h *HTTPRouteHandler) parseProperties(props map[string]any, app *stack.Appl
 			return nil, err
 		}
 		rule.Timeouts = timeouts
+
+		// The parser above reads what it knows; the whole rule is checked after it, so
+		// its own messages stay.
+		path := fmt.Sprintf("rules[%d]", i)
+		authored, err := checkRouteRule(ruleMap, path)
+		if err != nil {
+			return nil, err
+		}
+		if err := carryRouteFields(&rule, authored, app.Namespace, path); err != nil {
+			return nil, err
+		}
 
 		config.Rules = append(config.Rules, rule)
 	}
@@ -959,6 +983,7 @@ func parseRuleTimeouts(ruleMap map[string]any, ruleIdx int) (*HTTPRouteTimeouts,
 			return nil, errors.Errorf("rules[%d].timeouts.request: duration %q must be non-negative", ruleIdx, rawReq)
 		}
 		t.Request = dur
+		t.ZeroRequest = dur == 0
 	}
 	if rawBR, ok := raw["backendRequest"].(string); ok && rawBR != "" {
 		dur, err := time.ParseDuration(rawBR)
@@ -969,8 +994,9 @@ func parseRuleTimeouts(ruleMap map[string]any, ruleIdx int) (*HTTPRouteTimeouts,
 			return nil, errors.Errorf("rules[%d].timeouts.backendRequest: duration %q must be non-negative", ruleIdx, rawBR)
 		}
 		t.BackendRequest = dur
+		t.ZeroBackendRequest = dur == 0
 	}
-	if t.Request == 0 && t.BackendRequest == 0 {
+	if t.Request == 0 && t.BackendRequest == 0 && !t.ZeroRequest && !t.ZeroBackendRequest {
 		return nil, errors.Errorf("rules[%d].timeouts: at least one of request or backendRequest must be set", ruleIdx)
 	}
 	if t.Request > 0 && t.BackendRequest > 0 && t.BackendRequest > t.Request {
@@ -1090,6 +1116,9 @@ type ParentRef struct {
 
 // HTTPRouteRule represents a single routing rule.
 type HTTPRouteRule struct {
+	// Name and Retry are written on the rule as they are.
+	Name        *gatewayv1.SectionName
+	Retry       *gatewayv1.HTTPRouteRetry
 	Matches     []HTTPRouteMatch
 	BackendRefs []BackendRef
 	// Filters preserves OAM declaration order; Gateway API output stays stable.
@@ -1205,12 +1234,18 @@ type HTTPForwardBody struct {
 type HTTPRouteTimeouts struct {
 	Request        time.Duration
 	BackendRequest time.Duration
+	// ZeroRequest and ZeroBackendRequest write a zero duration, which disables the
+	// timeout; a zero duration without them writes none.
+	ZeroRequest        bool
+	ZeroBackendRequest bool
 }
 
 // HTTPRouteMatch represents match conditions for a rule.
 type HTTPRouteMatch struct {
-	Path    *PathMatch
-	Headers []HeaderMatch
+	Path        *PathMatch
+	Headers     []HeaderMatch
+	QueryParams []gatewayv1.HTTPQueryParamMatch
+	Method      *gatewayv1.HTTPMethod
 }
 
 // PathMatch represents a path-based match condition.
@@ -1234,6 +1269,8 @@ type BackendRef struct {
 	// Service — only valid when Name references a service other than the component's own. It drives
 	// ingress-synthesis onto the backend's pods when the Service has no owning component.
 	BackendSelector *metav1.LabelSelector
+	// Weight is the backend's share of the rule's requests; nil leaves it to the API.
+	Weight *int32
 }
 
 // Generate creates a Gateway API HTTPRoute resource.
@@ -1264,7 +1301,9 @@ func (c *HTTPRouteConfig) Generate(app *stack.Application) ([]*client.Object, er
 	}
 
 	for _, rule := range c.Rules {
-		httpRule := gatewayv1.HTTPRouteRule{}
+		// The caller owns the route, so what the config holds by pointer is copied.
+		copied := (&gatewayv1.HTTPRouteRule{Name: rule.Name, Retry: rule.Retry}).DeepCopy()
+		httpRule := gatewayv1.HTTPRouteRule{Name: copied.Name, Retry: copied.Retry}
 
 		for _, match := range rule.Matches {
 			httpMatch := gatewayv1.HTTPRouteMatch{}
@@ -1287,13 +1326,22 @@ func (c *HTTPRouteConfig) Generate(app *stack.Application) ([]*client.Object, er
 				})
 			}
 
+			carried := (&gatewayv1.HTTPRouteMatch{QueryParams: match.QueryParams, Method: match.Method}).DeepCopy()
+			httpMatch.QueryParams, httpMatch.Method = carried.QueryParams, carried.Method
+
 			kubernetes.AddHTTPRouteRuleMatch(&httpRule, httpMatch)
 		}
 
 		for _, br := range rule.BackendRefs {
 			port := br.Port
+			var weight *int32
+			if br.Weight != nil {
+				w := *br.Weight
+				weight = &w
+			}
 			kubernetes.AddHTTPRouteRuleBackendRef(&httpRule, gatewayv1.HTTPBackendRef{
 				BackendRef: gatewayv1.BackendRef{
+					Weight: weight,
 					BackendObjectReference: gatewayv1.BackendObjectReference{
 						Name: gatewayv1.ObjectName(br.Name),
 						Port: &port,
@@ -1447,11 +1495,11 @@ func buildGatewayHeaderFilter(hm *HTTPHeaderModifier) *gatewayv1.HTTPHeaderFilte
 
 func buildGatewayTimeouts(t *HTTPRouteTimeouts) *gatewayv1.HTTPRouteTimeouts {
 	gwT := &gatewayv1.HTTPRouteTimeouts{}
-	if t.Request > 0 {
+	if t.Request > 0 || t.ZeroRequest {
 		gwDur := gatewayv1.Duration(t.Request.String())
 		gwT.Request = &gwDur
 	}
-	if t.BackendRequest > 0 {
+	if t.BackendRequest > 0 || t.ZeroBackendRequest {
 		gwDur := gatewayv1.Duration(t.BackendRequest.String())
 		gwT.BackendRequest = &gwDur
 	}

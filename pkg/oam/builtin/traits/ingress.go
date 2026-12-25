@@ -470,7 +470,11 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 		config.IngressClassName = className
 	}
 
-	rawRules, ok := props["rules"].([]any)
+	authoredRules, err := asAuthored(props["rules"], "rules")
+	if err != nil {
+		return nil, err
+	}
+	rawRules, ok := authoredRules.([]any)
 	if !ok || len(rawRules) == 0 {
 		return nil, errors.Errorf("required property 'rules' missing or empty")
 	}
@@ -612,6 +616,10 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 			}
 
 			rule.Paths = append(rule.Paths, p)
+		}
+		// As on httproute: after the parser, so its own messages stay.
+		if _, err := checkAuthored[ingressRuleFields](ruleMap, fmt.Sprintf("rules[%d]", i)); err != nil {
+			return nil, err
 		}
 		config.Rules = append(config.Rules, rule)
 	}
