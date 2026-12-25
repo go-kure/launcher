@@ -560,7 +560,7 @@ components:
 |---|---|
 | A component whose `when` is false generates nothing, and its expressions are not evaluated. | A disabled feature cannot fail. |
 | **Every trait takes `when`**, with the same rules as a component's. Launcher has it already: `ComponentTrait.When` (`pkg/oam/model/types.go`) and `CarrierTrait.When` (`pkg/oam/model/trait_types.go`). | "A certificate only where cert-manager runs" needs no second component. |
-| A component or a local may read `components.<id>.name` (and its outputs) of a conditional component only where that condition holds, in one of the four guard places of §3.3 (the `when`, the true branch of `? :`, the right side of `!g \|\|` or of `g &&`), where the test holds every top-level `&&` term of that `when`, or in the properties of a trait whose `when` passes that test. The terms are compared as CEL parses them, so write them the same way in both places; a component whose own `when` holds a comprehension or a map literal cannot be read, under a guard or not (`pkg/oam/model/README.md`). | No read of something that is not there. |
+| A component or a local may read `components.<id>.name` (and its outputs) of a conditional component only where that condition holds, in one of the four guard places of §3.3 (the `when`, the true branch of `? :`, the right side of `!g \|\|` or of `g &&`), where the test holds every top-level `&&` term of that `when`, or in the properties of a trait whose `when` passes that test. The terms are compared as CEL parses them, so write them the same way in both places; a component whose own `when` holds a comprehension or a map literal is read by no other entry and no local, under a guard or not; its own traits may read it (`pkg/oam/model/README.md`). | No read of something that is not there. |
 | **A read of `components.<id>` orders `<id>` first**. The reading component comes after `<id>` in the output; a local that reads it passes that order on to every component that reads the local. A read cycle is a load error that names each read. | The order follows the reads, so the author never repeats them in a policy. |
 | **Inside a component's own traits, `components.<own id>` is readable**: its name and its outputs, such as `components.db.rw_service.name` (`pkg/oam/model/README.md`). Such a read adds no order. An entry with `forEach` reads none. The component is asked for its outputs before its traits are built and again with them, and a build where its traits change its outputs is refused. | A trait does not rebuild the name by hand. |
 | A peer named in a traffic rule (§6.4) adds no order. | Two components that talk to each other both ways are no cycle. |
@@ -2015,8 +2015,12 @@ environment variable.
   layouts. A model that needs the Secret's name takes it as a property:
   `secretName: "${ secrets.db.name }"`.
 - A key with no `env` and no `file` is not delivered; it is still part of the Secret.
+- **`name` and `optional` are written as they are**, never as an expression: a name is plain text and
+  `optional` is `true` or `false`. So the load knows every secret of a package before any value.
 - A secret with `optional: true` is delivered only when the user's values name it
-  (a `secrets.smtp` entry, empty or not); without that it generates nothing.
+  (a `secrets.smtp` entry, empty or not; `smtp: null` does not name it); without that it generates nothing.
+- A component that a `when` leaves out takes its declaration with it: the secret is built while one
+  component that declares it is.
 - **Relation to today's code.** Launcher has an `external-secret` trait that writes an
   `ExternalSecret` with `data` entries of `remoteRef` key and property, takes its store from the
   profile's classes, and delivers the whole Secret through `envFrom` or `mountPath`
@@ -2098,7 +2102,24 @@ Rules:
   any store at all.
 - A Secret a workload reads changes outside the build, so its pods restart only where the cluster
   has a reloader (§8.4).
-- `secrets.<name>.name` in an expression gives the Secret's name after the overrides.
+- A package never writes `store`, `secretName`, `remoteKey` or `properties` on the trait: where a
+  secret lives is the user's to say. The load refuses each and names the values key.
+- A `secrets` entry in the values is refused when no trait declares its name, with the names there are.
+  So is another field, a value that is no non-empty string, and a property of a key the secret does not
+  declare. `store`, `remoteKey` and `properties` say something only where the profile has a store: the
+  build refuses them where it has none.
+- `secrets.<name>.name` in an expression gives the Secret's name after the overrides. Nothing else of
+  `secrets` is read. A name with a hyphen is written in backticks, as CEL writes such a field:
+
+  ```yaml {check="snippet"}
+  env:
+    - name: OIDC_SECRET
+      value: "${ secrets.`oidc-client`.name }"
+  ```
+
+  The name is known whether or not the component that declares the secret is built. An optional secret
+  that the values do not name has none: its read is `null`, under the rules of an optional input nobody
+  wrote.
 
 ### 7.3 Worked example: where the values of an ExternalSecret come from
 
@@ -2678,7 +2699,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 17 | Model engine | Enable cel-go's Encoders, Math, Regex, Sets, Network and two-variable comprehensions at pinned versions, with optional types; launcher's own `sha256`, sorted `json.encode`, and `quantity` with `string(quantity)`; the stored function list updated; a twice-built byte comparison per function (§8.1). | `pkg/oam/model/celenv.go`, `testdata/celenv1-functions.txt` |
 | 18 | Build | The automatic `checksum/<name>` pod annotation for a ConfigMap or Secret the build generates, over the exact bytes of §8.4, on Deployments, StatefulSets and DaemonSets only; the `reloader` section for `secret` traits; the report lines for Jobs and for a Secret whose change restarts nothing (§8.4). | new; no checksum code in `pkg/oam` today |
 | 19 | Docs | An "Expressions" page on the docs site, with the Helm comparison (§8.3). | only `pkg/oam/model/README.md` |
-| 20 | Traits | The `secret@v1` trait: one Secret per name, the equality rule for two declarations, per-key `env` and `file` delivery, an `ExternalSecret` through the existing `external-secret` code where the profile has a store, the printed list otherwise; the store chosen by the values or the profile default; the key order values, `keyPattern`, default; the printed "put ... at ... in store ..." line (§7). It replaces today's `secret` trait, which writes a Secret from values in the document. | `pkg/oam/builtin/traits/external_secret.go`, `pkg/oam/builtin/traits/secret.go` |
+| 20 | Traits | The `secret@v1` trait: one Secret per name, the equality rule for two declarations, per-key `env` and `file` delivery, an `ExternalSecret` through the existing `external-secret` code where the profile has a store, the printed list otherwise; the store chosen by the values or the profile default; the key order values, `keyPattern`, default; the printed "put ... at ... in store ..." line (§7). It replaces today's `secret` trait, which writes a Secret from values in the document. | partly: the trait is in `pkg/oam/builtin/traits/secret.go`, a package's values, reads and optional secrets in `pkg/kurel/secrets.go` and `pkg/oam/model/secrets.go`; the printed list and lines are new |
 | 21 | Vocabulary | One table of aliases (API kinds, meaning, fallback) and well-known facts; `kurel validate` checks against it; the docs page "Vocabulary" is generated from it (§5.1). | new, suggested `pkg/oam/vocabulary.go` |
 | 22 | Inputs | The built-in input type `image`: parts, `.ref`, a string split into parts, merge by part; the `allowedRegistries` check on the `registry` part; `kurel images`; the `validate` warning for an image not read from an image input (§3.3.1). | new |
 | 23 | Package | The `Schema` kind, usable as an input type in a `Package` and a `Model` (§3.3.2). | new |
