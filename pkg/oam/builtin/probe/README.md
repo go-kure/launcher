@@ -82,8 +82,9 @@ The trait probes put one trait on a raw deployment, with the capability bindings
 document that mounts the claim, where the report names `strategy.type` too, a field of the
 Deployment), `topology-spread` and `security-context`. The
 `certificate` probe writes the trait's `name`, `tls`, so its Certificate and Secret are named
-`app-tls`, from the component and that name. A
-probe row writes its value at the trait at `Fill.TraitIndex`, when that trait has the row's type. Six limits, observed in these
+`app-tls`, from the component and that name. The
+`external-secret` probe states a default `ClusterSecretStore` class, so its rows name no store path.
+A probe row writes its value at the trait at `Fill.TraitIndex`, when that trait has the row's type. Six limits, observed in these
 probes:
 
 - Check A reads declared defaults of components and not of traits, so a declared trait
