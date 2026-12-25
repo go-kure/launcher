@@ -762,20 +762,25 @@ func collectJSONFields(t reflect.Type, path []reflect.Type, index []int, prefix 
 }
 
 // decoderFieldsByType keeps what walkDecoderFields found for each struct type.
-// The fields follow from the type alone, one build asks for the same type many
-// times, and the types are those the program declares, so the map does not grow
-// with the input.
+// The fields follow from the type alone, and one build asks for the same type
+// many times. A type is never freed once it exists, one built by
+// reflect.StructOf included, so the map holds at most one list for each type the
+// process has.
 var decoderFieldsByType sync.Map // reflect.Type -> []jsonField
 
 // decoderFields returns the keyed fields of the struct type t, as
-// walkDecoderFields finds them. The slice is the caller's own; the index of each
-// field is shared between callers and is only read.
+// walkDecoderFields finds them. The list and each field's index are the caller's
+// own.
 func decoderFields(t reflect.Type) []jsonField {
-	fields, ok := decoderFieldsByType.Load(t)
+	kept, ok := decoderFieldsByType.Load(t)
 	if !ok {
-		fields, _ = decoderFieldsByType.LoadOrStore(t, walkDecoderFields(t))
+		kept, _ = decoderFieldsByType.LoadOrStore(t, walkDecoderFields(t))
 	}
-	return slices.Clone(fields.([]jsonField))
+	fields := slices.Clone(kept.([]jsonField))
+	for i := range fields {
+		fields[i].index = slices.Clone(fields[i].index)
+	}
+	return fields
 }
 
 // walkDecoderFields gathers the keyed fields of the struct type t as encoding/json

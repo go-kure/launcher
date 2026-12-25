@@ -17,8 +17,10 @@ import (
 // trait object that does not say, so a new input without the method would be
 // admitted silently, wherever its trait makes the object.
 func TestFluxNamespaceInput_EveryImplementerSaysWhetherItProduces(t *testing.T) {
-	// The load takes the test binary's build flags: under -race it then reuses the
-	// packages compiled for this run, and without them it compiles them all again.
+	// Under -race the load asks for the race build too, so it reuses what the test
+	// run compiled; a load without it compiles the packages again unless the build
+	// cache already holds them. It then skips a file built only without -race,
+	// of which the builtin packages have none.
 	cfg := &packages.Config{Mode: packages.NeedName | packages.NeedTypes}
 	if raceEnabled {
 		cfg.BuildFlags = []string{"-race"}
