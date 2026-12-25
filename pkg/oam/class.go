@@ -372,10 +372,11 @@ func (l LoweringContext) ResolveClass(path string, kinds []string, alias string)
 	return class, done.Class != "", nil
 }
 
-// TraitAlias returns the alias the document wrote in a class property of the
-// trait a TraitLoweringRule is lowering: the property itself holds the class's
-// name by then. It is "" where the document wrote no alias, and always for a rule
-// that implements ClassAliasReader, whose property the engine leaves as written.
+// TraitAlias returns the alias written in a class property of the trait a
+// TraitLoweringRule is lowering, by the document or by a capability rendering:
+// the property itself holds the class's name by then. It is "" where neither
+// wrote one, and always for a ClassAliasReader whose ReadsClassAliases is true,
+// whose property the engine leaves as written.
 func (l LoweringContext) TraitAlias(property string) string {
 	return l.traitAliases[property]
 }

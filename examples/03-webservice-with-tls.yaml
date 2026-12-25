@@ -19,11 +19,8 @@ spec:
     # Its Certificate and Secret are named <component>-<name>: web-public-tls.
     - type: expose
       properties:
-        rules:
-        - host: my-app.example.com
-          paths:
-          - path: /
-            port: 8080
+        hostnames:
+        - my-app.example.com
     - type: certificate
       properties:
         name: public-tls

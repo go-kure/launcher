@@ -276,9 +276,9 @@ func validateClusterAuth(path string, auth *ClusterAuth) error {
 	if err != nil {
 		return refuse(".signinURL", "the sign-in url does not parse")
 	}
-	// A relative address has neither a scheme nor a host; an address with
-	// either needs a host name.
-	if (signin.Scheme != "" || signin.Host != "") && signin.Hostname() == "" {
+	// A relative address has no scheme and does not start with "//"; any other
+	// address needs a host name.
+	if (signin.Scheme != "" || strings.HasPrefix(auth.SigninURL, "//")) && signin.Hostname() == "" {
 		return refuse(".signinURL", "the sign-in url has no host name")
 	}
 	for i, header := range auth.ResponseHeaders {

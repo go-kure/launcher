@@ -48,11 +48,8 @@ KUREL_BIN="${KUREL_BIN:-bin/kurel}"
 SCHEMA_PLUGIN_VERSION="0.18.1"
 
 # app.yaml -> cluster-profile pairs (examples/README.md's "Application examples"
-# table), skipping the two exclusions noted above. 14-full-stack.yaml is validated
-# against the alternate nginx-certmanager-vault profile. Its table-listed primary
-# (gateway-certmanager-aws) builds too, as of go-kure/launcher#408 — the `tls` block
-# the lowered httproute used to reject is gone from the example — so this pairing is
-# now a coverage choice, not a workaround.
+# table), skipping the two exclusions noted above. 14-full-stack.yaml needs its
+# table-listed profile: it asks for `class: internal`, which only that one serves.
 declare -A APP_PROFILE=(
   [01-webservice-minimal.yaml]=minimal
   [02-webservice-with-expose.yaml]=minimal
@@ -66,7 +63,7 @@ declare -A APP_PROFILE=(
   [10-postgresql-ha.yaml]=minimal
   [11-helm.yaml]=minimal
   [13-statefulset.yaml]=minimal
-  [14-full-stack.yaml]=nginx-certmanager-vault
+  [14-full-stack.yaml]=gateway-certmanager-aws
   [15-passthrough-minimal.yaml]=minimal
   [custom-model/app.yaml]=minimal
   [custom-trait/app.yaml]=minimal
