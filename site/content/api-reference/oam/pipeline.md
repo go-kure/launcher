@@ -448,7 +448,7 @@ each a **separate** additive resource (the authored `networkpolicy` /
 `cilium-networkpolicy` traits are unaffected):
 
 - **Inbound** (`{comp}-allow-ingress-traffic`) — routing-derived, from routing traits'
-  platform-reserved `networkPolicy.trafficSources` capability rendering. When a routing trait's
+  platform-reserved `networkPolicy.trafficSources`, the `trafficFrom` of the route's class. When a routing trait's
   `backendRef` names a **separate** backend Service (not the exposing component's own),
   the allow is **retargeted onto that backend component's pods** + the backendRef port — resolved
   by matching the backend Service name to a sibling OAM component **cluster-wide**, and the

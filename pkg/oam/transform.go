@@ -779,7 +779,7 @@ func (t *Transformer) evaluateProfile(profile *ClusterProfile, stamp bool) (*Clu
 	}
 	// Refused here with the text Transform refuses it with, so that a profile
 	// does not evaluate and then fail every transform.
-	if err := checkNoClassCapability(profile.Spec.Capabilities); err != nil {
+	if err := checkNoClassCapability(profile.Spec.Capabilities, t.isOwnTraitBinding); err != nil {
 		return nil, err
 	}
 	if len(profile.Spec.Capabilities) == 0 {
@@ -1228,7 +1228,7 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	// A claim's StorageClass and a certificate's issuer come from the classes. A
 	// `pvc` or `certificate` binding would be read by nothing, so it is refused
 	// rather than passed over.
-	if err := checkNoClassCapability(ctx.Capabilities); err != nil {
+	if err := checkNoClassCapability(ctx.Capabilities, t.isOwnTraitBinding); err != nil {
 		return nil, nil, err
 	}
 	// The check builds its sets before it looks at a class, so a transform with
@@ -2253,8 +2253,9 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				required, conditional = r.RequiredClass(resolved.Properties), true
 			}
 			// A trait a rule gave literal values writes them as they are: no
-			// class says anything about them (Trait.SetLiteralSecretData).
-			if p, ok := handler.(PropertySchemaProvider); ok && resolved.literal == nil && (!conditional || required != "") {
+			// class says anything about them (Trait.SetLiteralSecretData). A
+			// trait that cannot do without a class takes it all the same.
+			if p, ok := handler.(PropertySchemaProvider); ok && (required != "" || (!conditional && resolved.literal == nil)) {
 				var err error
 				owner := classOwner{component: entry.component.Name, trait: trait.Type}
 				var classes map[string]ClusterClass

@@ -28,7 +28,7 @@ Service; this kind is a component of its own, and a backend is a Service
 reference carried as written. Three things the trait has do not reach it:
 - **No NetworkPolicy allow rule.** The NetworkPolicy synthesis opens a backend's
   port to the ingress controller from what a routing trait reports (the traffic
-  sources capability rendering gives it, and the component it targets). This
+  sources of its class, and the component it targets). This
   kind reports neither, so the synthesis reads nothing from it and allows
   nothing for it, whatever Service it names. An author who wants the allow rule
   puts the `expose` or `ingress` trait on the backend component, or authors the
@@ -120,9 +120,9 @@ reach it:
   does not report, so it allows nothing for the route's backends. An author who
   wants the allow rule puts the `expose` or `httproute` trait on the backend
   component, or authors the NetworkPolicy.
-- **No parent from a capability.** The trait builds `parentRefs` from the
-  Gateway its capability rendering names when the author writes none. Here
-  `parentRefs` is what the author wrote; unwritten, the route has no parent.
+- **No parent from a class.** The trait builds `parentRefs` from the Gateway
+  class it takes when the author writes none. Here `parentRefs` is what the
+  author wrote; unwritten, the route has no parent.
 - **No environment policy.** `ApplyPolicy` is a no-op, and the policy's
   capability lists gate trait types, so a policy that forbids the `httproute`
   trait does not refuse an `httproute` component. `passthrough`, `manifests` and
