@@ -40,7 +40,8 @@ what was authored.
   left out by the null one, which the decode may take last and so write the field
   empty; a caller that drops null keys keeps such a key, as null. Paths are read in sorted order, the spellings of a field in theirs,
   a list in its own and a map's keys in theirs, so the field reported is the
-  same on every build.
+  same on every build. Of an object's keys, only the spellings of the field asked
+  for are put in order.
 - `LabelSelector(at)` is the required list of one label selector under `at`:
   the `key` and `operator` of each match expression. The Kubernetes type and
   Cilium's copy of it declare the two fields alike, so the kinds of both read

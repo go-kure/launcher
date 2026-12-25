@@ -34,6 +34,8 @@ finds a pair itself. `FoldedDuplicateFieldPathIn[T](props, shapes, owned...)` is
 looks inside a value of a type named in `shapes` (see `UnknownJSONFieldPathIn` below), as its shape;
 `DecodeStrictJSON` does not run it, so a caller that emits the authored properties, and not the
 decoded value, runs it itself (the raw-object check does, go-kure/launcher#1975).
+The walks over an external type work out each struct type's keyed fields once and keep them for the
+life of the process.
 The decoder's text quotes what it could not read, and the properties are the author's, so
 `DecodeStrictJSON` rewrites what does (go-kure/launcher#1878). A string of the properties is
 Readable when it is made of ASCII letters, digits, `.`, `-` and `_` only; a URL with a password,
