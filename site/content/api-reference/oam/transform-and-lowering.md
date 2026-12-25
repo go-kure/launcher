@@ -103,6 +103,16 @@ document and the traits left on them: a component a trait lowering rule emits is
 them, a trait rule's own declaration is not read, as the trait it lowered into is, and a
 sub-application a trait adds after lowering is not, though the trait that added it is.
 
+`PolicyResult.Secrets` lists what somebody has to provide for the application to work: one
+`RequiredSecret` for each secret its [`secret` traits](/api-reference/oam-traits/#the-secret-trait)
+declare, however many components read it, sorted by name (go-kure/launcher#2078). An entry has
+the secret's name and description, whether it is optional, the namespace and name of the
+Secret, and each key with whether it is required. With a secret store it also names the store,
+the key in it and each key's property, which the ExternalSecret reads from. Without one, those
+are empty and the Secret has to be created. An entry holds no value. A Secret the build writes
+(`secretValues`), and what an `external-secret` trait or an ExternalSecret component reads, are
+not in it. It is populated by `TransformWithPolicy` and nil when nothing declares a secret.
+
 A lowering rule reads a capability only through `lctx.Capability(key)`, which returns
 the binding and whether the profile has one, and records a key it finds. The
 `LoweringContext.Capabilities` map field is gone. A downstream rule author migrates

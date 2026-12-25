@@ -86,6 +86,8 @@ type TransformContext struct {
 	// traitNeeds collects what the TraitPlatformNeeds handlers answer for the
 	// traits they are given, part of PolicyResult.PlatformNeeds.
 	traitNeeds *[]PlatformNeed
+	// requiredSecrets collects what PolicyResult.Secrets reports.
+	requiredSecrets *[]RequiredSecret
 	// warn is the Transformer's warning handler, for LoweringContext.Warnf.
 	warn func(string)
 	// TargetVersion is the Kubernetes release of the cluster the objects are for,
@@ -1173,13 +1175,16 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	ctx.imageLevel = ImageReferenceLevelOf(ctx.Policy)
 	ctx.sourceLevel = SourceReferenceLevelOf(ctx.Policy)
 	ctx.consumedCapabilities = make(map[string]struct{})
-	// One allocation for both lists. The needs list allocates its own backing
-	// only when a TraitPlatformNeeds handler answers with a need.
+	// One allocation for the lists. The needs list allocates its own backing
+	// only when a TraitPlatformNeeds handler answers with a need, and the
+	// secrets list only when a trait adds one.
 	collected := &struct {
 		classes []ClassResolution
 		needs   []PlatformNeed
+		secrets []RequiredSecret
 	}{classes: []ClassResolution{}}
 	ctx.classResolutions, ctx.traitNeeds = &collected.classes, &collected.needs
+	ctx.requiredSecrets = &collected.secrets
 	ctx.warn = t.warnHandler
 	ctx.subAppDecorations = &[]subAppDecoration{}
 	ctx.traitSubApps = &[]traitSubApps{}
@@ -1488,6 +1493,8 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	if len(*ctx.classResolutions) > 0 {
 		policyResult.Classes = *ctx.classResolutions
 	}
+	slices.SortFunc(*ctx.requiredSecrets, func(a, b RequiredSecret) int { return strings.Compare(a.Name, b.Name) })
+	policyResult.Secrets = *ctx.requiredSecrets
 
 	return cluster, policyResult, nil
 }
@@ -2303,6 +2310,7 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			readers := fluxInputReaders(e, fluxMembers, entry.app, ctx.generatedSourceReaders)
 			resolved.selectors = ctx.selectorScope(app.Metadata.Name)
 			resolved.peers = ctx.peers
+			resolved.requiredSecrets = ctx.requiredSecrets
 			resolved.selectors.component = authoredComponent(entry.component)
 			resolved.selectors.entry = entry.component.selectors.entry
 			resolved.selectors.part, resolved.selectors.partErr = entry.component.selectors.part, entry.component.selectors.partErr

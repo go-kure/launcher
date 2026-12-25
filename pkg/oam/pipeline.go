@@ -66,6 +66,12 @@ type PolicyResult struct {
 	// scraped pods, or which pod port the scrape targets; a policy may then
 	// block scraping. Nil when none was left out.
 	OmittedNetworkPolicies []OmittedNetworkPolicy
+	// Secrets lists what somebody has to provide for the application to work,
+	// sorted by Name: one entry for each secret its `secret` traits declare
+	// (go-kure/launcher#2078). Neither a Secret the build itself writes nor what
+	// an `external-secret` trait or an ExternalSecret component reads is in it.
+	// Nil when there is none.
+	Secrets []RequiredSecret
 }
 
 // NewPolicyResult creates an empty PolicyResult with initialised maps.
@@ -80,6 +86,50 @@ func NewPolicyResult() *PolicyResult {
 // HasDependencies reports whether any dependency relationships were recorded.
 func (r *PolicyResult) HasDependencies() bool {
 	return len(r.Dependencies) > 0
+}
+
+// RequiredSecret is one secret that an application reads and that somebody has
+// to provide for it to work (go-kure/launcher#2078). It holds no value.
+//
+// With a secret store, the value is read from the store at RemoteKey. Without
+// one, Store, RemoteKey and every key's Property are empty, and the Secret
+// SecretName has to be created in Namespace.
+type RequiredSecret struct {
+	// Name is the secret's name in the application.
+	Name string
+	// Description says what the secret is; "" where none is written.
+	Description string
+	// Optional says the application works without it.
+	Optional bool
+	// Namespace and SecretName are the Secret the workloads read.
+	Namespace  string
+	SecretName string
+	// Store is the secret store the Secret is filled from, and RemoteKey the
+	// key in it.
+	Store     string
+	RemoteKey string
+	// Keys are the keys the Secret holds, sorted by Key.
+	Keys []RequiredSecretKey
+}
+
+// RequiredSecretKey is one key of a RequiredSecret.
+type RequiredSecretKey struct {
+	// Key is the key in the Secret.
+	Key string
+	// Property is the store's property the key is filled from; "" without a
+	// store.
+	Property string
+	// Required says a pod does not start without the key.
+	Required bool
+}
+
+// AddRequiredSecret adds a secret to PolicyResult.Secrets. A handler calls it
+// once for each secret of the application, however many traits declare it. It
+// does nothing on any trait but the one a handler's Apply is handed.
+func (t Trait) AddRequiredSecret(secret RequiredSecret) {
+	if t.requiredSecrets != nil {
+		*t.requiredSecrets = append(*t.requiredSecrets, secret)
+	}
 }
 
 // Tier is a deployment tier an author places a component in (a placement
