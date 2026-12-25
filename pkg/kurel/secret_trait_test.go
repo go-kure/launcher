@@ -277,6 +277,7 @@ func TestSecretTrait_NothingBelowAFile(t *testing.T) {
 		{"below a key of a projected volume", "/tls/client", "", proj + ", mountPath: /tls, subPath: ca", "", "/tls/client", "/tls"},
 		{"below a directory of a projected volume", "/tls/client", "", projAt + ", mountPath: /tls, subPath: dir", "", "", ""},
 		{"below a whole volume", "/tls/client", "", cm + ", mountPath: /tls", "", "", ""},
+		{"below a subPath no key can name", "/tls/client", "", cm + ", mountPath: /tls, subPath: no/key", "", "", ""},
 		{"above, in another container", "/tls", "", cm + ", mountPath: /tls/ca", "setup", "", ""},
 	} {
 		container := func(name string) string {

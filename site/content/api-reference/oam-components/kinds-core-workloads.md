@@ -659,8 +659,8 @@ win silently), `type` and `immutable`. An unauthored `type` and
 `immutable` stay unset (the API server stores `Opaque` for an unset
 type), and the keys a type requires are left to the API server.
 
-It is a different type from the `secret` trait, which names a secret
-another component reads and holds no value: a document that carries values
+It is a different type from the `secret` trait, which names a secret the
+component it is on reads, and holds no value: a document that carries values
 writes this kind. The Secret of a `helm` component's `secretValues` is built
 the same way, through the exported `ParseSecretProperties(props)` and
 `GenerateSecret(config, name, namespace, labels)`.

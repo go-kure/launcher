@@ -28,10 +28,10 @@ import (
 // return a nil trait and no entry.
 //
 // The trait is the secret trait in the form no document can write
-// (oam.Trait.SetLiteralSecretData), so the Secret follows the HelmRelease to a Flux namespace (it reads the Secret through
-// valuesFrom), is the helmrelease component's object for pruning and
-// replacement, and is refused by a policy that forbids explicit secrets with a
-// violation naming the component.
+// (oam.Trait.SetLiteralSecretData). Its Secret follows the HelmRelease to a
+// Flux namespace (it reads the Secret through valuesFrom), is the helmrelease
+// component's object for pruning and replacement, and is refused by a policy
+// that forbids explicit secrets with a violation naming the component.
 //
 // The values are serialized once, as the values ConfigMap's are
 // (helmValuesConfigMap). Those exact bytes are stored in the Secret and hashed

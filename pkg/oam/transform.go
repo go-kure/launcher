@@ -1471,8 +1471,8 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 // implements it, else the handler's ContractMetadata.PlatformNeeds, and for each
 // trait the trait handler's ContractMetadata.PlatformNeeds
 // (go-kure/launcher#2036), unless the handler implements TraitPlatformNeeds: its
-// answers are traitNeeds, taken as each trait was applied. It is what the application emits, not what a
-// lowering rule may emit: a trait lowering rule's own declaration is not read,
+// answers are traitNeeds, taken as each trait was applied. It is what the
+// application emits, not what a lowering rule may emit: a trait lowering rule's own declaration is not read,
 // as the trait it lowered into is the one on the component by now. A need that a
 // component and its trait both declare is one name. nil when nothing is declared.
 // A component whose Kind has no handler or no contract, and a trait with none,
