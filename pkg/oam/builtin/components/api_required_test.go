@@ -113,6 +113,8 @@ func completed(value any, node oam.PropertySchema, path []string) any {
 func TestAPIRequired_IsPublishedAtEveryPosition(t *testing.T) {
 	handlers := registry.ComponentHandlers()
 	published := map[string]bool{}
+	// The kinds that publish MonitoringServerUnmarked without the mark.
+	servers := []string{"alertmanager", "prometheus", "thanosruler"}
 	var walk func(string, reflect.Type, oam.PropertySchema)
 	walk = func(at string, typ reflect.Type, node oam.PropertySchema) {
 		typ = components.BaseType(typ)
@@ -129,8 +131,10 @@ func TestAPIRequired_IsPublishedAtEveryPosition(t *testing.T) {
 				}
 				if slices.Contains(components.APIRequired[owner], name) {
 					published[owner.String()+"."+name] = true
-					if !field.Required {
-						t.Errorf("%s.%s: published without Required, and %s requires it", at, name, owner)
+					kind, below, _ := strings.Cut(at, " ")
+					unmarked := slices.Contains(servers, kind) && slices.Contains(components.MonitoringServerUnmarked, below+"."+name)
+					if field.Required == unmarked {
+						t.Errorf("%s.%s: published Required %v, and %s requires it", at, name, field.Required, owner)
 					}
 				}
 				walk(at+"."+name, f.Type, field)
@@ -217,6 +221,7 @@ func TestAPIRequired_NoBuildFillsARequiredField(t *testing.T) {
 				base = map[string]any{}
 			}
 			props := completed(base, root, parent).(map[string]any)
+			monitoringSiblings(kind, path, props)
 			if kind == "service" && path[0] == "sessionAffinityConfig" {
 				props["sessionAffinity"] = "ClientIP" // the only affinity that takes it
 			}

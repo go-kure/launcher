@@ -66,11 +66,21 @@ func (h *PrometheusHandler) ComponentObject() (schema.GroupKind, oam.ObjectScope
 	return monitoringKind(monitoringv1.PrometheusesKind), oam.ObjectScopeNamespaced
 }
 
-// PropertySchema declares the top-level monitoringv1.PrometheusSpec fields by
-// their json names, less baseImage, tag and sha, which the kind refuses
-// (validatePrometheus). Structured fields are open objects whose content is
-// checked by the strict decode, not by this schema.
+// PropertySchema publishes the fields of monitoringv1.PrometheusSpec to their
+// full depth, less the ones the kind refuses.
 func (h *PrometheusHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("prometheus", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *PrometheusHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("prometheus", h.declaredSchema())
+}
+
+// declaredSchema is what the kind says of each of its fields by hand: the
+// top-level fields by their json names, less baseImage, tag and sha, which the
+// kind refuses (validatePrometheus).
+func (h *PrometheusHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "Prometheus spec."
 	const decoded = " Decoded strictly into the Prometheus operator's API type: see "
 	const core = " Decoded strictly into the Kubernetes API type: see "

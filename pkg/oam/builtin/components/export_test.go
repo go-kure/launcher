@@ -24,6 +24,10 @@ var (
 // set.
 var IssuerUnsetPaths = issuerUnsetPaths
 
+// MonitoringServerUnmarked is the fields the server kinds publish without the
+// required mark their type has.
+var MonitoringServerUnmarked = monitoringServerUnmarked
+
 // APIFieldsCalls counts the derivations of a struct type's fields so far.
 func APIFieldsCalls() uint64 { return apiFieldsCalls.Load() }
 

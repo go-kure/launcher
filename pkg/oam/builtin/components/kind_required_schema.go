@@ -210,13 +210,16 @@ func unconditionalPaths(paths []string) []string {
 // nestedRequiredPaths returns, by path, what the schema of a kind component
 // says of each field it publishes required below the top level: the kind's
 // generated paths, those under an optional parent only for a kind of
-// apiDepthKinds, and its handRefusedRequired ones.
+// apiDepthKinds, the kindRequiredParents of such a kind, and its
+// handRefusedRequired ones.
 func nestedRequiredPaths(component string) map[string]string {
 	out := map[string]string{}
 	says := generatedKindRequired(component)
 	paths := kindRequiredPaths[component]
 	if _, deep := apiDepthKinds[component]; !deep {
 		paths = unconditionalPaths(paths)
+	} else {
+		paths = slices.AppendSeq(slices.Clone(paths), maps.Keys(kindRequiredParents[component]))
 	}
 	for _, path := range paths {
 		out[path] = says[path]

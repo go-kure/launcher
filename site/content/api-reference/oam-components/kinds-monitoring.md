@@ -21,7 +21,10 @@ and no default, and declares the object as namespaced.
 **Authored.** The properties are the top-level json fields of
 `AlertmanagerSpec`, decoded strictly at every depth (an unknown key is refused
 wherever it sits: a container, a claim template, a web setting), less the three
-under "Not authorable":
+under "Not authorable". The published schema declares the fields at every depth,
+with the differences listed under
+["Prometheus operator scrape and rule
+kinds"](conventions.md#prometheus-operator-scrape-and-rule-kinds):
 - the image: `image`, `version`, `imagePullPolicy`, `imagePullSecrets`;
 - the pods: `replicas`, `resources`, `storage`, `volumes`, `volumeMounts`,
   `containers`, `initContainers`, `securityContext`, `podMetadata`, where they
@@ -700,7 +703,11 @@ the spec unpublished. The rename is the kind's alone; the engine's `labels`
 keeps its meaning.
 
 **Authored.** The properties are the top-level json fields of `ThanosRulerSpec`,
-decoded strictly at every depth, `labels` renamed as above: the image (`image`,
+decoded strictly at every depth, `labels` renamed as above. The published schema
+declares the fields at every depth, with the differences listed under
+["Prometheus operator scrape and rule
+kinds"](conventions.md#prometheus-operator-scrape-and-rule-kinds). The fields are:
+the image (`image`,
 `version`, `imagePullPolicy`, `imagePullSecrets`); the pods, as on
 `alertmanager` less `hostNetwork`, which this spec does not have; the
 StatefulSet (`serviceName`, `podManagementPolicy`, `updateStrategy`,
@@ -1107,7 +1114,11 @@ own field, the Prometheus external labels, not Kubernetes labels, and the
 reserved-key and component-label checks of `labels` do not apply to it.
 
 **Authored.** The properties are the top-level json fields of `PrometheusSpec`,
-decoded strictly at every depth, less three: the image (`image`, `version`,
+decoded strictly at every depth, less three. The published schema declares the
+fields at every depth, with the differences listed under
+["Prometheus operator scrape and rule
+kinds"](conventions.md#prometheus-operator-scrape-and-rule-kinds). The fields
+are: the image (`image`, `version`,
 `imagePullPolicy`, `imagePullSecrets`); the pods, as on `alertmanager`; the
 StatefulSets (`replicas`, `shards`, `shardingStrategy`, `serviceName`,
 `podManagementPolicy`, `updateStrategy`, `minReadySeconds`,

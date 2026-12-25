@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	fluxoperatorv1 "github.com/controlplaneio-fluxcd/flux-operator/api/v1"
@@ -76,11 +77,14 @@ func crdFieldRows() []crdFieldRow {
 		{component: "imageupdateautomation", typ: reflect.TypeFor[autov1.ImageUpdateAutomationSpec](), sets: true},
 		{component: "ocirepository", typ: reflect.TypeFor[sourcev1.OCIRepositorySpec](), sets: true},
 		{component: "resourcesetinputprovider", typ: reflect.TypeFor[fluxoperatorv1.ResourceSetInputProviderSpec](), sets: true},
-		// The Prometheus operator kinds that say what to scrape and alert on.
+		// The Prometheus operator kinds.
+		{component: "alertmanager", typ: reflect.TypeFor[monitoringv1.AlertmanagerSpec](), sets: true},
 		{component: "podmonitor", typ: reflect.TypeFor[monitoringv1.PodMonitorSpec](), sets: true},
+		{component: "prometheus", typ: reflect.TypeFor[monitoringv1.PrometheusSpec](), sets: true},
 		{component: "prometheus-probe", typ: reflect.TypeFor[monitoringv1.ProbeSpec](), sets: true},
 		{component: "prometheusrule", typ: reflect.TypeFor[monitoringv1.PrometheusRuleSpec](), sets: true},
 		{component: "servicemonitor", typ: reflect.TypeFor[monitoringv1.ServiceMonitorSpec](), sets: true},
+		{component: "thanosruler", typ: reflect.TypeFor[monitoringv1.ThanosRulerSpec](), sets: true},
 
 		{component: "mariadb-backup", typ: reflect.TypeFor[mdbv1.BackupSpec](), sets: true},
 		{component: "mariadb-physicalbackup", typ: reflect.TypeFor[mdbv1.PhysicalBackupSpec](), sets: true},
@@ -138,12 +142,80 @@ func crdFieldRows() []crdFieldRow {
 	return rows
 }
 
+// setsRefusedMembers are, by published path, the member of the CRD's set that
+// the published one leaves out because no component can author it.
+var setsRefusedMembers = map[string]string{
+	"alertmanager.alertmanagerConfigFileSystemMode": `"AllowAll"`, // the kind refuses it
+	"alertmanager.imagePullPolicy":                  `""`,         // the kind refuses it
+	"cnpg-databaserole.ensure":                      `"absent"`,   // a rule of the CRD
+	"prometheus.imagePullPolicy":                    `""`,         // the kind refuses it
+	"thanosruler.imagePullPolicy":                   `""`,         // the kind refuses it
+}
+
 // setsWithoutCRD are, per component, the paths that publish a set although the
 // CRD of the kind has none there: the sets published before the kind published
 // its fields to the full depth. A set newly derived from a reused type is taken
 // off instead, so the list only shrinks. TestCRDSchemas_SetsTakeWhatTheCRDTakes
 // holds it both ways.
 var setsWithoutCRD = map[string][]string{
+	"alertmanager": {
+		"containers[].imagePullPolicy",
+		"containers[].restartPolicy",
+		"containers[].terminationMessagePolicy",
+		"initContainers[].imagePullPolicy",
+		"initContainers[].restartPolicy",
+		"initContainers[].terminationMessagePolicy",
+		"persistentVolumeClaimRetentionPolicy.whenDeleted",
+		"persistentVolumeClaimRetentionPolicy.whenScaled",
+		"securityContext.fsGroupChangePolicy",
+		"securityContext.seLinuxChangePolicy",
+		"securityContext.supplementalGroupsPolicy",
+		"tolerations[].effect",
+		"tolerations[].operator",
+		"topologySpreadConstraints[].nodeAffinityPolicy",
+		"topologySpreadConstraints[].nodeTaintsPolicy",
+		"topologySpreadConstraints[].whenUnsatisfiable",
+		"volumeMounts[].mountPropagation",
+		"volumeMounts[].recursiveReadOnly",
+	},
+	"prometheus": {
+		"containers[].imagePullPolicy",
+		"containers[].restartPolicy",
+		"containers[].terminationMessagePolicy",
+		"initContainers[].imagePullPolicy",
+		"initContainers[].restartPolicy",
+		"initContainers[].terminationMessagePolicy",
+		"persistentVolumeClaimRetentionPolicy.whenDeleted",
+		"persistentVolumeClaimRetentionPolicy.whenScaled",
+		"securityContext.fsGroupChangePolicy",
+		"securityContext.seLinuxChangePolicy",
+		"securityContext.supplementalGroupsPolicy",
+		"tolerations[].effect",
+		"tolerations[].operator",
+		"topologySpreadConstraints[].nodeAffinityPolicy",
+		"topologySpreadConstraints[].nodeTaintsPolicy",
+		"topologySpreadConstraints[].whenUnsatisfiable",
+		"volumeMounts[].mountPropagation",
+		"volumeMounts[].recursiveReadOnly",
+	},
+	"thanosruler": {
+		"containers[].imagePullPolicy",
+		"containers[].restartPolicy",
+		"containers[].terminationMessagePolicy",
+		"initContainers[].imagePullPolicy",
+		"initContainers[].restartPolicy",
+		"initContainers[].terminationMessagePolicy",
+		"securityContext.fsGroupChangePolicy",
+		"securityContext.seLinuxChangePolicy",
+		"securityContext.supplementalGroupsPolicy",
+		"tolerations[].effect",
+		"tolerations[].operator",
+		"topologySpreadConstraints[].nodeAffinityPolicy",
+		"topologySpreadConstraints[].nodeTaintsPolicy",
+		"topologySpreadConstraints[].whenUnsatisfiable",
+		"volumeMounts[].mountPropagation",
+		"volumeMounts[].recursiveReadOnly",
+	},
 	"cnpg-cluster": {
 		"imagePullPolicy",
 		"podSecurityContext.fsGroupChangePolicy",
@@ -291,6 +363,9 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 		"imageupdateautomation":    &ImageUpdateAutomationHandler{},
 		"ocirepository":            &OCIRepositoryHandler{},
 		"resourcesetinputprovider": &ResourceSetInputProviderHandler{},
+		"alertmanager":             &AlertmanagerHandler{},
+		"prometheus":               &PrometheusHandler{},
+		"thanosruler":              &ThanosRulerHandler{},
 		"podmonitor":               &PodMonitorHandler{},
 		"prometheus-probe":         &PrometheusProbeHandler{},
 		"prometheusrule":           &PrometheusRuleHandler{},
@@ -377,8 +452,7 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 			}
 			for _, raw := range node.Enum {
 				member := string(raw.Raw)
-				// A rule of the DatabaseRole CRD refuses one member of its own set.
-				refused := path == "cnpg-databaserole.ensure" && member == `"absent"`
+				refused := setsRefusedMembers[path] == member
 				if listed := slices.Contains(listed, member); listed == refused {
 					t.Errorf("%s lists %s: %v, and the CRD takes it: %v", path, member, listed, !refused)
 				}
@@ -431,11 +505,20 @@ const esTypes = "github.com/external-secrets/external-secrets/apis/externalsecre
 // cnpgTypes is the package of the CloudNativePG types in crdFieldOverrides.
 const cnpgTypes = "github.com/cloudnative-pg/cloudnative-pg/api/v1."
 
+// readCRDs holds, by component, the CRD CRDHoldsNoSet has decoded.
+var readCRDs sync.Map
+
 // CRDHoldsNoSet reports whether the CRD of component has the field at path,
 // below spec, and puts no fixed set on it: dotted json names, "[]" after a list.
 func CRDHoldsNoSet(t *testing.T, component, path string) bool {
 	t.Helper()
-	crd, version := generatedKindCRDOf(t, component), generatedKindCRDVersion(component)
+	// Decoded once per component: a walk asks for every field without a set,
+	// and a server kind's CRD is large.
+	cached, ok := readCRDs.Load(component)
+	if !ok {
+		cached, _ = readCRDs.LoadOrStore(component, generatedKindCRDOf(t, component))
+	}
+	crd, version := cached.(*apiextensionsv1.CustomResourceDefinition), generatedKindCRDVersion(component)
 	at := slices.IndexFunc(crd.Spec.Versions, func(v apiextensionsv1.CustomResourceDefinitionVersion) bool { return v.Name == version })
 	if at < 0 {
 		t.Fatalf("the CRD of %s serves no %s", component, version)
@@ -461,6 +544,16 @@ func CRDHoldsNoSet(t *testing.T, component, path string) bool {
 // mdbTypes is the package of the mariadb-operator types in crdFieldOverrides.
 const mdbTypes = "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1."
 
+// promTypes is the package of the Prometheus operator types in
+// crdFieldCorrections.
+const promTypes = "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1."
+
+// The CRD text of a monitor endpoint's scrapeTimeout and launcher's.
+const (
+	endpointScrapeTimeoutWas = "scrapeTimeout defines the timeout after which Prometheus considers the scrape to be failed. If empty, Prometheus uses the global scrape timeout unless it is less than the target's scrape interval value in which the latter is used. The value cannot be greater than the scrape interval otherwise the operator will reject the resource."
+	endpointScrapeTimeoutIs  = "scrapeTimeout defines the timeout after which Prometheus considers the scrape to be failed. If empty, Prometheus uses the smaller of the global scrape timeout and the target's scrape interval. The value cannot be greater than the scrape interval otherwise the operator will reject the resource."
+)
+
 // crdFieldCorrections are launcher's texts for a field whose CRD text misleads,
 // each with that text, so that a changed CRD is read again.
 var crdFieldCorrections = map[string]struct{ was, is string }{
@@ -468,6 +561,14 @@ var crdFieldCorrections = map[string]struct{ was, is string }{
 	cnpgTypes + "BackupConfiguration.target": {
 		"The policy to decide which instance should perform backups. Available options are empty string, which will default to `prefer-standby` policy, `primary` to have backups run always on primary instances, `prefer-standby` to have backups run preferably on the most updated standby, if available.",
 		"Which instance performs backups: `primary` runs them on the primary, `prefer-standby` (the operator's default) on the most updated standby where one is available. An empty string is refused.",
+	},
+	// Upstream states the default wrongly: Prometheus uses the smaller of the
+	// global scrape timeout and the scrape interval (config/config.go).
+	promTypes + "Endpoint.scrapeTimeout":           {endpointScrapeTimeoutWas, endpointScrapeTimeoutIs},
+	promTypes + "PodMetricsEndpoint.scrapeTimeout": {endpointScrapeTimeoutWas, endpointScrapeTimeoutIs},
+	promTypes + "ProbeSpec.scrapeTimeout": {
+		"scrapeTimeout defines the timeout for scraping metrics from the Prometheus exporter. If not specified, the Prometheus global scrape timeout is used. The value cannot be greater than the scrape interval otherwise the operator will reject the resource.",
+		"scrapeTimeout defines the timeout for scraping metrics from the Prometheus exporter. If not specified, Prometheus uses the smaller of the global scrape timeout and the scrape interval. The value cannot be greater than the scrape interval otherwise the operator will reject the resource.",
 	},
 	// Cut off upstream.
 	esTypes + "FindName.regexp": {"Finds secrets base", "The regular expression a secret's name must match to be found."},
