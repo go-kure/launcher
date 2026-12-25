@@ -43,6 +43,11 @@ type podTemplateLabeler interface {
 	PodTemplateLabels() map[string]string
 }
 
+// networkPolicyWriter is oam's contract of the same name.
+type networkPolicyWriter interface {
+	WritesNetworkPolicy() bool
+}
+
 type identityPortMapper interface {
 	IdentityTargetPorts() bool
 }
@@ -52,11 +57,12 @@ type identityPortMapper interface {
 // N-deep wrap chain never hides an interface from a later trait or a post-build
 // phase.
 //
-// Fourteen interfaces are forwarded. The first twelve are exactly those type-asserted on
+// Fifteen interfaces are forwarded. The first twelve are exactly those type-asserted on
 // app.Config AFTER traits run; the thirteenth, envWriterReporter, is asserted by the Generate
 // of a later env or envFrom trait on the config it wraps, to name who wrote a variable
-// first (env.go), and the fourteenth, oam.ObjectRenderer, by the Generate of the
-// networkpolicy, rbac, ingress and httproute traits (reach.go). The twelve:
+// first (env.go), the fourteenth, oam.ObjectRenderer, by the Generate of the
+// networkpolicy, rbac, ingress and httproute traits (reach.go), and the fifteenth,
+// networkPolicyWriter, by the metrics allowance (oam/netpol_metrics.go). The twelve:
 // stack.Validator (kure stack.Application.Generate),
 // fluxNamespaceSettable (oam/transform.go postProcessFluxNamespace),
 // fluxNamespaceReader (oam/flux_namespace_inputs.go moveFluxNamespaceInputs),
@@ -79,8 +85,9 @@ type identityPortMapper interface {
 // so is its extension layout.LayoutIntentAugmenter, for the same reason.
 //
 // Every method is defined unconditionally, so an embedding decorator ALWAYS
-// satisfies all fourteen. Call sites must therefore test the returned VALUE, not the
-// interface's presence. Eight already do this correctly and must stay that way:
+// satisfies all fifteen. Call sites must therefore test the returned VALUE, not the
+// interface's presence. Nine already do this correctly and must stay that way:
+// the metrics allowance reads WritesNetworkPolicy's answer,
 // resolveServiceName (ingress.go) checks for a non-empty name,
 // checkImplicitPortName (ingress.go) checks the known flag, rbac.go's
 // binding subject reads the runsPods flag beside the name, the scaler treats
@@ -176,6 +183,15 @@ func (d decoratorBase) RenderedObjects() (oam.RenderedObjects, bool, error) {
 		return r.RenderedObjects()
 	}
 	return oam.RenderedObjects{}, false, nil
+}
+
+// WritesNetworkPolicy forwards the inner config's answer (oam's
+// networkPolicyWriter), or false when the inner config is not one. Without this
+// forward, a decorating trait on a policy component (metadata) hides the policy
+// from the metrics allowance.
+func (d decoratorBase) WritesNetworkPolicy() bool {
+	w, ok := d.Inner.(networkPolicyWriter)
+	return ok && w.WritesNetworkPolicy()
 }
 
 // NonRWXClaim forwards the inner config's single-pod claim (nonRWXClaimer), or
@@ -331,16 +347,16 @@ func checkStatefulSetClaimTemplate(obj client.Object, name, source, hint string)
 }
 
 // decoratedConfig is the method set every decoratorBase-embedding decorator
-// satisfies unconditionally: Generate, plus decoratorBase's fourteen forwards
+// satisfies unconditionally: Generate, plus decoratorBase's fifteen forwards
 // (Validate, SetFluxNamespace, FluxNamespaceReads, ServicePort,
 // BackendServiceName, ServicePortName, ServiceAccountName, RenderedObjects,
 // NonRWXClaim, ServiceRoutingTarget, PodTemplateLabels, IdentityTargetPorts,
-// ComponentName, EnvWriters).
+// ComponentName, EnvWriters, WritesNetworkPolicy).
 // augmentingDecorator embeds this — not the narrower
 // stack.ApplicationConfig — because embedding an interface-typed field
 // promotes only that interface's own declared method set, not the full
 // method set of the dynamic value stored in it: a field typed as plain
-// stack.ApplicationConfig would silently drop the fourteen decoratorBase forwards
+// stack.ApplicationConfig would silently drop the fifteen decoratorBase forwards
 // the moment wrapIfAugmenter actually wraps, reintroducing Task 1's bug for
 // every future component whose inner config implements LayoutAugmenter.
 type decoratedConfig interface {
@@ -359,12 +375,13 @@ type decoratedConfig interface {
 	identityPortMapper
 	oam.ComponentNamed
 	envWriterReporter
+	networkPolicyWriter
 }
 
 // augmentingDecorator adds AugmentLayout to an outer decorator only when the
 // wrapped inner config implements layout.LayoutAugmenter. See wrapIfAugmenter
 // for why this must be conditional rather than an unconditional forward like
-// decoratorBase's other thirteen methods, and see decoratedConfig for why this
+// decoratorBase's other methods, and see decoratedConfig for why this
 // embeds that instead of stack.ApplicationConfig.
 type augmentingDecorator struct {
 	decoratedConfig

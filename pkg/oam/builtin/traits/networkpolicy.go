@@ -935,9 +935,9 @@ type NetworkPolicyConfig struct {
 // provenance attribution.
 func (c *NetworkPolicyConfig) ComponentName() string { return c.componentName }
 
-// NetworkPolicyTarget says this is an authored NetworkPolicy the transform reads
-// for <component>-allow-metrics, against whatever pods it selects.
-func (c *NetworkPolicyConfig) NetworkPolicyTarget() string { return "" }
+// WritesNetworkPolicy says this is an authored NetworkPolicy the transform reads
+// for <component>-allow-metrics.
+func (c *NetworkPolicyConfig) WritesNetworkPolicy() bool { return true }
 
 type npIngressRule struct {
 	From  []npPeer

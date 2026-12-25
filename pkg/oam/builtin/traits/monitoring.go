@@ -136,11 +136,19 @@ func (h *MonitoringHandler) Apply(trait *oam.Trait, app *stack.Application, bund
 	// A scrape of the Service selects the Service objects of the component the
 	// trait is on; a scrape of pods selects the pods of the part it means.
 	config.match = trait.EntrySelectorLabels(app.Name)
-	if !config.hasService {
-		if config.match, err = trait.PartSelectorLabels(app.Name); err != nil {
+	pods, err := trait.PartSelectorLabels(app.Name)
+	switch {
+	case !config.hasService:
+		if err != nil {
 			return err
 		}
+		config.match = pods
+	case err != nil:
+		// Where launcher cannot say which part a Service fronts, the
+		// metrics allowance selects the component's pods.
+		pods = config.selectorLabels
 	}
+	config.pods = pods
 
 	def := oam.ShortenName(app.Name, oam.ShortenLimitSubdomain)
 	if config.scrapeName, config.scrapeNameFilled, err = resolveObjectName(trait, oam.NameRoleMonitoringScrape, config.scrapeKind(),
@@ -395,8 +403,10 @@ func parseStringMap(where string, v any) (map[string]any, error) {
 type MonitoringConfig struct {
 	// selectorLabels is oam.Trait.SelectorLabels, read at Apply.
 	selectorLabels map[string]string
-	// match is what the scrape selects, Service objects or pods.
+	// match is what the scrape selects, Service objects or pods, and pods the
+	// labels of the pods behind it, for the metrics allowance.
 	match         map[string]string
+	pods          map[string]string
 	componentName string
 
 	portName   string
@@ -418,6 +428,9 @@ type MonitoringConfig struct {
 	servicePortName  string
 	servicePortValue int32
 	servicePodPort   any
+	// namedPodPort is the pod port behind servicePortName (resolveNamedPodPort),
+	// which is what a scrape by that name reaches.
+	namedPodPort any
 }
 
 // resolvePodPort returns the pod port the Service port servicePort forwards to,
@@ -437,6 +450,26 @@ func resolvePodPort(app *stack.Application, servicePort int32) any {
 	return int64(servicePort)
 }
 
+// resolveNamedPodPort returns the pod port behind the Service port called name,
+// or nil where the routing target has no TCP port of that name. A config that is
+// no routing target answers byNumber, the pod port behind the port's number.
+func resolveNamedPodPort(app *stack.Application, name string, byNumber any) any {
+	rt, ok := app.Config.(serviceRoutingTargeter)
+	if !ok || name == "" {
+		return byNumber
+	}
+	sel, targets := rt.ServiceRoutingTarget([]intstr.IntOrString{intstr.FromString(name)})
+	switch {
+	case sel == nil:
+		return byNumber
+	case len(targets) != 1:
+		return nil
+	case targets[0].Type == intstr.String:
+		return targets[0].StrVal
+	}
+	return int64(targets[0].IntVal)
+}
+
 // readService reads from the component's config whether it has a Service and,
 // if so, the port the Service exposes. A component with a Service that has no
 // port is refused; one without a Service has `port` required.
@@ -447,6 +480,7 @@ func (c *MonitoringConfig) readService(app *stack.Application) error {
 			c.servicePortName = name
 			c.servicePortValue = resolveDefaultPort(app)
 			c.servicePodPort = resolvePodPort(app, c.servicePortValue)
+			c.namedPodPort = resolveNamedPodPort(app, name, c.servicePodPort)
 		}
 	}
 	switch {
@@ -475,18 +509,17 @@ func (c *MonitoringConfig) scrapeKind() schema.GroupKind {
 func (c *MonitoringConfig) ComponentName() string { return c.componentName }
 
 // MetricsScrape says what the scrape reaches, for the transform's
-// <component>-allow-metrics policy: the component, the labels of the scraped
-// pods (nil for a scrape of the component's Service) and the pod port, which is
-// what a NetworkPolicy matches.
+// <component>-allow-metrics policy: the component, the labels of the pods of the
+// component the trait is on and the pod port, which is what a NetworkPolicy
+// matches. The port is 0 where launcher cannot tell it.
 func (c *MonitoringConfig) MetricsScrape() (string, map[string]string, intstr.IntOrString) {
-	var pods map[string]string
-	if !c.hasService {
-		pods = componentLabels(c.match, c.componentName)
-	}
+	pods := componentLabels(c.pods, c.componentName)
 	var port any
 	switch {
 	case c.hasService && c.portNumber != 0:
 		port = c.portNumber
+	case c.hasService && c.servicePortName != "":
+		port = c.namedPodPort
 	case c.hasService:
 		port = c.servicePodPort
 	case c.portName != "":
