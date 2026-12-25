@@ -7,14 +7,15 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
 )
 
 // The secrets of a package are declared by its `secret` traits and nowhere else
 // (docs/kurel/design.md §7). The trait says which keys a component reads; the
 // values key `secrets` says where one application's secret lives.
 
-// secretKindName is the name of the trait Kind that declares a secret.
-const secretKindName = "secret"
+// secretKindName is the qualified name of the trait Kind that declares a secret.
+const secretKindName = "secret." + registry.LauncherDomain
 
 // secretSettings are the fields of a secret that the values give and a package
 // does not write.
