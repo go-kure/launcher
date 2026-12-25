@@ -523,7 +523,7 @@ func TestVolSyncRestore_CapacityHeldToStorageMaximum(t *testing.T) {
 
 // transformObjects runs the document through the transformer with the real
 // volsync and pvc handlers and returns every object its sub-applications build.
-func transformObjects(t *testing.T, comp oam.Component, capabilities map[string]oam.CapabilityBinding) []client.Object {
+func transformObjects(t *testing.T, comp oam.Component, classes []oam.ClusterClass) []client.Object {
 	t.Helper()
 	tr := oam.NewTransformer(
 		map[string]oam.ComponentHandler{"webservice": &renderComponentHandler{typ: "webservice"}},
@@ -533,7 +533,7 @@ func transformObjects(t *testing.T, comp oam.Component, capabilities map[string]
 		Metadata: oam.Metadata{Name: "myapp", Namespace: "default"},
 		Spec:     oam.ApplicationSpec{Components: []oam.Component{comp}},
 	}
-	cluster, err := tr.Transform(app, oam.TransformContext{Capabilities: capabilities})
+	cluster, err := tr.Transform(app, oam.TransformContext{Classes: classes})
 	if err != nil {
 		t.Fatalf("Transform: %v", err)
 	}
@@ -562,19 +562,17 @@ func transformObjects(t *testing.T, comp oam.Component, capabilities map[string]
 	return out
 }
 
-// TestVolSyncRestore_CapabilityRenderingClasses: the storage class and the
-// snapshot class a ClusterProfile supplies reach the destination as they reach
-// the source, beside a Direct backup too: the restore is always a Snapshot.
-func TestVolSyncRestore_CapabilityRenderingClasses(t *testing.T) {
-	caps := map[string]oam.CapabilityBinding{"volsync": {Rendering: map[string]any{
-		"storageClassName": "fast", "volumeSnapshotClassName": "csi-snapclass",
-	}}}
+// TestVolSyncRestore_ProfileClasses: the storage class and the snapshot class
+// a ClusterProfile supplies reach the destination as they reach the source,
+// beside a Direct backup too: the restore is always a Snapshot.
+func TestVolSyncRestore_ProfileClasses(t *testing.T) {
+	classes := volsyncClasses("csi-snapclass", "fast")
 	for _, backup := range []string{"Snapshot", "Direct"} {
 		t.Run(backup, func(t *testing.T) {
 			comp := oam.Component{Name: "web", Type: "webservice", Traits: []oam.Trait{{
 				Type: "volsync", Properties: restoreProps(nil, map[string]any{"copyMethod": backup}),
 			}}}
-			_, rd := sourceAndDestination(t, transformObjects(t, comp, caps))
+			_, rd := sourceAndDestination(t, transformObjects(t, comp, classes))
 			r := rd.Spec.Restic
 			if r.StorageClassName == nil || *r.StorageClassName != "fast" || r.VolumeSnapshotClassName == nil || *r.VolumeSnapshotClassName != "csi-snapclass" {
 				t.Errorf("classes = %v %v, want fast and csi-snapclass", r.StorageClassName, r.VolumeSnapshotClassName)

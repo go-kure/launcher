@@ -32,7 +32,7 @@ All launcher-native input files share a single API group and version:
 | `app.yaml` | `launcher.gokure.dev/v1alpha1` | `Application` |
 | `kurel.yaml` | `launcher.gokure.dev/v1alpha1` | `Package` |
 | `cluster.yaml` | `launcher.gokure.dev/v1alpha1` | `ClusterProfile` |
-| any `*.yaml` under a package's `definitions/` directory, or passed via `--capability-def` | `launcher.gokure.dev/v1alpha1` | `CapabilityDefinition` |
+| any `*.yaml` a library caller passes to `LoadCapabilityDefinitions` | `launcher.gokure.dev/v1alpha1` | `CapabilityDefinition` |
 | any `*.yaml` under a package's `models/` directory, or passed via `--model` | `launcher.gokure.dev/v1alpha1` | `Model` |
 | `environments.yaml` next to `app.yaml`, or passed via `--environments` | `launcher.gokure.dev/v1alpha1` | `EnvironmentSet` |
 
@@ -300,9 +300,9 @@ document whose integer- or boolean-typed property is supplied by a parameter.
 
 ### One carve-out
 
-**Trait types declared by a `CapabilityDefinition`.** A definition supplied via
-`--capability-def` declares that a trait type *exists*; it does not declare what properties that
-type accepts. With no `PropertySchemaProvider` behind it, such a trait's handler-owned properties
+**Trait types declared by a `CapabilityDefinition`.** A definition a library caller installs
+(`SetCapabilityDefs`) declares that a trait type *exists*; it does not declare what properties
+that type accepts. With no `PropertySchemaProvider` behind it, such a trait's handler-owned properties
 are left unchecked rather than rejected wholesale. When the trait is served by a registered handler
 or lowering rule that declares no schema, the engine-owned `scope` (below) is still type-checked:
 that key is not the handler's to declare, so a handler that declares no schema cannot opt it out

@@ -1434,14 +1434,6 @@ func TestVolSyncHandler_CanHandle(t *testing.T) {
 	}
 }
 
-func TestVolSyncHandler_ValidateAndApplyDefaults_RejectsUnknownKey(t *testing.T) {
-	h := &traits.VolSyncHandler{}
-	_, err := h.ValidateAndApplyDefaults(map[string]any{"foo": "bar"})
-	if err == nil {
-		t.Fatal("expected error for unknown rendering key")
-	}
-}
-
 func TestVolSyncHandler_Apply_MissingSourcePVC(t *testing.T) {
 	h := &traits.VolSyncHandler{}
 	err := h.Apply(&oam.Trait{

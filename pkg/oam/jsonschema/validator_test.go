@@ -249,21 +249,16 @@ func TestSchemaAcceptsGatedProperty(t *testing.T) {
 
 // refusedAsWritten names each entry of a document that launcher accepts and the
 // schema refuses, with the one key it is refused for.
-var refusedAsWritten = map[string]struct{ key, reason string }{
-	"../../kurel/testdata/volsync-trait-scoped/app.yaml: component api trait volsync": {
-		"scope", "launcher reads scope on any trait to pick a capability binding, and volsync does not declare it",
-	},
-}
+var refusedAsWritten = map[string]struct{ key, reason string }{}
 
 // unreadExamples names each example launcher cannot read without types the
 // package declares, and those types. Every other entry of such an example needs
 // a schema here; any other example that drops out fails the test.
 var unreadExamples = map[string][]string{
-	"../../../examples/custom-capability/app.yaml": {"redis-sidecar"},
-	"../../../examples/custom-component/app.yaml":  {"batch-job"},
-	"../../../examples/custom-model/app.yaml":      {"queue-consumers.example.org@v1"},
-	"../../../examples/custom-trait/app.yaml":      {"stamp.example.org@v1"},
-	"../../../examples/redis-trait/app.yaml":       {"redis.example.org@v1"},
+	"../../../examples/custom-component/app.yaml": {"batch-job"},
+	"../../../examples/custom-model/app.yaml":     {"queue-consumers.example.org@v1"},
+	"../../../examples/custom-trait/app.yaml":     {"stamp.example.org@v1"},
+	"../../../examples/redis-trait/app.yaml":      {"redis.example.org@v1"},
 }
 
 // TestAcceptedDocumentsPass holds every component, trait and policy of the

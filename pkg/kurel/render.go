@@ -41,11 +41,6 @@ type RenderInput struct {
 	ClusterID string
 	Namespace string
 
-	// CapabilityDefs are the loaded CapabilityDefinitions, keyed by trait type.
-	CapabilityDefs map[string]*oam.CapabilityDefinition
-	// StrictCapabilities makes an unvalidated custom capability an error, not a warning.
-	StrictCapabilities bool
-
 	// Warn receives each warning the build raises. A nil Warn drops them.
 	Warn func(string)
 }
@@ -66,14 +61,12 @@ type RenderResult struct {
 //
 // t carries what the caller registered (NewBuiltinTransformer, then anything
 // shipped or loaded from the application's own definitions and models), and
-// Render sets its capability definitions, strictness and warning handler.
+// Render sets its warning handler.
 func Render(t *oam.Transformer, in RenderInput) (*RenderResult, error) {
 	warn := in.Warn
 	if warn == nil {
 		warn = func(string) {}
 	}
-	t.SetCapabilityDefs(in.CapabilityDefs)
-	t.SetStrictCapabilities(in.StrictCapabilities)
 	t.SetWarningHandler(warn)
 
 	evaluatedProfile, err := t.EvaluateProfile(in.Profile)

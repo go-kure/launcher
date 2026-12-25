@@ -3,8 +3,8 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/go-kure/launcher/pkg/oam/builtin.svg)](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/builtin)
 
 Package `builtin` holds the rendering-schema types shared by the built-in capability
-handlers (e.g. `NetworkPolicyRendering`, `ConfigmapRendering`, `SecretRendering`, `TopologySpreadRendering`, `MetadataRendering`,
-`VolSyncRendering`) and the `DecodeStrict[T]` helper used by handlers to decode capability
+handlers (e.g. `NetworkPolicyRendering`, `ConfigmapRendering`, `SecretRendering`, `TopologySpreadRendering`,
+`MetadataRendering`) and the `DecodeStrict[T]` helper used by handlers to decode capability
 properties.
 
 `DecodeStrict` decodes through yaml.v3, which keys on yaml tags and otherwise on the lowercased
@@ -136,13 +136,8 @@ is listed as excluded with the reason `added in <module> <version>, not offered 
 kind refuses it (`<path>: not offered yet: added in <module> <version>`), so a bump adds no
 behaviour; publishing one is go-kure/launcher#2044.
 
-`VolSyncRendering` carries the platform-supplied storage-class defaults (`storageClassName` and
-`volumeSnapshotClassName`) that a ClusterProfile capability can inject; both are overridable by
-the matching inline trait property and strict-decoded, so an operator typo in the rendering fails
-at profile-load. A claim's own StorageClass is no capability: it comes from the profile's
-`classes`.
-
-The `expose` trait has no rendering type: it reads the profile's `classes`.
+A claim's StorageClass, and the snapshot and copy classes of `volsync`, are no capability: they
+come from the profile's `classes`. Neither `volsync` nor `expose` has a rendering type.
 
 `ContractVersion` (`v1alpha1`) is the contract version every built-in handler and lowering
 rule declares in its `oam.ContractMetadata` (go-kure/launcher#789). The family is the type

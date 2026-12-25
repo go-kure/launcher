@@ -15,7 +15,7 @@ trait-handler map (a lowerable type and a dispatchable handler type are mutually
 exclusive by construction; see the [OAM model](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam)'s
 Lowering section for the general mechanism). Some traits draw platform choices from
 the `ClusterProfile`: `expose`, `certificate`, `pvc`, `external-secret` and `secret` from its
-`classes` (so do `ingress` and `httproute`), and others, such as `volsync`, from a capability rendering —
+`classes` (so do `ingress`, `httproute` and `volsync`) —
 this applies to both dispatchable handlers and lowering rules.
 Every built-in trait handler also implements `oam.PropertySchemaProvider`
 (`PropertySchema()`), declaring a constrained schema for its user-facing properties so
@@ -50,10 +50,9 @@ each of its properties lands on the trait it emits, read through
 `Transformer.TraitLoweringKeys()`
 ([Lowering keys](/site/content/api-reference/oam/schemas-and-contract.md#lowering-keys)).
 
-Capability-injected fields are **not** marked `Required` in a handler's schema, because
-they are supplied by capability rendering (validated in `ValidateAndApplyDefaults`), not by
-the OAM author — e.g. `volsync`'s `volumeSnapshotClassName` is optional in the user-facing schema.
-Marking a capability-injected field user-required would make a consumer's schema
+Fields the platform fills are **not** marked `Required` in a handler's schema, because
+the OAM author need not write them — e.g. `volsync`'s `volumeSnapshotClassName`, which takes
+the profile's default class. Marking such a field user-required would make a consumer's schema
 preflight reject every valid use of the trait.
 
 ## Trait catalog
@@ -166,7 +165,7 @@ namespace.
 | `type` | Produces | Key properties |
 |--------|----------|----------------|
 | `pvc` | PersistentVolumeClaim | The `persistentvolumeclaim` kind's twin: every claim field below is parsed, defaulted and built by the kind's own code, so both build the same claim; the trait adds only the claim's name (`<component>-<name>`), the owner's selector labels, namespace and bundle (go-kure/launcher#741). `name` (a DNS-1123 subdomain), `size` (optional; policy default `storageSize`; the effective size must be a positive quantity — zero or negative fails the build, as `ValidatePersistentVolumeClaimSpec` would refuse the claim), `class` (`fast`, `bulk` or `shared`: an alias the Cluster Profile's classes resolve to a StorageClass name; without it the claim takes the default `StorageClass` class, and with no default the name is left out and the cluster's own default applies. `fast` and `bulk` fall back to the default class with a warning; `shared` fails when no class serves it, and makes the claim `ReadWriteMany` unless `accessModes` is written. A claim that exists keeps its class: a changed default or serving class does not move it, and the API server refuses the change of `storageClassName`. The trait takes no `storageClassName` and no `scope`; a claim that must name its class, or write `""` for none, is a `persistentvolumeclaim` component (go-kure/launcher#2074)), `accessModes[]` (`ReadWriteOncePod` must be the only mode), `volumeMode` (optional `Filesystem`\|`Block`; omitted leaves the claim's mode unset, which the apiserver defaults to `Filesystem`; any other value or type fails the build), and the kind's `selector`, `dataSourceRef`, `volumeName` and `volumeAttributesClassName`, each with the kind's rules (go-kure/launcher#790; `site/content/api-reference/oam-components/kinds-core-workloads.md`, the `persistentvolumeclaim` entry). **`volumeName` has no policy check and no capability gate**: a claim that names a PersistentVolume binds to that volume only, with no dynamic provisioning (the volume must still match the claim's class, size, access modes and volume mode), so whoever may author the trait may ask for any PersistentVolume of the cluster by name. `dataSource` and a whole `resources` are refused with the kind's reason for each: the trait answers the document check's `UnsupportedFieldHint` with the kind's, so the refusal of either key ends with `; <reason>` in a document as it does for the kind (go-kure/launcher#790; `site/content/api-reference/oam/schemas-and-contract.md`, "A reason on a refused key") (policy: `maxStorageSize`). `mountPath`, with `workload` and `container`, also mounts the claim (below); a named workload in a namespace other than the claim's is refused. **Pre-GA tightening** (go-kure/launcher#741): a `name` or `storageClassName` that is not a DNS-1123 subdomain, and `ReadWriteOncePod` combined with another mode, used to build and are now refused, as the kind refuses them; a zero or negative `size` is refused when the trait is applied instead of at generation |
-| `volsync` | VolSync ReplicationSource, and a ReplicationDestination with `restore` | `name`, `sourcePVC`, `schedule`, `copyMethod`, `storageClassName`, `volumeSnapshotClassName`, `retain.{daily,weekly,monthly}` (class fields also supplied via capability rendering; injection is `copyMethod`-aware); `restore.{name,capacity,accessModes,storageClassName,volumeSnapshotClassName,restoreAsOf,previous,trigger}` (see [The volsync trait's restore](#the-volsync-traits-restore)) |
+| `volsync` | VolSync ReplicationSource, and a ReplicationDestination with `restore` | `name`, `sourcePVC`, `schedule`, `copyMethod`, `storageClassName`, `volumeSnapshotClassName`, `retain.{daily,weekly,monthly}` (the two class fields also come from the profile's `classes` and are written `copyMethod`-aware, see [The volsync trait's classes](#the-volsync-traits-classes)); `restore.{name,capacity,accessModes,storageClassName,volumeSnapshotClassName,restoreAsOf,previous,trigger}` (see [The volsync trait's restore](#the-volsync-traits-restore)) |
 
 On the `pvc` trait, a `null` `class` counts as not written, also in a trait a lowering rule emits: the
 claim then takes the class that rule set, or else the profile's default.
@@ -1508,6 +1507,37 @@ traits:
   holds its scrape to this trait's. Instance kinds (`VMAgent` and the others), alerting
   configuration and dashboards are not written.
 
+## The volsync trait's classes
+
+A `VolumeSnapshotClass` entry of the Cluster Profile's `classes` gives a backup its snapshot class,
+and its `copyStorageClass` the StorageClass of the point-in-time copy:
+
+```yaml
+spec:
+  classes:
+    - name: copies
+      type: storage.k8s.io/v1/StorageClass
+    - name: csi-snapshots
+      type: snapshot.storage.k8s.io/v1/VolumeSnapshotClass
+      default: true
+      copyStorageClass: copies
+```
+
+- A trait that writes no `volumeSnapshotClassName` takes the default entry. A written one must be
+  a listed entry, so it is refused on a profile that lists no `VolumeSnapshotClass`.
+- A trait that writes no `storageClassName` takes the `copyStorageClass` of its snapshot class,
+  where that class has one. A written one wins.
+- `PolicyResult.Classes` lists both; the StorageClass row's `How` is `copyStorageClass`. It lists
+  them also where `copyMethod` then drops the value from the object.
+- A profile that lists no `VolumeSnapshotClass` leaves both out, so the cluster's own default
+  applies. A trait that takes a snapshot (`copyMethod: Snapshot`, or `restore`) then warns.
+- A profile that lists entries and marks none default refuses a trait that names none, **also with
+  `copyMethod: Direct` and no `restore`**, which takes no snapshot. Mark one entry `default: true`,
+  or write `volumeSnapshotClassName` on the trait.
+- `restore.volumeSnapshotClassName` is a plain string: it is not checked against the profile.
+
+A `volsync` or `volsync.<scope>` capability binding is refused.
+
 ## The volsync trait's restore
 
 `volsync` backs up an existing claim (`sourcePVC`) to a restic repository, on a `schedule`. Its
@@ -1596,8 +1626,8 @@ it): VolSync then starts no mover pod.
 | `trigger` | `restore-once` | Value of the manual trigger: the restore runs once for each new value, and a restore never runs on a schedule |
 
 A key written as `null` takes its default, and `restore: null` is no restore. The two class
-defaults are the trait's own `storageClassName` and `volumeSnapshotClassName`, authored or
-rendered from the ClusterProfile `volsync` capability, and each one a restore takes from the trait
+defaults are the trait's own `storageClassName` and `volumeSnapshotClassName`, authored or from
+the profile's classes, and each one a restore takes from the trait
 is reported as a fill (`restore.storageClassName`, `restore.volumeSnapshotClassName`). A
 `VolsyncConfig` built in Go and passed to `Generate` is held to the same rules as a document: the
 same refusals of capacity, access modes, `restoreAsOf`, `previous` and name, a destination named

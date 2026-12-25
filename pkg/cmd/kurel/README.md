@@ -266,9 +266,8 @@ constructs the transformer BEFORE parsing the Application: `kurel.NewBuiltinTran
 runs first, and its `LowerableTypes()` (the kinds/component-types/trait-types claimed
 by its registered lowering rules — `worker`, `webservice`, `postgresql`, `helm`, `oci` and
 `expose` today) is passed into
-`oam.ParseWithExtraTypes` alongside the `--capability-def`-supplied custom trait
-types. The [component models](#component-models) of the build are registered on the
-transformer first, so a model's type is among them. See the
+`oam.ParseWithExtraTypes`. The [component models](#component-models) of the build are
+registered on the transformer first, so a model's type is among them. See the
 [OAM model](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam)'s
 Parsing and Lowering sections for the general mechanism.
 
@@ -326,7 +325,7 @@ set, nothing is checked (go-kure/launcher#1230).
 
 `build` reads every `*.yaml` file of `<app dir>/definitions/` whose `kind` is
 `ComponentDefinition` (go-kure/launcher#1704) and registers the component type each declares. A
-file of another kind there is left to its own loader, such as the `CapabilityDefinition` one. The
+file of another kind there is skipped. The
 file names set no order (go-kure/launcher#1873): a definition whose type name is the short or the
 qualified name of another definition's identity registers before that one, and otherwise the files
 keep file name order. So two versions of one kind, declared as `batchjob` (the kind's short name) and
@@ -470,9 +469,7 @@ component, and a late component making the source a Flux object names, are admit
 | `--cluster-id` | Cluster identifier (default `local`). |
 | `--values` | Path to a values YAML file (requires a `kurel.yaml` package). The only flag that can supply an `array` or `object` parameter. |
 | `--set key=value` | Set a parameter value (repeatable; requires `kurel.yaml`). Scalars only: an `array` or `object` parameter set this way is refused; use `--values` or the parameter's default. |
-| `--capability-def` | Additional `CapabilityDefinition` file (repeatable). |
 | `--model` | [Component model](#component-models) or [trait](#trait-documents) file (repeatable). Loaded with the package's `models/` directory, each document after the documents it names. |
-| `--strict-capabilities` | Error (instead of warn) on unvalidated custom capabilities. |
 
 Every document, the values file and the `EnvironmentSet` file are read the same way: an unquoted
 date or time, such as `2026-01-01`, is its text, and a map key that is a number or a boolean is its

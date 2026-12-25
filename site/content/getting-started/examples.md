@@ -30,12 +30,10 @@ supply. The latest published prerelease is `v0.2.0-beta.5`; see the
 | `14-full-stack` | a multi-component application |
 | `15-passthrough-minimal` | emit an arbitrary object verbatim |
 
-## Cluster profiles & custom capabilities
+## Cluster profiles
 
 - [`cluster-profiles/`](https://github.com/go-kure/launcher/tree/main/examples/cluster-profiles)
   — platform profiles (minimal, cert-manager + vault, gateway + AWS, …).
-- [`custom-capability/`](https://github.com/go-kure/launcher/tree/main/examples/custom-capability)
-  — extending kurel with a custom capability.
 
 See the [Component Handlers](../api-reference/oam-components/),
 [Trait Handlers](../api-reference/oam-traits/) and

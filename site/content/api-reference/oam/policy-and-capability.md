@@ -525,7 +525,7 @@ A trait handler or trait lowering rule may be capability-aware (`CapabilityAware
 whether the `ClusterProfile` must bind its type, and the build fails without a binding it must
 have. No built-in trait requires one. The `ClusterProfile` provides the platform inputs, and
 `CapabilityDefinition` rendering schemas validate the bindings of custom capabilities
-(`--strict-capabilities` turns warnings into errors).
+(`SetStrictCapabilities(true)` turns warnings into errors).
 
 `Transformer.CapabilityValidated(typeName)` reports whether `EvaluateProfile`
 validates a capability rendering of that type. It returns true when a registered

@@ -9,7 +9,7 @@
 # component models beside it, examples/custom-trait, whose app.yaml uses the trait
 # document beside it, examples/redis-trait, whose app.yaml uses the trait document
 # beside it, and examples/s3-access and examples/workload-model, which
-# use the models that ship in the binary. Two are deliberately excluded, each echoed below:
+# use the models that ship in the binary. One is deliberately excluded, and echoed below:
 #   - 12-daemonset.yaml: mounts a hostPath volume, which is default-deny. `kurel
 #     build` supplies no EnvironmentPolicy, transform normalizes that to NoopPolicy
 #     (pkg/oam/transform.go:489), and NoopPolicy.AllowHostPathVolumes() is false
@@ -17,9 +17,6 @@
 #     (pkg/oam/builtin/components/enforce.go:155). That is by design, not a bug: the
 #     example demonstrates the node-agent shape, and building it needs a policy this
 #     command line cannot supply.
-#   - examples/custom-capability/app.yaml: cannot build without a Go-registered
-#     "redis-sidecar" trait handler; a documented library-extension example, not a
-#     bug (examples/README.md, "Why this example cannot be run with `kurel build`").
 #
 # Two kinds are schema-skipped rather than excluded outright:
 #   - 15-passthrough-minimal.yaml's SparkApplication is deliberately minimal (it
@@ -48,7 +45,7 @@ KUREL_BIN="${KUREL_BIN:-bin/kurel}"
 SCHEMA_PLUGIN_VERSION="0.18.1"
 
 # app.yaml -> cluster-profile pairs (examples/README.md's "Application examples"
-# table), skipping the two exclusions noted above. 14-full-stack.yaml needs its
+# table), skipping the exclusion noted above. 14-full-stack.yaml needs its
 # table-listed profile: it asks for `class: internal`, which only that one serves.
 declare -A APP_PROFILE=(
   [01-webservice-minimal.yaml]=minimal
@@ -73,7 +70,6 @@ declare -A APP_PROFILE=(
 )
 
 echo "Skipping 12-daemonset.yaml: mounts a hostPath volume, which is default-deny under NoopPolicy (by design — kurel build supplies no EnvironmentPolicy)"
-echo "Skipping examples/custom-capability/app.yaml: no Go-registered handler for its custom trait (documented library-extension example)"
 
 if [[ ! -x "$KUREL_BIN" ]]; then
   echo "ERROR: $KUREL_BIN not found or not executable — run 'make build-kurel' first" >&2

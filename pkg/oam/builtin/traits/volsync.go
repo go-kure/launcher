@@ -28,14 +28,9 @@ func (h *VolSyncHandler) CanHandle(traitType string) bool {
 	return traitType == "volsync"
 }
 
-// ValidateAndApplyDefaults accepts the volsync class-default rendering keys
-// (storageClassName, volumeSnapshotClassName) and rejects any other key.
-func (h *VolSyncHandler) ValidateAndApplyDefaults(rendering map[string]any) (map[string]any, error) {
-	if _, err := builtin.DecodeStrict[builtin.VolSyncRendering](rendering); err != nil {
-		return nil, errors.Wrap(err, "volsync rendering")
-	}
-	return rendering, nil
-}
+// volumeSnapshotClassType is the class type volumeSnapshotClassName names a
+// class of.
+const volumeSnapshotClassType = "snapshot.storage.k8s.io/v1/VolumeSnapshotClass"
 
 // restoreCopyMethodReason is why `restore` has no copyMethod.
 const restoreCopyMethodReason = "always a Snapshot because VolSync's volume populator fills a claim only from a VolumeSnapshot; write a replicationdestination component for any other copy method"
@@ -64,14 +59,17 @@ var volSyncDerivedValues = map[string]string{
 // PropertySchema declares the volsync trait's user-facing properties.
 func (h *VolSyncHandler) PropertySchema() map[string]oam.PropertySchema {
 	schema := map[string]oam.PropertySchema{
-		"name":                    {Type: oam.PropertyTypeString, Description: "Name of the ReplicationSource, used as written or refused; defaults to <sourcePVC>-backup."},
-		"sourcePVC":               {Type: oam.PropertyTypeString, Required: true, Description: "Name of the PersistentVolumeClaim to back up."},
-		"schedule":                {Type: oam.PropertyTypeString, Required: true, Description: "Cron schedule controlling when backups run."},
-		"repository":              {Type: oam.PropertyTypeString, Description: "Name of the Secret holding restic repository credentials (defaults to <component>-volsync-secret)."},
-		"copyMethod":              {Type: oam.PropertyTypeString, Default: "Snapshot", Enum: []any{"Snapshot", "Direct", "Clone"}, Description: "How the source volume is captured for backup (Snapshot, Direct, or Clone)."},
-		"storageClassName":        {Type: oam.PropertyTypeString, Description: "StorageClass used for the point-in-time copy of the source volume."},
-		"volumeSnapshotClassName": {Type: oam.PropertyTypeString, Description: "VolumeSnapshotClass used when copyMethod is Snapshot."},
-		"pruneIntervalDays":       {Type: oam.PropertyTypeInteger, Default: 14, Description: "How often, in days, restic prunes the backup repository."},
+		"name":             {Type: oam.PropertyTypeString, Description: "Name of the ReplicationSource, used as written or refused; defaults to <sourcePVC>-backup."},
+		"sourcePVC":        {Type: oam.PropertyTypeString, Required: true, Description: "Name of the PersistentVolumeClaim to back up."},
+		"schedule":         {Type: oam.PropertyTypeString, Required: true, Description: "Cron schedule controlling when backups run."},
+		"repository":       {Type: oam.PropertyTypeString, Description: "Name of the Secret holding restic repository credentials (defaults to <component>-volsync-secret)."},
+		"copyMethod":       {Type: oam.PropertyTypeString, Default: "Snapshot", Enum: []any{"Snapshot", "Direct", "Clone"}, Description: "How the source volume is captured for backup (Snapshot, Direct, or Clone)."},
+		"storageClassName": {Type: oam.PropertyTypeString, Description: "StorageClass of the point-in-time copy of the source volume. Unwritten takes the copyStorageClass of the snapshot class."},
+		"volumeSnapshotClassName": {
+			Type: oam.PropertyTypeString, Of: []string{volumeSnapshotClassType}, OfOptional: true,
+			Description: "Name of a VolumeSnapshotClass class of the Cluster Profile, used when copyMethod is Snapshot. Unwritten takes the default class; a profile with none names no snapshot class.",
+		},
+		"pruneIntervalDays": {Type: oam.PropertyTypeInteger, Default: 14, Description: "How often, in days, restic prunes the backup repository."},
 		"retain": {
 			Type:        oam.PropertyTypeObject,
 			Description: "Restic retention policy for backup snapshots.",
@@ -128,6 +126,13 @@ func (h *VolSyncHandler) Apply(trait *oam.Trait, app *stack.Application, bundle 
 	}
 	if defaulted {
 		reportFill(&config.BuiltinDefaultLog, "volsync", "name")
+	}
+	// The engine names the profile's snapshot class; where the profile lists
+	// none, the operator's own default applies, which the author should know.
+	// The restore's destination is a Snapshot whatever the backup's method.
+	if config.VolumeSnapshotClassName == "" && (config.CopyMethod == "Snapshot" ||
+		(config.Restore != nil && config.Restore.VolumeSnapshotClassName == "")) {
+		trait.Warnf("no VolumeSnapshotClass class is named, so the snapshot takes the cluster's default VolumeSnapshotClass")
 	}
 	// The ReplicationDestination's name is its own role: the default is the
 	// name a claim's dataSourceRef writes, so it is a function of sourcePVC
@@ -277,9 +282,9 @@ func (h *VolSyncHandler) parseProperties(props map[string]any, app *stack.Applic
 			return nil, err
 		}
 		config.Restore = restore
-		// A class the restore leaves out is the trait's, authored or rendered
-		// (generateDestination), so the destination holds a value the author did
-		// not write at the restore.
+		// A class the restore leaves out is the trait's, authored or from the
+		// profile's classes (generateDestination), so the destination holds a
+		// value the author did not write at the restore.
 		if restore.StorageClassName == "" && config.StorageClassName != "" {
 			reportFill(&config.BuiltinDefaultLog, "volsync", "restore.storageClassName")
 		}
@@ -600,8 +605,8 @@ func (c *VolsyncConfig) Generate(app *stack.Application) ([]*client.Object, erro
 	// StorageClassName applies to the copy volume (Snapshot + Clone); Direct writes
 	// the source PVC and has no copy volume. VolumeSnapshotClassName only means
 	// anything for Snapshot; Clone/Direct never snapshot. The guard is source-blind:
-	// on Direct the class is dropped whether it was rendered or authored inline,
-	// because the capability merge precedes this handler and cannot tell them apart.
+	// on Direct the class is dropped whether the engine filled it or the author
+	// wrote it.
 	if c.CopyMethod != "Direct" && c.StorageClassName != "" {
 		sc := c.StorageClassName
 		mover.StorageClassName = &sc
@@ -679,7 +684,7 @@ func (c *VolsyncConfig) generateDestination(app *stack.Application) (*volsyncv1a
 			AccessModes: modes,
 		},
 	}
-	// Each class defaults to the trait's, authored or rendered.
+	// Each class defaults to the trait's, authored or from the profile's classes.
 	if sc := cmp.Or(r.StorageClassName, c.StorageClassName); sc != "" {
 		mover.StorageClassName = &sc
 	}

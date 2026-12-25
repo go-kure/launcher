@@ -28,6 +28,7 @@ const (
 	icType     = "networking.k8s.io/v1/IngressClass"
 	issuerType = "cert-manager.io/v1/ClusterIssuer"
 	storeType  = "external-secrets.io/v1/ClusterSecretStore"
+	snapType   = "snapshot.storage.k8s.io/v1/VolumeSnapshotClass"
 
 	// gwOK is the settings a Gateway class cannot do without.
 	gwOK = "type: " + gwType + ", namespace: gateway-system, tls: gateway"
@@ -72,6 +73,12 @@ func TestParseClusterProfile_Refusals(t *testing.T) {
 		{"preferred on a StorageClass", "classes: [{name: a, type: " + scType + ", preferred: '*.example.com'}]", "spec.classes[0].preferred", "takes no preferred"},
 		{"trafficFrom on a store", "classes: [{name: a, type: " + storeType + ", trafficFrom: []}]", "spec.classes[0].trafficFrom", "takes no trafficFrom"},
 		{"keyPattern on a Gateway", "classes: [{name: a, " + gwOK + ", keyPattern: x}]", "spec.classes[0].keyPattern", "takes no keyPattern"},
+		{"copyStorageClass on a StorageClass", "classes: [{name: a, type: " + scType + ", copyStorageClass: a}]", "spec.classes[0].copyStorageClass", "takes no copyStorageClass"},
+		{"copyStorageClass naming no class", "classes: [{name: a, type: " + snapType + ", copyStorageClass: b}]", "spec.classes[0].copyStorageClass", `no StorageClass "b"`},
+		{"copyStorageClass naming another type", "classes: [{name: b, type: " + icType + "}, {name: a, type: " + snapType + ", copyStorageClass: b}]", "spec.classes[1].copyStorageClass", `no StorageClass "b"`},
+		{"copyStorageClass written empty", "classes: [{name: a, type: " + snapType + `, copyStorageClass: ""}]`, "spec.classes[0].copyStorageClass", "empty"},
+		{"alias on a snapshot class", "classes: [{name: a, type: " + snapType + ", serves: [fast]}]", "spec.classes[0].serves", "takes no alias"},
+		{"two default snapshot classes", "classes: [{name: a, type: " + snapType + ", default: true}, {name: b, type: " + snapType + ", default: true}]", "spec.classes[1].default", "one default"},
 		{"tls listenerSet", "classes: [{name: a, type: " + gwType + ", namespace: x, tls: listenerSet}]", "spec.classes[0].tls", "not built yet"},
 		{"tls unknown", "classes: [{name: a, type: " + gwType + ", namespace: x, tls: terminate}]", "spec.classes[0].tls", `"tls: gateway"`},
 		{"Gateway without tls", "classes: [{name: a, type: " + gwType + ", namespace: x}]", "spec.classes[0].tls", `"tls: gateway"`},

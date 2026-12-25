@@ -319,11 +319,9 @@ my-redis-app/
     └── redis-sidecar.yaml    # CapabilityDefinition
 ```
 
-`kurel build` discovers `CapabilityDefinition` files via:
-
-1. **Auto-discovery** — any `*.yaml` file in `<package-dir>/definitions/` with
-   `kind: CapabilityDefinition` is loaded automatically.
-2. **Explicit flag** — `--capability-def path/to/def.yaml`; repeatable.
+`kurel build` loads no `CapabilityDefinition`. A library caller loads them with
+`LoadCapabilityDefinitions`, from explicit files and from every `*.yaml` file of a directory, and
+installs them with `SetCapabilityDefs`.
 
 Built-in handlers do NOT use `CapabilityDefinition` files — their schema lives in typed Go
 structs (§2). The `CapabilityDefinition` document format applies exclusively to custom
@@ -338,7 +336,7 @@ processing begins. This is consistent with the strict-by-default principle in `d
 **When no `CapabilityDefinition` is found** for a custom capability that is actually used
 in the current build (the trait appears in an Application being built AND a handler is
 registered for it): emit a warning that rendering is passing through unvalidated.
-`--strict-capabilities` upgrades this warning to a build error.
+`SetStrictCapabilities(true)` upgrades this warning to a build error.
 
 The warning is scoped to capabilities **actually dispatched** in the current build. Unused
 capability entries sitting in a shared `cluster.yaml` do not trigger warnings — a

@@ -66,20 +66,11 @@ func buildInto(stdout, stderr io.Writer, appPath, profilePath, valuesPath string
 		}
 	}
 
-	capDefs, err := oam.LoadCapabilityDefinitions(nil, filepath.Join(appDir, "definitions"))
-	if err != nil {
-		return errors.Wrap(err, "loading capability definitions")
-	}
-	customTraitTypes := make([]string, 0, len(capDefs))
-	for name := range capDefs {
-		customTraitTypes = append(customTraitTypes, name)
-	}
-
 	transformer := NewBuiltinTransformer()
 	if _, err := shipped.Load(transformer); err != nil {
 		return errors.Wrap(err, "loading shipped definitions and models")
 	}
-	app, err := oam.ParseWithExtraTypes(appData, customTraitTypes, transformer.LowerableTypes())
+	app, err := oam.ParseWithExtraTypes(appData, nil, transformer.LowerableTypes())
 	if err != nil {
 		return errors.Wrapf(err, "parsing application file %q", appPath)
 	}
@@ -100,7 +91,6 @@ func buildInto(stdout, stderr io.Writer, appPath, profilePath, valuesPath string
 		Profile:           profile,
 		ProfileSource:     profilePath,
 		ClusterID:         "local",
-		CapabilityDefs:    capDefs,
 		Warn: func(msg string) {
 			_, _ = io.WriteString(stderr, "warning: "+msg+"\n")
 		},
