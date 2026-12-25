@@ -244,7 +244,7 @@ func checkRouteRule(rule map[string]any, path string) (*gatewayv1.HTTPRouteRule,
 // and refuses what the trait does not render. rule's matches and backends are the
 // parser's, one for each authored entry.
 func carryRouteFields(rule *HTTPRouteRule, authored *gatewayv1.HTTPRouteRule, namespace, path string) error {
-	if authored.SessionPersistence != nil {
+	if authored.SessionPersistence != nil { //nolint:staticcheck // SA1019: deprecated, still authorable; read here only to refuse it
 		return notRendered(path + ".sessionPersistence")
 	}
 	rule.Name = authored.Name
