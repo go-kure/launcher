@@ -43,15 +43,6 @@ func TestExpand_ExamplesWarnOfNothing(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Load: %v", err)
 			}
-			if name == "notes" {
-				// Launcher builds no `secrets` yet (go-kure/launcher#2078), so the
-				// one read of it is written out here.
-				db := pkg.Spec.Components[0].Properties
-				if db["credentialsSecret"] != "${ secrets.db.name }" {
-					t.Fatalf("credentialsSecret is %v: take this replacement out", db["credentialsSecret"])
-				}
-				db["credentialsSecret"] = "db-login"
-			}
 			got, err := kurel.Expand(context.Background(), kurel.NewBuiltinTransformer(), pkg, "shop", "apps", kurel.Values{}, kurel.ProfileSource{})
 			if err != nil {
 				t.Fatalf("Expand: %v", err)

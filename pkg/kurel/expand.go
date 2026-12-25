@@ -18,6 +18,11 @@ type resolved struct {
 	inputs, written map[string]any
 	// facts are the cluster's facts by name, a custom one as "custom.<name>".
 	facts map[string]fact
+	// decls are the secrets of the package, and secrets those the values name.
+	decls   map[string]secretDecl
+	secrets map[string]secretValue
+	// values is the merged tree, which names who wrote what is refused.
+	values *merged
 }
 
 // CheckValues reports whether values and profile fit pkg: its input declarations
@@ -25,12 +30,13 @@ type resolved struct {
 // the exclusive groups, and a fact of the values to what the profile states. It
 // returns the first failure, and no refusal prints the value of an input.
 func CheckValues(ctx context.Context, pkg *Package, values Values, profile ProfileSource) error {
-	_, err := resolveValues(ctx, pkg, values, profile)
+	// A package's trait types are those of the built-in transformer here.
+	_, err := resolveValues(ctx, NewBuiltinTransformer(), pkg, values, profile)
 	return err
 }
 
 // resolveValues is CheckValues with what the values come to.
-func resolveValues(ctx context.Context, pkg *Package, values Values, profile ProfileSource) (*resolved, error) {
+func resolveValues(ctx context.Context, t *oam.Transformer, pkg *Package, values Values, profile ProfileSource) (*resolved, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, errors.Wrap(err, "checking values")
 	}
@@ -39,6 +45,10 @@ func resolveValues(ctx context.Context, pkg *Package, values Values, profile Pro
 	}
 	// The declarations the check returns are the ones used from here on.
 	declared, err := checkPackageInputs(pkg)
+	if err != nil {
+		return nil, err
+	}
+	decls, err := packageSecrets(t, pkg)
 	if err != nil {
 		return nil, err
 	}
@@ -52,6 +62,11 @@ func resolveValues(ctx context.Context, pkg *Package, values Values, profile Pro
 		return nil, err
 	}
 	delete(merged.tree, factsKey)
+	secrets, err := resolveSecrets(merged, decls)
+	if err != nil {
+		return nil, err
+	}
+	delete(merged.tree, secretsKey)
 	if err := merged.shapeImages(images); err != nil {
 		return nil, err
 	}
@@ -66,7 +81,7 @@ func resolveValues(ctx context.Context, pkg *Package, values Values, profile Pro
 	if err := merged.resolveImages(images, written, inputs); err != nil {
 		return nil, err
 	}
-	return &resolved{inputs: inputs, written: written, facts: facts}, nil
+	return &resolved{inputs: inputs, written: written, facts: facts, decls: decls, secrets: secrets, values: merged}, nil
 }
 
 // checkPackageInputs holds the input declarations of pkg to the rules of an input,

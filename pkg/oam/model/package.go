@@ -31,6 +31,10 @@ type PackageDocument struct {
 	// it is text, which it is where its bytes are UTF-8. An expression reads one
 	// as files['<path>'], which needs text, or filesBase64['<path>'].
 	Files map[string]bool
+	// Secrets names every secret the package declares, and says whether it is
+	// optional. An expression reads the name of its Secret as
+	// secrets.<name>.name, which is null for an optional one with no name.
+	Secrets map[string]bool
 }
 
 // Package is a compiled package document. It is safe for concurrent use.
@@ -54,10 +58,17 @@ type PackageBuild struct {
 	// Platform answers the `platform.` functions. Nil is a cluster that states
 	// nothing.
 	Platform Platform
+	// Secrets is the name of the Secret of each secret that has one in this
+	// build, by the secret's name.
+	Secrets map[string]string
 }
 
-// packageSelf is what `self` holds in a package beside its name.
-type packageSelf struct{ name, version string }
+// packageSelf is what `self` holds in a package beside its name, and the names of
+// the secrets it declares.
+type packageSelf struct {
+	name, version string
+	secrets       []string
+}
 
 // CompilePackage checks d by the rules of a model's inputs, locals, checks and
 // components, and compiles its expressions. A refusal names the package; one of a
@@ -84,7 +95,7 @@ func CompilePackage(d PackageDocument) (*Package, error) {
 			return nil, err
 		}
 		for i, p := range m.Spec.Components {
-			if p.ForEach != nil && (fileMap(p.ForEach.As) || p.ForEach.As == "platform") {
+			if p.ForEach != nil && (fileMap(p.ForEach.As) || p.ForEach.As == "platform" || p.ForEach.As == secretsName) {
 				return nil, invalid("spec.components["+strconv.Itoa(i)+"].forEach.as", "%q is a name of the scope of a package", p.ForEach.As)
 			}
 		}
@@ -96,6 +107,13 @@ func CompilePackage(d PackageDocument) (*Package, error) {
 		}
 		declared[filesVar] = cel.MapType(cel.StringType, cel.StringType)
 		declared[base64Var] = declared[filesVar]
+		for name, optional := range d.Secrets {
+			t := cel.StringType
+			if optional {
+				t = cel.NullableType(t)
+			}
+			declared[secretVar(name)] = t
+		}
 		order, err := readOrder(m)
 		if err != nil {
 			return nil, err
@@ -111,7 +129,7 @@ func CompilePackage(d PackageDocument) (*Package, error) {
 		return nil, packageError(doc, err)
 	}
 	compiled.doc = doc
-	compiled.pkg = &packageSelf{name: d.Name, version: d.Version}
+	compiled.pkg = &packageSelf{name: d.Name, version: d.Version, secrets: slices.Sorted(maps.Keys(d.Secrets))}
 	var reads []fileRead
 	for _, path := range slices.Sorted(maps.Keys(compiled.sites)) {
 		reads = append(reads, compiled.sites[path].files...)
@@ -158,6 +176,7 @@ func (p *Package) Expand(ctx context.Context, tr *oam.Transformer, b PackageBuil
 		filled:    record,
 		namespace: b.Namespace,
 		platform:  b.Platform,
+		secrets:   b.Secrets,
 	}
 	exp, err := p.compiled.expand(tr, sc, nil, componentName)
 	if err != nil {

@@ -33,7 +33,7 @@ type ModelUse struct {
 // it; one that is not set and has no default is left out. An image that a
 // component's type chooses, or that a component writes itself, is not listed.
 func InputImages(ctx context.Context, pkg *Package, values Values, profile ProfileSource) ([]Image, error) {
-	got, err := resolveValues(ctx, pkg, values, profile)
+	got, err := resolveValues(ctx, NewBuiltinTransformer(), pkg, values, profile)
 	if err != nil {
 		return nil, err
 	}

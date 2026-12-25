@@ -271,7 +271,7 @@ func readSecret(trait *oam.Trait, application, namespace string, props map[strin
 	if !hasStore {
 		for _, property := range []string{"store", "remoteKey", "properties"} {
 			if _, ok := props[property]; ok {
-				_, _, err := refuse("%s is set, but the Cluster Profile has no secret store (no class of type %s), so nothing reads it: leave it out, or add a store to the profile", property, secretStoreType)
+				_, _, err := refuse("%s is set (by the trait, or by a package's values), but the Cluster Profile has no secret store (no class of type %s), so nothing reads it: leave it out, or add a store to the profile", property, secretStoreType)
 				return source, nil, oam.NewMissingClassError([]string{secretStoreType}, "", err)
 			}
 		}

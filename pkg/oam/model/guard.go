@@ -43,6 +43,8 @@ type formScope struct {
 	groups  map[string]settingsGroup
 	// pkg is set for a package document, which calls the `platform.` functions.
 	pkg bool
+	// secrets are the secrets a package declares.
+	secrets map[string]bool
 }
 
 // settingsGroup is what the form scan knows of one input that is a settings group: its declared
@@ -73,14 +75,15 @@ func settingsGroups(inputs map[string]oam.PropertySchema) map[string]settingsGro
 	return out
 }
 
-// scanState is the position of the scan: hidesInputs, hidesLocals and hidesComponents are true inside
-// the scope of a loop or bind variable of that name, which hides the model's own, inComp inside a
-// comprehension or a bind, where such a variable can hide a name of a test, and guarded holds the
-// names that hold here.
+// scanState is the position of the scan: hidesInputs, hidesLocals, hidesComponents and hidesSecrets
+// are true inside the scope of a loop or bind variable of that name, which hides the model's own,
+// inComp inside a comprehension or a bind, where such a variable can hide a name of a test, and
+// guarded holds the names that hold here.
 type scanState struct {
 	hidesInputs     bool
 	hidesLocals     bool
 	hidesComponents bool
+	hidesSecrets    bool
 	inComp          bool
 	guarded         map[string]bool
 }
@@ -394,7 +397,8 @@ func pureTerms(terms []celast.Expr) bool {
 				// `platform` of a package is the target of a question, which has one
 				// answer in a build; no loop variable may take the name.
 				name := strings.SplitN(strings.TrimPrefix(e.AsIdent(), "."), ".", 2)[0]
-				if !scopeNames[name] && name != platformName {
+				// `secrets` of a package holds one value in a build, as an input does.
+				if !scopeNames[name] && name != platformName && name != secretsName {
 					pure = false
 				}
 			case celast.ComprehensionKind, celast.MapKind, celast.StructKind, celast.UnspecifiedExprKind:

@@ -69,7 +69,7 @@ func files(texts ...string) []ValuesFile {
 
 func requireValues(t *testing.T, pkg *Package, values Values, profile ProfileSource) *resolved {
 	t.Helper()
-	got, err := resolveValues(context.Background(), pkg, values, profile)
+	got, err := resolveValues(context.Background(), NewBuiltinTransformer(), pkg, values, profile)
 	if err != nil {
 		t.Fatalf("resolveValues: %v", err)
 	}
@@ -171,7 +171,7 @@ func TestCheckValues_Refused(t *testing.T) {
 		{"required when", Values{Set: []string{"tls.mode=secret"}}, []string{"secretName", "--set tls.mode"}},
 		{"exclusive", Values{Files: files("host: a\n"), Set: []string{"address=b"}}, []string{"mutually exclusive", "a.yaml", "--set address"}},
 		{"presets", Values{Files: files("presets: {size: large}\n")}, []string{"presets", "not supported yet", "a.yaml"}},
-		{"secrets", Values{Set: []string{"secrets.a.store=x"}}, []string{"secrets", "not supported yet"}},
+		{"a secret the package has not", Values{Set: []string{"secrets.a.store=x"}}, []string{"secrets.a", "no secret of the package", "--set secrets.a.store"}},
 		{"not a mapping", Values{Files: files("- a\n")}, []string{"a.yaml", "mapping"}},
 		{"two documents", Values{Files: files("replicas: 1\n---\nreplicas: 2\n")}, []string{"a.yaml", "one document"}},
 		{"not a number in a file", Values{Files: files("ratio: .nan\n")}, []string{"a.yaml", "NaN"}},

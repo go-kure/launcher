@@ -313,6 +313,9 @@ func scanForm(e celast.Expr, st scanState, forms *formScope) string {
 	}
 	switch e.Kind() {
 	case celast.SelectKind:
+		if forms.pkg && !e.AsSelect().IsTestOnly() && forms.declaredSecretRead(e, st) {
+			return ""
+		}
 		sel := e.AsSelect()
 		if sel.IsTestOnly() {
 			return "has() is not available in expressions: compare an optional input or a declared field of an object input with null (inputs.x == null, inputs.obj.key == null), and test a key the object does not declare with 'key' in inputs.obj"
@@ -436,7 +439,12 @@ func scanForm(e celast.Expr, st scanState, forms *formScope) string {
 				return msg
 			}
 		}
-	case celast.UnspecifiedExprKind, celast.IdentKind, celast.LiteralKind:
+	case celast.IdentKind:
+		// Every use of secrets but the read of a declared name ends here.
+		if forms.pkg && isSecrets(e, st) {
+			return forms.refuseSecrets()
+		}
+	case celast.UnspecifiedExprKind, celast.LiteralKind:
 		// A leaf holds no sub-expression to scan.
 	case celast.ComprehensionKind:
 		c := e.AsComprehension()
@@ -444,8 +452,8 @@ func scanForm(e celast.Expr, st scanState, forms *formScope) string {
 			return msg
 		}
 		hides := func(name string) bool { return c.IterVar() == name || c.IterVar2() == name || c.AccuVar() == name }
-		inLoop := scanState{hidesInputs: st.hidesInputs || hides("inputs"), hidesLocals: st.hidesLocals || hides("locals"), hidesComponents: st.hidesComponents || hides("components"), inComp: true, guarded: st.guarded}
-		inResult := scanState{hidesInputs: st.hidesInputs || c.AccuVar() == "inputs", hidesLocals: st.hidesLocals || c.AccuVar() == "locals", hidesComponents: st.hidesComponents || c.AccuVar() == "components", inComp: true, guarded: st.guarded}
+		inLoop := scanState{hidesInputs: st.hidesInputs || hides("inputs"), hidesLocals: st.hidesLocals || hides("locals"), hidesComponents: st.hidesComponents || hides("components"), hidesSecrets: st.hidesSecrets || hides(secretsName), inComp: true, guarded: st.guarded}
+		inResult := scanState{hidesInputs: st.hidesInputs || c.AccuVar() == "inputs", hidesLocals: st.hidesLocals || c.AccuVar() == "locals", hidesComponents: st.hidesComponents || c.AccuVar() == "components", hidesSecrets: st.hidesSecrets || c.AccuVar() == secretsName, inComp: true, guarded: st.guarded}
 		if msg := scanForm(c.LoopCondition(), inLoop, forms); msg != "" {
 			return msg
 		}
