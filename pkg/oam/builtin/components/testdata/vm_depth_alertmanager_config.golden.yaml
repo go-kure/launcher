@@ -1,0 +1,36 @@
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMAlertmanagerConfig
+metadata:
+  labels:
+    launcher.gokure.dev/application: shop
+    launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
+  name: web
+  namespace: demo
+spec:
+  inhibit_rules:
+  - equal:
+    - alertname
+    source_matchers:
+    - severity="page"
+  receivers:
+  - name: team
+    webex_configs:
+    - room_id: room
+    webhook_configs:
+    - send_resolved: true
+      url: http://hooks:8080
+  route:
+    group_by:
+    - alertname
+    receiver: team
+    routes:
+    - matchers:
+      - severity="page"
+      receiver: team
+  time_intervals:
+  - name: nights
+    time_intervals:
+    - weekdays:
+      - saturday
