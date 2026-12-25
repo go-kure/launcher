@@ -1,6 +1,7 @@
 package components_test
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -228,31 +229,46 @@ func TestVMDepth_RefusesOutsideCRDSet(t *testing.T) {
 // and trace instance kinds gain from the CRDs refuses a value outside it.
 func TestVMDepth_RefusesNewSets(t *testing.T) {
 	const bad = "loud"
-	tlsListener := map[string]any{"tcpListeners": []any{map[string]any{"listenPort": 514, "tlsConfig": map[string]any{"minVersion": bad}}}}
-	remoteWrite := []any{map[string]any{"url": "http://traces:10428/insert/native"}}
+	remoteWrite := []any{map[string]any{"url": "http://logs:9428/insert/native"}}
+	reader := map[string]any{"datasourceURL": "http://metrics:8428", "samplingPeriod": "1m"}
+	writer := map[string]any{"datasourceURL": "http://metrics:8428"}
+	// base is what each kind needs beside the value under test.
+	base := map[string]map[string]any{
+		"vl-single":  {},
+		"vl-agent":   {"remoteWrite": remoteWrite},
+		"vm-anomaly": {"reader": reader, "writer": writer},
+		"vt-single":  {},
+		"vt-agent":   {"remoteWrite": remoteWrite},
+	}
+	syslog := map[string]any{"tcpListeners": []any{map[string]any{"listenPort": 514, "tlsConfig": map[string]any{"minVersion": bad}}}}
+	grpc := map[string]any{"listenPort": 4317, "tlsConfig": map[string]any{"minVersion": bad}}
+	budget := map[string]any{"unhealthyPodEvictionPolicy": bad}
 	for _, tc := range []struct {
-		kind, field string
-		props       map[string]any
+		kinds    []string
+		property string
+		value    any
+		field    string
 	}{
-		{"vl-single", "logLevel", map[string]any{"logLevel": bad}},
-		{"vl-single", "logFormat", map[string]any{"logFormat": bad}},
-		{"vl-single", "minVersion", map[string]any{"syslogSpec": tlsListener}},
-		{"vt-single", "minVersion", map[string]any{"grpcSpec": map[string]any{"listenPort": 4317, "tlsConfig": map[string]any{"minVersion": bad}}}},
-		{"vt-agent", "unhealthyPodEvictionPolicy", map[string]any{"remoteWrite": remoteWrite, "podDisruptionBudget": map[string]any{"unhealthyPodEvictionPolicy": bad}}},
-		{"vt-agent", "format", map[string]any{"remoteWrite": []any{map[string]any{"url": "http://traces:10428", "format": bad}}}},
-		{"vt-agent", "discoveryRole", map[string]any{"remoteWrite": remoteWrite, "serviceScrapeSpec": map[string]any{"discoveryRole": bad, "endpoints": []any{}}}},
-		{"vt-agent", "scheme", map[string]any{"remoteWrite": remoteWrite, "serviceScrapeSpec": map[string]any{"endpoints": []any{map[string]any{"scheme": bad}}}}},
-		{"vm-anomaly", "class", map[string]any{
-			"reader": map[string]any{"class": bad, "datasourceURL": "http://metrics:8428", "samplingPeriod": "1m"},
-			"writer": map[string]any{"datasourceURL": "http://metrics:8428"},
-		}},
+		{[]string{"vl-single", "vl-agent", "vm-anomaly", "vt-single", "vt-agent"}, "logLevel", bad, "logLevel"},
+		{[]string{"vl-single", "vl-agent", "vt-single", "vt-agent"}, "logFormat", bad, "logFormat"},
+		{[]string{"vl-single", "vl-agent"}, "syslogSpec", syslog, "minVersion"},
+		{[]string{"vt-single", "vt-agent"}, "grpcSpec", grpc, "minVersion"},
+		{[]string{"vl-agent", "vm-anomaly", "vt-agent"}, "podDisruptionBudget", budget, "unhealthyPodEvictionPolicy"},
+		{[]string{"vt-agent"}, "remoteWrite", []any{map[string]any{"url": "http://traces:10428", "format": bad}}, "format"},
+		{[]string{"vt-agent"}, "serviceScrapeSpec", map[string]any{"discoveryRole": bad, "endpoints": []any{}}, "discoveryRole"},
+		{[]string{"vt-agent"}, "serviceScrapeSpec", map[string]any{"endpoints": []any{map[string]any{"scheme": bad}}}, "scheme"},
+		{[]string{"vm-anomaly"}, "reader", map[string]any{"class": bad, "datasourceURL": "http://metrics:8428", "samplingPeriod": "1m"}, "class"},
 	} {
-		t.Run(tc.kind+"/"+tc.field, func(t *testing.T) {
-			_, err := buildWorkload(tc.kind, tc.props)
-			if err == nil || !strings.Contains(err.Error(), tc.field+": value "+bad+" not in allowed set") {
-				t.Errorf("err = %v, want %s refused by its set", err, tc.field)
-			}
-		})
+		for _, kind := range tc.kinds {
+			t.Run(kind+"/"+tc.field, func(t *testing.T) {
+				props := maps.Clone(base[kind])
+				props[tc.property] = tc.value
+				_, err := buildWorkload(kind, props)
+				if err == nil || !strings.Contains(err.Error(), tc.field+": value "+bad+" not in allowed set") {
+					t.Errorf("err = %v, want %s refused by its set", err, tc.field)
+				}
+			})
+		}
 	}
 }
 
