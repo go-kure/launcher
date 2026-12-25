@@ -20,7 +20,8 @@ is built against it. An application says what it needs; the profile says what th
 `apis`, `classes`, `networkPolicies`, `metrics` and
 `facts` are checked whenever the profile is read, by `kurel build` too. Beyond that check, the library
 call `Transformer.CheckPackageObjects` reads `apis`, `classes` and `networkPolicies`, and
-`Transformer.CanFill` reads `apis` and `classes`; no command makes either call, and nothing acts
+`Transformer.CanFill` reads `apis` and `classes`, and a package transform takes
+`networkPolicies` from its caller; no command does any of these, and nothing acts
 on `metrics` or `facts` yet. `capabilities` and `gitopsEngine` leave the format when classes take
 over, so build nothing new on them. The whole design is in
 [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md), §5.1.
@@ -180,7 +181,7 @@ stays an empty string.
 | `spec.apis` | list of strings | Optional. The APIs a controller on the cluster acts on (above). |
 | `spec.classes` | list | Optional. The cluster's classes (above). |
 | `spec.metrics.trafficFrom` | list | Optional. Where the metrics collector connects from. Not read by a build yet. |
-| `spec.networkPolicies` | string | Optional. `unenforced`, or absent. Not read by a build yet. |
+| `spec.networkPolicies` | string | Optional. `unenforced`, or absent (above). Not read by `kurel build` yet: the library's `CheckPackageObjects` reads it, and a package transform that is told it leaves the generated NetworkPolicies out. |
 | `spec.facts` | map | Optional. Well-known facts by name, others under `custom`. Not read by a build yet. |
 | `spec.capabilities` | map | Keys are trait types; values are capability bindings |
 | `capabilities.<type>.rendering` | map | Platform values merged into trait properties before handler invocation, and into the listed properties of a component whose handler implements `ComponentCapabilityDefaults`. A value `ComponentCapabilityDefaults` fills into a component is validated against that component's own property schema; a component handler with no schema is refused unless the trait handler or rule registered for the capability's type validates the rendering, by implementing `ValidateAndApplyDefaults` or, for a type that is not built in, through a loaded `CapabilityDefinition` (go-kure/launcher#751, go-kure/launcher#772). A lowering rule may read a binding through `LoweringContext.Capability`, and a component handler through `ComponentCapabilityFiller`. A `pvc` or `pvc.<scope>` binding is refused: a claim's StorageClass comes from `classes`. A `certificate` or `certificate.<scope>` binding is refused too: a Certificate's ClusterIssuer comes from `classes`. So is an `external-secret` or `external-secret.<scope>` binding: an ExternalSecret's store comes from `classes` (go-kure/launcher#2074). So is an `expose` or `expose.<scope>` binding: a route comes from `classes` |
