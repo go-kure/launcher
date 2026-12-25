@@ -109,9 +109,12 @@ func writtenSecretClaims(obj client.Object, by objectIdentity) []controllerClaim
 }
 
 // externalSecretTargetName returns the name of the Secret the External Secrets
-// operator creates for an ExternalSecret named own with this spec, or "" when
-// it creates none: under creationPolicy Merge, None or CreateOrMerge, under a
-// policy the API does not know, and for a generic target (target.manifest).
+// operator creates as its own for an ExternalSecret named own with this spec:
+// under creationPolicy Owner, the default, or Orphan. It returns "" under Merge,
+// which writes only into a Secret that exists, under None, which writes none,
+// under CreateOrMerge, which creates a missing Secret and merges into one that
+// is there, so a Secret carried under that name is merged into, under a policy
+// the API does not know, and for a generic target (target.manifest).
 func externalSecretTargetName(spec map[string]any, own string) string {
 	target, ok := spec["target"].(map[string]any)
 	if !ok && spec["target"] != nil {
