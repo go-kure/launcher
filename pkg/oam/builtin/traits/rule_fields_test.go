@@ -28,7 +28,7 @@ var routeTraits = []string{"httproute", "expose"}
 // transformRoute builds one component carrying the rules on the named trait and
 // returns the HTTPRoute's rules as their JSON reads.
 func transformRoute(traitType string, rules ...any) (list, error) {
-	props := obj{"serviceName": "svc", "servicePort": 80, "rules": list(rules)}
+	props := obj{"serviceName": "svc", "servicePort": 80, "rules": rules}
 	ctx := oam.TransformContext{Namespace: "default"}
 	if traitType == "expose" {
 		ctx.Capabilities = gatewayCapability()
