@@ -104,7 +104,8 @@ func (m ObjectMetadata) ApplyTo(obj client.Object) error {
 // order, so the one refused is the same on every build.
 //
 // Under a transform, the refusal of a label under the component, application or
-// part label's key is also a *ComponentLabelError (typeLabelConflict).
+// part label's key is also a *ComponentLabelError (typeLabelConflict), except
+// where the refusing config renders a sensitive value (textAlone).
 func MergeAuthoredMetadata(obj client.Object, own, authored map[string]string, property string, podTemplate bool) (map[string]string, error) {
 	merged := make(map[string]string, len(own)+len(authored))
 	maps.Copy(merged, own)

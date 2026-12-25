@@ -3,6 +3,7 @@ package traits_test
 import (
 	"encoding/json"
 	stderrors "errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -149,8 +150,8 @@ func TestMetadata_ForeignSelectorLabelText(t *testing.T) {
 		}
 		delete(paths, p.name)
 		_, err := mdGenerate(t, ctx, p.comp("example.com/component", "other"))
-		if err == nil || !strings.HasSuffix(err.Error(), want) {
-			t.Errorf("%s: err = %v, want it to end in %s", p.name, err, want)
+		if err == nil || err.Error() != want {
+			t.Errorf("%s: err = %v, want exactly %s", p.name, err, want)
 		}
 	}
 	if len(paths) != 0 {
@@ -165,16 +166,21 @@ func TestMetadata_ForeignSelectorLabelIsTypedUnderTheDefaultDomain(t *testing.T)
 }
 
 // Two traits that disagree, the second writing launcher's value: the value under
-// the label that is not launcher's is the first one's.
+// the label that is not launcher's is the first one's. The raw deployment's
+// object carries none of the three before the traits run, so the first trait's
+// merge passes and the second one's refuses.
 func TestMetadata_ForeignSelectorLabelSetByAnEarlierTrait(t *testing.T) {
 	ctx := oam.TransformContext{Domain: "example.com"}
 	for _, label := range mdLabelKeys("example.com") {
 		t.Run(label.name, func(t *testing.T) {
-			_, err := mdGenerate(t, ctx, mdWebservice(
+			_, err := mdGenerate(t, ctx, mdDeployment(
 				metadataTrait(map[string]any{"labels": map[string]any{label.key: "other"}}),
 				metadataTrait(map[string]any{"labels": map[string]any{label.key: label.own}}),
 			))
 			mdWantLabelError(t, err, label, `Deployment "web"`, "metadata.labels")
+			if err == nil || !strings.Contains(err.Error(), mdObjectRefusal) {
+				t.Errorf("err = %v, want the second trait's merge to refuse", err)
+			}
 		})
 	}
 }
@@ -229,20 +235,18 @@ func TestMetadata_OwnSelectorLabelBuildsTheSameObjects(t *testing.T) {
 		}
 		return string(out)
 	}
-	// The pod templates carry all three already; the part label is on no
-	// Service, so it is left out of the object labels here.
-	want := render(t, mdWebservice())
-	for _, label := range mdLabelKeys("example.com") {
-		pod := map[string]any{"podMetadata": map[string]any{"labels": map[string]any{label.key: label.own}}}
-		if got := render(t, mdWebservice(metadataTrait(pod))); got != want {
-			t.Errorf("%s as a pod label:\n got: %s\nwant: %s", label.name, got, want)
-		}
-		if label.name == "part" {
-			continue
-		}
-		object := map[string]any{"labels": map[string]any{label.key: label.own}}
-		if got := render(t, mdWebservice(metadataTrait(object))); got != want {
-			t.Errorf("%s as an object label:\n got: %s\nwant: %s", label.name, got, want)
+	for _, p := range mdLabelPaths() {
+		for _, label := range mdLabelKeys("example.com") {
+			t.Run(p.name+"/"+label.name, func(t *testing.T) {
+				authored := p.comp(label.key, label.own)
+				bare := authored
+				bare.Traits = nil
+				bare.Properties = maps.Clone(authored.Properties)
+				delete(bare.Properties, "podMetadata")
+				if got, want := render(t, authored), render(t, bare); got != want {
+					t.Errorf("\n got: %s\nwant: %s", got, want)
+				}
+			})
 		}
 	}
 }

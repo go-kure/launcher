@@ -258,9 +258,24 @@ func (o *ownedConfig) withholdGeneration(app *stack.Application, refusal error) 
 	// No trait wraps a group, and it has withheld what its members refuse itself
 	// (podLayers.withhold): its error is the one that came.
 	if _, group := o.inner.(*siblingGroupConfig); !group {
-		refusal = withholdSensitive(o.sensitive, app, refusal, o.reportedComponent())
+		refusal = textAlone(o.sensitive, withholdSensitive(o.sensitive, app, refusal, o.reportedComponent()))
 	}
 	return o.typeLabelConflict(refusal)
+}
+
+// textAlone returns refusal, or, where it is a merge's (MergeAuthoredMetadata)
+// and the config sensitive renders a value, a new error of its text: the merge's
+// error holds the object, whose name is not in that text and can repeat the
+// value. So such a refusal is no *ComponentLabelError.
+func textAlone(sensitive SensitiveRenderer, refusal error) error {
+	var conflict *metadataConflict
+	if sensitive == nil || !errors.As(refusal, &conflict) {
+		return refusal
+	}
+	if _, set := sensitive.RenderWithoutSensitiveValues(); !set {
+		return refusal
+	}
+	return errors.New(refusal.Error())
 }
 
 // withholdSensitive is withholdGeneration for the config sensitive, which is nil

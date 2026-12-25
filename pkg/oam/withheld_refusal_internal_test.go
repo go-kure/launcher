@@ -565,17 +565,53 @@ func (c labelMergingConfig) Generate(app *stack.Application) ([]*client.Object, 
 	return labelMergingDecorator{c.sensitiveObjects}.Generate(app)
 }
 
-// Such a refusal is reported as it came and stays untyped: typing it would add
-// the object's name, which can repeat the value and is not in the text.
+// wrMergingConfig is a labelMergingConfig whose value is set where sensitive is.
+func wrMergingConfig(sensitive bool) labelMergingConfig {
+	return labelMergingConfig{&sensitiveObjects{build: func(v string) client.Object { return wrConfigMap(v, nil) }, token: wrToken, plain: "plain", sensitive: sensitive}}
+}
+
+// wantMergeRefusal checks err, a merge's refusal: typed and holding the merged
+// object, or, where the refusing config renders a value, its text alone.
+func wantMergeRefusal(t *testing.T, err error, sensitive bool) {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Error(), "is not the value the component sets") {
+		t.Fatalf("sensitive = %v: err = %v, want the merge's refusal", sensitive, err)
+	}
+	var label *ComponentLabelError
+	var conflict *metadataConflict
+	if typed := errors.As(err, &label); typed == sensitive {
+		t.Errorf("sensitive = %v: typed = %v", sensitive, typed)
+	}
+	if held := errors.As(err, &conflict); held == sensitive {
+		t.Errorf("sensitive = %v: the error holds the object = %v", sensitive, held)
+	}
+}
+
+// Such a refusal keeps its words and nothing else: the object's name, which the
+// merge's text does not add, can repeat the value.
 func TestOwnedConfig_SensitiveConfigsOwnLabelMergeIsNotTyped(t *testing.T) {
 	for _, sensitive := range []bool{false, true} {
-		cfg := labelMergingConfig{&sensitiveObjects{build: func(v string) client.Object { return wrConfigMap(v, nil) }, token: wrToken, plain: "plain", sensitive: sensitive}}
+		cfg := wrMergingConfig(sensitive)
 		owned := &ownedConfig{inner: cfg, component: "web", entry: "web", selectors: ownershipScope, sensitive: cfg}
 		_, err := owned.Generate(nil)
-		var label *ComponentLabelError
-		if typed := errors.As(err, &label); err == nil || typed == sensitive {
-			t.Errorf("sensitive = %v: err = %v, typed = %v", sensitive, err, typed)
+		wantMergeRefusal(t, err, sensitive)
+	}
+}
+
+// In a sibling group the refusing member decides: another member's value takes
+// nothing from its refusal.
+func TestSiblingGroup_LabelMergeIsTypedByTheRefusingMember(t *testing.T) {
+	for _, sensitive := range []bool{false, true} {
+		group := &siblingGroupConfig{
+			members: []*stack.Application{
+				stack.NewApplication("web", "ns", wrMergingConfig(sensitive)),
+				stack.NewApplication("web", "ns", wrMergingConfig(true)),
+			},
+			types: []string{"deployment", "service"},
 		}
+		owned := &ownedConfig{inner: group, component: "web", entry: "web", selectors: ownershipScope, sensitive: group}
+		_, err := owned.Generate(nil)
+		wantMergeRefusal(t, err, sensitive)
 	}
 }
 
