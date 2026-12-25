@@ -313,7 +313,6 @@ func derivedRows() []derivedRow {
 
 		{trait: true, types: []string{"ingress"}, path: "name", named: true, doc: derivedOnTrait(ingress), write: derivedSuffixed("-ingress"), other: "elsewhere"},
 		{trait: true, types: []string{"httproute"}, path: "name", named: true, doc: derivedOnTrait(ownPort), write: derivedSuffixed("-httproute"), other: "elsewhere"},
-		{trait: true, types: []string{"expose"}, path: "name", named: true, doc: derivedOnTrait(expose), classes: exposeIngress, write: derivedSuffixed("-ingress"), other: "elsewhere"},
 		{trait: true, types: []string{"ingress", "httproute"}, path: "serviceName",
 			doc:   derivedRoute(map[string]map[string]any{"ingress": ingress, "httproute": ownPort}),
 			under: backends, holds: derivedContains("name: NAME-svc\n")},
@@ -680,6 +679,7 @@ var derivedExempt = map[string]string{
 	"trait certificate name":                           "required; the words say how the object name is composed from it",
 	"trait cilium-networkpolicy name":                  "required; the words say how the object name is composed from it",
 	"trait configmap name":                             "required; the words say how the object name is composed from it",
+	"trait expose name":                                "optional; the words say how the object name is composed from it",
 	"trait pvc name":                                   "required; the words say how the object name is composed from it",
 	"trait secret name":                                "required; the words say how the object name is composed from it",
 	"trait ingress managedTLS.secretName":              "platform-reserved: no document writes it",

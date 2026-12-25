@@ -800,10 +800,13 @@ func (t *Trait) resolveNameFrom(spec NameSpec) (string, nameSource, error) {
 // that already holds the object's name, because something else it emits refers to
 // it, sets it here. It is not a property: no document can write it.
 //
+// On an `ingress` or `httproute` trait it is the default name of the Ingress or
+// HTTPRoute, and `<name>-tls` that of its managed TLS Secret; the Naming hook may
+// still rename both.
+//
 // The name is carried beside the properties, so copy the trait and do not rebuild
 // it: a new Trait made from Type and Properties loses the name without a word,
-// and its object is named `<component>-<name>`, a second time over where `name`
-// already holds the component's name.
+// and its object takes the trait's own default name.
 func (t *Trait) SetObjectName(name string) { t.objectName = name }
 
 // ObjectName returns what SetObjectName set, "" when nothing did.

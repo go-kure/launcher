@@ -264,16 +264,27 @@ func (h *IngressHandler) Apply(trait *oam.Trait, app *stack.Application, bundle 
 	if def == "" {
 		def = routingObjectName(app.Name, "ingress", config.Scope)
 	}
-	var defaulted bool
-	if config.objectName, defaulted, err = resolveObjectName(trait, oam.NameRoleIngress, ingressKind, app.Namespace, "name", config.Name, def); err != nil {
+	// A lowering rule that set the whole name (`expose`) decides the default of
+	// the Ingress and of its managed Secret; `name` then names the
+	// sub-application alone.
+	objectDef, authored, secretDef := def, config.Name, managedTLSSecretName(app.Name)
+	whole, err := loweredObjectName(trait)
+	if err != nil {
 		return err
 	}
-	if defaulted {
+	if whole != "" {
+		objectDef, authored, secretDef = whole, "", managedTLSSecretName(whole)
+	}
+	var defaulted bool
+	if config.objectName, defaulted, err = resolveObjectName(trait, oam.NameRoleIngress, ingressKind, app.Namespace, "name", authored, objectDef); err != nil {
+		return err
+	}
+	if defaulted && config.Name == "" {
 		reportFill(&config.BuiltinDefaultLog, "ingress", "name")
 	}
 	if m := config.managedTLS; m != nil {
 		name, defaulted, err := resolveObjectName(trait, oam.NameRoleTLSSecret, secretKind, app.Namespace,
-			"secretName", m.secretName, managedTLSSecretName(app.Name))
+			"secretName", m.secretName, secretDef)
 		if err != nil {
 			return err
 		}

@@ -109,7 +109,7 @@ spec:
 |---|---|
 | Authored | Component type `webservice`, trait `expose` |
 | Lowered | `webservice` becomes a `role-deployment` and a `service`, both named `web`; `expose` becomes an `ingress` trait, because the default class is an IngressClass |
-| Generated | A `Deployment` and a `Service` named `web`, a `ServiceAccount` named `web`, and an `Ingress` named `web-ingress` |
+| Generated | A `Deployment` and a `Service` named `web`, a `ServiceAccount` named `web`, and an `Ingress` named `web` |
 
 A cluster that routes through a Gateway says so in its profile instead:
 

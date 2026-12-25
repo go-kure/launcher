@@ -244,8 +244,8 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
   written alias signs for the route; without a written one, the alias is the one the class
   serves, and where it serves none or both, the default ClusterIssuer class signs. A profile that
   lists ClusterIssuer classes but none for `public` fails the build; for `internal` the default
-  stands in. The trait then derives `spec.tls[]` from the rule hosts under a `<component>-tls`
-  Secret and emits the `cert-manager.io/cluster-issuer` annotation. A host outside the class's
+  stands in. The trait then derives `spec.tls[]` from the rule hosts under a Secret named after
+  the route with `-tls`, and emits the `cert-manager.io/cluster-issuer` annotation. A host outside the class's
   `hostnames` or the issuer's `zones` is refused; where neither is stated, the build report says
   that host names are not checked. Where the profile gives no ClusterIssuer class for the route (it lists
   none, also for `public`, or has no default to take) the Ingress serves plain HTTP, and the
@@ -259,10 +259,15 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
   `managedTLS` property (`hosts`, and `secretName` when authored), which the trait adds after
   its own `tls[]` entries. Its Secret's name is resolved under the `Naming` hook role
   `tls-secret` (`site/content/api-reference/oam/names-and-overrides.md`): the expose `secretName` when authored, else the hook's
-  answer, else `<component>-tls` as before. A rendering of the `ingress` capability may supply
+  answer, else `<component>-tls`, or `<component>-<name>-tls` with `name`. A rendering of the `ingress` capability may supply
   `managedTLS` as well: it is consumer-supplied, never author-supplied. Authored on an
   `ingress` trait it is refused (`ErrPlatformReserved`). An `ingress` trait's own
   `tls[].secretName` is used as written, and no hook is asked for it.
+- **Names** (go-kure/launcher#2076). The Ingress or HTTPRoute is `<component>`, or
+  `<component>-<name>`, shortened as under Conventions; the `Naming` hook may rename it. Two
+  `expose` traits of one component whose classes are of one type need a `name`: without one
+  they name one object. The `name collision` error shows each as an `ingress` or `httproute`
+  trait, the type `expose` lowered it to, with its place in the component's traits.
 - **Hosts** of both routes are held to the class's `hostnames`, and on an IngressClass also to
   the signing issuer's `zones`. Where neither is stated, they are not checked, with a warning.
   Both accept a bare `hostnames: [...]` shorthand when `rules` is
@@ -2096,7 +2101,8 @@ characters (`oam.ShortenNameWithSuffix`, go-kure/launcher#793): the `scaler` HPA
 (`<component>-hpa`, `<component>-pdb`), the `networkpolicy` trait's policy
 (`<component>-allow`), the `ingress` Ingress and the `httproute` HTTPRoute
 (`<component>-ingress`, `<component>-httproute`, each followed by `-<scope>` when the trait
-sets one), the managed TLS Secret default (`<component>-tls`), the `volsync`
+sets one; from `expose`, `<component>` or `<component>-<name>`), the managed TLS Secret
+default (`<component>-tls`, or `<component>-<name>-tls` from `expose`), the `volsync`
 ReplicationSource (`<sourcePVC>-backup`), the `volsync` ReplicationDestination of `restore`
 (`<sourcePVC>-restore`) and the `volsync` default repository Secret name
 (`<component>-volsync-secret`). A name that fits is unchanged; a longer one keeps a prefix of
@@ -2137,7 +2143,9 @@ a name cannot write it today.
 The names of the `scaler`, `rbac`, `networkpolicy`, `ingress` and `httproute` objects and
 the `volsync` ReplicationSource and ReplicationDestination are resolved under a name role (`site/content/api-reference/oam/names-and-overrides.md`, "Name roles and the `Naming` hook"): the
 author's property, else the consumer's `TransformContext.Naming` hook, else the default. The
-`ingress` and `httproute` traits an `expose` trait lowers to are resolved the same way.
+`ingress` and `httproute` traits an `expose` trait lowers to are resolved the same way, with
+the name `expose` composed as their default, which the hook may change also where the author
+wrote `name`.
 `Transform` keeps those names apart and refuses two that name one object, naming both: an
 `hpaName` equal to another component's HPA, two `scaler` traits on one component, two
 `ingress` traits under one name, on one component or two, or a trait and the kind component
@@ -2178,7 +2186,7 @@ the transform (`site/content/api-reference/oam/names-and-overrides.md`, "Name ro
 | Trait | Property | What it names |
 |-------|----------|---------------|
 | `ingress`, `httproute` | `name` | The Ingress or HTTPRoute. |
-| `expose` | `name` | The Ingress or HTTPRoute the trait lowers to; checked by that trait. |
+| `expose` | `name` | Part of the name of the Ingress or HTTPRoute the trait lowers to, `<component>-<name>`; checked by that trait. |
 | `expose` | `secretName` | The managed TLS Secret (a `ValidationError` on the component). |
 | `certificate` | `name` | The Certificate and the Secret it writes, both `<component>-<name>`. |
 | `external-secret` | `secretName`, `targetSecretName` | The ExternalSecret, and the Secret it produces. |

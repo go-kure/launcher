@@ -62,8 +62,7 @@ func (ExposeRule) UnsupportedFieldHint(key string) string { return exposeRemoved
 
 // exposeDerivedNames and exposeDerivedValues are the derived marks of the trait's properties.
 var exposeDerivedNames = map[string]string{ //nolint:gosec // G101: sentences about object names, no credential
-	"name":       "<component>-ingress or <component>-httproute, by the type of the class. Shortened past 253 characters.",
-	"secretName": "<component>-tls, where a ClusterIssuer signs for the route. Shortened past 253 characters.",
+	"secretName": "<component>-tls, or <component>-<name>-tls with `name`, where a ClusterIssuer signs for the route. Shortened past 253 characters.",
 }
 
 var exposeDerivedValues = map[string]string{
@@ -77,14 +76,14 @@ func (ExposeRule) PropertySchema() map[string]oam.PropertySchema {
 	return oam.DeclareDerived(map[string]oam.PropertySchema{
 		"class":         {Type: oam.PropertyTypeClass, Of: []string{gatewayClassType, ingressClassType}, Description: "Where the route attaches. Unwritten takes the Cluster Profile's default Gateway or IngressClass class; with no default the build fails."},
 		"httpsRedirect": {Type: oam.PropertyTypeBoolean, Default: true, Description: "Whether an Ingress with TLS sends plain HTTP to HTTPS (nginx annotations). On a Gateway the listener decides."},
-		"secretName":    {Type: oam.PropertyTypeString, Description: "Overrides the <component>-tls name of the Secret of an Ingress that a ClusterIssuer signs for."},
+		"secretName":    {Type: oam.PropertyTypeString, Description: "Overrides the default name of the Secret of an Ingress that a ClusterIssuer signs for."},
 		"annotations":   {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Additional annotations to set on the generated resource."},
 		"rules":         {Type: oam.PropertyTypeArray, Description: "Routing rules, in the form of the class's type: an `ingress` rule (`host`, `paths`) on an IngressClass, an `httproute` rule (`matches`, `backendRefs`, `filters`, `timeouts`) on a Gateway. A key of the other form is refused; `hostnames` alone builds on both.", Items: &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "A single rule of the form the class's type calls for."}},
 		"hostnames":     {Type: oam.PropertyTypeArray, Description: "Hostnames: gateway routes, or an ingress shorthand that expands to one rule per host when rules is absent.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "A hostname to route."}},
 		"allowedGroups": {Type: oam.PropertyTypeArray, Description: "Groups allowed to sign in; turns on the sign-in of the class (an IngressClass with auth). Order is preserved.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "An allowed group."}},
 		"servicePort":   {Type: oam.PropertyTypeInteger, Description: "Service port to route to when the component does not expose one."},
 		"serviceName":   {Type: oam.PropertyTypeString, Description: "Service name to route to; requires servicePort to also be set."},
-		"name":          {Type: oam.PropertyTypeString, Description: "Overrides the sub-application name, allowing multiple expose traits per component."},
+		"name":          {Type: oam.PropertyTypeString, Description: "Tells apart several expose traits of one component: the Ingress or HTTPRoute is <component>-<name>."},
 	}, exposeDerivedNames, exposeDerivedValues)
 }
 
@@ -190,6 +189,14 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 			return oam.LoweringResult{}, err
 		}
 		emitted = built
+	}
+	// The route is named after the component, with the trait's `name` after it.
+	// A name no object can carry is left to the emitted trait's handler, which
+	// refuses it.
+	if name, named := trait.Properties["name"].(string); !named {
+		emitted.SetObjectName(component)
+	} else if whole, err := oam.GeneratedName(component, name); err == nil {
+		emitted.SetObjectName(whole)
 	}
 
 	if len(class.TrafficFrom) == 0 {
