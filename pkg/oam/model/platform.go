@@ -30,9 +30,10 @@ type Platform interface {
 	// HasClass says whether it has a class of the type kind and, with an alias,
 	// one that serves it.
 	HasClass(kind, alias string) bool
-	// Domain is the domain of the route class that takes alias, "" the default one.
-	// An error says the cluster cannot tell which class that is, and stops the
-	// build also where the expression gives a default.
+	// Domain is the domain of the route class that an `expose` without `classType`
+	// takes for alias, "" the default one. An error says the cluster cannot tell
+	// which class that is, and stops the build also where the expression gives a
+	// default.
 	Domain(alias string) (string, bool, error)
 	// Fact is what is stated for a fact, a custom one as "custom.<name>".
 	Fact(name string) (string, bool)

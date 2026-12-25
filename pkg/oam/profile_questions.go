@@ -49,10 +49,11 @@ func (s ClusterProfileSpec) HasClass(kind, alias string) bool {
 	})
 }
 
-// RouteDomain returns the domain of the route class a class property takes for
-// alias, "" for one that names none. The domain is the class's preferred
-// wildcard, or its only one, without "*.". It is false where the alias comes to
-// no class, and where the class has no wildcard, or several and prefers none.
+// RouteDomain returns the domain of the route class that a class property of
+// both route types takes for alias, "" for one that names none. The domain is
+// the class's preferred wildcard, or its only one, without "*.". It is false
+// where the alias comes to no class, and where the class has no wildcard, or
+// several and prefers none.
 // It is an error where an IngressClass and a Gateway both serve alias and there
 // is no default route class to pick the type: an `expose` without `classType`
 // stops there too.
