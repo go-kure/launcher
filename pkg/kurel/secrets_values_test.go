@@ -9,6 +9,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/traits"
 )
 
 // The secrets of a package (go-kure/launcher#2078): the values key `secrets`, the
@@ -350,10 +351,10 @@ func TestExpand_SecretKeys(t *testing.T) {
 // A short name that two declared identities claim is refused as ambiguous where
 // the application is built: it is not read as the secret trait before that.
 func TestIsSecretTrait_AmbiguousName(t *testing.T) {
-	tr := oam.NewTransformer(nil, map[string]oam.TraitHandler{"secret": nil, "other": nil})
+	tr := oam.NewTransformer(nil, map[string]oam.TraitHandler{"secret": &traits.SecretHandler{}, "configmap": &traits.ConfigMapHandler{}})
 	if err := tr.DeclareTraitTypes(map[string]oam.TypeID{
-		"secret": {Name: "secret.a.example", Version: "v1"},
-		"other":  {Name: "secret.b.example", Version: "v1"},
+		"secret":    {Name: "secret.a.example", Version: "v1"},
+		"configmap": {Name: "secret.b.example", Version: "v1"},
 	}); err != nil {
 		t.Fatal(err)
 	}
