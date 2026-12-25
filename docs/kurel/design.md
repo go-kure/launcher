@@ -1613,11 +1613,13 @@ Rules:
   `hasClass` and the alias it takes, the alias of `domain`, the name of a fact (a well-known one or
   `custom/<name>`). The API of `hasAPI` is held to its form only, so a mistyped group answers false.
   A class input of `domain` is one whose `of` holds only Gateway and IngressClass.
-- **`domain` answers for the class that a route with that alias takes.** An unset class input takes the
-  default route class. An alias that no class serves gives the given default or the error, never the
-  default class: neither `public` nor `internal` lets a default stand in. An alias with a stand-in, if a
-  route ever gets one, would answer for the class that stands in. A hostname `*` is no domain, and a
-  wildcard that a class lists twice counts once.
+- **`domain` answers for the class that an `expose` without `classType` takes for that alias.** Where
+  an IngressClass and a Gateway both serve it, an `ingress` or `httproute` trait, or a `classType`, may
+  take the other one, with another domain (§5.1). An unset class input takes the default route class.
+  An alias that no class serves gives the given default or the error, never the default class: neither
+  `public` nor `internal` lets a default stand in. An alias with a stand-in, if a route ever gets one,
+  would answer for the class that stands in. A hostname `*` is no domain, and a wildcard that a class
+  lists twice counts once.
 - Only a `Package` calls these functions. A model gets the answer as a property, so it stays
   portable.
 - An expression cannot read a class's settings or the Kubernetes version. The package says "expose
