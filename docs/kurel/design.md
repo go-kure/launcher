@@ -407,9 +407,9 @@ components:
 it replaces every part: a part the string does not hold is unset, never kept from the default
 (`mirror/shop/api@sha256:...` over a default `tag: 2.3.1` does not keep the tag), and a later `null`
 for such a part does not bring the default back. Only a map merges part by part, so a user can change
-only the tag. Where a digest is in force from the default or an earlier values file, a new `tag`
-written without a `digest` is refused, since the digest would still decide the image (all `--set`
-entries together count as one file):
+only the tag. Where a digest is in force from the default, an earlier values file or a whole string, a
+new `tag` written without a `digest` is refused, since the digest would still decide the image (all
+`--set` entries together count as one file):
 
 ```yaml {check="snippet"}
 # values: the whole reference

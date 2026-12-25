@@ -125,8 +125,9 @@ a `repository`, and a `tag` or a `digest`.
   the default stays, and a later `null` does not bring a default part back. `--set image=nginx:1.27` gives the
   string, `--set image.tag=1.28` one part.
 - A string is split as written. No registry, `library/` prefix or `latest` tag is added.
-- A new `tag` written without a `digest`, where a digest is in force from the default or an earlier file, is
-  refused: the digest would still decide the image. All `Set` entries together count as one file.
+- A new `tag` written without a `digest` is refused where a digest is still in force from the default, an earlier
+  file or a whole string: the digest would decide the image, not the tag. All `Set` entries together count as one
+  file, so `--set image=nginx@<digest>` followed by `--set image.tag=2` is refused too.
 - An optional image with no default is `null` until a value gives it, so test `inputs.image != null`.
 - A part that does not exist (`inputs.image.tga`) is refused where an expression is evaluated, not at load.
 
