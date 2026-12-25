@@ -15,6 +15,7 @@ func TestClassFor(t *testing.T) {
 		ingress = "networking.k8s.io/v1/IngressClass"
 		storage = "storage.k8s.io/v1/StorageClass"
 		issuer  = "cert-manager.io/v1/ClusterIssuer"
+		store   = "external-secrets.io/v1/ClusterSecretStore"
 	)
 	route := []string{gateway, ingress}
 	nginx := oam.ClusterClass{Name: "nginx", Type: ingress, Serves: []string{"public"}, Default: true}
@@ -36,6 +37,7 @@ func TestClassFor(t *testing.T) {
 		{name: "no class of the kinds", classes: []oam.ClusterClass{{Name: "standard", Type: storage, Default: true}}, kinds: route, how: oam.ClassDefaulted},
 		{name: "unknown alias", classes: []oam.ClusterClass{nginx}, kinds: route, alias: "fast", refused: `"fast"`},
 		{name: "two property sets", classes: []oam.ClusterClass{nginx}, kinds: []string{ingress, issuer}, refused: "one property set"},
+		{name: "a kind no class property names", classes: []oam.ClusterClass{{Name: "vault", Type: store, Default: true}}, kinds: []string{store}, refused: "takes no alias"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			class, how, err := oam.ClassFor(tc.classes, tc.kinds, tc.alias)
