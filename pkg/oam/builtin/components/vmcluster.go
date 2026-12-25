@@ -133,8 +133,14 @@ var vmClusterBoundsExtra = map[string][]oam.RefusalClass{
 	"requestsLoadBalancer": vmBalancerClasses,
 }
 
-// PropertySchema declares every top-level VMClusterSpec field by its json name.
+// PropertySchema declares every top-level VMClusterSpec field by its json name,
+// and every field below it.
 func (h *VMClusterHandler) PropertySchema() map[string]oam.PropertySchema {
+	return vmDepthSchema("vm-cluster", h.declaredSchema)
+}
+
+// declaredSchema declares the top-level fields.
+func (h *VMClusterHandler) declaredSchema() map[string]oam.PropertySchema {
 	notes := map[string]string{
 		"vmstorage":            vmSectionNote,
 		"vmselect":             vmSectionNote + " claimTemplates is refused: the API server drops it.",

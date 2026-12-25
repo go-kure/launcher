@@ -163,6 +163,10 @@ func apiFields(typ reflect.Type) map[string]oam.PropertySchema {
 		// there is carried into the object and not checked, so no field of it
 		// is published.
 		case f.Type == reflect.TypeFor[corev1.PersistentVolumeClaimStatus]():
+		// The VictoriaMetrics operator's vpa is held as the JSON written, and its
+		// CRDs say object: an open object, with nothing below it checked.
+		case name == "vpa" && f.Type == reflect.TypeFor[*vmv1beta1.EmbeddedVPA]():
+			fields[name] = oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: shortDescription(docs[name])}
 		// Any JSON value (an ACME webhook solver's config): a node of one type
 		// would refuse the others, so none is published, and the object that
 		// holds it stays open.
@@ -422,6 +426,11 @@ var apiDepthKinds = map[string]reflect.Type{
 	"vt-single":  reflect.TypeFor[vmv1.VTSingleSpec](),
 	"vt-agent":   reflect.TypeFor[vmv1.VTAgentSpec](),
 	"vm-anomaly": reflect.TypeFor[vmv1.VMAnomalySpec](),
+
+	"vm-cluster":   reflect.TypeFor[vmv1beta1.VMClusterSpec](),
+	"vl-cluster":   reflect.TypeFor[vmv1.VLClusterSpec](),
+	"vt-cluster":   reflect.TypeFor[vmv1.VTClusterSpec](),
+	"vm-estimator": reflect.TypeFor[vmv1.VMEstimatorSpec](),
 
 	// The VolSync replication kinds.
 	"replicationdestination": reflect.TypeFor[volsyncv1alpha1.ReplicationDestinationSpec](),

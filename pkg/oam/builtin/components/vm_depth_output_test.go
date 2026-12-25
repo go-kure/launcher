@@ -320,16 +320,23 @@ func TestVMDepth_RefusesNewSets(t *testing.T) {
 		"vm-anomaly": {"reader": reader, "writer": writer},
 		"vt-single":  {},
 		"vt-agent":   {"remoteWrite": remoteWrite},
+		"vm-cluster": {"retentionPeriod": "30d"},
+		"vl-cluster": {},
+		"vt-cluster": {},
+		"vm-estimator": {
+			"streamsConfigMap": map[string]any{"name": "streams", "key": "streams.yaml"},
+		},
 	}
 	syslog := map[string]any{"tcpListeners": []any{map[string]any{"listenPort": 514, "tlsConfig": map[string]any{"minVersion": bad}}}}
 	grpc := map[string]any{"listenPort": 4317, "tlsConfig": map[string]any{"minVersion": bad}}
 	budget := map[string]any{"unhealthyPodEvictionPolicy": bad}
-	for _, tc := range []struct {
+	type refusal struct {
 		kinds    []string
 		property string
 		value    any
 		field    string
-	}{
+	}
+	cases := []refusal{
 		{[]string{"vl-single", "vl-agent", "vm-anomaly", "vt-single", "vt-agent"}, "logLevel", bad, "logLevel"},
 		{[]string{"vl-single", "vl-agent", "vt-single", "vt-agent"}, "logFormat", bad, "logFormat"},
 		{[]string{"vl-single", "vl-agent"}, "syslogSpec", syslog, "minVersion"},
@@ -339,9 +346,33 @@ func TestVMDepth_RefusesNewSets(t *testing.T) {
 		{[]string{"vt-agent"}, "serviceScrapeSpec", map[string]any{"discoveryRole": bad, "endpoints": []any{}}, "discoveryRole"},
 		{[]string{"vt-agent"}, "serviceScrapeSpec", map[string]any{"endpoints": []any{map[string]any{"scheme": bad}}}, "scheme"},
 		{[]string{"vm-anomaly"}, "reader", map[string]any{"class": bad, "datasourceURL": "http://metrics:8428", "samplingPeriod": "1m"}, "class"},
+		{[]string{"vm-cluster"}, "vmstorage", map[string]any{"vmBackup": map[string]any{"logFormat": bad}}, "logFormat"},
+		{[]string{"vm-cluster"}, "vmstorage", map[string]any{"vmBackup": map[string]any{"logLevel": bad}}, "logLevel"},
+		{[]string{"vl-cluster"}, "vlinsert", map[string]any{"syslogSpec": syslog}, "minVersion"},
+		{[]string{"vt-cluster"}, "insert", map[string]any{"grpcSpec": grpc}, "minVersion"},
+	}
+	// The sets of each section of a kind that runs several workloads.
+	for _, of := range []struct {
+		kind     string
+		sections []string
+	}{
+		{"vm-cluster", []string{"vminsert", "vmselect", "vmstorage"}},
+		{"vl-cluster", []string{"vlinsert", "vlselect", "vlstorage"}},
+		{"vt-cluster", []string{"insert", "select", "storage"}},
+		{"vm-estimator", []string{"select", "storage"}},
 	} {
+		for _, section := range of.sections {
+			kinds := []string{of.kind}
+			cases = append(cases,
+				refusal{kinds, section, map[string]any{"logFormat": bad}, "logFormat"},
+				refusal{kinds, section, map[string]any{"logLevel": bad}, "logLevel"},
+				refusal{kinds, section, map[string]any{"podDisruptionBudget": budget}, "unhealthyPodEvictionPolicy"},
+			)
+		}
+	}
+	for _, tc := range cases {
 		for _, kind := range tc.kinds {
-			t.Run(kind+"/"+tc.field, func(t *testing.T) {
+			t.Run(kind+"/"+tc.property+"/"+tc.field, func(t *testing.T) {
 				props := maps.Clone(base[kind])
 				props[tc.property] = tc.value
 				_, err := buildWorkload(kind, props)
@@ -350,6 +381,16 @@ func TestVMDepth_RefusesNewSets(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestVMDepth_RefusesScalarVPA holds that a section's vpa, which its CRD says is
+// an object, is refused as anything else.
+func TestVMDepth_RefusesScalarVPA(t *testing.T) {
+	props := map[string]any{"retentionPeriod": "30d", "vmstorage": map[string]any{"vpa": "auto"}}
+	_, err := buildWorkload("vm-cluster", props)
+	if err == nil || !strings.Contains(err.Error(), "vmstorage.vpa") {
+		t.Errorf("err = %v, want vmstorage.vpa refused", err)
 	}
 }
 
