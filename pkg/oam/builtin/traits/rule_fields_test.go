@@ -498,6 +498,28 @@ type ownJSON struct{}
 
 func (ownJSON) MarshalJSON() ([]byte, error) { return []byte(`"/private"`), nil }
 
+// These write their own JSON or text through a pointer, which encoding/json uses for an
+// element of a typed slice.
+type (
+	ptrRule   map[string]any
+	ptrHosts  []string
+	ptrMethod string
+)
+
+func (*ptrRule) MarshalJSON() ([]byte, error)   { return []byte(`{"matches":[{"method":"POST"}]}`), nil }
+func (*ptrHosts) MarshalJSON() ([]byte, error)  { return []byte(`["b.example"]`), nil }
+func (*ptrMethod) MarshalText() ([]byte, error) { return []byte("POST"), nil }
+
+// A value that contains itself is refused, at the list entry that holds it.
+func TestRoute_GoValueThatContainsItselfIsRefused(t *testing.T) {
+	rule := obj{}
+	rule["matches"] = list{rule}
+	_, err := applyRoute(t, "httproute", obj{"parentRefs": list{obj{"name": "gw"}}, "rules": list{rule}})
+	if err == nil || err.Error() != "rules[0]: nested too deeply, or contains itself" {
+		t.Errorf("error = %v", err)
+	}
+}
+
 // A Go value no document holds is refused by its path and never quoted: the check would
 // read what the parser does not.
 func TestRoute_GoValuesNoDocumentHoldsAreRefused(t *testing.T) {
@@ -523,6 +545,9 @@ func TestRoute_GoValuesNoDocumentHoldsAreRefused(t *testing.T) {
 		{"not a number", port(math.NaN()), "rules[0].backendRefs[0].port"},
 		{"array", obj{"matches": [1]any{obj{}}}, "rules[0].matches"},
 		{"map keyed by any", obj{"timeouts": map[any]any{"request": "1s"}}, "rules[0].timeouts"},
+		{"map with a pointer marshaler", ptrRule{}, "rules[0]"},
+		{"slice with a pointer marshaler", obj{"matches": ptrHosts{}}, "rules[0].matches"},
+		{"string with a pointer marshaler", match(obj{"method": ptrMethod("GET")}), "rules[0].matches[0].method"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -573,6 +598,8 @@ func TestRoute_RefusalNamesTheField(t *testing.T) {
 		"rules[0].timeouts.backendRequest: expected string, got bool":  {"rules": list{obj{"timeouts": obj{"backendRequest": true}}}},
 		"hostnames[1]: hostnames entries must be strings":              {"rules": list{obj{}}, "hostnames": list{"a.example", 7}},
 		"rules[0].timeouts: at least one of request or backendRequest": {"rules": list{obj{"timeouts": obj{"request": ""}}}},
+		"rules[0].timeouts.requset: unknown field":                     {"rules": list{obj{"timeouts": obj{"requset": nil}}}},
+		"rules[0].timeouts.reqest: unknown field":                      {"rules": list{obj{"timeouts": obj{"reqest": "1s"}}}},
 	} {
 		props["parentRefs"] = list{obj{"name": "gw"}}
 		_, err := applyRoute(t, "httproute", props)

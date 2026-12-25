@@ -44,18 +44,36 @@ type parentRefFields struct {
 
 // asAuthored is v in the forms a document decodes to, so a Go caller's typed slices,
 // maps and named kinds are read like a document's: map[string]any, []any, string, bool,
-// int (uint64 where it does not fit), float64, and nil for a typed nil. Any other Go
-// value is refused by its path: a parser would not read it and checkAuthored, which
-// marshals what it is given, could, so the value would be lost without a message.
+// int (int64 or uint64 where it does not fit), float64, and nil for a typed nil. Any
+// other Go value is refused by its path: a parser would not read it and checkAuthored,
+// which marshals what it is given, could, so the value would be lost without a message.
 func asAuthored(v any, path string) (any, error) {
+	return authored(v, path, path, 0)
+}
+
+// maxAuthoredDepth is far more than a routing rule nests, and stops a value that
+// contains itself.
+const maxAuthoredDepth = 16
+
+// authored is asAuthored for v, depth levels below the value asked for. top is the path
+// of the list entry that holds v, which is where a value nested too deeply is refused.
+func authored(v any, path, top string, depth int) (any, error) {
+	if depth <= 1 {
+		top = path
+	}
+	if depth > maxAuthoredDepth {
+		return nil, errors.Errorf("%s: nested too deeply, or contains itself", top)
+	}
 	rv := reflect.ValueOf(v)
 	nillable := rv.Kind() == reflect.Map || rv.Kind() == reflect.Slice || rv.Kind() == reflect.Pointer
 	if !rv.IsValid() || nillable && rv.IsNil() {
 		return nil, nil
 	}
-	// A type that writes its own JSON is read by no parser, a json.Number neither.
-	switch v.(type) {
-	case json.Marshaler, encoding.TextMarshaler, json.Number:
+	// A type that writes its own JSON or text is read by no parser, a json.Number
+	// neither. The pointer type has the methods of both receivers, and encoding/json
+	// calls a pointer one on an element of a typed slice.
+	if p := reflect.PointerTo(rv.Type()); p.Implements(reflect.TypeFor[json.Marshaler]()) ||
+		p.Implements(reflect.TypeFor[encoding.TextMarshaler]()) || rv.Type() == reflect.TypeFor[json.Number]() {
 		return nil, notAuthorable(path)
 	}
 	switch {
@@ -64,6 +82,10 @@ func asAuthored(v any, path string) (any, error) {
 	case rv.Kind() == reflect.Bool:
 		return rv.Bool(), nil
 	case rv.CanInt():
+		// Where int is 32 bits, a larger number stays itself and no range check is fooled.
+		if i := rv.Int(); int64(int(i)) != i {
+			return i, nil
+		}
 		return int(rv.Int()), nil
 	case rv.CanUint():
 		if u := rv.Uint(); u <= math.MaxInt {
@@ -75,19 +97,19 @@ func asAuthored(v any, path string) (any, error) {
 			return f, nil
 		}
 	case rv.Kind() == reflect.Map && rv.Type().Key().Kind() == reflect.String:
-		return authoredMap(rv, path)
+		return authoredMap(rv, path, top, depth)
 	// Bytes are written as base64 text, which is not what they hold.
 	case rv.Kind() == reflect.Slice && rv.Type().Elem().Kind() != reflect.Uint8:
-		return authoredSlice(rv, path)
+		return authoredSlice(rv, path, top, depth)
 	}
 	return nil, notAuthorable(path)
 }
 
-// authoredSlice is asAuthored for a slice.
-func authoredSlice(rv reflect.Value, path string) ([]any, error) {
+// authoredSlice is authored for a slice.
+func authoredSlice(rv reflect.Value, path, top string, depth int) ([]any, error) {
 	out := make([]any, rv.Len())
 	for i := range out {
-		e, err := asAuthored(rv.Index(i).Interface(), fmt.Sprintf("%s[%d]", path, i))
+		e, err := authored(rv.Index(i).Interface(), fmt.Sprintf("%s[%d]", path, i), top, depth+1)
 		if err != nil {
 			return nil, err
 		}
@@ -96,14 +118,14 @@ func authoredSlice(rv reflect.Value, path string) ([]any, error) {
 	return out, nil
 }
 
-// authoredMap is asAuthored for a map with string keys, read in key order so the same
+// authoredMap is authored for a map with string keys, read in key order so the same
 // map is always refused for the same key.
-func authoredMap(rv reflect.Value, path string) (map[string]any, error) {
+func authoredMap(rv reflect.Value, path, top string, depth int) (map[string]any, error) {
 	keys := rv.MapKeys()
 	slices.SortFunc(keys, func(a, b reflect.Value) int { return strings.Compare(a.String(), b.String()) })
 	out := make(map[string]any, len(keys))
 	for _, k := range keys {
-		e, err := asAuthored(rv.MapIndex(k).Interface(), path+"."+k.String())
+		e, err := authored(rv.MapIndex(k).Interface(), path+"."+k.String(), top, depth+1)
 		if err != nil {
 			return nil, err
 		}

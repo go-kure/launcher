@@ -479,6 +479,10 @@ func (h *HTTPRouteHandler) parseProperties(props map[string]any, app *stack.Appl
 		if err != nil {
 			return nil, err
 		}
+		// After the check, so a misspelled key and a wrong type are named first.
+		if t := rule.Timeouts; t != nil && t.Request == 0 && t.BackendRequest == 0 && !t.ZeroRequest && !t.ZeroBackendRequest {
+			return nil, errors.Errorf("%s.timeouts: at least one of request or backendRequest must be set", path)
+		}
 		if err := carryRouteFields(&rule, authored, app.Namespace, path); err != nil {
 			return nil, err
 		}
@@ -995,15 +999,6 @@ func parseRuleTimeouts(ruleMap map[string]any, ruleIdx int) (*HTTPRouteTimeouts,
 		}
 		t.BackendRequest = dur
 		t.ZeroBackendRequest = dur == 0
-	}
-	// A value that is not a string is left to the rule check, which names its field.
-	notText := func(key string) bool {
-		_, isText := raw[key].(string)
-		return raw[key] != nil && !isText
-	}
-	if t.Request == 0 && t.BackendRequest == 0 && !t.ZeroRequest && !t.ZeroBackendRequest &&
-		!notText("request") && !notText("backendRequest") {
-		return nil, errors.Errorf("rules[%d].timeouts: at least one of request or backendRequest must be set", ruleIdx)
 	}
 	if t.Request > 0 && t.BackendRequest > 0 && t.BackendRequest > t.Request {
 		return nil, errors.Errorf("rules[%d].timeouts: backendRequest (%s) must be <= request (%s)", ruleIdx, t.BackendRequest, t.Request)
