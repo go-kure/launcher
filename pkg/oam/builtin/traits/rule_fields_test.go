@@ -174,6 +174,16 @@ func TestExposeRule_RetryOnAnIngressClassIsRefused(t *testing.T) {
 	}
 }
 
+// A refusal of the emitted trait reaches an author who wrote only `expose`, so its text
+// names what was written and not a trait that author did not write.
+func TestExposeRule_RouteRefusalReadsForItsAuthor(t *testing.T) {
+	_, err := transformRoute("expose", backend(obj{"namespace": "o"}))
+	want := "rules[0].backendRefs[0].namespace: a route goes to a Service of its own namespace only"
+	if err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Errorf("error = %v, want it to end with %q", err, want)
+	}
+}
+
 // exposeRefusedKeys are the cases above whose refused key is one of the rule itself.
 var exposeRefusedKeys = map[string]string{
 	"unknown rule key":    "match",

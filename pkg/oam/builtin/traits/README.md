@@ -126,6 +126,8 @@ refused.
 
 On `expose`, a key of the rule itself that the class's type does not take is refused by the
 expose rule, which names the key and the class's type ([The expose trait](#the-expose-trait)).
+Every other refusal of a rule on a Gateway names trait `httproute`, the one `expose` emits, and
+the path as written under `expose`.
 
 On `httproute` and `ingress`, a Go caller's typed slices, string-keyed maps and named string,
 bool and number kinds are read like a document's. A Go value no document holds (a pointer, a
