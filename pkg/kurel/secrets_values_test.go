@@ -215,11 +215,19 @@ func TestExpand_SecretRefusals(t *testing.T) {
 	}
 
 	// What only a store reads, given in the values for a profile with none. The
-	// refusal names the secret and the field.
-	for field, value := range map[string]string{"store": "vault", "remoteKey": "a/b", "properties": "{password: p}"} {
+	// trait refuses it and names the secret; a written store is looked up among
+	// the classes first, and that refusal names the store.
+	for field, tc := range map[string]struct {
+		value string
+		want  []string
+	}{
+		"store":      {"vault", []string{`trait "secret"`, "properties.store", `class "vault"`}},
+		"remoteKey":  {"a/b", []string{`secret "db"`, "remoteKey is set", "by a package's values"}},
+		"properties": {"{password: p}", []string{`secret "db"`, "properties is set", "by a package's values"}},
+	} {
 		t.Run(field+" without a store", func(t *testing.T) {
-			_, err := renderSecrets(t, doc, classlessProfile, Values{Files: files("secrets: {db: {" + field + ": " + value + "}}\n")})
-			requireRefusal(t, err, "db", field, "secret")
+			_, err := renderSecrets(t, doc, classlessProfile, Values{Files: files("secrets: {db: {" + field + ": " + tc.value + "}}\n")})
+			requireRefusal(t, err, tc.want...)
 		})
 	}
 
