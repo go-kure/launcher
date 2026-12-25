@@ -79,7 +79,7 @@ metadata:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: frontend
     launcher.gokure.dev/part: frontend
-  name: frontend-ingress
+  name: frontend
   namespace: default
 spec:
   ingressClassName: nginx

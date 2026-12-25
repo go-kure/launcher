@@ -498,8 +498,8 @@ spec:
 | A part of a model | `<component>-<part>` | `shop-web-app` |
 | A part of a Trait Model | `<component>-<part>` | `shop-db-backup` |
 | An object a trait creates (`configmap`, `pvc`, `certificate`) | `<component>-<trait name>` | `shop-web-app-config`, `shop-api-uploads` |
-| The route objects of an `expose` trait, which has no name: the HTTPRoute, Ingress or ListenerSet | `<component>` | `shop-web-app` |
-| The Certificate of an `expose` trait, and its Secret | `<component>-tls` | `shop-web-app-tls` |
+| The route objects of an `expose` trait: the HTTPRoute, Ingress or ListenerSet | `<component>`, or `<component>-<name>` for a trait with a `name` | `shop-web-app`, `shop-web-app-admin` |
+| The Certificate of an `expose` trait, and its Secret | `<route name>-tls` | `shop-web-app-tls` |
 | A listener of that ListenerSet | the host name, dots as dashes | `shop-example-com` |
 | A NetworkPolicy launcher synthesizes for an exposed component (§6.4) | `<component>-allow-ingress-traffic`, as today | `shop-api-allow-ingress-traffic` |
 

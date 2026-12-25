@@ -103,14 +103,25 @@ var (
 // default is. A lowering rule that set the whole name keeps it
 // (oam.Trait.SetObjectName), or is refused when no object can carry it.
 func traitObjectName(trait *oam.Trait, component, name string) (string, error) {
-	if whole := trait.ObjectName(); whole != "" {
-		if errs := validation.IsDNS1123Subdomain(whole); len(errs) > 0 {
-			return "", errors.Errorf("the object name %q that a lowering rule set (oam.Trait.SetObjectName) is not a valid DNS-1123 subdomain: %s",
-				whole, strings.Join(errs, "; "))
-		}
-		return whole, nil
+	if whole, err := loweredObjectName(trait); whole != "" || err != nil {
+		return whole, err
 	}
 	return oam.GeneratedName(component, name)
+}
+
+// loweredObjectName is the whole name a lowering rule set for the trait's object
+// (oam.Trait.SetObjectName), "" where none did. A name no object can carry is
+// refused.
+func loweredObjectName(trait *oam.Trait) (string, error) {
+	whole := trait.ObjectName()
+	if whole == "" {
+		return "", nil
+	}
+	if errs := validation.IsDNS1123Subdomain(whole); len(errs) > 0 {
+		return "", errors.Errorf("the object name %q that a lowering rule set (oam.Trait.SetObjectName) is not a valid DNS-1123 subdomain: %s",
+			whole, strings.Join(errs, "; "))
+	}
+	return whole, nil
 }
 
 // The kinds of the configmap and pvc traits' objects, claimed under no role:

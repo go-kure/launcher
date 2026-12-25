@@ -315,12 +315,12 @@ func TestNamingHook_AskedForEveryNameOfEveryRole(t *testing.T) {
 		{Application: "shop", Component: "web", Role: subApp, Default: "web-networkpolicy"},
 		{Application: "shop", Component: "web", Role: subApp, Default: "web-config"},
 		// The expose trait's ingress trait asks for its Ingress, its managed TLS
-		// Secret, then its sub-application, with the Ingress's default: the hook's
-		// answer names the object alone. The external-secret trait asks for the
+		// Secret, then its sub-application: the hook's answer names the object
+		// alone. The external-secret trait asks for the
 		// Secret its ExternalSecret produces, whose default is the trait's
 		// secretName; the httproute and volsync traits for their object, then
 		// their sub-application.
-		{Application: "shop", Component: "web", Role: oam.NameRoleIngress, Kind: "Ingress.networking.k8s.io", Default: "web-ingress"},
+		{Application: "shop", Component: "web", Role: oam.NameRoleIngress, Kind: "Ingress.networking.k8s.io", Default: "web"},
 		{Application: "shop", Component: "web", Role: oam.NameRoleTLSSecret, Kind: "Secret", Default: "web-tls"},
 		{Application: "shop", Component: "web", Role: subApp, Default: "web-ingress"},
 		{Application: "shop", Component: "web", Role: oam.NameRoleExternalSecret, Kind: "Secret", Default: "web-creds"},

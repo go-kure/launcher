@@ -41,11 +41,21 @@ func (h *HTTPRouteHandler) Apply(trait *oam.Trait, app *stack.Application, bundl
 	if def == "" {
 		def = routingObjectName(app.Name, "httproute", config.Scope)
 	}
-	var defaulted bool
-	if config.objectName, defaulted, err = resolveObjectName(trait, oam.NameRoleHTTPRoute, httpRouteKind, app.Namespace, "name", config.Name, def); err != nil {
+	// A lowering rule that set the whole name (`expose`) decides the default of
+	// the HTTPRoute; `name` then names the sub-application alone.
+	objectDef, authored := def, config.Name
+	whole, err := loweredObjectName(trait)
+	if err != nil {
 		return err
 	}
-	if defaulted {
+	if whole != "" {
+		objectDef, authored = whole, ""
+	}
+	var defaulted bool
+	if config.objectName, defaulted, err = resolveObjectName(trait, oam.NameRoleHTTPRoute, httpRouteKind, app.Namespace, "name", authored, objectDef); err != nil {
+		return err
+	}
+	if defaulted && config.Name == "" {
 		reportFill(&config.BuiltinDefaultLog, "httproute", "name")
 	}
 	// The hook's answer names the HTTPRoute alone: the sub-application keeps the
