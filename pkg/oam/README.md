@@ -73,6 +73,12 @@ consumer with its own `TransformContext.Domain` asks `ComponentEndpointsNamed` a
 workload whose own selector does not match the labels its pod template ends with is refused when
 the application generates.
 
+A trait whose peers are components of the application asks `Trait.ComponentPeers(name)` for their
+selectors: the two labels where launcher labels the component's pods, and the selectors its
+endpoints declare where an operator or a chart makes them. A config that installs a chart release
+whose pods launcher labels implements `ChartReleaseConfig`, so that a release outside the
+application's namespace is refused (go-kure/launcher#2077).
+
 A config that adds an author's labels or annotations to ones it set on an object calls
 `MergeAuthoredMetadata`, which refuses a key set with another value. Where an application of a
 transformed document returns that refusal for a label under a key launcher writes for that

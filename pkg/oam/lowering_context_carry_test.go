@@ -53,6 +53,7 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 		"generatedSourceReaders":   "engine state of the generation step",
 		"subAppOrigins":            "engine state of the generation step",
 		"traitNeeds":               "engine state of the generation step",
+		"peers":                    "engine state of the generation step",
 	}
 
 	rt := reflect.TypeOf(TransformContext{})

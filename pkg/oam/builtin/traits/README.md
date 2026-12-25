@@ -456,6 +456,41 @@ one, with or without `ports`. Their Service has no port to route to, so no port
 is derived and a trait-level `servicePort` on them is refused (`servicePort may
 not be set on component "db": its Service has no ports to route to`).
 
+## NetworkPolicy peers by component
+
+A `networkpolicy` peer can name a component of the application instead of
+labels. It stands alone in its peer (go-kure/launcher#2077):
+
+```yaml
+ingress:
+  - from:
+      - component: web
+    ports:
+      - port: 8080
+```
+
+The trait asks the transform (`oam.Trait.ComponentPeers`) and writes one
+`podSelector` peer for each answer, all in the policy's own namespace:
+
+| The named component | Peers |
+| --- | --- |
+| runs pods launcher labels (a workload kind, or a `manifests` or rendered chart workload) | one, the application and component labels |
+| runs pods an operator makes, and declares endpoints (`postgresql`, `cnpg-cluster`, `cnpg-pooler`) | one for each endpoint selector |
+| is a chart release (`helmrelease`) | the labels, and one for each declared endpoint selector |
+| runs no pods (a Service or a ConfigMap alone) | refused |
+| has pods launcher cannot tell the labels of, and declares no endpoint | refused |
+| runs a workload or release in another namespace or on another cluster | refused |
+
+A name that is no component of the application is refused. A peer adds no
+order between components.
+
+Pods an operator starts from a custom resource in a chart carry no launcher
+label, so a peer that must reach them needs the chart's `endpoints`. Without
+`endpoints` the build does not know and gives no warning.
+
+A package writes the id of `spec.components`, and `kurel.Expand` turns it into
+names (see [`pkg/kurel`](https://pkg.go.dev/github.com/go-kure/launcher/pkg/kurel)).
+
 ## NetworkPolicy nulls: null, empty and absent
 
 In a `networkpolicy` peer (`ingress[].from[]` / `egress[].to[]`), `podSelector`,

@@ -114,8 +114,8 @@ functions:
     proof: pkg/kurel/fixtures_test.go:TestFixtures
   - id: network-rules
     name: Network rules
-    does: Set which network traffic is allowed, and describe Cilium, MetalLB and Service address range objects.
-    read: 2026-12-19
+    does: Set which traffic is allowed, peers by component or labels, and describe Cilium, MetalLB and Service IP ranges.
+    read: 2026-12-25
     surfaces:
       - /component/cilium-bgpadvertisement
       - /component/cilium-bgpclusterconfig

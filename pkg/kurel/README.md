@@ -176,6 +176,13 @@ subdomain, the namespace a DNS-1123 label. In this order:
    that would reverse a read is refused, naming both. `Transform` orders what else the policies say, and
    refuses a cycle among them.
 
+**Peers of a `networkpolicy` trait.** A peer written `component: <id>` names an entry of `spec.components`, and
+`Expand` turns it into the names of the components the entry gave, one peer each; `Transform` then writes their
+selectors (`pkg/oam/builtin/traits/README.md`). An unknown id is refused. Where the entry gave none, the peer is
+left out, and a rule left with no peer is left out with it, so it never allows every source or destination; the
+rule list stays, so the policy still isolates that direction. `Expansion.Omitted` has a line for each. A peer adds
+no order between components.
+
 **Data files.** `files['conf/nginx.conf']` is the text of a data file of the package, and
 `filesBase64['conf/nginx.conf']` its bytes, base64-encoded. The path is written as a literal and the two maps are
 used in no other way, so a path that names no data file is refused when the package is compiled. A file is binary

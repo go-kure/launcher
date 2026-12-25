@@ -1899,11 +1899,19 @@ traits:
               protocol: TCP
 ```
 
-- `component: <id>` names a component of the package. Where `<id>` is a Component Model, it means
-  every pod the model makes; *to settle in the build: whether a part of a model can be named
-  (`component: web/app`).*
-- A component whose `when` is false is dropped from the peer list, with a report line; a rule left
-  with no peer is dropped too, never widened to "from anywhere".
+- `component: <id>` names a component of the package, and it stands alone in its peer. Where
+  `<id>` is looped, it means every component the entry gave. Where it is a Component Model, it
+  means every pod the model makes; a part of a model cannot be named.
+- What launcher writes follows the pods. Pods launcher labels get the application and component
+  labels. Pods an operator makes, such as a database's, get the selectors the component's
+  endpoints declare. A chart release gets both. A component with no pods, one whose pod labels
+  launcher cannot tell, and one that runs pods outside the application's namespace are refused.
+- Pods an operator starts from a custom resource in a chart carry no launcher label, so a peer
+  that must reach them needs the chart's `endpoints`. Without them the build does not know and
+  gives no warning.
+- A component whose `when` is false is dropped from the peer list, with a report line
+  (`Expansion.Omitted`); a rule left with no peer is dropped too, never widened to "from
+  anywhere". The rule's direction stays, so the policy still isolates it.
 - **A peer adds no order** (§3.5). `api` may let `web` in while `web` reads `components.api.name`
   for its upstream: one read, one peer, no cycle.
 - On a cluster with `networkPolicies: unenforced` the synthesized policies are omitted and an
@@ -2430,8 +2438,11 @@ go-kure/launcher#2080). They settle these points too:
   told the cluster's case (`TransformContext.NetworkPolicies`) and lists them in
   `PolicyResult.OmittedNetworkPolicies`. Every other `NetworkPolicy` is refused (§5.1).
 
-Still to come: `Build` itself, the check of route hosts, the rest of the network rules (peers by
-component id, the metrics allowance), the build report and the order of item 6.
+A `networkpolicy` peer by component id is written out, and dropped where its component is
+switched off (§6.4).
+
+Still to come: `Build` itself, the check of route hosts, the rest of the network rules (the
+metrics allowance), the build report and the order of item 6.
 
 1. **A pure function.** A build depends only on the package, the merged values, the Cluster
    Profile, the application name, the namespace and, through the library, the label domain
@@ -2740,7 +2751,6 @@ Each line is decided in the pull request that builds it, against the code.
 - How the `postgresql` type takes the database login a `secret` trait declares. The `notes` example
   writes `credentialsSecret`, which the type does not have today.
 
-- Whether a part of a model can be named as a traffic peer (§6.4).
 - A router whose traffic has no namespace or pod to select (§5.1, `trafficFrom`); the same for a
   metrics collector (`metrics.trafficFrom`).
 - Whether `kurel profile discover` can propose `metrics.trafficFrom` from a well-known collector's

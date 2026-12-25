@@ -220,6 +220,9 @@ type Trait struct {
 	classes map[string]ClusterClass
 	// literal is what Trait.SetLiteralSecretData set.
 	literal *literalSecretData
+	// peers is what Trait.ComponentPeers reads (component_peers.go), set as
+	// selectors is.
+	peers peerSource
 	// storageClass is what Trait.SetStorageClassName set.
 	storageClass *string
 	// objectName is what Trait.SetObjectName set.

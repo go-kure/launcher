@@ -57,8 +57,9 @@ func (h *NetworkPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
 	}
 	peer := oam.PropertySchema{
 		Type:        oam.PropertyTypeObject,
-		Description: "A network peer selected by pod/namespace label selectors or an IP block.",
+		Description: "A network peer selected by pod/namespace label selectors, an IP block or a component of the application.",
 		Properties: map[string]oam.PropertySchema{
+			"component":         {Type: oam.PropertyTypeString, Description: "A component of the application, by name (in a package, by its id in spec.components): launcher writes the selectors of its pods. It stands alone in a peer."},
 			"podSelector":       labelSelector,
 			"namespaceSelector": labelSelector,
 			"ipBlock": {
@@ -132,6 +133,9 @@ func (h *NetworkPolicyHandler) Apply(trait *oam.Trait, app *stack.Application, b
 	}
 	config.selectorLabels = trait.SelectorLabels(app.Name)
 	config.component = app
+	if err := config.resolveComponentPeers(trait); err != nil {
+		return err
+	}
 	// The policy's name: the authored one parseProperties stored, else the
 	// consumer hook's, else the default (go-kure/launcher#787).
 	config.Name, config.nameFilled, err = resolveObjectName(trait, oam.NameRoleNetworkPolicy,
@@ -356,6 +360,7 @@ func parseNPEgressRule(raw any, index int) (npEgressRule, error) {
 }
 
 var validNPPeerKeys = map[string]bool{
+	"component":         true,
 	"podSelector":       true,
 	"namespaceSelector": true,
 	"ipBlock":           true,
@@ -636,6 +641,20 @@ func parseNPPeer(raw any, path string) (npPeer, error) {
 		if !validNPPeerKeys[key] {
 			return npPeer{}, errors.Errorf("%s: unsupported key %q", path, key)
 		}
+	}
+
+	// A peer by component is written out by resolveComponentPeers.
+	if name, present := peerMap["component"]; present && !oam.IsNullValue(name) {
+		for _, key := range slices.Sorted(maps.Keys(peerMap)) {
+			if key != "component" && !oam.IsNullValue(peerMap[key]) {
+				return npPeer{}, errors.Errorf("%s: component stands alone in a peer, found it beside %q", path, key)
+			}
+		}
+		component, ok := name.(string)
+		if !ok || component == "" {
+			return npPeer{}, errors.Errorf("%s.component: must be the name of a component", path)
+		}
+		return npPeer{component: component}, nil
 	}
 
 	var peer npPeer
@@ -930,6 +949,47 @@ type npPeer struct {
 	PodSelector       *metav1.LabelSelector
 	NamespaceSelector *metav1.LabelSelector
 	IPBlock           *networkingv1.IPBlock
+	// component is a peer written as a component of the application, which
+	// resolveComponentPeers replaces before the config is used.
+	component string
+}
+
+// resolveComponentPeers replaces each peer written by component with the pod
+// selectors of that component, which are never none
+// (oam.Trait.ComponentPeers): a rule with no peer would allow every source.
+func (c *NetworkPolicyConfig) resolveComponentPeers(trait *oam.Trait) error {
+	resolve := func(peers []npPeer, path string) ([]npPeer, error) {
+		if !slices.ContainsFunc(peers, func(p npPeer) bool { return p.component != "" }) {
+			return peers, nil
+		}
+		var out []npPeer
+		for i, p := range peers {
+			if p.component == "" {
+				out = append(out, p)
+				continue
+			}
+			selectors, err := trait.ComponentPeers(p.component)
+			if err != nil {
+				return nil, errors.Wrapf(err, "%s[%d]", path, i)
+			}
+			for _, s := range selectors {
+				out = append(out, npPeer{PodSelector: s})
+			}
+		}
+		return out, nil
+	}
+	var err error
+	for i := range c.Ingress {
+		if c.Ingress[i].From, err = resolve(c.Ingress[i].From, fmt.Sprintf("ingress[%d].from", i)); err != nil {
+			return err
+		}
+	}
+	for i := range c.Egress {
+		if c.Egress[i].To, err = resolve(c.Egress[i].To, fmt.Sprintf("egress[%d].to", i)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // policyPeer builds a NetworkPolicyPeer that owns its selectors and IPBlock.

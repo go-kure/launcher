@@ -284,6 +284,9 @@ type TransformContext struct {
 	// (resolveSynthesizedPolicyNames), for checkBundleApplicationNames. Internal
 	// only; a map, so every by-value ctx copy records into one.
 	subAppOrigins map[*stack.Application]subAppOrigin
+	// peers is what a trait that names a peer by component reads (peerSource),
+	// set once every component has its config. Internal only.
+	peers peerSource
 }
 
 // subAppDecoration is one decorating trait of one component and the
@@ -1098,6 +1101,8 @@ type componentEntry struct {
 	sensitive SensitiveRenderer
 	// pods is what the component's handler config runs (podStateOf).
 	pods podState
+	// config is that config, before any wrapper, which a peer by component reads.
+	config stack.ApplicationConfig
 }
 
 // Transform converts an OAM Application to a kure Cluster.
@@ -1313,6 +1318,9 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	if err != nil {
 		return nil, nil, err
 	}
+	// The entries as emitted: grouping them makes a new list, and this one stays.
+	ctx.peers = peerSource{transformer: t, entries: entries, application: app.Metadata.Name, namespace: namespace,
+		domain: ctx.Domain, naming: ctx.Naming, sourceLevel: ctx.sourceLevel}
 	// A same-name sibling group a lowering rule emitted becomes one entry here,
 	// before anything keyed by component name runs (go-kure/launcher#280).
 	entries, err = collapseSiblingGroups(entries, namespace)
@@ -1719,6 +1727,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 			tier:      tier,
 			sensitive: sensitive,
 			pods:      podStateOf(handler, config),
+			config:    config,
 		})
 	}
 
@@ -2264,6 +2273,7 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			}
 			readers := fluxInputReaders(e, fluxMembers, entry.app, ctx.generatedSourceReaders)
 			resolved.selectors = ctx.selectorScope(app.Metadata.Name)
+			resolved.peers = ctx.peers
 			resolved.selectors.component = authoredComponent(entry.component)
 			resolved.selectors.entry = entry.component.selectors.entry
 			resolved.selectors.part, resolved.selectors.partErr = entry.component.selectors.part, entry.component.selectors.partErr
