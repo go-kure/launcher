@@ -417,6 +417,9 @@ func (l *loader) assemble() (*Package, error) {
 	if pkg != nil {
 		l.joinFiles(pkg, l.packages[0])
 		l.checkExamples(pkg, l.packages[0])
+		if _, err := checkPackageInputs(pkg); err != nil {
+			l.fail(l.packages[0].path, l.packages[0].line, "%s", err)
+		}
 	}
 	l.sortDocuments()
 	if len(l.failures) > 0 {

@@ -72,7 +72,7 @@ func CheckImageReference(image string, level ImageReferenceLevel) error {
 			return errors.Errorf("image %q rejected: level %q requires a digest (name@sha256:...)", image, string(level))
 		}
 	case ImageLevelVersion:
-		if !versionTag.MatchString(explicitTag(image)) {
+		if !versionTag.MatchString(SplitImageReference(image).Tag) {
 			return errors.Errorf("image %q rejected: level %q requires a version tag, such as v1.2 or 1.2.3-alpine", image, string(level))
 		}
 	}
@@ -130,20 +130,44 @@ func hasExplicitLatestTag(image string) bool {
 	return strings.HasSuffix(image, ":latest")
 }
 
-// explicitTag is the tag an image reference writes, "" when it writes none. A
-// digest after it is left out first, and the tag is looked for only after the
-// last "/", so a registry port is no tag.
-func explicitTag(image string) string {
-	if i := strings.Index(image, "@"); i >= 0 {
-		image = image[:i]
+// ImageParts is one image reference as its parts, "" for a part it does not
+// write.
+type ImageParts struct {
+	Registry, Repository, Tag, Digest string
+}
+
+// SplitImageReference splits ref as written: it adds no default registry,
+// repository prefix or tag, and it checks no part. The digest follows the first
+// "@". The tag follows the first ":" after the last "/", so a registry port is
+// no tag. The first segment is the registry where it holds "." or ":" or is
+// "localhost".
+func SplitImageReference(ref string) ImageParts {
+	var p ImageParts
+	ref, p.Digest, _ = strings.Cut(ref, "@")
+	last := strings.LastIndex(ref, "/") + 1
+	if i := strings.Index(ref[last:], ":"); i >= 0 {
+		ref, p.Tag = ref[:last+i], ref[last+i+1:]
 	}
-	if i := strings.LastIndex(image, "/"); i >= 0 {
-		image = image[i+1:]
+	if host, rest, ok := strings.Cut(ref, "/"); ok && (strings.ContainsAny(host, ".:") || host == "localhost") {
+		p.Registry, ref = host, rest
 	}
-	if i := strings.Index(image, ":"); i >= 0 {
-		return image[i+1:]
+	p.Repository = ref
+	return p
+}
+
+// String is the reference the parts that are set compose.
+func (p ImageParts) String() string {
+	ref := p.Repository
+	if p.Registry != "" {
+		ref = p.Registry + "/" + ref
 	}
-	return ""
+	if p.Tag != "" {
+		ref += ":" + p.Tag
+	}
+	if p.Digest != "" {
+		ref += "@" + p.Digest
+	}
+	return ref
 }
 
 // checkImageReferences holds the references config names to level. The text of

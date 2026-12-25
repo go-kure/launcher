@@ -400,12 +400,16 @@ components:
 | `registry` | Host of the registry, with a port if any | no; without it the image name has no host, and the container runtime's default applies |
 | `repository` | The path in the registry, without the host | yes |
 | `tag` | The version | one of `tag` and `digest` |
-| `digest` | `sha256:...`; where both are given the reference carries both, and the runtime uses the digest | |
+| `digest` | `sha256:...`, or another form the reference parser takes; where both are given the reference carries both, and the runtime uses the digest | |
 | `ref` | Read only: `registry/repository:tag@digest`, the parts that are set | computed |
 
 **The user may write either form.** A string is split into the parts when the values are read, and
 it replaces every part: a part the string does not hold is unset, never kept from the default
-(`mirror/shop/api@sha256:...` over a default `tag: 2.3.1` does not keep the tag). Only a map merges part by part, so a user can change only the tag:
+(`mirror/shop/api@sha256:...` over a default `tag: 2.3.1` does not keep the tag), and a later `null`
+for such a part does not bring the default back. Only a map merges part by part, so a user can change
+only the tag. Where a digest is in force from the default or an earlier values file, a new `tag`
+written without a `digest` is refused, since the digest would still decide the image (all `--set`
+entries together count as one file):
 
 ```yaml {check="snippet"}
 # values: the whole reference
@@ -895,7 +899,7 @@ workers:
 | Rule | Detail |
 |---|---|
 | Order | Schema default, then which features are on, then the presets picked by the value `presets`, then each `--values` file, then each `--set`. The later one wins. For `facts` there is no order: the values may only add a fact the platform file does not state; a value for a fact the platform file states stops the build (§5.1). |
-| Merge | Maps merge key by key. A list or a scalar replaces. An explicit `null` removes the key, so the default applies again. A default written on an object applies only while nobody writes that object: writing one key of it drops the whole default, so put the default on each field to keep it. An image input will merge part by part (go-kure/launcher#2079). |
+| Merge | Maps merge key by key. A list or a scalar replaces. An explicit `null` removes the key, so the default applies again. A default written on an object applies only while nobody writes that object: writing one key of it drops the whole default, so put the default on each field to keep it. An image input merges part by part over its default; a string replaces every part, and a later `null` does not bring a default part back (§3.3.1). |
 | `--set path=value` | The schema gives the type, so there is one flag and not Helm's four (below). |
 | Check | The merged values are checked against the schema, then the checks run, before anything is generated. |
 | Plain data | A value is never evaluated. The `secrets` key renames a Secret or a store key (§7); it never holds a secret value. |

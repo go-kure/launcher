@@ -42,7 +42,8 @@ func resolveValues(ctx context.Context, pkg *Package, values Values, profile Pro
 	if err != nil {
 		return nil, err
 	}
-	merged, err := mergeValues(declared, values)
+	images := imageDefaults(pkg)
+	merged, err := mergeValues(declared, images, values)
 	if err != nil {
 		return nil, err
 	}
@@ -51,6 +52,9 @@ func resolveValues(ctx context.Context, pkg *Package, values Values, profile Pro
 		return nil, err
 	}
 	delete(merged.tree, factsKey)
+	if err := merged.shapeImages(images); err != nil {
+		return nil, err
+	}
 	written, err := oam.ValidateInputValues(declared, pkg.Spec.Exclusive, merged.tree)
 	if err != nil {
 		return nil, merged.blame(err, declared, pkg.Spec.Exclusive)
@@ -58,6 +62,9 @@ func resolveValues(ctx context.Context, pkg *Package, values Values, profile Pro
 	inputs, err := model.FillInputs(declared, written)
 	if err != nil {
 		return nil, errors.Wrap(err, "checking values")
+	}
+	if err := merged.resolveImages(images, written, inputs); err != nil {
+		return nil, err
 	}
 	return &resolved{inputs: inputs, written: written, facts: facts}, nil
 }
@@ -70,8 +77,7 @@ func checkPackageInputs(pkg *Package) (map[string]oam.PropertySchema, error) {
 			return nil, errors.Errorf("spec.inputs.%s: the name is reserved for a key of the values", name)
 		}
 	}
-	// Image inputs move these rules to the loader: they are here because the
-	// reference packages declare a type that the rules do not take yet.
+	// The loader runs these too; a Package built by hand has not passed it.
 	return model.CheckInputs(pkg.Spec.Inputs, pkg.Spec.Exclusive)
 }
 

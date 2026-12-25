@@ -140,6 +140,12 @@ look at the value under a null key. The refusals of a tagged key and of two keys
 that of anchors, aliases and merge keys, read the whole document before the decoding, so they apply
 there too.
 
+### Image inputs
+
+`type: image` is an input type of a `Package` only (`pkg/kurel`, README "Image inputs"): `CheckInputs` takes
+it and returns it as the free-form object its value is, its default as `ImageValue` gives it. A model or a
+trait input of that type is refused.
+
 ### Class inputs
 
 An input of `type: class` lets a user pick a class alias and hands it on

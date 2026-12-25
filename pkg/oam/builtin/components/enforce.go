@@ -90,23 +90,11 @@ func enforceAllowedRegistries(image string, allowed []string) error {
 	return oam.NewPolicyRefusal(oam.RefusalRegistry, fmt.Sprintf("image %q is not from an allowed registry %v", image, allowed))
 }
 
+// registryHost is the registry an allowlist reads for image: the one it writes,
+// else docker.io.
 func registryHost(image string) string {
-	ref := image
-	if at := strings.IndexByte(ref, '@'); at != -1 {
-		ref = ref[:at]
-	}
-	if colon := strings.LastIndexByte(ref, ':'); colon != -1 {
-		if !strings.Contains(ref[colon:], "/") {
-			ref = ref[:colon]
-		}
-	}
-	before, _, ok := strings.Cut(ref, "/")
-	if !ok {
-		return "docker.io"
-	}
-	candidate := before
-	if strings.ContainsAny(candidate, ".:") || candidate == "localhost" {
-		return candidate
+	if host := oam.SplitImageReference(image).Registry; host != "" {
+		return host
 	}
 	return "docker.io"
 }

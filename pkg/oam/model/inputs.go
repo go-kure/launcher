@@ -11,9 +11,15 @@ import (
 // rule differs: a group may be required: true, since the caller enforces it.
 //
 // It returns the declarations to use for the values: a caller reads these, not the
-// ones it gave, which are not changed.
+// ones it gave, which are not changed. An input of the type image, which only
+// these documents have, is returned as the free-form object its value is, its
+// default as ImageValue gives it.
 func CheckInputs(inputs map[string]oam.PropertySchema, groups []oam.ExclusiveGroup) (map[string]oam.PropertySchema, error) {
-	declared, err := validateInputs(inputs)
+	lowered, err := lowerImageInputs(inputs)
+	if err != nil {
+		return nil, err
+	}
+	declared, err := validateInputs(lowered)
 	if err != nil {
 		return nil, err
 	}

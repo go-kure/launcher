@@ -56,6 +56,8 @@ const setPrefix = "--set "
 type merged struct {
 	tree  map[string]any
 	wrote wrote
+	// images follows the writes to each image input.
+	images map[string]imageWrites
 }
 
 // wrote is the last source that wrote at or below a value, and for a map the same
@@ -65,9 +67,11 @@ type wrote struct {
 	keys   map[string]*wrote
 }
 
-// mergeValues reads and merges values, typing each Set entry by inputs.
-func mergeValues(inputs map[string]oam.PropertySchema, values Values) (*merged, error) {
-	m := &merged{tree: map[string]any{}, wrote: wrote{keys: map[string]*wrote{}}}
+// mergeValues reads and merges values, typing each Set entry by inputs. images
+// are the image inputs, as imageDefaults gives them. Each file is one source,
+// and all Set entries together are one, since each writes one part.
+func mergeValues(inputs map[string]oam.PropertySchema, images map[string]map[string]any, values Values) (*merged, error) {
+	m := &merged{tree: map[string]any{}, wrote: wrote{keys: map[string]*wrote{}}, images: map[string]imageWrites{}}
 	for _, f := range values.Files {
 		tree, err := readValuesFile(f)
 		if err != nil {
@@ -78,7 +82,13 @@ func mergeValues(inputs map[string]oam.PropertySchema, values Values) (*merged, 
 				return nil, errors.Errorf("%s: %s: not supported yet", f.Name, key)
 			}
 		}
+		if err := m.readImages(images, tree, f.Name); err != nil {
+			return nil, err
+		}
 		add(m.tree, tree, &m.wrote, f.Name)
+		if err := m.endSource(images); err != nil {
+			return nil, err
+		}
 	}
 	for i, entry := range values.Set {
 		path, text, ok := strings.Cut(entry, "=")
@@ -91,14 +101,26 @@ func mergeValues(inputs map[string]oam.PropertySchema, values Values) (*merged, 
 		if head := segments[0]; head == presetsKey || head == secretsKey {
 			return nil, errors.Errorf("%s: %s are not supported yet", source, head)
 		}
-		value, err := setValue(inputs, segments, text)
-		if err != nil {
-			return nil, errors.Errorf("%s: %w", source, err)
+		// A whole image is given as its string, though its value is an object.
+		var value any = text
+		if _, isImage := images[segments[0]]; !isImage || len(segments) > 1 || text == "null" {
+			v, err := setValue(inputs, segments, text)
+			if err != nil {
+				return nil, errors.Errorf("%s: %w", source, err)
+			}
+			value = v
 		}
 		for _, segment := range slices.Backward(segments[1:]) {
 			value = map[string]any{segment: value}
 		}
-		add(m.tree, map[string]any{segments[0]: value}, &m.wrote, source)
+		tree := map[string]any{segments[0]: value}
+		if err := m.readImages(images, tree, source); err != nil {
+			return nil, err
+		}
+		add(m.tree, tree, &m.wrote, source)
+	}
+	if err := m.endSource(images); err != nil {
+		return nil, err
 	}
 	return m, nil
 }
