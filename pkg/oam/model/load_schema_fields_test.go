@@ -49,6 +49,9 @@ var inputFieldDecisions = map[string]inputFieldDecision{
 	"boundedBy":                  {body: []string{"type: string", "boundedBy: [registry]"}},
 	"of":                         {body: []string{"type: string", "of: [storage.k8s.io/v1/StorageClass]"}},
 	"ofOptional":                 {body: []string{"type: string", "ofOptional: true"}},
+	// componentRef is refused likewise: a model document's mark is held by no test
+	// (go-kure/launcher#2167).
+	"componentRef": {body: []string{"type: string", "componentRef: true"}},
 	// derived is refused for boundedBy's reason: it is published where a test holds
 	// it, and nothing holds one a model document states (go-kure/launcher#1956).
 	"derived":     {body: []string{"type: string", "derived: The component name."}},

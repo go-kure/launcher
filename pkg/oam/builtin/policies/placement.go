@@ -75,7 +75,7 @@ func (h *PlacementHandler) PropertySchema() map[string]oam.PropertySchema {
 		tiers = append(tiers, string(t))
 	}
 	return map[string]oam.PropertySchema{
-		"component": {Type: oam.PropertyTypeString, Required: true, Description: "Name of the component to place."},
+		"component": {Type: oam.PropertyTypeString, Required: true, ComponentRef: true, Description: "Name of the component to place."},
 		"tier": {
 			Type:        oam.PropertyTypeString,
 			Required:    true,

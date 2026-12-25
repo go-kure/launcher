@@ -59,7 +59,7 @@ func (h *NetworkPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
 		Type:        oam.PropertyTypeObject,
 		Description: "A network peer selected by pod/namespace label selectors, an IP block or a component of the application.",
 		Properties: map[string]oam.PropertySchema{
-			"component":         {Type: oam.PropertyTypeString, Description: "A component of the application, by name (in a package, by its id in spec.components): launcher writes the selectors of its pods. It stands alone in a peer."},
+			"component":         {Type: oam.PropertyTypeString, ComponentRef: true, Description: "A component of the application, by name (in a package, by its id in spec.components): launcher writes the selectors of its pods. It stands alone in a peer."},
 			"podSelector":       labelSelector,
 			"namespaceSelector": labelSelector,
 			"ipBlock": {

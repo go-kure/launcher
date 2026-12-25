@@ -307,6 +307,20 @@ reports for the key (`helmtemplate`, `values`, unchanged, when `delivery` is `te
 Go method and not part of `HandlerSchemaSet`, so a consumer that reads the published schemas as JSON
 finds no bound on `values` of `helm`, which claims nothing. A test holds each step of the join.
 
+### Component references
+
+A string that names a component of the application carries `ComponentRef` (published as
+`componentRef`): its value is the component's name, or in a package its id in
+`spec.components`. A program that renames a component, or a form that offers the application's
+components, reads it there and keeps no list of fields. The built-in fields are `component` and
+each entry of `dependsOn` of a `dependency` rule, `component` of a `placement` policy, and
+`component` of a peer of the `networkpolicy` trait. A name of an object that a component
+generates carries no mark: `serviceName` and `backend` name a Service, which by default has the
+component's name. A field that names a component carries the mark, and its description says
+"name of a component" or "a component of the application". Nothing reads the mark to accept or
+refuse a value. The two flat call sites reject the key, and a component model or a trait
+document may not write it on an input.
+
 ### Derived properties
 
 A property launcher computes from other input when it is left out carries `Derived` (published as
