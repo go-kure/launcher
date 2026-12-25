@@ -706,9 +706,11 @@ below):
 ```
 
 On `main` there is no fallback: after a `go.sum` change the job downloads every module again, and the
-entry it saves holds only what `go.sum` asks for. With a fallback, each new entry would also carry the
-old module versions and grow. A pull request or merge-queue run keeps the fallback. The `security` job
-restores this cache and never saves it, because it does not download the test dependencies.
+entry it saves carries nothing over from the previous one. With a fallback, each new entry would also
+carry the old module versions and grow. A pull request or merge-queue run keeps the fallback. Modules
+that `go install` needs for a tool (`goimports`, `govulncheck`) are in the entry only when the job that
+saved it had installed that tool; otherwise a job that needs them downloads them again. The `security`
+job restores this cache and never saves it, because it does not download the test dependencies.
 
 **Go build cache** (`~/.cache/go-build`) uses split `actions/cache/restore` + `actions/cache/save`
 so the log can show exact vs fallback restore (`cache-matched-key`). The key ends in a **UTC-day
@@ -752,20 +754,25 @@ deps-first restore key picks the newest entry for the same `go.mod`/`go.sum` fro
 build cache is content-addressed, so an entry from earlier in the day only costs recompiling the
 packages changed since.
 
-**`lint` and `test` save only what the run used.** A restored entry holds files from earlier days, and
-saving all of them again makes the entry grow. So the day-bucket step also writes a mark file, and a
-step before the save deletes the cache files that are not newer than the mark:
+**`lint` and `test` drop old build cache files before the save.** A restored entry holds files from
+earlier days, and saving all of them again makes the entry grow. So the day-bucket step also writes a
+mark file, and a step before the save runs `scripts/prune-go-cache.sh`:
 
 ```yaml
 # in the day-bucket step
 touch -d '61 minutes ago' "$RUNNER_TEMP/gocache-mark"
 # before "Save Go build cache", under the same `if:`
-find "$(go env GOCACHE)" -mindepth 2 -maxdepth 2 -type f ! -newer "$RUNNER_TEMP/gocache-mark" -delete
+sh scripts/prune-go-cache.sh "$RUNNER_TEMP/gocache-mark"
 ```
 
-The mark is 61 minutes old because Go refreshes a used file's time at most once an hour, so a shorter
-age could delete files the run used. A deleted file that is asked for again is a cache miss and is
-rebuilt. `-maxdepth 2` leaves cached executables, which sit one level deeper, to Go's own trim.
+The script deletes the index entries that are not newer than the mark, then the outputs that no
+remaining entry names. It cannot go by the age of an output: when Go is about to write an output that
+is already there with the same content, it leaves the file's time alone, and a test log is often the
+same from run to run. The mark is 61 minutes old because Go refreshes a used file's time at most once
+an hour, so a shorter age could delete entries the run used. For the same reason a file that was
+touched shortly before the job stays for one more save. Cached executables are left to Go's own trim.
+A deleted file that is asked for again is a cache miss and is rebuilt. The script's last line counts
+index entries and outputs before and after.
 
 **Cross-ref scoping caveat.** GitHub caches are ref-scoped: a `pull_request` cache lives on
 `refs/pull/N/merge` and is **not** visible to the `merge_group` (merge-queue) run — verified
