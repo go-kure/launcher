@@ -764,6 +764,8 @@ var monitoringServerUnpublished = map[string][]string{
 		"remoteWrite[].mode",
 		"remoteWrite[].queueConfig.maxRetries",
 		"remoteWrite[].queueConfig.shardByLabels",
+		// The API refuses it without hostNetwork, which a ruler does not have.
+		"securityContext.windowsOptions.hostProcess",
 	},
 }
 

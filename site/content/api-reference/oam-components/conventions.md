@@ -164,8 +164,9 @@ way. Three things differ from their types:
   `thanosruler`, the `azureAd.scope`, `azureAd.workloadIdentity`, `mode`,
   `queueConfig.maxRetries` and `queueConfig.shardByLabels` of a `remoteWrite` entry (refused at
   every `version` the operator can parse; on one it cannot, the build leaves them to the
-  operator). The `status` of `storage.volumeClaimTemplate` is not published either: the cluster
-  writes it.
+  operator), and its `securityContext.windowsOptions.hostProcess`, which needs a `hostNetwork`
+  the ruler does not have. The `status` of `storage.volumeClaimTemplate` is not published either:
+  the cluster writes it.
 - **Not marked required**, because a document without it builds and the API server answers: a
   restart rule's `action` and `exitCodes.operator`, and a projected pod certificate's `keyType`
   and `signerName`.
