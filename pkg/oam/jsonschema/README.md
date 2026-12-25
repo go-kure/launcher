@@ -36,12 +36,13 @@ that says the same and holds equal parts once, under `$defs`:
 
 What a reader of the result can rely on:
 
-- A reference is exactly `{"$ref": "#/$defs/<name>"}`: nothing stands beside it, and a name is made of letters,
-  digits, `.`, `_` and `-`, so the pointer needs no escaping.
-- A `$ref` stands only as a value of `properties`, as `items` or as `additionalProperties`. What stands under
-  `allOf`, `anyOf`, `oneOf`, `not`, `if`, `then` or `else` is written out.
-- `$defs` is at the root only. A part in it may refer to another; no part refers to itself through them.
-- A document has `$defs` only where that makes its JSON shorter, so a small one may come back without.
+- A reference that `Share` writes is exactly `{"$ref": "#/$defs/<name>"}`: nothing stands beside it, and a name is
+  made of letters, digits, `.`, `_` and `-`, so the pointer needs no escaping.
+- `Share` writes a `$ref` only as a value of `properties`, as `items` or as `additionalProperties`. What stands
+  under `allOf`, `anyOf`, `oneOf`, `not`, `if`, `then` or `else` is written out.
+- `Share` writes `$defs` at the root only. A part in it may refer to another; no part refers to itself through them.
+- Not every repeat moves: a short part stays written out. A document that sharing would not shorten comes back
+  without `$defs`.
 - The same document gets the same names on every run. A name may change with the document or with launcher's
   version: do not store one.
 
