@@ -24,7 +24,7 @@ without one, none.
 
 ## What it does
 
-`Render`, in order: sets the capability definitions, strictness and warning handler on the transformer;
+`Render`, in order: sets the warning handler on the transformer;
 evaluates the profile; checks the authored properties against the schema each handler declares
 (`ValidateAuthoredPropertiesForTargetWithGates`); transforms with the profile's capabilities and `classes`
 (go-kure/launcher#2074); refuses a layout augmenter a handler cannot

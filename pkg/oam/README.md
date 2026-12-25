@@ -33,6 +33,11 @@ domain of the route class an alias takes: its preferred wildcard, or its only on
 false where the alias comes to no class or the class to neither. `ClassTypes()` lists the API kinds a
 class may have, and `RouteClassTypes()` those of them that route hosts.
 
+A `VolumeSnapshotClass` class may name the StorageClass of a backup's copy (`copyStorageClass`). A
+trait that takes such a class by name or default, declares `storageClassName` and writes none gets
+that StorageClass, listed in `PolicyResult.Classes` with `How` `copyStorageClass`
+(`oam.ClassCopy`).
+
 ## Parts
 
 The rest of this page is split into parts. Each part holds the full text of its sections.
