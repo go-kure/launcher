@@ -256,11 +256,15 @@ func lookupClass(classes []ClusterClass, kinds []string, alias string) (ClusterC
 // ClassFor returns the class a build of a document gives a class property of
 // kinds that holds alias, or "" where the property is not written: a program
 // that holds the classes of a profile gets the same answer a build does. The
-// kinds are the `of` of the property's schema. The class is the zero value where
-// the profile has none to give.
+// kinds are the `of` of the property's schema, and what no class property may
+// name is refused. The class is the zero value where the profile has none to
+// give.
 func ClassFor(classes []ClusterClass, kinds []string, alias string) (ClusterClass, ClassHow, error) {
 	if !oneClassSet(kinds) {
 		return ClusterClass{}, "", errors.Errorf("a class is asked of types of one property set, not of %s", strings.Join(kinds, ", "))
+	}
+	if _, err := ClassSchemaAliases(PropertySchema{Type: PropertyTypeClass, Of: kinds}); err != nil {
+		return ClusterClass{}, "", err
 	}
 	if alias != "" {
 		if _, err := CheckClassAlias(PropertySchema{Type: PropertyTypeClass, Of: kinds}, alias, "class"); err != nil {

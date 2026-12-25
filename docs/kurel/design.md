@@ -1217,8 +1217,8 @@ nothing is released, so the list can still change freely. The initial list is th
   the class each alias it may take gets on that profile, by `serves` or by a fallback. With
   `--values` as well, it prints the one class each property gets in this install, and why (§10).
 
-Today the built-in `class` properties are for StorageClasses and ClusterIssuers only: the `pvc`
-and `certificate` traits take `class`, and the engine resolves it against the profile's `classes`
+Today the built-in `class` properties are for StorageClasses, ClusterIssuers and the two route classes:
+the `pvc`, `certificate` and `expose` traits take `class`, and the engine resolves it against the profile's `classes`
 (`pkg/oam/class.go`). The `external-secret` trait names a ClusterSecretStore class by its own name,
 as `store`, or takes the default one. A `Model` or `Trait`
 document may declare a class input and pass it to `class`, and passes a store name to `store`

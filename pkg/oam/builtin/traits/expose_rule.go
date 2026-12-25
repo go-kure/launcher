@@ -3,6 +3,7 @@ package traits
 import (
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -78,7 +79,7 @@ func (ExposeRule) PropertySchema() map[string]oam.PropertySchema {
 		"httpsRedirect": {Type: oam.PropertyTypeBoolean, Default: true, Description: "Whether an Ingress with TLS sends plain HTTP to HTTPS (nginx annotations). On a Gateway the listener decides."},
 		"secretName":    {Type: oam.PropertyTypeString, Description: "Overrides the <component>-tls name of the Secret of an Ingress that a ClusterIssuer signs for."},
 		"annotations":   {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Additional annotations to set on the generated resource."},
-		"rules":         {Type: oam.PropertyTypeArray, Description: "Ingress-style host rules passed through to the ingress handler.", Items: &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "A single ingress-style host rule."}},
+		"rules":         {Type: oam.PropertyTypeArray, Description: "Routing rules, in the form of the class's type: an `ingress` rule (`host`, `paths`) on an IngressClass, an `httproute` rule (`matches`, `backendRefs`, `filters`, `timeouts`) on a Gateway. A key of the other form is refused; `hostnames` alone builds on both.", Items: &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "A single rule of the form the class's type calls for."}},
 		"hostnames":     {Type: oam.PropertyTypeArray, Description: "Hostnames: gateway routes, or an ingress shorthand that expands to one rule per host when rules is absent.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "A hostname to route."}},
 		"allowedGroups": {Type: oam.PropertyTypeArray, Description: "Groups allowed to sign in; turns on the sign-in of the class (an IngressClass with auth). Order is preserved.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "An allowed group."}},
 		"servicePort":   {Type: oam.PropertyTypeInteger, Description: "Service port to route to when the component does not expose one."},
@@ -97,7 +98,9 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 	// The annotations the rule writes itself reach the ingress trait apart from
 	// the authored ones, as its platformAnnotations, and the TLS entry it manages
 	// as its managedTLS: only what the rule writes may arrive under those keys.
-	for _, reserved := range []string{platformAnnotationsProperty, managedTLSProperty} {
+	// "tls" is among them: the rule manages the TLS entry of an Ingress, and
+	// one a caller writes would be lost.
+	for _, reserved := range []string{platformAnnotationsProperty, managedTLSProperty, "tls"} {
 		if _, authored := trait.Properties[reserved]; authored {
 			return refuseExpose(component, reserved, reserved+" is not a property of the expose trait: the trait writes it on the ingress trait itself")
 		}
@@ -106,6 +109,9 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 		if _, written := trait.Properties[key]; written {
 			return refuseExpose(component, key, key+" is not a property of the expose trait: "+exposeRemoved[key])
 		}
+	}
+	if err := checkExposeShapes(trait.Properties, component); err != nil {
+		return oam.LoweringResult{}, err
 	}
 
 	class, ok := lctx.TraitClass("class")
@@ -118,10 +124,18 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 			"gateway.networking.k8s.io/v1/Gateway class under spec.classes, or write a `class` (public or internal) that one of its classes serves")
 	}
 
+	if err := checkRuleKeys(trait.Properties, class, component); err != nil {
+		return oam.LoweringResult{}, err
+	}
+
 	var groups []string
 	if raw, written := trait.Properties["allowedGroups"]; written {
 		if groups = stringList(raw); len(groups) == 0 {
 			return refuseExpose(component, "allowedGroups", "allowedGroups must not be empty (sign-in needs at least one group)")
+		}
+		// The groups reach the sign-in as one comma-separated list.
+		if slices.ContainsFunc(groups, func(g string) bool { return strings.Contains(g, ",") }) {
+			return refuseExpose(component, "allowedGroups", "allowedGroups: write one group in each entry, without a comma")
 		}
 		if class.Auth == nil {
 			return refuseExpose(component, "allowedGroups", fmt.Sprintf(
@@ -167,7 +181,7 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 		props["parentRefs"] = []any{synthesizeParentRef(class.Name, class.Namespace)}
 		emitted = oam.Trait{Type: "httproute", Properties: props}
 	} else {
-		built, err := exposeIngress(props, trait, class, groups, redirect, redirectWritten, component, lctx)
+		built, err := exposeIngress(props, trait, class, hosts, groups, redirect, redirectWritten, component, lctx)
 		if err != nil {
 			return oam.LoweringResult{}, err
 		}
@@ -183,8 +197,9 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 }
 
 // exposeIngress builds the ingress trait of an exposure on an IngressClass from
-// props, the authored properties without those the rule consumes.
-func exposeIngress(props map[string]any, trait *oam.Trait, class oam.ClusterClass, groups []string,
+// props, the authored properties without those the rule consumes. hosts are all
+// the host names written.
+func exposeIngress(props map[string]any, trait *oam.Trait, class oam.ClusterClass, hosts, groups []string,
 	redirect, redirectWritten bool, component string, lctx oam.LoweringContext,
 ) (oam.Trait, error) {
 	refuse := func(field, message string) (oam.Trait, error) {
@@ -219,7 +234,7 @@ func exposeIngress(props map[string]any, trait *oam.Trait, class oam.ClusterClas
 	// A certificate covers the hosts the Ingress routes: where both rules and
 	// hostnames are written, the rules drive routing.
 	routed := uniqueStrings(ruleHosts(props))
-	issuer, signed, err := exposeIssuer(class, routed, component, lctx)
+	issuer, signed, err := exposeIssuer(class, hosts, component, lctx)
 	if err != nil {
 		return oam.Trait{}, err
 	}
@@ -281,10 +296,10 @@ func exposeIngress(props map[string]any, trait *oam.Trait, class oam.ClusterClas
 }
 
 // exposeIssuer resolves the ClusterIssuer of an Ingress on class and holds the
-// routed hosts to its zones. The alias is the written one, else the one alias
+// written hosts to its zones. The alias is the written one, else the one alias
 // the class serves. It is false where no class signs: the profile lists no
 // ClusterIssuer, or has no default for an alias that may fall back.
-func exposeIssuer(class oam.ClusterClass, routed []string, component string, lctx oam.LoweringContext) (oam.ClusterClass, bool, error) {
+func exposeIssuer(class oam.ClusterClass, hosts []string, component string, lctx oam.LoweringContext) (oam.ClusterClass, bool, error) {
 	alias := lctx.TraitAlias("class")
 	if alias == "" && len(class.Serves) == 1 {
 		alias = class.Serves[0]
@@ -296,7 +311,7 @@ func exposeIssuer(class oam.ClusterClass, routed []string, component string, lct
 	if !found {
 		return oam.ClusterClass{}, false, nil
 	}
-	for _, host := range routed {
+	for _, host := range hosts {
 		if accepted, _ := issuer.ProvesHost(host); !accepted {
 			_, err := refuseExpose(component, "hostnames", fmt.Sprintf(
 				"host %q is in no zone of the ClusterIssuer %q (zones: %s)", host, issuer.Name, strings.Join(issuer.Zones, ", ")))
@@ -339,6 +354,80 @@ func trafficSources(from []oam.ClusterTrafficSource) []any {
 		sources[i] = source
 	}
 	return sources
+}
+
+// checkExposeShapes refuses a value the rule reads in any other shape than a
+// decoded document has. A library caller may write a typed Go value, which the
+// checks would pass over and the emitted trait's handler would still render.
+func checkExposeShapes(props map[string]any, component string) error {
+	refuse := func(field, want string) error {
+		_, err := refuseExpose(component, field, field+" must be "+want)
+		return err
+	}
+	for _, key := range []string{"rules", "hostnames"} {
+		value := props[key]
+		if oam.IsNullValue(value) {
+			continue
+		}
+		list, ok := value.([]any)
+		if !ok {
+			return refuse(key, "a list, as a decoded document has it")
+		}
+		for _, entry := range list {
+			if key == "hostnames" {
+				if _, ok := entry.(string); !ok {
+					return refuse(key, "a list of host names")
+				}
+				continue
+			}
+			rule, ok := entry.(map[string]any)
+			if !ok {
+				return refuse(key, "a list of objects")
+			}
+			if host, ok := rule["host"]; ok && !oam.IsNullValue(host) {
+				if _, ok := host.(string); !ok {
+					return refuse(key, "rules whose host is a string")
+				}
+			}
+		}
+	}
+	if value := props["annotations"]; !oam.IsNullValue(value) {
+		if _, ok := value.(map[string]any); !ok {
+			return refuse("annotations", "an object, as a decoded document has it")
+		}
+	}
+	if value := props["httpsRedirect"]; !oam.IsNullValue(value) {
+		if _, ok := value.(bool); !ok {
+			return refuse("httpsRedirect", "true or false")
+		}
+	}
+	return nil
+}
+
+// checkRuleKeys refuses a key of a rule that the trait the class calls for does
+// not read, as that trait's schema of a rule lists them: a `host` or `paths`
+// dropped on a Gateway would open more than the author wrote.
+func checkRuleKeys(props map[string]any, class oam.ClusterClass, component string) error {
+	var handler oam.PropertySchemaProvider = &IngressHandler{}
+	kind := "IngressClass"
+	if class.Type == gatewayClassType {
+		handler, kind = &HTTPRouteHandler{}, "Gateway"
+	}
+	read := handler.PropertySchema()["rules"].Items.Properties
+	rules, _ := props["rules"].([]any)
+	for _, entry := range rules {
+		rule, _ := entry.(map[string]any)
+		for _, key := range slices.Sorted(maps.Keys(rule)) {
+			if _, ok := read[key]; ok || oam.IsNullValue(rule[key]) {
+				continue
+			}
+			_, err := refuseExpose(component, "rules", fmt.Sprintf(
+				"rules: the class %q is a %s, whose rules take %s and not %q; `hostnames` is the form that builds on both kinds of class",
+				class.Name, kind, strings.Join(slices.Sorted(maps.Keys(read)), ", "), key))
+			return err
+		}
+	}
+	return nil
 }
 
 // ruleHosts extracts the host of every entry in the ingress-style rules[] property.
@@ -435,7 +524,13 @@ func boolProp(props map[string]any, key string) (val, ok bool) {
 // raw annotation of the same key with another value is refused
 // (exposeAnnotations.set).
 func setAuthAnnotations(auth *oam.ClusterAuth, groups []string, platform *exposeAnnotations) error {
-	if err := platform.set(authURLAnnotation, auth.URL+"?allowed_groups="+strings.Join(groups, ","),
+	// Each name is escaped, so the sign-in reads it as written: "+" and "&"
+	// would otherwise change it or the query.
+	escaped := make([]string, len(groups))
+	for i, g := range groups {
+		escaped[i] = url.QueryEscape(g)
+	}
+	if err := platform.set(authURLAnnotation, auth.URL+"?allowed_groups="+strings.Join(escaped, ","),
 		"its allowedGroups property and the class's auth.url"); err != nil {
 		return err
 	}

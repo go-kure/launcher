@@ -272,8 +272,14 @@ func validateClusterAuth(path string, auth *ClusterAuth) error {
 	if strings.ContainsAny(auth.SigninURL, " \t\r\n") {
 		return refuse(".signinURL", "write the url without spaces")
 	}
-	if _, err := url.Parse(auth.SigninURL); err != nil {
+	signin, err := url.Parse(auth.SigninURL)
+	if err != nil {
 		return refuse(".signinURL", "the sign-in url does not parse")
+	}
+	// A relative address has neither a scheme nor a host; an address with
+	// either needs a host name.
+	if (signin.Scheme != "" || signin.Host != "") && signin.Hostname() == "" {
+		return refuse(".signinURL", "the sign-in url has no host name")
 	}
 	for i, header := range auth.ResponseHeaders {
 		field := fmt.Sprintf(".responseHeaders[%d]", i)

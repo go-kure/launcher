@@ -341,10 +341,66 @@ func TestExposeClass_Shorthand(t *testing.T) {
 	}
 }
 
+// A rule is written for the kind of the class. A key that kind does not read is
+// refused: dropped, it would open more than the author wrote.
+func TestExposeClass_RuleKeys(t *testing.T) {
+	const (
+		ingressRule = "host: app.example.com, paths: [{path: /private}]"
+		matches     = "matches: [{path: {type: PathPrefix, value: /api}}]"
+	)
+	for _, tc := range []struct{ name, class, rule, key string }{
+		{"host and paths on a Gateway", "internal", ingressRule, "host"},
+		{"paths on a Gateway", "internal", "paths: [{path: /private}]", "paths"},
+		{"matches on an Ingress", "public", matches, "matches"},
+		{"unknown on a Gateway", "internal", "bogus: 1", "bogus"},
+		{"unknown on an Ingress", "public", ingressRule + ", bogus: 1", "bogus"},
+		{"mixed on a Gateway", "internal", matches + ", paths: [{path: /private}]", "paths"},
+		{"mixed on an Ingress", "public", ingressRule + ", filters: []", "filters"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			class, kind := `"nginx"`, "IngressClass"
+			if tc.class == "internal" {
+				class, kind = `"office"`, "Gateway"
+			}
+			_, _, err := buildPVCDocsWithProfile(t, exposeTrait("class: "+tc.class+", rules: [{"+tc.rule+"}]"), routeProfile)
+			requireRefused(t, err, `"`+tc.key+`"`, class, kind, "`hostnames`")
+		})
+	}
+	// hostnames builds on both.
+	for _, class := range []string{"public", "internal"} {
+		buildExpose(t, exposeTrait("class: "+class+", hostnames: [app.example.com]"), routeProfile)
+	}
+}
+
+// Each group reaches the sign-in as written.
+func TestExposeClass_Groups(t *testing.T) {
+	const host = "hostnames: [app.example.com], "
+	docs, _ := buildExpose(t, exposeTrait(host+`allowedGroups: ["r&d", "all staff", "a+b"]`), routeProfile)
+	_, annotations := ingressOf(t, docs)
+	const want = "https://auth.example.com/oauth2/auth?allowed_groups=r%26d,all+staff,a%2Bb"
+	if got := annotations["nginx.ingress.kubernetes.io/auth-url"]; got != want {
+		t.Errorf("auth-url = %v, want %s", got, want)
+	}
+	_, _, err := buildPVCDocsWithProfile(t, exposeTrait(host+`allowedGroups: ["a,b"]`), routeProfile)
+	requireRefused(t, err, "allowedGroups", "comma")
+}
+
 // Where rules and hostnames are both written the rules drive routing, the
-// certificate covers the routed hosts only, and every written host is held to
-// the class.
+// certificate covers the routed hosts only, each once and in order, and every
+// written host is held to the class and the issuer.
 func TestExposeClass_RulesAndHostnames(t *testing.T) {
+	const prodZone = classProfileHead + "  classes:\n" + nginxClass +
+		"    - {name: letsencrypt, type: cert-manager.io/v1/ClusterIssuer, serves: [public], zones: [prod.example.com]}\n"
+	_, _, unrouted := buildPVCDocsWithProfile(t, exposeTrait("rules: [{host: app.prod.example.com, paths: [{path: /}]}], hostnames: [dev.example.com]"), prodZone)
+	requireRefused(t, unrouted, "dev.example.com", `"letsencrypt"`)
+
+	rule := func(host string) string { return "{host: " + host + ".example.com, paths: [{path: /}]}" }
+	twice, _ := buildExpose(t, exposeTrait("rules: ["+rule("a")+", "+rule("a")+", "+rule("b")+"]"), routeProfile)
+	twiceSpec, _ := ingressOf(t, twice)
+	if got := fmt.Sprint(twiceSpec["tls"].([]any)[0].(map[string]any)["hosts"]); got != "[a.example.com b.example.com]" {
+		t.Errorf("tls hosts = %s, want a then b, each once", got)
+	}
+
 	const rules = "rules: [{host: main.example.com, paths: [{path: /}]}]"
 	docs, _ := buildExpose(t, exposeTrait(rules+", hostnames: [extra.example.com]"), routeProfile)
 	spec, _ := ingressOf(t, docs)

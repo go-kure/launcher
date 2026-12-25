@@ -7,10 +7,9 @@ import (
 )
 
 // exposeConsumedByRule are the properties the rule reads and takes off the trait
-// it emits, on either type of class. "tls" is no expose property: the rule
-// manages the TLS entry of an Ingress itself. "hostnames" is consumed on an
-// ingress only, a route having the field.
-var exposeConsumedByRule = []string{"class", "httpsRedirect", "allowedGroups", "secretName", "tls"}
+// it emits, on either type of class. "hostnames" is consumed on an ingress only,
+// a route having the field.
+var exposeConsumedByRule = []string{"class", "httpsRedirect", "allowedGroups", "secretName"}
 
 // exposeBuiltPlaces are, per emitted trait, the paths the rule builds from a key
 // itself. They are declared beside LowerTrait and held to what it emits by the

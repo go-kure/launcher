@@ -93,6 +93,8 @@ func TestParseClusterProfile_Refusals(t *testing.T) {
 		{"auth url of a port only", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://:443/oauth2/auth'}}]", "spec.classes[0].auth.url", "absolute http or https"},
 		{"auth url of a form feed", "classes: [{name: a, type: " + icType + `, auth: {url: "\f"}}]`, "spec.classes[0].auth.url", "absolute http or https"},
 		{"auth sign-in url with a space", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x', signinURL: 'https://a.example.com/a b'}}]", "spec.classes[0].auth.signinURL", "without spaces"},
+		{"auth sign-in url with a port and no host", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x', signinURL: 'https://:443/start'}}]", "spec.classes[0].auth.signinURL", "no host name"},
+		{"auth sign-in url with no authority", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x', signinURL: 'https:///start'}}]", "spec.classes[0].auth.signinURL", "no host name"},
 		{"auth sign-in url that does not parse", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x', signinURL: 'https://[broken'}}]", "spec.classes[0].auth.signinURL", "does not parse"},
 		{"auth with an unknown key", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x', allowedGroups: [a]}}]", "", "field allowedGroups not found"},
 		{"null auth", "classes: [{name: a, type: " + icType + ", auth: null}]", "spec", nullRefusal},

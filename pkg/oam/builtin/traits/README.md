@@ -217,9 +217,14 @@ alias the Cluster Profile's [classes](/site/content/api-reference/oam/transform-
 resolve to a `gateway.networking.k8s.io/v1/Gateway` or `networking.k8s.io/v1/IngressClass`
 class; the type of the class decides between an `httproute` and an `ingress` trait.
 
-- `class: public` needs a class that serves `public`. The default does not stand in.
-- `class: internal` takes the class that serves `internal`, else the default class, with a warning.
+- `class: public` and `class: internal` each need a class that serves the alias. The default does
+  not stand in for either.
 - Without `class` the trait takes the default class of the two types. With none, the build fails.
+
+`rules` take the form of the class's type: an `ingress` rule (`host`, `paths`) on an
+IngressClass, an `httproute` rule (`matches`, `backendRefs`, `filters`, `timeouts`) on a Gateway.
+A key of the other form is refused, so that no host or path is dropped. `hostnames` alone builds
+on both; a path that builds on both kinds cannot be written today.
 
 The class also says which host names it accepts (`hostnames`), where its traffic comes from
 (`trafficFrom`, without which no NetworkPolicy admits it, with a warning) and, on an
@@ -258,8 +263,9 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
   `managedTLS` as well: it is consumer-supplied, never author-supplied. Authored on an
   `ingress` trait it is refused (`ErrPlatformReserved`). An `ingress` trait's own
   `tls[].secretName` is used as written, and no hook is asked for it.
-- **Hosts** of both routes are held to the class's `hostnames`; with none stated they are not
-  checked, with a warning. Both accept a bare `hostnames: [...]` shorthand when `rules` is
+- **Hosts** of both routes are held to the class's `hostnames`, and on an IngressClass also to
+  the signing issuer's `zones`. Where neither is stated, they are not checked, with a warning.
+  Both accept a bare `hostnames: [...]` shorthand when `rules` is
   absent, each expanding it the way its own controller expects: an Ingress gets one rule per
   host with `path: /` + the component service port and drops `hostnames`; an HTTPRoute gets a
   single catch-all rule backed by the component service and keeps `hostnames` on the route,
@@ -271,7 +277,8 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
   `auth-signin` / `auth-response-headers` annotations from the class's `auth.url`,
   `auth.signinURL` and `auth.responseHeaders`. These annotations work with ingress-nginx only:
   on another controller the application stays open. `allowedGroups` must be non-empty, and the
-  class must state `auth` or the trait is rejected.
+  class must state `auth` or the trait is rejected. The groups go to the sign-in as one
+  comma-separated list, each name query-escaped; a name that holds a comma is refused.
 - **The annotations expose writes** (go-kure/launcher#790). On the ingress path the rule
   writes up to six annotations: `cert-manager.io/cluster-issuer`, and under
   `nginx.ingress.kubernetes.io/` the keys `ssl-redirect`, `force-ssl-redirect`, `auth-url`,

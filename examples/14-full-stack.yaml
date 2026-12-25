@@ -31,11 +31,8 @@ spec:
     # ClusterProfile. See 03-webservice-with-tls.yaml.
     - type: expose
       properties:
-        rules:
-        - host: app.example.com
-          paths:
-          - path: /
-            port: 8080
+        hostnames:
+        - app.example.com
     - type: certificate
       properties:
         name: public-tls
@@ -77,11 +74,8 @@ spec:
     - type: expose
       properties:
         class: internal
-        rules:
-        - host: api.internal.example.com
-          paths:
-          - path: /
-            port: 9090
+        hostnames:
+        - api.internal.example.com
 
   # --- worker: external-secret + configmap ---
   - name: worker

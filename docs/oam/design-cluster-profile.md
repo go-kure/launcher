@@ -119,6 +119,9 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
   default. So `public` is never both a Gateway and an IngressClass.
 - `tls` says who holds a Gateway's certificates. It takes `gateway`, the Gateway's own
   listener. `listenerSet` is designed and not built yet.
+- `hostnames` are the host names the router takes for the class; on a Gateway, the host names of
+  its listeners. A route written without host names answers for the names of those listeners, so
+  the class's `hostnames` still bound it.
 - `preferred` is one of the class's own `*.` wildcards in `hostnames`.
 - `trafficFrom` lists where the router connects from: each source a `namespace` and, optionally,
   a `podSelector` with `matchLabels`.
