@@ -55,7 +55,8 @@ var exposureInputs = map[string]oam.PropertySchema{
 	}},
 	"hosts": {Type: oam.PropertyTypeObject, AdditionalPropertiesSchema: &oam.PropertySchema{Type: oam.PropertyTypeString}},
 	// The schema check lets a string declare properties, which declare nothing.
-	// Only below an object does an expression get as far as asking for one.
+	// An expression gets as far as asking for one only where the type is not
+	// checked, below an object or on a union.
 	"odd": {Type: oam.PropertyTypeObject, Properties: map[string]oam.PropertySchema{
 		"name": {Type: oam.PropertyTypeString, Properties: map[string]oam.PropertySchema{"exposure": gatewayClass}},
 	}},
