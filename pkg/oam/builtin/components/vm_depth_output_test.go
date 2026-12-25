@@ -3,6 +3,7 @@ package components_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -107,6 +108,84 @@ func fullVMAgent() map[string]any {
 	return props
 }
 
+func fullVMAlert() map[string]any {
+	props := vmFullParts()
+	props["datasource"] = map[string]any{"url": "http://metrics:8428"}
+	props["notifiers"] = []any{map[string]any{"url": "http://alerts:9093"}}
+	props["remoteRead"] = map[string]any{"url": "http://metrics:8428"}
+	props["remoteWrite"] = map[string]any{"url": "http://metrics:8428", "concurrency": 2}
+	props["evaluationInterval"] = "30s"
+	props["externalLabels"] = map[string]any{"cluster": "a", "gone": nil}
+	props["ruleSelector"] = map[string]any{"matchLabels": map[string]any{"team": "a", "gone": nil}}
+	return props
+}
+
+func fullVMAlertmanager() map[string]any {
+	props := vmFullParts()
+	props["retention"] = "120h"
+	props["configSecret"] = "alertmanager"
+	props["routePrefix"] = "/"
+	props["claimTemplates"] = []any{map[string]any{
+		"metadata": map[string]any{"name": "extra"},
+		"spec":     map[string]any{"accessModes": []any{"ReadWriteOnce"}, "resources": map[string]any{"requests": map[string]any{"storage": "1Gi", "gone": nil}}},
+	}}
+	props["tracingConfig"] = map[string]any{"endpoint": "otel:4317", "insecure": true}
+	return props
+}
+
+func fullVMAlertmanagerConfig() map[string]any {
+	return map[string]any{
+		"route": map[string]any{
+			"receiver": "team", "group_by": []any{"alertname"},
+			"routes": []any{map[string]any{"receiver": "team", "matchers": []any{`severity="page"`}}},
+		},
+		"receivers": []any{map[string]any{
+			"name":            "team",
+			"webhook_configs": []any{map[string]any{"url": "http://hooks:8080", "send_resolved": true}},
+			"webex_configs":   []any{map[string]any{"room_id": "room"}},
+		}},
+		"inhibit_rules":  []any{map[string]any{"equal": []any{"alertname"}, "source_matchers": []any{`severity="page"`}}},
+		"time_intervals": []any{map[string]any{"name": "nights", "time_intervals": []any{map[string]any{"weekdays": []any{"saturday"}}}}},
+	}
+}
+
+func fullVMAuth() map[string]any {
+	props := vmFullParts()
+	props["selectAllByDefault"] = true
+	props["userSelector"] = map[string]any{"matchLabels": map[string]any{"team": "a", "gone": nil}}
+	props["unauthorizedUserAccessSpec"] = map[string]any{
+		"url_prefix": "http://metrics:8428",
+	}
+	props["ingress"] = map[string]any{"class_name": "nginx", "host": "metrics.example.com", "labels": map[string]any{"team": "a", "gone": nil}}
+	return props
+}
+
+// TestVMDepth_UnsignedModulus: modulus is unsigned 64 bits wide, and a value
+// above the signed maximum builds as it did before the fields below a property
+// were published (go-kure/launcher#2069).
+func TestVMDepth_UnsignedModulus(t *testing.T) {
+	props := fullVMSingle()
+	props["inlineRelabelConfig"] = []any{map[string]any{"action": "hashmod", "source_labels": []any{"a"}, "target_label": "b", "modulus": uint64(1) << 63}}
+	got, err := buildWorkload("vm-single", props)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	if !strings.Contains(got, "modulus: 9223372036854775808") {
+		t.Errorf("the build does not write the modulus:\n%s", got)
+	}
+}
+
+// TestVMDepth_RefusesOutsideCRDSet: a value outside a fixed set the CRD has,
+// which the build took before, is refused.
+func TestVMDepth_RefusesOutsideCRDSet(t *testing.T) {
+	props := fullVMAgent()
+	props["logLevel"] = "loud"
+	_, err := buildWorkload("vm-agent", props)
+	if err == nil || !strings.Contains(err.Error(), "logLevel: value loud not in allowed set") {
+		t.Errorf("err = %v, want logLevel refused by its set", err)
+	}
+}
+
 // TestVMDepth_SameOutput holds what a full document of a VictoriaMetrics kind
 // builds: publishing the fields below a property changes no output
 // (go-kure/launcher#2069). UPDATE_VM_GOLDEN=1 writes the files.
@@ -117,6 +196,10 @@ func TestVMDepth_SameOutput(t *testing.T) {
 	}{
 		{kind: "vm-single", golden: "vm_depth_single.golden.yaml", props: fullVMSingle()},
 		{kind: "vm-agent", golden: "vm_depth_agent.golden.yaml", props: fullVMAgent()},
+		{kind: "vm-alert", golden: "vm_depth_alert.golden.yaml", props: fullVMAlert()},
+		{kind: "vm-alertmanager", golden: "vm_depth_alertmanager.golden.yaml", props: fullVMAlertmanager()},
+		{kind: "vm-alertmanager-config", golden: "vm_depth_alertmanager_config.golden.yaml", props: fullVMAlertmanagerConfig()},
+		{kind: "vm-auth", golden: "vm_depth_auth.golden.yaml", props: fullVMAuth()},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			got, err := buildWorkload(tc.kind, tc.props)
