@@ -82,10 +82,18 @@ func packageSecrets(t *oam.Transformer, pkg *Package) (map[string]secretDecl, er
 	decls := map[string]secretDecl{}
 	for i, c := range pkg.Spec.Components {
 		for j, trait := range c.Traits {
+			of := indexed(indexed("spec.components", i)+".traits", j)
+			// A name that two trait Kinds claim says nothing of which secrets
+			// there are, so it is refused before the values are held to them.
+			if short, _, _ := strings.Cut(trait.Type, "@"); short == "secret" {
+				if _, err := t.ResolveTraitType(trait.Type); errors.Is(err, oam.ErrTypeReferenceAmbiguous) {
+					return nil, errors.Errorf("package %s: %s.type: %w", pkg.Metadata.Name, of, err)
+				}
+			}
 			if !isSecretTrait(t, trait.Type) {
 				continue
 			}
-			at := indexed(indexed("spec.components", i)+".traits", j) + ".properties."
+			at := of + ".properties."
 			refuse := func(field, text string) error {
 				return errors.Errorf("package %s: %s%s: %s", pkg.Metadata.Name, at, field, text)
 			}

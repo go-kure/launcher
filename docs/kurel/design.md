@@ -2020,8 +2020,9 @@ environment variable.
   is one Secret: with a store the build writes one `ExternalSecret`, without a store the user
   creates the Secret once. Each trait delivers the keys to its own component. **What defines the Secret must be equal in every declaration**: `name`, `description`,
   `optional`, and each key with its `required`. **How each component reads it** (`env`, `file`, or
-  not at all) is its own choice. A difference in the first group, among the declarations of the
-  components the build keeps, stops the build with an error that names both components. The shared `ExternalSecret` goes with the first component that declares it,
+  not at all) is its own choice. A difference in the first group, among the `secret` traits the
+  build keeps (a component or a trait that a `when` switches off is left out), stops the build with
+  an error that names both components. The shared `ExternalSecret` goes with the first component that declares it,
   in build order (§9 item 6). It carries the application labels only (`<domain>/application`,
   `app.kubernetes.io/name`, `instance`, `version`, `managed-by`): no `<domain>/component` label and no
   component's `metadata` trait content, so moving a declaration never changes the object.
@@ -2089,8 +2090,8 @@ secrets:
 ```
 
 Order of the store key, first match wins: the values' `remoteKey`, then the `keyPattern` of the store
-in use, then the default. `kurel describe` and the report of a build say what to provide, in plain
-words:
+in use, then the default. The library gives the list of what to provide as data with the build
+(`PolicyResult.Secrets`). `kurel describe` and the report of a build say it in plain words:
 
 ```
 # no secret store in the platform file
@@ -2720,7 +2721,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 17 | Model engine | Enable cel-go's Encoders, Math, Regex, Sets, Network and two-variable comprehensions at pinned versions, with optional types; launcher's own `sha256`, sorted `json.encode`, and `quantity` with `string(quantity)`; the stored function list updated; a twice-built byte comparison per function (§8.1). | `pkg/oam/model/celenv.go`, `testdata/celenv1-functions.txt` |
 | 18 | Build | The automatic `checksum/<name>` pod annotation for a ConfigMap or Secret the build generates, over the exact bytes of §8.4, on Deployments, StatefulSets and DaemonSets only; the `reloader` section for `secret` traits; the report lines for Jobs and for a Secret whose change restarts nothing (§8.4). | new; no checksum code in `pkg/oam` today |
 | 19 | Docs | An "Expressions" page on the docs site, with the Helm comparison (§8.3). | only `pkg/oam/model/README.md` |
-| 20 | Traits | The `secret@v1` trait: one Secret per name, the equality rule for two declarations, per-key `env` and `file` delivery, an `ExternalSecret` through the existing `external-secret` code where the profile has a store, the printed list otherwise; the store chosen by the values or the profile default; the key order values, `keyPattern`, default; the printed "put ... at ... in store ..." line (§7). It replaces today's `secret` trait, which writes a Secret from values in the document. | partly: the trait is in `pkg/oam/builtin/traits/secret.go`, a package's values, reads and optional secrets in `pkg/kurel/secrets.go` and `pkg/oam/model/secrets.go`; the printed list and lines are new |
+| 20 | Traits | The `secret@v1` trait: one Secret per name, the equality rule for two declarations, per-key `env` and `file` delivery, an `ExternalSecret` through the existing `external-secret` code where the profile has a store, the printed list otherwise; the store chosen by the values or the profile default; the key order values, `keyPattern`, default; the printed "put ... at ... in store ..." line (§7). It replaces today's `secret` trait, which writes a Secret from values in the document. | partly: the trait is in `pkg/oam/builtin/traits/secret.go`, a package's values, reads and optional secrets in `pkg/kurel/secrets.go` and `pkg/oam/model/secrets.go`; the list as data is `PolicyResult.Secrets`; the printed list and lines are new |
 | 21 | Vocabulary | One table of aliases (API kinds, meaning, fallback) and well-known facts; `kurel validate` checks against it; the docs page "Vocabulary" is generated from it (§5.1). | new, suggested `pkg/oam/vocabulary.go` |
 | 22 | Inputs | The built-in input type `image`: parts, `.ref`, a string split into parts, merge by part; the `allowedRegistries` check on the `registry` part; `kurel images`; the `validate` warning for an image not read from an image input (§3.3.1). | new |
 | 23 | Package | The `Schema` kind, usable as an input type in a `Package` and a `Model` (§3.3.2). | new |
