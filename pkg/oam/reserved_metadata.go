@@ -52,7 +52,7 @@ const (
 
 // platformAnnotated is implemented by a config that writes annotations launcher
 // took from the platform's own input, not from the document: the ones the
-// `expose` rule derives from a ClusterProfile capability, which the `ingress`
+// `expose` rule derives from the Cluster Profile's classes, which the `ingress`
 // trait carries apart from the authored ones. The reserved-key check passes an
 // annotation of the config's objects whose key and value are both in the answer.
 // It vouches for a pair, not for a key: the same key with another value is

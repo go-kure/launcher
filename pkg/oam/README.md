@@ -581,9 +581,8 @@ error naming each candidate, because it would match nothing.
 A refusal that names a capability in its text is an `*oam.CapabilityError`, which `errors.As`
 finds: its `Capability` field is the key the text names (a `ClusterProfile` key, or for the three
 policy capability lists the Trait Kind they name), so a consumer never reads the message to learn
-it. Four refusals cannot see the matched binding, the three of the policy's capability lists
-and the expose rule's "ext-auth is not offered" refusal, and they carry the Trait Kind (`expose`, even
-when the binding that matched is `expose.<scope>`). The text is unchanged, and `errors.Is` and `errors.As` still reach the `*PropertyError`,
+it. The three refusals of the policy's capability lists cannot see the matched binding, and
+they carry the Trait Kind. The text is unchanged, and `errors.Is` and `errors.As` still reach the `*PropertyError`,
 `*PolicyRefusal`, `*TransformError` or `ErrMissingCapability` inside
 (go-kure/launcher#1687; details under
 [Capability system](/site/content/api-reference/oam/policy-and-capability.md#capability-system)).

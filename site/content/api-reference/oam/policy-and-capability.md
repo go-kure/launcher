@@ -521,8 +521,9 @@ them.
 
 ## Capability system
 
-A capability-aware trait (`expose`) declares
-required platform inputs; the `ClusterProfile` provides them, and
+A trait handler or trait lowering rule may be capability-aware (`CapabilityAware`): it says
+whether the `ClusterProfile` must bind its type, and the build fails without a binding it must
+have. No built-in trait requires one. The `ClusterProfile` provides the platform inputs, and
 `CapabilityDefinition` rendering schemas validate the bindings of custom capabilities
 (`--strict-capabilities` turns warnings into errors).
 
@@ -531,8 +532,8 @@ validates a capability rendering of that type. It returns true when a registered
 trait handler or trait lowering rule implements `ValidateAndApplyDefaults`, or
 when a non-built-in type has a `CapabilityDefinition` whose schema is applied.
 With none of those validators, `EvaluateProfile` passes the binding through
-unchecked. A `pvc`, `certificate` or `external-secret` binding, scoped or not, is refused
-instead, by `EvaluateProfile` and by `Transform`: those traits take their class from the
+unchecked. A `pvc`, `certificate`, `external-secret` or `expose` binding, scoped or not, is
+refused instead, by `EvaluateProfile` and by `Transform`: those traits take their class from the
 profile's `classes`.
 
 **Pre-GA behavior change**: `EvaluateProfile` now also checks a binding whose type has
@@ -545,11 +546,10 @@ wrapped in an `*oam.CapabilityError`, which `errors.As` finds in the error that
 `Transform`, `TransformWithPolicy`, `EvaluateProfile` and
 `ValidateAuthoredPropertiesWithCapabilities` return. Its `Capability` field is the key the text
 names, so a caller that adds context reads the field and never the message. The key is a
-`ClusterProfile` key, `<type>` or `<type>.<scope>`. Four refusals carry the Trait Kind instead,
-because they cannot see which binding matched: the three by the policy's
+`ClusterProfile` key, `<type>` or `<type>.<scope>`. Three refusals carry the Trait Kind instead,
+because they cannot see which binding matched: those by the policy's
 `ForbiddenCapabilities`, `AllowedCapabilities` and `RequiredCapabilities` lists (class
-`RefusalTraitCapability`), and the `expose` rule's "ext-auth is not offered on this platform"
-refusal, whose key is `expose` even when the binding that matched is `expose.<scope>`. The error's `Error()` is the text
+`RefusalTraitCapability`). The error's `Error()` is the text
 the refusal had, and `errors.Is` and `errors.As` still reach what it wraps: a `*PropertyError`, a
 `*PolicyRefusal` under its `*ViolationError`, a `*TransformError` and `ErrMissingCapability`.
 **Breaking** only for a caller that compared the returned error with `==` or by type assertion.

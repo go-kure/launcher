@@ -821,8 +821,8 @@ type DocumentLoweringRule interface {
 // once (round 0) and returns what it emits unsealed and otherwise untouched, and the
 // caller's parse and Transform then treat that output exactly as if a person had
 // authored it. Emit the Application a person would write — for example an expose
-// trait with only its hostnames — and let Transform run the in-transform rules and
-// merge ClusterProfile capability rendering. A rule that copies capability rendering
+// trait with only its hostnames — and let Transform run the in-transform rules
+// against the ClusterProfile. A rule that copies capability rendering
 // into what it emits is writing platform-reserved values into authored input, and
 // Transform rejects them with ErrPlatformReserved.
 //
@@ -1275,9 +1275,8 @@ func (t *Transformer) RegisterBuiltinComponentLowering(r ComponentLoweringRule) 
 // binding" with no defaulting/validation). Without this check here, a future
 // TraitLoweringRule could implement CapabilityAware without ValidateAndApplyDefaults
 // and skip validation with no registration-time signal — exactly the class of bug
-// design-lowering-engine.md's "friction #2" records as fixed for "expose"
-// specifically (ExposeRule implements both today), but not closed structurally on
-// this general registration path until now.
+// design-lowering-engine.md's "friction #2" records as fixed for one rule, but not
+// closed structurally on this general registration path until now.
 func (t *Transformer) RegisterTraitLowering(r TraitLoweringRule) {
 	typeName := r.TraitType()
 	if typeName == "" {
@@ -2348,7 +2347,7 @@ func (t *Transformer) recordRuleTraits(namer *NameAllocator, claimed string, tra
 // capability processing any other authored trait gets, either via a registered
 // TraitLoweringRule next round or via applyTraits at settle time. Sealing them
 // anyway would (per the reasoning above) skip that processing entirely, silently
-// dropping capability rendering for a forwarded CapabilityAware trait such as expose.
+// dropping capability rendering for a forwarded CapabilityAware trait.
 // A trait isForwardedTrait finds in forwarded is left untouched here — no origin
 // stamp, no seal, no emitted-trait validation — exactly as if it still belonged to a
 // component no rule had ever claimed.
