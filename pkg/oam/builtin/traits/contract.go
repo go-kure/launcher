@@ -79,6 +79,19 @@ func (h *SecretHandler) ContractMetadata() oam.ContractMetadata {
 	return meta
 }
 
+// PlatformNeedsForTrait implements oam.TraitPlatformNeeds: a trait writes an
+// ExternalSecret only where it has a secret store, and one that holds a lowering
+// rule's literal values writes a Secret.
+func (h *SecretHandler) PlatformNeedsForTrait(trait oam.Trait) []oam.PlatformNeed {
+	if _, literal := trait.LiteralSecretData(); literal {
+		return nil
+	}
+	if _, store := trait.Class("store"); !store {
+		return nil
+	}
+	return h.ContractMetadata().PlatformNeeds
+}
+
 // ContractMetadata implements oam.ContractDescriber.
 func (h *NetworkPolicyHandler) ContractMetadata() oam.ContractMetadata {
 	return contract("networkpolicy")

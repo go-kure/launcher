@@ -12,7 +12,6 @@ import (
 	"github.com/go-kure/kure/pkg/stack"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -89,6 +88,7 @@ func (h *SecretHandler) PropertySchema() map[string]oam.PropertySchema {
 					"file":     str("The absolute path the key is mounted at, as a file."),
 					"required": {Type: oam.PropertyTypeBoolean, Description: "Whether the pod may not start without the key. Default true."},
 				},
+				Exclusive:   []oam.ExclusiveGroup{{Keys: []string{"env", "file"}}},
 				Description: "One key of the Secret.",
 			},
 			Description: "The keys the Secret holds, at least one.",
@@ -247,6 +247,13 @@ func readSecret(trait *oam.Trait, application, namespace string, props map[strin
 				return refuse("file %q is mounted by two keys", file)
 			}
 			seenFile[file] = true
+			for _, d := range deliveries {
+				for _, pair := range [][2]string{{file, d.file}, {d.file, file}} {
+					if d.file != "" && isBelow(pair[0], pair[1]) {
+						return refuse("file %q is below file %q; a key is mounted as a file, and nothing is mounted below a file", pair[0], pair[1])
+					}
+				}
+			}
 		default:
 			continue
 		}
@@ -376,10 +383,13 @@ func addExternalSecret(trait *oam.Trait, app *stack.Application, bundle *stack.B
 	if source.secretNameAuthored {
 		property = "secretName"
 	}
-	for _, kind := range []schema.GroupKind{externalSecretKind, secretKind} {
-		if err := trait.ClaimGeneratedObjectName(kind, app.Namespace, source.secretName, property, "", ""); err != nil {
-			return err
-		}
+	if err := trait.ClaimGeneratedObjectName(externalSecretKind, app.Namespace, source.secretName, property, "", ""); err != nil {
+		return err
+	}
+	// The operator writes the Secret, so no rule's claim of its name is this
+	// trait's own object.
+	if err := trait.ClaimObjectName(secretKind, app.Namespace, source.secretName, property); err != nil {
+		return err
 	}
 	def, err := oam.GeneratedName(application, "secret-"+source.name)
 	if err != nil {
@@ -538,9 +548,31 @@ func (c *secretDeliveryConfig) Generate(app *stack.Application) ([]*client.Objec
 	return objs, nil
 }
 
+// isBelow reports whether the clean path p is below dir.
+func isBelow(p, dir string) bool {
+	return strings.HasPrefix(p, strings.TrimSuffix(dir, "/")+"/")
+}
+
+// mountsOneKey reports whether m mounts one listed key of a Secret or ConfigMap
+// volume of pod, so that its mount path is a file.
+func mountsOneKey(pod *corev1.PodSpec, m corev1.VolumeMount) bool {
+	if m.SubPath == "" {
+		return false
+	}
+	named := func(items []corev1.KeyToPath) bool {
+		return slices.ContainsFunc(items, func(i corev1.KeyToPath) bool { return i.Path == m.SubPath })
+	}
+	for _, v := range pod.Volumes {
+		if v.Name == m.Name {
+			return v.Secret != nil && named(v.Secret.Items) || v.ConfigMap != nil && named(v.ConfigMap.Items)
+		}
+	}
+	return false
+}
+
 // check refuses what the pod cannot take: a Secret of another namespace, a
-// volume name or a mount path it already uses, and a variable a container
-// already has.
+// volume name or a mount path it already uses, a mount below a file, and a
+// variable a container already has.
 func (c *secretDeliveryConfig) check(ctx targetContext, objs []*client.Object, t resolvedTarget, namespace string, volumes []secretVolume) error {
 	if err := checkPodNamespace(t, namespace, namespace, secretTraitType, "reads", "Secret", c.secretName,
 		"put the workload in the application's namespace"); err != nil {
@@ -562,6 +594,19 @@ func (c *secretDeliveryConfig) check(ctx targetContext, objs []*client.Object, t
 			for _, m := range v.mounts {
 				if err := checkContainerMountPath(container, m.MountPath, secretTraitType, "change the file of this secret trait, or drop one of the two"); err != nil {
 					return errors.Errorf("%w (container %q of %s/%s)", err, container.Name, t.workload.kind, t.workload.name)
+				}
+				for _, other := range container.VolumeMounts {
+					var lower, upper string
+					switch {
+					case isBelow(other.MountPath, m.MountPath):
+						lower, upper = other.MountPath, m.MountPath
+					case isBelow(m.MountPath, other.MountPath) && mountsOneKey(t.workload.podSpec, other):
+						lower, upper = m.MountPath, other.MountPath
+					default:
+						continue
+					}
+					return errors.Errorf("secret %q: mountPath %q is below %q, which is a file, in container %q of %s/%s; nothing is mounted below a file, so change one of the two",
+						c.name, lower, upper, container.Name, t.workload.kind, t.workload.name)
 				}
 			}
 		}

@@ -892,7 +892,10 @@ in place of its static list. The `cnpg-cluster` handler does so: it adds
 `barmancloud.cnpg.io` when its `plugins` or `externalClusters[].plugin` carry an enabled
 `barman-cloud.cloudnative-pg.io` entry, so a `postgresql` that archives or recovers
 through the plugin, even by the name of a store it does not emit, reports it, and one
-that does neither reports `postgresql.cnpg.io` only. It follows
+that does neither reports `postgresql.cnpg.io` only. A trait handler answers per trait through
+the optional `TraitPlatformNeeds` (`PlatformNeedsForTrait(trait Trait) []PlatformNeed`), as the
+`secret` trait does: it adds `external-secrets.io` only where it writes an `ExternalSecret`. It
+follows
 `ConsumedCapabilities` (see [Transform and lowering](transform-and-lowering.md)): a
 report, nothing enforced, nil when nothing declared a need, and not produced by
 `LowerRaws`, which returns no result. The report reads the components of the lowered

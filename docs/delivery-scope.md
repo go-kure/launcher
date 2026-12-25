@@ -2356,8 +2356,8 @@ and by scope, whatever component or trait emits it.
     token; their `secretTemplate.format`, a text template the operator runs with the account's
     username, password, host and port, which could hold a literal credential; and the addresses (`host`, the S3 `endpoint`, the Azure `serviceURL`), which no
     policy reads. A `mariadb` lowering rule or model is a separate layer, not built.
-- **Shipped: the `secret` kind** (`secret.go`), the one way a document writes values into a
-  Secret (§4.3).
+- **Shipped: the `secret` kind** (`secret.go`), a Secret with the values the document writes
+  (§4.3).
   - It projects a v1 Secret through the parser and the generator of `secretValues`
     (`ParseSecretProperties`, `GenerateSecret`): `stringData`, `data`, `type`,
     `immutable`. Every entry is emitted under `data`, base64 and not encrypted, and no

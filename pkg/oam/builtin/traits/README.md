@@ -1757,10 +1757,10 @@ traits:
 
 **The store's keys.** `keyPattern` on the store class fills `{namespace}`, `{name}` (the
 application) and `{secret}`. A pattern without `{secret}` is accepted, and then every secret of an
-application reads one store entry: two keys of one name get the same value. **Every declared key
-needs its property in the store, a `required: false` one too**: an empty value is enough, and the
-pod then gets an empty variable or an empty file. A missing property fails the sync of the whole
-Secret.
+application that writes no `remoteKey` reads one store entry: two keys of one name get the same
+value unless `properties` sets them apart. **Every declared key needs its property in the store,
+a `required: false` one too**: an empty value is enough, and the pod then gets an empty variable or
+an empty file. A missing property can fail the sync of the whole Secret.
 
 **Delivery.**
 
@@ -1773,6 +1773,8 @@ Secret.
   restarts.
 - Refused: a target without a pod template launcher can write, a variable a container already has, a
   mount path or volume name already in use, and a workload of another namespace.
+- Refused too: a `file` below another `file` of this or another `secret` trait, a `file` below a
+  single mounted key of a Secret or ConfigMap, and a `file` above a mount the container has.
 
 **Several components, one secret.** Each carries a `secret` trait with the same `name`. There is one
 Secret and at most one `ExternalSecret`. `name`, `description`, `optional`, each key with its
@@ -1786,14 +1788,17 @@ application labels only, no `gokure.dev/component` label, and `metadata`, `prune
 declares it, so moving a declaration does not change the object.
 
 **Cluster limits the build cannot see.** It does not check that the Secret or the store key exists,
-and a changed Secret restarts no pod.
+and a changed Secret restarts no pod. It does not compare the name of the Secret the operator writes
+with a Secret a `manifests` or `passthrough` component carries: under one name both write one
+object, and each can overwrite the other's data.
 
 ### A Secret with literal values
 
 A lowering rule can give the trait the values of the Secret to write, with
 `(*oam.Trait).SetLiteralSecretData`; no document can. The `helm` component does this for
 `secretValues`. Such a trait takes `name` and an empty `keys`, and no other property. It writes one
-Secret `<component>-<name>`, owned by the component: its selector labels, the application namespace
+Secret, named `<component>-<name>` unless the rule set the object's whole name (`SetObjectName`, as
+`helm` does), owned by the component: its selector labels, the application namespace
 (or the Flux namespace, when the component's Flux object reads it by name, see above), and the
 component's pruning and replacement traits.
 
@@ -2094,7 +2099,8 @@ as its `ContractMetadata.PlatformNeeds`, whether or not any platform provides it
 constants of `pkg/oam/builtin/components` (`contract.go`), so a kind and a trait that emit
 objects of one group name one constant. `PolicyResult.PlatformNeeds` reports the needs of
 the traits of each lowered component beside the component's own, one name where both
-declare it.
+declare it. A handler that implements `oam.TraitPlatformNeeds` answers for each trait instead of
+with that list: the `secret` trait reports its need only where it writes an `ExternalSecret`.
 
 Each need also states the kinds the trait can write, as `group/version/Kind`, the optional ones
 included (`PlatformNeed.Kinds`). Of a need without a When, `Transformer.CanFill` asks a ClusterProfile
@@ -2109,9 +2115,10 @@ for each of them, and `pkg/oam/jsonschema` publishes them as `x-launcher-api-kin
 | `httproute` | `gateway.networking.k8s.io` | `HTTPRoute` |
 | `monitoring` | `operator.victoriametrics.com` | `VMServiceScrape` or `VMPodScrape`, and `VMRule` with `rules` |
 | `expose` | `gateway.networking.k8s.io`, with When `a Gateway class` | nothing itself: it lowers into `ingress` or `httproute` |
+| `secret` | `external-secrets.io`, with When `the Cluster Profile lists a ClusterSecretStore` | `ExternalSecret`, with a secret store |
 
 Every other trait declares none: its objects are of core Kubernetes (`ingress`,
-`networkpolicy`, `scaler`, `pvc`, `configmap`, `secret`, `rbac`, `disruption`) or it writes
+`networkpolicy`, `scaler`, `pvc`, `configmap`, `rbac`, `disruption`) or it writes
 no object of its own. The `ingress` trait with `managedTLS`, or the cert-manager issuer
 annotation `expose` sets, emits an Ingress and no Certificate (cert-manager's ingress
 shim creates it in the cluster), so it declares nothing.
