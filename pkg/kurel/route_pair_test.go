@@ -141,7 +141,8 @@ func TestRoutePair_Emitted(t *testing.T) {
 	const expose = "{type: expose@v1, properties: {class: public, classType: gateway, hostnames: [app.edge.example.com]}}"
 	trait := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Trait\nmetadata:\n  name: front.example.test\n  version: v1\n" +
 		"spec:\n  supports: [\"*\"]\n  carrierTraits:\n    - id: web\n      type: expose@v1\n" +
-		"      properties: {class: public, classType: gateway, hostnames: [app.edge.example.com]}\n"
+		// The carrier has no Service of its own, so the trait names one.
+		"      properties: {class: public, classType: gateway, hostnames: [app.edge.example.com], serviceName: frontend, servicePort: 8080}\n"
 	part := checkDoc("site.example.test", "  outputs: {}\n  components:\n    - id: web\n      type: webservice@v1\n"+
 		"      properties: {image: \"ghcr.io/example/site:v1.0.0\", port: 8080}\n      traits:\n        - "+expose+"\n")
 	for name, app := range map[string]string{
