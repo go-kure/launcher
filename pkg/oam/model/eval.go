@@ -581,7 +581,7 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 		s.reads = appendComponentReads(s.reads, ast, w.conds)
 		s.readsLoop = s.readsLoop || spec.loop != "" && readsIdent(ast, spec.loop)
 		s.inputReads = append(s.inputReads, inputReadsOf(ast)...)
-		prog, err := env.Program(ast, cel.CostLimit(maxExpressionCost), cel.CostTrackerOptions(callCosts()...), cel.CustomDecorator(compareDecorator), cel.CustomDecorator(platformDecorator(questions)), cel.CustomDecorator(chargeDecorator),cel.InterruptCheckFrequency(interruptCheckFrequency))
+		prog, err := env.Program(ast, cel.CostLimit(maxExpressionCost), cel.CostTrackerOptions(callCosts()...), cel.CustomDecorator(compareDecorator), cel.CustomDecorator(platformDecorator(questions)), cel.CustomDecorator(chargeDecorator), cel.InterruptCheckFrequency(interruptCheckFrequency))
 		if err != nil {
 			return nil, invalid(path, "%s", err)
 		}
