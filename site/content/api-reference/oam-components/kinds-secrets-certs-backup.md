@@ -644,6 +644,17 @@ decoded strictly at every depth: an unknown key is refused wherever it sits
   VolSync's CRDs default no field under `spec`, so no authored zero is
   replaced by a CRD default.
 
+**The published schema** describes every field below `trigger`, the movers and
+`external` to the full depth of the type, with its type, description and
+required mark. Below a mover only `copyMethod` publishes a fixed set,
+because the CRDs put a set on no other field. So these take any value of their
+type in the schema, though the Kubernetes type they come from names a few, and the
+API server or the operator decides: `accessModes`, `cacheAccessModes`,
+`configAccessModes`, `volumeMode`, `serviceType`, the `operator` of each match
+expression and node selector requirement under `moverAffinity`, and the policy and
+profile types under `moverSecurityContext`. `external.parameters` is a map of
+strings with any keys.
+
 **The kinds' required lists are generated** (see
 ["Required fields a kind writes unauthored and does not refuse"](conventions.md#required-fields-a-kind-writes-unauthored-and-does-not-refuse)): every
 field the API requires that the Go type writes whether or not it was
@@ -735,7 +746,8 @@ profile; the `volsync` trait still takes its class defaults from it.
 **Not refused:**
 - a required field the type omits when it is not authored: the object shows
   the omission, and the API server refuses it;
-- every other value rule of the CRDs (enumerations, patterns, minima).
+- every other value rule of the CRDs (patterns, minima, and `copyMethod`'s set
+  when the handler is called without the schema check, which holds it).
 
 **Two fields the linked Kubernetes type holds and the CRDs do not are
 refused when authored:** `<mover>.moverVolumes[].volumeSource.secret.defaultUser`

@@ -29,10 +29,15 @@ func (h *ReplicationDestinationHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level ReplicationDestinationSpec field by
-// its json name. Each mover is an open object whose content is checked by the
-// strict decode, not by this schema.
+// its json name, and below it the fields of its API type.
 func (h *ReplicationDestinationHandler) PropertySchema() map[string]oam.PropertySchema {
-	return oam.DeclareBounds(volsyncSchema("ReplicationDestination", "sizes the volume the data is received into"), volsyncBounds(false))
+	return derivedSchema("replicationdestination", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ReplicationDestinationHandler) schema() map[string]oam.PropertySchema {
+	schema := volsyncSchema("ReplicationDestination", "sizes the volume the data is received into")
+	return oam.DeclareBounds(withAPIDepth("replicationdestination", schema), volsyncBounds(false))
 }
 
 // replicationDestinationKind is the replicationdestination kind: see

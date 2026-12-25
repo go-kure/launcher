@@ -930,11 +930,11 @@ func monitoringKindRows() []boundRow {
 }
 
 // volsyncKindRows are the bounds of replicationsource and replicationdestination,
-// whose movers are open nodes held by enforceVolsyncMovers: the capacity each
-// provisions, its cpu and memory, the capabilities an rsync-over-SSH mover is run
-// with (it adds seven whenever it is authored), and the HostProcess switch of the
-// movers that have a security context. A passing document authors no mover, so the
-// row authors the one it changes.
+// held by enforceVolsyncMovers: the capacity each mover provisions, its cpu and
+// memory, the capabilities an rsync-over-SSH mover is run with (it adds seven
+// whenever it is authored, so the bound is on the mover), and the HostProcess
+// switch of the movers that have a security context. A passing document authors
+// no mover, so the row authors the one it changes.
 func volsyncKindRows() []boundRow {
 	var rows []boundRow
 	for _, kind := range []struct {
@@ -949,28 +949,30 @@ func volsyncKindRows() []boundRow {
 			map[string]string{"rsync": "capacity", "rsyncTLS": "capacity", "rclone": "capacity", "restic": "capacity"}},
 	} {
 		for _, mover := range kind.movers {
-			row := func(class oam.RefusalClass, relax knob, change ...set) boundRow {
-				return boundRow{typ: kind.typ, path: mover, class: class, change: change, relax: relax}
+			row := func(path string, class oam.RefusalClass, relax knob, change ...set) boundRow {
+				return boundRow{typ: kind.typ, path: path, class: class, change: change, relax: relax}
 			}
+			capacity := mover + "." + kind.capacity[mover]
 			rows = append(rows,
-				row(oam.RefusalStorageMaximum, anyStorage, set{at: mover + "." + kind.capacity[mover], value: "1Ti"}),
-				row(oam.RefusalResourceMaximum, anyCPU, set{at: mover + ".moverResources.limits.cpu", value: "8"}),
+				row(capacity, oam.RefusalStorageMaximum, anyStorage, set{at: capacity, value: "1Ti"}),
+				row(mover+".moverResources", oam.RefusalResourceMaximum, anyCPU, set{at: mover + ".moverResources.limits.cpu", value: "8"}),
 			)
 			if mover == "restic" {
 				// The restic metadata cache is a second volume the operator provisions.
-				rows = append(rows, row(oam.RefusalStorageMaximum, anyStorage, set{at: "restic.cacheCapacity", value: "1Ti"}))
+				rows = append(rows, row("restic.cacheCapacity", oam.RefusalStorageMaximum, anyStorage, set{at: "restic.cacheCapacity", value: "1Ti"}))
 			}
 			if mover == "rsync" {
 				// The mover as a whole is the change: authored, it adds the seven
 				// capabilities, and the policy forbids one of them. It has no
 				// security context to author.
-				r := row(oam.RefusalContainerCapability, anyCapability, set{at: "rsync.sshKeys", value: "keys"})
+				r := row(mover, oam.RefusalContainerCapability, anyCapability, set{at: "rsync.sshKeys", value: "keys"})
 				r.strict = forbidChown
 				rows = append(rows, r)
 				continue
 			}
-			rows = append(rows, row(oam.RefusalPrivileged, allowPrivileged,
-				set{at: mover + ".moverSecurityContext.windowsOptions.hostProcess", value: true}))
+			hostProcess := mover + ".moverSecurityContext.windowsOptions.hostProcess"
+			rows = append(rows, row(hostProcess, oam.RefusalPrivileged, allowPrivileged,
+				set{at: hostProcess, value: true}))
 		}
 	}
 	return rows

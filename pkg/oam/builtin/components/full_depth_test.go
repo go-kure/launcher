@@ -97,6 +97,22 @@ var fullDepthLeftOut = map[string]string{
 
 	"cilium-networkpolicy.spec.nodeSelector":    leftOutNodeSelector,
 	"cilium-networkpolicy.specs[].nodeSelector": leftOutNodeSelector,
+
+	// The user of a secret volume's files (volsyncUnpublished).
+	"replicationdestination.rclone.moverVolumes[].volumeSource.secret.defaultUser":    leftOutSecretUser,
+	"replicationdestination.rclone.moverVolumes[].volumeSource.secret.items[].user":   leftOutSecretUser,
+	"replicationdestination.restic.moverVolumes[].volumeSource.secret.defaultUser":    leftOutSecretUser,
+	"replicationdestination.restic.moverVolumes[].volumeSource.secret.items[].user":   leftOutSecretUser,
+	"replicationdestination.rsyncTLS.moverVolumes[].volumeSource.secret.defaultUser":  leftOutSecretUser,
+	"replicationdestination.rsyncTLS.moverVolumes[].volumeSource.secret.items[].user": leftOutSecretUser,
+	"replicationsource.rclone.moverVolumes[].volumeSource.secret.defaultUser":         leftOutSecretUser,
+	"replicationsource.rclone.moverVolumes[].volumeSource.secret.items[].user":        leftOutSecretUser,
+	"replicationsource.restic.moverVolumes[].volumeSource.secret.defaultUser":         leftOutSecretUser,
+	"replicationsource.restic.moverVolumes[].volumeSource.secret.items[].user":        leftOutSecretUser,
+	"replicationsource.rsyncTLS.moverVolumes[].volumeSource.secret.defaultUser":       leftOutSecretUser,
+	"replicationsource.rsyncTLS.moverVolumes[].volumeSource.secret.items[].user":      leftOutSecretUser,
+	"replicationsource.syncthing.moverVolumes[].volumeSource.secret.defaultUser":      leftOutSecretUser,
+	"replicationsource.syncthing.moverVolumes[].volumeSource.secret.items[].user":     leftOutSecretUser,
 }
 
 const (
@@ -107,6 +123,7 @@ const (
 	leftOutAnyJSON      = "any JSON value: a node of type object would refuse a scalar the API takes"
 	leftOutLabels       = "a label is an object or a short string, and a union holds no object member"
 	leftOutNodeSelector = "refused: a CiliumNetworkPolicy takes no node selector"
+	leftOutSecretUser   = "refused by the API server: the VolSync CRD does not declare it"
 )
 
 // fullDepthPodLeftOut are the paths the pod templates leave out, per component.
@@ -176,10 +193,11 @@ func TestComponentSchemas_FullDepth(t *testing.T) {
 			// The descriptions are held on the kinds of the Kubernetes API, of
 			// the Gateway API, of cert-manager, of External Secrets, of
 			// CloudNativePG, of the mariadb-operator, of the Prometheus operator,
-			// Cilium, MetalLB, the Garage operator and the VictoriaMetrics operator;
-			// the others follow with their gaps. Some of these still have gaps too,
-			// listed in the gap file.
+			// Cilium, MetalLB, the Garage operator, the VictoriaMetrics operator
+			// and VolSync; the others follow with their gaps. Some of these still
+			// have gaps too, listed in the gap file.
 			w.described = strings.HasPrefix(types[0].PkgPath(), "k8s.io/") || strings.HasPrefix(types[0].PkgPath(), "sigs.k8s.io/gateway-api/") ||
+				strings.HasPrefix(types[0].PkgPath(), "github.com/backube/") ||
 				strings.HasPrefix(types[0].PkgPath(), "github.com/cert-manager/") ||
 				strings.HasPrefix(types[0].PkgPath(), "github.com/external-secrets/") ||
 				strings.HasPrefix(types[0].PkgPath(), "github.com/cloudnative-pg/") ||
