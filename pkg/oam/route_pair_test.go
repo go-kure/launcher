@@ -41,12 +41,8 @@ func TestRouteAlias_ServedByBothTypes(t *testing.T) {
 				domain, ok, domainErr := spec.RouteDomain("public")
 				if tc.want == "" {
 					for _, got := range []error{err, resolveErr, domainErr} {
-						want := `IngressClass "web" of the Cluster Profile`
-						if swapped {
-							want = `Gateway "edge"`
-						}
-						if got == nil || !strings.Contains(got.Error(), want) || !strings.Contains(got.Error(), `both serve "public"`) ||
-							!strings.Contains(got.Error(), "`classType: gateway`") {
+						if got == nil || !strings.Contains(got.Error(), `IngressClass "web"`) || !strings.Contains(got.Error(), `Gateway "edge"`) ||
+							!strings.Contains(got.Error(), `both serve "public"`) || !strings.Contains(got.Error(), "`classType: gateway`") {
 							t.Errorf("error = %v, want one naming both classes and the field", got)
 						}
 						if errors.Is(got, ErrMissingClass) {

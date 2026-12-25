@@ -29,7 +29,9 @@ func pairProfile(def string, swapped bool) string {
 	if swapped {
 		nginx, edge = edge, nginx
 	}
-	return classProfileHead + "  classes:\n" + nginx + edge
+	// One issuer for both aliases, so that an Ingress builds without a warning.
+	const issuer = "    - {name: ca, type: cert-manager.io/v1/ClusterIssuer, default: true, serves: [public, internal], zones: [example.com]}\n"
+	return classProfileHead + "  classes:\n" + nginx + edge + issuer
 }
 
 var bothOrders = []bool{false, true}
@@ -56,8 +58,8 @@ func TestRoutePair_Taken(t *testing.T) {
 		{"classType of the default", "nginx", "expose", "class: public, classType: ingress, hostnames: [app.web.example.com]", "nginx", "ingress-nginx"},
 		{"classType takes the ingress, no default", "", "expose", "class: public, classType: ingress, hostnames: [app.web.example.com]", "nginx", "ingress-nginx"},
 		{"classType takes the gateway, no default", "", "expose", "class: public, classType: gateway, hostnames: [app.edge.example.com]", "infra/edge", "envoy"},
-		{"classType without a class takes the default", "edge", "expose", "classType: gateway", "infra/edge", "envoy"},
-		{"a null classType is none", "edge", "expose", "class: public, classType: null", "infra/edge", "envoy"},
+		{"classType without a class takes the default", "edge", "expose", "classType: gateway, hostnames: [app.edge.example.com]", "infra/edge", "envoy"},
+		{"a null classType is none", "edge", "expose", "class: public, classType: null, hostnames: [app.edge.example.com]", "infra/edge", "envoy"},
 	}
 	for _, swapped := range bothOrders {
 		for _, tc := range cases {
@@ -106,7 +108,8 @@ func TestRoutePair_Refusals(t *testing.T) {
 			},
 			{
 				"a value that is no type", "class: public, classType: nginx", pairProfile("nginx", swapped),
-				[]string{`classType`, `"ingress" or "gateway"`},
+				// The trait's schema refuses a written value before the rule reads it.
+				[]string{"properties.classType", "not in allowed set [ingress gateway]"},
 			},
 			{
 				"a host of the other class", "class: public, classType: gateway, hostnames: [app.web.example.com]", pairProfile("nginx", swapped),
@@ -135,7 +138,7 @@ func TestRoutePair_Refusals(t *testing.T) {
 // An `expose` that a trait document or a model emits takes the class that a
 // written one with the same properties takes.
 func TestRoutePair_Emitted(t *testing.T) {
-	const expose = "{type: expose, properties: {class: public, classType: gateway, hostnames: [app.edge.example.com]}}"
+	const expose = "{type: expose@v1, properties: {class: public, classType: gateway, hostnames: [app.edge.example.com]}}"
 	trait := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Trait\nmetadata:\n  name: front.example.test\n  version: v1\n" +
 		"spec:\n  supports: [\"*\"]\n  carrierTraits:\n    - id: web\n      type: expose@v1\n" +
 		"      properties: {class: public, classType: gateway, hostnames: [app.edge.example.com]}\n"
