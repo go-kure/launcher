@@ -183,7 +183,7 @@ stays an empty string.
 | `spec.networkPolicies` | string | Optional. `unenforced`, or absent. Not read by a build yet. |
 | `spec.facts` | map | Optional. Well-known facts by name, others under `custom`. Not read by a build yet. |
 | `spec.capabilities` | map | Keys are trait types; values are capability bindings |
-| `capabilities.<type>.rendering` | map | Platform values merged into trait properties before handler invocation, and into the listed properties of a component whose handler implements `ComponentCapabilityDefaults`. A value `ComponentCapabilityDefaults` fills into a component is validated against that component's own property schema; a component handler with no schema is refused unless the trait handler or rule registered for the capability's type validates the rendering, by implementing `ValidateAndApplyDefaults` or, for a type that is not built in, through a loaded `CapabilityDefinition` (go-kure/launcher#751, go-kure/launcher#772). A lowering rule may read a binding through `LoweringContext.Capability`, and a component handler through `ComponentCapabilityFiller`. A `pvc` or `pvc.<scope>` binding is refused: a claim's StorageClass comes from `classes`. A `certificate` or `certificate.<scope>` binding is refused too: a Certificate's ClusterIssuer comes from `classes`. So is an `external-secret` or `external-secret.<scope>` binding: an ExternalSecret's store comes from `classes` (go-kure/launcher#2074) |
+| `capabilities.<type>.rendering` | map | Platform values merged into trait properties before handler invocation, and into the listed properties of a component whose handler implements `ComponentCapabilityDefaults`. A value `ComponentCapabilityDefaults` fills into a component is validated against that component's own property schema; a component handler with no schema is refused unless the trait handler or rule registered for the capability's type validates the rendering, by implementing `ValidateAndApplyDefaults` or, for a type that is not built in, through a loaded `CapabilityDefinition` (go-kure/launcher#751, go-kure/launcher#772). A lowering rule may read a binding through `LoweringContext.Capability`, and a component handler through `ComponentCapabilityFiller`. A `pvc` or `pvc.<scope>` binding is refused: a claim's StorageClass comes from `classes`. A `certificate` or `certificate.<scope>` binding is refused too: a Certificate's ClusterIssuer comes from `classes`. So is an `external-secret` or `external-secret.<scope>` binding: an ExternalSecret's store comes from `classes` (go-kure/launcher#2074). So is an `expose` or `expose.<scope>` binding: a route comes from `classes` |
 
 ### Target Kubernetes version
 
@@ -335,15 +335,15 @@ resolution:
 
 1. **Scoped key** — `<type>.<scope>` where `scope` comes from the trait's
    `properties.scope` field, if set. Allows a cluster to configure multiple
-   implementations of the same trait type (e.g. two secret stores).
+   implementations of the same trait type (e.g. two snapshot classes).
 2. **Bare key** — `<type>` — used when `scope` is absent or no scoped entry is found.
 
 ```
-trait.type = "external-secret"
+trait.type = "volsync"
 trait.properties.scope = "internal"
 
-→ look up "external-secret.internal" in capabilities
-→ if not found, look up "external-secret" in capabilities
+→ look up "volsync.internal" in capabilities
+→ if not found, look up "volsync" in capabilities
 → if not found, no capability is resolved (handler proceeds without platform values)
 ```
 
@@ -352,20 +352,16 @@ Both key forms may be present in the same profile:
 ```yaml
 spec:
   capabilities:
-    external-secret:            # bare key — matches any external-secret trait without a scope
+    volsync:            # bare key — matches any volsync trait without a scope
       rendering:
-        secretStoreRef:
-          name: vault-backend
-          kind: ClusterSecretStore
-    external-secret.internal:   # scoped key — matched only when trait.properties.scope = "internal"
+        volumeSnapshotClassName: csi-snapshots
+    volsync.internal:   # scoped key — matched only when trait.properties.scope = "internal"
       rendering:
-        secretStoreRef:
-          name: internal-vault
-          kind: ClusterSecretStore
+        volumeSnapshotClassName: internal-snapshots
 ```
 
-The `certificate`, `expose` and `pvc` traits read no capability: they take a `class` from
-`spec.classes`, and a binding for one of them is refused.
+The `certificate`, `expose`, `external-secret` and `pvc` traits read no capability: they take
+their class from `spec.classes`, and a binding for one of them is refused.
 
 ---
 

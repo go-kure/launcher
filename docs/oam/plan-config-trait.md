@@ -348,7 +348,7 @@ entry to the canonical key form before it compares.
 
 ## 7. Capability binding
 
-**The question.** A cluster profile can bind a capability to a trait type, such as `expose`, to supply values that
+**The question.** A cluster profile can bind a capability to a trait type, such as `volsync`, to supply values that
 differ per cluster. May a configuration trait take such a binding?
 
 **What changes for an author of `app.yaml`.** A trait that takes a binding gets values from the cluster profile for

@@ -2,7 +2,7 @@
 # engine off EVERY trait (buildCapabilityKey builds "<type>.<scope>"), not by the
 # trait's handler, so authored validation accepts it on a trait whose handler declares
 # no such property. The volsync trait declares none; the scoped binding in cluster.yaml
-# is the one that renders. (pvc, certificate and external-secret refuse `scope`.)
+# is the one that renders. (pvc, certificate, external-secret and expose refuse `scope`.)
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: Application
 metadata:

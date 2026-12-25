@@ -319,7 +319,7 @@ legal on any trait, including the many whose handlers declare no such property â
 selecting a fast storage class is the worked example, and it built correctly long before the
 authored path was checked at all.
 
-`expose`, `ingress` and `httproute` also declare `scope` in their own schemas, but for an
+`ingress` and `httproute` also declare `scope` in their own schemas, but for an
 unrelated purpose (disambiguating sub-application names); that coincidence is why this was
 invisible until authored properties were checked. The authored check merges
 `engineTraitProperties` (`pkg/oam/property_validate_authored.go`) into the trait's schema, with

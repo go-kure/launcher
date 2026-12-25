@@ -1,6 +1,6 @@
 warning: component "frontend" trait "expose": the class "nginx" states no hostnames and no ClusterIssuer signs, so host names are not checked
 warning: component "frontend" trait "expose": no ClusterIssuer class signs for this route, so the Ingress serves plain HTTP
-warning: component "frontend" trait "expose": the class "nginx" states no trafficFrom, so no NetworkPolicy admits its traffic
+warning: component "frontend" trait "expose": the class "nginx" states no trafficFrom, so the trait adds no NetworkPolicy rule for its traffic
 apiVersion: apps/v1
 kind: Deployment
 metadata:
