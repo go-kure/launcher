@@ -532,7 +532,8 @@ validates a capability rendering of that type. It returns true when a registered
 trait handler or trait lowering rule implements `ValidateAndApplyDefaults`, or
 when a non-built-in type has a `CapabilityDefinition` whose schema is applied.
 With none of those validators, `EvaluateProfile` passes the binding through
-unchecked. A `pvc`, `certificate`, `external-secret` or `expose` binding, scoped or not, is
+unchecked. A `pvc`, `certificate`, `external-secret`, `expose`, `ingress`, `httproute` or
+`volsync` binding, scoped or not, is
 refused instead, by `EvaluateProfile` and by `Transform`: those traits take their class from the
 profile's `classes`.
 

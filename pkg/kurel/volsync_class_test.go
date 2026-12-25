@@ -153,6 +153,7 @@ func TestClass_VolsyncTraitRefusals(t *testing.T) {
 		{name: "classes and no default", profile: noDefaultSnapshotProfile, want: []string{"no default VolumeSnapshotClass", "`volumeSnapshotClassName`"}},
 		// No object takes a snapshot class here, and the profile is still asked.
 		{name: "Direct and no default", props: ", copyMethod: Direct", profile: noDefaultSnapshotProfile, want: []string{"no default VolumeSnapshotClass"}},
+		{name: "a scope picks no binding", props: ", scope: team", profile: snapshotProfile, want: []string{"scope:", "`volumeSnapshotClassName`"}},
 		{name: "the restore's name on the trait", props: ", volumeSnapshotClassName: unlisted, restore: {capacity: 1Gi, volumeSnapshotClassName: unlisted}", profile: snapshotProfile, want: []string{`"unlisted"`}},
 	}
 	for _, tc := range cases {

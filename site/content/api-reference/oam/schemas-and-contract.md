@@ -548,9 +548,9 @@ a missing key, like any other.
 The authored check accepts one property on **every** trait regardless of what its handler
 declares: `scope`. It is read by the transform engine rather than by a handler —
 `buildCapabilityKey` builds the `"<traitType>.<scope>"` capability key for every Trait
-Kind, so a `volsync` trait can select a scoped `ClusterProfile` binding
+Kind, so a `configmap` trait can select a scoped `ClusterProfile` binding
 even though its handler declares no such property. The `pvc`, `certificate`,
-`external-secret`, `ingress` and `httproute` traits take their class from the profile's
+`external-secret`, `ingress`, `httproute` and `volsync` traits take their class from the profile's
 `classes`, and refuse `scope` when they are built, as `expose` does. A property a handler
 declares wins over the engine default. Engine-owned keys are checked even
 on a trait whose handler or lowering rule declares no `PropertySchema` at all (for
