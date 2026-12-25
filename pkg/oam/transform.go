@@ -1432,13 +1432,15 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	}
 	synthesizeEndpointIngressNetworkPolicies(cluster, componentMap, ctx.IngressPeers)
 	// After every other policy of the build is there: it reads them.
-	if err := t.synthesizeMetricsNetworkPolicies(ctx, cluster, componentMap, scope, policyResult); err != nil {
+	leftOut, err := synthesizeMetricsNetworkPolicies(ctx, cluster, componentMap, scope)
+	if err != nil {
 		return nil, nil, err
 	}
 	if err := ctx.names.resolveSynthesizedPolicyNames(cluster, ctx.subAppOrigins); err != nil {
 		return nil, nil, err
 	}
 	// Once the names are final, the ones PolicyResult reports.
+	t.reportMetricsOmissions(leftOut, policyResult)
 	t.omitUnenforcedPolicies(ctx, cluster, componentMap, policyResult)
 	postProcessFluxNamespace(cluster, *ctx.traitSubApps, ctx.FluxNamespace)
 	// Where the trait objects landed, before a decorator hides what the check

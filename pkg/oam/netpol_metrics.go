@@ -56,6 +56,33 @@ type isolatingPolicy struct {
 	// writes an allowance on its account.
 	cilium    bool
 	sensitive bool
+	// generated is the synthesized policy behind the object, whose name is
+	// final only after the names are resolved.
+	generated synthesizedPolicy
+}
+
+// metricsOmission is an allowance left out: for reason, or because launcher
+// cannot tell about policy.
+type metricsOmission struct {
+	name, component string
+	reason          string
+	policy          *isolatingPolicy
+	sourced         bool
+}
+
+// reportMetricsOmissions records the allowances left out. It runs once the
+// synthesized policies have their names, which the reasons quote.
+func (t *Transformer) reportMetricsOmissions(omissions []metricsOmission, result *PolicyResult) {
+	for _, o := range omissions {
+		reason := o.reason
+		if o.policy != nil {
+			reason = cannotTell(o.policy, o.sourced)
+		}
+		result.OmittedNetworkPolicies = append(result.OmittedNetworkPolicies, OmittedNetworkPolicy{Name: o.name, Component: o.component, Reason: reason})
+		if t.warnHandler != nil {
+			t.warnHandler(o.name + " omitted: " + reason)
+		}
+	}
 }
 
 type podSelection int
@@ -95,15 +122,16 @@ func selectsPods(selector *metav1.LabelSelector, labels map[string]string) podSe
 // scraped pod ports. It selects the scraped pods alone, so it isolates none that
 // was not isolated. It is never written without a source, since an ingress rule
 // with no peer admits everybody; a package build without one is refused.
+// It returns the allowances it left out, for reportMetricsOmissions.
 // (go-kure/launcher#2077)
-func (t *Transformer) synthesizeMetricsNetworkPolicies(ctx TransformContext, cluster *stack.Cluster, componentMap map[string]componentEntry, scope selectorScope, result *PolicyResult) error {
+func synthesizeMetricsNetworkPolicies(ctx TransformContext, cluster *stack.Cluster, componentMap map[string]componentEntry, scope selectorScope) ([]metricsOmission, error) {
 	if cluster == nil {
-		return nil
+		return nil, nil
 	}
 	var sources []netpol.TrafficSource
 	if ctx.Metrics != nil {
 		if err := validateTrafficSources("metrics.trafficFrom", ctx.Metrics.TrafficFrom); err != nil {
-			return err
+			return nil, err
 		}
 		for _, s := range ctx.Metrics.TrafficFrom {
 			source := netpol.TrafficSource{Namespace: s.Namespace}
@@ -117,7 +145,7 @@ func (t *Transformer) synthesizeMetricsNetworkPolicies(ctx TransformContext, clu
 	// Under "unenforced" the allowance is queued like any other synthesized
 	// policy and omitUnenforcedPolicies drops and names it, sources or not.
 	if len(sources) == 0 && !ctx.PackageBuild {
-		return nil
+		return nil, nil
 	}
 
 	var apps []*stack.Application
@@ -142,7 +170,7 @@ func (t *Transformer) synthesizeMetricsNetworkPolicies(ctx TransformContext, clu
 		}
 	})
 	if len(scrapes) == 0 {
-		return nil
+		return nil, nil
 	}
 	walkLeafBundles(cluster.Node, func(bundle *stack.Bundle) {
 		for _, app := range bundle.Applications {
@@ -157,12 +185,13 @@ func (t *Transformer) synthesizeMetricsNetworkPolicies(ctx TransformContext, clu
 	componentKey := ComponentLabelKeyForDomain(scope.domain)
 	written, err := writtenIsolatingPolicies(apps)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// Read only when no written policy settles a component: rendering can fetch.
 	var rendered []isolatingPolicy
 	renderedRead := false
 
+	var omissions []metricsOmission
 	for _, component := range slices.Sorted(maps.Keys(scrapes)) {
 		s := scrapes[component]
 		entry, ok := componentMap[component]
@@ -179,33 +208,34 @@ func (t *Transformer) synthesizeMetricsNetworkPolicies(ctx TransformContext, clu
 		}
 		// "unenforced" speaks of NetworkPolicy: only a Cilium one can then block.
 		isolated, unknown := judgeIsolation(written, s.namespace, labels, unenforced)
-		if !isolated {
+		if !isolated || (unenforced && unknown == nil) {
 			if !renderedRead {
 				if rendered, err = renderedIsolatingPolicies(apps); err != nil {
-					return err
+					return nil, err
 				}
 				renderedRead = true
 			}
-			var other *isolatingPolicy
-			isolated, other = judgeIsolation(rendered, s.namespace, labels, unenforced)
+			surely, other := judgeIsolation(rendered, s.namespace, labels, unenforced)
+			isolated = isolated || surely
 			if unknown == nil {
 				unknown = other
 			}
 		}
 		name := ShortenNameWithSuffix(component, metricsPolicySuffix, ShortenLimitSubdomain)
-		omit := func(reason string) {
-			result.OmittedNetworkPolicies = append(result.OmittedNetworkPolicies, OmittedNetworkPolicy{Name: name, Component: owner, Reason: reason})
-			if t.warnHandler != nil {
-				t.warnHandler(name + " omitted: " + reason)
-			}
+		omit := func(reason string, policy *isolatingPolicy) {
+			omissions = append(omissions, metricsOmission{name: name, component: owner, reason: reason, policy: policy, sourced: len(sources) > 0})
 		}
 		switch {
 		case isolated && len(sources) == 0 && !unenforced:
-			return errors.Errorf("component %s carries monitoring and its pods get a NetworkPolicy, but the profile has no metrics.trafficFrom: the policy would block scraping. Add metrics.trafficFrom to the profile.", owner)
+			return nil, errors.Errorf("component %s carries monitoring and its pods get a NetworkPolicy, but the profile has no metrics.trafficFrom: the policy would block scraping. Add metrics.trafficFrom to the profile.", owner)
+		case unenforced && unknown != nil:
+			// A Cilium policy: the allowance would be left out anyway, and
+			// the line has to name what may still block the scrape.
+			omit("", unknown)
 		case isolated && len(s.ports) == 0:
 			// Never an allowance without ports: it would open every one.
 			if !unenforced {
-				omit("launcher cannot tell the pod port the scrape targets; let the metrics collector in with a networkpolicy rule")
+				omit("launcher cannot tell the pod port the scrape targets; let the metrics collector in with a networkpolicy rule", nil)
 			}
 		case isolated:
 			s.bundle.Applications = append(s.bundle.Applications, stack.NewApplication(name, s.namespace, &backendIngressAllowPolicyConfig{
@@ -215,21 +245,34 @@ func (t *Transformer) synthesizeMetricsNetworkPolicies(ctx TransformContext, clu
 				Rules:         []trafficRule{{Sources: sources, Ports: s.ports}},
 			}))
 		case unknown != nil:
-			which := "a rendered NetworkPolicy"
-			if !unknown.sensitive {
-				which = "NetworkPolicy " + strconv.Quote(unknown.name)
-			}
-			remedy := "if it does, let the metrics collector in with a networkpolicy rule"
-			switch {
-			case unknown.cilium:
-				remedy = "if it does, let the metrics collector in with a rule of a Cilium policy"
-			case len(sources) == 0:
-				remedy = "the profile has no metrics.trafficFrom either; if it does, add one to the profile"
-			}
-			omit("launcher cannot tell whether " + which + " selects these pods; " + remedy)
+			omit("", unknown)
 		}
 	}
-	return nil
+	return omissions, nil
+}
+
+// cannotTell is the reason of an allowance left out because launcher cannot tell
+// whether policy selects the scraped pods.
+func cannotTell(policy *isolatingPolicy, sourced bool) string {
+	kind, name := "NetworkPolicy", policy.name
+	if policy.cilium {
+		kind = "Cilium policy"
+	}
+	if policy.generated != nil {
+		name = policy.generated.policyName()
+	}
+	which := "a rendered " + kind
+	if !policy.sensitive {
+		which = kind + " " + strconv.Quote(name)
+	}
+	remedy := "if it does, let the metrics collector in with a networkpolicy rule"
+	switch {
+	case policy.cilium:
+		remedy = "if it does, let the metrics collector in with a rule of a Cilium policy"
+	case !sourced:
+		remedy = "the profile has no metrics.trafficFrom either; if it does, add one to the profile"
+	}
+	return "launcher cannot tell whether " + which + " selects these pods; " + remedy
 }
 
 // groupMembers returns app, or the members of the sibling group it is.
@@ -267,9 +310,10 @@ func scrapedPods(entry componentEntry, podLabels map[string]string, componentKey
 }
 
 // judgeIsolation says whether one of policies surely isolates the pods with
-// labels and, if none does, names one that may; with ciliumOnly, a Cilium one.
+// labels, and names one that may; with ciliumOnly, a Cilium one.
 func judgeIsolation(policies []isolatingPolicy, namespace string, labels map[string]string, ciliumOnly bool) (bool, *isolatingPolicy) {
 	var unknown *isolatingPolicy
+	isolated := false
 	for i := range policies {
 		p := &policies[i]
 		if p.namespace != "" && p.namespace != namespace {
@@ -281,7 +325,7 @@ func judgeIsolation(policies []isolatingPolicy, namespace string, labels map[str
 		}
 		switch selected {
 		case selectsSurely:
-			return true, nil
+			isolated = true
 		case selectsUnknown:
 			if unknown == nil && (p.cilium || !ciliumOnly) {
 				unknown = p
@@ -289,7 +333,7 @@ func judgeIsolation(policies []isolatingPolicy, namespace string, labels map[str
 		case selectsNot:
 		}
 	}
-	return false, unknown
+	return isolated, unknown
 }
 
 // writtenIsolatingPolicies returns the policies launcher builds itself: the
@@ -297,8 +341,10 @@ func judgeIsolation(policies []isolatingPolicy, namespace string, labels map[str
 func writtenIsolatingPolicies(apps []*stack.Application) ([]isolatingPolicy, error) {
 	var out []isolatingPolicy
 	for _, app := range apps {
+		base := isolatingPolicy{}
 		switch config := app.Config.(type) {
 		case synthesizedPolicy:
+			base.generated = config
 		case networkPolicyWriter:
 			if !config.WritesNetworkPolicy() {
 				continue
@@ -310,7 +356,7 @@ func writtenIsolatingPolicies(apps []*stack.Application) ([]isolatingPolicy, err
 		if err != nil {
 			return nil, errors.Wrapf(err, "application %q", app.Name)
 		}
-		policies, err := isolatingObjects(objects, app.Namespace, isolatingPolicy{})
+		policies, err := isolatingObjects(objects, app.Namespace, base)
 		if err != nil {
 			return nil, err
 		}
