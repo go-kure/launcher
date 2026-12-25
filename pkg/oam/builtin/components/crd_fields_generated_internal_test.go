@@ -86,6 +86,7 @@ func crdFieldRows() []crdFieldRow {
 		{component: "servicemonitor", typ: reflect.TypeFor[monitoringv1.ServiceMonitorSpec](), sets: true},
 		{component: "thanosruler", typ: reflect.TypeFor[monitoringv1.ThanosRulerSpec](), sets: true},
 
+		{component: "mariadb", typ: reflect.TypeFor[mdbv1.MariaDBSpec](), sets: true},
 		{component: "mariadb-backup", typ: reflect.TypeFor[mdbv1.BackupSpec](), sets: true},
 		{component: "mariadb-physicalbackup", typ: reflect.TypeFor[mdbv1.PhysicalBackupSpec](), sets: true},
 		{component: "mariadb-restore", typ: reflect.TypeFor[mdbv1.RestoreSpec](), sets: true},
@@ -319,6 +320,20 @@ var setsWithoutCRD = map[string][]string{
 		"template.spec.volumes[].image.pullPolicy",
 		"template.spec.volumes[].projected.sources[].clusterTrustBundle.labelSelector.matchExpressions[].operator",
 	},
+	"mariadb": {
+		"podSecurityContext.fsGroupChangePolicy",
+		"primaryService.externalTrafficPolicy",
+		"primaryService.sessionAffinity",
+		"secondaryService.externalTrafficPolicy",
+		"secondaryService.sessionAffinity",
+		"service.externalTrafficPolicy",
+		"service.sessionAffinity",
+		"tolerations[].effect",
+		"tolerations[].operator",
+		"topologySpreadConstraints[].nodeAffinityPolicy",
+		"topologySpreadConstraints[].nodeTaintsPolicy",
+		"topologySpreadConstraints[].whenUnsatisfiable",
+	},
 	"mariadb-backup": {
 		"podSecurityContext.fsGroupChangePolicy",
 		"tolerations[].effect",
@@ -339,6 +354,23 @@ var setsWithoutCRD = map[string][]string{
 		"tolerations[].effect",
 		"tolerations[].operator",
 	},
+}
+
+// TestMariadbServerUnsetPaths_EachTakesASetOff fails an entry of mariadb's list
+// of dropped sets at whose path the kind would publish none anyway.
+func TestMariadbServerUnsetPaths_EachTakesASetOff(t *testing.T) {
+	dropped := mariadbUnsetPaths["mariadb"]
+	mariadbUnsetPaths["mariadb"] = nil
+	t.Cleanup(func() { mariadbUnsetPaths["mariadb"] = dropped })
+	schema := (&MariadbHandler{}).schema()
+	for _, path := range dropped {
+		changedAt(schema, path, func(node oam.PropertySchema) oam.PropertySchema {
+			if len(node.Enum) == 0 {
+				t.Errorf("%s publishes no set to take off", path)
+			}
+			return node
+		})
+	}
 }
 
 // TestCRDSchemas_SetsTakeWhatTheCRDTakes holds each set a kind of a row with
@@ -370,6 +402,7 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 		"prometheus-probe":         &PrometheusProbeHandler{},
 		"prometheusrule":           &PrometheusRuleHandler{},
 		"servicemonitor":           &ServiceMonitorHandler{},
+		"mariadb":                  &MariadbHandler{},
 		"mariadb-backup":           &MariadbBackupHandler{},
 		"mariadb-physicalbackup":   &MariadbPhysicalBackupHandler{},
 		"mariadb-restore":          &MariadbRestoreHandler{},
@@ -709,6 +742,36 @@ var crdFieldOverrides = map[string]string{
 	mdbTypes + "SecurityContext.runAsNonRoot":                                    "Whether the container has to run as a user other than root.",
 	mdbTypes + "SecurityContext.runAsUser":                                       "The user ID the process of the container runs as.",
 	mdbTypes + "WeightedPodAffinityTerm.weight":                                  "The weight of the term, from 1 to 100.",
+	mdbTypes + "ConfigMapVolumeSource.defaultMode":                               "The permission bits of the files in the volume.",
+	mdbTypes + "EnvFromSource.prefix":                                            "A prefix added to the name of each variable taken from the source.",
+	mdbTypes + "EnvVar.value":                                                    "The value of the variable, written here instead of read through valueFrom.",
+	mdbTypes + "ExecAction.command":                                              "The command run in the container, not through a shell; exit status 0 is success.",
+	mdbTypes + "HTTPGetAction.host":                                              "The host name to connect to; the pod's IP address when unset.",
+	mdbTypes + "HTTPGetAction.path":                                              "The path of the HTTP request.",
+	mdbTypes + "HTTPGetAction.port":                                              "The port to connect to, as a number or the name of a container port.",
+	mdbTypes + "MariaDBVolume.name":                                              "The name of the volume, which a volume mount refers to.",
+	mdbTypes + "ObjectFieldSelector.apiVersion":                                  "The API version fieldPath is written in.",
+	mdbTypes + "ObjectFieldSelector.fieldPath":                                   "The field of the pod to read, such as metadata.name.",
+	mdbTypes + "Probe.failureThreshold":                                          "How many times in a row the probe has to fail to count as failed.",
+	mdbTypes + "Probe.initialDelaySeconds":                                       "Seconds after the container starts before the first probe.",
+	mdbTypes + "Probe.periodSeconds":                                             "Seconds between two probes.",
+	mdbTypes + "Probe.successThreshold":                                          "How many times in a row the probe has to succeed to count as successful.",
+	mdbTypes + "Probe.timeoutSeconds":                                            "Seconds after which a probe that has not answered counts as failed.",
+	mdbTypes + "SecretVolumeSource.defaultMode":                                  "The permission bits of the files in the volume.",
+	mdbTypes + "SecretVolumeSource.secretName":                                   "The name of the Secret, in the same namespace, whose keys become the files.",
+	mdbTypes + "ServicePort.name":                                                "The name of the additional port.",
+	mdbTypes + "ServicePort.port":                                                "The number of the additional port.",
+	mdbTypes + "SleepAction.seconds":                                             "How long the hook sleeps, in seconds.",
+	mdbTypes + "TCPSocketAction.host":                                            "The host name to connect to; the pod's IP address when unset.",
+	mdbTypes + "TCPSocketAction.port":                                            "The port to connect to, as a number or the name of a container port.",
+	mdbTypes + "TopologySpreadConstraint.matchLabelKeys":                         "Keys of pod labels whose values, read from the new pod, narrow the pods counted.",
+	mdbTypes + "TopologySpreadConstraint.maxSkew":                                "The most the number of counted pods may differ between domains.",
+	mdbTypes + "TopologySpreadConstraint.minDomains":                             "The fewest domains to spread over; only with whenUnsatisfiable DoNotSchedule.",
+	mdbTypes + "TopologySpreadConstraint.topologyKey":                            "The node label whose values are the domains the pods are spread over.",
+	mdbTypes + "TopologySpreadConstraint.whenUnsatisfiable":                      "For a pod that would exceed maxSkew: DoNotSchedule leaves it pending, ScheduleAnyway schedules it.",
+	mdbTypes + "VolumeMount.mountPath":                                           "The path in the container the volume is mounted at.",
+	mdbTypes + "VolumeMount.readOnly":                                            "Whether the volume is mounted read-only.",
+	mdbTypes + "VolumeMount.subPath":                                             "A path within the volume to mount instead of its root.",
 
 	"sigs.k8s.io/gateway-api/apis/v1.Fraction.numerator":   "The numerator of the fraction: 0 or more, and no greater than the denominator.",
 	"sigs.k8s.io/gateway-api/apis/v1.Fraction.denominator": "The denominator of the fraction: 1 or more, 100 when unset.",

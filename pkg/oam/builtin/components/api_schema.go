@@ -349,6 +349,7 @@ var apiDepthKinds = map[string]reflect.Type{
 	"resourcesetinputprovider": reflect.TypeFor[fluxoperatorv1.ResourceSetInputProviderSpec](),
 
 	// The mariadb-operator kinds.
+	"mariadb":                reflect.TypeFor[mdbv1.MariaDBSpec](),
 	"mariadb-backup":         reflect.TypeFor[mdbv1.BackupSpec](),
 	"mariadb-physicalbackup": reflect.TypeFor[mdbv1.PhysicalBackupSpec](),
 	"mariadb-restore":        reflect.TypeFor[mdbv1.RestoreSpec](),
@@ -466,6 +467,9 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 		}})
 	case "clusterissuer", "issuer":
 		out = withoutSetsAt(out, issuerUnsetPaths)
+	case "mariadb":
+		// The build refuses "" at these places whatever else the document holds.
+		out = withoutRefusedEmpty(withoutSetsAt(out, mariadbUnsetPaths[kind]), mariadbInstanceZeros)
 	case "mariadb-backup", "mariadb-physicalbackup", "mariadb-restore", "mariadb-sqljob":
 		out = withoutSetsAt(out, mariadbUnsetPaths[kind])
 	// The Prometheus operator's CRDs put no set on a match expression's
@@ -637,9 +641,9 @@ var cnpgUnsetPaths = map[string][]string{
 	"cnpg-pooler":              {"serviceTemplate.spec"},
 }
 
-// The nodes of the MariaDB job kinds where the operator's copies of the pod
-// types would publish a fixed set and the CRD has none, dotted json names with
-// "[]" after a list. TestCRDSchemas_SetsTakeWhatTheCRDTakes holds them to the
+// The nodes of the MariaDB kinds where the operator's copies of the pod types
+// would publish a fixed set and the CRD has none, dotted json names with "[]"
+// after a list. TestCRDSchemas_SetsTakeWhatTheCRDTakes holds them to the
 // CRDs. The sets the kinds published before full depth are not listed.
 var (
 	mariadbAffinityUnset = []string{
@@ -664,7 +668,38 @@ var (
 		"storage.persistentVolumeClaim.selector.matchExpressions[].operator",
 		"storage.volume.hostPath.type",
 	}
+	mariadbTolerationUnset = []string{
+		"tolerations[].effect",
+		"tolerations[].operator",
+	}
+	// The URL scheme of each hook and probe of a container.
+	mariadbSchemeUnset = vmClusterUnder(
+		[]string{"lifecycle.postStart", "lifecycle.preStop", "livenessProbe", "readinessProbe", "startupProbe"},
+		"httpGet.scheme")
+	// The server's own, its job and its exporter under it.
+	mariadbServerUnset = slices.Concat(
+		mariadbAffinityUnset,
+		mariadbPodSecurityUnset,
+		mariadbSchemeUnset,
+		vmClusterUnder([]string{"galera.agent", "galera.initContainer", "replication.agent", "replication.initContainer"}, mariadbSchemeUnset...),
+		vmClusterUnder([]string{"bootstrapFrom"}, slices.Concat(mariadbStagingUnset, []string{"volume.hostPath.type"})...),
+		vmClusterUnder([]string{"bootstrapFrom.restoreJob", "replication.replica.bootstrapFrom.restoreJob"},
+			slices.Concat(mariadbAffinityUnset, mariadbTolerationUnset)...),
+		vmClusterUnder([]string{"metrics.exporter"}, slices.Concat(mariadbAffinityUnset, mariadbPodSecurityUnset,
+			mariadbTolerationUnset, []string{"podSecurityContext.fsGroupChangePolicy"})...),
+		[]string{
+			"galera.config.volumeClaimTemplate.accessModes[]",
+			"galera.config.volumeClaimTemplate.selector.matchExpressions[].operator",
+			"storage.volumeClaimTemplate.accessModes[]",
+			"storage.volumeClaimTemplate.selector.matchExpressions[].operator",
+			"topologySpreadConstraints[].labelSelector.matchExpressions[].operator",
+			"volumes[].ephemeral.volumeClaimTemplate.accessModes[]",
+			"volumes[].ephemeral.volumeClaimTemplate.selector.matchExpressions[].operator",
+			"volumes[].hostPath.type",
+		},
+	)
 	mariadbUnsetPaths = map[string][]string{
+		"mariadb":                mariadbServerUnset,
 		"mariadb-backup":         slices.Concat(mariadbAffinityUnset, mariadbPodSecurityUnset, mariadbStagingUnset, mariadbStorageUnset),
 		"mariadb-physicalbackup": slices.Concat(mariadbPodSecurityUnset, mariadbStagingUnset, mariadbStorageUnset),
 		"mariadb-restore":        slices.Concat(mariadbAffinityUnset, mariadbPodSecurityUnset, mariadbStagingUnset, []string{"volume.hostPath.type"}),

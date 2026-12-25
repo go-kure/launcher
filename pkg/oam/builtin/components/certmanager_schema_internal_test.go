@@ -85,6 +85,7 @@ func TestSchemas_RequireOnlyWhatTheCRDRequires(t *testing.T) {
 		"ocirepository":            {&OCIRepositoryHandler{}, 8},
 		"resourcesetinputprovider": {&ResourceSetInputProviderHandler{}, 8},
 
+		"mariadb":                {&MariadbHandler{}, 225},
 		"mariadb-backup":         {&MariadbBackupHandler{}, 46},
 		"mariadb-physicalbackup": {&MariadbPhysicalBackupHandler{}, 31},
 		"mariadb-restore":        {&MariadbRestoreHandler{}, 42},

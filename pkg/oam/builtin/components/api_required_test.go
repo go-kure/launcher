@@ -240,6 +240,12 @@ func TestAPIRequired_NoBuildFillsARequiredField(t *testing.T) {
 			if kind == "certificate" && field == "cron" {
 				holder.(map[string]any)["windowDuration"] = "1h" // completed writes "a", no duration
 			}
+			// A mariadb init container's image needs a tag; completed writes "a".
+			if kind == "mariadb" && len(path) > 2 && path[1] == "initContainer" {
+				if container, ok := valueAtPath(props, path[:2]); ok && container.(map[string]any)["image"] != nil {
+					container.(map[string]any)["image"] = "a:1"
+				}
+			}
 
 			name := kind + " " + strings.Join(path, ".")
 			var objects []*client.Object

@@ -1,0 +1,383 @@
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MariaDB
+metadata:
+  labels:
+    launcher.gokure.dev/application: shop
+    launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
+  name: web
+  namespace: demo
+spec:
+  affinity:
+    antiAffinityEnabled: true
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+      - preference:
+          matchExpressions:
+          - key: disk
+            operator: Exists
+        weight: 5
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: disk
+            operator: Exists
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+      - podAffinityTerm:
+          labelSelector:
+            matchExpressions:
+            - key: app
+              operator: In
+              values:
+              - db
+            matchLabels:
+              team: a
+          topologyKey: kubernetes.io/hostname
+        weight: 10
+      requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchExpressions:
+          - key: app
+            operator: In
+            values:
+            - db
+          matchLabels:
+            team: a
+        topologyKey: kubernetes.io/hostname
+  args:
+  - --verbose
+  bootstrapFrom:
+    backupContentType: Logical
+    backupRef:
+      kind: Backup
+      name: nightly
+    logLevel: debug
+  cleanupPolicy: Delete
+  connection:
+    params:
+      team: a
+    port: 3306
+    secretName: db
+    secretTemplate:
+      key: dsn
+      metadata:
+        annotations:
+          team: a
+        labels:
+          team: a
+  database: shop
+  env:
+  - name: TZ
+    value: UTC
+  envFrom:
+  - configMapRef:
+      name: env
+  galera:
+    agent:
+      gracefulShutdownTimeout: 5s
+      image: registry.example/team/mariadb:11.8.5
+      imagePullPolicy: Always
+      kubernetesAuth:
+        authDelegatorRoleName: db
+        enabled: true
+      port: 5555
+      probePort: 5566
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+        requests:
+          cpu: 100m
+          memory: 64Mi
+    config:
+      reuseStorageVolume: true
+    initContainer:
+      args:
+      - init
+      image: registry.example/team/mariadb:11.8.5
+      imagePullPolicy: Always
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+        requests:
+          cpu: 100m
+          memory: 64Mi
+    primary: {}
+    providerOptions:
+      team: a
+    sst: mariabackup
+  image: registry.example/team/mariadb:11.8.5
+  imagePullPolicy: IfNotPresent
+  imagePullSecrets:
+  - name: registry
+  inheritMetadata:
+    annotations:
+      team: a
+    labels:
+      team: a
+  initContainers:
+  - command:
+    - "true"
+    env:
+    - name: A
+      value: b
+    image: registry.example/team/mariadb:11.8.5
+    imagePullPolicy: IfNotPresent
+    name: init
+    resources:
+      limits:
+        cpu: 100m
+        memory: 64Mi
+      requests:
+        cpu: 100m
+        memory: 64Mi
+  livenessProbe:
+    exec:
+      command:
+      - "true"
+    periodSeconds: 10
+  metrics:
+    enabled: true
+    exporter:
+      image: registry.example/team/mariadb:11.8.5
+      imagePullPolicy: Always
+      port: 9104
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+        requests:
+          cpu: 100m
+          memory: 64Mi
+    passwordSecretKeyRef:
+      key: password
+      name: exporter
+    serviceMonitor:
+      interval: 30s
+      jobLabel: db
+      prometheusRelease: prom
+      scrapeTimeout: 10s
+    username: exporter
+  myCnf: |
+    [mariadb]
+  myCnfConfigMapKeyRef:
+    key: key
+    name: mycnf
+  nodeSelector:
+    team: a
+  passwordSecretKeyRef:
+    key: password
+    name: user
+  podDisruptionBudget:
+    maxUnavailable: 33%
+  podMetadata:
+    annotations:
+      team: a
+    labels:
+      team: a
+  podSecurityContext:
+    fsGroup: 999
+    runAsNonRoot: true
+    supplementalGroups:
+    - 1000
+  port: 3306
+  primaryConnection:
+    params:
+      team: a
+    port: 3306
+    secretName: db-primary
+    secretTemplate:
+      key: dsn
+      metadata:
+        annotations:
+          team: a
+        labels:
+          team: a
+  primaryService:
+    metadata:
+      annotations:
+        team: a
+      labels:
+        team: a
+    sessionAffinity: None
+    type: ClusterIP
+  priorityClassName: high
+  readinessProbe:
+    exec:
+      command:
+      - "true"
+    periodSeconds: 10
+  replicas: 3
+  replication:
+    agent:
+      gracefulShutdownTimeout: 5s
+      image: registry.example/team/mariadb:11.8.5
+      imagePullPolicy: Always
+      kubernetesAuth:
+        authDelegatorRoleName: db
+        enabled: true
+      port: 5555
+      probePort: 5566
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+        requests:
+          cpu: 100m
+          memory: 64Mi
+    enabled: true
+    initContainer:
+      args:
+      - init
+      image: registry.example/team/mariadb:11.8.5
+      imagePullPolicy: Always
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+        requests:
+          cpu: 100m
+          memory: 64Mi
+    primary:
+      autoFailover: true
+      podIndex: 0
+    replica:
+      gtid: CurrentPos
+      replPasswordSecretKeyRef:
+        key: key
+        name: repl
+    semiSyncEnabled: true
+    semiSyncWaitPoint: AfterSync
+  resources:
+    limits:
+      cpu: 100m
+      memory: 64Mi
+    requests:
+      cpu: 100m
+      memory: 64Mi
+  rootPasswordSecretKeyRef:
+    generate: true
+    key: password
+    name: root
+  secondaryConnection:
+    params:
+      team: a
+    port: 3306
+    secretName: db-secondary
+    secretTemplate:
+      key: dsn
+      metadata:
+        annotations:
+          team: a
+        labels:
+          team: a
+  secondaryService:
+    metadata:
+      annotations:
+        team: a
+      labels:
+        team: a
+    sessionAffinity: None
+    type: ClusterIP
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+      - ALL
+    runAsNonRoot: true
+    runAsUser: 999
+  service:
+    metadata:
+      annotations:
+        team: a
+      labels:
+        team: a
+    sessionAffinity: None
+    type: LoadBalancer
+  serviceAccountName: db
+  servicePorts:
+  - name: admin
+    port: 3307
+  sidecarContainers:
+  - command:
+    - "true"
+    env:
+    - name: A
+      value: b
+    image: registry.example/team/mariadb:11.8.5
+    imagePullPolicy: IfNotPresent
+    name: side
+    resources:
+      limits:
+        cpu: 100m
+        memory: 64Mi
+      requests:
+        cpu: 100m
+        memory: 64Mi
+  startupProbe:
+    exec:
+      command:
+      - "true"
+    periodSeconds: 10
+  storage:
+    resizeInUseVolumes: true
+    size: 1Gi
+    storageClassName: fast
+    volumeClaimTemplate:
+      accessModes:
+      - ReadWriteOnce
+      metadata:
+        annotations:
+          team: a
+        labels:
+          team: a
+      resources:
+        requests:
+          storage: 1Gi
+      selector:
+        matchExpressions:
+        - key: app
+          operator: In
+          values:
+          - db
+        matchLabels:
+          team: a
+    waitForVolumeResize: true
+  timeZone: UTC
+  tls:
+    enabled: true
+    required: false
+  tolerations:
+  - effect: NoSchedule
+    key: db
+    operator: Equal
+    value: "yes"
+  topologySpreadConstraints:
+  - labelSelector:
+      matchExpressions:
+      - key: app
+        operator: In
+        values:
+        - db
+      matchLabels:
+        team: a
+    maxSkew: 1
+    topologyKey: zone
+    whenUnsatisfiable: DoNotSchedule
+  updateStrategy:
+    autoUpdateDataPlane: false
+    rollingUpdate:
+      maxUnavailable: 1
+      partition: 0
+    type: RollingUpdate
+  username: shop
+  volumeMounts:
+  - mountPath: /extra
+    name: extra
+  volumes:
+  - emptyDir: {}
+    name: extra
+status: {}
