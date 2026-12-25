@@ -162,8 +162,10 @@ way. Three things differ from their types:
   `mountPropagation`, `subPath`, `subPathExpr` and `bindMountOptions` of a
   `thanos.volumeMounts` entry; on
   `thanosruler`, the `azureAd.scope`, `azureAd.workloadIdentity`, `mode`,
-  `queueConfig.maxRetries` and `queueConfig.shardByLabels` of a `remoteWrite` entry. The `status`
-  of `storage.volumeClaimTemplate` is not published either: the cluster writes it.
+  `queueConfig.maxRetries` and `queueConfig.shardByLabels` of a `remoteWrite` entry (refused at
+  every `version` the operator can parse; on one it cannot, the build leaves them to the
+  operator). The `status` of `storage.volumeClaimTemplate` is not published either: the cluster
+  writes it.
 - **Not marked required**, because a document without it builds and the API server answers: a
   restart rule's `action` and `exitCodes.operator`, and a projected pod certificate's `keyType`
   and `signerName`.

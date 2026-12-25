@@ -756,7 +756,8 @@ var monitoringServerUnpublished = map[string][]string{
 		"thanos.volumeMounts[].subPathExpr",
 	},
 	// The operator passes these to Thanos at no version
-	// (thanosRulerNeverReadFields).
+	// (thanosRulerNeverReadFields), and the kind refuses them at every version
+	// it can parse; on another it leaves the object to the operator.
 	"thanosruler": {
 		"remoteWrite[].azureAd.scope",
 		"remoteWrite[].azureAd.workloadIdentity",
