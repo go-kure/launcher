@@ -690,6 +690,9 @@ const mdbTypes = "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1.
 // crdFieldCorrections.
 const promTypes = "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1."
 
+// volsyncTypes is the package of the VolSync types in crdFieldCorrections.
+const volsyncTypes = "github.com/backube/volsync/api/v1alpha1."
+
 // The CRD text of a monitor endpoint's scrapeTimeout and launcher's.
 const (
 	endpointScrapeTimeoutWas = "scrapeTimeout defines the timeout after which Prometheus considers the scrape to be failed. If empty, Prometheus uses the global scrape timeout unless it is less than the target's scrape interval value in which the latter is used. The value cannot be greater than the scrape interval otherwise the operator will reject the resource."
@@ -703,6 +706,15 @@ var crdFieldCorrections = map[string]struct{ was, is string }{
 	cnpgTypes + "BackupConfiguration.target": {
 		"The policy to decide which instance should perform backups. Available options are empty string, which will default to `prefer-standby` policy, `primary` to have backups run always on primary instances, `prefer-standby` to have backups run preferably on the most updated standby, if available.",
 		"Which instance performs backups: `primary` runs them on the primary, `prefer-standby` (the operator's default) on the most updated standby where one is available. An empty string is refused.",
+	},
+	// Names two kinds of mover volume, and the type has a third, an NFS export.
+	volsyncTypes + "MoverConfig.moverVolumes": {
+		"MoverVolumes are PVCs or Secrets that should additionally be mounted to the mover job pod. This should only be used by advanced users.",
+		"MoverVolumes are PVCs, Secrets or NFS exports that should additionally be mounted to the mover job pod. This should only be used by advanced users.",
+	},
+	volsyncTypes + "MoverVolume.volumeSource": {
+		"volumeSource represents the secret or PersistentVolumeClaim that should be mounted to the mover pod.",
+		"volumeSource represents the Secret, PersistentVolumeClaim or NFS export that should be mounted to the mover pod.",
 	},
 	// Upstream states the default wrongly: Prometheus uses the smaller of the
 	// global scrape timeout and the scrape interval (config/config.go).

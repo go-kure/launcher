@@ -241,7 +241,8 @@ object whose values are. A claim template's `status` is not published, as on eve
 `replicationsource` and `replicationdestination` publish their fields to the full depth too,
 with descriptions, required marks and the one set the CRDs of the linked VolSync module declare,
 `copyMethod`'s. The schema check now refuses a `copyMethod` outside that set under a key written
-in another letter case; before, only the key as published was held to the set. See
+in another letter case; before, only the key as published was held to the set. An empty
+`copyMethod` is still taken, and not written to the object. See
 [Kinds: secrets, certificates and backup](kinds-secrets-certs-backup.md#replicationsource-replicationdestination).
 
 ### Workload types
@@ -885,8 +886,9 @@ require, under an optional parent too:
   `tls.backend.clientCertificateRef.name`), the `username` and `password` of a monitoring
   `basicAuth` among them (the exceptions of the server kinds are under
   [Prometheus operator scrape and rule kinds](#prometheus-operator-scrape-and-rule-kinds)),
-  but for the restart-rule and pod-certificate fields under a `cnpg-pooler`'s `template` (see
-  [CloudNativePG kinds](#cloudnativepg-kinds));
+  but for four fields under a `cnpg-pooler`'s `template`, which the schema takes left out and the
+  build refuses: a restart rule's `action` and `exitCodes.operator`, and a pod-certificate volume
+  source's `signerName` and `keyType`;
 - in the core kinds, every nested field the API type declares required and the API server
   refuses an object without (`ingress` `rules[].http.paths[].pathType`, a volume's `name`). A
   field the server accepts an object without, such as a volume's `iscsi.lun`, stays optional.

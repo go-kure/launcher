@@ -646,7 +646,8 @@ decoded strictly at every depth: an unknown key is refused wherever it sits
 
 **The published schema** describes every field below `trigger`, the movers and
 `external` to the full depth of the type, with its type, description and
-required mark. Below a mover only `copyMethod` publishes a fixed set,
+required mark, but for the two user fields of a Secret volume that the CRDs do
+not declare and the kinds refuse (below). Below a mover only `copyMethod` publishes a fixed set,
 because the CRDs put a set on no other field. So these take any value of their
 type in the schema, though the Kubernetes type they come from names a few, and the
 API server or the operator decides: `accessModes`, `cacheAccessModes`,
