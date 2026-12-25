@@ -13,7 +13,7 @@ import (
 // shapes the CEL environment types: a required string, an integer with a default, an
 // optional string, an optional list, an object with free keys, and an object that
 // holds a list.
-func celBase(t *testing.T) *Model {
+func celBase(t testing.TB) *Model {
 	t.Helper()
 	m := &Model{
 		APIVersion: "launcher.gokure.dev/v1alpha1",
@@ -39,7 +39,7 @@ func celBase(t *testing.T) *Model {
 	return m
 }
 
-func oneValue(t *testing.T, expr string) *Model {
+func oneValue(t testing.TB, expr string) *Model {
 	t.Helper()
 	m := celBase(t)
 	m.Spec.Locals = []Local{{Name: "v", Expr: expr}}

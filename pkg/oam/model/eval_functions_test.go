@@ -5,7 +5,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-kure/launcher/pkg/errors"
 )
@@ -297,6 +296,25 @@ func TestParseLimitsOfTheText(t *testing.T) {
 	}
 }
 
+// yamlHole parses one text often enough to spend the whole cost limit on it.
+const yamlHole = "${lists.range(1000).all(i, yaml.parse(inputs.image).hasValue())}"
+
+// denseYAML is a list with one value in every two bytes, the densest text to parse.
+func denseYAML() string { return "[" + strings.Repeat("1,", 499000) + "1]" }
+
+// What the refusal of yamlHole takes on the densest text. No CI step runs benchmarks: run this
+// one after a Go upgrade or a change of the cost budget.
+func BenchmarkYAMLWorstHole(b *testing.B) {
+	s := stdScope()
+	s.Inputs["image"] = denseYAML()
+	c := mustCompile(b, oneValue(b, yamlHole))
+	for b.Loop() {
+		if _, _, err := c.Eval("spec.locals[0].expr", s); !errors.Is(err, ErrCostLimit) {
+			b.Fatalf("got %v, want ErrCostLimit", err)
+		}
+	}
+}
+
 // yaml.v3 compares the keys of a mapping in pairs, and makes one error for each pair of keys
 // that are no scalars, and compares %TAG directives in pairs too.
 func TestYAMLParseOfAHostileText(t *testing.T) {
@@ -323,14 +341,17 @@ func TestYAMLParseOfAHostileText(t *testing.T) {
 		got, err := eval(t, keys(30000))
 		wantCostLimit(t, got, err)
 	})
-	// one hole that spends the whole limit on the densest text; -v shows how long it takes
+	// One hole that spends the whole limit. A parse is priced by the length of its text, so one
+	// quoted string is priced as the densest list of the same length is, and is read far sooner.
+	// The list is in BenchmarkYAMLWorstHole.
 	t.Run("a dense text many times", func(t *testing.T) {
+		text := `"` + strings.Repeat("a", 998001) + `"`
+		if len(text) != len(denseYAML()) {
+			t.Fatalf("the text has %d bytes, the dense list %d, want the same", len(text), len(denseYAML()))
+		}
 		s := stdScope()
-		s.Inputs["image"] = "[" + strings.Repeat("1,", 499000) + "1]"
-		c := mustCompile(t, oneValue(t, "${lists.range(1000).all(i, yaml.parse(inputs.image).hasValue())}"))
-		start := time.Now()
-		got, _, err := c.Eval("spec.locals[0].expr", s)
-		t.Logf("one hole took %v", time.Since(start))
+		s.Inputs["image"] = text
+		got, _, err := mustCompile(t, oneValue(t, yamlHole)).Eval("spec.locals[0].expr", s)
 		wantCostLimit(t, got, err)
 	})
 	t.Run("keys that are lists", func(t *testing.T) {
