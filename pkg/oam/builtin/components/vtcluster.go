@@ -56,8 +56,14 @@ var vtClusterBoundsExtra = map[string][]oam.RefusalClass{
 	"requestsLoadBalancer": vmBalancerClasses,
 }
 
-// PropertySchema declares every top-level VTClusterSpec field by its json name.
+// PropertySchema declares every top-level VTClusterSpec field by its json name,
+// and every field below it.
 func (h *VTClusterHandler) PropertySchema() map[string]oam.PropertySchema {
+	return vmDepthSchema("vt-cluster", h.declaredSchema)
+}
+
+// declaredSchema declares the top-level fields.
+func (h *VTClusterHandler) declaredSchema() map[string]oam.PropertySchema {
 	notes := map[string]string{
 		"storage":              vmSectionNote,
 		"select":               vmSectionNote,

@@ -178,6 +178,10 @@ func crdFieldRows() []crdFieldRow {
 		{component: "vt-single", typ: reflect.TypeFor[vmv1.VTSingleSpec](), sets: true},
 		{component: "vt-agent", typ: reflect.TypeFor[vmv1.VTAgentSpec](), sets: true},
 		{component: "vm-anomaly", typ: reflect.TypeFor[vmv1.VMAnomalySpec](), sets: true},
+		{component: "vm-cluster", typ: reflect.TypeFor[vmv1beta1.VMClusterSpec](), sets: true},
+		{component: "vl-cluster", typ: reflect.TypeFor[vmv1.VLClusterSpec](), sets: true},
+		{component: "vt-cluster", typ: reflect.TypeFor[vmv1.VTClusterSpec](), sets: true},
+		{component: "vm-estimator", typ: reflect.TypeFor[vmv1.VMEstimatorSpec](), sets: true},
 		// The serviceScrapeSpec of those kinds, which their CRDs leave open, is
 		// described by the CRD of the scrape it makes.
 		{component: "vm-service-scrape", typ: reflect.TypeFor[vmv1beta1.VMServiceScrapeSpec](), file: vmServiceScrapeCRD},
@@ -441,6 +445,30 @@ var setsWithoutCRD = map[string][]string{
 		"volumeMounts[].mountPropagation",
 		"volumeMounts[].recursiveReadOnly",
 	},
+	"vl-cluster": {
+		"vlinsert.dnsPolicy",
+		"vlselect.dnsPolicy",
+		"vlstorage.dnsPolicy",
+		"vlstorage.rollingUpdateStrategy",
+	},
+	"vm-cluster": {
+		"vminsert.dnsPolicy",
+		"vmselect.dnsPolicy",
+		"vmselect.rollingUpdateStrategy",
+		"vmstorage.dnsPolicy",
+		"vmstorage.rollingUpdateStrategy",
+	},
+	"vm-estimator": {
+		"select.dnsPolicy",
+		"storage.dnsPolicy",
+		"storage.rollingUpdateStrategy",
+	},
+	"vt-cluster": {
+		"insert.dnsPolicy",
+		"select.dnsPolicy",
+		"storage.dnsPolicy",
+		"storage.rollingUpdateStrategy",
+	},
 	"vm-anomaly": {
 		"dnsPolicy",
 		"image.pullPolicy",
@@ -565,6 +593,10 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 		"vt-single":                &VTSingleHandler{},
 		"vt-agent":                 &VTAgentHandler{},
 		"vm-anomaly":               &VMAnomalyHandler{},
+		"vm-cluster":               &VMClusterHandler{},
+		"vl-cluster":               &VLClusterHandler{},
+		"vt-cluster":               &VTClusterHandler{},
+		"vm-estimator":             &VMEstimatorHandler{},
 		"clusterexternalsecret":    &ClusterExternalSecretHandler{},
 		"clustersecretstore":       &ClusterSecretStoreHandler{},
 		"externalsecret":           &ExternalSecretHandler{},
@@ -814,6 +846,22 @@ var crdFieldCorrections = map[string]struct{ was, is string }{
 		"xFrameOptions defines the X-Frame-Options header to HTTP responses. Unset if blank. Accepted values are deny and sameorigin. https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options",
 		"xFrameOptions defines the X-Frame-Options header to HTTP responses. Unset if blank. Accepted values are Deny and SameOrigin. https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options",
 	},
+	// Each names another source or partner than the operator takes (operator
+	// v0.76.0 api/operator/v1/common.go: OAuth2 and TLSConfig.Validate): a
+	// client id comes from a Secret key only, and each file field excludes only
+	// the secret of the same part.
+	vmTypesPrefix + "api/v1.OAuth2.clientIDSecret": {
+		"ClientIDSecret defines secret or configmap containing the OAuth2 client id",
+		"ClientIDSecret defines the Secret key containing the OAuth2 client id",
+	},
+	vmTypesPrefix + "api/v1.TLSConfig.certSecretKeyRef": {
+		"CertSecret defines secret reference with TLS cert by given key mutually exclusive with CASecret",
+		"CertSecret defines secret reference with TLS cert by given key mutually exclusive with CertFile",
+	},
+	vmTypesPrefix + "api/v1.TLSConfig.keyFile": {
+		"KeyFile defines path to the pre-mounted file with TLS cert key mutually exclusive with CertSecret",
+		"KeyFile defines path to the pre-mounted file with TLS cert key mutually exclusive with KeySecret",
+	},
 	// Cut off upstream.
 	esTypes + "FindName.regexp": {"Finds secrets base", "The regular expression a secret's name must match to be found."},
 	// Upstream copied the access key's sentence.
@@ -928,7 +976,24 @@ var crdFieldOverrides = map[string]string{
 	vmTypes + "SlackField.value":                                  "The value shown.",
 	vmTypes + "StreamAggrRule.ignore_first_intervals":             "The number of intervals after a start whose output is left out.",
 	vmTypes + "TargetRef.hosts":                                   "The host names routed to this target.",
+	vmTypes + "VMAuthLoadBalancer.disableInsertBalancing":         "Whether the load balancer is left out of the path of insert requests.",
+	vmTypes + "VMAuthLoadBalancer.disableSelectBalancing":         "Whether the load balancer is left out of the path of select requests.",
+	vmTypes + "VMAuthLoadBalancer.enabled":                        "Whether the operator runs a VMAuth that balances requests over the pods of the cluster.",
+	vmTypes + "VMAuthLoadBalancerSpec.componentVersion":           "The version of the load balancer's image, where the image names no tag.",
+	vmTypes + "VMAuthLoadBalancerSpec.hpa":                        "Horizontal pod autoscaling of the load balancer.",
+	vmTypes + "VMAuthLoadBalancerSpec.license":                    "The license of the load balancer, for enterprise features.",
+	vmTypes + "VMAuthLoadBalancerSpec.logFormat":                  "The format of the load balancer's log: default or json.",
+	vmTypes + "VMAuthLoadBalancerSpec.logLevel":                   "The lowest level of message the load balancer logs.",
+	vmTypes + "VMAuthLoadBalancerSpec.networkPolicy":              "Network access rules of the load balancer's pods.",
+	vmTypes + "VMAuthLoadBalancerSpec.podDisruptionBudget":        "The PodDisruptionBudget the operator creates for the load balancer's pods.",
+	vmTypes + "VMAuthLoadBalancerSpec.podMetadata":                "Labels and annotations added to the load balancer's pods.",
+	vmTypes + "VMAuthLoadBalancerSpec.rollingUpdate":              "Settings of a rolling update of the load balancer's pods.",
+	vmTypes + "VMAuthLoadBalancerSpec.serviceScrapeSpec":          "Settings of the VMServiceScrape the operator creates for the load balancer.",
+	vmTypes + "VMAuthLoadBalancerSpec.serviceSpec":                "Settings of the load balancer's Service, or of a further one beside it.",
+	vmTypes + "VMAuthLoadBalancerSpec.updateStrategy":             "How the load balancer's pods are replaced on an update.",
 	vmTypes + "VMBackup.extraEnvs":                                "Further environment variables of the backup container.",
+	vmTypes + "VMClusterSpec.vminsert":                            "The vminsert nodes, which take written data and spread it over the storage nodes.",
+	vmTypes + "VMClusterSpec.vmstorage":                           "The vmstorage nodes, which store the data.",
 	vmTypes + "VMScrapeParams.no_stale_markers":                   "Whether no staleness marker is written when a series disappears.",
 	vmTypes + "VMScrapeParams.scrape_align_interval":              "The interval the scrape times of the target are aligned to.",
 	vmTypes + "VMScrapeParams.scrape_offset":                      "The offset of the scrape time within each interval.",

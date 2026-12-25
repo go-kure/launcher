@@ -167,6 +167,10 @@ func TestVMKinds_MarkWhatTheirOwnListRefuses(t *testing.T) {
 		"vm-alertmanager-config": {vmAlertmanagerConfigKindValue.required, &VMAlertmanagerConfigHandler{}},
 		"vm-auth":                {vmAuthKindValue.required, &VMAuthHandler{}},
 		"vm-single":              {vmSingleKindValue.required, &VMSingleHandler{}},
+		"vm-cluster":             {vmClusterKindValue.required, &VMClusterHandler{}},
+		"vl-cluster":             {vlClusterKindValue.required, &VLClusterHandler{}},
+		"vt-cluster":             {vtClusterKindValue.required, &VTClusterHandler{}},
+		"vm-estimator":           {vmEstimatorKindValue.required, &VMEstimatorHandler{}},
 	} {
 		schema, published := kindRequired.handler.PropertySchema(), 0
 		for _, path := range slices.Sorted(maps.Keys(kindRequired.required)) {
@@ -288,6 +292,10 @@ func TestVMKinds_KeepSetsAndMarks(t *testing.T) {
 		"vm-alertmanager-config": &VMAlertmanagerConfigHandler{},
 		"vm-auth":                &VMAuthHandler{},
 		"vm-single":              &VMSingleHandler{},
+		"vm-cluster":             &VMClusterHandler{},
+		"vl-cluster":             &VLClusterHandler{},
+		"vt-cluster":             &VTClusterHandler{},
+		"vm-estimator":           &VMEstimatorHandler{},
 	}
 	for kind, typ := range apiDepthKinds {
 		if _, ok := handlers[kind]; !ok && strings.HasPrefix(typ.PkgPath(), vmTypesPrefix) {
