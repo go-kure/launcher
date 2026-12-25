@@ -2282,7 +2282,7 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				var classes map[string]ClusterClass
 				var aliases map[string]string
 				schema := p.PropertySchema()
-				if resolved, classes, aliases, err = t.resolveTraitClasses(owner, resolved, schema, ctx, rec); err == nil && required != "" {
+				if resolved, classes, aliases, err = t.resolveTraitClasses(owner, resolved, schema, nil, ctx, rec); err == nil && required != "" {
 					if _, found := classes[required]; !found {
 						err = noClassToTake(required, schema[required])
 					}

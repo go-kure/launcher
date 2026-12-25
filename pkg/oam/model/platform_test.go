@@ -16,6 +16,7 @@ import (
 type statedPlatform struct {
 	apis, classes  []string // classes as "<type> <alias>", the alias empty for any
 	domains, facts map[string]string
+	ambiguous      map[string]error // by alias
 }
 
 func (p statedPlatform) HasAPI(api string) bool { return slices.Contains(p.apis, api) }
@@ -23,9 +24,28 @@ func (p statedPlatform) HasClass(kind, alias string) bool {
 	return slices.Contains(p.classes, kind+" "+alias)
 }
 
-func (p statedPlatform) Domain(alias string) (string, bool) {
+func (p statedPlatform) Domain(alias string) (string, bool, error) {
+	if err := p.ambiguous[alias]; err != nil {
+		return "", false, err
+	}
 	domain, ok := p.domains[alias]
-	return domain, ok
+	return domain, ok, nil
+}
+
+// A platform that cannot say which class an alias comes to stops the build, a
+// default in the call or not (go-kure/launcher#2170).
+func TestPackage_PlatformAmbiguousDomain(t *testing.T) {
+	platform := statedPlatform{ambiguous: map[string]error{"public": errors.New("two classes serve it")}}
+	for _, expr := range []string{
+		"platform.domain('public')",
+		"platform.domain('public', 'localtest.me')",
+		"platform.domain(inputs.exposure, 'localtest.me')",
+	} {
+		_, err := ask(t, expr, platform, map[string]any{"exposure": "public"})
+		if err == nil || !strings.Contains(err.Error(), "two classes serve it") || !strings.Contains(err.Error(), "platform.domain(") {
+			t.Errorf("%s: got %v", expr, err)
+		}
+	}
 }
 
 func (p statedPlatform) Fact(name string) (string, bool) {

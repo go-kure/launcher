@@ -9,7 +9,7 @@ import (
 // exposeConsumedByRule are the properties the rule reads and takes off the trait
 // it emits, on either type of class. "hostnames" is consumed on an ingress only,
 // a route having the field.
-var exposeConsumedByRule = []string{"class", "httpsRedirect", "allowedGroups", "secretName"}
+var exposeConsumedByRule = []string{"class", "classType", "httpsRedirect", "allowedGroups", "secretName"}
 
 // exposeBuiltPlaces are, per emitted trait, the paths the rule builds from a key
 // itself. They are declared beside LowerTrait and held to what it emits by the
@@ -32,10 +32,11 @@ var exposeBuiltPlaces = map[string]map[string][]string{
 
 // LoweringKeys implements oam.LoweringKeyDeclarer: where the value of each
 // expose property lands, on the ingress or the httproute trait the rule emits.
-// Which of the two it is follows the type of the class, which no property
-// states, so no place carries a condition. A key is passed through where the
-// emitted trait's handler declares it too and the rule does not consume it; the
-// paths the rule builds are exposeBuiltPlaces.
+// Which of the two it is follows the type of the class, so no place carries a
+// condition. `classType` has no place: it chooses that type, and with it which
+// of the two is emitted. A key is passed through where the emitted trait's
+// handler declares it too and the rule does not consume it; the paths the rule
+// builds are exposeBuiltPlaces.
 func (r ExposeRule) LoweringKeys() map[string][]oam.LoweredKey {
 	schema := r.PropertySchema()
 	keys := make(map[string][]oam.LoweredKey, len(schema))

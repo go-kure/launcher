@@ -25,7 +25,7 @@ func newCluster(profile ProfileSource, facts map[string]fact) cluster {
 }
 
 // Domain is the domain of the route class that takes alias.
-func (c cluster) Domain(alias string) (string, bool) { return c.RouteDomain(alias) }
+func (c cluster) Domain(alias string) (string, bool, error) { return c.RouteDomain(alias) }
 
 // Fact is what the profile or the values state for name.
 func (c cluster) Fact(name string) (string, bool) {

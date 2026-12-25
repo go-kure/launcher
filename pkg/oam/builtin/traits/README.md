@@ -62,7 +62,7 @@ preflight reject every valid use of the trait.
 |--------|----------|----------------|
 | `ingress` | Ingress | `rules[]` (`host`, `paths[]`), `class` (see [The ingress and httproute traits take a class](#the-ingress-and-httproute-traits-take-a-class)), `tls[]`, `annotations`; `platformAnnotations`, `managedTLS` and `platformClass` are platform-reserved (see below). A rule or path is [read whole or refused](#a-routing-rule-is-read-whole-or-refused). A path's `pathType` is `Prefix` (the default where it is left out or holds a null), `Exact` or `ImplementationSpecific`; another word is refused. **Pre-GA tightening** (go-kure/launcher#1598): the handler used to read a `pathType` that is not a string (a number, a list, a map, a bool) as left out, and now refuses it, with the path and the accepted words. A backend Service the component renders only in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
 | `httproute` | Gateway API HTTPRoute | `rules[]` (`name`/`matches`/`backendRefs`/`filters`/`timeouts`/`retry`; a rule is [read whole or refused](#a-routing-rule-is-read-whole-or-refused)), `hostnames[]`, `annotations`, `class` (see [The ingress and httproute traits take a class](#the-ingress-and-httproute-traits-take-a-class)); `parentRefs[]` optional — built from the Gateway class when omitted. A match's `path.type` is `PathPrefix` (the default where it is left out), `Exact` or `RegularExpression`, and a header's `type` is `Exact` (the default) or `RegularExpression`. **Pre-GA tightening** (go-kure/launcher#1592, go-kure/launcher#1598): any other word, the empty string included, and a value that is not a string (a number, a list, a map, a bool) used to build with the default type and are now refused, with the path and the accepted words. A `type` that is left out or holds a null keeps the default. A backend Service the component renders only in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
-| `expose` | Ingress **or** HTTPRoute | `class` (`public` or `internal`), `rules[]`, `hostnames[]`, `httpsRedirect`, `allowedGroups`, `secretName`; see [The expose trait](#the-expose-trait) |
+| `expose` | Ingress **or** HTTPRoute | `class` (`public` or `internal`), `classType` (`ingress` or `gateway`), `rules[]`, `hostnames[]`, `httpsRedirect`, `allowedGroups`, `secretName`; see [The expose trait](#the-expose-trait) |
 | `networkpolicy` | NetworkPolicy | `ingress[]`/`egress[]` (`from`/`to`, `ports`), `name` (optional; the policy's name, default `<component>-allow`). A rendered workload in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
 | `cilium-networkpolicy` | CiliumNetworkPolicy | `name`, `endpointSelector` (required), `ingress`/`egress` (raw Cilium rules, at least one rule between them — decoded strictly, and a field the CRD requires must be authored where its parent is, see below) |
 
@@ -281,7 +281,15 @@ class; the type of the class decides between an `httproute` and an `ingress` tra
 
 - `class: public` and `class: internal` each need a class that serves the alias. The default does
   not stand in for either.
-- Without `class` the trait takes the default class of the two types. With none, the build fails.
+- Where an IngressClass and a Gateway both serve the alias, the one of the default route class's
+  type is taken (go-kure/launcher#2170). `classType: ingress` or `classType: gateway` takes the
+  other for this exposure; it names a type, never a class. With no default route class and no
+  `classType` the build fails and names both classes. A `classType` whose type serves the alias
+  with no class fails and names the class that does.
+- Without `class` the trait takes the default class of the two types, or of the `classType`
+  written. With none, the build fails.
+- `platform.domain` follows the default route class and not `classType`: an application that sets
+  `classType` writes its host itself where the two classes have different domains.
 
 `rules` take the form of the class's type: an `ingress` rule (`host`, `paths`) on an
 IngressClass, an `httproute` rule (`name`, `matches`, `backendRefs`, `filters`, `timeouts`,

@@ -612,6 +612,14 @@ a build gives a class property of `kinds` that holds `alias` (`""` for an unwrit
 program that holds the classes of a profile. It returns the class and how it was chosen; the
 class is the zero value where the profile has none to give.
 
+An IngressClass and a Gateway may both serve an alias (go-kure/launcher#2170). A lookup over both
+types takes the one of the default class's type, and is an error where there is none. A
+`TraitLoweringRule` whose trait has a property that picks the type implements
+`ClassTypeNarrower`: `ClassTypes(property, properties)` returns the kinds the engine resolves the
+property against and the name of the property that narrowed them. `expose` does so for
+`classType`. `ClassFor` reads no trait property, so a program that asks it for the class of an
+`expose` reads `classType` itself and passes that one kind.
+
 `LoweringContext.Warnf` adds a line to the build report, through
 `Transformer.SetWarningHandler`. The line names the component where the rule has one and, for a
 trait rule, the trait.

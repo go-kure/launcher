@@ -86,9 +86,9 @@ func TestClusterProfileSpec_RouteDomain(t *testing.T) {
 		{"an alias no route has", "typo", "", class(ClusterClass{Default: true, Hostnames: []string{"*.example.com"}})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := tc.spec.RouteDomain(tc.alias)
-			if got != tc.want || ok != (tc.want != "") {
-				t.Errorf("RouteDomain(%q) = %q, %v; want %q", tc.alias, got, ok, tc.want)
+			got, ok, err := tc.spec.RouteDomain(tc.alias)
+			if err != nil || got != tc.want || ok != (tc.want != "") {
+				t.Errorf("RouteDomain(%q) = %q, %v, %v; want %q", tc.alias, got, ok, err, tc.want)
 			}
 		})
 	}
@@ -112,7 +112,7 @@ func TestClusterProfileSpec_RouteDomainFollowsTheClass(t *testing.T) {
 		if err == nil && found {
 			want = domains[class.Name]
 		}
-		if got, _ := spec.RouteDomain(a.Name); got != want {
+		if got, _, _ := spec.RouteDomain(a.Name); got != want {
 			t.Errorf("RouteDomain(%q) = %q, and the class of the alias has %q", a.Name, got, want)
 		}
 	}

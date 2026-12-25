@@ -138,13 +138,48 @@ func defaultClass(classes []ClusterClass, kinds []string) (ClusterClass, bool) {
 	return ClusterClass{}, false
 }
 
-// resolveClassAlias returns the class an alias of one of kinds resolves to. The
-// class is the zero value where the default stands in and the cluster has none.
+// ambiguousAliasError says that a class of each of two types serves an alias
+// and nothing picks the type.
+type ambiguousAliasError struct {
+	alias   string
+	classes []ClusterClass
+}
+
+func (e *ambiguousAliasError) Error() string {
+	named := make([]string, len(e.classes))
+	for i, c := range e.classes {
+		named[i] = fmt.Sprintf("%s %q", kindNames([]string{c.Type}), c.Name)
+	}
+	// Only the two route types share a property set, so the texts name them.
+	return fmt.Sprintf("%s of the Cluster Profile both serve %q, and there is no default route class to pick the type: "+
+		"mark one Gateway or IngressClass class `default: true`, or, on an `expose` trait, write `classType: ingress` or `classType: gateway`",
+		strings.Join(named, " and "), e.alias)
+}
+
+// resolveClassAlias returns the class an alias of one of kinds resolves to. Where
+// classes of two types serve it, the one of the default class's type is taken:
+// every reader of the classes of a profile takes that answer. The class is the
+// zero value where the default stands in and the cluster has none.
 func resolveClassAlias(classes []ClusterClass, kinds []string, alias string) (ClusterClass, ClassHow, error) {
+	var serving []ClusterClass
 	for _, c := range classes {
 		if slices.Contains(kinds, c.Type) && slices.Contains(c.Serves, alias) {
-			return c, ClassServes, nil
+			serving = append(serving, c)
 		}
+	}
+	switch {
+	case len(serving) == 1:
+		return serving[0], ClassServes, nil
+	case len(serving) > 1:
+		// A profile has at most one class of a type for an alias, so two of
+		// them are of the two types, and kinds holds both.
+		preferred, _ := defaultClass(classes, kinds)
+		for _, c := range serving {
+			if c.Type == preferred.Type {
+				return c, ClassServes, nil
+			}
+		}
+		return ClusterClass{}, "", &ambiguousAliasError{alias: alias, classes: serving}
 	}
 	for _, a := range ClassAliases() {
 		if a.Name != alias || a.Fallback != FallbackError || !slices.ContainsFunc(a.APIKinds, func(k string) bool { return slices.Contains(kinds, k) }) {
@@ -555,8 +590,8 @@ type classOwner struct {
 // one with the default class: a class property, which holds an alias, and a
 // string with `of`, which holds a class name. It returns a copy and never edits
 // the properties it was handed, the class each property got and the alias each
-// one held.
-func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema map[string]PropertySchema, ctx TransformContext, rec *ownerRecorder) (Trait, map[string]ClusterClass, map[string]string, error) {
+// one held. A non-nil narrower limits the types a class property takes.
+func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema map[string]PropertySchema, narrower ClassTypeNarrower, ctx TransformContext, rec *ownerRecorder) (Trait, map[string]ClusterClass, map[string]string, error) {
 	resolved, aliases := map[string]ClusterClass{}, map[string]string{}
 	var keys []string
 	for _, key := range slices.Sorted(maps.Keys(schema)) {
@@ -624,6 +659,20 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 		if _, err := ClassSchemaAliases(s); err != nil {
 			return trait, nil, nil, errors.Wrapf(err, "property %q", key)
 		}
+		// From here s.Of is the types this use of the property takes.
+		all, by := s.Of, ""
+		if narrower != nil {
+			kinds, name, err := narrower.ClassTypes(key, trait.Properties)
+			if err != nil {
+				return trait, nil, nil, err
+			}
+			if name != "" {
+				if len(kinds) == 0 || slices.ContainsFunc(kinds, func(k string) bool { return !slices.Contains(all, k) }) {
+					return trait, nil, nil, propertyErrorf(PropertyErrorSchema, "properties."+key, "%q narrows the class types to %q, which `of` does not hold", name, kinds)
+				}
+				s.Of, by = kinds, name
+			}
+		}
 		var class ClusterClass
 		if isNullValue(written) {
 			if _, named := trait.StorageClassName(); named && slices.Contains(s.Of, storageClassKind) {
@@ -642,6 +691,9 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 				return trait, nil, nil, err
 			}
 			if class, done.How, err = lookupClass(ctx.Classes, s.Of, alias); err != nil {
+				if by != "" {
+					err = narrowedRefusal(err, ctx.Classes, all, s.Of, alias, by)
+				}
 				return trait, nil, nil, errors.Wrapf(err, "property %q", key)
 			}
 			done.Alias, aliases[key] = alias, alias
@@ -676,6 +728,18 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 		}
 	}
 	return trait, resolved, aliases, nil
+}
+
+// narrowedRefusal adds to a refusal for alias that the property named by asked
+// for the types kinds, and names a class of the other types of all that serves
+// the alias.
+func narrowedRefusal(err error, classes []ClusterClass, all, kinds []string, alias, by string) error {
+	for _, c := range classes {
+		if slices.Contains(all, c.Type) && !slices.Contains(kinds, c.Type) && slices.Contains(c.Serves, alias) {
+			return errors.Errorf("%w; %s %q serves it, and `%s` asks for a %s", err, kindNames([]string{c.Type}), c.Name, by, kindNames(kinds))
+		}
+	}
+	return errors.Errorf("%w; `%s` asks for a %s", err, by, kindNames(kinds))
 }
 
 // shareAccess holds a claim's accessModes to its storage alias: `shared` is
