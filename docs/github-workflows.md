@@ -695,8 +695,7 @@ below):
   with:
     path: ~/go/pkg/mod
     key: ${{ runner.os }}-gomod-${{ hashFiles('**/go.sum') }}
-    restore-keys: |
-      ${{ runner.os }}-gomod-
+    restore-keys: ${{ github.ref != 'refs/heads/main' && format('{0}-gomod-', runner.os) || '' }}
 # ... end of job ...
 - name: Save Go modules cache
   if: success() && steps.gomod.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
@@ -705,6 +704,11 @@ below):
     path: ~/go/pkg/mod
     key: ${{ steps.gomod.outputs.cache-primary-key }}
 ```
+
+On `main` there is no fallback: after a `go.sum` change the job downloads every module again, and the
+entry it saves holds only what `go.sum` asks for. With a fallback, each new entry would also carry the
+old module versions and grow. A pull request or merge-queue run keeps the fallback. The `security` job
+restores this cache and never saves it, because it does not download the test dependencies.
 
 **Go build cache** (`~/.cache/go-build`) uses split `actions/cache/restore` + `actions/cache/save`
 so the log can show exact vs fallback restore (`cache-matched-key`). The key ends in a **UTC-day
@@ -747,6 +751,21 @@ the exact key, so each merge to `main` saved a fresh full build cache for every 
 deps-first restore key picks the newest entry for the same `go.mod`/`go.sum` from any day; Go's
 build cache is content-addressed, so an entry from earlier in the day only costs recompiling the
 packages changed since.
+
+**`lint` and `test` save only what the run used.** A restored entry holds files from earlier days, and
+saving all of them again makes the entry grow. So the day-bucket step also writes a mark file, and a
+step before the save deletes the cache files that are not newer than the mark:
+
+```yaml
+# in the day-bucket step
+touch -d '61 minutes ago' "$RUNNER_TEMP/gocache-mark"
+# before "Save Go build cache", under the same `if:`
+find "$(go env GOCACHE)" -mindepth 2 -maxdepth 2 -type f ! -newer "$RUNNER_TEMP/gocache-mark" -delete
+```
+
+The mark is 61 minutes old because Go refreshes a used file's time at most once an hour, so a shorter
+age could delete files the run used. A deleted file that is asked for again is a cache miss and is
+rebuilt. `-maxdepth 2` leaves cached executables, which sit one level deeper, to Go's own trim.
 
 **Cross-ref scoping caveat.** GitHub caches are ref-scoped: a `pull_request` cache lives on
 `refs/pull/N/merge` and is **not** visible to the `merge_group` (merge-queue) run — verified
