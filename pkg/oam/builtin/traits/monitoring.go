@@ -474,6 +474,33 @@ func (c *MonitoringConfig) scrapeKind() schema.GroupKind {
 // provenance attribution.
 func (c *MonitoringConfig) ComponentName() string { return c.componentName }
 
+// MetricsScrape says what the scrape reaches, for the transform's
+// <component>-allow-metrics policy: the component, the labels of the scraped
+// pods (nil for a scrape of the component's Service) and the pod port, which is
+// what a NetworkPolicy matches.
+func (c *MonitoringConfig) MetricsScrape() (string, map[string]string, intstr.IntOrString) {
+	var pods map[string]string
+	if !c.hasService {
+		pods = componentLabels(c.match, c.componentName)
+	}
+	var port any
+	switch {
+	case c.hasService && c.portNumber != 0:
+		port = c.portNumber
+	case c.hasService:
+		port = c.servicePodPort
+	case c.portName != "":
+		port = c.portName
+	default:
+		port = c.portNumber
+	}
+	if name, ok := port.(string); ok {
+		return c.componentName, pods, intstr.FromString(name)
+	}
+	number, _ := port.(int64)
+	return c.componentName, pods, intstr.FromInt32(int32(number)) //nolint:gosec // a port: 0..65535
+}
+
 // BuiltinDefaults implements oam.BuiltinDefaultReporter: each object name that
 // is launcher's default.
 func (c *MonitoringConfig) BuiltinDefaults() []oam.BuiltinDefault {

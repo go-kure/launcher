@@ -1139,6 +1139,12 @@ application's namespace, or with `kubeConfig`, is refused
 ([NetworkPolicy peers by component](/pkg/oam/builtin/traits/README.md#networkpolicy-peers-by-component);
 go-kure/launcher#2077).
 
+The `networkpolicy`, `cilium-networkpolicy`, `cilium-clusterwidenetworkpolicy` and `passthrough` kinds
+mark themselves (`NetworkPolicyTarget`), so the transform reads the policy they emit when it decides on
+`<component>-allow-metrics`
+([The monitoring trait](/pkg/oam/builtin/traits/README.md#the-monitoring-trait);
+go-kure/launcher#2077).
+
 ## Declared outputs
 
 Every kind component (a type that takes `objectName`) publishes its one object as the output

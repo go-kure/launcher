@@ -1370,6 +1370,7 @@ spec:
 | the NetworkPolicy entry, no `metrics` | yes | **build error**: "component shop-api carries monitoring and its pods get a NetworkPolicy, but the profile has no metrics.trafficFrom: the policy would block scraping. Add metrics.trafficFrom to the profile." |
 | `networkPolicies: unenforced` | (the synthesized policies are omitted) | the allowance is omitted too; the report lists it with the same reason as the policies |
 | anything | no NetworkPolicy selects the pods | nothing is added; nothing blocks the collector |
+| the NetworkPolicy entry, with or without `metrics` | launcher cannot tell whether a policy selects the pods | no allowance; the report names the policy (§6.4) |
 
 - With neither the NetworkPolicy entry nor `unenforced`, the build already fails on the policies
   themselves (the table above `spec.networkPolicies`).
@@ -1957,6 +1958,16 @@ spec:
 - **It follows the policies it complements**: written where one of them is written, omitted with a
   report line where `unenforced` omits them, and a build error where the profile has no
   `metrics.trafficFrom` (§5.1).
+- **Which policies count.** The ones launcher synthesizes, the `networkpolicy` trait, the
+  `networkpolicy` and `passthrough` kinds, and the NetworkPolicies of `manifests` and
+  `helmtemplate` output, each only in the namespace of the scraped pods. A `url` source is fetched
+  during the transform for this. A policy a chart release creates on the cluster, and one written
+  outside this application, are not read.
+- **The allowance selects the scraped pods alone**, so it isolates no pod that was not isolated.
+- **Where launcher cannot tell whether a policy selects the pods**, because the policy uses a label
+  launcher does not know of them or an expression, or is a Cilium policy with ingress rules, and no
+  other policy settles it, no allowance is written and the report names the policy. Cilium policies
+  get no allowance of their own.
 - **A scrape object written as a component brings no allowance.** A `vmservicescrape@v1beta1`
   component is an object the author wrote; the author lets the collector in with a `networkpolicy`
   rule, or uses the `monitoring` trait instead.
@@ -2441,8 +2452,10 @@ go-kure/launcher#2080). They settle these points too:
 A `networkpolicy` peer by component id is written out, and dropped where its component is
 switched off (§6.4).
 
-Still to come: `Build` itself, the check of route hosts, the rest of the network rules (the
-metrics allowance), the build report and the order of item 6.
+`Transform` also writes `<component>-allow-metrics` (§6.4) from `TransformContext.Metrics`, which
+`kurel render` passes from the profile.
+
+Still to come: `Build` itself, the check of route hosts, the build report and the order of item 6.
 
 1. **A pure function.** A build depends only on the package, the merged values, the Cluster
    Profile, the application name, the namespace and, through the library, the label domain
@@ -2696,7 +2709,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 34 | Model engine | `components.<id>` readable from locals; the implied order edge of a read, none from own traits or peers; the read-cycle error; the four guard places (§3.3, §3.5). | built in a package (go-kure/launcher#2073), `pkg/oam/model/order.go`, `pkg/kurel/order.go` |
 | 35 | Build | Every failing check reported (§3.6); the shared Secret's labels (§7.1); the `expose` object and listener names (§3.4); `app.kubernetes.io/version` from the package version (§9 item 9). | |
 | 36 | Inputs | `enabledByDefault` on the input only, refused in a `Schema` (§3.3.2); an image string replaces every part (§3.3.1); `kurel images` lists a built-in model's own image (§3.3.1). | |
-| 37 | Traits, build | The `monitoring` trait selects by the selector labels; the synthesized `<component>-allow-metrics` from the profile's `metrics.trafficFrom` on the scrape's pod port, wherever a written NetworkPolicy selects the component's pods; omitted with a report line under `unenforced`; a build error without `metrics.trafficFrom`; `trafficFrom: []` a profile error (§5.1, §6.3, §6.4). | `pkg/oam/builtin/traits/monitoring.go` (selector); no allowance today |
+| 37 | Traits, build | The `monitoring` trait selects by the selector labels; the synthesized `<component>-allow-metrics` from the profile's `metrics.trafficFrom` on the scrape's pod port, wherever a written NetworkPolicy selects the component's pods; omitted with a report line under `unenforced`; a build error without `metrics.trafficFrom`; `trafficFrom: []` a profile error (§5.1, §6.3, §6.4). | `pkg/oam/builtin/traits/monitoring.go`, `pkg/oam/netpol_metrics.go` |
 | 38 | Package | `platform.domain` takes a class input as its first argument; `describe` lists it once per alias (§5.3). | new |
 | 39 | Library | The JSON Schema conversion with its `x-launcher-*` keys (§11). The class step adds `x-launcher-of` for a class property's `of` and `x-launcher-api-kinds` for a trait's API kinds, and the fill check `Transformer.CanFill`. | new |
 

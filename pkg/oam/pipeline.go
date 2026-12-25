@@ -57,10 +57,14 @@ type PolicyResult struct {
 	// and for a class a lowering rule asked for (LoweringContext.ResolveClass)
 	// (go-kure/launcher#2074). Nil when it chose none.
 	Classes []ClassResolution
-	// OmittedNetworkPolicies lists the generated NetworkPolicies a package build
-	// left out because the profile says networkPolicies: unenforced
-	// (TransformContext.NetworkPolicies, go-kure/launcher#2077). Nil when none
-	// was left out.
+	// OmittedNetworkPolicies lists the generated NetworkPolicies left out, each
+	// with its Reason (go-kure/launcher#2077). One whose Reason names
+	// networkPolicies: unenforced was left out of a package build for a cluster
+	// that enforces none (TransformContext.NetworkPolicies). A
+	// <component>-allow-metrics whose Reason says launcher cannot tell is left
+	// out because it could not judge whether a policy of the build selects the
+	// scraped pods, or which pod port the scrape targets; a policy may then
+	// block scraping. Nil when none was left out.
 	OmittedNetworkPolicies []OmittedNetworkPolicy
 }
 
