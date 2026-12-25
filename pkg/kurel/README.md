@@ -191,6 +191,29 @@ next check, every 100 steps, so a service that expands packages it does not trus
 of a component without `forEach` is a model with outputs, `Expand` also renders that model to learn them, under
 the model build's own time limit and not under `ctx`.
 
+## Listing images
+
+`InputImages` and `Images` list the container images a package uses, with the values and profile a caller
+gives. Each reference is listed once, the list sorted by reference.
+
+```go
+images, err := kurel.InputImages(ctx, pkg, values, profile)
+images, err = kurel.Images(ctx, t, pkg, "shop", "apps", values, profile)
+// each Image: Reference, the image inputs in Inputs, and in Models the components whose type chose it
+```
+
+`InputImages` lists what the image inputs give. It builds nothing and holds the values as `CheckValues` does.
+An input is listed whether or not a component reads it; an optional one that no value sets is not.
+
+`Images` adds the image a component's type chooses for a component that names none: `postgresql` takes
+`ghcr.io/cloudnative-pg/postgresql:<version>` where `imageName` is not written. It expands the package, so it
+takes the arguments of `Expand`, leaves out a component that `when` switches off, names a `forEach` component by
+its `id`, and fails where `Expand` fails. It builds no objects.
+
+Neither lists an image a component writes itself, such as a literal `image` property: take an image from an
+`image` input to have it listed. Also not listed are an image a component's model or definition uses inside
+itself, and one an operator chooses on the cluster.
+
 ## What it must not do
 
 Read the host's files on its own (`Load` reads the file system it is given), or import `pkg/cmd`. `TestKurelLibraryImportRule` in `architecture_map_test.go` holds the rule: this package
@@ -208,4 +231,5 @@ exit codes and output destinations stay in `pkg/cmd/kurel`. So do the tests of a
 (a `models/` or `definitions/` directory, an environment, the trait documents, the example directories): the
 directory is read by the command today. `load_test.go` tests `Load` and `LoadDocuments` on packages built in
 memory and on the two example packages under `docs/kurel/examples/`; `digest_test.go` tests the digest,
-`values_test.go` tests `CheckValues` and `engine_test.go` tests `Expand`.
+`values_test.go` tests `CheckValues`, `engine_test.go` tests `Expand` and `image_list_test.go` tests
+`InputImages` and `Images`.
