@@ -1,6 +1,21 @@
 package traits_test
 
-import "github.com/go-kure/launcher/pkg/oam"
+import (
+	"strings"
+	"testing"
+
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/traits"
+)
+
+// A parentRefs that is no list is refused for what it is, not as a Gateway of
+// one cluster.
+func TestHTTPRouteRefusePackageBuild_MalformedParentRefs(t *testing.T) {
+	err := (&traits.HTTPRouteHandler{}).RefusePackageBuild(map[string]any{"parentRefs": "edge"})
+	if err == nil || !strings.Contains(err.Error(), "parentRefs: expected array") {
+		t.Fatalf("error = %v, want the refusal of the value's type", err)
+	}
+}
 
 // The route classes of a test's Cluster Profile. A profile has one default among
 // them, so a document that leaves `class` unwritten takes it only on the trait

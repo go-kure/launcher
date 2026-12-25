@@ -263,6 +263,9 @@ func (h *IngressHandler) Apply(trait *oam.Trait, app *stack.Application, bundle 
 		for _, r := range config.Rules {
 			hosts = append(hosts, r.Host)
 		}
+		for _, entry := range config.TLS {
+			hosts = append(hosts, entry.Hosts...)
+		}
 		if err := checkRouteClass(trait, props, class, hosts, app.Name); err != nil {
 			return err
 		}

@@ -141,8 +141,9 @@ func (h *HTTPRouteHandler) RequiredClass(props map[string]any) string {
 // RefusePackageBuild implements oam.PackageBuildRefuser: a package is built for
 // no one cluster, so it takes no parentRefs, which name a Gateway of one.
 func (h *HTTPRouteHandler) RefusePackageBuild(props map[string]any) error {
-	if refs, err := authoredList(props, "parentRefs"); err == nil && len(refs) == 0 {
-		return nil
+	refs, err := authoredList(props, "parentRefs")
+	if err != nil || len(refs) == 0 {
+		return err
 	}
 	return errors.New("parentRefs names a Gateway of one cluster: write `class`, or nothing for the Cluster Profile's default Gateway class")
 }

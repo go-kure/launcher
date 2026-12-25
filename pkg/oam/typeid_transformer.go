@@ -193,6 +193,17 @@ func (t *Transformer) isTraitKey(name string) bool {
 	return h || r
 }
 
+// isOwnTraitBinding reports whether a capability key names a trait the caller
+// registered, unscoped or with one scope after it.
+func (t *Transformer) isOwnTraitBinding(key string) bool {
+	own := func(name string) bool { return t.isTraitKey(name) && !t.builtinTraitTypes[name] }
+	if own(key) {
+		return true
+	}
+	i := strings.LastIndex(key, ".")
+	return i >= 0 && own(key[:i])
+}
+
 func (t *Transformer) isPolicyKey(name string) bool {
 	_, h := t.policyHandlers[name]
 	_, r := t.policyLoweringRules[name]

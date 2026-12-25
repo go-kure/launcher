@@ -4,7 +4,7 @@ import "github.com/go-kure/launcher/pkg/oam"
 
 // This file holds PropertySchema fragments shared by the routing traits
 // (ingress/httproute/expose). `networkPolicy` is a platform-reserved key
-// populated by capability rendering (see parseTrafficSources in
+// filled from the class's trafficFrom (see parseTrafficSources in
 // networkpolicy_auto.go); it is modeled here so direct use validates too.
 
 // schemaNetworkPolicy describes the `networkPolicy` property.
@@ -20,7 +20,7 @@ func schemaNetworkPolicy(reserved bool) oam.PropertySchema {
 	return oam.PropertySchema{
 		Type:             oam.PropertyTypeObject,
 		PlatformReserved: reserved,
-		Description:      "Platform-reserved network policy configuration derived from cluster capabilities.",
+		Description:      "Platform-reserved network policy configuration, taken from the trafficFrom of the route's class.",
 		Properties: map[string]oam.PropertySchema{
 			"trafficSources": {
 				Type:        oam.PropertyTypeArray,

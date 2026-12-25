@@ -443,9 +443,14 @@ func noClassToTake(property string, schema PropertySchema) error {
 // `expose`, `ingress` or `httproute` binding, also a scoped one: the trait takes
 // its class from the classes, so nothing would read it. Of several bindings it
 // names the first in key order.
-func checkNoClassCapability(capabilities map[string]CapabilityBinding) error {
+func checkNoClassCapability(capabilities map[string]CapabilityBinding, ownTrait func(key string) bool) error {
 	first, instead := "", ""
 	for key := range capabilities {
+		// A caller's own trait whose qualified name starts with one of these
+		// types keeps its binding.
+		if ownTrait(key) {
+			continue
+		}
 		say := ""
 		switch typ, _, _ := strings.Cut(key, "."); typ {
 		case "pvc":
