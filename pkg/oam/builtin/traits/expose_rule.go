@@ -61,8 +61,8 @@ const (
 var exposeClassTypes = map[string]string{"ingress": ingressClassType, "gateway": gatewayClassType}
 
 // ClassTypes implements oam.ClassTypeNarrower: a written `classType` limits
-// `class` to that type, where an IngressClass and a Gateway both serve an alias
-// and this application wants the one the default route class does not pick.
+// `class` to that type, so that where an IngressClass and a Gateway both serve
+// an alias this application takes it whatever the default route class is.
 func (ExposeRule) ClassTypes(property string, properties map[string]any) ([]string, string, error) {
 	written := properties["classType"]
 	if property != "class" || oam.IsNullValue(written) {
@@ -115,7 +115,7 @@ var exposeDerivedValues = map[string]string{
 func (ExposeRule) PropertySchema() map[string]oam.PropertySchema {
 	return oam.DeclareDerived(map[string]oam.PropertySchema{
 		"class":         {Type: oam.PropertyTypeClass, Of: []string{gatewayClassType, ingressClassType}, Description: "Where the route attaches. Unwritten takes the Cluster Profile's default Gateway or IngressClass class; with no default the build fails. Where a Gateway and an IngressClass both serve the alias, the default route class's type decides."},
-		"classType":     {Type: oam.PropertyTypeString, Enum: []any{"ingress", "gateway"}, Description: "Takes `class` among the IngressClasses or the Gateways alone, where both serve an alias and this exposure wants the other one. It names a type, never a class."},
+		"classType":     {Type: oam.PropertyTypeString, Enum: []any{"ingress", "gateway"}, Description: "Takes `class` among the IngressClasses or the Gateways alone, so that where both serve an alias this exposure takes that type, whatever the default route class is. It names a type, never a class."},
 		"httpsRedirect": {Type: oam.PropertyTypeBoolean, Default: true, Description: "Whether an Ingress with TLS sends plain HTTP to HTTPS (nginx annotations). On a Gateway the listener decides."},
 		"secretName":    {Type: oam.PropertyTypeString, Description: "Overrides the default name of the Secret of an Ingress that a ClusterIssuer signs for."},
 		"annotations":   {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Additional annotations to set on the generated resource."},
