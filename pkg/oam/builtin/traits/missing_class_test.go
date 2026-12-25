@@ -191,6 +191,17 @@ func TestMissingClassError(t *testing.T) {
 		}
 	})
 
+	// A lowering rule can leave a typed nil, which names none as an absent value does.
+	t.Run("a handler given a typed null", func(t *testing.T) {
+		ofTypedNull := certificate("")
+		ofTypedNull.Properties["class"] = []any(nil)
+		err := (&traits.CertificateHandler{}).Apply(&ofTypedNull, stack.NewApplication("web", "default", stubConfig{}), &stack.Bundle{})
+		check(t, err, []string{missingIssuer}, "", noIssuer)
+		trait := secretFrom(map[string]any(nil))
+		err = (&traits.ExternalSecretHandler{}).Apply(&trait, stack.NewApplication("web", "default", stubConfig{}), &stack.Bundle{})
+		check(t, err, []string{missingStore}, "", noStore)
+	})
+
 	t.Run("a refusal for what is wrong in itself is not one", func(t *testing.T) {
 		for _, trait := range []oam.Trait{certificate("fast"), secretFrom(5)} {
 			_, err := missingClassTransformer().Transform(webWithTrait(trait), oam.TransformContext{Namespace: "default", Classes: []oam.ClusterClass{issuer, store}})

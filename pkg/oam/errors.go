@@ -84,7 +84,8 @@ type MissingClassError struct {
 	Kinds []string
 	// Name is the alias or class name the refusal is about, "" where it names
 	// none. Where an exposure looks for its ClusterIssuer and no class is
-	// written, the alias is the one the exposure's class serves.
+	// written, the alias is the one the exposure's class serves, where it serves
+	// exactly one.
 	Name string
 	// Err is the refusal; Error returns its text unchanged.
 	Err error

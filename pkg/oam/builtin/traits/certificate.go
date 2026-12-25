@@ -94,7 +94,7 @@ func (h *CertificateHandler) Apply(trait *oam.Trait, app *stack.Application, bun
 // kind as a missing class, unless its value is no name at all: that is wrong in
 // itself.
 func missingClass(value any, kind, alias string, refusal error) error {
-	if _, isName := value.(string); value != nil && !isName {
+	if _, isName := value.(string); !isName && !oam.IsNullValue(value) {
 		return refusal
 	}
 	return oam.NewMissingClassError([]string{kind}, alias, refusal)

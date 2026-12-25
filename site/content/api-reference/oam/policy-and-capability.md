@@ -558,7 +558,8 @@ the refusal had, and `errors.Is` and `errors.As` still reach what it wraps: a `*
 `errors.Is(err, oam.ErrMissingClass)` tells it from every other build failure. `Kinds` holds the
 class types asked for, each as `group/version/Kind`, and `Name` the alias or class name the refusal
 is about, `""` where it names none. Where an `expose` trait looks for its ClusterIssuer and no
-`class` is written, `Name` is the alias the route class serves. It is given where:
+`class` is written, `Name` is the alias the route class serves where it serves exactly one, and
+`""` where it serves none or several. The error is given where:
 
 - no class serves an alias that has no stand-in;
 - a written class name is not listed;
