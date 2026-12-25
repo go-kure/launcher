@@ -89,8 +89,8 @@ Profile's [classes](/site/content/api-reference/oam/transform-and-lowering.md) r
 - Without `class`, or with a `null`, the trait takes the default ClusterIssuer class.
 - Where that leaves no issuer, the build fails.
 
-A refusal of `certificate`, `external-secret` or `expose` for a class the profile does not give is
-an [`*oam.MissingClassError`](/site/content/api-reference/oam/policy-and-capability.md#capability-system)
+A refusal of `certificate`, `external-secret`, `expose` or `secret` for a class the profile does not
+give is an [`*oam.MissingClassError`](/site/content/api-reference/oam/policy-and-capability.md#capability-system)
 (go-kure/launcher#2139).
 
 `issuerRef` and `scope` are refused, and so is a `certificate` or `certificate.<scope>` capability

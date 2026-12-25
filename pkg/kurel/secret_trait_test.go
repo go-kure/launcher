@@ -1,6 +1,7 @@
 package kurel
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -196,6 +197,24 @@ func TestSecretTrait_StoreOverrides(t *testing.T) {
 			wantYAML(t, "secretStoreRef", spec["secretStoreRef"], "{name: "+tc.store+", kind: ClusterSecretStore}")
 			wantYAML(t, "target", spec["target"], "{name: "+tc.secret+"}")
 			wantYAML(t, "data", spec["data"], "[{secretKey: password, remoteRef: {key: "+tc.key+", property: "+tc.property+"}}]")
+		})
+	}
+}
+
+// A refusal for a secret store the profile does not have is a missing class
+// (go-kure/launcher#2139): the engine's for a written store, and the trait's own
+// for what only a store reads.
+func TestSecretTrait_MissingStore(t *testing.T) {
+	for _, prop := range []string{"store: vault", "remoteKey: a/b", "properties: {password: p}"} {
+		t.Run(prop, func(t *testing.T) {
+			_, _, err := buildPVCDocsWithProfile(t, secretTraitApp("name: db, keys: [{key: password, env: P}], "+prop), classlessProfile)
+			var missing *oam.MissingClassError
+			if !errors.Is(err, oam.ErrMissingClass) || !errors.As(err, &missing) {
+				t.Fatalf("error = %v, want an oam.ErrMissingClass", err)
+			}
+			if want := []string{"external-secrets.io/v1/ClusterSecretStore"}; !slices.Equal(missing.Kinds, want) {
+				t.Errorf("kinds = %v, want %v", missing.Kinds, want)
+			}
 		})
 	}
 }
