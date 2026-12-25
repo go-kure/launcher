@@ -341,11 +341,11 @@ func TestYAMLParseOfAHostileText(t *testing.T) {
 		got, err := eval(t, keys(30000))
 		wantCostLimit(t, got, err)
 	})
-	// One hole that spends the whole limit. A parse is priced by the length of its text, so one
-	// quoted string is priced as the densest list of the same length is, and is read far sooner.
-	// The list is in BenchmarkYAMLWorstHole.
+	// One hole that spends the whole limit. A parse is priced by the length of its text, so a
+	// list of one long string is priced as the densest list of the same length is, gives a list
+	// too, and is read far sooner. The dense list is in BenchmarkYAMLWorstHole.
 	t.Run("a dense text many times", func(t *testing.T) {
-		text := `"` + strings.Repeat("a", 998001) + `"`
+		text := `["` + strings.Repeat("a", 997999) + `"]`
 		if len(text) != len(denseYAML()) {
 			t.Fatalf("the text has %d bytes, the dense list %d, want the same", len(text), len(denseYAML()))
 		}

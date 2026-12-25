@@ -51,13 +51,27 @@ const (
 	slowMatches, quickMatches = "a*b|a", "a|xyz"
 )
 
-// samePrice fails where the two patterns are no longer priced alike. On a text of only a's they
-// match the same: nowhere for the holes, at each a for the others.
+// samePrice fails where the two patterns are no longer priced alike: in length, in program size,
+// or in what a match and a search for all matches charge on a text of only a's that is short
+// enough to search with either.
 func samePrice(t *testing.T, slow, quick string) {
 	t.Helper()
 	if len(slow) != len(quick) || programSize(slow) != programSize(quick) {
 		t.Fatalf("%q has length %d and program size %d, %q has %d and %d, want the same",
 			slow, len(slow), programSize(slow), quick, len(quick), programSize(quick))
+	}
+	text := strings.Repeat("a", 1000)
+	charged := func(pat string) (found, steps int) {
+		b := newCompareBudget()
+		b.payMatch(text, pat, 0)
+		found = b.countMatches(regexp.MustCompile(pat), text, programSize(pat))
+		return found, maxCompareSteps - b.left
+	}
+	slowFound, slowSteps := charged(slow)
+	quickFound, quickSteps := charged(quick)
+	if slowFound != quickFound || slowSteps != quickSteps || slowSteps == 0 {
+		t.Fatalf("%q finds %d for %d steps, %q finds %d for %d, want the same, and a charge",
+			slow, slowFound, slowSteps, quick, quickFound, quickSteps)
 	}
 }
 
