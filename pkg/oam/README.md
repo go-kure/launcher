@@ -393,6 +393,8 @@ A rule that implements `AuthoredTraitEmitter` and returns `true` from `EmitsAuth
 exception. The model rule does, because its traits are written in the model, as an author writes a
 trait in `app.yaml`, so its hand-written traits take every one of those steps like an authored trait
 (see [Component Models](/pkg/oam/model/README.md)).
+A trait lowering rule that implements it gets the platform-reserved refusal alone, on the traits it
+emits: they stay sealed. A trait document's rule does.
 A component lowering rule whose output counts as checked marks the components it emits `synthesized`, and
 the engine then skips the capability defaults, the capability fill and the authored property checks of the
 emitted type. A rule that implements `AuthoredComponentEmitter` and returns `true` from

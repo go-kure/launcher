@@ -24,7 +24,9 @@ the outputs that a later entry reads. `model.Registry` registers a model as a Co
 lowers a component of that Kind into those components. The emit hook and the limits of a whole build are
 in. A trait a model writes on an entry of `spec.components` is resolved like an authored one: `Rule` implements
 `oam.AuthoredTraitEmitter`, so the engine merges the capability rendering into it, refuses a
-missing binding and a platform-reserved value, and records the consumed capability. The hostile
+missing binding and a platform-reserved value, and records the consumed capability. A trait that a
+trait document writes, on a part or as a carrier trait, is held to the platform-reserved keys only:
+`TraitRule` implements the same interface. The hostile
 corpus is in too: `rule_hostile_expr_test.go` for the limits of one expression and
 `rule_hostile_build_test.go` for the limits of one build.
 
