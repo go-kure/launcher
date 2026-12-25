@@ -421,6 +421,7 @@ properties:
   annotations the kind sets).
 - **Refused where the object is generated.** A selector label, or any other key the kind
   sets, with another value than the one written; writing the kind's own value is accepted.
+  Under a transform, the refusal of a selector label is an `oam.ComponentLabelError`.
 - **Checked as on any pod template.** A key the consumer reserves
   (`TransformContext.ReservedMetadataKeys`) is refused, and the selector labels are stamped and
   held, by the checks that already read every generated pod template. A kubernetes.io or

@@ -552,10 +552,11 @@ Decided in the ticket:
   (`pkg/oam/component_label_check.go`). That holds for an object's own labels, a pod
   template's, the labels a CloudNativePG Cluster or Pooler and the Prometheus operator kinds
   hand on to their pods, and the value a workload's selector requires. Both keys must be ones
-  nothing else writes. Each refusal, and the one of a kind component's `labels` property that
-  holds another value under a key, is a `*ComponentLabelError`, found with `errors.As` and
-  answering to `ErrComponentLabelValue`: it says which refusal it is, the component, the
-  object, the path, the key and the value.
+  nothing else writes. Each refusal, the one of a kind component's `labels` property that
+  holds another value under a key, and the one the `metadata` trait or `podMetadata` gives
+  where it authors another value over launcher's (go-kure/launcher#2134), is a
+  `*ComponentLabelError`, found with `errors.As` and answering to `ErrComponentLabelValue`: it
+  says which refusal it is, the component, the object, the path, the key and the value.
   - Chart output under Flux delivery: through one post-renderer on the HelmRelease, after
     the authored ones, with a strategic-merge patch per kind with a pod template
     (Deployment, StatefulSet, DaemonSet, Job, CronJob, ReplicaSet, ReplicationController,

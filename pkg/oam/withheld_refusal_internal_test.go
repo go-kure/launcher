@@ -512,6 +512,51 @@ func TestMarkComponentOwnership_SensitiveRenderer(t *testing.T) {
 	}
 }
 
+// labelMergingDecorator stands for a trait that merges an authored label over one
+// the rendered object holds, under the component label's key.
+type labelMergingDecorator struct{ inner stack.ApplicationConfig }
+
+func (d labelMergingDecorator) Generate(app *stack.Application) ([]*client.Object, error) {
+	objs, err := d.inner.Generate(app)
+	if err != nil {
+		return nil, err
+	}
+	obj := *objs[0]
+	key := ComponentLabelKeyForDomain(ownershipScope.domain)
+	_, err = MergeAuthoredMetadata(obj, map[string]string{key: obj.GetName()}, map[string]string{key: "other"}, ObjectLabelsProperty, false)
+	return objs, err
+}
+
+// A merge's refusal that is withheld stays withheld: it is not typed, so nothing
+// brings the object's name back.
+func TestOwnedConfig_WithheldLabelMergeIsNotTyped(t *testing.T) {
+	refuse := func(t *testing.T, sensitive bool) error {
+		t.Helper()
+		cfg := &sensitiveObjects{build: func(v string) client.Object { return wrConfigMap(v, nil) }, token: wrToken, plain: "plain", sensitive: sensitive}
+		owned := &ownedConfig{inner: labelMergingDecorator{cfg}, component: "web", entry: "web", selectors: ownershipScope, sensitive: cfg}
+		_, err := owned.Generate(nil)
+		if err == nil {
+			t.Fatal("Generate: no refusal")
+		}
+		return err
+	}
+
+	// The control: with no value set, the same refusal is typed.
+	var label *ComponentLabelError
+	if err := refuse(t, false); !errors.As(err, &label) || label.Name != wrToken || label.Value != "other" {
+		t.Fatalf("err = %v, label = %+v, want the typed refusal of the object", err, label)
+	}
+
+	err := refuse(t, true)
+	if strings.Contains(err.Error(), wrToken) || !strings.Contains(err.Error(), "withheld") {
+		t.Errorf("err = %q, want the withheld text", err)
+	}
+	label = nil
+	if errors.As(err, &label) || errors.Is(err, ErrComponentLabelValue) {
+		t.Errorf("the withheld refusal is typed: %+v", label)
+	}
+}
+
 // The over-long hook-group refusal keeps its type when it is withheld: what the
 // author wrote stays, the name and its length go.
 func TestHookGroupNameError_Withheld(t *testing.T) {

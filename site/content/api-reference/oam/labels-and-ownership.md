@@ -206,11 +206,24 @@ if errors.As(err, &refused) {
 The refusal of a selector that does not match its pod template (above) is not one of these: it
 is an ordinary error.
 
+**A value authored over one that is there.** The `metadata` trait (`labels`, `podMetadata.labels`)
+and the `podMetadata` property refuse, where they merge, a value other than the one the component
+set, under any key. Under the application, component or part label's key that refusal is a
+`ComponentLabelForeignValue` too, found the same way, with the object, the `Path` of its labels
+and the `Value` that is not launcher's. The text stays the merge's, which quotes the value the
+component set; the extracted error's own `Error()` reads as above. A refusal under another key,
+or in the annotations, is an ordinary error, and so is this one from a config built and generated
+without a transform.
+
+```text
+metadata: Deployment "web": labels["launcher.gokure.dev/component"]: "db" is not the value the component sets on its object ("web"); remove the key, or write that value
+```
+
 `Refused` says which of four refusals it is, and all four answer to `ErrComponentLabelValue`:
 
 | `Refused` | What is refused | Returned by | Fields beside `Component`, `Key` and `Want` |
 |-----------|-----------------|-------------|----------------------------------------------|
-| `ComponentLabelForeignValue` | a value an object holds under the key | generation | the object, `Path` (the labels, `spec.template.metadata.labels`), `Value` |
+| `ComponentLabelForeignValue` | a value an object holds under the key, or one authored over it | generation | the object, `Path` (the labels, `spec.template.metadata.labels`), `Value` |
 | `ComponentLabelSelectorRequiresAnother` | the values a workload's selector requires | generation | the object, `Path` (the selector, `spec.selector`), `Required` |
 | `ComponentLabelSelectorRulesOut` | a workload's selector that rules the label out | generation | the object, `Path` (the selector, `spec.selector`) |
 | `ComponentLabelInLabelsProperty` | a value a kind component's `labels` property holds under the key | the transform | `Path` (`labels`), `Value` |
@@ -242,7 +255,8 @@ the wrapper returns that config's own error, not the decorator's. Any other, a t
 over the rendered objects among them, is replaced by `component "<name>": a trait refuses the
 manifests rendered with secretValues; the cause is withheld because it can quote a rendered
 object, which can repeat a sensitive value; render with placeholder values in values to read
-it`. The error is untyped: a typed error of a consumer's own decorator is not kept. The
+it`. The error is untyped: a typed error of a consumer's own decorator is not kept, and a
+withheld refusal of the `metadata` trait's merge is no `*ComponentLabelError`. The
 in-document collision check and the forced-volume warnings compare as the wrapper does
 ([Lowering](transform-and-lowering.md#lowering)).
 

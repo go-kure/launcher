@@ -8,6 +8,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apivalidation "k8s.io/apimachinery/pkg/api/validation"
 	"k8s.io/apimachinery/pkg/util/validation"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
@@ -25,8 +26,9 @@ import (
 // `podMetadata` is the one input that reaches the pod template's metadata.
 //
 // The kind writes its labels first, the authored ones are added beside them, and
-// an authored key the kind set to another value is refused (mergePodMetadata),
-// as oam.ObjectMetadata.ApplyTo does for the object. The selector of the kind is
+// an authored key the kind set to another value is refused
+// (oam.MergeAuthoredMetadata, which oam.ObjectMetadata.ApplyTo uses for the
+// object). The selector of the kind is
 // a map of its own (componentSelectorLabels), so nothing authored
 // here reaches it.
 //
@@ -107,19 +109,20 @@ func ParsePodMetadata(props map[string]any) (PodMetadata, error) {
 	return m, nil
 }
 
-// ApplyTo adds the authored labels and annotations to t, beside the ones the kind
-// set. A key the kind set to another value is refused, and the annotations are
+// ApplyTo adds the authored labels and annotations to t, the pod template of
+// obj, beside the ones the kind set. A key the kind set to another value is
+// refused (oam.MergeAuthoredMetadata), and the annotations are
 // held to the API server's size limit again with the ones the kind set. The maps
 // t held are left as they are: t gets maps of its own, since a config may use one
 // label map for an object, its selector and its pod template. A refusal leaves t
 // as it was. The `metadata` trait calls it on the pod template of a workload
 // another config built (go-kure/launcher#1912).
-func (m PodMetadata) ApplyTo(t *corev1.PodTemplateSpec) error {
-	labels, err := mergePodMetadata(t.Labels, m.Labels, "labels")
+func (m PodMetadata) ApplyTo(obj client.Object, t *corev1.PodTemplateSpec) error {
+	labels, err := oam.MergeAuthoredMetadata(obj, t.Labels, m.Labels, podMetadataProperty+".labels", true)
 	if err != nil {
 		return err
 	}
-	annotations, err := mergePodMetadata(t.Annotations, m.Annotations, "annotations")
+	annotations, err := oam.MergeAuthoredMetadata(obj, t.Annotations, m.Annotations, podMetadataProperty+".annotations", true)
 	if err != nil {
 		return err
 	}
@@ -146,20 +149,6 @@ func (m PodMetadata) labelsWith(own map[string]string) map[string]string {
 	maps.Copy(out, m.Labels)
 	maps.Copy(out, own)
 	return out
-}
-
-// mergePodMetadata returns a copy of own with authored added. Keys are read in
-// sorted order, so the one refused is the same on every build.
-func mergePodMetadata(own, authored map[string]string, field string) (map[string]string, error) {
-	merged := make(map[string]string, len(own)+len(authored))
-	maps.Copy(merged, own)
-	for _, key := range slices.Sorted(maps.Keys(authored)) {
-		if set, has := own[key]; has && set != authored[key] {
-			return nil, errors.Errorf("%s.%s[%q]: %q is not the value the component sets on its pod template (%q); remove the key, or write that value", podMetadataProperty, field, key, authored[key], set)
-		}
-		merged[key] = authored[key]
-	}
-	return merged, nil
 }
 
 // podAnnotationsSize is the size the API server holds annotations to: the bytes

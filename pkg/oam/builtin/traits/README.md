@@ -1500,7 +1500,9 @@ traits:
 - **A key already set is never replaced.** A key the component set to another value (a label of the
   kind, one set by another `metadata` trait) is refused with the key and the two values, and the same
   value is accepted as it stands, so the result does not depend on the order of the traits. The
-  three selector labels are launcher's: the ownership check refuses another value under any of them.
+  three selector labels are launcher's: another value under any of them is refused, and under a
+  transform that refusal is an `oam.ComponentLabelError`, this trait's own included
+  (go-kure/launcher#2134).
 - **Reserved keys.** The label and annotation keys a consumer reserves
   (`TransformContext.ReservedMetadataKeys`) are refused at generation, on an object's metadata and on a
   pod template alike, with `oam.ReservedMetadataKeyError` (`oam.ErrReservedMetadataKey`), by the check

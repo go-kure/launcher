@@ -751,6 +751,58 @@ func (o *ownedConfig) componentLabelRefusal(g generatedObject, label ownLabelKey
 	}
 }
 
+// typeLabelConflict returns refusal, a failure to generate, so that errors.As
+// finds a *ComponentLabelError in it where it is the refusal of a merge
+// (MergeAuthoredMetadata) under one of the component's own label keys
+// (go-kure/launcher#2134). The merge refuses before the object reaches
+// checkComponentLabel, and knows neither the component nor the label domain.
+// The text stays the merge's. Anything else is returned as it came, a withheld
+// refusal too, which holds no conflict.
+func (o *ownedConfig) typeLabelConflict(refusal error) error {
+	var conflict *metadataConflict
+	if !errors.As(refusal, &conflict) || !strings.HasSuffix(conflict.property, ObjectLabelsProperty) {
+		return refusal
+	}
+	held := ReservedKeyInObjectMetadata
+	if conflict.podTemplate {
+		held = ReservedKeyInPodTemplate
+	}
+	for _, label := range o.ownLabelKeys() {
+		if label.key != conflict.key {
+			continue
+		}
+		g, err := readGeneratedObject(conflict.obj)
+		if err != nil {
+			return refusal
+		}
+		for _, h := range metadataHolders(g.group, g.kind) {
+			if h.in != held {
+				continue
+			}
+			typed := o.componentLabelRefusal(g, label, ComponentLabelForeignValue, strings.Join(h.path, ".")+".labels")
+			// The value that is not launcher's: the authored one, unless that is
+			// launcher's and the one already there, an earlier trait's, is not.
+			typed.Value = conflict.authored
+			if typed.Value == label.value {
+				typed.Value = conflict.set
+			}
+			return &labelConflictError{refusal: refusal, typed: typed}
+		}
+	}
+	return refusal
+}
+
+// labelConflictError is a merge's refusal that is a ComponentLabelError too. It
+// reads as the merge's, and errors.As and errors.Is find both.
+type labelConflictError struct {
+	refusal error
+	typed   *ComponentLabelError
+}
+
+func (e *labelConflictError) Error() string { return e.refusal.Error() }
+
+func (e *labelConflictError) Unwrap() []error { return []error{e.refusal, e.typed} }
+
 // ComponentLabelError is the refusal of a value under the component label's or
 // the application label's key that is not the one launcher writes
 // (go-kure/launcher#790, go-kure/launcher#2075). Refused says which of four it
@@ -762,12 +814,18 @@ func (o *ownedConfig) componentLabelRefusal(g generatedObject, label ownLabelKey
 // own or wrapped, so it is found with errors.As. It answers to
 // ErrComponentLabelValue under errors.Is, which it unwraps to.
 //
+// Where the `metadata` trait or `podMetadata` authors a value over one the
+// component set, that merge refuses in its own words. Generation returns that
+// text, and errors.As finds a ComponentLabelForeignValue in it: its fields are
+// filled, and its own Error reads as the label check's.
+//
 // One refusal is withheld: of an object that can repeat a sensitive value, when
 // the render without those values is not refused in the same words
 // (SensitiveRenderer, go-kure/launcher#1784). It holds Refused, Component,
 // Application, Key, Want and, for an object of a type the decode knows, Kind.
 // Every other field is empty, and Error returns a text that names neither the
-// object nor what it holds.
+// object nor what it holds. A merge's refusal that is withheld is no
+// ComponentLabelError: the text is withheld whole.
 type ComponentLabelError struct {
 	// Refused says what is refused.
 	Refused ComponentLabelRefusal
@@ -820,7 +878,8 @@ type ComponentLabelRefusal string
 const (
 	// ComponentLabelForeignValue is an object that holds the label's key with a
 	// value that is not launcher's, in its own labels, a pod template's, or the
-	// metadata an operator hands on to its pods.
+	// metadata an operator hands on to its pods, or one the `metadata` trait or
+	// `podMetadata` was to put there over another.
 	ComponentLabelForeignValue ComponentLabelRefusal = "foreign value"
 	// ComponentLabelSelectorRequiresAnother is a workload whose own selector
 	// requires, for the label's key, values none of which is launcher's.
