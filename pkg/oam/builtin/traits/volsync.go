@@ -174,6 +174,11 @@ func (h *VolSyncHandler) Apply(trait *oam.Trait, app *stack.Application, bundle 
 }
 
 func (h *VolSyncHandler) parseProperties(props map[string]any, app *stack.Application) (*VolsyncConfig, error) {
+	// `scope` only picks a capability binding, and this trait takes none: a
+	// caller's own trait named `volsync.<scope>` would otherwise fill this one.
+	if _, written := props["scope"]; written {
+		return nil, errors.New("scope: the volsync trait takes its classes from the Cluster Profile: write `volumeSnapshotClassName` to take another snapshot class")
+	}
 	sourcePVC, ok := props["sourcePVC"].(string)
 	if !ok || sourcePVC == "" {
 		return nil, errors.New("required property 'sourcePVC' missing or not a string")

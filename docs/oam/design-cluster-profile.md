@@ -155,10 +155,12 @@ refuses the change of `storageClassName`.
 **Snapshot classes in a build.** A `volsync` trait writes `volumeSnapshotClassName`, the name of a
 `VolumeSnapshotClass` class, or nothing. A written name must be a listed one; a trait that writes
 none takes the default class, and the `copyStorageClass` of the class it takes becomes its
-`storageClassName` unless one is written. Where the profile lists no snapshot class, both are left
-out, the cluster's own default applies, and a build that takes a snapshot warns. Where it lists
-some and marks none default, a trait that names none is refused, also with `copyMethod: Direct`
-and no `restore`. A `volsync` or `volsync.<scope>` capability binding is refused.
+`storageClassName` unless one is written. Where the profile lists no snapshot class, neither is
+filled, the cluster's own default applies, and a build that takes a snapshot with no class named
+warns. `storageClassName`, and the two names of `restore`, are not checked against the profile.
+Where it lists some and marks none default, a trait that names none is refused, also with
+`copyMethod: Direct` and no `restore`. A `volsync` or `volsync.<scope>` capability binding is
+refused, and so is a written `scope`.
 
 **Issuer classes in a build.** A `certificate` trait writes `class: public` or `internal`, and
 never an issuer name. `public` needs a class that serves it. `internal` takes the class that

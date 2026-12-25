@@ -472,7 +472,7 @@ func checkNoClassCapability(capabilities map[string]CapabilityBinding, ownTrait 
 			say = "state the cluster's Gateways under spec.classes, as entries of type gateway.networking.k8s.io/v1/Gateway"
 		case "volsync":
 			say = "state the cluster's VolumeSnapshotClasses under spec.classes, as entries of type " + volumeSnapshotKind +
-				", each with the copyStorageClass of its copy"
+				", with copyStorageClass where the copy needs its own StorageClass"
 		default:
 			continue
 		}

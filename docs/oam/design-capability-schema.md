@@ -44,19 +44,19 @@ Structs carry dual `yaml:` and `json:` tags so the same type serves the YAML dec
 that wants them, but nothing in the current codebase reads them.
 
 ```go
-// pkg/oam/builtin/volsync.go
+// pkg/oam/builtin/configmap.go
 
-// VolSyncRendering defines the platform values for the volsync capability.
-// All fields are valid rendering keys; unknown fields are a build error.
-type VolSyncRendering struct {
-    StorageClassName        string `yaml:"storageClassName,omitempty" json:"storageClassName,omitempty"`
-    VolumeSnapshotClassName string `yaml:"volumeSnapshotClassName,omitempty" json:"volumeSnapshotClassName,omitempty"`
-}
+// ConfigmapRendering holds no rendering keys; ValidateAndApplyDefaults rejects
+// any key the operator accidentally provides (design-capability-schema.md §2.4).
+type ConfigmapRendering struct{}
 ```
+
+No built-in rendering struct has a field left, so every key of a built-in binding is a build
+error.
 
 ### 2.2 The `ValidateAndApplyDefaults` interface
 
-All built-in trait handlers that accept rendering keys implement:
+A built-in trait handler that takes a capability binding implements:
 
 ```go
 // ValidateAndApplyDefaults is implemented by handlers whose rendering keys have a
@@ -98,14 +98,13 @@ func decodeStrict[T any](src map[string]any) (*T, error) {
 }
 ```
 
-Example implementation, the `volsync` trait's handler
-(`pkg/oam/builtin/traits/volsync.go`), which has no default to apply and no condition to
-check:
+Example implementation, the `configmap` trait's handler
+(`pkg/oam/builtin/traits/configmap.go`), which takes no rendering key:
 
 ```go
-func (h *VolSyncHandler) ValidateAndApplyDefaults(rendering map[string]any) (map[string]any, error) {
-    if _, err := builtin.DecodeStrict[builtin.VolSyncRendering](rendering); err != nil {
-        return nil, errors.Wrap(err, "volsync rendering")
+func (h *ConfigMapHandler) ValidateAndApplyDefaults(rendering map[string]any) (map[string]any, error) {
+    if _, err := builtin.DecodeStrict[builtin.ConfigmapRendering](rendering); err != nil {
+        return nil, errors.Wrap(err, "configmap rendering")
     }
     return rendering, nil
 }

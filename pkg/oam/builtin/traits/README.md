@@ -28,8 +28,8 @@ enumerates its fields and sets `additionalProperties: false` (unknown keys rejec
 downstream single-owner adoption of these builtins. `prune-protection` and
 `force-replace` accept no properties of their own and so declare an empty schema (the
 engine-owned `scope` is still accepted, as on every trait but `pvc`, `certificate`,
-`external-secret`, `expose`, `ingress` and `httproute`, which refuse it); any other authored key is a build
-error. `topology-spread` declares `workload` alone (go-kure/launcher#2023). Every property (including nested object fields and
+`external-secret`, `expose`, `ingress`, `httproute` and `volsync`, which refuse it); any other
+authored key is a build error. `topology-spread` declares `workload` alone (go-kure/launcher#2023). Every property (including nested object fields and
 array item schemas at every depth) carries a `Description`, surfaced in the downstream runtime's generated Handler
 API Reference.
 
@@ -1529,14 +1529,16 @@ spec:
   where that class has one. A written one wins.
 - `PolicyResult.Classes` lists both; the StorageClass row's `How` is `copyStorageClass`. It lists
   them also where `copyMethod` then drops the value from the object.
-- A profile that lists no `VolumeSnapshotClass` leaves both out, so the cluster's own default
-  applies. A trait that takes a snapshot (`copyMethod: Snapshot`, or `restore`) then warns.
+- A profile that lists no `VolumeSnapshotClass` fills neither, so the cluster's own default
+  applies. A snapshot taken with no class named then warns: a `copyMethod: Snapshot` backup, or a
+  `restore` that writes no class of its own.
 - A profile that lists entries and marks none default refuses a trait that names none, **also with
   `copyMethod: Direct` and no `restore`**, which takes no snapshot. Mark one entry `default: true`,
   or write `volumeSnapshotClassName` on the trait.
-- `restore.volumeSnapshotClassName` is a plain string: it is not checked against the profile.
+- `storageClassName`, the trait's and `restore`'s, and `restore.volumeSnapshotClassName` are plain
+  strings: none is checked against the profile.
 
-A `volsync` or `volsync.<scope>` capability binding is refused.
+A `volsync` or `volsync.<scope>` capability binding is refused, and so is a written `scope`.
 
 ## The volsync trait's restore
 

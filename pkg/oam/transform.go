@@ -2264,10 +2264,12 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			if r, ok := handler.(TraitRequiredClass); ok {
 				required, conditional = r.RequiredClass(resolved.Properties), true
 			}
-			// A trait a rule gave literal values writes them as they are: no
-			// class says anything about them (Trait.SetLiteralSecretData). A
+			// A `secret` trait a rule gave literal values writes them as they are:
+			// no class says anything about them (Trait.SetLiteralSecretData). No
+			// other trait reads them, so the values spare none its classes, and a
 			// trait that cannot do without a class takes it all the same.
-			if p, ok := handler.(PropertySchemaProvider); ok && (required != "" || (!conditional && resolved.literal == nil)) {
+			literal := trait.Type == "secret" && resolved.literal != nil
+			if p, ok := handler.(PropertySchemaProvider); ok && (required != "" || (!conditional && !literal)) {
 				var err error
 				owner := classOwner{component: entry.component.Name, trait: trait.Type}
 				var classes map[string]ClusterClass

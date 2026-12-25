@@ -1233,7 +1233,7 @@ document may declare a class input and pass it to `class`, and passes a store na
 through a `string` input (`pkg/oam/model`). Elsewhere the profile
 entry is still selected by key name: the engine reads a trait property named `scope` on any
 trait (`pkg/oam/transform.go`, `buildCapabilityKey`), no built-in trait declares it
-and `pvc`, `certificate`, `external-secret`, `expose`, `ingress` and `httproute` refuse it, and a missing entry silently gets the default one (`pkg/oam/transform.go`,
+and `pvc`, `certificate`, `external-secret`, `expose`, `ingress`, `httproute` and `volsync` refuse it, and a missing entry silently gets the default one (`pkg/oam/transform.go`,
 `resolveCapability`).
 
 **Exposure and TLS: two modes per Gateway class.** An Ingress holds its host names and the name of
