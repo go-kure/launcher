@@ -425,7 +425,10 @@ The refusal needs every link proven:
   ConfigMap or Secret in the Flux object's group or an earlier one: a component's own object, or a
   `secret` or `configmap` trait's (`IsFluxNamespaceInputObject`). The controller then writes into
   an object already in place, as an `externalsecret` under `CreateOrMerge` does. An earlier
-  ExternalSecret or Certificate does not count: what it writes is not the document's.
+  ExternalSecret or Certificate does not count: what it writes is not the document's. The
+  collision checks still refuse such a pair where the operator creates the Secret, a Certificate
+  or an ExternalSecret under `Owner` or `Orphan`
+  ([Transform and lowering](transform-and-lowering.md)).
 
 The traits are looked at first, then the components, each in group and document order, and the
 first maker found is refused. A config that does not report what it requires is admitted, as is a

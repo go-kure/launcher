@@ -1707,8 +1707,9 @@ content the author gave it; the `certificate` and `external-secret` configs, who
 controller makes it, do not. Such a trait object in the group of the Flux object that requires it,
 or an earlier one, satisfies the order check for a Certificate or ExternalSecret component of a later
 group that writes into that Secret: it is already there (go-kure/launcher#1086). The collision check
-still refuses the two where the operator creates that Secret, so of these only an ExternalSecret under
-`creationPolicy` `CreateOrMerge` builds (go-kure/launcher#2157).
+still refuses the two where the operator creates that Secret: a Certificate, and an ExternalSecret
+under `creationPolicy` `Owner` or `Orphan`. Under `CreateOrMerge` the two build
+(go-kure/launcher#2157).
 
 The `helm` component's `valuesMode: configMap` relies on this: its rule appends a synthesized
 `configmap` trait holding the values to the `helmrelease` it lowers to, and names that ConfigMap
