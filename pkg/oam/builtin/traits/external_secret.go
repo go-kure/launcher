@@ -217,7 +217,7 @@ func (h *ExternalSecretHandler) parseProperties(props map[string]any, app *stack
 	// the default where it was not written.
 	store, _ := props["store"].(string)
 	if store == "" {
-		return nil, oam.NewMissingClassError([]string{secretStoreClassType}, "",
+		return nil, missingClass(props["store"], secretStoreClassType, "",
 			errors.New("no ClusterSecretStore for the ExternalSecret: list the cluster's stores under spec.classes of the Cluster Profile, as entries of type external-secrets.io/v1/ClusterSecretStore"))
 	}
 	config.StoreName = store

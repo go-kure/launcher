@@ -120,6 +120,11 @@ func TestMissingClassError(t *testing.T) {
 			kinds: []string{missingIssuer}, alias: "internal", field: "secretName",
 			text: onExpose + "secretName requires platform-managed TLS: no ClusterIssuer class signs for this route" + rounds,
 		},
+		{
+			row: "the same with no class written, under the alias the route class serves", trait: expose(map[string]any{"secretName": "shop-tls"}), classes: []oam.ClusterClass{route("internal")},
+			kinds: []string{missingIssuer}, alias: "internal", field: "secretName",
+			text: onExpose + "secretName requires platform-managed TLS: no ClusterIssuer class signs for this route" + rounds,
+		},
 	}
 	check := func(t *testing.T, err error, kinds []string, name, text string) {
 		t.Helper()
@@ -166,6 +171,24 @@ func TestMissingClassError(t *testing.T) {
 		trait := secretFrom(nil)
 		err := (&traits.ExternalSecretHandler{}).Apply(&trait, stack.NewApplication("web", "default", stubConfig{}), &stack.Bundle{})
 		check(t, err, []string{missingStore}, "", noStore)
+	})
+
+	// A caller of the handler can hand it a value that is no name at all.
+	t.Run("a handler given what is not a name", func(t *testing.T) {
+		ofWrongType := certificate("")
+		ofWrongType.Properties["class"] = 5
+		for _, tc := range []struct {
+			trait   oam.Trait
+			handler oam.TraitHandler
+		}{
+			{ofWrongType, &traits.CertificateHandler{}},
+			{secretFrom(5), &traits.ExternalSecretHandler{}},
+		} {
+			err := tc.handler.Apply(&tc.trait, stack.NewApplication("web", "default", stubConfig{}), &stack.Bundle{})
+			if err == nil || errors.Is(err, oam.ErrMissingClass) {
+				t.Errorf("%s: err = %v, want a refusal that is not oam.ErrMissingClass", tc.trait.Type, err)
+			}
+		}
 	})
 
 	t.Run("a refusal for what is wrong in itself is not one", func(t *testing.T) {

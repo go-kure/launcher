@@ -263,7 +263,7 @@ func exposeIngress(props map[string]any, trait *oam.Trait, class oam.ClusterClas
 		}
 	case secretName != "":
 		emitted, err := refuse("secretName", "secretName requires platform-managed TLS: no ClusterIssuer class signs for this route")
-		return emitted, oam.NewMissingClassError([]string{issuerClassType}, lctx.TraitAlias("class"), err)
+		return emitted, oam.NewMissingClassError([]string{issuerClassType}, issuerAlias(class, lctx), err)
 	default:
 		lctx.Warnf("no ClusterIssuer class signs for this route, so the Ingress serves plain HTTP")
 	}
@@ -301,16 +301,22 @@ func exposeIngress(props map[string]any, trait *oam.Trait, class oam.ClusterClas
 	return emitted, nil
 }
 
-// exposeIssuer resolves the ClusterIssuer of an Ingress on class and holds the
-// written hosts to its zones. The alias is the written one, else the one alias
-// the class serves. It is false where no class signs: the profile lists no
-// ClusterIssuer, or has no default for an alias that may fall back.
-func exposeIssuer(class oam.ClusterClass, hosts []string, component string, lctx oam.LoweringContext) (oam.ClusterClass, bool, error) {
+// issuerAlias is the alias the ClusterIssuer of an Ingress on class is asked
+// for: the written one, else the one alias the class serves.
+func issuerAlias(class oam.ClusterClass, lctx oam.LoweringContext) string {
 	alias := lctx.TraitAlias("class")
 	if alias == "" && len(class.Serves) == 1 {
 		alias = class.Serves[0]
 	}
-	issuer, found, err := lctx.ResolveClass("issuer", []string{issuerClassType}, alias)
+	return alias
+}
+
+// exposeIssuer resolves the ClusterIssuer of an Ingress on class, under
+// issuerAlias, and holds the written hosts to its zones. It is false where no
+// class signs: the profile lists no ClusterIssuer, or has no default for an
+// alias that may fall back.
+func exposeIssuer(class oam.ClusterClass, hosts []string, component string, lctx oam.LoweringContext) (oam.ClusterClass, bool, error) {
+	issuer, found, err := lctx.ResolveClass("issuer", []string{issuerClassType}, issuerAlias(class, lctx))
 	if err != nil {
 		return oam.ClusterClass{}, false, errors.Wrap(err, "expose trait")
 	}
