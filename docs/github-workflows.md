@@ -193,13 +193,13 @@ self-test (`make test-verify-merge`).
 The tests run in two jobs side by side. `components` is
 `./pkg/oam/builtin/components`, the package that takes longest; `rest` is every other package of
 `go list ./...`, so a new package lands there by itself. Each part prints the seconds its
-`go test` took and uploads its log as `test-log-<part>` (best effort, also after a failure); a
-part whose tests passed uploads `coverage-<part>`.
+`go test` took and uploads its log as `test-log-<part>` (also after a failure); a successful part
+uploads `coverage-<part>`. Both uploads are best effort.
 
-The required check is still named `test`, and it fails when a part did not succeed. It is skipped
-when the run is cancelled, when `detect-changes` did not succeed (`build` fails then), or when a
-pull request or merge-queue run changes no Go-relevant path; a push, scheduled or manual run
-tests whatever changed.
+The required check is still named `test`, and it fails when a part did not succeed. It does not
+start in a run that is already cancelled. It is skipped when `detect-changes` did not succeed
+(`build` fails then), or when a pull request or merge-queue run changes no Go-relevant path; a
+push, scheduled or manual run tests whatever changed.
 
 | Case | `test (…)` | `test` |
 |---|---|---|
