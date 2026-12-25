@@ -503,7 +503,9 @@ The trait asks the transform (`oam.Trait.ComponentPeers`) and writes one
 | runs a workload or release in another namespace or on another cluster | refused |
 
 A name that is no component of the application is refused. A peer adds no
-order between components.
+order between components. The published schema marks the peer's `component`, of
+`from` and of `to`, as naming a component (`x-launcher-component-ref`,
+go-kure/launcher#2167).
 
 A `HelmRelease` written out in a `manifests` or rendered chart component
 counts as a chart release where it stands.

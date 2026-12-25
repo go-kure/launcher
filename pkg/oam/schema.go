@@ -267,6 +267,25 @@ type PropertySchema struct {
 	//
 	// A consumer that predates BoundedBy ignores it; the field is additive for it.
 	BoundedBy []RefusalClass `json:"boundedBy,omitempty" yaml:"boundedBy,omitempty"`
+	// ComponentRef marks a string that names a component of the application: its
+	// name, or in a package its id in spec.components (go-kure/launcher#2167). A
+	// program that renames a component, or a form that offers the application's
+	// components, reads here which strings those are. A name of an object the
+	// component generates, a Service's for example, carries no mark.
+	//
+	// The convention: a field that names a component carries the mark, and its
+	// description says "name of a component" (or "a component of the
+	// application"). A test holds each built-in field worded so to the mark, and
+	// each mark to the refusal of an absent name.
+	//
+	// It is a published fact, not a rule: nothing reads it to accept or refuse a
+	// value. Only meaningful for handler properties: the two flat call sites reject
+	// the key at decode time (flatschema.go's key allow-sets leave it out), and an
+	// input of a model or of a `kind: Trait` document may not declare it
+	// (pkg/oam/model).
+	//
+	// A consumer that predates ComponentRef ignores it; the field is additive for it.
+	ComponentRef bool `json:"componentRef,omitempty" yaml:"componentRef,omitempty"`
 	// Derived marks a property launcher computes from other input when it is left
 	// out, and says how in one sentence for a person to read: the rule and what it
 	// is computed from, the component name or another property for example

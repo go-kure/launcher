@@ -85,12 +85,12 @@ func (h *DependencyHandler) PropertySchema() map[string]oam.PropertySchema {
 				Type:        oam.PropertyTypeObject,
 				Description: "One ordering rule: a component and the siblings it depends on.",
 				Properties: map[string]oam.PropertySchema{
-					"component": {Type: oam.PropertyTypeString, Required: true, Description: "Name of the component that has dependencies (must exist in this application)."},
+					"component": {Type: oam.PropertyTypeString, Required: true, ComponentRef: true, Description: "Name of the component that has dependencies (must exist in this application)."},
 					"dependsOn": {
 						Type:        oam.PropertyTypeArray,
 						Required:    true,
 						Description: "Names of sibling components this component must be deployed after.",
-						Items:       &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "Name of a sibling component in this application."},
+						Items:       &oam.PropertySchema{Type: oam.PropertyTypeString, ComponentRef: true, Description: "Name of a sibling component in this application."},
 					},
 				},
 			},

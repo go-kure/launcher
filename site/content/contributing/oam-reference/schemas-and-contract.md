@@ -22,6 +22,7 @@ Text in square brackets is added here to say what a moved sentence refers to.
   - go-kure/launcher#1230 (`ValueGates`, which maps an `Enum` value to the gate that value alone needs; like `Gate`, its key is rejected at the two flat call sites, so it is absent from their allow-sets).
   - go-kure/launcher#1330 (`ValueGatedPaths`, a path that gates values; like `Gate`, its key is rejected at the two flat call sites).
   - go-kure/launcher#1580 (`BoundedBy`, the refusal classes an authored value at a property can cause; its key is rejected at the two flat call sites and on a model input. Which facts a model may declare for its inputs is an open point of that issue).
+  - go-kure/launcher#2167 (`ComponentRef`, the mark on a string that names a component of the application; its key is rejected at the two flat call sites and on a model input).
   - go-kure/launcher#408 (`ValidateAuthoredProperties` is the authored-path counterpart of the emitted-path check, and closes it).
   - go-kure/launcher#1001 (`postgresql` points a key its `backup` replaced, `objectStore` and `objectStoreObjectName`, to where it went; and names the reason `backup.objectStore` refuses `serverName`, `azureCredentials` and `googleCredentials`).
   - The hint was asked of a terminal component
@@ -46,6 +47,9 @@ Text in square brackets is added here to say what a moved sentence refers to.
   - The `TestBoundedBy` tests (`pkg/oam/builtin/registry`) hold every `boundedBy` a
     registered schema publishes to a row that shows the refusal, and every row to a
     declaration. A declaration with no row, and a row with no declaration, both fail.
+  - The `TestComponentRef` tests (`pkg/oam/builtin/registry`) hold `componentRef` to every
+    built-in string whose key or description says it names a component, and each mark to the
+    refusal of an absent name.
 
 ### What an explicit `null` means on the emitted path
 

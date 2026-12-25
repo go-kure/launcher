@@ -40,6 +40,9 @@ const (
 	KeyValueGates = "x-launcher-value-gates"
 	// KeyBoundedBy is PropertySchema.BoundedBy.
 	KeyBoundedBy = "x-launcher-bounded-by"
+	// KeyComponentRef is PropertySchema.ComponentRef: true where the string names
+	// a component of the application.
+	KeyComponentRef = "x-launcher-component-ref"
 	// KeyDerived is PropertySchema.Derived.
 	KeyDerived = "x-launcher-derived"
 	// KeyDerivedKind is PropertySchema.DerivedKind.
@@ -323,6 +326,9 @@ func writeFacts(out map[string]any, s oam.PropertySchema) {
 	}
 	if len(s.BoundedBy) > 0 {
 		out[KeyBoundedBy] = list(s.BoundedBy)
+	}
+	if s.ComponentRef {
+		out[KeyComponentRef] = true
 	}
 	setString(out, KeyDerived, s.Derived)
 	setString(out, KeyDerivedKind, s.DerivedKind)

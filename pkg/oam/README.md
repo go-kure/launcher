@@ -486,6 +486,13 @@ registration (go-kure/launcher#1922). A component definition declares the classe
 `markers` paths it lists on the top-level property that holds each path (go-kure/launcher#1818); the
 class `marker-class-unstated` is about a definition as a whole, so no property declares it.
 
+`ComponentRef` (published as `componentRef`) marks a string that names a component of the application: its
+name, or in a package its id in `spec.components`. A program that renames a component, or a form that offers
+the application's components, reads it and keeps no list of fields. A name of an object a component
+generates, a Service's for example, carries no mark. A field that names a component carries the mark, and its
+description says "name of a component" or "a component of the application". Nothing reads it to accept or
+refuse a value. The two flat call sites and a model input refuse the key (go-kure/launcher#2167).
+
 `Derived` (published as `derived`) marks a property launcher computes from other input when it is left
 out, and says how in one sentence; `DerivedKind` (published as `derivedKind`) says whether it is the
 `name` of an object created for the component or any other computed `value`. A marked property can

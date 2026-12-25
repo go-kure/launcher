@@ -85,6 +85,22 @@ func TestOpenTraitTakesAnyScope(t *testing.T) {
 	}
 }
 
+// TestComponentRefIsPublished pins the key of a string that names a component,
+// on the items of an array as on any node (go-kure/launcher#2167).
+func TestComponentRefIsPublished(t *testing.T) {
+	got, err := jsonschema.Property(oam.PropertySchema{
+		Type:  oam.PropertyTypeArray,
+		Items: &oam.PropertySchema{Type: oam.PropertyTypeString, ComponentRef: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"type": "array", "items": map[string]any{"type": "string", jsonschema.KeyComponentRef: true}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
 // TestClassProperty pins how a class property is published: a string, the
 // aliases of its kinds as enum, and the kinds under KeyOf. The enum is held to
 // the vocabulary table, so an alias added there and missing here fails.

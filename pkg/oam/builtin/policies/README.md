@@ -38,7 +38,9 @@ check runs over all of it, so a cycle split across two policies is still rejecte
 rejected policy records none of its edges, so the graph holds only accepted policies. A
 cycle is reported as the walk that reached it, which starts from the alphabetically first
 component with dependencies (`circular dependency detected: a -> b -> c -> a`), so the
-same document always gives the same message.
+same document always gives the same message. The published schema marks `rules[].component`
+and each entry of `rules[].dependsOn` as naming a component (`x-launcher-component-ref`,
+go-kure/launcher#2167).
 
 A rule orders the application (go-kure/launcher#783). The application bundle then gets
 ordered child groups, the levels of the declared order: the first group holds every
@@ -76,6 +78,8 @@ Places a component in a tier, replacing the tier its `<domain>/tier` annotation 
 any. The tier must be one of `infra`, `services`, `apps`, and the component must exist. A
 second `placement` policy for the same component is an error if it names a different
 tier, rather than silently overriding the first; repeating the same tier is accepted.
+The published schema marks `component` as naming a component (`x-launcher-component-ref`,
+go-kure/launcher#2167).
 
 A package build refuses `placement`, and the `<domain>/tier` annotation: it orders components by
 what they read and declare (`TransformContext.PackageBuild`, go-kure/launcher#2080; no command

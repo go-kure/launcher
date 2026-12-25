@@ -487,7 +487,8 @@ func validateNonProperty(path string, s oam.PropertySchema) error {
 // It refuses boundedBy, an empty list included: a bound is published where a
 // test holds it (oam.PropertySchema.BoundedBy), and nothing holds one a model
 // document states (go-kure/launcher#1580). A null is the key left out. It
-// refuses derived for the same reason (go-kure/launcher#1956).
+// refuses derived for the same reason (go-kure/launcher#1956), and componentRef,
+// which no test holds on an input either (go-kure/launcher#2167).
 // A node of type class holds an alias: its `of` must be one pkg/oam takes, and
 // so must each value of its enum (go-kure/launcher#2074). No other type states
 // `of`, and class is no member of types.
@@ -505,6 +506,9 @@ func validateSchema(path string, s oam.PropertySchema) error {
 	}
 	if s.BoundedBy != nil {
 		return invalid(path, "boundedBy is not supported on an input of a model or a trait: the document cannot declare which refusals by the environment policy bound its inputs")
+	}
+	if s.ComponentRef {
+		return invalid(path, "componentRef is not supported on an input of a model or a trait: the document cannot declare which of its inputs name a component")
 	}
 	if s.Derived != "" || s.DerivedKind != "" {
 		return invalid(path, "derived and derivedKind are not supported on an input of a model or a trait: the document cannot declare which of its inputs launcher computes")
