@@ -260,14 +260,14 @@ func (g *siblingGroupConfig) Generate(*stack.Application) ([]*client.Object, err
 	for i, m := range g.members {
 		base, err := g.pods[m].baseline(m)
 		if err != nil {
-			return nil, g.pods[m].withhold(m, err)
+			return nil, g.withhold(m, err)
 		}
 		out, err := m.Generate()
 		if err != nil {
-			return nil, g.pods[m].withhold(m, err)
+			return nil, g.withhold(m, err)
 		}
 		if err := g.pods[m].verify(m, m.Config, base, out); err != nil {
-			return nil, g.pods[m].withhold(m, err)
+			return nil, g.withhold(m, err)
 		}
 		split := afterFirstObject(out)
 		for _, p := range out {
@@ -320,15 +320,28 @@ func afterFirstObject(out []*client.Object) int {
 // trait, which the group asks the way the ownership wrapper does for an
 // application of its own.
 func (g *siblingGroupConfig) withoutSensitiveValues(m *stack.Application) (objects []client.Object, set bool) {
+	s := g.sensitiveConfig(m)
+	if s == nil {
+		return nil, false
+	}
+	return s.RenderWithoutSensitiveValues()
+}
+
+// sensitiveConfig is member m's own config, before any trait, where it is a
+// SensitiveRenderer, else nil.
+func (g *siblingGroupConfig) sensitiveConfig(m *stack.Application) SensitiveRenderer {
 	cfg := m.Config
 	if l := g.pods[m]; l != nil {
 		cfg = l.layers[0].before
 	}
-	s, ok := cfg.(SensitiveRenderer)
-	if !ok {
-		return nil, false
-	}
-	return s.RenderWithoutSensitiveValues()
+	s, _ := cfg.(SensitiveRenderer)
+	return s
+}
+
+// withhold is member m's failure to generate as the group may report it:
+// podLayers.withhold, then textAlone, which a member no trait wrapped needs too.
+func (g *siblingGroupConfig) withhold(m *stack.Application, err error) error {
+	return textAlone(g.sensitiveConfig(m), g.pods[m].withhold(m, err))
 }
 
 // rendersSensitive reports whether member m renders sensitive values. The

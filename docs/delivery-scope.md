@@ -556,7 +556,8 @@ Decided in the ticket:
   holds another value under a key, and the one the `metadata` trait or `podMetadata` gives
   where it authors another value over launcher's (go-kure/launcher#2134), is a
   `*ComponentLabelError`, found with `errors.As` and answering to `ErrComponentLabelValue`: it
-  says which refusal it is, the component, the object, the path, the key and the value.
+  says which refusal it is, the component, the object where there is one, the path, the key and
+  the value. A merge's refusal of a config that renders a sensitive value is not typed.
   - Chart output under Flux delivery: through one post-renderer on the HelmRelease, after
     the authored ones, with a strategic-merge patch per kind with a pod template
     (Deployment, StatefulSet, DaemonSet, Job, CronJob, ReplicaSet, ReplicationController,

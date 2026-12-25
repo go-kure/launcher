@@ -756,19 +756,12 @@ func (o *ownedConfig) componentLabelRefusal(g generatedObject, label ownLabelKey
 // (MergeAuthoredMetadata) under one of the component's own label keys
 // (go-kure/launcher#2134). The merge refuses before the object reaches
 // checkComponentLabel, and knows neither the component nor the label domain.
-// The text stays the merge's. Anything else is returned as it came, a withheld
-// refusal too, which holds no conflict. So is the refusal of a config that
-// renders a sensitive value (SensitiveRenderer): the object's name, which the
-// text does not hold, can repeat one.
+// The text stays the merge's. Anything else is returned as it came: a withheld
+// refusal and one textAlone has made hold no conflict.
 func (o *ownedConfig) typeLabelConflict(refusal error) error {
 	var conflict *metadataConflict
 	if !errors.As(refusal, &conflict) || !strings.HasSuffix(conflict.property, ObjectLabelsProperty) {
 		return refusal
-	}
-	if o.sensitive != nil {
-		if _, set := o.sensitive.RenderWithoutSensitiveValues(); set {
-			return refusal
-		}
 	}
 	held := ReservedKeyInObjectMetadata
 	if conflict.podTemplate {
@@ -810,8 +803,8 @@ func (e *labelConflictError) Error() string { return e.refusal.Error() }
 
 func (e *labelConflictError) Unwrap() []error { return []error{e.refusal, e.typed} }
 
-// ComponentLabelError is the refusal of a value under the component label's or
-// the application label's key that is not the one launcher writes
+// ComponentLabelError is the refusal of a value under the component, application
+// or part label's key that is not the one launcher writes
 // (go-kure/launcher#790, go-kure/launcher#2075). Refused says which of four it
 // is: a value an object holds, the values a workload's selector requires, a
 // workload's selector that rules the label out, or the value a kind component's
@@ -823,8 +816,9 @@ func (e *labelConflictError) Unwrap() []error { return []error{e.refusal, e.type
 //
 // Where the `metadata` trait or `podMetadata` authors a value over one the
 // component set, that merge refuses in its own words. Generation returns that
-// text, and errors.As finds a ComponentLabelForeignValue in it: its fields are
-// filled, and its own Error reads as the label check's.
+// text, and errors.As finds a *ComponentLabelError in it, Refused being
+// ComponentLabelForeignValue: its fields are filled, and its own Error reads as
+// the label check's.
 //
 // One refusal is withheld: of an object that can repeat a sensitive value, when
 // the render without those values is not refused in the same words
