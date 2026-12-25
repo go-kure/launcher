@@ -544,19 +544,32 @@ func (c *PostgresqlConfig) clusterSpec() (cnpgv1.ClusterSpec, error) {
 }
 
 // postgresqlImage is the image of a PostgreSQL major version, the one a
-// component that names no imageName runs.
-func postgresqlImage(version string) string {
-	return fmt.Sprintf("ghcr.io/cloudnative-pg/postgresql:%s", version)
+// component that names no imageName runs, held to level. It returns the image
+// with a refusal too.
+func postgresqlImage(version string, level oam.ImageReferenceLevel) (string, error) {
+	image := fmt.Sprintf("ghcr.io/cloudnative-pg/postgresql:%s", version)
+	return image, ValidateImageRefAt(image, level)
 }
 
 // PickedImage implements oam.ImagePicker: the image of the version, and none
-// where comp names its own imageName.
-func (r PostgresqlRule) PickedImage(comp *oam.Component) (string, error) {
-	config, err := r.parse(comp)
-	if err != nil || config.ImageName != "" {
+// where comp names its own imageName. Only those two properties are read: what
+// else the rule refuses can depend on the policy of a build, which a caller of
+// this has not got. So the image is held to be a reference and no more.
+func (PostgresqlRule) PickedImage(comp *oam.Component) (string, error) {
+	imageName, _, err := parseRawStringField(comp.Properties, "imageName", "imageName")
+	if err != nil || imageName != "" {
 		return "", err
 	}
-	return postgresqlImage(config.Version), nil
+	version, err := parsePostgresqlVersion(comp.Properties)
+	if err != nil {
+		return "", err
+	}
+	image, err := postgresqlImage(version, oam.ImageLevelAny)
+	if err != nil {
+		// The parser's refusal quotes the version, which may be an input's value.
+		return "", errors.New("version: is not a tag of the default image")
+	}
+	return image, nil
 }
 
 // clusterSpecAt is clusterSpec holding the Cluster's image to the given level
@@ -592,8 +605,8 @@ func (c *PostgresqlConfig) clusterSpecAt(level oam.ImageReferenceLevel) (cnpgv1.
 	// when the image is the one composed from version.
 	imageName := c.ImageName
 	if imageName == "" {
-		imageName = postgresqlImage(c.Version)
-		if err := ValidateImageRefAt(imageName, level); err != nil {
+		var err error
+		if imageName, err = postgresqlImage(c.Version, level); err != nil {
 			return cnpgv1.ClusterSpec{}, errors.Wrapf(err, "version: %q is refused as the tag of the default image", c.Version)
 		}
 	} else if err := ValidateImageRefAt(imageName, level); err != nil {

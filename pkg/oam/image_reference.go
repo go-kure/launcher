@@ -37,16 +37,23 @@ type ImagePicker interface {
 
 // PickedImage returns the image that the lowering rule of comp's type chooses
 // for it, and "" where the type has no rule that chooses one. It builds nothing.
+// The rule is handed comp under the name it is registered under, as for an
+// output query.
 func (t *Transformer) PickedImage(comp *Component) (string, error) {
-	rule, ok := t.ComponentLoweringRuleFor(comp.Type)
+	if comp == nil {
+		return "", nil
+	}
+	key, ok := t.componentKey(comp.Type)
 	if !ok {
 		return "", nil
 	}
-	picker, ok := rule.(ImagePicker)
+	picker, ok := t.componentLoweringRules[key].(ImagePicker)
 	if !ok {
 		return "", nil
 	}
-	return picker.PickedImage(comp)
+	named := *comp
+	named.Type = key
+	return picker.PickedImage(t.traitsByKey(&named))
 }
 
 // versionTag is the tag the version level accepts: an optional v, one to three
