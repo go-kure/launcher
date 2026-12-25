@@ -565,16 +565,23 @@ func boolProp(props map[string]any, key string) (val, ok bool) {
 	return val, ok
 }
 
+// keptInQuery writes back the two characters of a group name that
+// url.QueryEscape escapes and a query holds as written. A "%" of the name itself
+// is "%25" by then, so it is not read as one of these.
+var keptInQuery = strings.NewReplacer("%3A", ":", "%2F", "/")
+
 // setAuthAnnotations writes the nginx external-auth annotations of a route that
 // allows groups, from the class's sign-in. The typed values are authoritative: a
 // raw annotation of the same key with another value is refused
 // (exposeAnnotations.set).
 func setAuthAnnotations(auth *oam.ClusterAuth, groups []string, platform *exposeAnnotations) error {
 	// Each name is escaped, so the sign-in reads it as written: "+" and "&"
-	// would otherwise change it or the query.
+	// would otherwise change it or the query. ":" and "/" change neither, and
+	// ingress-nginx refuses a "%" while its annotation check is on, so they stay
+	// as written.
 	escaped := make([]string, len(groups))
 	for i, g := range groups {
-		escaped[i] = url.QueryEscape(g)
+		escaped[i] = keptInQuery.Replace(url.QueryEscape(g))
 	}
 	if err := platform.set(authURLAnnotation, auth.URL+"?allowed_groups="+strings.Join(escaped, ","),
 		"its allowedGroups property and the class's auth.url"); err != nil {
