@@ -72,7 +72,7 @@ func (h *VMEstimatorHandler) PropertySchema() map[string]oam.PropertySchema {
 // declaredSchema declares the top-level fields.
 func (h *VMEstimatorHandler) declaredSchema() map[string]oam.PropertySchema {
 	notes := map[string]string{
-		"storage": vmSectionNote + " Its configReloaderImage (or configReloaderImageTag) is held to the registry allowlist too. The operator creates the section where it is left out, so under a registry allowlist an estimator that leaves it out is refused.",
+		"storage": "Its replicaCount is held to the replica maximum, " + vmSectionHeld + " Its configReloaderImage (or configReloaderImageTag) is held to the registry allowlist too. The operator creates the section where it is left out, so under a registry allowlist an estimator that leaves it out is refused.",
 		"select":  vmSectionNote,
 	}
 	return publishNestedRequired("vm-estimator", oam.DeclareBounds(
