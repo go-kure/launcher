@@ -73,7 +73,11 @@ func (h *ExternalSecretHandler) ContractMetadata() oam.ContractMetadata {
 func (h *ConfigMapHandler) ContractMetadata() oam.ContractMetadata { return contract("configmap") }
 
 // ContractMetadata implements oam.ContractDescriber.
-func (h *SecretHandler) ContractMetadata() oam.ContractMetadata { return contract(secretTraitType) }
+func (h *SecretHandler) ContractMetadata() oam.ContractMetadata {
+	meta := needing(contract(secretTraitType), components.ExternalSecretsGroup, "v1/ExternalSecret")
+	meta.PlatformNeeds[0].When = "the Cluster Profile lists a ClusterSecretStore"
+	return meta
+}
 
 // ContractMetadata implements oam.ContractDescriber.
 func (h *NetworkPolicyHandler) ContractMetadata() oam.ContractMetadata {

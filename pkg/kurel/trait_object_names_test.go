@@ -8,7 +8,7 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-// An object a configmap, secret, pvc, certificate or cilium-networkpolicy trait
+// An object a configmap, pvc, certificate or cilium-networkpolicy trait
 // creates is named `<component>-<trait name>` (go-kure/launcher#2075), and a
 // property that refers to an object is written with that whole name.
 
@@ -17,18 +17,13 @@ import (
 const traitNamesProfile = testClusterYAML + `    - {name: letsencrypt, type: cert-manager.io/v1/ClusterIssuer, default: true, serves: [public]}
 `
 
-// namedTraits is one trait of each of the five types, under names every
+// namedTraits is one trait of each of the four types, under names every
 // component can use.
 const namedTraits = `        - type: configmap
           properties:
             name: config
             mountPath: /etc/config
             data:
-              key: value
-        - type: secret
-          properties:
-            name: db
-            stringData:
               key: value
         - type: pvc
           properties:
@@ -126,7 +121,6 @@ func TestTraitObjectNames_TwoComponentsOneTraitName(t *testing.T) {
 	for _, component := range []string{"web", "api"} {
 		for _, want := range []string{
 			"ConfigMap/" + component + "-config",
-			"Secret/" + component + "-db",
 			"PersistentVolumeClaim/" + component + "-data",
 			"Certificate/" + component + "-tls",
 			"CiliumNetworkPolicy/" + component + "-allow",
@@ -178,19 +172,11 @@ func TestTraitObjectNames_ReferencesStayAsWritten(t *testing.T) {
             type: pvc
             mountPath: /data
             claimName: ` + prefix + `data
-        envFrom:
-          - secretRef:
-              name: ` + prefix + `db
       traits:
         - type: pvc
           properties:
             name: data
             size: 1Gi
-        - type: secret
-          properties:
-            name: db
-            stringData:
-              key: value
         - type: configmap
           properties:
             name: config
@@ -215,7 +201,7 @@ func TestTraitObjectNames_ReferencesStayAsWritten(t *testing.T) {
 			t.Errorf("volumes = %v, want the references as written with prefix %q", got, prefix)
 		}
 		out := objectKeys(docs)
-		for _, want := range []string{"PersistentVolumeClaim/api-data", "Secret/api-db", "ConfigMap/api-config", "ReplicationSource/" + prefix + "data-backup"} {
+		for _, want := range []string{"PersistentVolumeClaim/api-data", "ConfigMap/api-config", "ReplicationSource/" + prefix + "data-backup"} {
 			if !slices.Contains(out, want) {
 				t.Errorf("prefix %q: no %s in %v", prefix, want, out)
 			}

@@ -640,6 +640,8 @@ type nameResolver struct {
 	// them that share one component, member, slot and type.
 	applied int
 	outputs map[traitPlace]int
+	// runState is what Trait.RunState keeps.
+	runState map[any]any
 }
 
 // traitPlace is where an applied trait stands, as a collision error describes

@@ -14,9 +14,9 @@ than building a resource itself, so it is never also present in the dispatchable
 trait-handler map (a lowerable type and a dispatchable handler type are mutually
 exclusive by construction; see the [OAM model](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam)'s
 Lowering section for the general mechanism). Some traits draw platform choices from
-the `ClusterProfile`: `expose`, `certificate`, `pvc` and `external-secret` from its `classes`,
-and others, such as `ingress`, `httproute` and `volsync`, from a capability rendering — this
-applies to both dispatchable handlers and lowering rules.
+the `ClusterProfile`: `expose`, `certificate`, `pvc`, `external-secret` and `secret` from its
+`classes`, and others, such as `ingress`, `httproute` and `volsync`, from a capability rendering —
+this applies to both dispatchable handlers and lowering rules.
 Every built-in trait handler also implements `oam.PropertySchemaProvider`
 (`PropertySchema()`), declaring a constrained schema for its user-facing properties so
 the downstream runtime can validate them before invocation. This includes the platform-reserved keys a
@@ -73,7 +73,7 @@ preflight reject every valid use of the trait.
 | `certificate` | cert-manager Certificate | `name`, `dnsNames[]`, `class` (`public` or `internal`: an alias the Cluster Profile's classes resolve to a ClusterIssuer; see [The certificate trait's issuer](#the-certificate-traits-issuer)), `duration`, `renewBefore`, `privateKey` (`algorithm`/`size`/`encoding`/`rotationPolicy`; `algorithm` RSA, ECDSA, Ed25519 or MLDSA, the last with `size` 44, 65 or 87 and only on a cert-manager with the `MLDSAPrivateKeys` feature gate, which the build cannot see) |
 | `rbac` | Role/RoleBinding (+ClusterRole/Binding) | `rules[]` (`apiGroups`/`resources`/`verbs`), `clusterWide`, `name` (optional), `serviceAccountName` (optional). The binding subject is the account the component's pods run as, via `oam.ServiceAccountNamer`: an authored `serviceAccountName` (for the raw `deployment`, `statefulset` and `daemonset`, the `template.spec.serviceAccountName`), or a `webservice`/`worker`'s generated account. A pod kind (`deployment`, `statefulset`, `daemonset`, `job`, `cronjob`) without `serviceAccountName` generates no account (go-kure/launcher#702), so `rbac` on it is refused (`rbac: component "x" runs as no ServiceAccount of its own; set serviceAccountName to the existing ServiceAccount the rules are granted to`) rather than bound to an account that does not exist. A component that runs no pods keeps the component name as the subject, except a `serviceaccount` component given an `objectName`: the subject is the account under that name. `serviceAccountName` on the trait grants the rules to an existing ServiceAccount of the application's namespace; it is refused on a component that runs pods or names its account, which states it itself. On a `manifests` or `helmtemplate` component the account is read from the rendered pods: every workload must be in the application's namespace, and the pods must run as one account that at least one of them names (a pod that names none runs as `default`). Otherwise write `serviceAccountName` on the trait, which is refused only where the pods that run as that account are all in another namespace (go-kure/launcher#2125; [what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)). The objects are named after the component unless `name` is authored: the one `name` names the Role, the RoleBinding and, with `clusterWide`, the ClusterRole and the ClusterRoleBinding, and is the `roleRef.name` of both bindings (go-kure/launcher#787; see Conventions). It names neither the subject nor the selector labels, which stay the component's. The `role`, `rolebinding`, `clusterrole` and `clusterrolebinding` kind components (go-kure/launcher#790; `../components/README.md`) are for the grants this trait does not write: a role several bindings share, a binding to a role that already exists, a grant to a user or a group, an aggregated ClusterRole; a kind component's object and this trait's of one kind and name are refused as a name collision. |
 | `external-secret` | ESO ExternalSecret (+ optional envFrom / volume mount) | `secretName`, `data[]`/`dataFrom[]`, `refreshInterval`, `envFrom`, `mountPath`, `store` (a ClusterSecretStore class of the profile, else the default one), `workload` and `container`: where `envFrom` and `mountPath` write, see [Target fields](#target-fields-workload-and-container); with neither of the two they are refused, and the ExternalSecret itself is never targeted. With either of the two, a named workload in a namespace other than the Secret's is refused, under every `creationPolicy`: a pod reads a Secret of its own namespace only. For a Secret of the workload's namespace that you name yourself, use the `env-from` or `volume` trait |
-| `secret` | Secret | A Secret the document carries (go-kure/launcher#786), the `secret` kind's twin. `name` (required, a DNS-1123 subdomain), `stringData` (string values only), `data` (base64; a key may not also appear in `stringData`), `type`, `immutable`. No mount and no `envFrom`: a workload reads it by its whole name, `<component>-<name>`. Every entry is emitted under `data`, never `stringData`. Not encrypted, and refusable by policy — see "The secret trait" below. |
+| `secret` | ESO ExternalSecret (with a secret store) + env and file delivery | Which secret the component reads, and how (go-kure/launcher#2078). `name`, `keys[]` (`key`, `env` or `file`, `required`), `description`, `optional`, `store`, `secretName`, `remoteKey`, `properties`, `workload`, `container`. It holds no value. See [The secret trait](#the-secret-trait). |
 | `security-context` | (modifies PodSpec) | `psaLevel` (`restricted`\|`baseline`\|`privileged`), optional: `runAsNonRoot`, `allowPrivilegeEscalation`, `readOnlyRootFilesystem`, `runAsUser`, `runAsGroup`, `fsGroup`, and `workload`, which chooses the pod (every container and init container of it); there is no `container`, see [Target fields](#target-fields-workload-and-container). Under `restricted`, `allowPrivilegeEscalation: true` is refused when the trait is applied, and `runAsNonRoot: false` is refused when the build generates the workload (the error names it) unless the pod sets `hostUsers: false` (go-kure/launcher#1201); `readOnlyRootFilesystem: false` is accepted and replaces the read-only default, since the restricted Pod Security Standards profile does not constrain it (go-kure/launcher#998). **Merges into the security contexts the workload already carries** (go-kure/launcher#1171; precedence and the checks in `../components/README.md`, under `securityContext`): a property that differs from an authored value, or from a container's `runAsUser`/`runAsGroup`, fails the build; every field without a property is kept; the result is checked against `psaLevel` at `baseline` and `restricted` (privileged mode, capabilities beyond the level's list, `hostProcess`, `procMount`, `Unconfined` seccomp/AppArmor, SELinux options, unsafe sysctls, and at `restricted` privilege escalation, non-root, `ALL` dropped, seccomp), covering init containers and sidecars and any `manifests`/`helmtemplate` workload; at every level it also refuses `allowPrivilegeEscalation: false` with `privileged: true` or `CAP_SYS_ADMIN`, and `runAsNonRoot: true` with an effective `runAsUser` of 0, which Kubernetes or the kubelet would refuse. **A pod with `hostUsers: false`** (a user namespace) is checked as Pod Security Admission checks it from policy 1.35: `procMount` is allowed at `baseline` only (it stays refused at `restricted`), and at `restricted` `runAsUser: 0` and a non-root requirement (`runAsNonRoot` unset or `false`, pod or container) are allowed; nothing else is relaxed. A namespace pinned to an older policy version still refuses such a pod at deploy time. The `runAsNonRoot: false` trait property follows the same rule: accepted at `restricted` on a pod with `hostUsers: false`, refused on any other. **Pre-GA output change**: the trait used to replace an authored context. An explicit `runAsNonRoot` is now written at every level. Applies to the pod spec of a Deployment, StatefulSet, DaemonSet, ReplicaSet, ReplicationController, Job, CronJob, or a `pod` component's Pod. On a component that generates none of these, `psaLevel` alone is accepted as a declaration and any other property is refused (see [Pod-spec traits on a component without a workload](#pod-spec-traits-on-a-component-without-a-workload)). On a pod whose component set `os.name: windows` only the Windows-legal subset is written and the `psaLevel` check skips only the three restricted controls admission exempts a Windows pod from (see below). |
 
 #### The certificate trait's issuer
@@ -180,7 +180,8 @@ intent rather than by an annotation (go-kure/launcher#782). Each sets its field 
 `stack.DeliveryIntent` on the component's application and on every sub-application its other
 traits append to the bundle — the applications of `pvc`, `configmap`, `secret`, `volsync`,
 `certificate`, `ingress`, `httproute`, `rbac`, `scaler`, `networkpolicy`, `cilium-networkpolicy`
-and `external-secret`. Trait order does not matter: both implement `oam.SubApplicationDecorator`,
+and `external-secret`. The `secret` trait's ExternalSecret is left out: it belongs to the
+application, not to a component. Trait order does not matter: both implement `oam.SubApplicationDecorator`,
 and the engine applies them to the component's sub-applications in a last build step, after every
 trait of every component has run. A sibling group is delivered as one application, and that
 application takes each intent that any of its members has: a lowering rule that forwards the
@@ -817,8 +818,9 @@ trait looks into it.
 
 On such a component (go-kure/launcher#794, item 14):
 
-- A `configmap` or `pvc` trait's `mountPath` and an `external-secret` trait's
-  `envFrom` and `mountPath` are refused at generation.
+- A `configmap` or `pvc` trait's `mountPath`, an `external-secret` trait's
+  `envFrom` and `mountPath`, and a `secret` trait's `env` and `file` are refused at
+  generation.
 - `security-context` is refused when it carries any of `runAsNonRoot`,
   `allowPrivilegeEscalation`, `readOnlyRootFilesystem`, `runAsUser`,
   `runAsGroup` or `fsGroup`: each is a write to a pod spec, and there is none.
@@ -1636,7 +1638,7 @@ carrying `security-context`), which would otherwise be wrongly rejected by `kure
 ## Trait objects under a Flux namespace
 
 Under `TransformContext.FluxNamespace` a trait's objects stay in the application namespace,
-except a `configmap` trait's ConfigMap, a `secret` trait's Secret, or the Secret an `external-secret` trait's ExternalSecret
+except a `configmap` trait's ConfigMap, the Secret of `secretValues`, or the Secret an `external-secret` trait's ExternalSecret
 or a `certificate` trait's Certificate writes, when the component's own Flux object reads it by
 name from the namespace that object moves to: a `helmrelease`'s `valuesFrom`, a `helmrepository`'s
 `secretRef` or `certSecretRef` and the like. That one moves with it — the ExternalSecret or
@@ -1647,13 +1649,13 @@ cluster-scoped, so both references stay as written. The transform cannot see whi
 a cluster has, or which namespaces a store admits (`spec.conditions`), so it checks neither. The four
 sub-application
 configs name their object through `FluxNamespaceInput() (kind, name string)`, and say through
-`ProducesFluxNamespaceInput() bool` whether their trait makes it: true for the `secret`,
+`ProducesFluxNamespaceInput() bool` whether their trait makes it: true for the literal `secret`,
 `certificate` and `configmap` traits, and for `external-secret` except under creationPolicy `Merge`
 or `None`. A test holds every built-in `FluxNamespaceInput` to having both. The component configs
 report what they read through `FluxNamespaceReads()`, which every decorator forwards. See the
 `pkg/oam` README for the full rule, and for the late-maker refusal the producer answer feeds,
 which holds for every Flux object that requires the trait's object (go-kure/launcher#1039,
-go-kure/launcher#1079). The `secret` and `configmap` configs also say through
+go-kure/launcher#1079). The literal `secret` and the `configmap` configs also say through
 `IsFluxNamespaceInputObject() bool` that their object is the ConfigMap or Secret itself, with the
 content the author gave it; the `certificate` and `external-secret` configs, whose object's
 controller makes it, do not. Such a trait object in the group of the Flux object that requires it,
@@ -1669,45 +1671,100 @@ synthesized `secret` trait (go-kure/launcher#786), appended after the `configmap
 
 ## The secret trait
 
-`secret` (go-kure/launcher#786) emits one Secret, owned by the component: its selector labels, the
-application namespace (or the Flux namespace, when the component's Flux object reads it by name,
-see above), and the component's pruning and replacement traits.
+`secret` (go-kure/launcher#2078) says which secret a component reads, and how. **It holds no
+value.** A document that carries values writes a `secret` component; `stringData`, `data`, `type`
+and `immutable` on the trait are refused with that hint.
 
-- `stringData` values are strings and `data` values base64; both are emitted under `data`, which
-  is how the API stores them, so a manifest diff shows no plain text. A key in both is refused:
-  the API server would let `stringData` win silently.
-- The Secret's `metadata.name` is `<component>-<name>`; `name` must be a DNS-1123 subdomain, anything else is
-  refused when the trait is applied.
-- Keys must be valid Secret keys (the ConfigMap key rule), and the decoded values may total at
-  most 1,048,576 bytes, the API server's Secret limit.
-- `type` is the Secret type, emitted as written (unset is `Opaque` on the cluster); the trait
-  does not check that the keys suit the type. `immutable` is emitted as written.
-- No refusal repeats a value: a message names the key and the type of what is wrong, and a base64
-  failure is reported without the decoder's text.
+```yaml
+traits:
+  - type: secret
+    properties:
+      name: db
+      description: Login for the database
+      keys:
+        - key: password
+          env: PGPASSWORD
+        - key: ca.crt
+          file: /etc/db/ca.crt
+          required: false
+```
+
+| Property | Meaning |
+|----------|---------|
+| `name` (required) | The secret's name in this application: a DNS-1123 label of at most 47 characters. |
+| `keys` (required) | The keys the Secret holds, at least one. Each has `key`, at most one of `env` and `file`, and `required` (default `true`). A key with neither is part of the Secret and is not delivered. |
+| `description` | What the secret is. It changes nothing the build writes. |
+| `optional` | Whether the application works without this secret. It is part of what defines the secret and changes nothing the build writes. |
+| `store` | A ClusterSecretStore class of the Cluster Profile; unwritten, its default one. |
+| `secretName` | The Secret the workload reads. Default `<application>-<name>`. |
+| `remoteKey` | The key in the store. Default: the class's `keyPattern` filled in, else `<application>/<name>`. Only with a store. |
+| `properties` | The store's property for a key, by key. A key left out uses its own name. Only with a store. |
+| `workload`, `container` | Where `env` and `file` are written, see [Target fields](#target-fields-workload-and-container). Refused when no key has either. |
+
+**What the build writes depends on the profile.** The pod template is the same either way.
+
+- **With a secret store** (a class of type `external-secrets.io/v1/ClusterSecretStore`): one
+  `ExternalSecret` named as the Secret, `refreshInterval` 1h, `data` sorted by key. The External
+  Secrets operator creates the Secret from the store.
+- **Without one:** nothing for the Secret; whoever runs the application creates it. A written
+  `store`, `remoteKey` or `properties` is refused.
+
+**The store's keys.** `keyPattern` on the store class fills `{namespace}`, `{name}` (the
+application) and `{secret}`. A pattern without `{secret}` is accepted, and then every secret of an
+application reads one store entry: two keys of one name get the same value. **Every declared key
+needs its property in the store, a `required: false` one too**: an empty value is enough, and the
+pod then gets an empty variable or an empty file. A missing property fails the sync of the whole
+Secret.
+
+**Delivery.**
+
+- `env`: `valueFrom.secretKeyRef`, with `optional: true` for `required: false`.
+- `file` (a clean absolute path): a volume `secret-<name>` with `items`, mounted with `subPath`, so
+  the image's other files stay visible. Optional file keys beside required ones go in
+  `secret-<name>-optional`, which is `optional: true`.
+- An optional `file` key that the Secret lacks leaves an **empty directory** at the path.
+- A `subPath` mount does not receive updates of a changed Secret; the pod sees them when it
+  restarts.
+- Refused: a target without a pod template launcher can write, a variable a container already has, a
+  mount path or volume name already in use, and a workload of another namespace.
+
+**Several components, one secret.** Each carries a `secret` trait with the same `name`. There is one
+Secret and at most one `ExternalSecret`. `name`, `description`, `optional`, each key with its
+`required`, `store`, `secretName`, `remoteKey` and `properties` must be equal in every declaration;
+`env`, `file`, `workload` and `container` are each component's own. A difference is refused, naming
+both components; so are two secrets that are one Secret.
+
+**Ownership.** The `ExternalSecret` belongs to the application and to no component: it carries the
+application labels only, no `gokure.dev/component` label, and `metadata`, `prune-protection` and
+`force-replace` of a component do not reach it. It goes in the bundle of the first component that
+declares it, so moving a declaration does not change the object.
+
+**Cluster limits the build cannot see.** It does not check that the Secret or the store key exists,
+and a changed Secret restarts no pod.
+
+### A Secret with literal values
+
+A lowering rule can give the trait the values of the Secret to write, with
+`(*oam.Trait).SetLiteralSecretData`; no document can. The `helm` component does this for
+`secretValues`. Such a trait takes `name` and an empty `keys`, and no other property. It writes one
+Secret `<component>-<name>`, owned by the component: its selector labels, the application namespace
+(or the Flux namespace, when the component's Flux object reads it by name, see above), and the
+component's pruning and replacement traits.
+
+- Keys must be valid Secret keys (the ConfigMap key rule), values are strings, emitted under `data`,
+  and together at most 1,048,576 bytes, the API server's Secret limit.
+- No refusal repeats a value, and printing the trait does not print one.
 
 **Security note.** The Secret is in the build output in clear form; base64 is an encoding, not
 encryption. The output is therefore as sensitive as the input document, wherever it is written.
-Encrypting it is left to the consumer. To keep a value out of both, use `external-secret`, or
-reference a Secret created out of band.
 
 **Policy.** A policy may forbid explicit secrets through the optional interface
-`oam.ExplicitSecretPolicy` (`AllowExplicitSecrets() bool`). The trait's sub-application asks it
-in `ApplyPolicy` and, on `false`, fails the transform with a `ViolationError` naming the
-component, of class `oam.RefusalExplicitSecret`: `secret "app-creds": the environment policy forbids
-explicit secrets; reference a Secret created out of band instead`. **The default is to allow**: a policy that does not implement the
-interface, `NoopPolicy` included, permits the trait. A consumer that must forbid Secrets in
-documents has to implement it. The `secret` kind component, the `helm` component's
-`secretValues` and the `helmtemplate` kind's are held to the same answer, and so is a core
-Secret the `passthrough` or `manifests` component carries.
-
-**The `secret` kind's twin.** `components.ParseSecretProperties` and
-`components.GenerateSecret` are the parse and generate pair, placed in the components package:
-the `secret` kind component (go-kure/launcher#790) runs the same two, as the `configmap` kind
-and trait share theirs. The trait's schema is the kind's plus `name`, so the same properties
-give the same Secret and the same refusals on both paths; only the ownership fields differ (the
-name, the labels, the namespace, the bundle). The trait names its Secret under no role and
-claims the name, so a `secret` component and a `secret` trait that name one Secret are refused
-in `Transform`, with both named.
+`oam.ExplicitSecretPolicy` (`AllowExplicitSecrets() bool`). The literal trait's sub-application
+asks it in `ApplyPolicy` and, on `false`, fails the transform with a `ViolationError` naming the
+component, of class `oam.RefusalExplicitSecret`. **The default is to allow.** The `secret` kind
+component, the `helm` component's `secretValues` and the `helmtemplate` kind's are held to the same
+answer, and so is a core Secret the `passthrough` or `manifests` component carries. A `secret` trait
+a document writes holds no value, so the policy does not reach it.
 
 ## Component attribution
 
@@ -2033,7 +2090,7 @@ that already exist upstream.
 A refusal by the environment policy that a trait's sub-application raises in `ApplyPolicy`,
 which takes the `oam.EnvironmentPolicy`, is an `oam.PolicyRefusal` with a class, which a consumer reads from
 `oam.ViolationError.Class` (go-kure/launcher#849; `site/content/api-reference/oam/policy-and-capability.md`, "Refusal classes"):
-`oam.RefusalExplicitSecret` for the `secret` trait, `oam.RefusalReplicaMaximum` for a
+`oam.RefusalExplicitSecret` for the Secret of `secretValues`, `oam.RefusalReplicaMaximum` for a
 `scaler` over the policy's `maxReplicas`, and `oam.RefusalStorageMaximum` for a `pvc` over
 its `maxStorageSize`. The violation names the component the trait is on. A trait type the
 policy forbids, does not allow, or requires and does not find is refused by the transform,
@@ -2042,8 +2099,8 @@ with `oam.RefusalTraitCapability`.
 Two trait properties publish their bound in the schema, as `boundedBy`
 (go-kure/launcher#1580): `maxReplicas` of `scaler` (`replica-maximum`) and `size` of `pvc`
 (`storage-maximum`). The `pvc` trait states its own bound on the schema it takes from the
-`persistentvolumeclaim` kind, which declares none. The `secret` trait declares nothing:
-`explicit-secret` refuses the trait as a whole, not one property.
+`persistentvolumeclaim` kind, which declares none. The `secret` trait declares nothing: a
+document can write no value on it.
 
 A property a trait computes when it is left out (an object name built from the component
 name, the Service and port a route sends to) carries `derived` in the published schema, with
@@ -2106,7 +2163,7 @@ ReplicationSource (`<sourcePVC>-backup`), the `volsync` ReplicationDestination o
 (`<component>-volsync-secret`). A name that fits is unchanged; a longer one keeps a prefix of
 the name before the suffix, a `-`, 10 hex characters of its sha256, and the suffix whole.
 
-**The object a `configmap`, `secret`, `pvc`, `certificate` or `cilium-networkpolicy` trait
+**The object a `configmap`, `pvc`, `certificate` or `cilium-networkpolicy` trait
 creates is named `<component>-<name>`** (go-kure/launcher#2075), `name` being the trait's
 required property, so two components with different names that write one `name` do not write
 one object. It does not keep apart two applications in one namespace with a same-named
@@ -2156,6 +2213,7 @@ object with both named, as under a role. The `certificate` trait's Secret and th
 `secretName`), in the namespace they land in (go-kure/launcher#787), so a `certificate` trait
 and an `external-secret` trait that write the same Secret are refused in `Transform`. The
 `configmap`, `secret` and `pvc` traits have no role either, by design: each `name` is required.
+The `secret` trait claims its ExternalSecret and Secret only with a secret store.
 Each trait claims its object's name (`(*Trait).ClaimGeneratedObjectName`), the ConfigMap's and
 the Secret's in the namespace they land in, the claim's in the application namespace, so a second
 owner of the object, a second trait or a kind component, is refused in `Transform` with both
@@ -2187,7 +2245,7 @@ the transform (`site/content/api-reference/oam/names-and-overrides.md`, "Name ro
 | `certificate` | `name` | The Certificate and the Secret it writes, both `<component>-<name>`. |
 | `external-secret` | `secretName`, `targetSecretName` | The ExternalSecret, and the Secret it produces. |
 | `configmap` | `name` | The ConfigMap, `<component>-<name>`. |
-| `secret` | `name` | The Secret, `<component>-<name>`. |
+| `secret` | `secretName`, else `name` | The Secret `secretName`, else `<application>-<name>`, and the ExternalSecret of that name. |
 | `cilium-networkpolicy` | `name` | The CiliumNetworkPolicy, `<component>-<name>`. |
 | `pvc` | `name` | The PersistentVolumeClaim, `<component>-<name>`. |
 | `volsync` | `name` | The ReplicationSource. Without it the name is `<sourcePVC>-backup`, else the hook's (role `volsync-replicationsource`). Two `volsync` traits backing up one claim in one namespace need a `name` on one of them. |

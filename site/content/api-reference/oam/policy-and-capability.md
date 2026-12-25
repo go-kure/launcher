@@ -71,7 +71,7 @@ the built-in traits package; a consumer that links the built-in traits has it.
 **Optional policy interfaces.** A check that not every consumer needs is asked through an
 interface an `EnvironmentPolicy` may also implement, so adding one breaks no implementation.
 `ExplicitSecretPolicy` (`AllowExplicitSecrets() bool`) says whether a
-document may carry secret values itself: the `secret` trait, the `secret` kind component, the `helm` component's
+document may carry secret values itself: the `secret` kind component, the `helm` component's
 `secretValues` and the `helmtemplate` kind's, and a core Secret the `passthrough` or
 `manifests` component carries. `ExplicitSecretsAllowed(policy)` is how
 a handler asks. **A policy that does not implement it allows them**, as does no policy at all: this is

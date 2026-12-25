@@ -160,16 +160,18 @@ func readEntryTrait(name string, handler entryTraitHandler, trait *oam.Trait, ta
 	return spec, entry, nil
 }
 
-// envWriter records that an env trait sets variable in the containers spec names. It is
-// how a later env trait tells its own collision with an earlier trait from one with the
-// component.
+// envWriter records that a trait, env or secret, sets variable in the containers spec
+// names. It is how a later trait tells its collision with an earlier trait from one with
+// the component.
 type envWriter struct {
 	variable string
 	spec     targetSpec
+	trait    string
 }
 
-// envWriterReporter is implemented by the config an env trait puts in place, and forwarded
-// by decoratorBase, so the writers of every env trait inside a config are one call.
+// envWriterReporter is implemented by the config an env or secret trait puts in place, and
+// forwarded by decoratorBase, so the writers of every such trait inside a config are one
+// call.
 type envWriterReporter interface {
 	EnvWriters() []envWriter
 }
@@ -194,7 +196,7 @@ func (c *envEntryConfig) EnvWriters() []envWriter {
 	if c.variable == "" {
 		return writers
 	}
-	return append(slices.Clone(writers), envWriter{variable: c.variable, spec: c.spec})
+	return append(slices.Clone(writers), envWriter{variable: c.variable, spec: c.spec, trait: c.trait})
 }
 
 // Generate resolves the target among the objects the inner config generated and writes the
@@ -228,24 +230,20 @@ func setsVariable(container *corev1.Container, name string) bool {
 	return slices.ContainsFunc(container.Env, func(e corev1.EnvVar) bool { return e.Name == name })
 }
 
-// collision is the refusal of a variable the container already has. It names the first
-// writer: an earlier env trait that targets this container, else the component, whose
-// launcher kind, manifests source or chart built it.
+// collision is the refusal of a variable the container already has.
 func (c *envEntryConfig) collision(ctx targetContext, objs []*client.Object, w workloadRef, container *corev1.Container) error {
-	first := "the component"
-	if c.earlierTraitSets(ctx, objs, container) {
-		first = "an earlier env trait"
-	}
+	first := firstWriter(ctx, objs, c.decoratorBase.EnvWriters(), c.variable, container)
 	return errors.Errorf("env: variable %s is set by %s and by this env trait in container %q of %s/%s; a variable is set once, so rename one of them or drop one",
 		c.variable, first, container.Name, w.kind, w.name)
 }
 
-// earlierTraitSets reports whether an env trait inside this config sets the variable in
-// the container. Each earlier trait's target is resolved against the same objects, so a
-// match is the same container, not the same name.
-func (c *envEntryConfig) earlierTraitSets(ctx targetContext, objs []*client.Object, container *corev1.Container) bool {
-	for _, w := range c.decoratorBase.EnvWriters() {
-		if w.variable != c.variable {
+// firstWriter names who set variable in the container before this trait: an earlier trait
+// among writers that targets the container, else the component, whose launcher kind,
+// manifests source or chart built it. Each earlier trait's target is resolved against the
+// same objects, so a match is the same container, not the same name.
+func firstWriter(ctx targetContext, objs []*client.Object, writers []envWriter, variable string, container *corev1.Container) string {
+	for _, w := range writers {
+		if w.variable != variable {
 			continue
 		}
 		targets, err := w.spec.resolve(ctx, objs)
@@ -254,9 +252,9 @@ func (c *envEntryConfig) earlierTraitSets(ctx targetContext, objs []*client.Obje
 		}
 		for _, t := range targets {
 			if slices.Contains(t.containers, container) {
-				return true
+				return "an earlier " + w.trait + " trait"
 			}
 		}
 	}
-	return false
+	return "the component"
 }

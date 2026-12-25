@@ -218,6 +218,8 @@ type Trait struct {
 	// classes is what Trait.Class returns, set on the copy the Transformer hands a
 	// handler's Apply.
 	classes map[string]ClusterClass
+	// literal is what Trait.SetLiteralSecretData set.
+	literal *literalSecretData
 	// storageClass is what Trait.SetStorageClassName set.
 	storageClass *string
 	// objectName is what Trait.SetObjectName set.

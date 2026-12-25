@@ -25,7 +25,7 @@ func TestPolicyRefusalClass_TraitSubApplication(t *testing.T) {
 	}{
 		{
 			name:   "secret under a policy that forbids explicit secrets",
-			trait:  oam.Trait{Type: "secret", Properties: map[string]any{"name": "creds", "stringData": map[string]any{"password": secretSentinel}}},
+			trait:  literalSecret("creds", map[string]any{"password": secretSentinel}),
 			policy: noExplicitSecrets{},
 			class:  oam.RefusalExplicitSecret,
 			text:   `secret "app-creds": the environment policy forbids explicit secrets; reference a Secret created out of band instead`,

@@ -170,7 +170,9 @@ var nullMapModules = []string{
 
 // TestFullDepth_NullMapEntries holds a null entry of a typed map to what the
 // parser makes of it, on the component kinds that publish an API type of one of
-// nullMapModules and on the configmap, pvc and secret traits. The schema check
+// nullMapModules and on the configmap and pvc traits. The secret trait's one map
+// needs a store class, which only a transform resolves:
+// TestSecretTrait_StoreOverrides holds it. The schema check
 // drops the entry, so a parser that refuses it would never see it, and one that
 // writes it would lose it without a word. The objects of a component kind's map
 // are compared; a trait's maps are held to refusals only.
@@ -218,7 +220,7 @@ func TestFullDepth_NullMapEntries(t *testing.T) {
 	}
 
 	traits := registry.TraitHandlers()
-	for _, name := range []string{"configmap", "pvc", "secret"} {
+	for _, name := range []string{"configmap", "pvc"} {
 		handler := traits[name]
 		apply := func(props map[string]any) error {
 			return handler.Apply(&oam.Trait{Type: name, Properties: props}, stack.NewApplication("web", "data", nil), &stack.Bundle{})

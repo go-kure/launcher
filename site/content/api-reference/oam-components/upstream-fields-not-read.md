@@ -23,8 +23,8 @@ key the parser never looks at. The rule that closes that gap:
 
 `webservice` and `worker` lower to a `role-deployment` and refuse what it refuses;
 the `pvc` trait reads a claim through the `persistentvolumeclaim` kind's
-parser and refuses what that kind refuses, and the `secret` trait reads its
-Secret through the `secret` kind's parser.
+parser and refuses what that kind refuses, and the Secret of a `helm` component's
+`secretValues` is read through the `secret` kind's parser.
 
 ### The two paths
 

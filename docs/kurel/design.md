@@ -2066,7 +2066,7 @@ Create these Secrets in namespace prod before you apply:
 
 # with the secret store "vault"
 Put these values in the secret store "vault" before you apply:
-  apps/prod/shop/db   properties: password, ca.crt (optional)   Login for the database
+  apps/prod/shop/db   properties: password, ca.crt (may be empty)   Login for the database
 ```
 
 `kurel describe` takes `--name` and `-n`, as `build` does; without them it prints the pattern with
@@ -2075,6 +2075,11 @@ the placeholder left in: `apps/{namespace}/shop/db`.
 Rules:
 
 - kurel cannot check that the Secret or the store key is there: a build reads no cluster.
+- **With a store, every declared key needs its property in the store, an optional one too.** An empty
+  value is enough; the pod then gets an empty variable or an empty file. A missing property fails the
+  sync of the whole Secret (§7.3).
+- A `keyPattern` without `{secret}` is accepted, and then every secret of an application reads one
+  store entry: two keys of one name get the same value.
 - `platform.hasClass('external-secrets.io/v1/ClusterSecretStore')` answers whether the profile has
   any store at all.
 - A Secret a workload reads changes outside the build, so its pods restart only where the cluster
@@ -2127,24 +2132,25 @@ spec:
   secretStoreRef:
     name: vault
     kind: ClusterSecretStore
+  refreshInterval: 1h0m0s
   target:
     name: shop-db
   data:
-    - secretKey: password
-      remoteRef:
-        key: apps/prod/shop/db
-        property: password
     - secretKey: ca.crt
       remoteRef:
         key: apps/prod/shop/db
         property: ca.crt
+    - secretKey: password
+      remoteRef:
+        key: apps/prod/shop/db
+        property: password
 ```
 
 What the build prints:
 
 ```
 Put these values in store "vault" before you apply:
-  put password and ca.crt (optional) at apps/prod/shop/db in store vault   (Login for the database)
+  put password and ca.crt (may be empty) at apps/prod/shop/db in store vault   (Login for the database)
 ```
 
 Each field, and where it comes from:
@@ -2153,10 +2159,18 @@ Each field, and where it comes from:
 |---|---|
 | `metadata.name`, `spec.target.name` | The values' `secrets.db.secretName`, else `<application>-<secret>`: `shop-db` |
 | `spec.secretStoreRef` | The store class that `secrets.db.store` names, else the profile's `default: true` store: its `name`, and the `Kind` of its `type` |
-| `spec.data[].secretKey` | Each key the trait declares: `password`, `ca.crt` |
+| `spec.data[].secretKey` | Each key the trait declares, sorted by key: `ca.crt`, `password` |
 | `spec.data[].remoteRef.key` | The values' `secrets.db.remoteKey`, else the store's `keyPattern` filled in, else `<application>/<secret>` |
 | `spec.data[].remoteRef.property` | The values' `secrets.db.properties[<key>]`, else the key's own name |
-| An optional key (`required: false`) | Its `data` entry is still written; whether a missing property fails the sync is the operator's behaviour (to settle in the build of row 20, §12.1) |
+| `spec.refreshInterval` | `1h`, as the `external-secret` trait writes |
+| An optional key (`required: false`) | Its `data` entry is written like any other, so the store needs its property too; an empty value is enough |
+
+**Why an optional key still needs its property.** At the `external-secrets` revision launcher builds
+against (`a82d14894fbc`), `GetProviderSecretData`
+(`pkg/controllers/externalsecret/externalsecret_controller_secret.go`) skips a `data` entry only on
+`NoSecretErr`, and the Vault provider returns a plain error for a missing property
+(`providers/v1/vault/client_get.go`, `getSecretValue`). One missing property therefore fails the
+whole sync. Leaving optional keys out of the `ExternalSecret` would mean they never arrive.
 
 With these values:
 
@@ -2170,7 +2184,7 @@ secrets:
 ```
 
 the same build writes `secretStoreRef.name: vault-team-a`, `remoteRef.key: teams/web/postgres` on
-both entries and `property: pg_pass` for `password`, and prints "put pg_pass and ca.crt (optional)
+both entries and `property: pg_pass` for `password`, and prints "put pg_pass and ca.crt (may be empty)
 at teams/web/postgres in store vault-team-a".
 
 The apiVersion `external-secrets.io/v1` is the one the existing trait imports
@@ -2225,16 +2239,20 @@ spec:
 
 - **Two components with the same secret name**: one `ExternalSecret`, and both workloads point at
   `shop-db`.
-- **An optional key** sets `optional: true` on its `secretKeyRef` or on the volume. The exact
-  semantics (a volume whose Secret exists but lacks the key, the mount path form with `subPath`)
-  are settled in the build of row 20 (§12.1).
-- The volume name `secret-db` is illustrative; the build checks it against the workload's other
-  volumes, as the existing trait does for `mountPath` (`external_secret.go`,
-  `checkVolumeCollision`).
+- **An optional key** sets `optional: true` on its `secretKeyRef` or on its volume. A trait with
+  required and optional file keys writes two volumes, `secret-db` and `secret-db-optional`, because
+  `optional` is set per volume and would otherwise hide a missing required key.
+- **An optional file key that the Secret lacks** (a Secret created without a store): the kubelet
+  skips the key in the volume (`k8s.io/api` v0.37.4, `core/v1/types.go`, `SecretVolumeSource.Items`
+  and `Optional`) and, for the missing `subPath`, makes an **empty directory** at the file's path
+  (Kubernetes v1.37.4, `pkg/kubelet/kubelet_pods.go`, lines 361-382). An application must treat that
+  path as "not set".
+- A file is mounted with `subPath`, so the files the image holds beside it stay visible. A `subPath`
+  mount does not receive updates of a changed Secret; the pod sees them when it restarts.
+- The volume name is `secret-<name>`; the build refuses it where the workload already has a volume of
+  that name, as it refuses a mount path or a variable already in use.
 
-Today launcher's `secret` trait writes a Secret from values the document carries
-(`pkg/oam/builtin/traits/secret.go`). The trait of this section replaces it under the same name,
-and never holds a value.
+The trait holds no value. A document that carries the values writes a `secret` component instead.
 
 ---
 
@@ -2720,8 +2738,6 @@ Each line is decided in the pull request that builds it, against the code.
 - Whether `kurel profile discover` can propose `metrics.trafficFrom` from a well-known collector's
   labels (§5.1).
 - One ListenerSet listener per host name or per wildcard (§5.1).
-- Whether a missing optional property fails an ExternalSecret's sync, and the exact volume form of
-  an optional key (§7.3).
 
 ---
 

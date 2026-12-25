@@ -222,7 +222,9 @@ func TestBuiltins_TraitPlatformNeedsFollowWhatTheyEmit(t *testing.T) {
 				t.Errorf("%s declares platform needs %v, its output adds custom resources of %v", trait, got, emitted)
 			}
 			for _, need := range meta.PlatformNeeds {
-				if need.When != "" {
+				// The secret trait writes its ExternalSecret only where the
+				// profile has a secret store (TestSecretTrait_NoStore).
+				if need.When != "" && trait != "secret" {
 					t.Errorf("%s declares %q only when %q; a trait's one group is always needed", trait, need.Capability, need.When)
 				}
 			}

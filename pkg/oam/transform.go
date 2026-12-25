@@ -2217,7 +2217,9 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			// The class properties are resolved last, on what the handler receives:
 			// an authored alias, one a rule emitted and one a rendering supplied
 			// alike (go-kure/launcher#2074).
-			if p, ok := handler.(PropertySchemaProvider); ok {
+			if p, ok := handler.(PropertySchemaProvider); ok && resolved.literal == nil {
+				// A trait a rule gave literal values writes them as they are: no
+				// class says anything about them (Trait.SetLiteralSecretData).
 				var err error
 				owner := classOwner{component: entry.component.Name, trait: trait.Type}
 				var classes map[string]ClusterClass
@@ -2384,6 +2386,11 @@ func decorateSubApplications(decorations []subAppDecoration) error {
 	for _, d := range decorations {
 		names := snapshotEntryAppNames(d.entries)
 		for _, subApp := range d.subApps {
+			// What belongs to the application and to no component is no
+			// component's to decorate.
+			if isApplicationScoped(subApp.Config) {
+				continue
+			}
 			prev := slices.Clone(d.bundle.Applications)
 			prevNames := make([]string, len(prev))
 			for i, a := range prev {

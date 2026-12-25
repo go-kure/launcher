@@ -481,12 +481,16 @@ Decided in the ticket:
   writes no reference to the ReplicationSource by name.
   - The repository Secret has no role, by design: launcher only references it
     (`spec.restic.repository`, the `repository` property) and never generates it.
-- **Shipped: the `configmap`, `secret` and `pvc` traits' objects** (`traits/configmap.go`,
-  `traits/secret.go`, `traits/pvc.go`; the traits README, "Conventions"). Each has no
+- **Shipped: the `configmap` and `pvc` traits' objects** (`traits/configmap.go`,
+  `traits/pvc.go`; the traits README, "Conventions"). Each has no
   role, by design: its `name` is required, so the hook is never asked. The name is
   claimed as written, so a second owner of it is refused as a name collision with both
-  named. The ConfigMap and the Secret are claimed in the namespace they land in, the Flux
-  namespace when the component's Flux object reads them.
+  named. The ConfigMap is claimed in the namespace it lands in, the Flux
+  namespace when the component's Flux object reads it, as is the Secret of a `helm`
+  component's `secretValues`.
+  - The `secret` trait (go-kure/launcher#2078) has no role either. Where the profile has a
+    secret store it claims the ExternalSecret and the Secret it makes, both `secretName`,
+    else `<application>-<name>`; without a store it claims nothing.
   - A trait a lowering rule emits is not claimed again for an object it generates when its
     component's rule resolved the name under a role and claimed it (the `helm` component's
     values ConfigMap and Secret, a role component's volume claims); any other name it
@@ -708,13 +712,18 @@ Explicit values are written into a Secret by `secretValues` under Flux delivery 
   delivery. Launcher does not read the chart, so a key named `global` that is not a
   dependency's is refused too and can be given through `values` only. A sensitive global
   goes under the top-level `global`, which reaches every dependency and is not printed.
-- **The `secret` trait** is new with this ticket (`pkg/oam/builtin/traits/secret.go`). It
-  builds through the one Secret path, `ParseSecretProperties` and `GenerateSecret`
-  (`pkg/oam/builtin/components/secret.go`), which the `secret` kind of go-kure/launcher#790
-  (§6.2) runs too.
+- **The `secret` trait** was new with this ticket, and then wrote a Secret from values in the
+  document. go-kure/launcher#2078 changed what a document writes there: the trait names a
+  secret a component reads (`keys`, each with `env` or `file`), holds no value, and writes an
+  ExternalSecret where the profile has a secret store (`pkg/oam/builtin/traits/secret.go`).
+  **Breaking:** `stringData`, `data`, `type` and `immutable` are refused; a document that
+  carries values writes a `secret` component. The Secret of `secretValues` is unchanged: its
+  rule gives the trait the values in Go (`oam.Trait.SetLiteralSecretData`), and it builds
+  through `ParseSecretProperties` and `GenerateSecret` (`pkg/oam/builtin/components/secret.go`),
+  which the `secret` kind of go-kure/launcher#790 (§6.2) runs too.
 - **Policy:** `oam.ExplicitSecretPolicy` (`AllowExplicitSecrets() bool`,
   `pkg/oam/policy.go`) is an interface an `EnvironmentPolicy` may also implement. Where it answers
-  false these are refused: the `secret` trait, the `secret` kind, `secretValues` on `helm` and on
+  false these are refused: the Secret of `secretValues` on a `secret` trait, the `secret` kind, `secretValues` on `helm` and on
   `helmtemplate`, and a core Secret a `passthrough` or `manifests` component carries
   (`enforceExplicitSecretObject`, `enforce.go`; told by group and kind, whatever it holds).
   The author then references a Secret created out of band. A policy that does not
@@ -2347,17 +2356,19 @@ and by scope, whatever component or trait emits it.
     token; their `secretTemplate.format`, a text template the operator runs with the account's
     username, password, host and port, which could hold a literal credential; and the addresses (`host`, the S3 `endpoint`, the Azure `serviceURL`), which no
     policy reads. A `mariadb` lowering rule or model is a separate layer, not built.
-- **Shipped: the `secret` kind** (`secret.go`), the `secret` trait's twin (§4.3).
-  - It projects a v1 Secret through the parser and the generator the trait runs
+- **Shipped: the `secret` kind** (`secret.go`), the one way a document writes values into a
+  Secret (§4.3).
+  - It projects a v1 Secret through the parser and the generator of `secretValues`
     (`ParseSecretProperties`, `GenerateSecret`): `stringData`, `data`, `type`,
     `immutable`. Every entry is emitted under `data`, base64 and not encrypted, and no
     refusal repeats a value.
   - It is held to the environment policy, unlike the other kinds of this group: a policy
     that forbids explicit secrets (`oam.ExplicitSecretPolicy`) refuses it, as it refuses
-    the trait.
-  - The trait names its Secret under no role and claims the name, so a `secret` component
-    and a `secret` trait that name one Secret are refused as a name collision with both
-    named, as a `configmap` component and trait are. The Secret a `helm` component generates for
+    `secretValues`.
+  - With a secret store, the `secret` trait claims the Secret its ExternalSecret makes, so a
+    `secret` component under that name is refused as a name collision with both named.
+    Without a store the trait claims nothing, and the component may be what provides the
+    Secret. The Secret a `helm` component generates for
     `secretValues` is claimed under role `values-secret`, so a `secret` component under
     that name is refused as a name collision.
 - **Shipped: the two webhook configurations and APIService,**

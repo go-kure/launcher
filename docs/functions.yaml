@@ -50,7 +50,7 @@ functions:
   - id: settings-secrets-certificates
     name: Settings, secrets and certificates
     does: "Set an application's settings, secrets and TLS certificates: in the file, from a secret store or cert-manager."
-    read: 2026-12-24
+    read: 2026-12-25
     surfaces:
       - /component/certificate
       - /component/clusterexternalsecret
@@ -66,7 +66,7 @@ functions:
       - /trait/configmap
       - /trait/external-secret
       - /trait/secret
-    proof: pkg/kurel/secret_twin_test.go:TestSecretTwin_SameSecretBothWays
+    proof: pkg/kurel/secret_trait_test.go:TestSecretTrait_WithStore
   - id: storage-and-backup
     name: Storage and backups
     does: Describe disks, snapshots and VolSync backups, mount volumes, and give a claim its storage class by alias or default.

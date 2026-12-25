@@ -27,8 +27,8 @@ import (
 // carry, and the valuesFrom entry naming it; absent or empty secretValues
 // return a nil trait and no entry.
 //
-// The trait is the secret trait as authored documents use it, so the Secret
-// follows the HelmRelease to a Flux namespace (it reads the Secret through
+// The trait is the secret trait in the form no document can write
+// (oam.Trait.SetLiteralSecretData), so the Secret follows the HelmRelease to a Flux namespace (it reads the Secret through
 // valuesFrom), is the helmrelease component's object for pruning and
 // replacement, and is refused by a policy that forbids explicit secrets with a
 // violation naming the component.
@@ -78,13 +78,13 @@ func helmSecretValuesTrait(values any, secretValues map[string]any, name func(di
 	}
 
 	entry := map[string]any{"kind": "Secret", "name": secretName, "valuesKey": helmValuesKey}
+	// The values are not a property: a document cannot write them, and nothing
+	// prints them. `keys` is empty because the trait declares none.
 	trait := &oam.Trait{
-		Type: "secret",
-		Properties: map[string]any{
-			"name":       secretName,
-			"stringData": map[string]any{helmValuesKey: string(data)},
-		},
+		Type:       "secret",
+		Properties: map[string]any{"name": secretName, "keys": []any{}},
 	}
+	trait.SetLiteralSecretData(map[string]any{helmValuesKey: string(data)})
 	// The valuesFrom entry reads the Secret by this name, so it is the whole name.
 	trait.SetObjectName(secretName)
 	return trait, entry, nil

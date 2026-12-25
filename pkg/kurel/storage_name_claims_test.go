@@ -13,7 +13,10 @@ import (
 // Flux namespace when the component's Flux object reads them.
 
 func secretTrait(name string) oam.Trait {
-	return oam.Trait{Type: "secret", Properties: map[string]any{"name": name, "stringData": map[string]any{"K": "v"}}}
+	// The form a lowering rule gives the trait: the one that still writes a Secret.
+	trait := oam.Trait{Type: "secret", Properties: map[string]any{"name": name, "keys": []any{}}}
+	trait.SetLiteralSecretData(map[string]any{"K": "v"})
+	return trait
 }
 
 // wholeNamed is tr with its object named by its `name` as it stands, as a rule

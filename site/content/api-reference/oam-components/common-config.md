@@ -1015,13 +1015,13 @@ PersistentVolumeClaim objects with `spec.volumeMode`.
   `volumeDevices` name must be a Block volume this component declares (a
   `volumes` pvc entry); a `volumeMounts` name must **not**
   be one. A `volumeMounts` name the component does not declare at all stays
-  accepted, because the `configmap`, `pvc` and `external-secret` traits add their
-  volumes after the component is generated — and none adds a Block volume.
+  accepted, because the `configmap`, `pvc`, `secret` and `external-secret` traits add their
+volumes after the component is generated — and none adds a Block volume.
 - **Name and path rules** mirror `ValidateVolumeDevices`, per container: a
   volume is named at most once in `volumeDevices` and not in both
   `volumeMounts` and `volumeDevices`; a `devicePath` is unique, contains no
   `..` element, and is not also a `mountPath`. The
-  `configmap`, `pvc` and `external-secret` traits likewise refuse a volume name the
+  `configmap`, `pvc`, `secret` and `external-secret` traits likewise refuse a volume name the
   main container already attaches as a device, and a mount at a path it
   already uses as a `devicePath`.
 
@@ -1746,7 +1746,7 @@ moves each field.
 |------|--------|
 | `spec.storageClassName` unauthored (absent or `null`) | The Cluster Profile's default `StorageClass` class fills it, as it fills a `pvc` trait that writes no `class` and the `persistentvolumeclaim` kind. The handler implements `ComponentCapabilityFiller` and reads the class through `LoweringContext.DefaultStorageClass`; with no default class nothing is filled. The fill report names the source `class`, at `volumeClaimTemplates[<n>].spec.storageClassName`. |
 | `spec.storageClassName` authored, `""` included | Wins over the capability. `""` requests no class, as on a `volumes[].pvc` claim and the `persistentvolumeclaim` kind. |
-| a claim template's name used twice, or equal to a `template.spec.volumes` name | Refused. The apiserver does not catch the overlap: StatefulSet validation skips the pod template's volumes. The controller keys claim templates by name, so of two sharing one only one claim is created, and it replaces a pod volume named like a template with that template's claim, so the authored volume would never be mounted. The `configmap` and `external-secret` traits refuse a volume named like a claim template for the same reason. |
+| a claim template's name used twice, or equal to a `template.spec.volumes` name | Refused. The apiserver does not catch the overlap: StatefulSet validation skips the pod template's volumes. The controller keys claim templates by name, so of two sharing one only one claim is created, and it replaces a pod volume named like a template with that template's claim, so the authored volume would never be mounted. The `configmap`, `secret` and `external-secret` traits refuse a volume named like a claim template for the same reason. |
 | `spec.resources.requests.storage` | Held to the EnvironmentPolicy's storage maximum, per claim template, named by its path (`volumeClaimTemplates[0].spec.resources.requests.storage`). A claim template with no storage request is not checked. |
 | `spec.selector.matchExpressions` | Each expression needs a `key` and an `operator`; the operator is one of `In`, `NotIn`, `Exists`, `DoesNotExist`; `In` and `NotIn` need at least one value, `Exists` and `DoesNotExist` none. These are the rules the API server applies to every label selector it validates; a malformed expression fails the build and not the apply. Whether a key or a value is a valid label name or value is left to the API server. |
 | `accessModes`, `volumeMode`, `dataSourceRef`, the rest of `selector` and any other claim field | Left to the API server. Launcher adds no `accessModes` default: a claim template with none is refused by the API server when applied. |
