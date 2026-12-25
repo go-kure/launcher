@@ -167,7 +167,8 @@ exit `2`, so use it only for pass/fail. See `docs/github-workflows.md` § Which 
   `netpol_synthesis.go`, `object_metadata.go`, `object_name.go`, `part_selector.go`, `flatschema.go`,
   `featuregates.go`, `service_name_gate.go`, `ordering.go`, `flux_namespace_inputs.go`,
   `classify.go`, `sibling_group.go`, `bundle_application_names.go`,
-  `cross_document_collisions.go`, `component_label.go`, `force_warnings.go`, `handler.go`,
+  `cross_document_collisions.go`, `component_label.go`, `component_peers.go`, `force_warnings.go`,
+  `handler.go`,
   `contained_path.go`, `image_reference.go`, `image_reference_level.go`, `naming_engine.go`, `pipeline.go`, `pod_check.go`, `policy.go`, `scaler_targets.go`, `schema.go` or
   `shorten_name.go` (go-kure/launcher#1377: each holds a helper that a refusal elsewhere
   calls), or any non-test

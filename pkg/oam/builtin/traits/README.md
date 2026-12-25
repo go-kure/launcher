@@ -475,8 +475,8 @@ The trait asks the transform (`oam.Trait.ComponentPeers`) and writes one
 | The named component | Peers |
 | --- | --- |
 | runs pods launcher labels (a workload kind, or a `manifests` workload) | one, the application and component labels |
-| runs pods an operator makes, and declares endpoints (`postgresql`, `cnpg-cluster`, `cnpg-pooler`, a rendered chart of custom resources) | one for each endpoint selector |
-| is a chart release (`helmrelease`, or `helm` under Flux), or a rendered chart with a workload (`helmtemplate`, or `helm` under `delivery: template`) | the labels, and one for each declared endpoint selector |
+| runs pods an operator makes, and declares endpoints (`postgresql`, `cnpg-cluster`, `cnpg-pooler`, a rendered chart of custom resources) | one for each distinct endpoint selector |
+| is a chart release (`helmrelease`, or `helm` under Flux), or a rendered chart with a workload (`helmtemplate`, or `helm` under `delivery: template`) | the labels, and one for each other distinct declared endpoint selector |
 | runs no pods (a Service or a ConfigMap alone, whatever endpoints it declares) | refused |
 | has pods launcher cannot tell the labels of, and declares no endpoint | refused |
 | runs a workload or release in another namespace or on another cluster | refused |
@@ -505,17 +505,17 @@ names (see [`pkg/kurel`](https://pkg.go.dev/github.com/go-kure/launcher/pkg/kure
 ## NetworkPolicy nulls: null, empty and absent
 
 In a `networkpolicy` peer (`ingress[].from[]` / `egress[].to[]`), `podSelector`,
-`namespaceSelector` and `ipBlock` are optional objects where **absent and empty are
-opposite answers**, because that is what `networking.k8s.io/v1` means by them: an
+`namespaceSelector` and `ipBlock` (beside `component`, described above) are
+optional objects where **absent and empty are opposite answers**, because that is what `networking.k8s.io/v1` means by them: an
 **empty** `namespaceSelector` (`{}`) matches **every** namespace, while an **absent**
 one does not constrain namespaces at all — which, for a peer that *also* sets
 `podSelector`, leaves it scoped to the policy's own namespace (`k8s.io/api`
 `networking/v1/types.go:199-222`).
 
 The "own namespace" reading belongs to that pairing, not to the null on its own. A
-peer with **no** selector and no `ipBlock` is not a narrow peer: it names no peer
-at all, and the type's own summary is that "only certain combinations of fields
-are allowed" (`types.go:197-198`). The API server refuses it, so the parser does
+peer with **no** selector, no `ipBlock` and no `component` is not a narrow peer:
+it names no peer at all, and the type's own summary is that "only certain
+combinations of fields are allowed" (`types.go:197-198`). The API server refuses it, so the parser does
 too (see [Peer shape](#peer-shape) below). Read a null selector as absence first,
 then ask what the peer has left.
 
@@ -548,7 +548,7 @@ malformed constraint used to widen the peer to the maximum at render time.
 
 An **unrecognized key** is the same answer for the same reason, at every object
 depth this parser reads: the rule (`from`/`to`, `ports`), the peer
-(`podSelector`, `namespaceSelector`, `ipBlock`), the selector (`matchLabels`),
+(`component`, `podSelector`, `namespaceSelector`, `ipBlock`), the selector (`matchLabels`),
 the `ipBlock` (`cidr`, `except`) and a `ports` item (`port`, `protocol`). Each is
 rejected as `…: unsupported key "…"`, naming the lexicographically first offender
 so the diagnostic is the same on every run:
