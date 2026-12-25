@@ -28,7 +28,7 @@ enumerates its fields and sets `additionalProperties: false` (unknown keys rejec
 downstream single-owner adoption of these builtins. `prune-protection` and
 `force-replace` accept no properties of their own and so declare an empty schema (the
 engine-owned `scope` is still accepted, as on every trait but `pvc`, `certificate`,
-`external-secret` and `expose`, which refuse it); any other authored key is a build
+`external-secret`, `expose`, `ingress` and `httproute`, which refuse it); any other authored key is a build
 error. `topology-spread` declares `workload` alone (go-kure/launcher#2023). Every property (including nested object fields and
 array item schemas at every depth) carries a `Description`, surfaced in the downstream runtime's generated Handler
 API Reference.
@@ -863,8 +863,9 @@ it reports for a route to the component's own Service.
 
 ### Null `trafficSources` and `matchLabels`
 
-`networkPolicy.trafficSources` is required once `networkPolicy` is present, and an
-authored `trafficSources: []` is the deliberate way to switch synthesis off. A `null`
+`networkPolicy.trafficSources` is required once `networkPolicy` is present, and
+`trafficSources: []`, which only a lowering rule can write, switches synthesis off; a
+class that states no `trafficFrom` adds none. A `null`
 is **not** `[]`: it is rejected (`expected array, got null`), whatever its Go shape. A
 **typed** nil list from a lowering rule used to take the `[]` opt-out path and disable
 synthesis with no diagnostic, where an authored null was already an error

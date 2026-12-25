@@ -175,7 +175,7 @@ Parent and backend references are carried as written, their `namespace`
 included.
 
 As for `httproute`, no NetworkPolicy allow rule is synthesized for its backends,
-no parent comes from a capability, and `ApplyPolicy` is a no-op.
+no parent comes from a class, and `ApplyPolicy` is a no-op.
 
 A field the GRPCRoute CRD requires that the type writes unauthored is refused
 under an authored parent, as on an `httproute` (`rules[0].backendRefs[0].name:
@@ -1407,7 +1407,7 @@ object, name it: the component name, or its `objectName`.
   synthesis reads a routing trait's traffic sources and target component, which
   these kinds do not report, so it allows nothing for a route's backends. An
   author who wants the allow rule authors the NetworkPolicy.
-- **No parent from a capability.** `parentRefs` is what the author wrote;
+- **No parent from a class.** `parentRefs` is what the author wrote;
   unwritten, the route has no parent.
 
 **A Service backend must name its port** (`rules[0].backendRefs[1].port:

@@ -174,8 +174,9 @@ or with a switch that is no boolean. It reads the schema's own features and thei
 including nested object fields and array item schemas at every depth — so the downstream runtime can surface prose in
 its generated Handler API Reference.
 
-A schema field may also be marked `PlatformReserved`: its value may arrive only via
-`ClusterProfile` capability rendering, never authored inline. `enforcePlatformReserved`
+A schema field may also be marked `PlatformReserved`: its value is the platform's, never
+authored inline. It arrives from a `ClusterProfile` capability rendering, from a class the
+engine resolves or from a lowering rule. `enforcePlatformReserved`
 (`property_validate.go`) rejects an authored value for such a field — including an
 explicit `null` — before capability rendering is merged in, with a `*PropertyError` of
 kind `platform-reserved` that wraps `ErrPlatformReserved`; it walks declared nested object fields and the items of a
