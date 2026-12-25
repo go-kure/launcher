@@ -1,11 +1,15 @@
 package oam
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 
+	helmv2 "github.com/fluxcd/helm-controller/api/v2"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
 )
@@ -46,7 +50,10 @@ var stampedPodKinds = []schema.GroupKind{
 	{Group: "batch", Kind: "CronJob"}, {Group: "batch", Kind: "Job"},
 }
 
-const peerOutOfReach = "a peer by component reaches only pods of the application's namespace; write namespaceSelector and podSelector"
+const (
+	peerOutOfReach    = "a peer by component reaches only pods of the application's namespace; write namespaceSelector and podSelector"
+	peerRemoteCluster = "a peer by component reaches only pods of this cluster; write ipBlock"
+)
 
 // peerSource is what Trait.ComponentPeers reads: the application's components
 // as emitted, before they are grouped or wrapped. It is a value, and nothing is
@@ -119,7 +126,7 @@ func (s peerSource) add(got *peerPods, e componentEntry, name string) error {
 		target, remote := release.ReleasePlacement()
 		switch {
 		case remote:
-			return errors.Errorf("component %q runs a workload on another cluster: %s", name, peerOutOfReach)
+			return errors.Errorf("component %q runs a workload on another cluster: %s", name, peerRemoteCluster)
 		case target != "" && target != namespace:
 			return errors.Errorf("component %q runs a workload in namespace %q: %s", name, target, peerOutOfReach)
 		}
@@ -132,9 +139,15 @@ func (s peerSource) add(got *peerPods, e componentEntry, name string) error {
 		}
 		if ok {
 			known = true
-			if err := addRenderedPods(got, rendered, name, namespace); err != nil {
+			var held peerPods
+			if err := addRenderedPods(&held, rendered, name, namespace); err != nil {
 				return err
 			}
+			// Objects that make no pods: a declared endpoint does not make any.
+			if !held.labelled && !held.unknown {
+				return nil
+			}
+			got.labelled, got.unknown = got.labelled || held.labelled, got.unknown || held.unknown
 		}
 	}
 	component := e.component
@@ -157,20 +170,48 @@ func addRenderedPods(got *peerPods, rendered RenderedObjects, name, namespace st
 	for _, object := range rendered.Objects {
 		for _, obj := range entryObjects(object) {
 			gvk, ok := objectGroupVersionKind(obj)
+			var ns string
 			switch {
 			case ok && slices.Contains(stampedPodKinds, gvk.GroupKind()):
-				if ns := obj.GetNamespace(); ns != "" && ns != namespace {
-					if rendered.Sensitive {
-						// The namespace can repeat a sensitive value.
-						return errors.Errorf("component %q runs a workload in another namespace: %s", name, peerOutOfReach)
-					}
-					return errors.Errorf("component %q runs a workload in namespace %q: %s", name, ns, peerOutOfReach)
+				ns = obj.GetNamespace()
+			case ok && gvk.Group == helmv2.GroupVersion.Group && gvk.Kind == helmv2.HelmReleaseKind:
+				// Launcher labels the pods of a release written out here too
+				// (stampComponentLabel), where they are.
+				target, remote, err := releaseObjectPlacement(obj)
+				if err != nil {
+					return errors.Wrapf(err, "component %q", name)
 				}
-				got.labelled = true
+				if remote {
+					return errors.Errorf("component %q runs a workload on another cluster: %s", name, peerRemoteCluster)
+				}
+				ns = cmp.Or(target, obj.GetNamespace())
 			case !ok || !makesNoPods(gvk.GroupKind()):
 				got.unknown = true
+				continue
+			default:
+				continue
 			}
+			if ns != "" && ns != namespace {
+				if rendered.Sensitive {
+					// The namespace can repeat a sensitive value.
+					return errors.Errorf("component %q runs a workload in another namespace: %s", name, peerOutOfReach)
+				}
+				return errors.Errorf("component %q runs a workload in namespace %q: %s", name, ns, peerOutOfReach)
+			}
+			got.labelled = true
 		}
 	}
 	return nil
+}
+
+// releaseObjectPlacement is ChartReleaseConfig.ReleasePlacement read off a
+// HelmRelease object, typed or unstructured.
+func releaseObjectPlacement(obj client.Object) (namespace string, remote bool, err error) {
+	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(obj)
+	if err != nil {
+		return "", false, errors.Wrap(err, "read a HelmRelease")
+	}
+	spec, _ := content["spec"].(map[string]any)
+	namespace, _ = spec["targetNamespace"].(string)
+	return namespace, spec["kubeConfig"] != nil, nil
 }

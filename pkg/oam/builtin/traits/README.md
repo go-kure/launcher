@@ -477,16 +477,23 @@ The trait asks the transform (`oam.Trait.ComponentPeers`) and writes one
 | runs pods launcher labels (a workload kind, or a `manifests` or rendered chart workload) | one, the application and component labels |
 | runs pods an operator makes, and declares endpoints (`postgresql`, `cnpg-cluster`, `cnpg-pooler`) | one for each endpoint selector |
 | is a chart release (`helmrelease`) | the labels, and one for each declared endpoint selector |
-| runs no pods (a Service or a ConfigMap alone) | refused |
+| runs no pods (a Service or a ConfigMap alone, whatever endpoints it declares) | refused |
 | has pods launcher cannot tell the labels of, and declares no endpoint | refused |
 | runs a workload or release in another namespace or on another cluster | refused |
 
 A name that is no component of the application is refused. A peer adds no
 order between components.
 
-Pods an operator starts from a custom resource in a chart carry no launcher
-label, so a peer that must reach them needs the chart's `endpoints`. Without
-`endpoints` the build does not know and gives no warning.
+A `HelmRelease` written out in a `manifests` or rendered chart component
+counts as a chart release where it stands.
+
+A declared endpoint selector is written as it stands, so pods of another
+component that carry the same labels match it too.
+
+Pods an operator starts from a custom resource carry no launcher label. Where
+the component runs other pods too, a chart release among them, the peer selects
+those with no warning: a peer that must reach the operator's pods needs the
+chart's `endpoints`, or a `podSelector` of its own.
 
 A package writes the id of `spec.components`, and `kurel.Expand` turns it into
 names (see [`pkg/kurel`](https://pkg.go.dev/github.com/go-kure/launcher/pkg/kurel)).

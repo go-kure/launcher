@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
 )
 
 // A networkpolicy peer of a package names a component by the id of its entry
@@ -41,12 +42,12 @@ func namedPeers(t *oam.Transformer, pkg *Package, components []oam.Component, id
 	for i, c := range pkg.Spec.Components {
 		r.at[c.ID] = indexed("spec.components", i)
 	}
-	want, err := t.ResolveTraitType(networkPolicyType)
-	// A transformer without the trait takes no peers to resolve.
-	registered := err == nil
+	// The built-in trait by its identity: another of the same short name makes
+	// that name ambiguous and leaves the identity.
+	builtin := registry.TraitTypeIDs()[networkPolicyType]
 	for i := range components {
 		for j, trait := range components[i].Traits {
-			if got, err := t.ResolveTraitType(trait.Type); !registered || err != nil || got != want {
+			if got, err := t.ResolveTraitType(trait.Type); trait.Type != networkPolicyType && (err != nil || got != builtin) {
 				continue
 			}
 			properties, changed, err := r.trait(trait.Properties, r.at[ids[i]]+": "+networkPolicyType+" trait: ")
