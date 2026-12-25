@@ -761,6 +761,7 @@ jobs:
         fi
 
     - name: Download the coverage of components
+      id: components
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       continue-on-error: true
       with:
@@ -768,6 +769,7 @@ jobs:
         path: parts/components
 
     - name: Download the coverage of the rest
+      id: rest
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       continue-on-error: true
       with:
@@ -775,11 +777,17 @@ jobs:
         path: parts/rest
 
     # Each package is in one part and there is no -coverpkg, so no block is in both
-    # profiles. With one missing, nothing is uploaded and `coverage-check` warns: never
-    # a total of half the tree.
+    # profiles. With one missing, or with a failed download (it can leave a cut file),
+    # nothing is uploaded and `coverage-check` warns: never a total of half the tree.
     - name: Join coverage
+      env:
+        DOWNLOADS: ${{ steps.components.outcome }} ${{ steps.rest.outcome }}
       run: |
         set -euo pipefail
+        if [ "$DOWNLOADS" != "success success" ]; then
+          echo "::warning::a coverage download did not succeed ($DOWNLOADS); no joined coverage"
+          exit 0
+        fi
         profiles=(parts/components/coverage.out parts/rest/coverage.out)
         for profile in "${profiles[@]}"; do
           if [ ! -f "$profile" ]; then

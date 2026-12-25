@@ -192,11 +192,14 @@ self-test (`make test-verify-merge`).
 
 The tests run in two jobs side by side. `components` is
 `./pkg/oam/builtin/components`, the package that takes longest; `rest` is every other package of
-`go list ./...`, so a new package lands there by itself. Each part prints the seconds of its
-`Run tests` step and uploads `test-log-<part>` and `coverage-<part>`.
+`go list ./...`, so a new package lands there by itself. Each part prints the seconds its
+`go test` took and uploads its log as `test-log-<part>` (best effort, also after a failure); a
+part whose tests passed uploads `coverage-<part>`.
 
-The required check is still named `test`. It runs unless the run is cancelled or no Go-relevant
-path changed, and fails when a part did not succeed:
+The required check is still named `test`, and it fails when a part did not succeed. It is skipped
+when the run is cancelled, when `detect-changes` did not succeed (`build` fails then), or when a
+pull request or merge-queue run changes no Go-relevant path; a push, scheduled or manual run
+tests whatever changed.
 
 | Case | `test (…)` | `test` |
 |---|---|---|
@@ -208,7 +211,8 @@ path changed, and fails when a part did not succeed:
 It runs with `!cancelled()` because a job whose dependency failed is otherwise skipped, and a
 required check accepts a skipped job. It joins the two coverage profiles into the `coverage`
 artifact. Each package is in one part and no `-coverpkg` is set, so no block is counted twice.
-When a part's profile is missing it uploads nothing, and `coverage-check` warns.
+When a part's profile is missing or a download fails, it uploads nothing, and `coverage-check`
+warns.
 
 ### Cross-Platform Matrix
 
