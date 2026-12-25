@@ -291,9 +291,19 @@ build's `Build`, which does not exist yet, is the caller these are written for; 
    - a `HelmRelease`, `HelmRepository` or `HelmChart` of Flux's Helm API, whatever wrote it;
    - an object whose API the profile does not serve (`spec.ServesAPI`). The kinds an API server
      serves by itself need no entry; a CRD the package brings does not count as one. A
-     `NetworkPolicy` needs its exact entry, and under `networkPolicies: unenforced` it is refused;
+     `NetworkPolicy` needs its exact entry, and under `networkPolicies: unenforced` every one that
+     reaches the check is refused;
    - a namespaced object outside `namespace` or with none. An object of unknown scope may have
      none, unless a CRD among the generated objects declares its kind namespaced.
+
+A `spec` that holds both `networkPolicies: unenforced` and the `NetworkPolicy` entry is refused.
+
+**A cluster that enforces no NetworkPolicy.** `TransformContext.NetworkPolicies` carries the
+profile's `spec.networkPolicies`. With `PackageBuild` and `unenforced`, `Transform` leaves out every
+NetworkPolicy it generates, for routes, routed backends and the platform's `EgressPeers` and
+`IngressPeers`. It warns about each and lists it in `PolicyResult.OmittedNetworkPolicies`: name,
+authored component (empty for an external backend's) and reason. It leaves out no policy an author
+wrote, and without `PackageBuild` none at all.
 
 Each stage returns all its refusals together. The check does not compare a kind's version with
 `kubernetesVersion`, and does not read what a layout augmenter adds or a `HelmRelease` held inside

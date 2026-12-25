@@ -56,6 +56,11 @@ type PolicyResult struct {
 	// and for a class a lowering rule asked for (LoweringContext.ResolveClass)
 	// (go-kure/launcher#2074). Nil when it chose none.
 	Classes []ClassResolution
+	// OmittedNetworkPolicies lists the generated NetworkPolicies a package build
+	// left out because the profile says networkPolicies: unenforced
+	// (TransformContext.NetworkPolicies, go-kure/launcher#2077). Nil when none
+	// was left out.
+	OmittedNetworkPolicies []OmittedNetworkPolicy
 }
 
 // NewPolicyResult creates an empty PolicyResult with initialised maps.
