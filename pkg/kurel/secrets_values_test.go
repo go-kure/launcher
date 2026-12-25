@@ -340,9 +340,25 @@ func TestExpand_SecretKeys(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			holds(t, CheckValues(context.Background(), valuesPkg(t, tc.doc), property(tc.key), secretProfile(t, profile)), tc.check)
-			_, err := expandSecrets(t, tc.doc, profile, property(tc.key))
+			// The build too: a key only a component left out declares reaches no trait.
+			_, err := renderSecrets(t, tc.doc, profile, property(tc.key))
 			holds(t, err, tc.full)
 		})
+	}
+}
+
+// A short name that two declared identities claim is refused as ambiguous where
+// the application is built: it is not read as the secret trait before that.
+func TestIsSecretTrait_AmbiguousName(t *testing.T) {
+	tr := oam.NewTransformer(nil, map[string]oam.TraitHandler{"secret": nil, "other": nil})
+	if err := tr.DeclareTraitTypes(map[string]oam.TypeID{
+		"secret": {Name: "secret.a.example", Version: "v1"},
+		"other":  {Name: "secret.b.example", Version: "v1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if isSecretTrait(tr, "secret") {
+		t.Error("an ambiguous name is read as the secret trait")
 	}
 }
 
