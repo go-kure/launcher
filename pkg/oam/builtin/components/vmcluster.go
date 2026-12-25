@@ -122,7 +122,12 @@ var (
 	vmBalancerClasses = []oam.RefusalClass{oam.RefusalReplicaMaximum, oam.RefusalHostNamespace, oam.RefusalRegistry}
 )
 
-const vmSectionNote = "Its replicaCount and hpa bounds are held to the replica maximum, its images to the registry allowlist (a repository left out is refused under one), its resources to the cpu and memory maxima and its claims to the storage maximum."
+// vmSectionHeld is what a section's note says after its replica bound, which a
+// section without an hpa states for its replicaCount alone.
+const (
+	vmSectionHeld = "its images to the registry allowlist (a repository left out is refused under one), its resources to the cpu and memory maxima and its claims to the storage maximum."
+	vmSectionNote = "Its replicaCount and hpa bounds are held to the replica maximum, " + vmSectionHeld
+)
 
 // vmClusterBoundsExtra are the classes of the properties the walk does not
 // reach, which sit in each section.

@@ -3892,7 +3892,7 @@ var crdDescriptions = map[string]map[string]string{
 		"useSigv4":    "UseSigv4 enables SigV4 request signing for the corresponding -remoteWrite.url",
 	},
 	"github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.AdditionalServiceSpec": {
-		"metadata":     "EmbeddedObjectMetadata defines objectMeta for additional service.",
+		"metadata":     "Metadata of the additional Service, or, where useAsDefault is true, labels and annotations added to the main Service.",
 		"spec":         "ServiceSpec describes the attributes that a user creates on a service. More info: https://kubernetes.io/docs/concepts/services-networking/service/",
 		"useAsDefault": "UseAsDefault applies changes from given service definition to the main object Service Changing from headless service to clusterIP or loadbalancer may break cross-component communication",
 	},
@@ -3972,7 +3972,7 @@ var crdDescriptions = map[string]map[string]string{
 	},
 	"github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.CommonConfigReloaderParams": {
 		"configReloadAuthKeySecret": "ConfigReloadAuthKeySecret defines optional secret reference authKey for /-/reload API requests. Given secret reference will be added to the application and vm-config-reloader as volume",
-		"configReloaderExtraArgs":   "ConfigReloaderExtraArgs that will be passed to VMAuths config-reloader container for example resync-interval: \"30s\"",
+		"configReloaderExtraArgs":   "ConfigReloaderExtraArgs that will be passed to the config-reloader container for example resync-interval: \"30s\"",
 		"configReloaderImage":       "ConfigReloaderImage defines image:tag for config-reloader container",
 		"configReloaderImageTag":    "ConfigReloaderImageTag defines image:tag for config-reloader container",
 		"configReloaderResources":   "ConfigReloaderResources config-reloader container resource request and limits, https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/ if not defined default resources from operator config will be used",
@@ -4580,7 +4580,7 @@ var crdDescriptions = map[string]map[string]string{
 		"urls": "URLs allows setting multiple urls for load-balancing at vmauth-side.",
 	},
 	"github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.StorageSpec": {
-		"emptyDir":            "EmptyDirVolumeSource to be used by the Prometheus StatefulSets. If specified, used in place of any volumeClaimTemplate. More info: https://kubernetes.io/docs/concepts/storage/volumes/#emptydir",
+		"emptyDir":            "EmptyDirVolumeSource to be used by the StatefulSet. If specified, used in place of any volumeClaimTemplate. More info: https://kubernetes.io/docs/concepts/storage/volumes/#emptydir",
 		"volumeClaimTemplate": "A PVC spec to be used by the StatefulSets/Deployments.",
 	},
 	"github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.StreamAggrConfig": {
@@ -4922,7 +4922,7 @@ var crdDescriptions = map[string]map[string]string{
 		"disableInsertBalancing": "Whether the load balancer is left out of the path of insert requests.",
 		"disableSelectBalancing": "Whether the load balancer is left out of the path of select requests.",
 		"enabled":                "Whether the operator runs a VMAuth that balances requests over the pods of the cluster.",
-		"spec":                   "VMAuthLoadBalancerSpec defines configuration spec for VMAuth used as load-balancer for VMCluster component",
+		"spec":                   "VMAuthLoadBalancerSpec defines configuration spec for the VMAuth used as the cluster's load balancer",
 	},
 	"github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.VMAuthLoadBalancerSpec": {
 		"componentVersion":    "The version of the load balancer's image, where the image names no tag.",
@@ -4935,7 +4935,7 @@ var crdDescriptions = map[string]map[string]string{
 		"podMetadata":         "Labels and annotations added to the load balancer's pods.",
 		"rollingUpdate":       "Settings of a rolling update of the load balancer's pods.",
 		"serviceScrapeSpec":   "Settings of the VMServiceScrape the operator creates for the load balancer.",
-		"serviceSpec":         "Settings of the load balancer's Service, or of a further one beside it.",
+		"serviceSpec":         "Settings of the load balancer's Service; the operator applies them to its main Service whether or not useAsDefault is true.",
 		"updateStrategy":      "How the load balancer's pods are replaced on an update.",
 	},
 	"github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.VMAuthSpec": {
@@ -4988,7 +4988,7 @@ var crdDescriptions = map[string]map[string]string{
 		"disableWeekly":               "Defines if weekly backups disabled (default false)",
 		"extraArgs":                   "extra args like maxBytesPerSecond default 0",
 		"extraEnvs":                   "Further environment variables of the backup container.",
-		"extraEnvsFrom":               "ExtraEnvsFrom defines source of env variables for the application container could either be secret or configmap",
+		"extraEnvsFrom":               "Sources of environment variables, a Secret or ConfigMap, for the restore container only: the backup container gets none of them.",
 		"image":                       "Image - docker image settings for VMBackuper",
 		"logFormat":                   "LogFormat for VMBackup to be configured with. default or json",
 		"logLevel":                    "LogLevel for VMBackup to be configured with.",
@@ -4997,7 +4997,7 @@ var crdDescriptions = map[string]map[string]string{
 		"restore":                     "Restore Allows to enable restore options for pod Read [more](https://docs.victoriametrics.com/victoriametrics/vmbackupmanager/#restore-commands)",
 		"snapshotCreateURL":           "SnapshotCreateURL overwrites url for snapshot create",
 		"snapshotDeleteURL":           "SnapshotDeleteURL overwrites url for snapshot delete",
-		"volumeMounts":                "VolumeMounts allows configuration of additional VolumeMounts on the output Deployment definition. VolumeMounts specified will be appended to other VolumeMounts in the vmbackupmanager container, that are generated as a result of StorageSpec objects.",
+		"volumeMounts":                "VolumeMounts allows configuration of additional VolumeMounts of the vmbackupmanager container, appended to those generated as a result of StorageSpec objects.",
 	},
 	"github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.VMClusterDiscovery": {
 		"enabled":  "Enabled turns on automatic vmstorage node discovery via DNS SRV records. This is an enterprise feature and requires spec.license to be set. See https://docs.victoriametrics.com/victoriametrics/cluster-victoriametrics/#automatic-vmstorage-discovery",

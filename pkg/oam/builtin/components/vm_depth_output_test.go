@@ -385,18 +385,25 @@ func TestVMDepth_RefusesNewSets(t *testing.T) {
 }
 
 // TestVMDepth_RefusesScalarVPA holds that a section's vpa, which its CRD says is
-// an object, is refused as a value of another type, and that a null one reads as
-// left out.
+// an object, is refused as a value of another type, and that a null one builds
+// what leaving it out builds.
 func TestVMDepth_RefusesScalarVPA(t *testing.T) {
-	build := func(vpa any) error {
-		_, err := buildWorkload("vm-cluster", map[string]any{"retentionPeriod": "30d", "vmstorage": map[string]any{"vpa": vpa}})
-		return err
+	build := func(section map[string]any) (string, error) {
+		return buildWorkload("vm-cluster", map[string]any{"retentionPeriod": "30d", "vmstorage": section})
 	}
-	if err := build("auto"); err == nil || !strings.Contains(err.Error(), "vmstorage.vpa") {
+	if _, err := build(map[string]any{"vpa": "auto"}); err == nil || !strings.Contains(err.Error(), "vmstorage.vpa") {
 		t.Errorf("err = %v, want vmstorage.vpa refused", err)
 	}
-	if err := build(nil); err != nil {
-		t.Errorf("null vpa: %v, want it read as left out", err)
+	without, err := build(map[string]any{})
+	if err != nil {
+		t.Fatalf("build without vpa: %v", err)
+	}
+	null, err := build(map[string]any{"vpa": nil})
+	if err != nil {
+		t.Fatalf("build with a null vpa: %v", err)
+	}
+	if null != without {
+		t.Errorf("a null vpa builds:\n%s\nwant what leaving it out builds:\n%s", null, without)
 	}
 }
 
