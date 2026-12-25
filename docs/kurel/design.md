@@ -2004,8 +2004,8 @@ environment variable.
   is one Secret: with a store the build writes one `ExternalSecret`, without a store the user
   creates the Secret once. Each trait delivers the keys to its own component. **What defines the Secret must be equal in every declaration**: `name`, `description`,
   `optional`, and each key with its `required`. **How each component reads it** (`env`, `file`, or
-  not at all) is its own choice. A difference in the first group stops the load with an error that
-  names both components. The shared `ExternalSecret` goes with the first component that declares it,
+  not at all) is its own choice. A difference in the first group, among the declarations of the
+  components the build keeps, stops the build with an error that names both components. The shared `ExternalSecret` goes with the first component that declares it,
   in build order (§9 item 6). It carries the application labels only (`<domain>/application`,
   `app.kubernetes.io/name`, `instance`, `version`, `managed-by`): no `<domain>/component` label and no
   component's `metadata` trait content, so moving a declaration never changes the object.
@@ -2107,9 +2107,10 @@ Rules:
   values key.
 - A `secrets` entry in the values is refused when no trait declares its name, with the names there are.
   So is another field, a value that is no non-empty string, and a property of a key the secret does not
-  declare. A key is declared by any trait of the name, one that a `when` switches off included; where a
-  trait computes its keys, only the build can refuse one. `store`, `remoteKey` and `properties` say
-  something only where the profile has a store: the build refuses them where it has none.
+  declare. A key is declared by any trait of the name, one that a `when` switches off included; the
+  property of a key that only such a trait declares says nothing. Where a trait computes its keys, only
+  the build can refuse one, and only while it builds a trait of the name. `store`, `remoteKey` and
+  `properties` say something only where the profile has a store: the build refuses them where it has none.
 - `secrets.<name>.name` in an expression gives the Secret's name after the overrides. Nothing else of
   `secrets` is read. A name with a hyphen is written in backticks, as CEL writes such a field:
 

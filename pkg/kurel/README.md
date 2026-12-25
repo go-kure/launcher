@@ -225,8 +225,9 @@ group answers false.
 - A secret that every declaration marks `optional` is built only when the values name it, with an empty entry
   (`smtp: {}`) or with settings; `smtp: null` does not name it. Unnamed, it has no name, and its read is `null`
   as an optional input nobody wrote is.
-- A key under `properties` is one a trait of the name declares, a trait that a `when` switches off included.
-  Where a trait computes its keys, `CheckValues` refuses none, and a build refuses one that no built or
+- A key under `properties` is one a trait of the name declares, a trait that a `when` switches off included;
+  the property of a key that only such a trait declares says nothing. Where a trait computes its keys,
+  `CheckValues` refuses none, and a build that keeps a trait of the name refuses one that no built or
   plain-text key matches.
 
 **Warnings.** `exp.Warnings` names, by path and sorted, each declared input or object field that no expression

@@ -68,8 +68,9 @@ func isSecretTrait(t *oam.Transformer, ref string) bool {
 	id, err := t.ResolveTraitType(ref)
 	if err != nil {
 		// A Transformer that declares no identity dispatches on the registered
-		// name; any other reference is refused where the application is built.
-		return ref == "secret"
+		// name; an ambiguous name, and any other reference, is refused where the
+		// application is built.
+		return ref == "secret" && errors.Is(err, oam.ErrTypeReferenceUnknown)
 	}
 	return id.Name == secretKindName
 }
@@ -232,10 +233,12 @@ func fillSecrets(t *oam.Transformer, components []oam.Component, decls map[strin
 			if decls[name].optional && !named {
 				continue
 			}
+			own := map[string]bool{}
+			secretKeys(trait.Properties, own)
 			if keys[name] == nil {
 				keys[name] = maps.Clone(decls[name].keys)
 			}
-			secretKeys(trait.Properties, keys[name])
+			maps.Copy(keys[name], own)
 			for field, text := range map[string]string{"store": value.store, "secretName": value.secretName, "remoteKey": value.remoteKey} {
 				if text != "" {
 					trait.Properties[field] = text
@@ -245,7 +248,11 @@ func fillSecrets(t *oam.Transformer, components []oam.Component, decls map[strin
 			if value.properties != nil {
 				properties := map[string]any{}
 				for key, property := range value.properties {
-					properties[key] = property
+					// A key that only a trait left out declares says nothing here;
+					// one that no trait declares is refused below.
+					if own[key] {
+						properties[key] = property
+					}
 				}
 				trait.Properties["properties"] = properties
 			}
