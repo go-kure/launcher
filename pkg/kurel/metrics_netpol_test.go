@@ -587,7 +587,25 @@ func TestMetricsAllowance_CiliumUnenforced(t *testing.T) {
 	doc := packageApp("  components:\n" +
 		componentWith("guard", "networkpolicy", "{podSelector: {matchLabels: {tier: backend}}}", "") +
 		componentWith("web", "webservice", webProps, monitored+cilium))
-	requireCannotTell(t, buildNetpol(t, NewBuiltinTransformer(), doc, "none", withMetrics, netpolNone, netpolClasses), "web", "allow")
+	requireCannotTell(t, buildNetpol(t, NewBuiltinTransformer(), doc, "none", withMetrics, netpolNone, netpolClasses), "web", `Cilium policy "web-allow"`)
+	// A generated NetworkPolicy that surely selects the pods does not stand in
+	// for the line that names the Cilium one.
+	requireCannotTell(t, buildNetpol(t, NewBuiltinTransformer(), routedApp(monitored+cilium), "none", withMetrics, netpolNone, netpolClasses),
+		"web", `Cilium policy "web-allow"`)
+}
+
+// TestMetricsAllowance_RenamedPolicy: the line quotes a generated policy by the
+// name the Naming hook gave it.
+func TestMetricsAllowance_RenamedPolicy(t *testing.T) {
+	rename := func(ctx *oam.TransformContext) {
+		withMetrics(ctx)
+		ctx.Naming = func(r oam.NameRequest) (string, bool) {
+			return "legacy-access", r.Role == oam.NameRoleNetpolSynth && r.Default == "legacy-svc-allow-ingress-traffic"
+		}
+	}
+	jobs := componentWith("jobs", "worker", `{image: "registry.example.test/jobs:1"}`, monitoredPort("9090"))
+	built := buildNetpol(t, NewBuiltinTransformer(), routedApp(jobs), "none", rename, netpolEntry, netpolClasses)
+	requireCannotTell(t, built, "jobs", `NetworkPolicy "legacy-access"`)
 }
 
 // TestMetricsAllowance_CiliumLabelTwice: one key asked for under two sources with
