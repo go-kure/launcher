@@ -53,9 +53,9 @@ What it asks of a caller and a reader:
 - A reader resolves `$ref` where it reads a field. A JSON pointer into the document as `Types` wrote it may not
   lead anywhere in the shared one.
 - `Share` leaves its argument as it was. It refuses a document that already holds `$ref`, `$defs` or
-  `$dynamicRef`, or `$id` below its root. It looks at the root and at every schema under the keywords the package
-  writes schemas under. What a caller added under another keyword, `patternProperties` for one, is copied as it is,
-  unread.
+  `$dynamicRef`, or `$id` below its root. It looks at the root and at every schema under `properties`, `items`,
+  `additionalProperties`, `allOf`, `anyOf`, `oneOf`, `not`, `if`, `then` and `else`. What stands under any other
+  keyword, `patternProperties` for one, is copied as it is, unread.
 
 ## The keys
 
