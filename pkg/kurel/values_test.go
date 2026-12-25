@@ -9,6 +9,8 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/model"
 )
@@ -280,7 +282,7 @@ func TestMergeValues_LargeFiles(t *testing.T) {
 			fmt.Fprintf(&flat, " m%d: 2\n", m)
 		}
 	}
-	got, err := mergeValues(nil, Values{Files: files(full.String(), full.String(), flat.String())})
+	got, err := mergeValues(nil, nil, Values{Files: files(full.String(), full.String(), flat.String())})
 	if err != nil {
 		t.Fatalf("mergeValues: %v", err)
 	}
@@ -628,21 +630,36 @@ func TestCheckValues_DeclarationsAreThoseOfAModel(t *testing.T) {
 			if want == nil {
 				t.Fatal("the model loader accepts it")
 			}
-			pkg := valuesPkg(t, "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Package\nmetadata: {name: p.example.org, version: v1.0.0}\n"+
-				"spec:\n  inputs:\n    "+inputs+"\n  components: [{id: web, type: webservice@v1}]\n")
-			err := CheckValues(context.Background(), pkg, Values{}, ProfileSource{})
-			if err == nil || err.Error() != want.Error() {
-				t.Errorf("package: %v\nmodel:   %v", err, want)
+			loaded, checked := declaring(t, inputs)
+			if loaded == nil || !strings.Contains(loaded.Error(), want.Error()) {
+				t.Errorf("load:  %v\nmodel: %v", loaded, want)
+			}
+			if checked == nil || checked.Error() != want.Error() {
+				t.Errorf("check: %v\nmodel: %v", checked, want)
 			}
 		})
 	}
 }
 
+// declaring is what a package that declares inputs comes to: the refusal of
+// Load, and that of CheckValues for such a package built by hand.
+func declaring(t *testing.T, inputs string) (loaded, checked error) {
+	t.Helper()
+	const head = "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Package\nmetadata: {name: p.example.org, version: v1.0.0}\n" +
+		"spec:\n  components: [{id: web, type: webservice@v1}]\n"
+	_, loaded = Load(context.Background(), fstest.MapFS{"package.yaml": {Data: []byte(head + "  inputs:\n    " + inputs + "\n")}})
+	pkg := valuesPkg(t, head)
+	if err := yaml.Unmarshal([]byte(inputs), &pkg.Spec.Inputs); err != nil {
+		t.Fatal(err)
+	}
+	return loaded, CheckValues(context.Background(), pkg, Values{}, ProfileSource{})
+}
+
 func TestCheckValues_ReservedInputNames(t *testing.T) {
 	for _, name := range []string{"presets", "secrets", "facts"} {
-		pkg := valuesPkg(t, "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Package\nmetadata: {name: p.example.org, version: v1.0.0}\n"+
-			"spec:\n  inputs:\n    "+name+": {type: string}\n  components: [{id: web, type: webservice@v1}]\n")
-		requireRefusal(t, CheckValues(context.Background(), pkg, Values{}, ProfileSource{}), "spec.inputs."+name, "reserved")
+		loaded, checked := declaring(t, name+": {type: string}")
+		requireRefusal(t, loaded, "spec.inputs."+name, "reserved")
+		requireRefusal(t, checked, "spec.inputs."+name, "reserved")
 	}
 }
 
@@ -652,37 +669,32 @@ func TestCheckValues_RequiredGroup(t *testing.T) {
 	requireValues(t, pkg, Values{Set: []string{"host=a"}}, ProfileSource{})
 }
 
-// The reference package hello-web passes with its own values. Its image input is
-// an image, a type that is not built yet, so the copy takes a string.
-func TestCheckValues_HelloWeb(t *testing.T) {
-	const dir = "../../docs/kurel/examples/hello-web/"
-	doc, err := os.ReadFile(dir + "kurel/package.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	const image = "      type: image\n      default:\n        registry: ghcr.io\n        repository: example/hello\n        tag: 1.4.0\n"
-	if !strings.Contains(string(doc), image) {
-		t.Fatal("the image input of hello-web is not as this test reads it")
-	}
-	fsys := fstest.MapFS{"package.yaml": {Data: []byte(strings.Replace(string(doc), image,
-		"      type: string\n      default: ghcr.io/example/hello:1.4.0\n", 1))}}
-	for _, name := range []string{"examples/laptop.yaml", "examples/kind-profile.yaml"} {
-		data, err := os.ReadFile(dir + "kurel/" + name)
+// Both reference packages, as they stand, pass with their own values.
+func TestCheckValues_ReferencePackages(t *testing.T) {
+	for name, image := range map[string]string{
+		"hello-web": "ghcr.io/example/hello:1.4.0",
+		"notes":     "ghcr.io/example/notes:3.2.0",
+	} {
+		dir := "../../docs/kurel/examples/" + name + "/"
+		pkg, err := Load(context.Background(), os.DirFS(dir+"kurel"))
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("%s: Load: %v", name, err)
 		}
-		fsys[name] = &fstest.MapFile{Data: data}
-	}
-	pkg, err := Load(context.Background(), fsys)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	for _, name := range []string{"kurel/examples/laptop.yaml", "values/prod.yaml"} {
-		data, err := os.ReadFile(dir + name)
-		if err != nil {
-			t.Fatal(err)
+		for _, file := range []string{"", "values/dev.yaml", "values/prod.yaml", "kurel/examples/laptop.yaml"} {
+			var values Values
+			if file != "" {
+				data, err := os.ReadFile(dir + file)
+				if err != nil {
+					t.Fatal(err)
+				}
+				values.Files = []ValuesFile{{Name: file, Data: data}}
+			}
+			got := requireValues(t, pkg, values, ProfileSource{})
+			input, _ := got.inputs["image"].(map[string]any)
+			if input["ref"] != image {
+				t.Errorf("%s %s: inputs.image.ref = %v, want %s", name, file, input["ref"], image)
+			}
 		}
-		requireValues(t, pkg, Values{Files: []ValuesFile{{Name: name, Data: data}}}, ProfileSource{})
+		requireRefusal(t, CheckValues(context.Background(), pkg, Values{Set: []string{"replica=2"}}, ProfileSource{}), "replica")
 	}
-	requireRefusal(t, CheckValues(context.Background(), pkg, Values{Set: []string{"replica=2"}}, ProfileSource{}), "replica")
 }

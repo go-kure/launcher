@@ -66,7 +66,8 @@ counts as it is written, so `1.5` and `1.50` differ. A date or a time is its tex
   or `Trait` document, although `model.Load` and `model.LoadTrait` read such a key as its text.
   The `Package` is also decoded strictly: an unknown field is refused, one of an input declaration included,
   and so is `annotations` on a component: the `metadata` trait gives a component its labels and annotations.
-  The rules of the declarations are held by `CheckValues` (below), not by the load. A document of another kind
+  The input declarations of the `Package` are held to their rules (see "Checking values", step 1), so a bad
+  one, an image default included, fails the load; `Spec.Inputs` keeps them as written. A document of another kind
   is checked for its group, kind, name and path annotation only. No expression is evaluated.
 - Two documents of one kind and name are refused. The `launcher.gokure.dev/path` annotation of a document
   must be a path inside the package.
@@ -97,8 +98,8 @@ It holds, in this order:
 1. The input declarations of the package to the rules of a model's inputs, in the same words. Settings groups and
    features are read as a model reads them: a feature is switched by `enabled`, as in
    `--set database.enabled=true`. An input cannot be named `facts`, `presets` or `secrets`, which are keys of the
-   values. The type `image` is refused: image inputs
-   are not built yet, and the step that builds them moves these rules to the load.
+   values. A package input may also have the type `image` (below); a model input may not. `Load` holds the same
+   rules, so this step refuses only a `Package` built by hand.
 2. Each values file: a mapping or nothing, one document, at most 1 MiB, at most 10000 keys in one mapping at any
    depth, no anchors, aliases or merge keys (as in a package document), no NaN or Inf. The key and alias rules
    bound the time to read a file: the YAML library compares every pair of keys of a mapping, again for each
@@ -110,8 +111,27 @@ It holds, in this order:
    profile states, even with the same value.
 5. The merged values to the declarations and `spec.exclusive`, as `oam.ValidateInputValues` does. A default
    written on an object applies only while nobody writes that object: writing one key of it drops the
-   whole default. Put the default on each field to keep it. An image input, once built, merges part by
-   part (go-kure/launcher#2079).
+   whole default. Put the default on each field to keep it. An image input is the exception: see below.
+
+### Image inputs
+
+An input of `type: image` holds one container image as the parts `registry`, `repository`, `tag` and `digest`.
+It states `type`, `default`, `required` and `description` only. A default is a map of parts and a whole image:
+a `repository`, and a `tag` or a `digest`.
+
+- An expression reads each part, `null` where unset, and `ref`, the reference the parts compose. A value may
+  not write `ref`.
+- A value is a map, merged part by part over the default, or one string, which replaces every part: nothing of
+  the default stays, and a later `null` does not bring a default part back. `--set image=nginx:1.27` gives the
+  string, `--set image.tag=1.28` one part.
+- A string is split as written. No registry, `library/` prefix or `latest` tag is added.
+- A new `tag` written without a `digest`, where a digest is in force from the default or an earlier file, is
+  refused: the digest would still decide the image. All `Set` entries together count as one file.
+- An optional image with no default is `null` until a value gives it, so test `inputs.image != null`.
+- A part that does not exist (`inputs.image.tga`) is refused where an expression is evaluated, not at load.
+
+The registry part is the host the policy limit `allowedRegistries` reads at a build; an image with no registry
+counts as `docker.io`.
 
 The merge and `--set` rules are `docs/kurel/design.md` §4. The first failure is returned. A file that is not read is
 named, with the line where one is known. Any other refusal names the path and, where a file or a `Set` entry wrote
