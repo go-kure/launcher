@@ -1752,8 +1752,11 @@ traits:
 - **With a secret store** (a class of type `external-secrets.io/v1/ClusterSecretStore`): one
   `ExternalSecret` named as the Secret, `refreshInterval` 1h, `data` sorted by key. The External
   Secrets operator creates the Secret from the store.
-- **Without one:** nothing for the Secret; whoever runs the application creates it. A written
-  `store`, `remoteKey` or `properties` is refused.
+- **Without one:** nothing for the Secret; whoever runs the application creates it. A
+  `store`, `remoteKey` or `properties` is refused, whether the trait writes it or a package's values give it.
+
+**In a kurel package** the trait writes none of `store`, `secretName`, `remoteKey` and `properties`: the
+user gives them in the values, under `secrets.<name>` (`pkg/kurel/README.md`).
 
 **The store's keys.** `keyPattern` on the store class fills `{namespace}`, `{name}` (the
 application) and `{secret}`. A pattern without `{secret}` is accepted, and then the secrets of an
