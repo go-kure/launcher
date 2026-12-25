@@ -460,7 +460,9 @@ func (t *Transformer) componentMakers(order *componentOrder, namespace, ns strin
 // is admitted when the document holds the object itself in the waiter's group
 // or an earlier one: a component's own object, or a trait's whose own object
 // it is (fluxNamespaceInputObject); the controller then writes into an object
-// already there. Anything the check cannot prove is admitted: a trait object
+// already there. The collision checks on the generated output still refuse the
+// two where the maker's operator creates that object (controllerClaims).
+// Anything the check cannot prove is admitted: a trait object
 // that is no producer or does not say, a waiter that does not report what it
 // requires, an object outside the waiter's namespace (ns, or the waiter's own
 // without one).
