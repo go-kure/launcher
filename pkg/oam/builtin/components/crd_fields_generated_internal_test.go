@@ -862,6 +862,56 @@ var crdFieldCorrections = map[string]struct{ was, is string }{
 		"KeyFile defines path to the pre-mounted file with TLS cert key mutually exclusive with CertSecret",
 		"KeyFile defines path to the pre-mounted file with TLS cert key mutually exclusive with KeySecret",
 	},
+	// Offers claims on vmselect, which vm-cluster refuses (validateVMCluster).
+	vmTypesPrefix + "api/v1beta1.VMSelect.claimTemplates": {
+		"ClaimTemplates allows adding additional VolumeClaimTemplates for StatefulSet",
+		"Refused: the operator's CRD keeps nothing of a claim set here, so the API server drops it; use storage.",
+	},
+	// Says the Service is an additional one, and with useAsDefault the settings
+	// apply to the main Service.
+	vmTypesPrefix + "api/v1beta1.VMStorage.serviceSpec": {
+		"ServiceSpec that will be create additional service for vmstorage",
+		"ServiceSpec of an additional Service for vmstorage, or of its main Service where useAsDefault is true",
+	},
+	// Each names vlselect, and the settings apply to the section they are
+	// written in.
+	vmTypesPrefix + "api/v1.VLInsert.logFormat": {
+		"LogFormat for VLSelect to be configured with. default or json",
+		"LogFormat for VLInsert to be configured with. default or json",
+	},
+	vmTypesPrefix + "api/v1.VLInsert.logLevel": {
+		"LogLevel for VLSelect to be configured with.",
+		"LogLevel for VLInsert to be configured with.",
+	},
+	vmTypesPrefix + "api/v1.VLInsert.podMetadata": {
+		"PodMetadata configures Labels and Annotations which are propagated to the VLSelect pods.",
+		"PodMetadata configures Labels and Annotations which are propagated to the VLInsert pods.",
+	},
+	vmTypesPrefix + "api/v1.VLInsert.serviceScrapeSpec": {
+		"ServiceScrapeSpec that will be added to vlselect VMServiceScrape spec",
+		"ServiceScrapeSpec that will be added to vlinsert VMServiceScrape spec",
+	},
+	vmTypesPrefix + "api/v1.VLInsert.serviceSpec": {
+		"ServiceSpec that will be added to vlselect service spec",
+		"ServiceSpec that will be added to vlinsert service spec",
+	},
+	vmTypesPrefix + "api/v1.VLStorage.serviceScrapeSpec": {
+		"ServiceScrapeSpec that will be added to vlselect VMServiceScrape spec",
+		"ServiceScrapeSpec that will be added to vlstorage VMServiceScrape spec",
+	},
+	vmTypesPrefix + "api/v1.VLStorage.serviceSpec": {
+		"ServiceSpec that will be added to vlselect service spec",
+		"ServiceSpec that will be added to vlstorage service spec",
+	},
+	// Each calls one node, an item of a list, a slice of nodes.
+	vmTypesPrefix + "api/v1.VLStorageNode.": {
+		"VLStorageNode defines slice of additional vlstorage nodes",
+		"VLStorageNode is one additional vlstorage node",
+	},
+	vmTypesPrefix + "api/v1.VTStorageNode.": {
+		"VTStorageNode defines slice of additional vtstorage nodes",
+		"VTStorageNode is one additional vtstorage node",
+	},
 	// Cut off upstream.
 	esTypes + "FindName.regexp": {"Finds secrets base", "The regular expression a secret's name must match to be found."},
 	// Upstream copied the access key's sentence.
