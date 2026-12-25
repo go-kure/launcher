@@ -36,8 +36,10 @@ func inputReadsOf(ast *cel.Ast) []string {
 // inputPathOf names what a checked expression is exactly one read of: an input, as
 // `${ inputs.x }` and `${ ( inputs.x ) }` are, or a field selected below one, as
 // `${ inputs.x.y }` is, the input first. Any other expression gives nil.
-func inputPathOf(ast *cel.Ast) []string {
-	e := ast.NativeRep().Expr()
+func inputPathOf(ast *cel.Ast) []string { return inputPathOfExpr(ast.NativeRep().Expr()) }
+
+// inputPathOfExpr is inputPathOf for an expression inside a checked one.
+func inputPathOfExpr(e celast.Expr) []string {
 	var fields []string
 	for e.Kind() == celast.SelectKind {
 		sel := e.AsSelect()

@@ -53,6 +53,8 @@ type compareBudget struct {
 	left int
 	// filled is the record of the scope, so that an encoder leaves out what the filling added.
 	filled *filled
+	// platform is what the evaluation asks its questions of (platform.go).
+	platform Platform
 }
 
 func newCompareBudget() *compareBudget { return &compareBudget{left: maxCompareSteps} }

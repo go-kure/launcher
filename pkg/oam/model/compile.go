@@ -341,6 +341,9 @@ func scanForm(e celast.Expr, st scanState, forms *formScope) string {
 			return optionalSyntax
 		}
 		if call.IsMemberFunction() {
+			if t := call.Target(); !forms.pkg && t.Kind() == celast.IdentKind && t.AsIdent() == platformName && questionName(call.FunctionName()) {
+				return platformName + "." + call.FunctionName() + " is read only by a package: a model gets the answer as a property"
+			}
 			if msg := first(call.Target()); msg != "" {
 				return msg
 			}
