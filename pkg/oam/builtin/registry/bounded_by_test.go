@@ -1608,11 +1608,12 @@ func copyValue(v any) any {
 	return v
 }
 
-// boundsNode is the schema a component type declares at a dotted path.
-func boundsNode(t *testing.T, typ, path string) oam.PropertySchema {
+// boundsNode is the schema a component type declares at a dotted path, read from the
+// published component schemas components.
+func boundsNode(t *testing.T, components map[string]map[string]oam.PropertySchema, typ, path string) oam.PropertySchema {
 	t.Helper()
 	segs := strings.Split(path, ".")
-	node, ok := newTransformer().HandlerSchemas().Components[typ][segs[0]]
+	node, ok := components[typ][segs[0]]
 	for _, seg := range segs[1:] {
 		next, found := node.Properties[seg]
 		node, ok = next, ok && found
@@ -1657,6 +1658,10 @@ func traitDerivableRows() []boundRow {
 // value is refused with the row's class.
 func TestBoundedBy_TraitDerived(t *testing.T) {
 	ids := registry.ComponentTypeIDs()
+	// Publishing every handler's schema is costly, so the rows read their component
+	// nodes from one published set. The check after the rows holds that none wrote
+	// to it.
+	components := newTransformer().HandlerSchemas().Components
 	for _, r := range traitDerivableRows() {
 		t.Run(r.key()+" by "+r.change[0].at, func(t *testing.T) {
 			document := func(changed bool) map[string]any {
@@ -1682,7 +1687,7 @@ func TestBoundedBy_TraitDerived(t *testing.T) {
 			// hostNetwork) is in both runs, and the policy the row starts from allows it.
 			set{at: r.path, value: boundsRef}.apply(t, props)
 
-			node := boundsNode(t, r.typ, r.path)
+			node := boundsNode(t, components, r.typ, r.path)
 			tr := boundsTraitTransformer(t)
 			published, loaded := registerBoundsTrait(t, tr, map[string]any{
 				"inputs":     map[string]any{boundsInput: boundsInputSchema(node)},
@@ -1707,6 +1712,9 @@ func TestBoundedBy_TraitDerived(t *testing.T) {
 				return err
 			})
 		})
+	}
+	if !reflect.DeepEqual(components, newTransformer().HandlerSchemas().Components) {
+		t.Error("a row changed the published component schemas that the rows share")
 	}
 }
 
