@@ -276,7 +276,7 @@ The project uses GitHub Actions workflows:
 ### Main CI Pipeline (`.github/workflows/ci.yml`)
 
 - **Triggers**: Push to main/develop/`release/*`, PRs to any branch, merge_group (merge queue)
-- **Jobs**: validate (lint), test, security, coverage-check, build, cross-platform, analyze-changes
+- **Jobs**: validate (lint), test (run in two parts, collected by the `test` check), security, coverage-check, build, cross-platform, analyze-changes
 - **Runner**: `autops-kube-kure` (self-hosted)
 
 ### Release (`.github/workflows/release.yml`) and Release / Publish (`.github/workflows/release-publish.yml`)
