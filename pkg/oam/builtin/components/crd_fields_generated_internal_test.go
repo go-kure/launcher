@@ -1169,7 +1169,7 @@ func crdTables(t *testing.T) []byte {
 			node, path = node.Properties[row.under], path+"."+row.under
 		}
 		reader.component, reader.setPaths = row.component, nil
-		if isVMType(row.typ) {
+		if row.sets && isVMType(row.typ) {
 			reader.setPaths = map[string]bool{}
 		}
 		reader.walk(row.typ, node, path, row.sets)

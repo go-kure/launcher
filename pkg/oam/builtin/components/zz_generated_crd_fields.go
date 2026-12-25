@@ -6958,8 +6958,4 @@ var crdSetPaths = map[string][]string{
 		"vmBackup.logFormat",
 		"vmBackup.logLevel",
 	},
-	"vm-service-scrape": {
-		"discoveryRole",
-		"endpoints[].scheme",
-	},
 }

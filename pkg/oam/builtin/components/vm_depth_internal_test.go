@@ -121,7 +121,7 @@ func TestVMKinds_SelfDecodedTypesAreStated(t *testing.T) {
 			t.Errorf("%s publishes the types %v, want %v", typ, got, types)
 		}
 	}
-	// The three the schema reads apart from their Go kind must still be here.
+	// The two the schema reads apart from their Go kind must still be here.
 	for _, typ := range []reflect.Type{reflect.TypeFor[vmv1beta1.BytesString](), reflect.TypeFor[vmv1beta1.StringOrArray]()} {
 		if !found[typ] {
 			t.Errorf("no spec holds %s: remove its case and its row", typ)
@@ -149,10 +149,42 @@ func vmMarks(path string, node oam.PropertySchema, sets map[string]string, requi
 	}
 }
 
-// TestVMKinds_KeepSetsAndMarks holds that publishing the fields below a property
-// refuses no document that built before: every declared set and mark stays, a
-// set the declaration lacks is one the CRD has at that path, and a mark it lacks
-// is one of a path the kind refuses when left out (nestedRequiredPaths).
+// TestVMKinds_MarkWhatTheirOwnListRefuses holds that each field of a kind's own
+// required list that its schema publishes is marked required there.
+func TestVMKinds_MarkWhatTheirOwnListRefuses(t *testing.T) {
+	for kind, kindRequired := range map[string]struct {
+		required map[string]string
+		handler  oam.PropertySchemaProvider
+	}{
+		"vm-agent":               {vmAgentKindValue.required, &VMAgentHandler{}},
+		"vm-alert":               {vmAlertKindValue.required, &VMAlertHandler{}},
+		"vm-alertmanager":        {vmAlertmanagerKindValue.required, &VMAlertmanagerHandler{}},
+		"vm-alertmanager-config": {vmAlertmanagerConfigKindValue.required, &VMAlertmanagerConfigHandler{}},
+		"vm-auth":                {vmAuthKindValue.required, &VMAuthHandler{}},
+		"vm-single":              {vmSingleKindValue.required, &VMSingleHandler{}},
+	} {
+		schema, published := kindRequired.handler.PropertySchema(), 0
+		for _, path := range slices.Sorted(maps.Keys(kindRequired.required)) {
+			node, ok := schemaNode(schema, path)
+			if !ok {
+				continue
+			}
+			published++
+			if !node.Required {
+				t.Errorf("%s: %s is refused left out, and is not marked required", kind, path)
+			}
+		}
+		if published == 0 {
+			t.Errorf("%s: the schema publishes no path of the kind's required list", kind)
+		}
+	}
+}
+
+// TestVMKinds_KeepSetsAndMarks holds what publishing the fields below a property
+// adds to the declared schema: every declared set and mark stays, a set the
+// declaration lacks is one the CRD has at that path, and a mark it lacks is one
+// of a path the kind refuses when left out (nestedRequiredPaths). A value outside
+// an added set, a logLevel, is newly refused.
 func TestVMKinds_KeepSetsAndMarks(t *testing.T) {
 	handlers := map[string]interface {
 		oam.PropertySchemaProvider
