@@ -242,7 +242,7 @@ func TestVMKinds_KeepSetsAndMarks(t *testing.T) {
 				t.Errorf("%s %s: the CRD has a set, and none is published", kind, path)
 			}
 		}
-		if sets == 0 {
+		if sets == 0 && len(crdSetPaths[kind]) > 0 {
 			t.Errorf("%s: the schema publishes no path the CRD has a set at", kind)
 		}
 		for path := range wasRequired {

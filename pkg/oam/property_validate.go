@@ -1046,6 +1046,11 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (_ any
 			}
 			return value, propertyErrorf(PropertyErrorType, path, "expected integer, got %T (%v)", value, value)
 		}
+		// An unsigned value with no int form is left as written on a GoValue node:
+		// the decode takes it into an unsigned field and refuses it for another.
+		if schema.GoValue && isAboveMaxInt(value) {
+			break
+		}
 		normalized, err := normalizeIntegerValue(value, path)
 		if err != nil {
 			return value, err
@@ -1514,6 +1519,12 @@ func isIntegerValue(value any) bool {
 	default:
 		return false
 	}
+}
+
+// isAboveMaxInt reports an unsigned integer too large for an int.
+func isAboveMaxInt(value any) bool {
+	rv := reflect.ValueOf(value)
+	return rv.CanUint() && rv.Uint() > math.MaxInt
 }
 
 // normalizeIntegerValue rewrites an accepted integer whose Go type the property
