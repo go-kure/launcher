@@ -90,6 +90,16 @@ func (h *CertificateHandler) Apply(trait *oam.Trait, app *stack.Application, bun
 	return nil
 }
 
+// missingClass marks a handler's refusal of a property that names no class of
+// kind as a missing class, unless its value is no name at all: that is wrong in
+// itself.
+func missingClass(value any, kind, alias string, refusal error) error {
+	if _, isName := value.(string); value != nil && !isName {
+		return refusal
+	}
+	return oam.NewMissingClassError([]string{kind}, alias, refusal)
+}
+
 // classAlias is the alias the engine read in `class`, "" where none was written.
 func (h *CertificateHandler) parseProperties(props map[string]any, classAlias string, app *stack.Application) (*CertificateConfig, error) {
 	config := &CertificateConfig{
@@ -116,7 +126,7 @@ func (h *CertificateHandler) parseProperties(props map[string]any, classAlias st
 	// The engine has replaced the alias of `class` with the ClusterIssuer's name.
 	issuer, _ := props["class"].(string)
 	if issuer == "" {
-		return nil, oam.NewMissingClassError([]string{issuerClassType}, classAlias,
+		return nil, missingClass(props["class"], issuerClassType, classAlias,
 			errors.New("no ClusterIssuer to sign the certificate: give the Cluster Profile a default cert-manager.io/v1/ClusterIssuer class under spec.classes, or write a `class` (public or internal) that one of its classes serves"))
 	}
 	config.IssuerName = issuer

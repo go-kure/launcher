@@ -225,9 +225,10 @@ type Trait struct {
 }
 
 // ClassAlias returns the alias written in a class property of the trait a
-// handler's Apply is handed, by the document or by a capability rendering: the
-// property holds the class's name by then, and is gone where the alias got no
-// class. It is "" where neither wrote one, and on any other trait.
+// handler's Apply is handed, by the document, a lowering rule or a capability
+// rendering: the property holds the class's name by then, and is gone where the
+// alias got no class. It is "" where none of them wrote one, and on any other
+// trait.
 func (t Trait) ClassAlias(property string) string {
 	return t.classAliases[property]
 }
