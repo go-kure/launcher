@@ -9,11 +9,18 @@ import (
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/go-kure/kure/pkg/stack"
 
 	"github.com/go-kure/launcher/pkg/kurel"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/model"
+	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
 
 // These tests pin a `component` peer of a networkpolicy trait
@@ -124,6 +131,14 @@ const (
 
 var chartLabels = map[string]string{"app": "chart"}
 
+// releaseObject is a HelmRelease written into a manifests component, with more
+// spec fields.
+func releaseObject(more string) string {
+	return `apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata: {name: rel}\nspec: {interval: 10m` + more + `, chart: {spec: {chart: app, sourceRef: {kind: HelmRepository, name: charts}}}}\n`
+}
+
+const workloadObject = `apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: raw}\nspec: {selector: {matchLabels: {app: raw}}, template: {metadata: {labels: {app: raw}}, spec: {containers: [{name: c, image: 'registry.example.test/raw:1'}]}}}\n`
+
 func TestComponentPeer_Selectors(t *testing.T) {
 	workload := func(namespace string) string {
 		return `{inline: "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: raw` + namespace + `}\nspec: {selector: {matchLabels: {app: raw}}, template: {metadata: {labels: {app: raw}}, spec: {containers: [{name: c, image: 'registry.example.test/raw:1'}]}}}\n"}`
@@ -133,6 +148,7 @@ func TestComponentPeer_Selectors(t *testing.T) {
 		other string
 		want  []map[string]string
 	}{
+		{"manifests with a release", peerComponent("other", "manifests", `{inline: "`+releaseObject("")+`"}`), []map[string]string{componentLabels("other")}},
 		{"a lowered component", peerComponent("other", "webservice", `{image: "registry.example.test/web:1", port: 8080}`), []map[string]string{componentLabels("other")}},
 		{"a workload kind", peerComponent("other", "deployment", `{template: {spec: {containers: [{name: c, image: "registry.example.test/web:1"}]}}}`), []map[string]string{componentLabels("other")}},
 		{"manifests with a workload", peerComponent("other", "manifests", workload("")), []map[string]string{componentLabels("other")}},
@@ -238,6 +254,7 @@ func TestComponentPeer_Refused(t *testing.T) {
 		noPods  = `component "other" runs no pods, so a peer that names it selects nothing`
 		unknown = `launcher cannot tell which labels the pods of component "other" carry; write a podSelector`
 		outside = `a peer by component reaches only pods of the application's namespace; write namespaceSelector and podSelector`
+		remote  = `component "other" runs a workload on another cluster: a peer by component reaches only pods of this cluster; write ipBlock`
 	)
 	for _, tc := range []struct {
 		name string
@@ -251,7 +268,9 @@ func TestComponentPeer_Refused(t *testing.T) {
 		{"manifests with a custom resource", manifest(`apiVersion: example.test/v1\nkind: Widget\nmetadata: {name: a, namespace: shop}\n`), unknown},
 		{"a workload in another namespace", manifest(`apiVersion: v1\nkind: Pod\nmetadata: {name: a, namespace: elsewhere}\nspec: {containers: [{name: c, image: 'registry.example.test/raw:1'}]}\n`), `component "other" runs a workload in namespace "elsewhere": ` + outside},
 		{"a release in another namespace", other("helmrelease", `{`+helmReleaseChart+`, targetNamespace: elsewhere}`), `component "other" runs a workload in namespace "elsewhere": ` + outside},
-		{"a release on another cluster", other("helmrelease", `{`+helmReleaseChart+`, kubeConfig: {secretRef: {name: remote}}}`), `component "other" runs a workload on another cluster: ` + outside},
+		{"a release on another cluster", other("helmrelease", `{`+helmReleaseChart+`, kubeConfig: {secretRef: {name: remote}}}`), remote},
+		{"a release object in another namespace, beside a workload", manifest(workloadObject + `---\n` + releaseObject(", targetNamespace: elsewhere")), `component "other" runs a workload in namespace "elsewhere": ` + outside},
+		{"a release object on another cluster, beside a workload", manifest(workloadObject + `---\n` + releaseObject(", kubeConfig: {secretRef: {name: remote}}")), remote},
 		{"an unknown name", peerApp(`{ingress: [{from: [{component: nobody}]}]}`, ""), `"nobody" is no component of the application`},
 		{"beside a selector", peerApp(`{ingress: [{from: [{component: api, podSelector: {matchLabels: {a: b}}}]}]}`, ""), `component stands alone in a peer`},
 		{"beside a block", peerApp(`{egress: [{to: [{component: api, ipBlock: {cidr: 10.0.0.0/8}}]}]}`, ""), `component stands alone in a peer`},
@@ -266,6 +285,68 @@ func TestComponentPeer_Refused(t *testing.T) {
 		})
 	}
 }
+
+// renderedOnly is a component of a rendered chart that holds no pods and yet
+// declares an endpoint.
+type renderedOnly struct{}
+
+func (renderedOnly) CanHandle(typ string) bool { return typ == "rendered-only" }
+
+func (renderedOnly) ToApplicationConfig(*oam.Component, string) (stack.ApplicationConfig, error) {
+	return renderedOnly{}, nil
+}
+
+func (renderedOnly) Endpoints(*oam.Component) ([]netpol.Endpoint, error) {
+	return []netpol.Endpoint{{PodSelector: &metav1.LabelSelector{MatchLabels: chartLabels}, Ports: []intstr.IntOrString{intstr.FromInt32(80)}}}, nil
+}
+
+func (renderedOnly) Generate(*stack.Application) ([]*client.Object, error) { return nil, nil }
+
+func (renderedOnly) RenderedObjects() (oam.RenderedObjects, bool, error) {
+	var object client.Object = &corev1.ConfigMap{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"}}
+	return oam.RenderedObjects{Objects: []*client.Object{&object}}, true, nil
+}
+
+// An endpoint does not make pods of a render that holds none.
+func TestComponentPeer_RenderedWithoutPods(t *testing.T) {
+	tr := kurel.NewBuiltinTransformer()
+	tr.RegisterComponent("rendered-only", renderedOnly{})
+	// The parser knows no such type, so the component is named after it is read.
+	app, err := oam.ParseWithExtraTypes([]byte(peerApp(fromOther, peerComponent("other", "configmap", "{}"))), nil, tr.LowerableTypes())
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	app.Spec.Components[1].Type = "rendered-only"
+	_, err = tr.Transform(app, oam.TransformContext{})
+	want := `component "other" runs no pods`
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+}
+
+// Another trait of the same short name makes `networkpolicy` ambiguous; the
+// built-in one, written in full, still has its ids read.
+func TestExpand_ComponentPeersBesideAnotherTraitOfTheName(t *testing.T) {
+	tr := kurel.NewBuiltinTransformer()
+	tr.RegisterTrait("networkpolicy-next", nextPolicy{})
+	if err := tr.DeclareTraitTypes(map[string]oam.TypeID{"networkpolicy-next": {Name: "networkpolicy.example.com", Version: "v1"}}); err != nil {
+		t.Fatalf("DeclareTraitTypes: %v", err)
+	}
+	spec := peerPackage(`{ingress: [{from: [{component: web}, {component: store}]}]}`)
+	spec = strings.Replace(spec, "networkpolicy@v1", "networkpolicy.launcher.gokure.dev@v1", 1)
+	pkg := load(t, map[string]string{"package.yaml": packageHead + spec})
+	got, err := kurel.Expand(context.Background(), tr, pkg, "shop", "apps", kurel.Values{}, kurel.ProfileSource{})
+	if err != nil {
+		t.Fatalf("Expand: %v", err)
+	}
+	if len(got.Omitted) != 1 {
+		t.Errorf("omitted = %q, want the switched-off peer", got.Omitted)
+	}
+}
+
+type nextPolicy struct{ oam.TraitHandler }
+
+func (nextPolicy) CanHandle(typ string) bool { return typ == "networkpolicy-next" }
 
 // A package build refuses the chart a helm component lowers to, so its peer
 // meets that refusal.

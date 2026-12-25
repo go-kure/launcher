@@ -21,7 +21,8 @@ type Expansion struct {
 	Warnings []Warning
 	// Omitted says what the values took out of the package's NetworkPolicy rules,
 	// a line each with the path: a peer whose component is switched off, and a
-	// rule left with no peer. It is no warning: nothing here needs the author.
+	// rule left with no peer. A line that two traits or two copies of a looped
+	// entry share is listed once. It is no warning: nothing here needs the author.
 	Omitted []string
 }
 

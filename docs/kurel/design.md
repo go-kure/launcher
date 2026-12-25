@@ -1906,9 +1906,9 @@ traits:
   labels. Pods an operator makes, such as a database's, get the selectors the component's
   endpoints declare. A chart release gets both. A component with no pods, one whose pod labels
   launcher cannot tell, and one that runs pods outside the application's namespace are refused.
-- Pods an operator starts from a custom resource in a chart carry no launcher label, so a peer
-  that must reach them needs the chart's `endpoints`. Without them the build does not know and
-  gives no warning.
+- Pods an operator starts from a custom resource carry no launcher label, so a peer that must
+  reach them needs the chart's `endpoints` or a `podSelector`. Where the component runs other
+  pods too, the build does not know and gives no warning.
 - A component whose `when` is false is dropped from the peer list, with a report line
   (`Expansion.Omitted`); a rule left with no peer is dropped too, never widened to "from
   anywhere". The rule's direction stays, so the policy still isolates it.
