@@ -61,6 +61,7 @@
 #   pkg/oam/cross_document_collisions.go   keyedObjects, which the in-document check and the
 #                                          sibling group check call (List expansion, kindless objects)
 #   pkg/oam/component_label.go             the refusal of a component label value that is not a label
+#   pkg/oam/component_peers.go             the peers of a NetworkPolicy named by component, and their refusals
 #   pkg/oam/force_warnings.go              appliedObjects, which the collision, kind-policy and
 #                                          label-stamp checks call (the warnings beside it take the trailer)
 #   pkg/oam/handler.go                     exclusiveProperties, the key groups a handler refuses together
@@ -168,6 +169,7 @@ ACCEPT_PATHS=(
   pkg/oam/bundle_application_names.go
   pkg/oam/cross_document_collisions.go
   pkg/oam/component_label.go
+  pkg/oam/component_peers.go
   pkg/oam/force_warnings.go
   pkg/oam/handler.go
   pkg/oam/contained_path.go

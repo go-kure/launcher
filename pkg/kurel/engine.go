@@ -19,6 +19,10 @@ type Expansion struct {
 	// Warnings are what the package holds that its author should look at, sorted
 	// by path. They fail nothing and quote no value.
 	Warnings []Warning
+	// Omitted says what the values took out of the package's NetworkPolicy rules,
+	// a line each with the path: a peer whose component is switched off, and a
+	// rule left with no peer. It is no warning: nothing here needs the author.
+	Omitted []string
 }
 
 // Warning is one remark on a package.
@@ -58,7 +62,7 @@ func Expand(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespa
 	if err != nil {
 		return nil, err
 	}
-	return &Expansion{Application: got.application, Warnings: got.warnings}, nil
+	return &Expansion{Application: got.application, Warnings: got.warnings, Omitted: got.omitted}, nil
 }
 
 // expanded is what Expand gives, with what the values come to and, for each
@@ -68,6 +72,7 @@ type expanded struct {
 	ids         []string
 	inputs      map[string]any
 	warnings    []Warning
+	omitted     []string
 }
 
 func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespace string, values Values, profile ProfileSource) (*expanded, error) {
@@ -144,11 +149,15 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 	for i, c := range components {
 		names[ids[i]] = append(names[ids[i]], c.Name)
 	}
+	omitted, err := namedPeers(t, pkg, components, ids, names)
+	if err != nil {
+		return nil, errors.Errorf("package %s: %w", pkg.Metadata.Name, err)
+	}
 	var warnings []Warning
 	for _, path := range compiled.UnreadInputs() {
 		warnings = append(warnings, Warning{Path: path, Text: unreadInput})
 	}
-	return &expanded{ids: ids, inputs: resolved.inputs, warnings: warnings, application: &oam.Application{
+	return &expanded{ids: ids, inputs: resolved.inputs, warnings: warnings, omitted: omitted, application: &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
 		Kind:       "Application",
 		Metadata:   oam.Metadata{Name: name, Namespace: namespace},

@@ -269,6 +269,11 @@ func (h *HelmReleaseHandler) Endpoints(component *oam.Component) ([]netpol.Endpo
 // checks (validate), so a document those refused is refused as before.
 var helmReleaseRequired = generatedKindRequired("helmrelease")
 
+// ReleasePlacement implements oam.ChartReleaseConfig.
+func (c *HelmReleaseConfig) ReleasePlacement() (string, bool) {
+	return c.Spec.TargetNamespace, c.Spec.KubeConfig != nil
+}
+
 // HelmReleaseConfig implements stack.ApplicationConfig for helmrelease
 // components.
 type HelmReleaseConfig struct {
