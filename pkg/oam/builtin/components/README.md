@@ -877,6 +877,9 @@ fill for the claim it builds through `ParseClaimProperties`. `NonRWXClaim` and
 `ApplyNonRWXConstraint` are the single-pod rule of a component's own claim, exported for
 the `pvc` trait's `mountPath`, which mounts its claim into a Deployment already built.
 
+`allowedRegistries` is compared with the registry an image writes, as `oam.SplitImageReference` reads it: the
+first segment where it holds `.` or `:` or is `localhost`, else `docker.io`.
+
 Full text: [Policy defaults, endpoints and outputs](/site/content/api-reference/oam-components/policy-and-endpoints.md#policy-defaults--enforcement-ordering).
 
 **A stored copy of a `url`** (go-kure/launcher#1669). `manifestConfig.ApplyPolicy` keeps the policy's

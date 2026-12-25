@@ -292,6 +292,13 @@ Each stage returns all its refusals together. The check does not compare a kind'
 `kubernetesVersion`, and does not read what a layout augmenter adds or a `HelmRelease` held inside
 another object's text.
 
+## Image references
+
+`CheckImageReference` holds one reference to an `ImageReferenceLevel`. `SplitImageReference` splits one as it
+is written into `ImageParts` (registry, repository, tag, digest), adding no default registry or tag; it is what
+reads the registry an allowlist is held against and the tag the `version` level reads, and what splits an image
+input's string (`pkg/kurel`). It checks no part.
+
 ## Lowering
 
 Some documents, components, traits, and policies are authored in a
