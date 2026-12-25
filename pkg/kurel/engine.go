@@ -100,7 +100,16 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 	for file, content := range pkg.Files {
 		text[file] = utf8.Valid(content)
 	}
+	decls, err := packageSecrets(t, pkg)
+	if err != nil {
+		return nil, err
+	}
+	optional := make(map[string]bool, len(decls))
+	for secret, decl := range decls {
+		optional[secret] = decl.optional
+	}
 	compiled, err := model.CompilePackage(model.PackageDocument{
+		Secrets:    optional,
 		Files:      text,
 		Name:       pkg.Metadata.Name,
 		Version:    pkg.Metadata.Version,
@@ -124,13 +133,18 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 	if len(reads) > 0 {
 		policies = append(policies, readPolicy(policies, reads))
 	}
-	resolved, err := resolveValues(ctx, pkg, values, profile)
+	resolved, err := resolveValues(ctx, t, pkg, values, profile)
 	if err != nil {
 		return nil, err
 	}
 
+	named, err := secretNames(name, resolved)
+	if err != nil {
+		return nil, errors.Errorf("package %s: %w", pkg.Metadata.Name, err)
+	}
+
 	used := map[string]bool{}
-	build := model.PackageBuild{Name: name, Namespace: namespace, Inputs: resolved.written, Files: pkg.Files, Platform: newCluster(profile, resolved.facts)}
+	build := model.PackageBuild{Name: name, Namespace: namespace, Inputs: resolved.written, Files: pkg.Files, Platform: newCluster(profile, resolved.facts), Secrets: named}
 	components, ids, err := compiled.Expand(ctx, t, build, func(component string) (string, error) {
 		// Neither refusal quotes the name: an input may have gone into it.
 		if len(validation.IsDNS1123Subdomain(component)) > 0 {
@@ -144,6 +158,9 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 	})
 	if err != nil {
 		return nil, err
+	}
+	if err := fillSecrets(t, components, resolved.decls, resolved.secrets, resolved.values); err != nil {
+		return nil, errors.Errorf("package %s: %w", pkg.Metadata.Name, err)
 	}
 
 	names := map[string][]string{}

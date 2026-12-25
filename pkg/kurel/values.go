@@ -77,10 +77,8 @@ func mergeValues(inputs map[string]oam.PropertySchema, images map[string]map[str
 		if err != nil {
 			return nil, err
 		}
-		for _, key := range []string{presetsKey, secretsKey} {
-			if _, ok := tree[key]; ok {
-				return nil, errors.Errorf("%s: %s: not supported yet", f.Name, key)
-			}
+		if _, ok := tree[presetsKey]; ok {
+			return nil, errors.Errorf("%s: %s: not supported yet", f.Name, presetsKey)
 		}
 		if err := m.readImages(images, tree, f.Name); err != nil {
 			return nil, err
@@ -98,8 +96,8 @@ func mergeValues(inputs map[string]oam.PropertySchema, images map[string]map[str
 			return nil, errors.Errorf("--set argument %d: want path=value", i+1)
 		}
 		source := setPrefix + path
-		if head := segments[0]; head == presetsKey || head == secretsKey {
-			return nil, errors.Errorf("%s: %s are not supported yet", source, head)
+		if segments[0] == presetsKey {
+			return nil, errors.Errorf("%s: %s are not supported yet", source, presetsKey)
 		}
 		// A whole image is given as its string, though its value is an object.
 		var value any = text

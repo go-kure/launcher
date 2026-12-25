@@ -102,6 +102,9 @@ type Scope struct {
 
 	// platform answers the `platform.` functions, which only a package calls.
 	platform Platform
+
+	// secrets holds what `secrets.<name>.name` reads, which only a package does.
+	secrets map[string]string
 }
 
 // segment is one piece of a template: literal text, or a compiled hole when prog is set.
@@ -409,7 +412,13 @@ type walker struct {
 
 // forms is what the form scan needs to know at this point of the walk.
 func (w *walker) forms() *formScope {
-	return &formScope{notYet: w.notYet, conds: w.conds, allowed: w.allowed, groups: w.groups, pkg: w.isPackage()}
+	secrets := map[string]bool{}
+	for name := range w.declared {
+		if of, ok := strings.CutPrefix(name, secretsName+"."); ok {
+			secrets[strings.TrimSuffix(of, ".name")] = true
+		}
+	}
+	return &formScope{notYet: w.notYet, conds: w.conds, allowed: w.allowed, groups: w.groups, pkg: w.isPackage(), secrets: secrets}
 }
 
 // isPackage says whether the document is a package, whose scope holds `files`
@@ -892,6 +901,14 @@ func (c *Compiled) eval(path string, sc Scope, keepNulls bool) (any, int64, erro
 		act["self.package.version"] = c.pkg.version
 		act[filesVar] = sc.files.text
 		act[base64Var] = sc.files.base64
+		for _, n := range c.pkg.secrets {
+			// A secret with no name is null, as an input nobody wrote is.
+			if v, ok := sc.secrets[n]; ok {
+				act[secretVar(n)] = v
+			} else {
+				act[secretVar(n)] = nil
+			}
+		}
 	}
 	for n, v := range sc.Locals {
 		act["locals."+n] = v

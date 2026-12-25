@@ -67,7 +67,6 @@ func TestImages_ReferencePackages(t *testing.T) {
 			replaced: []string{
 				`"${ inputs.host != null ? inputs.host : 'notes.' + platform.domain(inputs.exposure, 'localtest.me') }"`, `"${ 'notes.localtest.me' }"`,
 				"        storage:\n          class: fast                 # new in this design (6.3)\n", "",
-				"        credentialsSecret: \"${ secrets.db.name }\"    # not a property of the type yet (design section 13)\n", "",
 				` && platform.hasAPI('operator.victoriametrics.com/v1beta1/VMServiceScrape')`, "",
 			},
 			want: []kurel.Image{
