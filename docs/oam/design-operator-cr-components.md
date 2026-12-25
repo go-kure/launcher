@@ -90,7 +90,8 @@ The component's `PropertySchema` mirrors the upstream spec type:
   depth, derived from the upstream type, with descriptions, required marks and
   fixed sets taken from the CRD (go-kure/launcher#2069), so no second copy of a
   type the operator versions is written by hand. Two places differ:
-  `cnpg-objectstore` does not name `configuration.serverName`, which it refuses;
+  `cnpg-objectstore` does not name `configuration.serverName`, of which it refuses a
+  non-empty one;
   and `cnpg-pooler` declares its `template` itself, as an open object, which
   names neither `metadata.name` nor the pod fields the kind refuses
   (`spec.activeDeadlineSeconds`, `spec.ephemeralContainers`, `spec.overhead`,
