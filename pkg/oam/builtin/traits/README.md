@@ -124,10 +124,14 @@ The values of the rendered fields are not validated beyond their type.
 takes `name` and `namespace` only. `hostnames` or `parentRefs` that are not a list are
 refused.
 
-A Go caller's typed slices, string-keyed maps and named string, bool and number kinds are
-read like a document's. A Go value no document holds (a pointer, a struct, `[]byte`,
-`json.Number`, a type with its own `MarshalJSON` or `MarshalText`, on either receiver) is
-refused by its path, and so is a value that contains itself.
+On `expose`, a key of the rule itself that the class's type does not take is refused by the
+expose rule, which names the key and the class's type ([The expose trait](#the-expose-trait)).
+
+On `httproute` and `ingress`, a Go caller's typed slices, string-keyed maps and named string,
+bool and number kinds are read like a document's. A Go value no document holds (a pointer, a
+struct, `[]byte`, `json.Number`, a type with its own `MarshalJSON` or `MarshalText`, on either
+receiver, nil or not) is refused by its path, and so is a value that contains itself. `expose`
+refuses every Go type a decoded document does not have, a typed slice or map included.
 
 ### What `networkpolicy`, `rbac`, `ingress` and `httproute` reach
 
@@ -251,7 +255,8 @@ class; the type of the class decides between an `httproute` and an `ingress` tra
 - Without `class` the trait takes the default class of the two types. With none, the build fails.
 
 `rules` take the form of the class's type: an `ingress` rule (`host`, `paths`) on an
-IngressClass, an `httproute` rule (`matches`, `backendRefs`, `filters`, `timeouts`) on a Gateway.
+IngressClass, an `httproute` rule (`name`, `matches`, `backendRefs`, `filters`, `timeouts`,
+`retry`) on a Gateway.
 A key of the other form is refused, so that no host or path is dropped. `hostnames` alone builds
 on both; a path that builds on both kinds cannot be written today.
 
