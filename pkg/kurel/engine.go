@@ -24,10 +24,13 @@ type Expansion struct {
 // asks it for the outputs of a component and builds no objects.
 //
 // The package's expressions are compiled before the values are read. Its locals
-// and checks then run, every failing check reported, and its components in
-// document order: a component that states no name takes "<name>-<id>", and each
-// name must be a DNS-1123 subdomain that no other component has. Its policies
-// come last, with the ids of their rules turned into the component names.
+// and checks then run, every failing check reported, and its components, each
+// after what it reads and otherwise in document order: a component that states no
+// name takes "<name>-<id>", and each name must be a DNS-1123 subdomain that no
+// other component has. Its policies come last, with the ids of their rules turned
+// into the component names, and after them, where a component reads another, a
+// dependency policy that states those reads. A rule that would reverse a read is
+// refused.
 //
 // A failed expression prints no value of an input and no content of a data file.
 // Not held to that are the refusals of the output query of a component without
@@ -74,6 +77,13 @@ func Expand(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespa
 	policies, err := parsePolicies(t, pkg)
 	if err != nil {
 		return nil, errors.Errorf("package %s: %w", pkg.Metadata.Name, err)
+	}
+	reads := compiled.Order()
+	if err := checkPolicyOrder(policies, reads); err != nil {
+		return nil, errors.Errorf("package %s: %w", pkg.Metadata.Name, err)
+	}
+	if len(reads) > 0 {
+		policies = append(policies, readPolicy(policies, reads))
 	}
 	resolved, err := resolveValues(ctx, pkg, values, profile)
 	if err != nil {

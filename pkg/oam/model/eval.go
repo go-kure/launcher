@@ -135,8 +135,10 @@ type Compiled struct {
 	features []string // the inputs that are features, whose switch is its own variable
 	sites    map[string]*site
 	locals   []Local // the locals of the model, in document order, for Expand
-	checks   []Check // spec.checks, in document order, for Expand
-	doc      string  // how a refusal of a check names the document
+	// order is the order in which Expand computes the locals and builds the entries.
+	order  buildOrder
+	checks []Check // spec.checks, in document order, for Expand
+	doc    string  // how a refusal of a check names the document
 	// pkg is set for a package document, whose scope differs (package.go).
 	pkg *packageSelf
 	// components are the entries of spec.components, in document order, for Expand.
@@ -189,30 +191,25 @@ func Compile(m *Model) (*Compiled, error) { return CreateCache().Compile(m) }
 // It reports the first failure, which wraps ErrInvalid and names the site. The order is
 // the locals, the checks, then for each entry of spec.components: when, forEach.in, name, the properties (keys
 // sorted at every level), for each trait its when and then its properties, and the annotations.
-func (c *Cache) Compile(m *Model) (*Compiled, error) { return c.compile(m, scopeTypes(m), nil) }
+func (c *Cache) Compile(m *Model) (*Compiled, error) {
+	return c.compile(m, scopeTypes(m), nil, documentOrder(m))
+}
 
 // compile is Compile for a document whose scope holds the variables of declared.
-// data names the data files of a package, whose scope holds `files`.
-func (c *Cache) compile(m *Model, declared map[string]*cel.Type, data map[string]bool) (*Compiled, error) {
+// data names the data files of a package, whose scope holds `files`. The locals
+// and entries are compiled in order.
+func (c *Cache) compile(m *Model, declared map[string]*cel.Type, data map[string]bool, order buildOrder) (*Compiled, error) {
 	w := &walker{cache: c, key: m.Key(), data: data, declared: declared, groups: settingsGroups(m.Spec.Inputs), notYet: map[string]bool{}, conds: map[string]condComponent{}, nulls: map[string]bool{}, sites: map[string]*site{}}
 	for _, v := range m.Spec.Locals {
 		w.notYet[v.Name] = true
 	}
-	for i, v := range m.Spec.Locals {
-		s, err := w.site("spec.locals["+strconv.Itoa(i)+"].expr", v.Expr, siteSpec{strict: true})
-		if err != nil {
-			return nil, err
-		}
-		delete(w.notYet, v.Name)
-		if err := w.declare("locals."+v.Name, s.out); err != nil {
-			return nil, errors.Wrapf(err, "model: declare local %q", v.Name)
-		}
-		if err := w.recordLocal("spec.locals["+strconv.Itoa(i)+"].expr", v); err != nil {
+	for _, i := range order.early {
+		if err := w.local(i, m.Spec.Locals[i]); err != nil {
 			return nil, err
 		}
 	}
-	// An entry reads the outputs of an earlier entry that has no forEach: a repeated entry has no one
-	// answer. An earlier entry with a when is read only where its when holds (guard.go), because a
+	// An entry reads the outputs of an entry built before it that has no forEach: a repeated entry
+	// has no one answer. One with a when is read only where its when holds (guard.go), because a
 	// skipped component has no outputs. Every other entry is refused by name.
 	for _, p := range m.Spec.Components {
 		w.notYet["components."+p.ID] = true
@@ -230,20 +227,25 @@ func (c *Cache) compile(m *Model, declared map[string]*cel.Type, data map[string
 			return nil, err
 		}
 	}
-	for i, p := range m.Spec.Components {
-		base := "spec.components[" + strconv.Itoa(i) + "]"
-		if err := w.component(base, p); err != nil {
+	for _, step := range order.rest {
+		if step.local {
+			if err := w.local(step.index, m.Spec.Locals[step.index]); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		p := m.Spec.Components[step.index]
+		base := "spec.components[" + strconv.Itoa(step.index) + "]"
+		if err := w.component(base, p, order.ownReads[p.ID]); err != nil {
 			return nil, err
 		}
 		if p.ForEach != nil {
 			continue
 		}
-		delete(w.notYet, "components."+p.ID)
-		// The shape of a component's outputs is known only at Expand, so the checker types a read
-		// below an entry as dyn and Expand refuses a read that is not the name of a record the
-		// component declares (checkComponentReads).
-		if err := w.declare("components."+p.ID, cel.DynType); err != nil {
-			return nil, errors.Wrapf(err, "model: declare spec.components entry %q", p.ID)
+		if !order.ownReads[p.ID] {
+			if err := w.declareEntry(p.ID); err != nil {
+				return nil, err
+			}
 		}
 		if p.When != "" {
 			if err := w.recordWhen(base, p); err != nil {
@@ -268,7 +270,33 @@ func (c *Cache) compile(m *Model, declared map[string]*cel.Type, data map[string
 	}
 	sort.Strings(inputs)
 	features := slices.DeleteFunc(slices.Clone(inputs), func(name string) bool { return m.Spec.Inputs[name].EnabledByDefault == nil })
-	return &Compiled{inputs: inputs, features: features, sites: w.sites, locals: m.Spec.Locals, checks: m.Spec.Checks, doc: documentName(m), components: m.Spec.Components, carriers: m.Spec.carrierTraits, outputs: outputs}, nil
+	return &Compiled{inputs: inputs, features: features, sites: w.sites, locals: m.Spec.Locals, order: order, checks: m.Spec.Checks, doc: documentName(m), components: m.Spec.Components, carriers: m.Spec.carrierTraits, outputs: outputs}, nil
+}
+
+// local compiles the local at index i and adds it to the scope.
+func (w *walker) local(i int, v Local) error {
+	path := "spec.locals[" + strconv.Itoa(i) + "].expr"
+	s, err := w.site(path, v.Expr, siteSpec{strict: true})
+	if err != nil {
+		return err
+	}
+	delete(w.notYet, v.Name)
+	if err := w.declare("locals."+v.Name, s.out); err != nil {
+		return errors.Wrapf(err, "model: declare local %q", v.Name)
+	}
+	return w.recordLocal(path, v)
+}
+
+// declareEntry makes the outputs of the entry id readable. Their shape is known
+// only at Expand, so the checker types a read below an entry as dyn and Expand
+// refuses a read that is not the name of a record the component declares
+// (checkComponentReads).
+func (w *walker) declareEntry(id string) error {
+	delete(w.notYet, "components."+id)
+	if err := w.declare("components."+id, cel.DynType); err != nil {
+		return errors.Wrapf(err, "model: declare spec.components entry %q", id)
+	}
+	return nil
 }
 
 // carrierTrait compiles the sites of one carrier trait: its when, and its properties.
@@ -562,8 +590,9 @@ func readsIdent(ast *cel.Ast, name string) bool {
 	return found
 }
 
-// component compiles the sites of one entry of spec.components.
-func (w *walker) component(base string, p Component) error {
+// component compiles the sites of one entry of spec.components. ownRead is set
+// where the traits of the entry read its own outputs.
+func (w *walker) component(base string, p Component, ownRead bool) error {
 	// The entry's own when reads nothing by its own guard: the sites below it run only when it is true.
 	w.allowed = nil
 	defer func() { w.allowed = nil }()
@@ -603,6 +632,12 @@ func (w *walker) component(base string, p Component) error {
 	}
 	if err := w.walkMap(base+".properties", p.Properties, spec); err != nil {
 		return err
+	}
+	// The traits, and only they, read the entry's own outputs (order.go).
+	if ownRead {
+		if err := w.declareEntry(p.ID); err != nil {
+			return err
+		}
 	}
 	for j, t := range p.Traits {
 		tbase := base + ".traits[" + strconv.Itoa(j) + "]"

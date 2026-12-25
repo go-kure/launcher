@@ -1,6 +1,8 @@
 package model
 
 import (
+	"maps"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -295,8 +297,15 @@ func (c *Compiled) expand(tr *oam.Transformer, sc Scope, naming func(oam.NameReq
 	// states. The checks then run over the locals computed so far. A limit of the build ends
 	// the run at once.
 	var localErr error
-	for i, v := range c.locals {
+	computeLocal := func(i int) error {
 		val, _, err := c.eval("spec.locals["+strconv.Itoa(i)+"].expr", sc, true)
+		if err == nil {
+			sc.Locals[c.locals[i].Name] = val
+		}
+		return err
+	}
+	for _, i := range c.order.early {
+		err := computeLocal(i)
 		if isBuildLimit(err) {
 			return nil, err
 		}
@@ -304,7 +313,6 @@ func (c *Compiled) expand(tr *oam.Transformer, sc Scope, naming func(oam.NameReq
 			localErr = err
 			break
 		}
-		sc.Locals[v.Name] = val
 	}
 	if !sc.ignoreWhen {
 		if err := c.runChecks(sc, localErr); err != nil {
@@ -315,8 +323,15 @@ func (c *Compiled) expand(tr *oam.Transformer, sc Scope, naming func(oam.NameReq
 		return nil, localErr
 	}
 	exp := &expansion{components: sc.Components, published: sc.published}
-	for i, p := range c.components {
-		base := "spec.components[" + strconv.Itoa(i) + "]"
+	for _, step := range c.order.rest {
+		if step.local {
+			if err := computeLocal(step.index); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		p := c.components[step.index]
+		base := "spec.components[" + strconv.Itoa(step.index) + "]"
 		out, err := c.expandComponent(tr, base, p, sc, naming, componentName, len(exp.comps))
 		if err != nil {
 			// A model asked about renders under the inner name, and its checks may fail there.
@@ -437,41 +452,54 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 	if err := sc.budget.chargeComponents(len(instances)); err != nil {
 		return nil, errors.Wrapf(err, "model: %s", base)
 	}
+	query := sc.queryOutputs
+	if query == nil {
+		query = func(c *oam.Component, n func(oam.NameRequest) (string, bool)) ([]oam.Output, error) {
+			return tr.ComponentOutputsNamed(sc.Self.Application, c, n)
+		}
+	}
+	ask := func(comp *oam.Component) ([]oam.Output, map[string]any, error) {
+		outs, err := query(comp, naming)
+		if err != nil {
+			return nil, nil, errors.Wrapf(err, "model: %s: spec.components entry %q", base, p.ID)
+		}
+		return outs, boundOutputs(outs), nil
+	}
 	var comps []oam.Component
 	for _, el := range instances {
 		is := sc
 		is.Loop = el
-		comp, err := c.buildComponent(base, p, is)
+		var beforeTraits map[string]any
+		comp, err := c.buildComponent(base, p, is, func(comp *oam.Component) error {
+			if componentName != nil {
+				name, err := componentName(comp.Name)
+				if err != nil {
+					return errors.Wrapf(err, "model: %s: spec.components entry %q", base, p.ID)
+				}
+				comp.Name = name
+			}
+			if !c.order.ownReads[p.ID] {
+				return nil
+			}
+			// The traits read the outputs, so the component is asked before it has them.
+			var err error
+			_, beforeTraits, err = ask(comp)
+			sc.Components[p.ID] = beforeTraits
+			return err
+		})
 		if err != nil {
 			return nil, err
 		}
-		if componentName != nil {
-			name, err := componentName(comp.Name)
-			if err != nil {
-				return nil, errors.Wrapf(err, "model: %s: spec.components entry %q", base, p.ID)
-			}
-			comp.Name = name
-		}
 		if p.ForEach == nil {
-			query := sc.queryOutputs
-			if query == nil {
-				query = func(c *oam.Component, n func(oam.NameRequest) (string, bool)) ([]oam.Output, error) {
-					return tr.ComponentOutputsNamed(sc.Self.Application, c, n)
-				}
-			}
-			outs, err := query(&comp, naming)
+			outs, bound, err := ask(&comp)
 			if err != nil {
-				return nil, errors.Wrapf(err, "model: %s: spec.components entry %q", base, p.ID)
+				return nil, err
 			}
-			// The component's own object is its `name`, and every other output is a record under
-			// its key. The Go API keeps the whole Output, and a document reads the name.
-			bound := make(map[string]any, len(outs))
-			for _, o := range outs {
-				if o.Key == oam.ObjectOutputKey {
-					bound[recordNameField] = o.Name
-					continue
+			// What the traits read has to hold for the component that has them.
+			for _, key := range slices.Sorted(maps.Keys(beforeTraits)) {
+				if !reflect.DeepEqual(beforeTraits[key], bound[key]) {
+					return nil, errors.Errorf("%w: %s: spec.components entry %q: its traits read its own outputs, and they change the output %q", ErrInvalid, base, p.ID, key)
 				}
-				bound[o.Key] = map[string]any{recordNameField: o.Name}
 			}
 			sc.Components[p.ID] = bound
 			sc.published[p.ID] = publishedComponent{component: comp.Name, outs: outs}
@@ -481,8 +509,24 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 	return comps, nil
 }
 
-// buildComponent evaluates the name, the properties, the traits and the annotations of mc in sc.
-func (c *Compiled) buildComponent(base string, mc Component, sc Scope) (oam.Component, error) {
+// boundOutputs is what a document reads of the outputs of a component. The component's own
+// object is its `name`, and every other output is a record under its key. The Go API keeps the
+// whole Output, and a document reads the name.
+func boundOutputs(outs []oam.Output) map[string]any {
+	bound := make(map[string]any, len(outs))
+	for _, o := range outs {
+		if o.Key == oam.ObjectOutputKey {
+			bound[recordNameField] = o.Name
+			continue
+		}
+		bound[o.Key] = map[string]any{recordNameField: o.Name}
+	}
+	return bound
+}
+
+// buildComponent evaluates the name, the properties, the annotations and the traits of mc in sc.
+// named is called on the component before its traits are built.
+func (c *Compiled) buildComponent(base string, mc Component, sc Scope, named func(*oam.Component) error) (oam.Component, error) {
 	comp := oam.Component{Name: mc.ID, Type: mc.Type}
 	if c.pkg != nil {
 		comp.Name = sc.Self.Name + "-" + mc.ID
@@ -503,6 +547,23 @@ func (c *Compiled) buildComponent(base string, mc Component, sc Scope) (oam.Comp
 		return comp, err
 	}
 	comp.Properties = props
+	if len(mc.Annotations) > 0 {
+		comp.Annotations = make(map[string]string, len(mc.Annotations))
+		for k := range mc.Annotations {
+			val, _, err := c.Eval(base+".annotations."+k, sc)
+			if err != nil {
+				return comp, err
+			}
+			s, ok := val.(string)
+			if !ok {
+				return comp, errors.Errorf("%w: %s.annotations.%s: must give a string, got %T", ErrInvalid, base, k, val)
+			}
+			comp.Annotations[k] = s
+		}
+	}
+	if err := named(&comp); err != nil {
+		return comp, err
+	}
 	for j, t := range mc.Traits {
 		tbase := base + ".traits[" + strconv.Itoa(j) + "]"
 		if t.When != "" {
@@ -520,20 +581,6 @@ func (c *Compiled) buildComponent(base string, mc Component, sc Scope) (oam.Comp
 			return comp, err
 		}
 		comp.Traits = append(comp.Traits, oam.Trait{Type: t.Type, Properties: tp})
-	}
-	if len(mc.Annotations) > 0 {
-		comp.Annotations = make(map[string]string, len(mc.Annotations))
-		for k := range mc.Annotations {
-			val, _, err := c.Eval(base+".annotations."+k, sc)
-			if err != nil {
-				return comp, err
-			}
-			s, ok := val.(string)
-			if !ok {
-				return comp, errors.Errorf("%w: %s.annotations.%s: must give a string, got %T", ErrInvalid, base, k, val)
-			}
-			comp.Annotations[k] = s
-		}
 	}
 	return comp, nil
 }

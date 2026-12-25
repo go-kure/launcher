@@ -92,7 +92,11 @@ func CompilePackage(d PackageDocument) (*Package, error) {
 		}
 		declared[filesVar] = cel.MapType(cel.StringType, cel.StringType)
 		declared[base64Var] = declared[filesVar]
-		c, err := CreateCache().compile(m, declared, d.Files)
+		order, err := readOrder(m)
+		if err != nil {
+			return nil, err
+		}
+		c, err := CreateCache().compile(m, declared, d.Files, order)
 		if err != nil {
 			return nil, err
 		}
@@ -125,11 +129,17 @@ func (c *Compiled) checkLoopNames() error {
 	return nil
 }
 
-// Expand evaluates the package for b as Compiled.Expand does a model: the locals,
-// the checks, then the entries in document order. A component that states no name
-// takes "<application>-<id>". It returns the components and, for each, the id of
-// the entry that gave it. componentName is as for Compiled.Expand; its refusal is
-// returned with the entry's id. A refusal names the package.
+// Order is the reads between the entries, a read through locals included, sorted
+// by document order.
+func (p *Package) Order() []ComponentOrder { return slices.Clone(p.compiled.order.edges) }
+
+// Expand evaluates the package for b as Compiled.Expand does a model, in another
+// order: the locals that read no entry, the checks, then the other locals and the
+// entries, each after what it reads and otherwise in document order. A component
+// that states no name takes "<application>-<id>". It returns the components in
+// the order they were built and, for each, the id of the entry that gave it.
+// componentName is as for Compiled.Expand; its refusal is returned with the
+// entry's id. A refusal names the package.
 func (p *Package) Expand(ctx context.Context, tr *oam.Transformer, b PackageBuild, componentName func(string) (string, error)) ([]oam.Component, []string, error) {
 	files, err := readFiles(p.reads, b.Files)
 	if err != nil {

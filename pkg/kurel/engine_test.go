@@ -134,6 +134,10 @@ func TestExpand(t *testing.T) {
 				map[string]any{"component": "shop-web", "dependsOn": []any{"shop-store"}},
 				map[string]any{"component": "shop-mail", "dependsOn": []any{"shop-web"}},
 				map[string]any{"component": "shop-report", "dependsOn": []any{"shop-web"}},
+			}}}, {Name: "reads", Type: "dependency", Properties: map[string]any{"rules": []any{
+				// the worker reads web's Service, whatever the written policy says
+				map[string]any{"component": "shop-mail", "dependsOn": []any{"shop-web"}},
+				map[string]any{"component": "shop-report", "dependsOn": []any{"shop-web"}},
 			}}}},
 		},
 	}
