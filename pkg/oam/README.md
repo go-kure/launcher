@@ -306,6 +306,10 @@ is written into `ImageParts` (registry, repository, tag, digest), adding no defa
 reads the registry an allowlist is held against and the tag the `version` level reads, and what splits an image
 input's string (`pkg/kurel`). It checks no part.
 
+A component lowering rule that chooses an image for a component that names none implements `ImagePicker`;
+`Transformer.PickedImage` asks the rule of a component's type and answers `""` where there is none. It builds
+nothing. `kurel.Images` lists what it answers.
+
 ## Lowering
 
 Some documents, components, traits, and policies are authored in a

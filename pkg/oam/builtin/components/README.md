@@ -1377,6 +1377,8 @@ Opening lines of an entry:
   its `objectStoreName` and `objectStore` are an exactly-one group, and
   `recovery.target`'s five selectors and `bootstrap`'s `initdb` and
   `pg_basebackup` are at-most-one groups.
+  Without `imageName` the Cluster runs `ghcr.io/cloudnative-pg/postgresql:<version>`,
+  which the rule also answers as its `oam.ImagePicker`, so `kurel.Images` lists it.
   **`clusterObjectName` names the Cluster in place of the component name.
   CloudNativePG derives the Cluster's Services and Secrets from the Cluster's
   name, the default backup path moves with it, and renaming an existing
