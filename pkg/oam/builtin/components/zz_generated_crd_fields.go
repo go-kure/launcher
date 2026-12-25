@@ -17,11 +17,11 @@ var crdDescriptions = map[string]map[string]string{
 		"moverResources":       "Resources represents compute resources required by the data mover container. Immutable. More info: https://kubernetes.io/docs/concepts/configuration/manage-compute-resources-container/ This should only be used by advanced users as this can result in a mover pod being unschedulable or crashing due to limited resources.",
 		"moverSecurityContext": "MoverSecurityContext allows specifying the PodSecurityContext that will be used by the data mover",
 		"moverServiceAccount":  "MoverServiceAccount allows specifying the name of the service account that will be used by the data mover. This should only be used by advanced users who want to override the service account normally used by the mover. The service account needs to exist in the same namespace as this CR.",
-		"moverVolumes":         "MoverVolumes are PVCs or Secrets that should additionally be mounted to the mover job pod. This should only be used by advanced users.",
+		"moverVolumes":         "MoverVolumes are PVCs, Secrets or NFS exports that should additionally be mounted to the mover job pod. This should only be used by advanced users.",
 	},
 	"github.com/backube/volsync/api/v1alpha1.MoverVolume": {
 		"mountPath":    "Path to give the volume when mounting under /mnt in the mover job pod. For example if mountPath is 'my-pvc' then this moverVolume will be mounted in the mover pod at /mnt/my-pvc",
-		"volumeSource": "volumeSource represents the secret or PersistentVolumeClaim that should be mounted to the mover pod.",
+		"volumeSource": "volumeSource represents the Secret, PersistentVolumeClaim or NFS export that should be mounted to the mover pod.",
 	},
 	"github.com/backube/volsync/api/v1alpha1.MoverVolumeSource": {
 		"nfs":                   "nfs represents an NFS mount on the host that shares a pod's lifetime More info: https://kubernetes.io/docs/concepts/storage/volumes#nfs",

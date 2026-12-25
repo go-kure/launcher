@@ -662,7 +662,8 @@ func withCopyMethodSetAlone(schema map[string]oam.PropertySchema) map[string]oam
 
 // volsyncUnpublished are the fields below the movers of schema that the VolSync
 // CRD does not declare: the user of a secret volume's files, which the linked
-// Kubernetes type has and the API server refuses on these objects.
+// Kubernetes type has. The API server refuses them under strict field
+// validation and drops them otherwise, and the kinds refuse them.
 func volsyncUnpublished(schema map[string]oam.PropertySchema) []string {
 	var paths []string
 	for _, mover := range []string{"rclone", "restic", "rsyncTLS", "syncthing"} {
