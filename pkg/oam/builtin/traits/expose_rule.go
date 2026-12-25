@@ -98,11 +98,11 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 	// The annotations the rule writes itself reach the ingress trait apart from
 	// the authored ones, as its platformAnnotations, and the TLS entry it manages
 	// as its managedTLS: only what the rule writes may arrive under those keys.
-	// "tls" is among them: the rule manages the TLS entry of an Ingress, and
-	// one a caller writes would be lost.
-	for _, reserved := range []string{platformAnnotationsProperty, managedTLSProperty, "tls"} {
+	// "tls" and "parentRefs" are among them: the rule manages the TLS entry of an
+	// Ingress and the parent of a route, and one a caller writes would be lost.
+	for _, reserved := range []string{platformAnnotationsProperty, managedTLSProperty, "tls", "parentRefs"} {
 		if _, authored := trait.Properties[reserved]; authored {
-			return refuseExpose(component, reserved, reserved+" is not a property of the expose trait: the trait writes it on the ingress trait itself")
+			return refuseExpose(component, reserved, reserved+" is not a property of the expose trait: the trait writes it on the route itself")
 		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(exposeRemoved)) {
