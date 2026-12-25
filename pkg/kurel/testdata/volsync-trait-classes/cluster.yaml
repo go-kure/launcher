@@ -1,0 +1,17 @@
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: test-cluster
+spec:
+  classes:
+    - name: standard
+      type: storage.k8s.io/v1/StorageClass
+    - name: team-fast
+      type: storage.k8s.io/v1/StorageClass
+    - name: snapshots
+      type: snapshot.storage.k8s.io/v1/VolumeSnapshotClass
+      default: true
+      copyStorageClass: standard
+    - name: team-snapshots
+      type: snapshot.storage.k8s.io/v1/VolumeSnapshotClass
+      copyStorageClass: team-fast

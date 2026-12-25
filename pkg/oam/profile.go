@@ -100,7 +100,7 @@ func ParseClusterProfile(data []byte) (*ClusterProfile, error) {
 	if err := refuseNulls(data); err != nil {
 		return nil, err
 	}
-	if err := refuseEmptyKeyPatterns(data); err != nil {
+	if err := refuseEmptySettings(data); err != nil {
 		return nil, err
 	}
 	return &profile, nil

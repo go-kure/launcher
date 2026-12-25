@@ -102,7 +102,7 @@ A library caller asks with `ClusterProfileSpec.ServesAPI`, which takes one
 
 ### Classes: `classes`
 
-A class is one real instance on the cluster, under its real name. Its `type` is one of five:
+A class is one real instance on the cluster, under its real name. Its `type` is one of six:
 
 | `type` | Settings beside `name`, `type`, `serves` and `default` | Property set |
 |---|---|---|
@@ -111,12 +111,13 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
 | `networking.k8s.io/v1/IngressClass` | `hostnames`, `preferred`, `trafficFrom`, `auth` | route |
 | `cert-manager.io/v1/ClusterIssuer` | `zones` | issuer |
 | `external-secrets.io/v1/ClusterSecretStore` | `keyPattern` | store |
+| `snapshot.storage.k8s.io/v1/VolumeSnapshotClass` | `copyStorageClass` | snapshot |
 
 - `name`, `type` and `namespace` together are unique. A StorageClass `standard` and an
   IngressClass `standard` are two classes.
 - `serves` takes the aliases of the
   [vocabulary](https://github.com/go-kure/launcher/blob/main/docs/oam/vocabulary.md) for the
-  class's type. A store has no aliases.
+  class's type. A store and a snapshot class have no aliases.
 - Within one property set an alias is served by at most one class, and at most one class is the
   default. So `public` is never both a Gateway and an IngressClass.
 - `tls` says who holds a Gateway's certificates. It takes `gateway`, the Gateway's own
@@ -131,6 +132,9 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
   `https` address without a query or a fragment), `signinURL` and `responseHeaders`, one header
   name in each entry (letters, digits, `-` and `_`). **It works only with the
   ingress-nginx controller: with another controller the application stays open.**
+- `copyStorageClass` is the StorageClass of the volume a `volsync` backup copies into, for a
+  VolumeSnapshotClass. It names a `StorageClass` class of the same profile. Another name is
+  refused, and so is one written empty.
 - A setting that the type does not take is refused, also when it is an empty list.
 - `keyPattern` names the store key of a secret. It may hold `{namespace}`, `{name}` (the
   application) and `{secret}`. Another brace is refused, and so is a pattern written empty. A
@@ -147,6 +151,14 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
 out, and the cluster's own default applies. A claim that exists keeps its class: a change
 of the default, or of the class that serves an alias, does not move it, and the API server
 refuses the change of `storageClassName`.
+
+**Snapshot classes in a build.** A `volsync` trait writes `volumeSnapshotClassName`, the name of a
+`VolumeSnapshotClass` class, or nothing. A written name must be a listed one; a trait that writes
+none takes the default class, and the `copyStorageClass` of the class it takes becomes its
+`storageClassName` unless one is written. Where the profile lists no snapshot class, both are left
+out, the cluster's own default applies, and a build that takes a snapshot warns. Where it lists
+some and marks none default, a trait that names none is refused, also with `copyMethod: Direct`
+and no `restore`. A `volsync` or `volsync.<scope>` capability binding is refused.
 
 **Issuer classes in a build.** A `certificate` trait writes `class: public` or `internal`, and
 never an issuer name. `public` needs a class that serves it. `internal` takes the class that
@@ -344,15 +356,15 @@ resolution:
 
 1. **Scoped key** — `<type>.<scope>` where `scope` comes from the trait's
    `properties.scope` field, if set. Allows a cluster to configure multiple
-   implementations of the same trait type (e.g. two snapshot classes).
+   implementations of the same trait type (e.g. two sidecar sizes).
 2. **Bare key** — `<type>` — used when `scope` is absent or no scoped entry is found.
 
 ```
-trait.type = "volsync"
+trait.type = "log-shipper"          # a consumer's own trait
 trait.properties.scope = "internal"
 
-→ look up "volsync.internal" in capabilities
-→ if not found, look up "volsync" in capabilities
+→ look up "log-shipper.internal" in capabilities
+→ if not found, look up "log-shipper" in capabilities
 → if not found, no capability is resolved (handler proceeds without platform values)
 ```
 
@@ -361,16 +373,16 @@ Both key forms may be present in the same profile:
 ```yaml
 spec:
   capabilities:
-    volsync:            # bare key — matches any volsync trait without a scope
+    log-shipper:            # bare key — matches any log-shipper trait without a scope
       rendering:
-        volumeSnapshotClassName: csi-snapshots
-    volsync.internal:   # scoped key — matched only when trait.properties.scope = "internal"
+        endpoint: logs.example.org
+    log-shipper.internal:   # scoped key — matched only when trait.properties.scope = "internal"
       rendering:
-        volumeSnapshotClassName: internal-snapshots
+        endpoint: logs.internal.example.org
 ```
 
-The `certificate`, `expose`, `external-secret` and `pvc` traits read no capability: they take
-their class from `spec.classes`, and a binding for one of them is refused.
+The `certificate`, `expose`, `external-secret`, `pvc` and `volsync` traits read no capability:
+they take their class from `spec.classes`, and a binding for one of them is refused.
 
 ---
 
@@ -395,25 +407,23 @@ Example:
 
 ```yaml
 # cluster.yaml capability rendering:
-volsync:
+log-shipper:
   rendering:
-    copyMethod: Snapshot
-    volumeSnapshotClassName: csi-snapshots
+    endpoint: logs.example.org
+    format: json
 
 # Application trait:
 traits:
-- type: volsync
+- type: log-shipper
   properties:
-    sourcePVC: data
-    schedule: "0 3 * * *"
-    # copyMethod and volumeSnapshotClassName not set — they come from the platform
+    path: /var/log/app
+    # endpoint and format not set — they come from the platform
 
 # Resolved trait properties (what the handler receives):
 {
-  "sourcePVC": "data",
-  "schedule": "0 3 * * *",
-  "copyMethod": "Snapshot",
-  "volumeSnapshotClassName": "csi-snapshots"
+  "path": "/var/log/app",
+  "endpoint": "logs.example.org",
+  "format": "json"
 }
 ```
 

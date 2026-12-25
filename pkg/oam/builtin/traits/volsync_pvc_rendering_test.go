@@ -1,7 +1,6 @@
 package traits_test
 
 import (
-	"errors"
 	"testing"
 
 	volsyncv1alpha1 "github.com/backube/volsync/api/v1alpha1"
@@ -33,22 +32,6 @@ func volsyncSourceFromProps(t *testing.T, props map[string]any) *volsyncv1alpha1
 		t.Fatalf("expected *ReplicationSource, got %T", *objs[0])
 	}
 	return rs
-}
-
-// --- VolSyncHandler ValidateAndApplyDefaults: class keys accepted ---
-
-func TestVolSyncHandler_ValidateAndApplyDefaults_AcceptsClassKeys(t *testing.T) {
-	h := &traits.VolSyncHandler{}
-	out, err := h.ValidateAndApplyDefaults(map[string]any{
-		"storageClassName":        "fast",
-		"volumeSnapshotClassName": "csi-snapclass",
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if out["storageClassName"] != "fast" || out["volumeSnapshotClassName"] != "csi-snapclass" {
-		t.Errorf("expected class keys preserved, got %v", out)
-	}
 }
 
 // --- copyMethod-aware class injection in Generate ---
@@ -101,7 +84,7 @@ func TestVolsyncGenerate_Direct_DropsBothInlineClasses(t *testing.T) {
 	}
 }
 
-// --- End-to-end: capability rendering delivers/drops the classes (rendered source) ---
+// --- End-to-end: the profile's classes deliver and drop the two names ---
 
 // renderComponentHandler is a trivial component handler used to wire a component
 // carrying a volsync trait through the full Transform pipeline.
@@ -156,7 +139,16 @@ func volsyncSourceFromCluster(t *testing.T, cluster *stack.Cluster) *volsyncv1al
 	return nil
 }
 
-func transformVolsyncWithRendering(t *testing.T, copyMethod string) *volsyncv1alpha1.ReplicationSource {
+// volsyncClasses is a default VolumeSnapshotClass whose copies take the named
+// StorageClass.
+func volsyncClasses(snapshot, storage string) []oam.ClusterClass {
+	return []oam.ClusterClass{
+		{Name: storage, Type: "storage.k8s.io/v1/StorageClass"},
+		{Name: snapshot, Type: "snapshot.storage.k8s.io/v1/VolumeSnapshotClass", Default: true, CopyStorageClass: storage},
+	}
+}
+
+func transformVolsyncWithClasses(t *testing.T, copyMethod string) *volsyncv1alpha1.ReplicationSource {
 	t.Helper()
 	tr := oam.NewTransformer(
 		map[string]oam.ComponentHandler{"webservice": &renderComponentHandler{typ: "webservice"}},
@@ -177,14 +169,8 @@ func transformVolsyncWithRendering(t *testing.T, copyMethod string) *volsyncv1al
 			}},
 		}}},
 	}
-	// storageClassName + volumeSnapshotClassName arrive only via capability rendering,
-	// never authored inline: this exercises the rendered (downstream-supplied) source.
-	ctx := oam.TransformContext{Capabilities: map[string]oam.CapabilityBinding{
-		"volsync": {Rendering: map[string]any{
-			"storageClassName":        "fast",
-			"volumeSnapshotClassName": "csi-snapclass",
-		}},
-	}}
+	// Neither name is written: both come from the profile's classes.
+	ctx := oam.TransformContext{Classes: volsyncClasses("csi-snapclass", "fast")}
 	cluster, err := tr.Transform(app, ctx)
 	if err != nil {
 		t.Fatalf("Transform: %v", err)
@@ -192,56 +178,22 @@ func transformVolsyncWithRendering(t *testing.T, copyMethod string) *volsyncv1al
 	return volsyncSourceFromCluster(t, cluster)
 }
 
-func TestVolSync_CapabilityRendering_Clone_InjectsRenderedStorageClass(t *testing.T) {
-	rs := transformVolsyncWithRendering(t, "Clone")
+func TestVolSync_Classes_Clone_InjectsCopyStorageClass(t *testing.T) {
+	rs := transformVolsyncWithClasses(t, "Clone")
 	if rs.Spec.Restic.StorageClassName == nil || *rs.Spec.Restic.StorageClassName != "fast" {
-		t.Errorf("Clone: expected rendered storageClassName=fast, got %v", rs.Spec.Restic.StorageClassName)
+		t.Errorf("Clone: expected storageClassName=fast, got %v", rs.Spec.Restic.StorageClassName)
 	}
 	if rs.Spec.Restic.VolumeSnapshotClassName != nil {
 		t.Errorf("Clone: expected volumeSnapshotClassName dropped, got %v", *rs.Spec.Restic.VolumeSnapshotClassName)
 	}
 }
 
-func TestVolSync_CapabilityRendering_Direct_DropsRenderedClasses(t *testing.T) {
-	rs := transformVolsyncWithRendering(t, "Direct")
+func TestVolSync_Classes_Direct_DropsBothNames(t *testing.T) {
+	rs := transformVolsyncWithClasses(t, "Direct")
 	if rs.Spec.Restic.StorageClassName != nil {
-		t.Errorf("Direct: expected rendered storageClassName dropped, got %v", *rs.Spec.Restic.StorageClassName)
+		t.Errorf("Direct: expected storageClassName dropped, got %v", *rs.Spec.Restic.StorageClassName)
 	}
 	if rs.Spec.Restic.VolumeSnapshotClassName != nil {
-		t.Errorf("Direct: expected rendered volumeSnapshotClassName dropped, got %v", *rs.Spec.Restic.VolumeSnapshotClassName)
-	}
-}
-
-// --- EvaluateProfile: real handlers accept valid rendering, reject typos ---
-
-func TestEvaluateProfile_VolSyncRendering_Accepted(t *testing.T) {
-	tr := oam.NewTransformer(nil, map[string]oam.TraitHandler{"volsync": &traits.VolSyncHandler{}})
-	profile := &oam.ClusterProfile{Spec: oam.ClusterProfileSpec{Capabilities: map[string]oam.CapabilityBinding{
-		"volsync": {Rendering: map[string]any{
-			"storageClassName":        "fast",
-			"volumeSnapshotClassName": "csi-snapclass",
-		}},
-	}}}
-	got, err := tr.EvaluateProfile(profile)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got.Spec.Capabilities["volsync"].Rendering["storageClassName"] != "fast" {
-		t.Errorf("expected storageClassName preserved, got %v", got.Spec.Capabilities["volsync"].Rendering)
-	}
-}
-
-func TestEvaluateProfile_VolSyncRendering_RejectsUnknownKey(t *testing.T) {
-	tr := oam.NewTransformer(nil, map[string]oam.TraitHandler{"volsync": &traits.VolSyncHandler{}})
-	profile := &oam.ClusterProfile{Spec: oam.ClusterProfileSpec{Capabilities: map[string]oam.CapabilityBinding{
-		"volsync": {Rendering: map[string]any{"storageClass": "fast"}}, // typo
-	}}}
-	_, err := tr.EvaluateProfile(profile)
-	if err == nil {
-		t.Fatal("expected error for unknown volsync rendering key")
-	}
-	var te *oam.TransformError
-	if !errors.As(err, &te) {
-		t.Errorf("expected *TransformError, got %T: %v", err, err)
+		t.Errorf("Direct: expected volumeSnapshotClassName dropped, got %v", *rs.Spec.Restic.VolumeSnapshotClassName)
 	}
 }

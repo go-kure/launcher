@@ -24,6 +24,9 @@ const (
 	ClassDefaulted ClassHow = "default"
 	// ClassNamed: the property names the class by its name in the profile.
 	ClassNamed ClassHow = "named"
+	// ClassCopy: the StorageClass of the copy that the trait's snapshot class
+	// names (copyStorageClass).
+	ClassCopy ClassHow = "copyStorageClass"
 )
 
 // ClassResolution is one class launcher chose for one property.
@@ -44,9 +47,10 @@ type ClassResolution struct {
 }
 
 const (
-	sharedAlias        = "shared"
-	accessModesKey     = "accessModes"
-	readWriteManyValue = "ReadWriteMany"
+	sharedAlias         = "shared"
+	accessModesKey      = "accessModes"
+	storageClassNameKey = "storageClassName"
+	readWriteManyValue  = "ReadWriteMany"
 )
 
 // CheckClassAlias checks a value of a class property: the schema first, then
@@ -440,9 +444,9 @@ func noClassToTake(property string, schema PropertySchema) error {
 }
 
 // checkNoClassCapability refuses a `pvc`, `certificate`, `external-secret`,
-// `expose`, `ingress` or `httproute` binding, also a scoped one: the trait takes
-// its class from the classes, so nothing would read it. Of several bindings it
-// names the first in key order.
+// `expose`, `ingress`, `httproute` or `volsync` binding, also a scoped one: the
+// trait takes its class from the classes, so nothing would read it. Of several
+// bindings it names the first in key order.
 func checkNoClassCapability(capabilities map[string]CapabilityBinding, ownTrait func(key string) bool) error {
 	first, instead := "", ""
 	for key := range capabilities {
@@ -466,6 +470,9 @@ func checkNoClassCapability(capabilities map[string]CapabilityBinding, ownTrait 
 			say = "state the cluster's IngressClasses under spec.classes, as entries of type networking.k8s.io/v1/IngressClass"
 		case "httproute":
 			say = "state the cluster's Gateways under spec.classes, as entries of type gateway.networking.k8s.io/v1/Gateway"
+		case "volsync":
+			say = "state the cluster's VolumeSnapshotClasses under spec.classes, as entries of type " + volumeSnapshotKind +
+				", each with the copyStorageClass of its copy"
 		default:
 			continue
 		}
@@ -601,6 +608,16 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 			set(key, class.Name, Source{Kind: SourceClass, Detail: string(how)})
 			if ctx.classResolutions != nil {
 				*ctx.classResolutions = append(*ctx.classResolutions, done)
+			}
+			// The snapshot class also says the StorageClass of the copy, for a
+			// trait that declares storageClassName and writes none.
+			if _, declared := schema[storageClassNameKey]; !declared || class.CopyStorageClass == "" || !isNullValue(trait.Properties[storageClassNameKey]) {
+				continue
+			}
+			set(storageClassNameKey, class.CopyStorageClass, Source{Kind: SourceClass, Detail: string(ClassCopy)})
+			if ctx.classResolutions != nil {
+				*ctx.classResolutions = append(*ctx.classResolutions, ClassResolution{Component: owner.component, Trait: owner.trait,
+					Path: storageClassNameKey, Kind: storageClassKind, Class: class.CopyStorageClass, How: ClassCopy})
 			}
 			continue
 		}

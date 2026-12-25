@@ -15,17 +15,15 @@ import (
 )
 
 type buildOptions struct {
-	profilePath        string
-	outputDir          string
-	namespace          string
-	clusterID          string
-	valuesPath         string
-	setValues          []string // "key=value" strings from --set
-	capabilityDefPaths []string
-	modelPaths         []string // --model: component model files, after <app dir>/models
-	strictCapabilities bool
-	environment        string // --environment: a name resolved to profilePath/valuesPath
-	environmentsPath   string // --environments: the file declaring those names
+	profilePath      string
+	outputDir        string
+	namespace        string
+	clusterID        string
+	valuesPath       string
+	setValues        []string // "key=value" strings from --set
+	modelPaths       []string // --model: component model files, after <app dir>/models
+	environment      string   // --environment: a name resolved to profilePath/valuesPath
+	environmentsPath string   // --environments: the file declaring those names
 }
 
 func newBuildCommand() *cobra.Command {
@@ -50,9 +48,7 @@ kurel.yaml for parameterized packages). Output is written to stdout (default) or
 	cmd.Flags().StringVar(&opts.clusterID, "cluster-id", "local", "cluster identifier")
 	cmd.Flags().StringVar(&opts.valuesPath, "values", "", "path to values YAML file")
 	cmd.Flags().StringArrayVar(&opts.setValues, "set", nil, "set a parameter value (key=value, repeatable)")
-	cmd.Flags().StringArrayVar(&opts.capabilityDefPaths, "capability-def", nil, "CapabilityDefinition file (repeatable)")
 	cmd.Flags().StringArrayVar(&opts.modelPaths, "model", nil, "component model or trait file, loaded after the package's models/ directory in the order given (repeatable)")
-	cmd.Flags().BoolVar(&opts.strictCapabilities, "strict-capabilities", false, "error instead of warn on unvalidated custom capabilities")
 
 	cmd.Flags().StringVar(&opts.environment, "environment", "", "named environment whose profile and values replace --profile/--values")
 	cmd.Flags().StringVar(&opts.environmentsPath, "environments", "", "EnvironmentSet file declaring --environment names (default: "+environmentsFileName+" next to app.yaml)")
@@ -131,18 +127,6 @@ func runBuild(cmd *cobra.Command, arg string, opts *buildOptions) error {
 		}
 	}
 
-	// Load capability definitions before parsing the app so that custom trait
-	// types from --capability-def pass the trait type validation in oam.Parse.
-	capDefs, err := oam.LoadCapabilityDefinitions(opts.capabilityDefPaths, filepath.Join(appDir, "definitions"))
-	if err != nil {
-		return errors.Wrap(err, "loading capability definitions")
-	}
-
-	customTraitTypes := make([]string, 0, len(capDefs))
-	for name := range capDefs {
-		customTraitTypes = append(customTraitTypes, name)
-	}
-
 	transformer := libkurel.NewBuiltinTransformer()
 	// What launcher ships in the binary (go-kure/launcher#1735) registers first, so an
 	// application's own definition or model that names a shipped type is refused.
@@ -160,7 +144,7 @@ func runBuild(cmd *cobra.Command, arg string, opts *buildOptions) error {
 		return errors.Wrap(err, "loading component models")
 	}
 
-	app, err := oam.ParseWithExtraTypes(appData, customTraitTypes, transformer.LowerableTypes())
+	app, err := oam.ParseWithExtraTypes(appData, nil, transformer.LowerableTypes())
 	if err != nil {
 		return errors.Wrapf(err, "parsing application file %q", appPath)
 	}
@@ -178,16 +162,14 @@ func runBuild(cmd *cobra.Command, arg string, opts *buildOptions) error {
 	// The pipeline from here on, profile evaluation to encoded manifests, is the
 	// library's: the order its steps run in is documented where it lives.
 	res, err := libkurel.Render(transformer, libkurel.RenderInput{
-		Application:        app,
-		ApplicationSource:  appPath,
-		PackageName:        packageMeta.Name,
-		PackageVersion:     packageMeta.Version,
-		Profile:            profile,
-		ProfileSource:      opts.profilePath,
-		ClusterID:          opts.clusterID,
-		Namespace:          opts.namespace,
-		CapabilityDefs:     capDefs,
-		StrictCapabilities: opts.strictCapabilities,
+		Application:       app,
+		ApplicationSource: appPath,
+		PackageName:       packageMeta.Name,
+		PackageVersion:    packageMeta.Version,
+		Profile:           profile,
+		ProfileSource:     opts.profilePath,
+		ClusterID:         opts.clusterID,
+		Namespace:         opts.namespace,
 		Warn: func(msg string) {
 			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "warning:", msg)
 		},

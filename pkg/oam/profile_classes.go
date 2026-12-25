@@ -28,6 +28,7 @@ const (
 	ingressClassKind       = "networking.k8s.io/v1/IngressClass"
 	clusterIssuerKind      = "cert-manager.io/v1/ClusterIssuer"
 	clusterSecretStoreKind = "external-secrets.io/v1/ClusterSecretStore"
+	volumeSnapshotKind     = "snapshot.storage.k8s.io/v1/VolumeSnapshotClass"
 )
 
 // networkPolicyKind counts as served only when `apis` names it: an API server
@@ -50,6 +51,7 @@ func classTypes() []classType {
 		{ingressClassKind, "route", []string{"hostnames", "preferred", "trafficFrom", "auth"}},
 		{clusterIssuerKind, "issuer", []string{"zones"}},
 		{clusterSecretStoreKind, "store", []string{"keyPattern"}},
+		{volumeSnapshotKind, "snapshot", []string{"copyStorageClass"}},
 	}
 }
 
@@ -186,6 +188,13 @@ func validateClusterClasses(classes []ClusterClass) error {
 			defaults[kind.propertySet] = who
 		}
 	}
+	// Once every class is read: the StorageClass may stand after the entry.
+	for i, c := range classes {
+		if c.CopyStorageClass != "" && !names[[3]string{storageClassKind, "", c.CopyStorageClass}] {
+			field := fmt.Sprintf("spec.classes[%d].copyStorageClass", i)
+			return profileValidationError(field, fmt.Sprintf("%s: the profile lists no StorageClass %q", field, c.CopyStorageClass))
+		}
+	}
 	return nil
 }
 
@@ -205,6 +214,7 @@ func (c ClusterClass) settings() []string {
 		{"zones", c.Zones != nil},
 		{"keyPattern", c.KeyPattern != ""},
 		{"auth", c.Auth != nil},
+		{"copyStorageClass", c.CopyStorageClass != ""},
 	} {
 		if s.written {
 			stated = append(stated, s.name)
@@ -382,13 +392,14 @@ func checkKeyPattern(pattern string) error {
 	return nil
 }
 
-// refuseEmptyKeyPatterns refuses a keyPattern written empty, which the typed
-// decode reads as one left out.
-func refuseEmptyKeyPatterns(data []byte) error {
+// refuseEmptySettings refuses a keyPattern or a copyStorageClass written empty,
+// which the typed decode reads as one left out.
+func refuseEmptySettings(data []byte) error {
 	var written struct {
 		Spec struct {
 			Classes []struct {
-				KeyPattern *string `yaml:"keyPattern"`
+				KeyPattern       *string `yaml:"keyPattern"`
+				CopyStorageClass *string `yaml:"copyStorageClass"`
 			} `yaml:"classes"`
 		} `yaml:"spec"`
 	}
@@ -396,9 +407,17 @@ func refuseEmptyKeyPatterns(data []byte) error {
 		return errors.Wrap(err, "parsing ClusterProfile")
 	}
 	for i, c := range written.Spec.Classes {
-		if c.KeyPattern != nil && *c.KeyPattern == "" {
-			field := fmt.Sprintf("spec.classes[%d].keyPattern", i)
-			return profileValidationError(field, field+": empty; write a pattern or leave the key out")
+		for _, setting := range []struct {
+			name, want string
+			value      *string
+		}{
+			{"keyPattern", "a pattern", c.KeyPattern},
+			{"copyStorageClass", "a StorageClass of the profile", c.CopyStorageClass},
+		} {
+			if setting.value != nil && *setting.value == "" {
+				field := fmt.Sprintf("spec.classes[%d].%s", i, setting.name)
+				return profileValidationError(field, field+": empty; write "+setting.want+" or leave the key out")
+			}
 		}
 	}
 	return nil
@@ -452,8 +471,8 @@ func findNull(n *yaml.Node, seen map[*yaml.Node]bool) *yaml.Node {
 }
 
 // ClusterClass is one real instance on the cluster: a StorageClass, a Gateway, an
-// IngressClass, a ClusterIssuer or a ClusterSecretStore. A field that its type does
-// not take is refused.
+// IngressClass, a ClusterIssuer, a ClusterSecretStore or a VolumeSnapshotClass. A
+// field that its type does not take is refused.
 type ClusterClass struct {
 	// Name is the instance's name on the cluster.
 	Name string `yaml:"name" json:"name"`
@@ -481,6 +500,9 @@ type ClusterClass struct {
 	// ingress-nginx controller: with another controller the application stays
 	// open.
 	Auth *ClusterAuth `yaml:"auth,omitempty" json:"auth,omitempty"`
+	// CopyStorageClass is the name of the StorageClass, listed in the same
+	// profile, that a point-in-time copy takes beside this VolumeSnapshotClass.
+	CopyStorageClass string `yaml:"copyStorageClass,omitempty" json:"copyStorageClass,omitempty"`
 }
 
 // ClusterAuth is the external sign-in (nginx external auth) of an IngressClass

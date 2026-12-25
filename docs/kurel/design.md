@@ -1203,6 +1203,7 @@ guessing there breaks the application or exposes it.
 | `cert-manager.io/v1/ClusterIssuer` | `public` | Trusted by browsers | A build error: browsers trust a private CA only where it is installed |
 | `cert-manager.io/v1/ClusterIssuer` | `internal` | From the organisation's own CA | The default, with a line in the build report |
 | `external-secrets.io/v1/ClusterSecretStore` | (none) | Stores have no aliases: the profile marks one `default: true`, and the user may pick another per secret in the values (§7.2) | |
+| `snapshot.storage.k8s.io/v1/VolumeSnapshotClass` | (none) | Snapshot classes have no aliases: the profile marks one `default: true`, a trait may name another, and each may name the StorageClass of a backup's copy (`copyStorageClass`) | |
 | any | no class written | The cluster's default for the types the property accepts | A build error only for a trait that cannot work without a class (`certificate`, `expose`), as today |
 
 **The vocabulary is maintained in one place.** One table in launcher (suggested file
@@ -1823,6 +1824,7 @@ class:
 | `httproute` | `gateway.networking.k8s.io/v1/Gateway` |
 | `certificate` | `cert-manager.io/v1/ClusterIssuer` |
 | `external-secret`, `secret` | `external-secrets.io/v1/ClusterSecretStore` (the store; chosen by the profile default or the values, §7.2) |
+| `volsync` | `snapshot.storage.k8s.io/v1/VolumeSnapshotClass` (`volumeSnapshotClassName`) |
 
 A model's own schema declares its class properties the same way: the `postgresql` model declares
 `storage.class` as `type: class` (launcher's `postgresql` type has no storage class property today). Any expression is allowed in a class property, because its result

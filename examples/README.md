@@ -15,9 +15,6 @@ bin/kurel build examples/01-webservice-minimal.yaml \
 Most of these examples are schema-validated in CI (`make validate-manifests`), which builds each
 one and checks the generated manifests against [fluxcd/flux-schema](https://github.com/fluxcd/flux-schema)'s
 `default` (embedded) and `ecosystem` (schemas.fluxoperator.dev) catalogs.
-`custom-capability/app.yaml` is excluded from this — see
-["Why this example cannot be run with `kurel build`"](#why-this-example-cannot-be-run-with-kurel-build)
-below.
 
 ## Application examples
 
@@ -54,7 +51,6 @@ below.
 | [minimal.yaml](cluster-profiles/minimal.yaml) | `staging-minimal` | a `public` IngressClass class (Traefik) | dev/staging with no TLS or secrets |
 | [nginx-certmanager-vault.yaml](cluster-profiles/nginx-certmanager-vault.yaml) | `prod-nginx` | a `public` IngressClass class (NGINX), a `public` ClusterIssuer class (Let's Encrypt), a default ClusterSecretStore class (Vault) | production with NGINX and Vault |
 | [gateway-certmanager-aws.yaml](cluster-profiles/gateway-certmanager-aws.yaml) | `prod-gateway` | a `public` Gateway class, an `internal` IngressClass class (NGINX), an `internal` ClusterIssuer class (internal CA), a default ClusterSecretStore class (AWS Secrets Manager) | production with Gateway API and AWS |
-| [custom-capability.yaml](cluster-profiles/custom-capability.yaml) | `staging-with-redis-sidecar` | a `public` IngressClass class (NGINX), redis-sidecar (custom) | custom-capability library example only |
 
 ## Custom component model example
 
@@ -145,7 +141,7 @@ are in [Shipped definitions and models](../pkg/oam/shipped/README.md#the-workloa
 Directory: [`custom-component/`](custom-component/)
 
 A component type for a custom resource, declared by a `ComponentDefinition` and checked against a
-CRD pinned by digest. Unlike the example below, `kurel build` runs it:
+CRD pinned by digest:
 
 ```bash
 bin/kurel build examples/custom-component --profile examples/custom-component/cluster.yaml
@@ -162,77 +158,3 @@ The check is structural: CRD CEL rules are not evaluated and API-server defaults
 to the emitted object; the environment policy alone reads the object with the CRD's defaults.
 See [Component definitions](../pkg/cmd/kurel/README.md#component-definitions). This example is
 outside `make validate-manifests`, which builds the numbered examples only.
-
-## Custom capability extension example
-
-Directory: [`custom-capability/`](custom-capability/)
-
-| File | Purpose |
-|------|---------|
-| [`app.yaml`](custom-capability/app.yaml) | Application using the custom `redis-sidecar` trait alongside `expose` |
-| [`definitions/redis-sidecar.yaml`](custom-capability/definitions/redis-sidecar.yaml) | CapabilityDefinition schema: validates `image` (required), `maxMemory`, `port` |
-| [`cluster-profiles/custom-capability.yaml`](cluster-profiles/custom-capability.yaml) | ClusterProfile that supplies rendering values for the `redis-sidecar` capability |
-
-### Why this example cannot be run with `kurel build`
-
-Running the following command will fail:
-
-```bash
-bin/kurel build examples/custom-capability/app.yaml \
-  --profile examples/cluster-profiles/custom-capability.yaml \
-  --capability-def examples/custom-capability/definitions/redis-sidecar.yaml
-# Error: transforming application: no handler for Trait Kind "redis-sidecar" (on component "api")
-```
-
-**Two separate mechanisms are involved:**
-
-1. **CapabilityDefinition** (`definitions/redis-sidecar.yaml`) — declares the *schema* for the
-   trait's rendering configuration: required fields, types, and default values. This runs at
-   profile evaluation time to validate and fill defaults on the rendering values coming from the
-   ClusterProfile. It is pure data — no code.
-
-2. **TraitHandler** — a Go struct with an `Apply` method that actually generates Kubernetes
-   objects (Deployments, ConfigMaps, annotations, sidecar containers, etc.) from the resolved
-   trait properties. This must be registered with the Transformer at runtime.
-
-`kurel build` only registers the built-in handlers. When the Transformer reaches
-`type: redis-sidecar` it finds no registered handler and returns the error above.
-
-### Using custom traits from Go
-
-This example is intended for developers building on the kurel library. The workflow:
-
-1. Implement `oam.TraitHandler`:
-
-```go
-type RedisSidecarHandler struct{}
-
-func (h *RedisSidecarHandler) CanHandle(traitType string) bool { return traitType == "redis-sidecar" }
-
-func (h *RedisSidecarHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *stack.Bundle) error {
-    image := trait.Properties["image"].(string)
-    // inject sidecar container into the bundle...
-    return nil
-}
-```
-
-2. Optionally implement `oam.CapabilityAware` if the trait must fail when no matching capability
-   exists in the ClusterProfile.
-
-3. Register the handler and wire capability definitions:
-
-```go
-transformer := oam.NewTransformer(componentHandlers, nil)
-transformer.RegisterTrait("redis-sidecar", &RedisSidecarHandler{})
-
-capDefs, _ := oam.LoadCapabilityDefinitions(defPaths, definitionsDir)
-transformer.SetCapabilityDefs(capDefs)
-```
-
-### Future work
-
-The `passthrough` component type (see example 15) already emits arbitrary CRDs and
-non-standard objects with no Go handler, and a [component model](#custom-component-model-example)
-adds a component type as data. Broader config-driven extensibility — custom *traits* and
-component types checked against a CRD, without Go code — is tracked in
-[issue go-kure/launcher#102](https://github.com/go-kure/launcher/issues/102).
