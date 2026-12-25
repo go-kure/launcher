@@ -12,7 +12,9 @@ type literalSecretData struct{ read func() map[string]any }
 // values of the Secret to write, key to string: the trait then writes that
 // Secret and declares no keys. It is not a property: no document can write it,
 // and no refusal or report prints it. The engine resolves no class for such a
-// trait.
+// trait. A rule's input properties are kept while a provenance report is built,
+// so a rule that makes a secret value passes it on as literal data and never as
+// a property of what it emits.
 //
 // The values are carried beside the properties, so copy the trait and do not
 // rebuild it: a new Trait made from Type and Properties loses them, and is
