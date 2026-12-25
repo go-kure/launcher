@@ -158,10 +158,10 @@ inside a larger expression or in text, or taken from a local, is held to the bou
 bytes, which a data file (at most 1 MiB) and its base64 form can pass.
 
 A failed expression prints no value of an input and no content of a data file. Some refusals are not held to
-that (go-kure/launcher#2131). They come from asking a component without `forEach` for its outputs: its kind
-words its own refusal and can quote a property; the refusal of an invalid `objectName`, or of a generated name
-for a component whose type is a model, quotes the name; and the list of the output keys that a component declares
-can hold a volume name.
+that (go-kure/launcher#2131). Asking a component without `forEach` for its outputs can fail in words that quote
+what a property holds: its kind's own refusal, or that of an invalid `objectName`, label or annotation, or of a
+generated name for a component whose type is a model. And the refusal of a read of an output lists the output keys
+that the component declares, which can hold a volume name.
 
 A package gives at most 50 components (`model.MaxComponents`), and at least one. A component whose type is a
 model is lowered later, by `Transform`, under that build's own limits. `Expand` has no limit over the whole
