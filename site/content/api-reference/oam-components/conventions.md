@@ -176,14 +176,19 @@ way. Three things differ from their types:
 
 ### MariaDB kinds
 
-`mariadb-backup`, `mariadb-physicalbackup`, `mariadb-restore` and `mariadb-sqljob` publish their
-fields to the full depth too, with the required marks of the CRDs of the linked mariadb-operator
-module.
+`mariadb`, `mariadb-backup`, `mariadb-physicalbackup`, `mariadb-restore` and `mariadb-sqljob`
+publish their fields to the full depth too, with the required marks of the CRDs of the linked
+mariadb-operator module.
 
-Documents that built before still build, with one exception: the schema check now refuses a value
-outside a published set under a key written in another letter case (`tolerations[].Effect`);
-before, only `effect` was held to the set. A required field left out was refused before and is now
-refused by the schema check. `mariadb` is not published to full depth.
+The schema check refuses some documents that built before:
+
+- a value outside a published set under a key written in another letter case
+  (`tolerations[].Effect`, `service.Type`); before, only the key as published was held to the set;
+- on `mariadb`, a value outside the set of `replication.replica.gtid`, or of the `imagePullPolicy`
+  of `metrics.exporter` or of the `agent` or `initContainer` of `galera` or `replication`. The API
+  server refuses these values.
+
+A required field left out was refused before and is now refused by the schema check.
 
 ### Cilium, MetalLB and Garage kinds
 
@@ -839,7 +844,7 @@ that parent is authored. A `null` there counts as left out and is refused too: a
 value may be unset leaves out an optional parent instead.
 
 The kinds published to full depth (the core Kubernetes, Gateway API, cert-manager, External
-Secrets, CloudNativePG, Flux, MariaDB job, Cilium, MetalLB and Garage kinds, and the Prometheus
+Secrets, CloudNativePG, Flux, MariaDB, Cilium, MetalLB and Garage kinds, and the Prometheus
 operator kinds) require, under an optional parent too:
 
 - every generated path and every field a kind's own check refuses (`gateway`

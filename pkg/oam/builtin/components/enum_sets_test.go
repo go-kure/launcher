@@ -685,9 +685,9 @@ func (w *enumWalk) set(path string, owner reflect.Type, field string, typ reflec
 		return
 	}
 	// The CRD of an External Secrets, CloudNativePG, Prometheus operator or
-	// MariaDB job kind decides:
+	// MariaDB kind decides:
 	// where it has the field and puts no set on it, none has to be published.
-	crdDecides := slices.Contains(completedKinds, w.kind) || strings.HasPrefix(w.kind, "mariadb-")
+	crdDecides := slices.Contains(completedKinds, w.kind) || strings.HasPrefix(w.kind, "mariadb")
 	if len(enum) == 0 && crdDecides && components.CRDHoldsNoSet(w.t, w.kind, path) {
 		return
 	}

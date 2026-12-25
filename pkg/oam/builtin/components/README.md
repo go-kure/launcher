@@ -1221,9 +1221,8 @@ Opening lines of an entry:
   (namespaced) unless another counted handler declares the kind. The operator's API type
   is the only source of the schema's key set
   (`TestMariadbKinds_SchemaCoversSpec` holds it both ways), so a field the operator adds,
-  removes or retypes fails a test at the next version bump. The four job kinds publish every
-  field below the top level too (`withAPIDepth`), with the CRD's required marks. `mariadb` is not
-  published to full depth. The kinds are built on
+  removes or retypes fails a test at the next version bump. All five publish every
+  field below the top level too (`withAPIDepth`), with the CRD's required marks. The kinds are built on
   `policyHeldKind` and applied by **one walk of the decoded type**
   (`mariadb_common.go`, `mariadbWalk`), not by a list of paths: every `ResourceRequirements`
   gets the cpu and memory maxima, every `SecurityContext` gets `privileged` and the
