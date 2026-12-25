@@ -193,7 +193,7 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 	}
 
 	if len(class.TrafficFrom) == 0 {
-		lctx.Warnf("the class %q states no trafficFrom, so no NetworkPolicy admits its traffic", class.Name)
+		lctx.Warnf("the class %q states no trafficFrom, so the trait adds no NetworkPolicy rule for its traffic", class.Name)
 	} else if err := emitted.RenderReserved("networkPolicy", map[string]any{"trafficSources": trafficSources(class.TrafficFrom)}); err != nil {
 		return oam.LoweringResult{}, errors.Wrap(err, "expose trait")
 	}

@@ -734,7 +734,7 @@ object named, and is not read as holding no key.
 - The labels the wrapper stamps, and a bundle's labels and annotations, are added after the
   check and never read.
 - The annotations the platform sets on an Ingress: the ones the `expose` rule writes from a
-  capability value or one of its typed properties (`cert-manager.io/cluster-issuer`,
+  class of the profile or one of its typed properties (`cert-manager.io/cluster-issuer`,
   `nginx.ingress.kubernetes.io/ssl-redirect`, `force-ssl-redirect`, `auth-url`,
   `auth-signin`, `auth-response-headers`), and the ones a rendering of the `ingress`
   capability supplies (a map of strings, a `map[string]string` as well as a

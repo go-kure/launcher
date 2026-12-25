@@ -13,7 +13,7 @@ its own under its own `apiVersion`; this page does not cover it (see the `pkg/oa
 | Kind | Who writes it | What it holds |
 |---|---|---|
 | `Application` | The application author | `components[]`, each with a `type` and `properties`, and `traits[]` that decorate them. |
-| `ClusterProfile` | The platform operator | The choices a cluster makes: the classes it offers (such as its IngressClasses), and for each capability (such as `external-secret`), how it is rendered. |
+| `ClusterProfile` | The platform operator | The choices a cluster makes: the classes it offers (such as its IngressClasses), and for each capability (such as `volsync`), how it is rendered. |
 | `CapabilityDefinition` | Whoever defines a capability | The schema of a capability's rendering: the keys a `ClusterProfile` binding for it may hold. |
 | `Package` | A package author | The `kurel.yaml` descriptor: the declarations of the package's build-time parameters. It sits next to the `Application` file (`app.yaml`) in a package directory and holds no template. |
 
@@ -128,10 +128,10 @@ spec:
       serves: [public]
 ```
 
-It builds an `HTTPRoute` where the other profile built the `Ingress`. The `rules[].host` and `paths` form above is
-converted only on the ingress path: the gateway path reads the host from the top-level
-`hostnames` list. So a document meant for both clusters writes `hostnames`, and the cluster's
-choice alone then decides the object.
+The application above does not build on it: `rules[].host` and `paths` are the form of an
+Ingress, and a Gateway class refuses them. Written with `hostnames` instead, the same application
+builds an `HTTPRoute` where the other profile built the `Ingress`. So a document meant for both
+clusters writes `hostnames`, and the cluster's choice alone then decides the object.
 
 ## What launcher leaves to others
 

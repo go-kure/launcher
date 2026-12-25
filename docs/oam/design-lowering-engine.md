@@ -276,9 +276,8 @@ component rule writes by hand is sealed likewise, because it is launcher's own o
 for an `AuthoredTraitEmitter` rule, whose hand-written traits stay authored.
 `TestExposeRule_SealedGuard_ExtraIngressCapabilityIgnored`
 (`pkg/kurel/expose_sealed_test.go`) proves the guard does something: it fails when
-the guard is removed (verified by hand) and passes with it in place, confirming a
-profile defining *both* `expose` and `ingress` capabilities produces byte-identical
-output to one defining `expose` alone.
+the guard is removed (verified by hand) and passes with it in place, confirming that
+an `ingress` capability beside the profile's classes leaves the output byte-identical.
 
 **Purity is checked two ways.** `pkg/kurel/lowering_purity_test.go` runs each
 built-in rule eight times on identical inputs (with another rule run in between) and

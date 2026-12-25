@@ -27,8 +27,8 @@ the `ingress` trait's `platformAnnotations`). Some deeply nested or K8s-adjacent
 enumerates its fields and sets `additionalProperties: false` (unknown keys rejected), matching the
 downstream single-owner adoption of these builtins. `prune-protection` and
 `force-replace` accept no properties of their own and so declare an empty schema (the
-engine-owned `scope` is still accepted, as on every trait but `pvc`, `certificate` and
-`external-secret`, which refuse it); any other authored key is a build
+engine-owned `scope` is still accepted, as on every trait but `pvc`, `certificate`,
+`external-secret` and `expose`, which refuse it); any other authored key is a build
 error. `topology-spread` declares `workload` alone (go-kure/launcher#2023). Every property (including nested object fields and
 array item schemas at every depth) carries a `Description`, surfaced in the downstream runtime's generated Handler
 API Reference.
@@ -52,7 +52,7 @@ each of its properties lands on the trait it emits, read through
 
 Capability-injected fields are **not** marked `Required` in a handler's schema, because
 they are supplied by capability rendering (validated in `ValidateAndApplyDefaults`), not by
-the OAM author — e.g. `external-secret`'s `secretStoreRef` is optional in the user-facing schema.
+the OAM author — e.g. `volsync`'s `volumeSnapshotClassName` is optional in the user-facing schema.
 Marking a capability-injected field user-required would make a consumer's schema
 preflight reject every valid use of the trait.
 
@@ -227,7 +227,7 @@ A key of the other form is refused, so that no host or path is dropped. `hostnam
 on both; a path that builds on both kinds cannot be written today.
 
 The class also says which host names it accepts (`hostnames`), where its traffic comes from
-(`trafficFrom`, without which no NetworkPolicy admits it, with a warning) and, on an
+(`trafficFrom`; without it the trait adds no NetworkPolicy rule for that traffic, and warns) and, on an
 IngressClass, which sign-in it offers (`auth`). An `expose` or `expose.<scope>` capability
 binding is refused. So are the properties the binding used to take, each with where its value
 is stated now: `controllerType`, `ingressClassName`, `gatewayName` and `gatewayNamespace`
@@ -280,7 +280,9 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
   `auth.signinURL` and `auth.responseHeaders`. These annotations work with ingress-nginx only:
   on another controller the application stays open. `allowedGroups` must be non-empty, and the
   class must state `auth` or the trait is rejected. The groups go to the sign-in as one
-  comma-separated list, each name query-escaped; a name that holds a comma is refused.
+  comma-separated list, each name query-escaped; a name that holds a comma is refused. A
+  null `allowedGroups` written in a document is refused; a null from a model or another
+  rule leaves the route without a sign-in.
 - **The annotations expose writes** (go-kure/launcher#790). On the ingress path the rule
   writes up to six annotations: `cert-manager.io/cluster-issuer`, and under
   `nginx.ingress.kubernetes.io/` the keys `ssl-redirect`, `force-ssl-redirect`, `auth-url`,
@@ -307,7 +309,7 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
 
 ## The external-secret trait
 
-The platform — not the app — chooses the store:
+The Cluster Profile, not a capability binding, lists the stores an application may name:
 
 - **external-secret** → `store`: the name of a `ClusterSecretStore` class of the profile
   (`external-secrets.io/v1/ClusterSecretStore` under `spec.classes`), or nothing for the default
@@ -2200,7 +2202,7 @@ trait's `scaleTargetRef`, a routing trait's own backend Service, and the `rbac` 
 `(*Trait).ComponentObjectName()`: the component name where the object carries it, and empty
 on a trait built outside a transform.
 
-A routing trait's `scope` (on `ingress`, `httproute`, and `expose`, which hands its own on) is
+A routing trait's `scope` (on `ingress` and `httproute`) is
 a part of a generated name, not a name: its length is never
 refused, because the name it ends is shortened, but a character an object name cannot hold is,
 checked on the name as built so the digest cannot hide it. Beside an authored `name` the scope
