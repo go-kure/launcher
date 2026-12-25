@@ -11,8 +11,8 @@ set -eu
 
 mark=$1
 cache=$(go env GOCACHE)
-used=$(mktemp)
-trap 'rm -f "$used"' EXIT
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
 
 count() {
 	find "$cache" -mindepth 2 -maxdepth 2 -type f -name "*-$1" | wc -l
@@ -22,10 +22,11 @@ outputs=$(count d)
 
 find "$cache" -mindepth 2 -maxdepth 2 -type f -name '*-a' ! -newer "$mark" -delete
 # An index entry is one line: version, action id, output id, size, time.
-find "$cache" -mindepth 2 -maxdepth 2 -type f -name '*-a' -exec awk '{ print $3 "-d" }' {} + >"$used"
-find "$cache" -mindepth 2 -maxdepth 2 -type f -name '*-d' |
-	awk -v used="$used" 'BEGIN { while ((getline name <used) > 0) keep[name] = 1 }
-		{ n = split($0, part, "/"); if (!(part[n] in keep)) print }' |
-	xargs -r rm -f
+find "$cache" -mindepth 2 -maxdepth 2 -type f -name '*-a' -exec awk '{ print $3 "-d" }' {} + >"$tmp/named"
+# One step per line, not a pipe: a step that fails must stop the script before anything is removed.
+find "$cache" -mindepth 2 -maxdepth 2 -type f -name '*-d' >"$tmp/outputs"
+awk 'FILENAME == ARGV[1] { keep[$0] = 1; next }
+	{ n = split($0, part, "/"); if (!(part[n] in keep)) print }' "$tmp/named" "$tmp/outputs" >"$tmp/drop"
+xargs -r rm -f <"$tmp/drop"
 
 echo "prune-go-cache: index entries $entries -> $(count a), outputs $outputs -> $(count d)"
