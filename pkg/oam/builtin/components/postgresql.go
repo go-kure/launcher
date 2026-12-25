@@ -314,6 +314,24 @@ func (r PostgresqlRule) parse(component *oam.Component) (*PostgresqlConfig, erro
 	return r.parseAt(component, oam.ImageLevelTagged)
 }
 
+// parsePostgresqlVersion reads the version property, "16" where none is written.
+// An authored "" is refused rather than read as omitted: it is more likely a
+// templating slip than a request for the default, and kept as a value it
+// formatted the default image with an empty tag, which only the image pull
+// rejected (go-kure/launcher#539).
+func parsePostgresqlVersion(props map[string]any) (string, error) {
+	version, present, err := parseRawStringField(props, "version", "version")
+	switch {
+	case err != nil:
+		return "", err
+	case !present:
+		return "16", nil
+	case version == "":
+		return "", errors.Errorf("version: must not be empty; omit it to default to %q", "16")
+	}
+	return version, nil
+}
+
 // parseAt is parse holding the pooler image to the given level
 // (go-kure/launcher#1644). LowerComponent passes the level of its lowering
 // context; Parse, which has no context, holds it to the tagged rule.
@@ -346,20 +364,13 @@ func (PostgresqlRule) parseAt(component *oam.Component, level oam.ImageReference
 		}
 	}
 
-	// An authored "" is refused rather than read as omitted: it is more likely a
-	// templating slip than a request for the default, and kept as a value it
-	// formatted the default image with an empty tag, which only the image pull
-	// rejected (go-kure/launcher#539). Refused before imageName is read, so the
-	// document's validity does not depend on whether imageName overrides the tag.
-	config.Version = "16"
-	if version, present, err := parseRawStringField(props, "version", "version"); err != nil {
+	// Refused before imageName is read, so the document's validity does not
+	// depend on whether imageName overrides the tag.
+	version, err := parsePostgresqlVersion(props)
+	if err != nil {
 		return nil, err
-	} else if present {
-		if version == "" {
-			return nil, errors.Errorf("version: must not be empty; omit it to default to %q", "16")
-		}
-		config.Version = version
 	}
+	config.Version = version
 
 	config.StorageSize = "1Gi"
 	// explicitStorageSize takes the parser's presence, not `props[...] != nil`: a

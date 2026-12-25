@@ -187,12 +187,30 @@ func TestImages(t *testing.T) {
 		}
 	})
 
-	// A looped entry, since Expand asks no outputs of one and so takes it.
-	t.Run("a model that refuses its properties", func(t *testing.T) {
-		_, err := list(t, "  components:\n    - id: db\n      name: \"${ self.name }-${ string(i) }\"\n      type: postgresql@v1\n"+
-			"      forEach: {as: i, in: \"${ [1] }\"}\n      properties: {version: \"\"}\n")
-		if err == nil || !strings.Contains(err.Error(), "package hello.example.org: component id db: version: must not be empty") {
-			t.Errorf("error = %v", err)
+	// A looped postgresql, since Expand asks no outputs of one and so takes
+	// properties that the build would refuse.
+	looped := func(properties string) string {
+		return "  components:\n    - id: db\n      name: \"${ self.name }-${ string(i) }\"\n      type: postgresql@v1\n" +
+			"      forEach: {as: i, in: \"${ [1] }\"}\n      properties: " + properties + "\n"
+	}
+	for _, tc := range []struct{ name, properties, want string }{
+		{"an empty version", `{version: ""}`, "version: must not be empty"},
+		{"a version that forms no image", `{version: "16 hidden"}`, "version: is not a tag of the default image"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := list(t, looped(tc.properties))
+			if err == nil || !strings.Contains(err.Error(), "package hello.example.org: component id db: "+tc.want) || strings.Contains(err.Error(), "hidden") {
+				t.Errorf("Images = %+v, %v", got, err)
+			}
+		})
+	}
+
+	// What a build's policy judges, the list does not: a policy of the level any
+	// takes this pooler image.
+	t.Run("an untagged pooler image", func(t *testing.T) {
+		got, err := list(t, looped("{pooler: {enabled: true, image: example/pooler}}"))
+		if want := []kurel.Image{postgres("16", db)}; err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("Images = %+v, %v; want %+v", got, err, want)
 		}
 	})
 
