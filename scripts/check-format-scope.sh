@@ -130,6 +130,7 @@ ACCEPT_PATHS=(
   pkg/oam/package.go
   pkg/oam/profile.go
   pkg/oam/profile_classes.go
+  pkg/oam/profile_questions.go
   pkg/oam/class.go
   pkg/oam/vocabulary.go
   pkg/oam/property_validate.go
