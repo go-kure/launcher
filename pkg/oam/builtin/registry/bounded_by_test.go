@@ -1659,8 +1659,8 @@ func traitDerivableRows() []boundRow {
 func TestBoundedBy_TraitDerived(t *testing.T) {
 	ids := registry.ComponentTypeIDs()
 	// Publishing every handler's schema is costly, so the rows read their component
-	// nodes from one published set. The check after the rows holds that none wrote
-	// to it.
+	// nodes from one published set. The check after the rows fails on a change a
+	// row left in it.
 	components := newTransformer().HandlerSchemas().Components
 	for _, r := range traitDerivableRows() {
 		t.Run(r.key()+" by "+r.change[0].at, func(t *testing.T) {
