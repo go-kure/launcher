@@ -51,12 +51,12 @@ that wants them, but nothing in the current codebase reads them.
 type ConfigmapRendering struct{}
 ```
 
-No built-in rendering struct has a field left, so every key of a built-in binding is a build
-error.
+No built-in rendering struct has a field left, so a built-in handler that validates its
+rendering refuses every key.
 
 ### 2.2 The `ValidateAndApplyDefaults` interface
 
-A built-in trait handler that takes a capability binding implements:
+A built-in trait handler that validates its rendering implements:
 
 ```go
 // ValidateAndApplyDefaults is implemented by handlers whose rendering keys have a
