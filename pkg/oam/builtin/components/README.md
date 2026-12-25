@@ -1862,6 +1862,10 @@ See [Conventions](/site/content/api-reference/oam-components/conventions.md#the-
 
 See [Conventions](/site/content/api-reference/oam-components/conventions.md#the-pod-templates-labels-and-annotations-podmetadata).
 
+A Go caller writes it with `PodMetadata.ApplyTo(obj, template)`, where `obj` is the object that
+holds the template: a refusal of a label under the component, application or part label's key
+names that object (go-kure/launcher#2134).
+
 ### A label selector's match expressions
 
 See [Conventions](/site/content/api-reference/oam-components/conventions.md#a-label-selectors-match-expressions).
