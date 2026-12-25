@@ -385,12 +385,18 @@ func TestVMDepth_RefusesNewSets(t *testing.T) {
 }
 
 // TestVMDepth_RefusesScalarVPA holds that a section's vpa, which its CRD says is
-// an object, is refused as anything else.
+// an object, is refused as a value of another type, and that a null one reads as
+// left out.
 func TestVMDepth_RefusesScalarVPA(t *testing.T) {
-	props := map[string]any{"retentionPeriod": "30d", "vmstorage": map[string]any{"vpa": "auto"}}
-	_, err := buildWorkload("vm-cluster", props)
-	if err == nil || !strings.Contains(err.Error(), "vmstorage.vpa") {
+	build := func(vpa any) error {
+		_, err := buildWorkload("vm-cluster", map[string]any{"retentionPeriod": "30d", "vmstorage": map[string]any{"vpa": vpa}})
+		return err
+	}
+	if err := build("auto"); err == nil || !strings.Contains(err.Error(), "vmstorage.vpa") {
 		t.Errorf("err = %v, want vmstorage.vpa refused", err)
+	}
+	if err := build(nil); err != nil {
+		t.Errorf("null vpa: %v, want it read as left out", err)
 	}
 }
 
