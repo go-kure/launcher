@@ -67,6 +67,8 @@ func TestImages_ReferencePackages(t *testing.T) {
 			replaced: []string{
 				`"${ inputs.host != null ? inputs.host : 'notes.' + platform.domain(inputs.exposure, 'localtest.me') }"`, `"${ 'notes.localtest.me' }"`,
 				`components.db.name + '-rw'`, `'db-rw'`,
+				// A conditional of a map and null does not compile yet.
+				`: null }`, `: {'host': '', 'port': 0, 'name': '', 'sslMode': ''} }`,
 				"        storage:\n          class: fast                 # new in this design (6.3)\n", "",
 				"        credentialsSecret: \"${ secrets.db.name }\"    # not a property of the type yet (design section 13)\n", "",
 				` && platform.hasAPI('operator.victoriametrics.com/v1beta1/VMServiceScrape')`, "",
@@ -185,8 +187,10 @@ func TestImages(t *testing.T) {
 		}
 	})
 
+	// A looped entry, since Expand asks no outputs of one and so takes it.
 	t.Run("a model that refuses its properties", func(t *testing.T) {
-		_, err := list(t, "  components:\n    - id: db\n      type: postgresql@v1\n      properties: {version: \"\"}\n")
+		_, err := list(t, "  components:\n    - id: db\n      name: \"${ self.name }-${ string(i) }\"\n      type: postgresql@v1\n"+
+			"      forEach: {as: i, in: \"${ [1] }\"}\n      properties: {version: \"\"}\n")
 		if err == nil || !strings.Contains(err.Error(), "package hello.example.org: component id db: version: must not be empty") {
 			t.Errorf("error = %v", err)
 		}
