@@ -350,8 +350,9 @@ expressions as well, and so does the list: an incomplete one is refused by this
 rule, a complete one by the rule below, in Validation (a rule with a
 `nodeSelector`). A rule label without its `key` is
 refused earlier, by Cilium's own decoding. An authored empty value in a
-required field is not checked, a match expression's `operator` apart (Fixed
-sets, above): it is the API server's to refuse.
+required field is the API server's to refuse, but for two: a match expression's
+`operator`, which the schema check refuses (Fixed sets, above), and a rule
+label's `key`, which the decoding refuses.
 
 **The list is kept by hand, not generated**, as the
 `cilium-clusterwidenetworkpolicy` kind's is, while the other Cilium kinds' lists
@@ -1062,7 +1063,8 @@ A null entry of `specs` is refused by its path.
   `dns`.
 - the value rules the schema does not publish: patterns, ranges, lengths and
   formats (a port, a CIDR), and an authored empty value in a required field,
-  a match expression's `operator` apart, which the schema check refuses;
+  apart from a match expression's `operator`, which the schema check refuses,
+  and a rule label's `key`, which Cilium's decoding refuses;
 - what Cilium's own reader refuses of an object the API server has admitted
   (which peers may be combined, a port's range). The `cilium-networkpolicy`
   kind leaves these too;
