@@ -13,7 +13,7 @@ import (
 
 // These tests pin a cluster whose IngressClass and Gateway serve the same
 // aliases (go-kure/launcher#2170): which of the two each route trait takes, and
-// how `classType` on `expose` chooses the other one.
+// how `classType` on `expose` chooses one.
 
 // pairProfile is that cluster. def names the default class, "nginx" or "edge",
 // or is "" for none; swapped lists the Gateway first.

@@ -283,7 +283,7 @@ class; the type of the class decides between an `httproute` and an `ingress` tra
   not stand in for either.
 - Where an IngressClass and a Gateway both serve the alias, the one of the default route class's
   type is taken (go-kure/launcher#2170). `classType: ingress` or `classType: gateway` takes the
-  other for this exposure; it names a type, never a class. With no default route class and no
+  class of that type for this exposure, whatever the default is; it names a type, never a class. With no default route class and no
   `classType` the build fails and names both classes. A `classType` whose type serves the alias
   with no class fails and names the class that does.
 - Without `class` the trait takes the default class of the two types, or of the `classType`

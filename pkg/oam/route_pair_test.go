@@ -40,14 +40,22 @@ func TestRouteAlias_ServedByBothTypes(t *testing.T) {
 				resolved, _, resolveErr := LoweringContext{classes: classes}.ResolveClass("class", both, "public")
 				domain, ok, domainErr := spec.RouteDomain("public")
 				if tc.want == "" {
-					for _, got := range []error{err, resolveErr, domainErr} {
-						if got == nil || !strings.Contains(got.Error(), `IngressClass "web"`) || !strings.Contains(got.Error(), `Gateway "edge"`) ||
-							!strings.Contains(got.Error(), `both serve "public"`) || !strings.Contains(got.Error(), "`classType: gateway`") {
-							t.Errorf("error = %v, want one naming both classes and the field", got)
+					// The same text in both list orders; `classType` answers no domain.
+					const field, host = "`classType: gateway`", "write the host without `platform.domain`"
+					for _, got := range []struct {
+						err error
+						way string
+					}{{err, field}, {resolveErr, field}, {domainErr, host}} {
+						if got.err == nil || !strings.Contains(got.err.Error(), `Gateway "edge" and IngressClass "web" of the Cluster Profile both serve "public"`) ||
+							!strings.Contains(got.err.Error(), got.way) {
+							t.Fatalf("error = %v, want one naming both classes and %s", got.err, got.way)
 						}
-						if errors.Is(got, ErrMissingClass) {
-							t.Errorf("error %v says a class is missing", got)
+						if errors.Is(got.err, ErrMissingClass) {
+							t.Errorf("error %v says a class is missing", got.err)
 						}
+					}
+					if strings.Contains(domainErr.Error(), "classType") {
+						t.Errorf("error %v names a field that answers no domain", domainErr)
 					}
 				} else {
 					if err != nil || resolveErr != nil || domainErr != nil {
