@@ -1,0 +1,166 @@
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMAlert
+metadata:
+  labels:
+    launcher.gokure.dev/application: shop
+    launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
+  name: web
+  namespace: demo
+spec:
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: disk
+            operator: Exists
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchExpressions:
+          - key: app
+            operator: In
+            values:
+            - metrics
+          matchLabels:
+            team: a
+        topologyKey: kubernetes.io/hostname
+  configMaps:
+  - extra
+  configReloaderResources: {}
+  datasource:
+    url: http://metrics:8428
+  dnsConfig:
+    nameservers:
+    - 10.0.0.10
+  dnsPolicy: ClusterFirst
+  evaluationInterval: 30s
+  externalLabels:
+    cluster: a
+  extraArgs:
+    team: a
+  extraEnvs:
+  - name: TOKEN
+    valueFrom:
+      secretKeyRef:
+        key: key
+        name: token
+  image:
+    pullPolicy: IfNotPresent
+    repository: victoriametrics/image
+    tag: v1.0.0
+  imagePullSecrets:
+  - name: registry
+  license:
+    keyRef:
+      key: key
+      name: license
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: 8429
+  logFormat: json
+  logLevel: WARN
+  managedMetadata:
+    annotations:
+      team: a
+    labels:
+      team: a
+  nodeSelector:
+    team: a
+  notifiers:
+  - url: http://alerts:9093
+  podMetadata:
+    annotations:
+      team: a
+    labels:
+      team: a
+  priorityClassName: high
+  remoteRead:
+    url: http://metrics:8428
+  remoteWrite:
+    concurrency: 2
+    url: http://metrics:8428
+  replicaCount: 1
+  resources:
+    limits:
+      cpu: 100m
+      memory: 64Mi
+    requests:
+      cpu: 100m
+      memory: 64Mi
+  ruleSelector:
+    matchLabels:
+      team: a
+  secrets:
+  - token
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+      - ALL
+    runAsNonRoot: true
+    runAsUser: 1000
+  serviceAccountName: metrics
+  serviceScrapeSpec:
+    attach_metadata: {}
+    endpoints:
+    - attach_metadata: {}
+      interval: 30s
+      port: http
+      relabelConfigs:
+      - source_labels:
+        - a
+        sourceLabels:
+        - a
+        target_label: b
+        targetLabel: b
+    jobLabel: job
+    namespaceSelector: {}
+    selector:
+      matchExpressions:
+      - key: app
+        operator: In
+        values:
+        - metrics
+      matchLabels:
+        team: a
+  serviceSpec:
+    metadata:
+      labels:
+        team: a
+      name: extra
+    spec:
+      ports:
+      - name: http
+        port: 8429
+        targetPort: http
+      selector:
+        team: a
+      type: ClusterIP
+  tolerations:
+  - effect: NoSchedule
+    key: m
+    operator: Equal
+    value: "yes"
+  topologySpreadConstraints:
+  - labelSelector:
+      matchExpressions:
+      - key: app
+        operator: In
+        values:
+        - metrics
+      matchLabels:
+        team: a
+    maxSkew: 1
+    topologyKey: zone
+    whenUnsatisfiable: ScheduleAnyway
+  volumeMounts:
+  - mountPath: /scratch
+    name: scratch
+  volumes:
+  - emptyDir:
+      sizeLimit: 1Gi
+    name: scratch
