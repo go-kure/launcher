@@ -1773,8 +1773,10 @@ go-kure/launcher#1079). The literal `secret` and the `configmap` configs also sa
 `IsFluxNamespaceInputObject() bool` that their object is the ConfigMap or Secret itself, with the
 content the author gave it; the `certificate` and `external-secret` configs, whose object's
 controller makes it, do not. Such a trait object in the group of the Flux object that requires it,
-or an earlier one, admits a Certificate or ExternalSecret component of a later group that writes
-into that Secret: it is already there (go-kure/launcher#1086).
+or an earlier one, satisfies the order check for a Certificate or ExternalSecret component of a later
+group that writes into that Secret: it is already there (go-kure/launcher#1086). The collision check
+still refuses the two where the operator creates that Secret, so of these only an ExternalSecret under
+`creationPolicy` `CreateOrMerge` builds (go-kure/launcher#2157).
 
 The `helm` component's `valuesMode: configMap` relies on this: its rule appends a synthesized
 `configmap` trait holding the values to the `helmrelease` it lowers to, and names that ConfigMap
@@ -1862,9 +1864,9 @@ application labels only, no `gokure.dev/component` label, and `metadata`, `prune
 declares it, so moving a declaration does not change the object.
 
 **Cluster limits the build cannot see.** It does not check that the Secret or the store key exists,
-and a changed Secret restarts no pod. It does not compare the name of the Secret the operator writes
-with a Secret a `manifests` or `passthrough` component carries: under one name both write one
-object, and each can overwrite the other's data.
+and a changed Secret restarts no pod. The name of the Secret the operator creates is compared with
+what the build generates: a Secret that a `manifests` or `passthrough` component carries under that
+name is refused (go-kure/launcher#2157).
 
 ### A Secret with literal values
 

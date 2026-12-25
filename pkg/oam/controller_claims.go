@@ -47,10 +47,11 @@ func (c controllerClaim) String() string {
 
 // controllerClaims returns the claims obj makes, read as keyedObjects keys it:
 // for a HelmRelease with a chart template, the source helm-controller generates
-// from it (GeneratedChartSource), and for a ReplicationDestination with a restic
-// mover, the claims VolSync provisions for it (volsyncDestinationClaims). Both
-// callers refuse an object that states no kind before they ask, so obj's stated
-// kind names the claimant.
+// from it (GeneratedChartSource), for a ReplicationDestination with a restic
+// mover, the claims VolSync provisions for it (volsyncDestinationClaims), and
+// for a Certificate or an ExternalSecret, the Secret its operator writes
+// (writtenSecretClaims). Both callers refuse an object that states no kind
+// before they ask, so obj's stated kind names the claimant.
 func controllerClaims(obj client.Object) ([]controllerClaim, error) {
 	gvk := obj.GetObjectKind().GroupVersionKind()
 	by := objectIdentity{group: gvk.Group, kind: gvk.Kind, namespace: obj.GetNamespace(), name: obj.GetName()}
@@ -65,7 +66,75 @@ func controllerClaims(obj client.Object) ([]controllerClaim, error) {
 			controller: "helm-controller", what: "chart.kind " + src.Kind,
 		}}, nil
 	}
+	if claims := writtenSecretClaims(obj, by); claims != nil {
+		return claims, nil
+	}
 	return volsyncDestinationClaims(obj, by)
+}
+
+// writtenSecretClaims returns the claim on the Secret an operator writes for
+// obj: cert-manager for a Certificate (spec.secretName), the External Secrets
+// operator for an ExternalSecret (externalSecretTargetName). The operator
+// creates the Secret of that name, so a Secret an application generates under it
+// has two writers (go-kure/launcher#2157). An object whose Secret name cannot be
+// read, or is still an expression, claims nothing: this adds no refusal of the
+// object itself.
+func writtenSecretClaims(obj client.Object, by objectIdentity) []controllerClaim {
+	certificate := by.group == certManagerGroup && by.kind == "Certificate"
+	if !certificate && (by.group != externalSecretsGroup || by.kind != "ExternalSecret") {
+		return nil
+	}
+	content, err := objectContent(obj)
+	if err != nil {
+		return nil
+	}
+	spec, ok := content["spec"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	controller, what := "cert-manager", "spec.secretName"
+	name, _ := spec["secretName"].(string)
+	if !certificate {
+		controller, what = "external-secrets", "spec.target"
+		name = externalSecretTargetName(spec, by.name)
+	}
+	if name == "" || strings.Contains(name, "${") {
+		return nil
+	}
+	return []controllerClaim{{
+		id:         objectIdentity{kind: "Secret", namespace: by.namespace, name: name},
+		by:         by,
+		controller: controller, what: what,
+	}}
+}
+
+// externalSecretTargetName returns the name of the Secret the External Secrets
+// operator creates for an ExternalSecret named own with this spec, or "" when
+// it creates none: under creationPolicy Merge, None or CreateOrMerge, under a
+// policy the API does not know, and for a generic target (target.manifest).
+func externalSecretTargetName(spec map[string]any, own string) string {
+	target, ok := spec["target"].(map[string]any)
+	if !ok && spec["target"] != nil {
+		return ""
+	}
+	switch target["creationPolicy"] {
+	case nil, "", "Owner", "Orphan":
+	default:
+		return ""
+	}
+	if target["manifest"] != nil {
+		return ""
+	}
+	switch name := target["name"].(type) {
+	case nil:
+		return own
+	case string:
+		if name == "" {
+			return own
+		}
+		return name
+	}
+	return ""
 }
 
 // replicationDestinationKind is the kind of the object VolSync provisions

@@ -174,7 +174,10 @@ and does not look for the issuer in the document. To have an `issuer` or
 the component name, or its `objectName`. cert-manager reads an `issuerRef`
 without a `kind` as an Issuer of the Certificate's namespace. The Secret
 `secretName` names is cert-manager's to create, and the component emits
-none; a Secret an issuer refers to is read in the Issuer's namespace, and
+none. The build holds that name as generated, so a Secret the document carries
+under it is refused, and so is the Secret an ExternalSecret creates
+(go-kure/launcher#2157; see [Transform and lowering](../oam/transform-and-lowering.md)).
+A Secret an issuer refers to is read in the Issuer's namespace, and
 for a ClusterIssuer in the namespace cert-manager is configured with.
 
 **Beside the `certificate` trait.** The trait derives a Certificate for the

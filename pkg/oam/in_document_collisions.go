@@ -257,8 +257,9 @@ func withMissing(m, bundleValues map[string]string) map[string]string {
 // ErrGeneratedObjectCollision (errors.Is); its text is the one it has always had.
 //
 // An object a controller generates for a generated object is held as generated
-// too (controllerClaims): the OCIRepository helm-controller generates for a
-// HelmRelease's chart template of kind OCIRepository. It collides with any
+// too (controllerClaims), for example the OCIRepository helm-controller
+// generates for a HelmRelease's chart template of kind OCIRepository, or the
+// Secret cert-manager creates for a Certificate. It collides with any
 // generated object of its identity, the claimant's own application's included,
 // and with another claim of it; those collisions follow the others, and an
 // object both claimed and generated twice is reported once, among them.
