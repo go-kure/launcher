@@ -1140,7 +1140,7 @@ application's namespace, or with `kubeConfig`, is refused
 go-kure/launcher#2077).
 
 The `networkpolicy`, `cilium-networkpolicy`, `cilium-clusterwidenetworkpolicy` and `passthrough` kinds
-mark themselves (`NetworkPolicyTarget`), so the transform reads the policy they emit when it decides on
+mark themselves (`WritesNetworkPolicy`), so the transform reads the policy they emit when it decides on
 `<component>-allow-metrics`
 ([The monitoring trait](/pkg/oam/builtin/traits/README.md#the-monitoring-trait);
 go-kure/launcher#2077).

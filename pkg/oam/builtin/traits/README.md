@@ -1447,21 +1447,26 @@ traits:
 - **The collector is let in.** A NetworkPolicy that selects the scraped pods for
   ingress would block the scrape. Where a policy of the build does, the
   transform adds `<component>-allow-metrics` from the profile's
-  `metrics.trafficFrom` (`TransformContext.Metrics`, which `kurel render`
+  `metrics.trafficFrom` (`TransformContext.Metrics`, which `kurel build`
   passes), on the pod ports the scrape targets. The package author writes
   nothing.
   - It reads the policies launcher synthesizes, the `networkpolicy` trait, the
-    `networkpolicy` and `passthrough` kinds, and the NetworkPolicies of
-    `manifests` and `helmtemplate` output. A policy in another namespace does
-    not count. Reading a `url` source for this fetches it during the transform.
+    `networkpolicy` and `passthrough` kinds, and the NetworkPolicies and Cilium
+    policies of `manifests` and `helmtemplate` output, with the
+    `cilium-networkpolicy` trait and the Cilium kinds. A policy in another
+    namespace does not count, a cluster-wide Cilium one always does. Reading a
+    `url` source for this fetches it during the transform.
   - The allowance selects the scraped pods alone, so it isolates no pod that was
     not isolated.
   - Where launcher cannot tell whether a policy selects the pods (a label it
-    does not know of them, an expression, or a Cilium policy with ingress
-    rules), and no other policy settles it, no allowance is written and
-    `PolicyResult.OmittedNetworkPolicies` says so. It says so too where a policy
-    isolates the pods and launcher has no number or name for the scraped pod
-    port, which only a caller's own component handler can bring about.
+    does not know of them, or an expression), and no other policy settles it, no
+    allowance is written and `PolicyResult.OmittedNetworkPolicies` says so.
+  - A Cilium policy with ingress rules never brings an allowance. It is reported
+    the same way unless the `matchLabels` of each such rule's
+    `endpointSelector` (keys bare, `any:` or `k8s:`) surely rule the pods out.
+  - It says so too where a policy isolates the pods and launcher cannot tell the
+    pod port: a `service` component whose scraped port name is no TCP port, or a
+    caller's own component handler that names a port with no number.
   - Without a source no allowance is ever written. A package build for a cluster
     that enforces NetworkPolicy is then refused, or lists the policy it cannot
     judge; under `unenforced` it is left out as the other generated policies

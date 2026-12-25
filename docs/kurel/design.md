@@ -1960,14 +1960,17 @@ spec:
   `metrics.trafficFrom` (§5.1).
 - **Which policies count.** The ones launcher synthesizes, the `networkpolicy` trait, the
   `networkpolicy` and `passthrough` kinds, and the NetworkPolicies of `manifests` and
-  `helmtemplate` output, each only in the namespace of the scraped pods. A `url` source is fetched
-  during the transform for this. A policy a chart release creates on the cluster, and one written
-  outside this application, are not read.
+  `helmtemplate` output, each only in the namespace of the scraped pods; the Cilium policies of
+  the same sources too, a cluster-wide one in every namespace. A `url` source is fetched during
+  the transform for this. A policy a chart release creates on the cluster, and one written outside
+  this application, are not read.
 - **The allowance selects the scraped pods alone**, so it isolates no pod that was not isolated.
 - **Where launcher cannot tell whether a policy selects the pods**, because the policy uses a label
-  launcher does not know of them or an expression, or is a Cilium policy with ingress rules, and no
-  other policy settles it, no allowance is written and the report names the policy. Cilium policies
-  get no allowance of their own.
+  launcher does not know of them or an expression, and no other policy settles it, no allowance is
+  written and the report names the policy (a policy rendered with secret values is not named).
+- **A Cilium policy with ingress rules** never brings an allowance. It is reported the same way,
+  unless the `matchLabels` of each such rule's `endpointSelector` (keys bare, `any:` or `k8s:`)
+  surely rule the pods out.
 - **A scrape object written as a component brings no allowance.** A `vmservicescrape@v1beta1`
   component is an object the author wrote; the author lets the collector in with a `networkpolicy`
   rule, or uses the `monitoring` trait instead.
@@ -2453,7 +2456,7 @@ A `networkpolicy` peer by component id is written out, and dropped where its com
 switched off (§6.4).
 
 `Transform` also writes `<component>-allow-metrics` (§6.4) from `TransformContext.Metrics`, which
-`kurel render` passes from the profile.
+`kurel build` passes from the profile.
 
 Still to come: `Build` itself, the check of route hosts, the build report and the order of item 6.
 

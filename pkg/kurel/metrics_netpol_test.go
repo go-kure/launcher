@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -101,6 +102,14 @@ func componentSelector(component string) metav1.LabelSelector {
 	}}
 }
 
+// partSelector is the selector of the pods of the part a component's own name
+// names, which is what the allowance of a component selects.
+func partSelector(component string) metav1.LabelSelector {
+	selector := componentSelector(component)
+	selector.MatchLabels[kurelDomain+"/part"] = component
+	return selector
+}
+
 func requireMetricsPolicy(t *testing.T, built netpolBuild, component string, selector metav1.LabelSelector, ports ...intstr.IntOrString) {
 	t.Helper()
 	name := component + "-allow-metrics"
@@ -123,6 +132,27 @@ func requireNoMetricsPolicy(t *testing.T, built netpolBuild) {
 			t.Errorf("%s was written", name)
 		}
 	}
+}
+
+// requireSelectsDeployment holds selector against the pod template of the
+// component's Deployment.
+func requireSelectsDeployment(t *testing.T, built netpolBuild, component string, selector metav1.LabelSelector) {
+	t.Helper()
+	for _, app := range built.apps {
+		for _, object := range app.Objects {
+			deployment, ok := (*object).(*appsv1.Deployment)
+			if !ok || deployment.Name != component {
+				continue
+			}
+			for key, want := range selector.MatchLabels {
+				if got := deployment.Spec.Template.Labels[key]; got != want {
+					t.Errorf("pods of %s carry %s = %q, the allowance wants %q", component, key, got, want)
+				}
+			}
+			return
+		}
+	}
+	t.Errorf("no Deployment %s", component)
 }
 
 // metricsOmissions are the omissions of allowances, sorted by name.
@@ -161,7 +191,8 @@ func TestMetricsAllowance_RoutedComponent(t *testing.T) {
 	if routed == nil {
 		t.Fatalf("no web-allow-ingress-traffic among %v", policyNames(built.apps))
 	}
-	requireMetricsPolicy(t, built, "web", routed.Spec.PodSelector, intstr.FromInt32(8080))
+	requireMetricsPolicy(t, built, "web", partSelector("web"), intstr.FromInt32(8080))
+	requireSelectsDeployment(t, built, "web", partSelector("web"))
 	var order []string
 	for _, policy := range policiesOf(built.apps) {
 		if strings.HasPrefix(policy.Name, "web-") {
@@ -178,10 +209,7 @@ func TestMetricsAllowance_AuthoredIngressTrait(t *testing.T) {
 		t.Run(port, func(t *testing.T) {
 			built := buildComponents(t, withMetrics,
 				componentWith("jobs", "worker", `{image: "registry.example.test/jobs:1"}`, monitoredPort(port)+ingressTrait))
-			// A scrape of pods selects the part's, so the allowance does too.
-			pods := componentSelector("jobs")
-			pods.MatchLabels[kurelDomain+"/part"] = "jobs"
-			requireMetricsPolicy(t, built, "jobs", pods, want)
+			requireMetricsPolicy(t, built, "jobs", partSelector("jobs"), want)
 		})
 	}
 }
@@ -210,9 +238,14 @@ func TestMetricsAllowance_NoSource(t *testing.T) {
 		requireSilent(t, buildNetpol(t, NewBuiltinTransformer(), doc, "none",
 			func(ctx *oam.TransformContext) { ctx.PackageBuild = false }, netpolClasses))
 	})
+	// The line is owed under "unenforced" with or without a source.
 	t.Run("unenforced", func(t *testing.T) {
 		built := buildNetpol(t, NewBuiltinTransformer(), routedApp(monitored), "none", nil, netpolNone, netpolClasses)
-		requireSilent(t, built)
+		requireNoMetricsPolicy(t, built)
+		want := []oam.OmittedNetworkPolicy{{Name: "web-allow-metrics", Component: "web", Reason: netpolOmission}}
+		if got := metricsOmissions(built.result); !slices.Equal(got, want) {
+			t.Errorf("omitted = %+v, want %+v", got, want)
+		}
 	})
 }
 
@@ -230,12 +263,17 @@ func TestMetricsAllowance_PolicyKind(t *testing.T) {
 	guard := func(spec string) string { return componentWith("guard", "networkpolicy", spec, "") }
 	t.Run("every pod", func(t *testing.T) {
 		built := buildComponents(t, withMetrics, web, guard("{podSelector: {}}"))
-		requireMetricsPolicy(t, built, "web", componentSelector("web"), intstr.FromInt32(8080))
+		requireMetricsPolicy(t, built, "web", partSelector("web"), intstr.FromInt32(8080))
 	})
 	t.Run("by the application label alone", func(t *testing.T) {
 		built := buildComponents(t, withMetrics, web,
 			guard("{podSelector: {matchLabels: {"+kurelDomain+"/application: shop}}}"))
-		requireMetricsPolicy(t, built, "web", componentSelector("web"), intstr.FromInt32(8080))
+		requireMetricsPolicy(t, built, "web", partSelector("web"), intstr.FromInt32(8080))
+	})
+	t.Run("under a metadata trait", func(t *testing.T) {
+		built := buildComponents(t, withMetrics, web, componentWith("guard", "networkpolicy", "{podSelector: {}}",
+			"        - type: metadata\n          properties: {labels: {team: ops}}\n"))
+		requireMetricsPolicy(t, built, "web", partSelector("web"), intstr.FromInt32(8080))
 	})
 	t.Run("another component", func(t *testing.T) {
 		requireSilent(t, buildComponents(t, withMetrics, web,
@@ -248,7 +286,76 @@ func TestMetricsAllowance_PolicyKind(t *testing.T) {
 	t.Run("one policy that surely selects settles it", func(t *testing.T) {
 		built := buildComponents(t, withMetrics, web, guard("{podSelector: {matchLabels: {tier: backend}}}"),
 			componentWith("all", "networkpolicy", "{podSelector: {}}", ""))
-		requireMetricsPolicy(t, built, "web", componentSelector("web"), intstr.FromInt32(8080))
+		requireMetricsPolicy(t, built, "web", partSelector("web"), intstr.FromInt32(8080))
+	})
+}
+
+// TestMetricsAllowance_RoutedServiceSelector: a routed Service's own selector
+// can reach another component's pods, so its generated policy is one launcher
+// cannot judge for them.
+func TestMetricsAllowance_RoutedServiceSelector(t *testing.T) {
+	front := componentWith("front", "service", "{selector: {tier: backend}, ports: [{port: 80, targetPort: 8080}]}",
+		"        - type: expose\n          properties: {class: public, rules: [{host: web.example.test, paths: [{path: /}]}]}\n")
+	jobs := componentWith("jobs", "worker", `{image: "registry.example.test/jobs:1"}`, monitoredPort("9090"))
+	built := buildNetpol(t, NewBuiltinTransformer(), packageApp("  components:\n"+front+jobs), "none", withMetrics, netpolEntry, netpolClasses)
+	requireCannotTell(t, built, "jobs", "front-allow-ingress-traffic")
+}
+
+// TestMetricsAllowance_SiblingPart: the allowance of one part of a component
+// does not admit the collector to another part.
+func TestMetricsAllowance_SiblingPart(t *testing.T) {
+	const doc = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Model
+metadata:
+  name: pair.example.test
+  version: v1
+spec:
+  outputs: {}
+  components:
+    - id: web
+      type: webservice@v1
+      properties: {image: "registry.example.test/web:1", port: 8080}
+      traits:
+        - type: monitoring@v1
+    - id: jobs
+      type: worker@v1
+      properties: {image: "registry.example.test/jobs:1"}
+`
+	tr := NewBuiltinTransformer()
+	registry := model.NewRegistry(tr)
+	m, err := model.Load([]byte(doc))
+	if err != nil {
+		t.Fatalf("model.Load: %v", err)
+	}
+	if err := registry.Register(m); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	app := packageApp("  components:\n" + componentWith("orders", "pair.example.test@v1", "{}", "") +
+		componentWith("all", "networkpolicy", "{podSelector: {}}", ""))
+	built := buildNetpol(t, tr, app, "orders", withMetrics, netpolClasses)
+	var allowances []*networkingv1.NetworkPolicy
+	for _, policy := range policiesOf(built.apps) {
+		if strings.HasSuffix(policy.Name, "-allow-metrics") {
+			allowances = append(allowances, policy)
+		}
+	}
+	if len(allowances) != 1 || allowances[0].Spec.PodSelector.MatchLabels[kurelDomain+"/part"] == "" {
+		t.Fatalf("allowances = %+v, want one that selects a part's pods", allowances)
+	}
+}
+
+func TestMetricsAllowance_NamedServicePort(t *testing.T) {
+	all := componentWith("all", "networkpolicy", "{podSelector: {}}", "")
+	t.Run("a TCP port by name", func(t *testing.T) {
+		built := buildComponents(t, withMetrics, all, componentWith("db", "service",
+			"{ports: [{name: metrics, port: 80, targetPort: 9090}, {name: admin, port: 81, targetPort: 8443}]}", monitored))
+		// A Service with no pods beside it has no part to name.
+		requireMetricsPolicy(t, built, "db", componentSelector("db"), intstr.FromInt32(9090))
+	})
+	t.Run("the name is no TCP port", func(t *testing.T) {
+		built := buildComponents(t, withMetrics, all, componentWith("db", "service",
+			"{ports: [{name: metrics, port: 80, targetPort: 9090, protocol: UDP}, {name: admin, port: 80, targetPort: 8443}]}", monitored))
+		requireCannotTell(t, built, "db", "pod port")
 	})
 }
 
@@ -359,11 +466,63 @@ func TestMetricsAllowance_UnknownPodPort(t *testing.T) {
 }
 
 func TestMetricsAllowance_CiliumPolicy(t *testing.T) {
-	cilium := `        - type: cilium-networkpolicy
-          properties: {name: allow, endpointSelector: {}, ingress: [{fromEndpoints: [{matchLabels: {role: admin}}]}]}
-`
-	built := buildComponents(t, withMetrics, componentWith("web", "webservice", webProps, monitored+cilium))
-	requireCannotTell(t, built, "web", "allow")
+	const rule = "ingress: [{fromEndpoints: [{matchLabels: {role: admin}}]}]"
+	cilium := func(selector string) string {
+		return "        - type: cilium-networkpolicy\n          properties: {name: allow, endpointSelector: " + selector + ", " + rule + "}\n"
+	}
+	web := componentWith("web", "webservice", webProps, monitored)
+	guard := func(selector string) string {
+		return componentWith("guard", "webservice", webProps, cilium(selector))
+	}
+	component := func(prefix, value string) string {
+		return `{matchLabels: {"` + prefix + kurelDomain + `/component": ` + value + `}}`
+	}
+
+	for name, selector := range map[string]string{
+		"every endpoint":         "{}",
+		"its label":              component("", "web"),
+		"its label from k8s":     component("k8s:", "web"),
+		"a label not known":      "{matchLabels: {any:tier: backend}}",
+		"another label source":   component("reserved:", "other"),
+		"only a matchExpression": "{matchExpressions: [{key: tier, operator: Exists}]}",
+	} {
+		t.Run("may select: "+name, func(t *testing.T) {
+			requireCannotTell(t, buildComponents(t, withMetrics, web, guard(selector)), "web", "allow")
+		})
+	}
+	for name, selector := range map[string]string{
+		"the guard's own":          component("", "guard"),
+		"the guard's own from k8s": component("k8s:", "guard"),
+		"the guard's own from any": component("any:", "guard"),
+	} {
+		t.Run("surely does not select: "+name, func(t *testing.T) {
+			requireSilent(t, buildComponents(t, withMetrics, web, guard(selector)))
+		})
+	}
+	t.Run("on the component itself", func(t *testing.T) {
+		requireCannotTell(t, buildComponents(t, withMetrics,
+			componentWith("web", "webservice", webProps, monitored+cilium("{}"))), "web", "allow")
+	})
+
+	other := `{endpointSelector: ` + component("", "other") + `, ` + rule + `}`
+	for name, tc := range map[string]struct {
+		spec string
+		told bool
+	}{
+		"one rule of several may select": {"specs: [" + other + ", {endpointSelector: {}, " + rule + "}]", true},
+		"no rule of several selects":     {"specs: [" + other + ", {endpointSelector: {}, egress: [{toEntities: [world]}]}]", false},
+		"a node selector":                {"spec: {nodeSelector: {matchLabels: {role: admin}}, " + rule + "}", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			raw := manifestsInline("raw", "apiVersion: cilium.io/v2\nkind: CiliumNetworkPolicy\nmetadata: {name: by-hand}\n"+tc.spec)
+			built := buildComponents(t, plainWithMetrics, web, raw)
+			if tc.told {
+				requireCannotTell(t, built, "web", "by-hand")
+				return
+			}
+			requireSilent(t, built)
+		})
+	}
 }
 
 const rawPolicy = `
@@ -380,7 +539,7 @@ func TestMetricsAllowance_RawPolicy(t *testing.T) {
 	}
 	t.Run("the same namespace", func(t *testing.T) {
 		built := buildComponents(t, plainWithMetrics, web, raw(""))
-		requireMetricsPolicy(t, built, "web", componentSelector("web"), intstr.FromInt32(8080))
+		requireMetricsPolicy(t, built, "web", partSelector("web"), intstr.FromInt32(8080))
 	})
 	t.Run("another namespace", func(t *testing.T) {
 		requireSilent(t, buildComponents(t, plainWithMetrics, web, raw(", namespace: elsewhere")))

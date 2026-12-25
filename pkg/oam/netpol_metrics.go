@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/go-kure/kure/pkg/stack"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -20,19 +21,18 @@ import (
 const metricsPolicySuffix = "-allow-metrics"
 
 // metricsScraper is implemented by the config of a trait that has the cluster's
-// metrics collector connect to a component's pods (`monitoring`). podLabels
-// select the scraped pods, and are nil for a scrape of the component's Service.
-// port is the pod port.
+// metrics collector connect to a component's pods (`monitoring`). podLabels are
+// those of the pods of the component the trait is on, and port is the pod port,
+// 0 where launcher cannot tell it.
 type metricsScraper interface {
 	MetricsScrape() (component string, podLabels map[string]string, port intstr.IntOrString)
 }
 
 // networkPolicyWriter is implemented by the config of a NetworkPolicy, or a
-// Cilium one, that an author wrote through a typed trait or component kind. A
-// non-empty NetworkPolicyTarget names the one component whose pods the policy
-// is read against.
+// Cilium one, that an author wrote through a typed trait or component kind. It
+// is false on a wrapper whose wrapped config is none.
 type networkPolicyWriter interface {
-	NetworkPolicyTarget() string
+	WritesNetworkPolicy() bool
 }
 
 // metricsScrapes is what is scraped of one component.
@@ -48,13 +48,15 @@ type isolatingPolicy struct {
 	name string
 	// namespace is where it applies, "" for a cluster-wide one.
 	namespace string
-	// selector is nil where launcher does not judge which pods it selects (a
-	// Cilium policy).
+	// selector is nil where launcher cannot read which pods it selects.
 	selector *metav1.LabelSelector
-	// target is networkPolicyWriter's, and synthesizedFor the component a
-	// synthesized policy is for.
-	target         string
-	synthesized    bool
+	// cilium marks a Cilium rule: it can rule pods out, but launcher never
+	// writes an allowance on its account.
+	cilium bool
+	// ownPodsOnly marks a synthesized policy that selects the pods of its own
+	// component, synthesizedFor: a label of it launcher does not know leaves no
+	// question about another component's pods.
+	ownPodsOnly    bool
 	synthesizedFor string
 	sensitive      bool
 }
@@ -115,7 +117,9 @@ func (t *Transformer) synthesizeMetricsNetworkPolicies(ctx TransformContext, clu
 		}
 	}
 	unenforced := ctx.PackageBuild && ctx.NetworkPolicies == networkPoliciesUnenforced
-	if len(sources) == 0 && (!ctx.PackageBuild || unenforced) {
+	// Under "unenforced" the allowance is queued like any other synthesized
+	// policy and omitUnenforcedPolicies drops and names it, sources or not.
+	if len(sources) == 0 && !ctx.PackageBuild {
 		return nil
 	}
 
@@ -134,8 +138,7 @@ func (t *Transformer) synthesizeMetricsNetworkPolicies(ctx TransformContext, clu
 				s = &metricsScrapes{namespace: app.Namespace, bundle: bundle, podLabels: podLabels}
 				scrapes[component] = s
 			}
-			// Port 0: a Service whose port launcher knows by name alone, which
-			// only a caller's own component handler can build.
+			// Port 0 is a pod port launcher cannot tell.
 			if port != intstr.FromInt32(0) && !slices.Contains(s.ports, port) {
 				s.ports = append(s.ports, port)
 			}
@@ -154,7 +157,8 @@ func (t *Transformer) synthesizeMetricsNetworkPolicies(ctx TransformContext, clu
 		}
 	})
 
-	written, err := writtenIsolatingPolicies(apps)
+	componentKey := ComponentLabelKeyForDomain(scope.domain)
+	written, err := writtenIsolatingPolicies(apps, componentKey)
 	if err != nil {
 		return err
 	}
@@ -169,7 +173,7 @@ func (t *Transformer) synthesizeMetricsNetworkPolicies(ctx TransformContext, clu
 			continue
 		}
 		owner := authoredComponent(entry.component)
-		selector, labels := scrapedPods(entry, owner, component, s.podLabels, scope)
+		selector, labels := scrapedPods(entry, s.podLabels, componentKey)
 		if selector == nil {
 			continue
 		}
@@ -195,7 +199,7 @@ func (t *Transformer) synthesizeMetricsNetworkPolicies(ctx TransformContext, clu
 			}
 		}
 		switch {
-		case isolated && len(sources) == 0:
+		case isolated && len(sources) == 0 && !unenforced:
 			return errors.Errorf("component %s carries monitoring and its pods get a NetworkPolicy, but the profile has no metrics.trafficFrom: the policy would block scraping. Add metrics.trafficFrom to the profile.", owner)
 		case isolated && len(s.ports) == 0:
 			// Never an allowance without ports: it would open every one.
@@ -233,25 +237,28 @@ func groupMembers(app *stack.Application) []*stack.Application {
 }
 
 // scrapedPods returns the selector of a component's scraped pods and the labels
-// they are known to carry, nil when the scrape reaches no pods launcher can
-// select (a Service without a selector).
-func scrapedPods(entry componentEntry, owner, component string, podLabels map[string]string, scope selectorScope) (*metav1.LabelSelector, map[string]string) {
-	own := componentPodSelector(scope, owner, component)
-	if podLabels != nil {
-		labels := maps.Clone(own.MatchLabels)
-		maps.Copy(labels, podLabels)
-		return &metav1.LabelSelector{MatchLabels: maps.Clone(podLabels)}, labels
+// they are known to carry: podLabels, or the selector of its Service where that
+// names other pods. Nil means the scrape reaches no pods launcher can select (a
+// Service without a selector).
+func scrapedPods(entry componentEntry, podLabels map[string]string, componentKey string) (*metav1.LabelSelector, map[string]string) {
+	own := &metav1.LabelSelector{MatchLabels: maps.Clone(podLabels)}
+	rt, ok := entry.app.Config.(serviceRoutingTargeter)
+	if !ok {
+		return own, podLabels
 	}
-	if rt, ok := entry.app.Config.(serviceRoutingTargeter); ok {
-		group, isGroup := rt.(*siblingGroupConfig)
-		if sel, _ := rt.ServiceRoutingTarget(nil); sel != nil && !(isGroup && group.routesToOwnPods()) {
-			if !matchLabelsSelectorValid(sel) {
-				return nil, nil
-			}
-			return sel.DeepCopy(), sel.MatchLabels
-		}
+	sel, _ := rt.ServiceRoutingTarget(nil)
+	switch {
+	case sel == nil:
+		return own, podLabels
+	case !matchLabelsSelectorValid(sel):
+		return nil, nil
 	}
-	return &own, own.MatchLabels
+	// A selector that names the component of those pods is the wider one: it
+	// reaches the component's other parts too.
+	if _, ofComponent := sel.MatchLabels[componentKey]; ofComponent && selectsPods(sel, podLabels) == selectsSurely {
+		return own, podLabels
+	}
+	return sel.DeepCopy(), sel.MatchLabels
 }
 
 // judgeIsolation says whether one of policies surely isolates the component's
@@ -260,15 +267,18 @@ func judgeIsolation(policies []isolatingPolicy, component, namespace string, lab
 	var unknown *isolatingPolicy
 	for i := range policies {
 		p := &policies[i]
-		if (p.namespace != "" && p.namespace != namespace) || (p.target != "" && p.target != component) {
+		if p.namespace != "" && p.namespace != namespace {
 			continue
 		}
-		switch selectsPods(p.selector, labels) {
+		selected := selectsPods(p.selector, labels)
+		if p.cilium && selected == selectsSurely {
+			selected = selectsUnknown
+		}
+		switch selected {
 		case selectsSurely:
 			return true, nil
 		case selectsUnknown:
-			// A synthesized policy of another component selects that one's pods.
-			if unknown == nil && (!p.synthesized || p.synthesizedFor == component) {
+			if unknown == nil && (!p.ownPodsOnly || p.synthesizedFor == component) {
 				unknown = p
 			}
 		case selectsNot:
@@ -279,15 +289,22 @@ func judgeIsolation(policies []isolatingPolicy, component, namespace string, lab
 
 // writtenIsolatingPolicies returns the policies launcher builds itself: the
 // synthesized ones and those of typed traits and component kinds.
-func writtenIsolatingPolicies(apps []*stack.Application) ([]isolatingPolicy, error) {
+func writtenIsolatingPolicies(apps []*stack.Application, componentKey string) ([]isolatingPolicy, error) {
 	var out []isolatingPolicy
 	for _, app := range apps {
 		base := isolatingPolicy{}
 		switch config := app.Config.(type) {
 		case synthesizedPolicy:
-			base.synthesized, base.synthesizedFor = true, config.synthesizedFor()
+			base.synthesizedFor, base.ownPodsOnly = config.synthesizedFor(), true
+			// A routed Service's own selector can reach another component's
+			// pods; an external backend's (no component) reaches none of ours.
+			if b, ok := config.(*backendIngressAllowPolicyConfig); ok && b.ComponentName != "" {
+				_, base.ownPodsOnly = b.PodSelector.MatchLabels[componentKey]
+			}
 		case networkPolicyWriter:
-			base.target = config.NetworkPolicyTarget()
+			if !config.WritesNetworkPolicy() {
+				continue
+			}
 		default:
 			continue
 		}
@@ -329,10 +346,34 @@ func renderedIsolatingPolicies(apps []*stack.Application) ([]isolatingPolicy, er
 	return out, nil
 }
 
-// ciliumIngress is what says whether a Cilium rule isolates for ingress.
-type ciliumIngress struct {
-	Ingress     []json.RawMessage `json:"ingress"`
-	IngressDeny []json.RawMessage `json:"ingressDeny"`
+// ciliumRule is what says whether a Cilium rule isolates for ingress, and which
+// endpoints it names.
+type ciliumRule struct {
+	Ingress          []json.RawMessage `json:"ingress"`
+	IngressDeny      []json.RawMessage `json:"ingressDeny"`
+	EndpointSelector json.RawMessage   `json:"endpointSelector"`
+	NodeSelector     json.RawMessage   `json:"nodeSelector"`
+}
+
+// selector returns the rule's endpointSelector in the pods' own label keys, nil
+// where launcher cannot read it: a node selector, or a label source other than
+// "any" and "k8s".
+func (r ciliumRule) selector() *metav1.LabelSelector {
+	var written *metav1.LabelSelector
+	if r.NodeSelector != nil || json.Unmarshal(r.EndpointSelector, &written) != nil || written == nil {
+		return nil
+	}
+	out := &metav1.LabelSelector{MatchLabels: map[string]string{}, MatchExpressions: written.MatchExpressions}
+	for key, value := range written.MatchLabels {
+		if source, name, found := strings.Cut(key, ":"); found {
+			if source != "any" && source != "k8s" {
+				return nil
+			}
+			key = name
+		}
+		out.MatchLabels[key] = value
+	}
+	return out
 }
 
 // isolatingObjects returns base for each object that isolates pods for ingress.
@@ -359,24 +400,28 @@ func isolatingObjects(objects []*client.Object, namespace string, base isolating
 				continue
 			}
 			policy.selector = &np.Spec.PodSelector
+			out = append(out, policy)
 		case gvk.Group == "cilium.io" && (gvk.Kind == "CiliumNetworkPolicy" || gvk.Kind == "CiliumClusterwideNetworkPolicy"):
 			var cnp struct {
-				Spec  ciliumIngress   `json:"spec"`
-				Specs []ciliumIngress `json:"specs"`
+				Spec  ciliumRule   `json:"spec"`
+				Specs []ciliumRule `json:"specs"`
 			}
 			if err := decodeObject(object, &cnp); err != nil {
 				return nil, err
 			}
-			if !slices.ContainsFunc(append(cnp.Specs, cnp.Spec), func(r ciliumIngress) bool { return r.Ingress != nil || r.IngressDeny != nil }) {
-				continue
-			}
 			if gvk.Kind == "CiliumClusterwideNetworkPolicy" {
 				policy.namespace = ""
 			}
-		default:
-			continue
+			policy.cilium = true
+			// One entry per rule with ingress: one that may select is enough.
+			for _, rule := range append(cnp.Specs, cnp.Spec) {
+				if rule.Ingress == nil && rule.IngressDeny == nil {
+					continue
+				}
+				policy.selector = rule.selector()
+				out = append(out, policy)
+			}
 		}
-		out = append(out, policy)
 	}
 	return out, nil
 }
