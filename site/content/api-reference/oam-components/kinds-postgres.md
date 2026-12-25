@@ -1273,11 +1273,8 @@ the top-level property of each as required: `cluster` and `pgbouncer` of a
 before, since the kind refused each without it already. Below a property, the
 schema check refuses a marked field left out. The marks of these three kinds are
 what their CRDs require there, and `cluster.name` of a `cnpg-database`, with one
-set of exceptions: under a Pooler's `template.spec` the CRD requires, and the
-schema does not mark, `containers`, `restartPolicyRules[].action` and
-`restartPolicyRules[].exitCodes.operator` of a container or an init container,
-and `volumes[].projected.sources[].podCertificate.keyType` and `.signerName`.
-The `template` of a
+exception: under a Pooler's `template.spec` the CRD requires `containers`, and
+the schema does not mark it. The `template` of a
 `cnpg-pooler` is an open object, so its schema names the gated pod fields in
 `gatedPaths`, as the pod template kinds do: a gated field under `template.spec`
 is refused when the ClusterProfile's `kubernetesVersion` is below the release

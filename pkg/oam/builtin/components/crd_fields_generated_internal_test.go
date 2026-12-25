@@ -376,8 +376,11 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 				delete(unused, path)
 			}
 			for _, raw := range node.Enum {
-				if member := string(raw.Raw); !slices.Contains(listed, member) {
-					t.Errorf("%s does not list %s, which the CRD takes", path, member)
+				member := string(raw.Raw)
+				// A rule of the DatabaseRole CRD refuses one member of its own set.
+				refused := path == "cnpg-databaserole.ensure" && member == `"absent"`
+				if listed := slices.Contains(listed, member); listed == refused {
+					t.Errorf("%s lists %s: %v, and the CRD takes it: %v", path, member, listed, !refused)
 				}
 			}
 		}

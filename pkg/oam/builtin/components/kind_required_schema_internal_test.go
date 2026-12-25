@@ -40,6 +40,61 @@ func schemaNode(schema map[string]oam.PropertySchema, path string) (oam.Property
 	return node, true
 }
 
+// nestedRefusedUnpublished lists, by kind component and path, the nested fields
+// a kind refuses unauthored (apiSetKinds) that its schema does not publish as
+// required, each with the reason.
+var nestedRefusedUnpublished = map[string]string{
+	"vm-alertmanager-config receivers[].webex_configs[].room_id": vmNotFullDepth,
+	"vm-alertmanager-config time_intervals[].name":               vmNotFullDepth,
+}
+
+// vmNotFullDepth is why a field of vm-alertmanager-config is excepted; the
+// change that publishes the VictoriaMetrics kinds in full removes it.
+const vmNotFullDepth = "the kind's schema declares no field there; publishing the VictoriaMetrics kinds in full removes this exception"
+
+// TestAPISetKinds_NestedRefusedIsPublished holds each nested field a row of
+// apiSetKinds lists as refused to the kind's published schema: Required there,
+// or excepted in nestedRefusedUnpublished.
+func TestAPISetKinds_NestedRefusedIsPublished(t *testing.T) {
+	seen := map[string]bool{}
+	for _, kind := range apiSetKinds {
+		for _, path := range slices.Concat(kind.refused, kind.defaultRefused) {
+			if !strings.ContainsAny(path, ".[{") {
+				continue
+			}
+			key := kind.component + " " + path
+			seen[key] = true
+			k, ok := requiredWrittenKind(kind.component)
+			if !ok {
+				t.Errorf("%s is not measured by requiredWrittenKinds", kind.component)
+				continue
+			}
+			handler, ok := k.handler.(oam.PropertySchemaProvider)
+			if !ok {
+				t.Errorf("%s has no PropertySchema", kind.component)
+				continue
+			}
+			node, ok := schemaNode(handler.PropertySchema(), path)
+			published := ok && node.Required
+			_, excepted := nestedRefusedUnpublished[key]
+			switch {
+			case published && excepted:
+				t.Errorf("%s is published required, so its exception is stale", key)
+			case !published && !excepted:
+				t.Errorf("%s is refused unauthored and the schema does not publish it required", key)
+			}
+		}
+	}
+	if len(seen) == 0 {
+		t.Fatal("apiSetKinds lists no nested refused field")
+	}
+	for _, key := range slices.Sorted(maps.Keys(nestedRefusedUnpublished)) {
+		if !seen[key] {
+			t.Errorf("nestedRefusedUnpublished holds %s, which no row lists as refused", key)
+		}
+	}
+}
+
 // TestKindSchemas_PublishNestedRequired holds the published property schema of
 // every generated kind and every kind of handRefusedRequired to the fields its
 // build refuses unauthored: each unconditional generated path and each hand

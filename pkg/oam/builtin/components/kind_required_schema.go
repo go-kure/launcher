@@ -48,12 +48,38 @@ var handRefusedRequired = map[string]map[string]string{
 	"cnpg-databaserole": {"cluster.name": cnpgClusterRefText},
 	"cnpg-publication":  {"cluster.name": cnpgClusterRefText},
 	"cnpg-subscription": {"cluster.name": cnpgClusterRefText},
-	"prometheus-probe":  {"prober.url": proberURLRequired, "params[].name": probeParamNameRequired},
+	"cnpg-pooler":       poolerPodMarks(),
+	// The generated list of neither kind holds these.
+	"gateway": {"listeners[].filters.requests[].externalAuth.protocol": gatewayExternalAuthProtocolText},
+	"listenerset": {
+		"listeners[].name":     "the name of the listener, unique in the set",
+		"listeners[].port":     "the port the listener takes traffic on",
+		"listeners[].protocol": "the protocol the listener takes",
+		"listeners[].filters.requests[].externalAuth.protocol": gatewayExternalAuthProtocolText,
+	},
+	"prometheus-probe": {"prober.url": proberURLRequired, "params[].name": probeParamNameRequired},
 	// The operator refuses it, and its CRD does not require it.
 	"garage-key": {"importKey.secretRef.name": "the name of the Secret that holds the imported access key"},
 	"tcproute":   {"rules[].backendRefs": gatewayRouteBackendRefsText},
 	"tlsroute":   {"rules[].backendRefs": gatewayRouteBackendRefsText},
 	"udproute":   {"rules[].backendRefs": gatewayRouteBackendRefsText},
+}
+
+const gatewayExternalAuthProtocolText = "the protocol of the external authorization service: HTTP or GRPC"
+
+// poolerPodMarks are the fields of the pooler's pod template that the upstream
+// source marks required and the Go types leave out when unauthored.
+func poolerPodMarks() map[string]string {
+	out := map[string]string{
+		"template.spec.volumes[].projected.sources[].podCertificate.keyType":    "the type of the key of the certificate",
+		"template.spec.volumes[].projected.sources[].podCertificate.signerName": "the signer the certificate is requested of",
+	}
+	for _, list := range []string{"containers", "initContainers"} {
+		rule := "template.spec." + list + "[].restartPolicyRules[]."
+		out[rule+"action"] = "what the rule does when it matches"
+		out[rule+"exitCodes.operator"] = "how the exit code is compared with the values"
+	}
+	return out
 }
 
 // ciliumPolicyMarks is a policy kind's required list as the schema publishes
