@@ -45,9 +45,18 @@ var exposureInputs = map[string]oam.PropertySchema{
 	"storage":  {Type: oam.PropertyTypeClass, Of: []string{"storage.k8s.io/v1/StorageClass"}},
 	"host":     {Type: oam.PropertyTypeString},
 	"web": {Type: oam.PropertyTypeObject, Properties: map[string]oam.PropertySchema{
-		"exposure": {Type: oam.PropertyTypeClass, Of: []string{"gateway.networking.k8s.io/v1/Gateway"}},
+		"exposure": gatewayClass,
+		"tls":      {Type: oam.PropertyTypeObject, Properties: map[string]oam.PropertySchema{"exposure": gatewayClass}},
 	}},
+	"routes": {Type: oam.PropertyTypeObject, AdditionalPropertiesSchema: &gatewayClass},
+	"zones": {Type: oam.PropertyTypeObject, AdditionalPropertiesSchema: &oam.PropertySchema{
+		Type:       oam.PropertyTypeObject,
+		Properties: map[string]oam.PropertySchema{"exposure": gatewayClass},
+	}},
+	"hosts": {Type: oam.PropertyTypeObject, AdditionalPropertiesSchema: &oam.PropertySchema{Type: oam.PropertyTypeString}},
 }
+
+var gatewayClass = oam.PropertySchema{Type: oam.PropertyTypeClass, Of: []string{"gateway.networking.k8s.io/v1/Gateway"}}
 
 // ask expands a package whose one component holds expr, and returns what it came to.
 func ask(t *testing.T, expr string, platform model.Platform, inputs map[string]any) (any, error) {
@@ -93,6 +102,12 @@ func TestPackage_Platform(t *testing.T) {
 		{expr: "platform.domain(inputs.exposure)", want: "default.example"},
 		{expr: "platform.domain(inputs.web.exposure, 'localtest.me')", inputs: map[string]any{"web": map[string]any{"exposure": "internal"}}, want: "localtest.me"},
 		{expr: "platform.domain(inputs.web.exposure)", inputs: map[string]any{"web": map[string]any{}}, want: "default.example"},
+		// A settings group nobody wrote is there.
+		{expr: "platform.domain(inputs.web.exposure)", want: "default.example"},
+		// An entry of an open map has the map's entry schema, at any depth.
+		{expr: "platform.domain(inputs.routes.web)", inputs: map[string]any{"routes": map[string]any{"web": "public"}}, want: "example.com"},
+		{expr: "platform.domain(inputs.zones.eu.exposure)", inputs: map[string]any{"zones": map[string]any{"eu": map[string]any{"exposure": "public"}}}, want: "example.com"},
+		{expr: "platform.domain(inputs.zones.eu.exposure)", inputs: map[string]any{"zones": map[string]any{"eu": map[string]any{}}}, want: "default.example"},
 		{expr: "platform.fact('clusterName')", want: "prod-eu-1"},
 		{expr: "platform.fact('custom/costCenter')", want: "42"},
 		{expr: "platform.fact('region', 'none')", want: "none"},
@@ -136,6 +151,10 @@ func TestPackage_PlatformMissing(t *testing.T) {
 		{expr: "platform.domain(inputs.exposure)", inputs: map[string]any{"exposure": "internal"}, want: "platform.domain(inputs.exposure): the platform file has no domain for it"},
 		{expr: "platform.fact('region')", want: "platform.fact('region'): the platform file has no fact region"},
 		{expr: "platform.fact('custom/team')", want: "platform.fact('custom/team'): the platform file has no fact custom/team"},
+		// Below an object nobody wrote that is no settings group of the top
+		// level, and at a key an open map does not hold, the read fails.
+		{expr: "platform.domain(inputs.web.tls.exposure)", want: "no such key"},
+		{expr: "platform.domain(inputs.routes.web)", want: "no such key"},
 	} {
 		t.Run(tc.expr, func(t *testing.T) {
 			_, err := ask(t, tc.expr, stated, tc.inputs)
@@ -159,6 +178,7 @@ func TestPackage_PlatformRefusals(t *testing.T) {
 		"platform.domain('fast')":                                       "takes no alias \"fast\"",
 		"platform.domain('public', self.name)":                          "an argument is a literal string",
 		"platform.domain(inputs.host)":                                  "inputs.host is no input of type class",
+		"platform.domain(inputs.hosts.web)":                             "inputs.hosts.web is no input of type class",
 		"platform.domain(inputs.storage)":                               "inputs.storage has no domain",
 		"platform.domain(inputs.exposure + 'x')":                        "a literal alias or an input of type class",
 		"platform.fact('clustername')":                                  "no well-known fact \"clustername\"",
