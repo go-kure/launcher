@@ -223,6 +223,8 @@ type Trait struct {
 	// warn takes the lines of Trait.Warnf, set on the copy the Transformer hands
 	// a handler's Apply.
 	warn func(string)
+	// requiredSecrets takes what Trait.AddRequiredSecret adds, set as warn is.
+	requiredSecrets *[]RequiredSecret
 	// literal is what Trait.SetLiteralSecretData set.
 	literal *literalSecretData
 	// peers is what Trait.ComponentPeers reads (component_peers.go), set as

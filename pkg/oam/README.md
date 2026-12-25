@@ -278,6 +278,10 @@ See [Parsing and type identity](/site/content/api-reference/oam/parsing-and-type
 
 See [Transform, extension and lowering](/site/content/api-reference/oam/transform-and-lowering.md#transform--extension).
 
+`Transformer.TransformWithPolicy` also returns `PolicyResult.Secrets`, the secrets somebody has to
+provide for the application: names, keys and where each is read from, never a value
+(go-kure/launcher#2078; see the guide above).
+
 A library caller hands properties to `ComponentHandler.ToApplicationConfig`, `Transformer.Transform` and
 `Transformer.TransformWithPolicy`. It must not change memory it handed over, a pointee inside the properties
 included, until it has used the result. The `passthrough` component copies the maps, slices and arrays of its

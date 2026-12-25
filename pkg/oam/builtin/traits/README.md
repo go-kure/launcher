@@ -1864,6 +1864,11 @@ application labels only, no `gokure.dev/component` label, and `metadata`, `prune
 `force-replace` of a component do not reach it. It goes in the bundle of the first component that
 declares it, so moving a declaration does not change the object.
 
+**What to provide.** `TransformWithPolicy` lists each secret once in `PolicyResult.Secrets`
+(`oam.RequiredSecret`), with a store or without one: its description, whether it is optional,
+the Secret's namespace and name, its keys, and with a store where each key is read from. It
+holds no value, and the trait prints nothing. The Secret of `secretValues` is not in the list.
+
 **Cluster limits the build cannot see.** It does not check that the Secret or the store key exists,
 and a changed Secret restarts no pod. The name of the Secret the operator creates is compared with
 what the build generates: a Secret that a `manifests` or `passthrough` component carries under that

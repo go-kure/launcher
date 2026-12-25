@@ -134,6 +134,24 @@ type secretSourceKey struct {
 	required      bool
 }
 
+// required is the entry of PolicyResult.Secrets for the secret. A key has a
+// property only where a store fills it.
+func (s secretSource) required(namespace string) oam.RequiredSecret {
+	out := oam.RequiredSecret{
+		Name: s.name, Description: s.description, Optional: s.optional,
+		Namespace: namespace, SecretName: s.secretName,
+		Store: s.store, RemoteKey: s.remoteKey,
+	}
+	for _, k := range s.keys {
+		key := oam.RequiredSecretKey{Key: k.key, Required: k.required}
+		if s.store != "" {
+			key.Property = k.property
+		}
+		out.Keys = append(out.Keys, key)
+	}
+	return out
+}
+
 // secretDelivery is how one trait's component reads one key.
 type secretDelivery struct {
 	key, env, file string
@@ -175,9 +193,12 @@ func (h *SecretHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *
 	if err != nil {
 		return err
 	}
-	if first && source.store != "" {
-		if err := addExternalSecret(trait, app, bundle, application, source); err != nil {
-			return err
+	if first {
+		trait.AddRequiredSecret(source.required(app.Namespace))
+		if source.store != "" {
+			if err := addExternalSecret(trait, app, bundle, application, source); err != nil {
+				return err
+			}
 		}
 	}
 	if len(deliveries) > 0 {
