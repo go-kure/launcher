@@ -3,6 +3,7 @@ package components_test
 import (
 	"encoding/json"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -83,6 +84,10 @@ func TestCiliumPolicySchemas_RefuseAValueOutsideACRDSet(t *testing.T) {
 					err := certBuild(kind, h, props)
 					if err == nil || !strings.Contains(err.Error(), under+tc.path) || !strings.Contains(err.Error(), "not in allowed set") {
 						t.Errorf("got %v, want the value at %s refused", err, under+tc.path)
+					}
+					// The build took it: only the API server refused it.
+					if _, err := h.ToApplicationConfig(&oam.Component{Name: "web", Type: kind, Properties: props}, "data"); err != nil {
+						t.Errorf("the handler alone refuses it: %v", err)
 					}
 				})
 			}
@@ -206,8 +211,9 @@ func TestCiliumPolicySchemas_EmptyString(t *testing.T) {
 }
 
 // The namespaced kind refuses a rule without an endpointSelector, so the schema
-// publishes it required; the cluster-wide kind takes either selector.
-func TestCiliumPolicySchemas_EndpointSelectorMark(t *testing.T) {
+// publishes it required; the cluster-wide kind takes either selector. Under
+// both, the selector's matchLabels is a map of strings.
+func TestCiliumPolicySchemas_EndpointSelector(t *testing.T) {
 	for kind, h := range policyKinds {
 		want := kind == "cilium-networkpolicy"
 		for _, name := range []string{"spec", "specs"} {
@@ -215,9 +221,60 @@ func TestCiliumPolicySchemas_EndpointSelectorMark(t *testing.T) {
 			if node.Items != nil {
 				node = *node.Items
 			}
-			if got := node.Properties["endpointSelector"].Required; got != want {
-				t.Errorf("%s %s.endpointSelector: required %v, want %v", kind, name, got, want)
+			selector, ok := node.Properties["endpointSelector"]
+			if !ok {
+				t.Errorf("%s %s publishes no endpointSelector", kind, name)
+				continue
 			}
+			if selector.Required != want {
+				t.Errorf("%s %s.endpointSelector: required %v, want %v", kind, name, selector.Required, want)
+			}
+			labels := selector.Properties["matchLabels"]
+			if value := labels.AdditionalPropertiesSchema; labels.Type != oam.PropertyTypeObject || value == nil || value.Type != oam.PropertyTypeString {
+				t.Errorf("%s %s.endpointSelector.matchLabels is not published as a map of strings: %+v", kind, name, labels)
+			}
+		}
+	}
+}
+
+// Every published set of a rule takes "" but a match expression's operator,
+// under spec and specs and in every selector.
+func TestCiliumPolicySchemas_SetsAndTheEmptyString(t *testing.T) {
+	for kind, h := range policyKinds {
+		var fields []enumField
+		collectEnumFields(nil, h.PropertySchema(), &fields)
+		seen := map[string]bool{}
+		for _, f := range fields {
+			path := strings.Join(f.path, ".")
+			seen[path] = true
+			operator := f.path[len(f.path)-1] == "operator"
+			if takes := slices.Contains(f.enum, any("")); takes == operator {
+				t.Errorf(`%s %s: the set %q takes "": %v`, kind, path, f.enum, takes)
+			}
+		}
+		for _, want := range []string{
+			"spec.endpointSelector.matchExpressions[].operator",
+			"specs[].ingress[].fromEndpoints[].matchExpressions[].operator",
+			"specs[].egressDeny[].toEndpoints[].matchExpressions[].operator",
+			"spec.ingress[].authentication.mode",
+		} {
+			if !seen[want] {
+				t.Errorf("%s: no set at %s", kind, want)
+			}
+		}
+	}
+}
+
+// Cilium's own decoding refuses a rule label without a key, an empty one too.
+func TestCiliumPolicySchemas_RefuseAnEmptyLabelKey(t *testing.T) {
+	for kind, h := range policyKinds {
+		for name, label := range map[string]any{"an object": map[string]any{"key": ""}, "a string": ""} {
+			t.Run(kind+" "+name, func(t *testing.T) {
+				err := certBuild(kind, h, map[string]any{"spec": ruleWith(map[string]any{"labels": []any{label}})})
+				if err == nil || !strings.Contains(err.Error(), "invalid Label") {
+					t.Errorf("got %v, want the label refused", err)
+				}
+			})
 		}
 	}
 }
