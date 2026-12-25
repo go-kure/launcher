@@ -3,6 +3,7 @@ package oam
 import (
 	"errors"
 	"fmt"
+	"slices"
 )
 
 // ErrMissingCapability is returned when a CapabilityAware trait handler is applied
@@ -66,6 +67,45 @@ func withCapability(key string, err error) error {
 		return nil
 	}
 	return &CapabilityError{Capability: key, Err: err}
+}
+
+// ErrMissingClass is matched by a refusal for a class the ClusterProfile does not
+// give. The error that answers to it is a *MissingClassError, which errors.As
+// finds and which says what was asked for.
+var ErrMissingClass = errors.New("oam: class not given by the ClusterProfile")
+
+// MissingClassError marks a refusal for a class the ClusterProfile does not give:
+// no class of the types asked for serves the alias or has the name, none is
+// listed or marked as the default where one is needed, or none signs a
+// certificate that is asked for. A class that is there and lacks a setting is not
+// that, and neither is an alias or a value that is wrong in itself.
+type MissingClassError struct {
+	// Kinds are the class types asked for, each as group/version/Kind.
+	Kinds []string
+	// Name is the alias or class name the refusal is about, "" where it names
+	// none. Where an exposure looks for its ClusterIssuer and no class is
+	// written, the alias is the one the exposure's class serves.
+	Name string
+	// Err is the refusal; Error returns its text unchanged.
+	Err error
+}
+
+func (e *MissingClassError) Error() string { return e.Err.Error() }
+
+func (e *MissingClassError) Unwrap() error { return e.Err }
+
+// Is reports whether target is ErrMissingClass.
+func (e *MissingClassError) Is(target error) bool { return target == ErrMissingClass }
+
+// NewMissingClassError marks refusal as one for a class of kinds that the
+// ClusterProfile does not give, under name, the alias or class name it is about.
+// A lowering rule or trait handler outside this package uses it for a class it
+// does not get from LoweringContext or from the trait. A nil refusal stays nil.
+func NewMissingClassError(kinds []string, name string, refusal error) error {
+	if refusal == nil {
+		return nil
+	}
+	return &MissingClassError{Kinds: slices.Clone(kinds), Name: name, Err: refusal}
 }
 
 // TransformError represents a failure in the OAM-to-kure transformation pipeline.

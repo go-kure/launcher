@@ -595,6 +595,13 @@ they carry the Trait Kind. The text is unchanged, and `errors.Is` and `errors.As
 (go-kure/launcher#1687; details under
 [Capability system](/site/content/api-reference/oam/policy-and-capability.md#capability-system)).
 
+A refusal for a class the Cluster Profile does not give is an `*oam.MissingClassError`, which
+`errors.Is(err, oam.ErrMissingClass)` matches: `Kinds` are the class types asked for, `Name` the
+alias or class name, and its text is the refusal's own. A rule or handler marks its own with
+`NewMissingClassError`, and a handler reads the alias a trait wrote with `Trait.ClassAlias`
+(go-kure/launcher#2139; details under
+[Capability system](/site/content/api-reference/oam/policy-and-capability.md#capability-system)).
+
 ### Capability rendering: types and nulls
 
 See [Policy defaults and capability system](/site/content/api-reference/oam/policy-and-capability.md#capability-rendering-types-and-nulls).

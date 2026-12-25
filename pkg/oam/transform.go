@@ -2220,12 +2220,14 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			if p, ok := handler.(PropertySchemaProvider); ok {
 				var err error
 				owner := classOwner{component: entry.component.Name, trait: trait.Type}
-				if resolved, _, _, err = t.resolveTraitClasses(owner, resolved, p.PropertySchema(), ctx, rec); err != nil {
+				var aliases map[string]string
+				if resolved, _, aliases, err = t.resolveTraitClasses(owner, resolved, p.PropertySchema(), ctx, rec); err != nil {
 					return nil, &TransformError{
 						Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
 						Cause:   err,
 					}
 				}
+				resolved.classAliases = aliases
 			}
 			// What the trait's handler resolves its names through. A decorating
 			// trait keeps it for its later Apply calls (decorateSubApplications),

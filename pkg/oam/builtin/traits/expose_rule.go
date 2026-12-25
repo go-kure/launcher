@@ -120,8 +120,9 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 		if alias := lctx.TraitAlias("class"); alias != "" {
 			why = fmt.Sprintf("no IngressClass or Gateway class serves %q and none is the default", alias)
 		}
-		return refuseExpose(component, "class", why+": give the Cluster Profile a default networking.k8s.io/v1/IngressClass or "+
+		result, err := refuseExpose(component, "class", why+": give the Cluster Profile a default networking.k8s.io/v1/IngressClass or "+
 			"gateway.networking.k8s.io/v1/Gateway class under spec.classes, or write a `class` (public or internal) that one of its classes serves")
+		return result, oam.NewMissingClassError([]string{ingressClassType, gatewayClassType}, lctx.TraitAlias("class"), err)
 	}
 
 	if err := checkRuleKeys(trait.Properties, class, component); err != nil {
@@ -261,7 +262,8 @@ func exposeIngress(props map[string]any, trait *oam.Trait, class oam.ClusterClas
 			managed = managedIngressTLS(routed, secretName)
 		}
 	case secretName != "":
-		return refuse("secretName", "secretName requires platform-managed TLS: no ClusterIssuer class signs for this route")
+		emitted, err := refuse("secretName", "secretName requires platform-managed TLS: no ClusterIssuer class signs for this route")
+		return emitted, oam.NewMissingClassError([]string{issuerClassType}, lctx.TraitAlias("class"), err)
 	default:
 		lctx.Warnf("no ClusterIssuer class signs for this route, so the Ingress serves plain HTTP")
 	}

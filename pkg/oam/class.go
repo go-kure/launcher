@@ -146,8 +146,8 @@ func resolveClassAlias(classes []ClusterClass, kinds []string, alias string) (Cl
 		if a.Name != alias || a.Fallback != FallbackError || !slices.ContainsFunc(a.APIKinds, func(k string) bool { return slices.Contains(kinds, k) }) {
 			continue
 		}
-		return ClusterClass{}, "", errors.Errorf("no %s class of the Cluster Profile serves %q, and the default does not stand in: %s",
-			kindNames(kinds), alias, a.Refusal)
+		return ClusterClass{}, "", NewMissingClassError(kinds, alias, errors.Errorf("no %s class of the Cluster Profile serves %q, and the default does not stand in: %s",
+			kindNames(kinds), alias, a.Refusal))
 	}
 	c, _ := defaultClass(classes, kinds)
 	return c, ClassFellBack, nil
@@ -200,18 +200,18 @@ func resolveNamedClass(classes []ClusterClass, kinds []string, key string, writt
 		if list == "" {
 			list = "none"
 		}
-		return ClusterClass{}, "", propertyErrorf(PropertyErrorType, path,
-			"the Cluster Profile lists no %s class %q; it lists %s", kindNames(kinds), name, list)
+		return ClusterClass{}, "", NewMissingClassError(kinds, name, propertyErrorf(PropertyErrorType, path,
+			"the Cluster Profile lists no %s class %q; it lists %s", kindNames(kinds), name, list))
 	}
 	if c, ok := defaultClass(classes, kinds); ok {
 		return c, ClassDefaulted, nil
 	}
 	if list == "" {
-		return ClusterClass{}, "", propertyErrorf(PropertyErrorRequired, path,
-			"the Cluster Profile lists no %s class: list the cluster's %ss under spec.classes", kindNames(kinds), kindNames(kinds))
+		return ClusterClass{}, "", NewMissingClassError(kinds, "", propertyErrorf(PropertyErrorRequired, path,
+			"the Cluster Profile lists no %s class: list the cluster's %ss under spec.classes", kindNames(kinds), kindNames(kinds)))
 	}
-	return ClusterClass{}, "", propertyErrorf(PropertyErrorRequired, path,
-		"the Cluster Profile has no default %s class: mark one `default: true`, or write `%s` (%s)", kindNames(kinds), key, list)
+	return ClusterClass{}, "", NewMissingClassError(kinds, "", propertyErrorf(PropertyErrorRequired, path,
+		"the Cluster Profile has no default %s class: mark one `default: true`, or write `%s` (%s)", kindNames(kinds), key, list))
 }
 
 // refuseNestedNamedClass refuses a named-class property among what schema holds,
@@ -258,7 +258,8 @@ func lookupClass(classes []ClusterClass, kinds []string, alias string) (ClusterC
 // that holds the classes of a profile gets the same answer a build does. The
 // kinds are the `of` of the property's schema, and what no class property may
 // name is refused. The class is the zero value where the profile has none to
-// give.
+// give; an alias that no class serves and nothing stands in for is an
+// ErrMissingClass instead.
 func ClassFor(classes []ClusterClass, kinds []string, alias string) (ClusterClass, ClassHow, error) {
 	if !oneClassSet(kinds) {
 		return ClusterClass{}, "", errors.Errorf("a class is asked of types of one property set, not of %s", strings.Join(kinds, ", "))
@@ -328,7 +329,8 @@ func (l LoweringContext) TraitClass(property string) (ClusterClass, bool) {
 // needs a class no property of its element names; "" asks for the default. It
 // resolves as the engine does a class property: kinds share one property set, an
 // alias is one of theirs in exact lower case, an alias with no stand-in that no
-// class serves is an error, and a default that stands in is said in a warning.
+// class serves is an error (an ErrMissingClass), and a default that stands in is
+// said in a warning.
 // path is what the report names as the place the class went to. It is for a
 // lowering rule; a ComponentCapabilityFiller uses DefaultStorageClass.
 //

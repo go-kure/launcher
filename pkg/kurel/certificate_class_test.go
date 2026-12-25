@@ -1,6 +1,7 @@
 package kurel
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -26,6 +27,16 @@ const defaultIssuerProfile = classProfileHead + `  classes:
 const noDefaultIssuerProfile = classProfileHead + `  classes:
     - {name: letsencrypt, type: cert-manager.io/v1/ClusterIssuer, serves: [public]}
 `
+
+// A build of a document keeps the type of the refusal for a class the profile
+// does not give (go-kure/launcher#2139).
+func TestClass_BuildRefusalForAMissingClass(t *testing.T) {
+	_, _, err := buildPVCDocsWithProfile(t, certificateApp(", class: public"), defaultIssuerProfile)
+	var missing *oam.MissingClassError
+	if !errors.Is(err, oam.ErrMissingClass) || !errors.As(err, &missing) || missing.Name != "public" {
+		t.Errorf("err = %v, want an *oam.MissingClassError for %q", err, "public")
+	}
+}
 
 // prodIssuerClasses is one default issuer, letsencrypt-prod, which serves
 // public, for the tests of other subjects whose documents hold a certificate or

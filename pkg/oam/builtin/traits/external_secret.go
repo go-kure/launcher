@@ -28,6 +28,9 @@ func (h *ExternalSecretHandler) CanHandle(traitType string) bool {
 	return traitType == "external-secret"
 }
 
+// The class type the trait takes its store from.
+const secretStoreClassType = "external-secrets.io/v1/ClusterSecretStore"
+
 const storeClassHint = "the external-secret trait takes its store from the Cluster Profile's classes: write `store` (the name of a ClusterSecretStore class) or leave it out for the default; for a namespaced SecretStore or a store the profile does not list, write an `externalsecret` component"
 
 // UnsupportedFieldHint points a written secretStoreRef, provider or scope at
@@ -144,7 +147,7 @@ func (h *ExternalSecretHandler) PropertySchema() map[string]oam.PropertySchema {
 	schema := map[string]oam.PropertySchema{
 		"secretName": {Type: oam.PropertyTypeString, Required: true, Description: "Name of the generated ExternalSecret and the default target Secret."},
 		"store": {
-			Type: oam.PropertyTypeString, Of: []string{"external-secrets.io/v1/ClusterSecretStore"},
+			Type: oam.PropertyTypeString, Of: []string{secretStoreClassType},
 			Description: "Name of a ClusterSecretStore class, as the Cluster Profile lists it under spec.classes. Unwritten takes the default class. The build fails on a name the profile does not list, and where there is no default to take.",
 		},
 		"refreshInterval":  {Type: oam.PropertyTypeString, Default: "1h", Description: "How often the secret is re-fetched from the store (e.g. 1h)."},
@@ -214,7 +217,8 @@ func (h *ExternalSecretHandler) parseProperties(props map[string]any, app *stack
 	// the default where it was not written.
 	store, _ := props["store"].(string)
 	if store == "" {
-		return nil, errors.New("no ClusterSecretStore for the ExternalSecret: list the cluster's stores under spec.classes of the Cluster Profile, as entries of type external-secrets.io/v1/ClusterSecretStore")
+		return nil, oam.NewMissingClassError([]string{secretStoreClassType}, "",
+			errors.New("no ClusterSecretStore for the ExternalSecret: list the cluster's stores under spec.classes of the Cluster Profile, as entries of type external-secrets.io/v1/ClusterSecretStore"))
 	}
 	config.StoreName = store
 

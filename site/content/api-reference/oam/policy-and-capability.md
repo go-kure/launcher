@@ -554,6 +554,28 @@ the refusal had, and `errors.Is` and `errors.As` still reach what it wraps: a `*
 `*PolicyRefusal` under its `*ViolationError`, a `*TransformError` and `ErrMissingCapability`.
 **Breaking** only for a caller that compared the returned error with `==` or by type assertion.
 
+**A class the Cluster Profile does not give.** Such a refusal is an `*oam.MissingClassError`, and
+`errors.Is(err, oam.ErrMissingClass)` tells it from every other build failure. `Kinds` holds the
+class types asked for, each as `group/version/Kind`, and `Name` the alias or class name the refusal
+is about, `""` where it names none. Where an `expose` trait looks for its ClusterIssuer and no
+`class` is written, `Name` is the alias the route class serves. It is given where:
+
+- no class serves an alias that has no stand-in;
+- a written class name is not listed;
+- a class name is needed and the profile lists no class of the type, or marks none as the default;
+- a `certificate` trait has no ClusterIssuer to sign for it;
+- an `expose` trait has no IngressClass or Gateway class, or writes `secretName` where no
+  ClusterIssuer signs;
+- `platform.domain` without a default asks for an alias that no route class serves.
+
+A class that is there and lacks a setting, an unknown alias, a host outside a class's hostnames or
+zones, and `platform.domain` over a class input that is left out are not of this type. `Error()` is
+the text the refusal had before, and `errors.As` still finds the `*PropertyError` or
+`*errors.ValidationError` inside. A build stops at its first refusal, so one error names one missing
+class. The engine's class properties and `LoweringContext.ResolveClass` mark their refusals; a rule
+or handler that refuses on its own uses `oam.NewMissingClassError`. A handler reads the alias a
+trait wrote with `Trait.ClassAlias`.
+
 ### Capability rendering: types and nulls
 
 A `CapabilityDefinition` rendering property uses the **flat** vocabulary —

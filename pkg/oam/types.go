@@ -219,6 +219,17 @@ type Trait struct {
 	storageClass *string
 	// objectName is what Trait.SetObjectName set.
 	objectName string
+	// classAliases is what Trait.ClassAlias reads, set on the copy the
+	// Transformer hands a handler's Apply.
+	classAliases map[string]string
+}
+
+// ClassAlias returns the alias written in a class property of the trait a
+// handler's Apply is handed, by the document or by a capability rendering: the
+// property holds the class's name by then, and is gone where the alias got no
+// class. It is "" where neither wrote one, and on any other trait.
+func (t Trait) ClassAlias(property string) string {
+	return t.classAliases[property]
 }
 
 // Origin returns the trait's authored provenance and whether the lowering engine ever

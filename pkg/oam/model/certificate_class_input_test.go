@@ -2,6 +2,7 @@ package model_test
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/go-kure/launcher/pkg/oam"
@@ -111,5 +112,17 @@ func TestTraitRule_ClassInputReachesACertificate(t *testing.T) {
 	tr, _ := registeredTrait(t, doc)
 	if got := issuerName(t, tr, stamped("orders", map[string]any{"issuer": "public"})); got != "letsencrypt" {
 		t.Errorf("issuerRef.name = %q, want letsencrypt", got)
+	}
+
+	// The refusal for a class the cluster does not give keeps its type where the
+	// trait comes from a model (go-kure/launcher#2139).
+	_, err := tr.Transform(&oam.Application{
+		APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+		Metadata: oam.Metadata{Name: "shop", Namespace: "demo"},
+		Spec:     oam.ApplicationSpec{Components: stamped("orders", map[string]any{"issuer": "public"})},
+	}, oam.TransformContext{Namespace: "demo", Classes: []oam.ClusterClass{{Name: "office-ca", Type: issuerKind, Default: true}}})
+	var missing *oam.MissingClassError
+	if !errors.As(err, &missing) || missing.Name != "public" {
+		t.Errorf("err = %v, want an *oam.MissingClassError for %q", err, "public")
 	}
 }
