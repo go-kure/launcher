@@ -122,6 +122,7 @@ func fullVMAlert() map[string]any {
 
 func fullVMAlertmanager() map[string]any {
 	props := vmFullParts()
+	delete(props, "license") // VMAlertmanager has none
 	props["retention"] = "120h"
 	props["configSecret"] = "alertmanager"
 	props["routePrefix"] = "/"
