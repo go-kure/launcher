@@ -13,7 +13,7 @@ its own under its own `apiVersion`; this page does not cover it (see the `pkg/oa
 | Kind | Who writes it | What it holds |
 |---|---|---|
 | `Application` | The application author | `components[]`, each with a `type` and `properties`, and `traits[]` that decorate them. |
-| `ClusterProfile` | The platform operator | The choices a cluster makes: the classes it offers (such as its IngressClasses), and for each capability (such as `configmap`), how it is rendered. |
+| `ClusterProfile` | The platform operator | The choices a cluster makes: the classes it offers (such as its IngressClasses), and for each capability (such as `scaler`), how it is rendered. |
 | `CapabilityDefinition` | Whoever defines a capability | The schema of a capability's rendering: the keys a `ClusterProfile` binding for it may hold. |
 | `Package` | A package author | The `kurel.yaml` descriptor: the declarations of the package's build-time parameters. It sits next to the `Application` file (`app.yaml`) in a package directory and holds no template. |
 
