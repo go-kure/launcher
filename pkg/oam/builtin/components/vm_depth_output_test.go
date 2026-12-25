@@ -199,17 +199,64 @@ func fullVLAgent() map[string]any {
 	return props
 }
 
+// vmFullSection is the shared parts as one section of a several-workload kind
+// takes them: what the spec sets at its top is left out.
+func vmFullSection() map[string]any {
+	props := vmFullParts()
+	for _, key := range []string{"license", "managedMetadata", "imagePullSecrets", "serviceAccountName"} {
+		delete(props, key)
+	}
+	props["podDisruptionBudget"] = map[string]any{"maxUnavailable": 1}
+	return props
+}
+
+func fullVMCluster() map[string]any {
+	claim := func() map[string]any {
+		return map[string]any{"volumeClaimTemplate": map[string]any{"spec": map[string]any{
+			"accessModes": []any{"ReadWriteOnce"}, "resources": map[string]any{"requests": map[string]any{"storage": "1Gi", "gone": nil}},
+		}}}
+	}
+	storage := vmFullSection()
+	storage["storage"] = claim()
+	storage["storageDataPath"] = "/data"
+	storage["rollingUpdateStrategy"] = "RollingUpdate"
+	storage["vmBackup"] = map[string]any{
+		"destination": "s3://backups/vm",
+		"extraArgs":   map[string]any{"maxBytesPerSecond": "1000", "gone": nil},
+	}
+	selectSection := vmFullSection()
+	selectSection["storage"] = claim()
+	selectSection["cacheMountPath"] = "/cache"
+	selectSection["rollingUpdateStrategy"] = "RollingUpdate"
+	selectSection["extraStorageNodes"] = []any{map[string]any{"addr": "storage.example.com:8400"}}
+	selectSection["hpa"] = map[string]any{"minReplicas": 1, "maxReplicas": 3}
+	insert := vmFullSection()
+	insert["insertPorts"] = map[string]any{"graphitePort": "2003", "openTSDBPort": "4242"}
+	insert["updateStrategy"] = "RollingUpdate"
+	insert["rollingUpdate"] = map[string]any{"maxSurge": 1}
+	balancer := vmFullSection()
+	balancer["updateStrategy"] = "RollingUpdate"
+	return map[string]any{
+		"retentionPeriod":      "30d",
+		"replicationFactor":    1,
+		"clusterVersion":       "v1.0.0-cluster",
+		"clusterDomainName":    "cluster.local",
+		"imagePullSecrets":     []any{map[string]any{"name": "registry"}},
+		"serviceAccountName":   "metrics",
+		"license":              map[string]any{"keyRef": map[string]any{"name": "license", "key": "key"}},
+		"managedMetadata":      map[string]any{"labels": map[string]any{"team": "a", "gone": nil}},
+		"useStrictSecurity":    true,
+		"vmstorage":            storage,
+		"vmselect":             selectSection,
+		"vminsert":             insert,
+		"requestsLoadBalancer": map[string]any{"enabled": true, "spec": balancer},
+	}
+}
+
 // fullVMEstimator writes the shared parts into each of the two sections, a
 // VMEstimator holding its pod fields below storage and select.
 func fullVMEstimator() map[string]any {
-	section := func() map[string]any {
-		props := vmFullParts()
-		for _, key := range []string{"license", "managedMetadata", "imagePullSecrets", "serviceAccountName"} {
-			delete(props, key) // set at the top of the spec, where the kind has it
-		}
-		props["podDisruptionBudget"] = map[string]any{"maxUnavailable": 1}
-		return props
-	}
+	section := vmFullSection
 	storage := section()
 	storage["rollingUpdateStrategy"] = "RollingUpdate"
 	selectSection := section()
@@ -322,6 +369,7 @@ func TestVMDepth_SameOutput(t *testing.T) {
 		{kind: "vm-auth", golden: "vm_depth_auth.golden.yaml", props: fullVMAuth()},
 		{kind: "vl-agent", golden: "vm_depth_vlagent.golden.yaml", props: fullVLAgent()},
 		{kind: "vm-anomaly", golden: "vm_depth_anomaly.golden.yaml", props: fullVMAnomaly()},
+		{kind: "vm-cluster", golden: "vm_depth_cluster.golden.yaml", props: fullVMCluster()},
 		{kind: "vm-estimator", golden: "vm_depth_estimator.golden.yaml", props: fullVMEstimator()},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
