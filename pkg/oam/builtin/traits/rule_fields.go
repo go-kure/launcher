@@ -334,19 +334,20 @@ func carryRouteFields(rule *HTTPRouteRule, authored *gatewayv1.HTTPRouteRule, na
 }
 
 func notRendered(path string) error {
-	return errors.Errorf("%s: the httproute trait does not render this field", path)
+	return errors.Errorf("%s: a route does not render this field", path)
 }
 
 // checkServiceRef refuses a reference to anything but a Service of the route's own
-// namespace: the trait writes a name and a port only.
+// namespace: the trait writes a name and a port only. Its texts, and notRendered's, name
+// no trait: `expose` lowers into `httproute`, so its author reads them too.
 func checkServiceRef(ref gatewayv1.BackendObjectReference, namespace, path string) error {
 	switch {
 	case ref.Group != nil && *ref.Group != "":
-		return errors.Errorf("%s.group: the httproute trait routes to a Service only", path)
+		return errors.Errorf("%s.group: a route goes to a Service only", path)
 	case ref.Kind != nil && *ref.Kind != "Service":
-		return errors.Errorf("%s.kind: the httproute trait routes to a Service only", path)
+		return errors.Errorf("%s.kind: a route goes to a Service only", path)
 	case ref.Namespace != nil && string(*ref.Namespace) != namespace:
-		return errors.Errorf("%s.namespace: the httproute trait routes to a Service of its own namespace only", path)
+		return errors.Errorf("%s.namespace: a route goes to a Service of its own namespace only", path)
 	}
 	return nil
 }
