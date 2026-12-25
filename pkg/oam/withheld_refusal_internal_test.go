@@ -557,6 +557,28 @@ func TestOwnedConfig_WithheldLabelMergeIsNotTyped(t *testing.T) {
 	}
 }
 
+// labelMergingConfig is a consumer's own config that renders a sensitive value
+// and merges a label itself, so the refusal is in its own words.
+type labelMergingConfig struct{ *sensitiveObjects }
+
+func (c labelMergingConfig) Generate(app *stack.Application) ([]*client.Object, error) {
+	return labelMergingDecorator{c.sensitiveObjects}.Generate(app)
+}
+
+// Such a refusal is reported as it came and stays untyped: typing it would add
+// the object's name, which can repeat the value and is not in the text.
+func TestOwnedConfig_SensitiveConfigsOwnLabelMergeIsNotTyped(t *testing.T) {
+	for _, sensitive := range []bool{false, true} {
+		cfg := labelMergingConfig{&sensitiveObjects{build: func(v string) client.Object { return wrConfigMap(v, nil) }, token: wrToken, plain: "plain", sensitive: sensitive}}
+		owned := &ownedConfig{inner: cfg, component: "web", entry: "web", selectors: ownershipScope, sensitive: cfg}
+		_, err := owned.Generate(nil)
+		var label *ComponentLabelError
+		if typed := errors.As(err, &label); err == nil || typed == sensitive {
+			t.Errorf("sensitive = %v: err = %v, typed = %v", sensitive, err, typed)
+		}
+	}
+}
+
 // The over-long hook-group refusal keeps its type when it is withheld: what the
 // author wrote stays, the name and its length go.
 func TestHookGroupNameError_Withheld(t *testing.T) {

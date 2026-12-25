@@ -757,11 +757,18 @@ func (o *ownedConfig) componentLabelRefusal(g generatedObject, label ownLabelKey
 // (go-kure/launcher#2134). The merge refuses before the object reaches
 // checkComponentLabel, and knows neither the component nor the label domain.
 // The text stays the merge's. Anything else is returned as it came, a withheld
-// refusal too, which holds no conflict.
+// refusal too, which holds no conflict. So is the refusal of a config that
+// renders a sensitive value (SensitiveRenderer): the object's name, which the
+// text does not hold, can repeat one.
 func (o *ownedConfig) typeLabelConflict(refusal error) error {
 	var conflict *metadataConflict
 	if !errors.As(refusal, &conflict) || !strings.HasSuffix(conflict.property, ObjectLabelsProperty) {
 		return refusal
+	}
+	if o.sensitive != nil {
+		if _, set := o.sensitive.RenderWithoutSensitiveValues(); set {
+			return refusal
+		}
 	}
 	held := ReservedKeyInObjectMetadata
 	if conflict.podTemplate {
@@ -824,8 +831,8 @@ func (e *labelConflictError) Unwrap() []error { return []error{e.refusal, e.type
 // (SensitiveRenderer, go-kure/launcher#1784). It holds Refused, Component,
 // Application, Key, Want and, for an object of a type the decode knows, Kind.
 // Every other field is empty, and Error returns a text that names neither the
-// object nor what it holds. A merge's refusal that is withheld is no
-// ComponentLabelError: the text is withheld whole.
+// object nor what it holds. A merge's refusal of a config that renders a
+// sensitive value is no ComponentLabelError, withheld or not.
 type ComponentLabelError struct {
 	// Refused says what is refused.
 	Refused ComponentLabelRefusal

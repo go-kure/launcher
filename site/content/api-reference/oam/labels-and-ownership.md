@@ -255,8 +255,9 @@ the wrapper returns that config's own error, not the decorator's. Any other, a t
 over the rendered objects among them, is replaced by `component "<name>": a trait refuses the
 manifests rendered with secretValues; the cause is withheld because it can quote a rendered
 object, which can repeat a sensitive value; render with placeholder values in values to read
-it`. The error is untyped: a typed error of a consumer's own decorator is not kept, and a
-withheld refusal of the `metadata` trait's merge is no `*ComponentLabelError`. The
+it`. The error is untyped: a typed error of a consumer's own decorator is not kept. A merge's
+refusal of such a config (the `metadata` trait's, or the config's own) is no
+`*ComponentLabelError` either, because the object's name can repeat a value. The
 in-document collision check and the forced-volume warnings compare as the wrapper does
 ([Lowering](transform-and-lowering.md#lowering)).
 
