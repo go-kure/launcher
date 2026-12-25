@@ -58,7 +58,8 @@ func TestParseClusterProfile_Refusals(t *testing.T) {
 
 		{"alias served twice", "classes: [{name: a, type: " + scType + ", serves: [fast]}, {name: b, type: " + scType + ", serves: [fast]}]", "spec.classes[1].serves", "served twice"},
 		{"alias twice on one class", "classes: [{name: a, type: " + scType + ", serves: [fast, fast]}]", "spec.classes[0].serves", "served twice"},
-		{"alias served by a Gateway and an IngressClass", "classes: [{name: a, " + gwOK + ", serves: [public]}, {name: a, type: " + icType + ", serves: [public]}]", "spec.classes[1].serves", "served twice"},
+		{"alias served by two Gateways", "classes: [{name: a, " + gwOK + ", serves: [public]}, {name: b, " + gwOK + ", serves: [public]}]", "spec.classes[1].serves", "served twice"},
+		{"alias served by two IngressClasses", "classes: [{name: a, type: " + icType + ", serves: [public]}, {name: b, type: " + icType + ", serves: [public]}]", "spec.classes[1].serves", "served twice"},
 		{"issuer alias served twice", "classes: [{name: a, type: " + issuerType + ", serves: [public]}, {name: b, type: " + issuerType + ", serves: [public]}]", "spec.classes[1].serves", "served twice"},
 		{"two default StorageClasses", "classes: [{name: a, type: " + scType + ", default: true}, {name: b, type: " + scType + ", default: true}]", "spec.classes[1].default", "one default"},
 		{"default Gateway and IngressClass", "classes: [{name: a, " + gwOK + ", default: true}, {name: a, type: " + icType + ", default: true}]", "spec.classes[1].default", "one default"},
@@ -188,6 +189,8 @@ func TestParseClusterProfile_Accepted(t *testing.T) {
 			"{name: c, type: " + issuerType + ", default: true}, {name: d, type: " + storeType + ", default: true}]",
 		"one alias name in two sets": "classes: [{name: a, " + gwOK + ", serves: [public, internal]}, " +
 			"{name: b, type: " + issuerType + ", serves: [public, internal]}]",
+		"one alias for a Gateway and an IngressClass": "classes: [{name: a, " + gwOK + ", serves: [public]}, " +
+			"{name: a, type: " + icType + ", serves: [public]}]",
 		"an empty trafficFrom on a class": "classes: [{name: a, type: " + icType + ", trafficFrom: []}]",
 		"an IngressClass with a domain":   "classes: [{name: a, type: " + icType + ", hostnames: ['*.example.com'], preferred: '*.example.com'}]",
 		"a listener with no hostname":     "classes: [{name: a, " + gwOK + ", hostnames: ['*']}]",

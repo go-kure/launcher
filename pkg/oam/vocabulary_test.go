@@ -180,6 +180,10 @@ func renderVocabulary(aliases []oam.ClassAlias, facts []oam.WellKnownFact) strin
 			strings.Join(alias.APIKinds, "`, `"), alias.Name, alias.Meaning, unserved)
 	}
 	page.WriteString("\n`" + secretStoreKind + "` has no aliases.\n\n" +
+		"A cluster may name an IngressClass and a Gateway for one alias: `ingress` takes the IngressClass,\n" +
+		"`httproute` the Gateway, and `expose` the one of the default route class's type, or of the type its\n" +
+		"`classType` names. With no default route class, an `expose` without `classType` and\n" +
+		"`platform.domain` stop the build.\n\n" +
 		"## Well-known cluster facts\n\n" +
 		"| Fact | Means | Example |\n" +
 		"|---|---|---|\n")

@@ -895,6 +895,16 @@ type ClassAliasReader interface {
 	ReadsClassAliases() bool
 }
 
+// ClassTypeNarrower is an optional interface for a TraitLoweringRule whose trait
+// has a property that picks among the types a class property takes, as the
+// `classType` of `expose` does. ClassTypes returns the kinds the engine resolves
+// property against, a part of the `of` of its schema, and the name of the
+// property that narrowed them; "" for that name leaves `of` as it is. It is
+// handed the trait's properties as they are about to be resolved.
+type ClassTypeNarrower interface {
+	ClassTypes(property string, properties map[string]any) (kinds []string, by string, err error)
+}
+
 // AuthoredComponentEmitter is an optional interface for a ComponentLoweringRule whose
 // emitted components carry the author's own property values, with at most the defaults
 // the rule fills itself, and nothing rendered from the platform: the composite Component Kinds
@@ -2149,7 +2159,8 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 					}
 				} else {
 					owner := classOwner{component: comp.Name, trait: trait.Type}
-					resolvedTrait, traitClasses, traitAliases, err = t.resolveTraitClasses(owner, resolvedTrait, p.PropertySchema(), ctx, inputSources)
+					narrower, _ := rule.(ClassTypeNarrower)
+					resolvedTrait, traitClasses, traitAliases, err = t.resolveTraitClasses(owner, resolvedTrait, p.PropertySchema(), narrower, ctx, inputSources)
 				}
 				if err != nil {
 					return false, steps, atOrigin(err, traitOrigin)

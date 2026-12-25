@@ -20,6 +20,11 @@ resolves the aliases; it does not read the facts yet (go-kure/launcher#2074).
 
 `external-secrets.io/v1/ClusterSecretStore` has no aliases.
 
+A cluster may name an IngressClass and a Gateway for one alias: `ingress` takes the IngressClass,
+`httproute` the Gateway, and `expose` the one of the default route class's type, or of the type its
+`classType` names. With no default route class, an `expose` without `classType` and
+`platform.domain` stop the build.
+
 ## Well-known cluster facts
 
 | Fact | Means | Example |

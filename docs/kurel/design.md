@@ -1125,7 +1125,7 @@ entry; one list can hold a StorageClass `standard` and an IngressClass `standard
 |---|---|
 | `name` | The real name of the instance on the cluster. With `type` (and `namespace` where the kind is namespaced) it is unique. |
 | `type` | The full API kind of the instance, `group/version/Kind`. |
-| `serves` | The aliases from launcher's list that this class answers. An alias is served by at most one class of the types one class property accepts; two is a load error. |
+| `serves` | The aliases from launcher's list that this class answers. An alias is served by at most one class of each type; two is a load error. An IngressClass and a Gateway may both serve one (below the alias table). |
 | `default: true` | The class used where a package writes no class, and where an alias falls back (table below). At most one per set of types that one class property accepts (§6.3). |
 | The settings of the type | Only what the type needs beside its name: a Gateway's `namespace`, `tls`, `hostnames` and `trafficFrom`; an IngressClass's `hostnames`, `trafficFrom` and `auth` (external sign-in: `url`, `signinURL`, `responseHeaders`; it works only with the ingress-nginx controller, and with another controller the application stays open; only `expose` with `allowedGroups` uses it), all optional; an issuer's `zones`; a store's `keyPattern`. A StorageClass needs nothing: its name is the value kurel writes. |
 
@@ -1205,6 +1205,23 @@ guessing there breaks the application or exposes it.
 | `external-secrets.io/v1/ClusterSecretStore` | (none) | Stores have no aliases: the profile marks one `default: true`, and the user may pick another per secret in the values (§7.2) | |
 | `snapshot.storage.k8s.io/v1/VolumeSnapshotClass` | (none) | Snapshot classes have no aliases: the profile marks one `default: true`, a trait may name another, and each may name the StorageClass of a backup's copy (`copyStorageClass`) | |
 | any | no class written | The cluster's default for the types the property accepts | A build error only for a trait that cannot work without a class (`certificate`, `expose`), as today |
+
+**One alias for an IngressClass and a Gateway.** A cluster that runs an Ingress controller and a
+Gateway names both for `public` and both for `internal`. There is still one default route class over
+the two types.
+
+| Written | The class an alias that both serve gives |
+|---|---|
+| `ingress` | the IngressClass |
+| `httproute` | the Gateway |
+| `expose`, or any property that takes both types | the one of the default route class's type |
+| `expose` with `classType: ingress` or `classType: gateway` | the one of that type |
+| `platform.domain('<alias>')` | the domain of the one of the default route class's type |
+| no default route class | a build error that names both classes and `classType`; `ingress`, `httproute` and an `expose` with `classType` still build. `platform.domain` is an error, also where the call gives a default |
+
+`classType` names a type, never a class, and chooses for one application. A type that serves the
+alias with no class is an error that names the class that does. `platform.domain` takes no type: a
+package that sets `classType` writes its host itself where the two classes have different domains.
 
 **The vocabulary is maintained in one place.** One table in launcher (suggested file
 `pkg/oam/vocabulary.go`) holds every alias with its API kinds, its meaning and its fallback, and
@@ -1407,8 +1424,9 @@ kurel describe ./shop --profile production.yaml
   (§5.3). That is how a package builds a default host such as `shop.example.com` without
   `baseDomain`. The order of the list never decides it. The answer is:
 
-  | The Gateway class serving the alias has | `platform.domain('public')` gives |
+  | The route class serving the alias has | `platform.domain('public')` gives |
   |---|---|
+  | (an IngressClass and a Gateway serve it, and there is no default route class) | a build error, also where the package gives a default (§5.1) |
   | exactly one wildcard in `hostnames` | that wildcard without its `*.` |
   | several wildcards, and `preferred` names one of them | the `preferred` wildcard without its `*.` |
   | several wildcards and no `preferred`, or no wildcard | a build error, unless the package gives a default: `platform.domain('public', 'example.org')` |
@@ -1532,7 +1550,7 @@ with one of four functions:
 |---|---|---|
 | `platform.hasAPI('<group>[/<version>[/<Kind>]]')` | true or false: does the profile serve this API, through `apis` or through the type of a class? An entry of lower precision covers it, except for a kind that only an add-on acts on, such as NetworkPolicy, which needs its exact entry (§5.1). | `platform.hasAPI('operator.victoriametrics.com/v1beta1/VMServiceScrape')` |
 | `platform.hasClass('<API kind>'[, '<alias>'])` | true or false: does the profile have a class of this type, or does one of its classes of this type serve this alias? A fallback to the default does not count. | `platform.hasClass('storage.k8s.io/v1/StorageClass', 'shared')`, `platform.hasClass('external-secrets.io/v1/ClusterSecretStore')` |
-| `platform.domain('<alias>'[, '<default>'])` or `platform.domain(inputs.<class input>[, '<default>'])` | The domain of the Gateway or IngressClass class that serves this alias, without its `*.`: its only wildcard, or the one its `preferred` names (§5.1). No wildcard, or several without `preferred`, is a build error, unless a default is given. The first argument may be a class input: the alias the user chose. | `platform.domain('public')` gives `example.com`; `platform.domain(inputs.exposure, 'localtest.me')` |
+| `platform.domain('<alias>'[, '<default>'])` or `platform.domain(inputs.<class input>[, '<default>'])` | The domain of the Gateway or IngressClass class that serves this alias, without its `*.`: its only wildcard, or the one its `preferred` names (§5.1). No wildcard, or several without `preferred`, is a build error, unless a default is given. Where an IngressClass and a Gateway both serve the alias, the default route class picks the type; with none it is a build error also with a default. The first argument may be a class input: the alias the user chose. | `platform.domain('public')` gives `example.com`; `platform.domain(inputs.exposure, 'localtest.me')` |
 | `platform.fact('<name>'[, '<default>'])` | The string for that fact, from the profile, or from the values where the profile does not state it (§5.1). A missing fact is a build error, unless a default is given. A custom fact is read as `custom/<name>`. | `platform.fact('clusterName')`, `platform.fact('custom/costCenter', 'none')` |
 
 ```yaml {check="snippet"}
@@ -1820,7 +1838,7 @@ class:
 | Trait | Its class property takes |
 |---|---|
 | `pvc` | `storage.k8s.io/v1/StorageClass` |
-| `expose` | `gateway.networking.k8s.io/v1/Gateway`, `networking.k8s.io/v1/IngressClass` |
+| `expose` | `gateway.networking.k8s.io/v1/Gateway`, `networking.k8s.io/v1/IngressClass`; its `classType` takes one of the two alone (§5.1) |
 | `ingress` | `networking.k8s.io/v1/IngressClass` |
 | `httproute` | `gateway.networking.k8s.io/v1/Gateway` |
 | `certificate` | `cert-manager.io/v1/ClusterIssuer` |

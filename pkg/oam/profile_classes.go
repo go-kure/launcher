@@ -39,8 +39,9 @@ const networkPolicyKind = "networking.k8s.io/v1/NetworkPolicy"
 // classType is what one API kind allows a class to state.
 type classType struct {
 	kind string
-	// propertySet groups the types one class property accepts: within a set an
-	// alias is served by at most one class, and at most one class is the default.
+	// propertySet groups the types one class property accepts: within a set at
+	// most one class is the default. An alias is served by at most one class of
+	// each type, so both types of the route set may serve it (resolveClassAlias).
 	propertySet string
 	settings    []string
 }
@@ -114,7 +115,7 @@ func validateClusterClasses(classes []ClusterClass) error {
 	types := classTypes()
 	aliases := ClassAliases()
 	names := map[[3]string]bool{}
-	served := map[[2]string]string{} // property set and alias -> who serves it
+	served := map[[2]string]string{} // class type and alias -> who serves it
 	defaults := map[string]string{}  // property set -> its default
 	for i, c := range classes {
 		at := fmt.Sprintf("spec.classes[%d]", i)
@@ -175,7 +176,7 @@ func validateClusterClasses(classes []ClusterClass) error {
 			}) {
 				return refuse("serves", "unknown alias %q: %s", alias, aliasesOf(aliases, c.Type))
 			}
-			key := [2]string{kind.propertySet, alias}
+			key := [2]string{c.Type, alias}
 			if other := served[key]; other != "" {
 				return refuse("serves", "alias %q is served twice, by %s and %s", alias, other, who)
 			}

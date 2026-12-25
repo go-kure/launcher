@@ -56,6 +56,46 @@ const (
 	exposeRedirectHint = "write `httpsRedirect`"
 )
 
+// exposeClassTypes are the values of `classType`, each with the class type it
+// picks.
+var exposeClassTypes = map[string]string{"ingress": ingressClassType, "gateway": gatewayClassType}
+
+// ClassTypes implements oam.ClassTypeNarrower: a written `classType` limits
+// `class` to that type, where an IngressClass and a Gateway both serve an alias
+// and this application wants the one the default route class does not pick.
+func (ExposeRule) ClassTypes(property string, properties map[string]any) ([]string, string, error) {
+	written := properties["classType"]
+	if property != "class" || oam.IsNullValue(written) {
+		return nil, "", nil
+	}
+	value, _ := written.(string)
+	kind, ok := exposeClassTypes[value]
+	if !ok {
+		return nil, "", &errors.ValidationError{Field: "classType", Message: `classType must be "ingress" or "gateway"`}
+	}
+	return []string{kind}, "classType", nil
+}
+
+// classTypeNote says, where `classType` took a class of the type that the alias
+// alone does not come to, that `platform.domain` answers for the other one.
+func classTypeNote(written any, class oam.ClusterClass, lctx oam.LoweringContext) string {
+	alias := lctx.TraitAlias("class")
+	// Without an alias the class is the default, which is what the domain of no
+	// alias is.
+	if oam.IsNullValue(written) || alias == "" {
+		return ""
+	}
+	other, found, err := lctx.ResolveClass("class", oam.RouteClassTypes(), alias)
+	switch {
+	case err != nil:
+		return fmt.Sprintf("; `classType: %v` chose the class, and `platform.domain('%s')` does not answer where there is no default route class", written, alias)
+	case found && other.Type != class.Type:
+		return fmt.Sprintf("; `classType: %v` chose this class, and `platform.domain('%s')` answers for the %s",
+			written, alias, other.Type[strings.LastIndex(other.Type, "/")+1:])
+	}
+	return ""
+}
+
 // UnsupportedFieldHint points a written property `expose` no longer has at
 // where its value is stated now.
 func (ExposeRule) UnsupportedFieldHint(key string) string { return exposeRemoved[key] }
@@ -74,7 +114,8 @@ var exposeDerivedValues = map[string]string{
 // PropertySchema declares the expose trait's user-facing properties.
 func (ExposeRule) PropertySchema() map[string]oam.PropertySchema {
 	return oam.DeclareDerived(map[string]oam.PropertySchema{
-		"class":         {Type: oam.PropertyTypeClass, Of: []string{gatewayClassType, ingressClassType}, Description: "Where the route attaches. Unwritten takes the Cluster Profile's default Gateway or IngressClass class; with no default the build fails."},
+		"class":         {Type: oam.PropertyTypeClass, Of: []string{gatewayClassType, ingressClassType}, Description: "Where the route attaches. Unwritten takes the Cluster Profile's default Gateway or IngressClass class; with no default the build fails. Where a Gateway and an IngressClass both serve the alias, the default route class's type decides."},
+		"classType":     {Type: oam.PropertyTypeString, Enum: []any{"ingress", "gateway"}, Description: "Takes `class` among the IngressClasses or the Gateways alone, where both serve an alias and this exposure wants the other one. It names a type, never a class."},
 		"httpsRedirect": {Type: oam.PropertyTypeBoolean, Default: true, Description: "Whether an Ingress with TLS sends plain HTTP to HTTPS (nginx annotations). On a Gateway the listener decides."},
 		"secretName":    {Type: oam.PropertyTypeString, Description: "Overrides the default name of the Secret of an Ingress that a ClusterIssuer signs for."},
 		"annotations":   {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Additional annotations to set on the generated resource."},
@@ -116,6 +157,14 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 
 	class, ok := lctx.TraitClass("class")
 	if !ok {
+		classType := trait.Properties["classType"]
+		if !oam.IsNullValue(classType) && lctx.TraitAlias("class") == "" {
+			kind := exposeClassTypes[fmt.Sprint(classType)]
+			name := kind[strings.LastIndex(kind, "/")+1:]
+			result, err := refuseExpose(component, "class", fmt.Sprintf(
+				"`classType` asks for a %s, and there is no default %s class: write `class: public` or `internal`, or leave `classType` out", name, name))
+			return result, oam.NewMissingClassError([]string{kind}, "", err)
+		}
 		why := "no IngressClass or Gateway class to expose on"
 		if alias := lctx.TraitAlias("class"); alias != "" {
 			why = fmt.Sprintf("no IngressClass or Gateway class serves %q and none is the default", alias)
@@ -151,6 +200,10 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 	}
 	hosts := uniqueStrings(append(ruleHosts(props), hostnameList(props)...))
 	if err := checkClassHosts(class, hosts, component); err != nil {
+		var refusal *errors.ValidationError
+		if errors.As(err, &refusal) {
+			refusal.Message += classTypeNote(trait.Properties["classType"], class, lctx)
+		}
 		return oam.LoweringResult{}, err
 	}
 	redirect, redirectWritten := boolProp(props, "httpsRedirect")

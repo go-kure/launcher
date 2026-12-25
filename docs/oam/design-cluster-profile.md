@@ -118,8 +118,13 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
 - `serves` takes the aliases of the
   [vocabulary](https://github.com/go-kure/launcher/blob/main/docs/oam/vocabulary.md) for the
   class's type. A store and a snapshot class have no aliases.
-- Within one property set an alias is served by at most one class, and at most one class is the
-  default. So `public` is never both a Gateway and an IngressClass.
+- An alias is served by at most one class of each type, and within one property set at most one
+  class is the default. So an IngressClass and a Gateway may both serve `public`. `ingress` then
+  takes the IngressClass and `httproute` the Gateway. `expose` takes the one of the default route
+  class's type, or of the type its `classType` (`ingress` or `gateway`) names; with no default
+  route class and no `classType` the build stops and names both classes. `platform.domain`
+  follows the default route class in the same way and stops where there is none, also where the
+  call gives a default.
 - `tls` says who holds a Gateway's certificates. It takes `gateway`, the Gateway's own
   listener. `listenerSet` is designed and not built yet.
 - `hostnames` are the host names the router takes for the class; on a Gateway, the host names of

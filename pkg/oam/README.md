@@ -29,9 +29,16 @@ The `platform.` functions of a package read a profile's `apis`, `classes` and `f
 `ClusterProfileSpec`, `HasAPI` answers whether the cluster serves a group, a group/version or a
 group/version/Kind; `HasClass` whether it has a class of a type and, with an alias, whether one of
 that type serves it (a default standing in for the alias does not count); and `RouteDomain` gives the
-domain of the route class an alias takes: its preferred wildcard, or its only one, without `*.`, and
-false where the alias comes to no class or the class to neither. `ClassTypes()` lists the API kinds a
-class may have, and `RouteClassTypes()` those of them that route hosts.
+domain of the route class an alias takes: its preferred wildcard, or its only one, without `*.`,
+false where the alias comes to no class or the class to neither, and an error where an IngressClass
+and a Gateway both serve it and no default route class picks the type. `ClassTypes()` lists the API
+kinds a class may have, and `RouteClassTypes()` those of them that route hosts.
+
+An IngressClass and a Gateway may both serve one alias: a lookup over both types takes the one of
+the default class's type. A `TraitLoweringRule` whose trait has a property that picks the type, as
+`classType` of `expose` does, implements `ClassTypeNarrower`. `ClassFor` reads no trait property,
+so a program that asks it for the class of an `expose` reads `classType` itself and passes that one
+kind.
 
 A `VolumeSnapshotClass` class may name the StorageClass of a backup's copy (`copyStorageClass`). A
 trait that takes such a class by name or default, declares `storageClassName` and writes none gets

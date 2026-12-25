@@ -82,9 +82,13 @@ func exposeClasses(trait string) []oam.ClusterClass {
 	}
 }
 
+// exposeSwitches are the keys of expose that declare no place because they
+// choose what the rule emits, each with the reason.
+var exposeSwitches = map[string]string{"classType": "chooses the type of the class, and with it the trait that is emitted"}
+
 // The expose map and schema hold the same keys. Every place has no member and no
-// condition, the type of the class being no property, and names a trait the rule
-// declares it lowers into.
+// condition, the type of the class following from the classes and `classType`,
+// and names a trait the rule declares it lowers into.
 func TestLoweringKeys_EveryTraitSchemaKeyHasAnEntry(t *testing.T) {
 	d, ok := keyedTraitRules()["expose"]
 	if !ok {
@@ -97,8 +101,8 @@ func TestLoweringKeys_EveryTraitSchemaKeyHasAnEntry(t *testing.T) {
 	}
 	targets := d.(oam.LoweringTargetDeclarer).LoweringTargets()
 	for key, places := range keys {
-		if len(places) == 0 {
-			t.Errorf("%q declares no place", key)
+		if reason, chooses := exposeSwitches[key]; chooses != (len(places) == 0) {
+			t.Errorf("%q declares %d places; a key has none exactly when it is in exposeSwitches (%q)", key, len(places), reason)
 		}
 		for _, p := range places {
 			if p.Member != "" {
@@ -220,6 +224,8 @@ func exposeKeyVariants(trait string) map[string][]keyVariant {
 		}
 	)
 	out := map[string][]keyVariant{
+		// Read only where classType has no place, to hand it to the other trait.
+		"classType":   same("classType", "ingress"),
 		"annotations": same("annotations", map[string]any{"example.org/a": "b"}),
 		"servicePort": same("servicePort", 8080),
 		"serviceName": same("serviceName", "other"),
@@ -279,7 +285,7 @@ func TestLoweringKeys_ExposeKeyWithNoPlaceReachesNoTrait(t *testing.T) {
 		t.Fatal(`trait rule "expose" does not implement oam.LoweringKeyDeclarer`)
 	}
 	keys := d.LoweringKeys()
-	wantRefused := map[string][]string{"ingress": nil, "httproute": {"allowedGroups", "secretName"}}
+	wantRefused := map[string][]string{"ingress": nil, "httproute": {"allowedGroups", "classType", "secretName"}}
 	for _, trait := range exposeRoutes {
 		base := map[string]any{"hostnames": []any{"a.example.org"}}
 		var refused []string

@@ -3,6 +3,8 @@ package oam
 import (
 	"slices"
 	"strings"
+
+	"github.com/go-kure/launcher/pkg/errors"
 )
 
 // This file answers what an expression of a package asks of a Cluster Profile
@@ -51,12 +53,18 @@ func (s ClusterProfileSpec) HasClass(kind, alias string) bool {
 // alias, "" for one that names none. The domain is the class's preferred
 // wildcard, or its only one, without "*.". It is false where the alias comes to
 // no class, and where the class has no wildcard, or several and prefers none.
-func (s ClusterProfileSpec) RouteDomain(alias string) (string, bool) {
+// It is an error where an IngressClass and a Gateway both serve alias and there
+// is no default route class to pick the type: a route of that alias stops too.
+func (s ClusterProfileSpec) RouteDomain(alias string) (string, bool, error) {
 	// The class is the zero value where the alias comes to none.
-	class, _, _ := LoweringContext{classes: s.Classes}.ResolveClass("class", RouteClassTypes(), alias)
+	class, _, err := LoweringContext{classes: s.Classes}.ResolveClass("class", RouteClassTypes(), alias)
+	var ambiguous *ambiguousAliasError
+	if errors.As(err, &ambiguous) {
+		return "", false, ambiguous
+	}
 	if class.Preferred != "" {
 		domain := strings.TrimPrefix(class.Preferred, "*.")
-		return domain, domain != ""
+		return domain, domain != "", nil
 	}
 	domain := ""
 	for _, host := range class.Hostnames {
@@ -66,9 +74,9 @@ func (s ClusterProfileSpec) RouteDomain(alias string) (string, bool) {
 			continue
 		}
 		if domain != "" {
-			return "", false
+			return "", false, nil
 		}
 		domain = rest
 	}
-	return domain, domain != ""
+	return domain, domain != "", nil
 }

@@ -31,7 +31,9 @@ type Platform interface {
 	// one that serves it.
 	HasClass(kind, alias string) bool
 	// Domain is the domain of the route class that takes alias, "" the default one.
-	Domain(alias string) (string, bool)
+	// An error says the cluster cannot tell which class that is, and stops the
+	// build also where the expression gives a default.
+	Domain(alias string) (string, bool, error)
 	// Fact is what is stated for a fact, a custom one as "custom.<name>".
 	Fact(name string) (string, bool)
 }
@@ -252,7 +254,11 @@ func (e *platformAsk) answer(p Platform, vals []ref.Val) ref.Val {
 		return types.Bool(p != nil && p.HasClass(arg(0), arg(1)))
 	case domainName:
 		if p != nil {
-			if domain, ok := p.Domain(arg(0)); ok {
+			domain, ok, err := p.Domain(arg(0))
+			if err != nil {
+				return refuse(errors.Wrap(err, e.text))
+			}
+			if ok {
 				return types.String(domain)
 			}
 		}
