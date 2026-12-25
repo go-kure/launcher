@@ -21,13 +21,14 @@ import (
 // (oam.Trait.SetLiteralSecretData). No document can write it.
 
 // declaresNoKey reports whether the value of keys is nothing, a null or an empty
-// list. It goes by the value and not by its Go type, which a rule chooses.
+// list or array. It goes by the value and not by its Go type, which a rule
+// chooses.
 func declaresNoKey(v any) bool {
 	if v == nil {
 		return true
 	}
 	list := reflect.ValueOf(v)
-	return list.Kind() == reflect.Slice && list.Len() == 0
+	return (list.Kind() == reflect.Slice || list.Kind() == reflect.Array) && list.Len() == 0
 }
 
 // applyLiteral appends the Secret holding data to the bundle. Its name is the
