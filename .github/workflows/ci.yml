@@ -217,14 +217,17 @@ jobs:
       with:
         path: ~/go/pkg/mod
         key: ${{ runner.os }}-gomod-${{ hashFiles('**/go.sum') }}
-        restore-keys: |
-          ${{ runner.os }}-gomod-
+        # No fallback on main, so the entry main saves starts from empty on a go.sum change and does not grow.
+        restore-keys: ${{ github.ref != 'refs/heads/main' && format('{0}-gomod-', runner.os) || '' }}
 
     # Go build cache keyed on a UTC-day bucket (distinct job prefix so lint and test don't
     # overwrite each other's entry). See the test job for the design rationale.
     - name: Compute Go build cache day bucket
       id: cache-bucket
-      run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      run: |
+        echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+        # Mark for the prune before the save (see the test job).
+        touch -d '61 minutes ago' "$RUNNER_TEMP/gocache-mark"
 
     - name: Restore Go build cache
       id: gocache
@@ -371,6 +374,12 @@ jobs:
         else
           make lint
         fi
+
+    # Save only what this run used (see the test job).
+    - name: Prune unused Go build cache entries
+      if: success() && steps.gocache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      run: |
+        find "$(go env GOCACHE)" -mindepth 2 -maxdepth 2 -type f ! -newer "$RUNNER_TEMP/gocache-mark" -delete
 
     # Default-branch only: a PR's or merge-queue run's own cache entry is dead the moment it
     # merges (GitHub scopes a cache to the branch that wrote it and its descendants), so saving
@@ -616,8 +625,8 @@ jobs:
       with:
         path: ~/go/pkg/mod
         key: ${{ runner.os }}-gomod-${{ hashFiles('**/go.sum') }}
-        restore-keys: |
-          ${{ runner.os }}-gomod-
+        # No fallback on main, so the entry main saves starts from empty on a go.sum change and does not grow.
+        restore-keys: ${{ github.ref != 'refs/heads/main' && format('{0}-gomod-', runner.os) || '' }}
 
     # Go build cache keyed on go.mod/go.sum plus a UTC-day bucket, not on a source hash: a
     # per-commit key missed on every Go change and made main save a fresh full snapshot on
@@ -630,7 +639,11 @@ jobs:
     # restore/save so we can log exact vs fallback via cache-matched-key.
     - name: Compute Go build cache day bucket
       id: cache-bucket
-      run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      run: |
+        echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+        # Mark for the prune before the save. Keep it over an hour old: Go refreshes a used file's time at most
+        # once an hour, so a file this run uses can still carry a time up to an hour before this step.
+        touch -d '61 minutes ago' "$RUNNER_TEMP/gocache-mark"
 
     - name: Restore Go build cache
       id: gocache
@@ -656,6 +669,14 @@ jobs:
         set -euo pipefail
         mkdir -p coverage
         go test -v -race -coverprofile=coverage/coverage.out -covermode=atomic -timeout 60m ./... 2>&1 | tee /tmp/gotest.log
+
+    # Save only what this run used: without this the entry also carries every file restored from an earlier day,
+    # until Go's own trim drops it after five unused days. -maxdepth 2 takes the cache's entry files only. A deleted
+    # file that is asked for again is a cache miss and is rebuilt.
+    - name: Prune unused Go build cache entries
+      if: success() && steps.gocache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      run: |
+        find "$(go env GOCACHE)" -mindepth 2 -maxdepth 2 -type f ! -newer "$RUNNER_TEMP/gocache-mark" -delete
 
     # Save only on non-exact restore (fallback/miss) and only if the run succeeded, so a
     # broken build never publishes a cache. On main this writes the day's entry once (the
@@ -735,8 +756,8 @@ jobs:
       with:
         path: ~/go/pkg/mod
         key: ${{ runner.os }}-gomod-${{ hashFiles('**/go.sum') }}
-        restore-keys: |
-          ${{ runner.os }}-gomod-
+        # No fallback on main, so the entry main saves starts from empty on a go.sum change and does not grow.
+        restore-keys: ${{ github.ref != 'refs/heads/main' && format('{0}-gomod-', runner.os) || '' }}
 
     # Go build cache keyed on a UTC-day bucket (see the test job for the design rationale).
     # govulncheck's symbol scan compiles the whole program, so a warm build cache cuts this
@@ -820,13 +841,8 @@ jobs:
         path: ~/.cache/go-build
         key: ${{ steps.gocache.outputs.cache-primary-key }}
 
-    - name: Save Go modules cache
-      if: success() && steps.gomod.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-      with:
-        path: ~/go/pkg/mod
-        key: ${{ steps.gomod.outputs.cache-primary-key }}
-
+    # No module cache save here: this job never downloads the test dependencies, so it would publish a partial
+    # entry under the key the other Go jobs restore.
     - name: Check for outdated dependencies
       run: make outdated
 
@@ -942,8 +958,8 @@ jobs:
       with:
         path: ~/go/pkg/mod
         key: ${{ runner.os }}-gomod-${{ hashFiles('**/go.sum') }}
-        restore-keys: |
-          ${{ runner.os }}-gomod-
+        # No fallback on main, so the entry main saves starts from empty on a go.sum change and does not grow.
+        restore-keys: ${{ github.ref != 'refs/heads/main' && format('{0}-gomod-', runner.os) || '' }}
 
     # Go build cache keyed on a UTC-day bucket (build prefix, shared with cross-platform
     # per-arch). See the test job for the design rationale.
@@ -1572,8 +1588,8 @@ jobs:
       with:
         path: ~/go/pkg/mod
         key: ${{ runner.os }}-gomod-${{ hashFiles('**/go.sum') }}
-        restore-keys: |
-          ${{ runner.os }}-gomod-
+        # No fallback on main, so the entry main saves starts from empty on a go.sum change and does not grow.
+        restore-keys: ${{ github.ref != 'refs/heads/main' && format('{0}-gomod-', runner.os) || '' }}
 
     # Go build cache keyed on a UTC-day bucket (see the test job for the design rationale),
     # scoped per target arch (cross-compiled arm64 artifacts differ from amd64, so
