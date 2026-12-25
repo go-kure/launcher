@@ -65,6 +65,12 @@ consumer with its own `TransformContext.Domain` asks `ComponentEndpointsNamed` a
 workload whose own selector does not match the labels its pod template ends with is refused when
 the application generates.
 
+A config that adds an author's labels or annotations to ones it set on an object calls
+`MergeAuthoredMetadata`, which refuses a key set with another value. Where an application of a
+transformed document returns that refusal for a label under one of the three keys, `errors.As`
+finds a `*ComponentLabelError` in it, under the same text (go-kure/launcher#2134). A config that
+renders a sensitive value (`SensitiveRenderer`) keeps the text alone.
+
 With `TransformContext.PackageName` set, objects also carry `app.kubernetes.io/name`, `instance`,
 `component`, `version` (from `AppVersion`) and `managed-by`, and pod templates the first three.
 These are plain labels: no selector names them and nothing is refused over them.
