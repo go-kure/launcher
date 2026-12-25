@@ -252,7 +252,7 @@ The check counts a declaration only from a handler marked with `Transformer.Mark
 The rule is under [Policy and capability](/site/content/api-reference/oam/policy-and-capability.md).
 
 [`pkg/oam/jsonschema`](/pkg/oam/jsonschema/README.md) writes the property schemas and type facts of a
-`Transformer`'s registered types as JSON Schema 2020-12.
+`Transformer`'s registered types as JSON Schema 2020-12, and can hold a schema's equal parts once, under `$defs`.
 
 A path that a document names, such as an environment binding's profile or a component
 definition's CRD file, is read through `ResolveInside(dir, rel)`. It resolves every symlink and
