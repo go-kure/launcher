@@ -25,6 +25,14 @@ facts, listed in [Vocabulary](https://github.com/go-kure/launcher/blob/main/docs
 `ParseClusterProfile` holds a profile's aliases and facts to it. `(*ClusterFacts).Fact(name)` returns what a
 profile states for a well-known name or `custom.<name>`, and false where it states nothing.
 
+The `platform.` functions of a package read a profile's `apis`, `classes` and `facts`. On
+`ClusterProfileSpec`, `HasAPI` answers whether the cluster serves a group, a group/version or a
+group/version/Kind; `HasClass` whether it has a class of a type and, with an alias, whether one of
+that type serves it (a default standing in for the alias does not count); and `RouteDomain` gives the
+domain of the route class an alias takes: its preferred wildcard, or its only one, without `*.`, and
+false where the alias comes to no class or the class to neither. `ClassTypes()` lists the API kinds a
+class may have, and `RouteClassTypes()` those of them that route hosts.
+
 ## Parts
 
 The rest of this page is split into parts. Each part holds the full text of its sections.
