@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/yaml"
@@ -116,26 +117,68 @@ func buildNetpol(t *testing.T, tr *oam.Transformer, appYAML, peersOf string, edi
 	return out
 }
 
-// split returns the names of the NetworkPolicies among apps, sorted, and every
-// other object as YAML, sorted.
-func split(t *testing.T, apps []oam.GeneratedApplication) (policies, others []string) {
-	t.Helper()
+// policyNames returns the names of the NetworkPolicies among apps, sorted.
+func policyNames(apps []oam.GeneratedApplication) []string {
+	var names []string
 	for _, app := range apps {
 		for _, object := range app.Objects {
 			if (*object).GetObjectKind().GroupVersionKind().Kind == "NetworkPolicy" {
-				policies = append(policies, (*object).GetName())
-				continue
+				names = append(names, (*object).GetName())
 			}
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+// renderApps is every application in order, each followed by its objects in
+// order as YAML; the applications named in without are left out.
+func renderApps(t *testing.T, apps []oam.GeneratedApplication, without []string) []string {
+	t.Helper()
+	var out []string
+	for _, app := range apps {
+		if slices.Contains(without, app.Name) {
+			continue
+		}
+		out = append(out, "application "+app.Name)
+		for _, object := range app.Objects {
 			raw, err := yaml.Marshal(*object)
 			if err != nil {
 				t.Fatal(err)
 			}
-			others = append(others, string(raw))
+			out = append(out, string(raw))
 		}
 	}
-	slices.Sort(policies)
-	slices.Sort(others)
-	return policies, others
+	return out
+}
+
+// requireDirections holds each generated policy to its one direction, on the
+// built object: egress for the component's egress allow, ingress for the rest.
+func requireDirections(t *testing.T, apps []oam.GeneratedApplication) {
+	t.Helper()
+	checked := 0
+	for _, app := range apps {
+		for _, object := range app.Objects {
+			policy, ok := (*object).(*networkingv1.NetworkPolicy)
+			if !ok {
+				continue
+			}
+			checked++
+			want := networkingv1.PolicyTypeIngress
+			if policy.Name == "web-allow-egress-traffic" {
+				want = networkingv1.PolicyTypeEgress
+			}
+			ingress, egress := len(policy.Spec.Ingress) > 0, len(policy.Spec.Egress) > 0
+			if !slices.Equal(policy.Spec.PolicyTypes, []networkingv1.PolicyType{want}) ||
+				ingress != (want == networkingv1.PolicyTypeIngress) || egress != (want == networkingv1.PolicyTypeEgress) {
+				t.Errorf("%s: policyTypes %v, ingress %t, egress %t; want %s alone",
+					policy.Name, policy.Spec.PolicyTypes, ingress, egress, want)
+			}
+		}
+	}
+	if checked != len(generatedPolicies) {
+		t.Errorf("checked %d NetworkPolicies, want %d", checked, len(generatedPolicies))
+	}
 }
 
 func sortedOmissions(result *oam.PolicyResult) []oam.OmittedNetworkPolicy {
@@ -163,7 +206,7 @@ func generatedPolicyNames() []string {
 
 func TestPackageBuild_GeneratedPoliciesByProfile(t *testing.T) {
 	listed := buildNetpol(t, NewBuiltinTransformer(), routedApp(""), "web", nil, netpolEntry, netpolClasses)
-	listedPolicies, listedOthers := split(t, listed.apps)
+	listedPolicies := policyNames(listed.apps)
 	if want := generatedPolicyNames(); !slices.Equal(listedPolicies, want) {
 		t.Fatalf("policies with the entry = %v, want %v", listedPolicies, want)
 	}
@@ -171,6 +214,7 @@ func TestPackageBuild_GeneratedPoliciesByProfile(t *testing.T) {
 	t.Run("listed", func(t *testing.T) {
 		spec := packageProfile(t, netpolEntry, netpolClasses).Spec
 		requireAccepted(t, NewBuiltinTransformer().CheckPackageObjects(listed.apps, "shop", spec))
+		requireDirections(t, listed.apps)
 		if got := omissionWarnings(listed.warnings); len(listed.result.OmittedNetworkPolicies) != 0 || len(got) != 0 {
 			t.Errorf("omitted %v, warnings %v; want none", listed.result.OmittedNetworkPolicies, got)
 		}
@@ -178,12 +222,12 @@ func TestPackageBuild_GeneratedPoliciesByProfile(t *testing.T) {
 
 	t.Run("unenforced", func(t *testing.T) {
 		built := buildNetpol(t, NewBuiltinTransformer(), routedApp(""), "web", nil, netpolNone, netpolClasses)
-		policies, others := split(t, built.apps)
-		if len(policies) != 0 {
+		if policies := policyNames(built.apps); len(policies) != 0 {
 			t.Errorf("policies = %v, want none", policies)
 		}
-		if !reflect.DeepEqual(others, listedOthers) {
-			t.Errorf("the other objects changed:\n%s\nwant:\n%s", strings.Join(others, "---\n"), strings.Join(listedOthers, "---\n"))
+		got, want := renderApps(t, built.apps, nil), renderApps(t, listed.apps, generatedPolicyNames())
+		if !slices.Equal(got, want) {
+			t.Errorf("more than the policy applications changed:\n%s\nwant:\n%s", strings.Join(got, "---\n"), strings.Join(want, "---\n"))
 		}
 		if got := sortedOmissions(built.result); !reflect.DeepEqual(got, generatedPolicies) {
 			t.Errorf("omitted = %+v, want %+v", got, generatedPolicies)
@@ -202,7 +246,7 @@ func TestPackageBuild_GeneratedPoliciesByProfile(t *testing.T) {
 	t.Run("unenforced outside a package build", func(t *testing.T) {
 		built := buildNetpol(t, NewBuiltinTransformer(), routedApp(""), "web",
 			func(ctx *oam.TransformContext) { ctx.PackageBuild = false }, netpolNone, netpolClasses)
-		if policies, _ := split(t, built.apps); !slices.Equal(policies, listedPolicies) {
+		if policies := policyNames(built.apps); !slices.Equal(policies, listedPolicies) {
 			t.Errorf("policies = %v, want %v", policies, listedPolicies)
 		}
 		if len(built.result.OmittedNetworkPolicies) != 0 {
@@ -238,7 +282,7 @@ func TestPackageBuild_GeneratedPoliciesByProfile(t *testing.T) {
 
 	t.Run("an authored policy under unenforced", func(t *testing.T) {
 		built := buildNetpol(t, NewBuiltinTransformer(), routedApp(authoredPolicyTrait), "web", nil, netpolNone, netpolClasses)
-		policies, _ := split(t, built.apps)
+		policies := policyNames(built.apps)
 		if len(policies) != 1 || slices.Contains(generatedPolicyNames(), policies[0]) {
 			t.Fatalf("policies = %v, want the authored one alone", policies)
 		}
