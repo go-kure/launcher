@@ -56,7 +56,7 @@ func ask(t *testing.T, expr string, platform model.Platform, inputs map[string]a
 		Name: "shop", Version: "1.0.0",
 		Inputs: exposureInputs,
 		Components: []model.Component{{
-			ID: "settings", Type: "configmap",
+			ID: "settings", Type: "configmap@v1",
 			Properties: map[string]any{"data": map[string]any{"answer": "${ string(" + expr + ") }"}},
 		}},
 	})
@@ -183,8 +183,8 @@ func TestPackage_PlatformWhenGuard(t *testing.T) {
 	p, err := compilePackage(t, model.PackageDocument{
 		Name: "shop", Version: "1.0.0",
 		Components: []model.Component{
-			{ID: "scrape", Type: "configmap", When: when, Properties: map[string]any{"data": map[string]any{"a": "b"}}},
-			{ID: "settings", Type: "configmap", When: when, Properties: map[string]any{"data": map[string]any{"of": "${ components.scrape.name }"}}},
+			{ID: "scrape", Type: "configmap@v1", When: when, Properties: map[string]any{"data": map[string]any{"a": "b"}}},
+			{ID: "settings", Type: "configmap@v1", When: when, Properties: map[string]any{"data": map[string]any{"of": "${ components.scrape.name }"}}},
 		},
 	})
 	if err != nil {
@@ -205,7 +205,7 @@ func TestPackage_PlatformNotInAModel(t *testing.T) {
 	m := &model.Model{
 		Metadata: model.Metadata{Name: "m", Version: "1"},
 		Spec: model.Spec{Components: []model.Component{{
-			ID: "settings", Type: "configmap",
+			ID: "settings", Type: "configmap@v1",
 			Properties: map[string]any{"data": map[string]any{"a": "${ platform.fact('clusterName') }"}},
 		}}},
 	}

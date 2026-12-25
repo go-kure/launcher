@@ -11,7 +11,7 @@ import (
 
 const platformSpec = `  locals:
     - name: image
-      expr: "${ 'registry.' + platform.domain('public', 'localtest.me') + '/' + platform.fact('custom/team', 'none') }"
+      expr: "${ 'registry.' + platform.domain('public', 'localtest.me') + '/' + platform.fact('custom/team', 'none') + ':v1' }"
   components:
     - id: web
       type: webservice@v1
@@ -45,8 +45,8 @@ func TestExpand_Platform(t *testing.T) {
 		values                 kurel.Values
 		image, cluster, region string
 	}{
-		{"a profile", profile, values, "registry.example.com/shop", "prod-eu-1", "eu-west"},
-		{"no profile", kurel.ProfileSource{}, kurel.Values{}, "registry.localtest.me/none", "laptop", "here"},
+		{"a profile", profile, values, "registry.example.com/shop:v1", "prod-eu-1", "eu-west"},
+		{"no profile", kurel.ProfileSource{}, kurel.Values{}, "registry.localtest.me/none:v1", "laptop", "here"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := kurel.Expand(context.Background(), kurel.NewBuiltinTransformer(), pkg, "shop", "apps", tc.values, tc.profile)

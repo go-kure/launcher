@@ -184,7 +184,7 @@ func TestExpand_Refusals(t *testing.T) {
 	}{
 		{"a model's self.application", one("    - id: web\n      name: \"${ self.application }\"\n      type: webservice@v1\n"), []string{"spec.components[0].name", "self.application"}},
 		{"a file the package has not", one("    - id: web\n      name: \"${ files['a'] }\"\n      type: webservice@v1\n"), []string{"spec.components[0].name", "no data file \"a\""}},
-		{"a platform function, which a later step reads", one("    - id: web\n      name: \"${ platform.fact('environment', 'x') }\"\n      type: webservice@v1\n"), []string{"spec.components[0].name", "platform"}},
+		{"a platform question with no literal argument", one("    - id: web\n      name: \"${ platform.fact(self.name) }\"\n      type: webservice@v1\n"), []string{"spec.components[0].name", "literal string"}},
 		{"no components", "  inputs: {}\n", []string{"spec.components", "at least one"}},
 		{"a check with no message", one(web) + "  checks:\n    - expr: \"${ true }\"\n      message: \" \"\n", []string{"spec.checks[0].message", "is required"}},
 		{"a check with a hole in its message", one(web) + "  checks:\n    - expr: \"${ true }\"\n      message: \"${ self.name }\"\n", []string{"spec.checks[0].message", "plain text"}},
