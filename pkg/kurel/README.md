@@ -106,9 +106,10 @@ It holds, in this order:
    alias of it. A date or a time is its text, quoted or not, and so is a number or boolean key. Every other key is
    refused: one with a tag, a null, a mapping or a list, as are two keys of one text. A path is at most 4096
    bytes, the keys from the top and one for each level, lists included: a check writes the path of every value.
-3. The files and then each `Set` entry, merged. The keys `presets` and `secrets` are refused: not supported yet.
+3. The files and then each `Set` entry, merged. The key `presets` is refused: not supported yet.
 4. The facts of the values: a well-known name or `facts.custom.<name>`, a non-empty string, and none that the
-   profile states, even with the same value.
+   profile states, even with the same value. Then the key `secrets` (below, "Secrets"): each name a `secret` trait
+   of the package declares, each entry a mapping of `store`, `secretName`, `remoteKey` and `properties`.
 5. The merged values to the declarations and `spec.exclusive`, as `oam.ValidateInputValues` does. A default
    written on an object applies only while nobody writes that object: writing one key of it drops the
    whole default. Put the default on each field to keep it. An image input is the exception: see below.
@@ -158,7 +159,8 @@ subdomain, the namespace a DNS-1123 label. In this order:
    components by `id`. An expression reads `inputs.*`, `locals.*`, the loop variable, `self.name`
    (the application name), `self.namespace`, `self.package.name`, `self.package.version`, the outputs of
    another component without `forEach` (and, in a component's traits, its own), the data files of the
-   package (below), and it asks the Cluster Profile through the four `platform.` functions (below). The
+   package (below), the name of a Secret as `secrets.<name>.name` (below), and it asks the Cluster Profile through
+   the four `platform.` functions (below). The
    reads order the locals and the components (`pkg/oam/model/README.md`, "Reads and order in a package").
 2. The values are checked as `CheckValues` does.
 3. The locals that read no component, then `spec.checks`, each failing one reported on its own line, then
@@ -199,6 +201,24 @@ A `domain` or a `fact` that the platform does not have fails the build, unless t
 input of `domain` is a literal string. A class type, an alias or a well-known fact name that does not exist is refused
 when the package is compiled; a `custom/` name is taken as written, and an API is held to its form only, so a mistyped
 group answers false.
+
+**Secrets.** A package declares a secret with a `secret` trait on the component that reads it
+(`docs/kurel/design.md` §7). No package and no values file holds a secret value.
+
+- `name` is plain text and `optional` is `true` or `false` as written, so the secrets of a package are known
+  before any value. A package does not write `store`, `secretName`, `remoteKey` or `properties`: the load refuses
+  each and names the values key that does.
+- The values say where one application's secret lives, under `secrets.<name>`: `store`, `secretName`,
+  `remoteKey`, and `properties`, a map of the secret's keys to their names in the store. They reach every trait of
+  that name. Refused, naming the file or the `--set` entry: a name no trait declares, another field, a value that
+  is no non-empty string, and a property of a key the secret does not declare.
+- `secrets.<name>.name` in an expression is the name of the Secret, the values' `secretName` or
+  `<application>-<name>`. Nothing else of `secrets` is read. A name with a hyphen is written in backticks:
+  ``secrets.`oidc-client`.name``. The name is known whether or not the component that declares the secret is built.
+- A secret that every declaration marks `optional` is built only when the values name it, with an empty entry
+  (`smtp: {}`) or with settings; `smtp: null` does not name it. Unnamed, it has no name, and its read is `null`
+  as an optional input nobody wrote is.
+- `CheckValues` does not check the keys under `properties` against the secret: a build of the package does.
 
 **Warnings.** `exp.Warnings` names, by path and sorted, each declared input or object field that no expression
 of the package reads, such as `inputs.database.size`; only the topmost of an unread part is named. Every
