@@ -723,8 +723,8 @@ Explicit values are written into a Secret by `secretValues` under Flux delivery 
   which the `secret` kind of go-kure/launcher#790 (§6.2) runs too.
 - **Policy:** `oam.ExplicitSecretPolicy` (`AllowExplicitSecrets() bool`,
   `pkg/oam/policy.go`) is an interface an `EnvironmentPolicy` may also implement. Where it answers
-  false these are refused: the Secret of `secretValues` on a `secret` trait, the `secret` kind, `secretValues` on `helm` and on
-  `helmtemplate`, and a core Secret a `passthrough` or `manifests` component carries
+  false these are refused: the `secret` kind, `secretValues` on `helm` (in the Secret of its
+  `secret` trait) and on `helmtemplate`, and a core Secret a `passthrough` or `manifests` component carries
   (`enforceExplicitSecretObject`, `enforce.go`; told by group and kind, whatever it holds).
   The author then references a Secret created out of band. A policy that does not
   implement the interface allows them, as does no policy. Breaking only for a consumer

@@ -2076,10 +2076,11 @@ Rules:
 
 - kurel cannot check that the Secret or the store key is there: a build reads no cluster.
 - **With a store, every declared key needs its property in the store, an optional one too.** An empty
-  value is enough; the pod then gets an empty variable or an empty file. A missing property fails the
-  sync of the whole Secret (§7.3).
-- A `keyPattern` without `{secret}` is accepted, and then every secret of an application reads one
-  store entry: two keys of one name get the same value.
+  value is enough; the pod then gets an empty variable or an empty file. A missing property can fail
+  the sync of the whole Secret (§7.3).
+- A `keyPattern` without `{secret}` is accepted, and then every secret of an application that writes
+  no `remoteKey` reads one store entry: two keys of one name get the same value unless `properties`
+  sets them apart.
 - `platform.hasClass('external-secrets.io/v1/ClusterSecretStore')` answers whether the profile has
   any store at all.
 - A Secret a workload reads changes outside the build, so its pods restart only where the cluster
@@ -2169,8 +2170,8 @@ Each field, and where it comes from:
 against (`a82d14894fbc`), `GetProviderSecretData`
 (`pkg/controllers/externalsecret/externalsecret_controller_secret.go`) skips a `data` entry only on
 `NoSecretErr`, and the Vault provider returns a plain error for a missing property
-(`providers/v1/vault/client_get.go`, `getSecretValue`). One missing property therefore fails the
-whole sync. Leaving optional keys out of the `ExternalSecret` would mean they never arrive.
+(`providers/v1/vault/client_get.go`, `getSecretValue`). With that provider one missing property
+therefore fails the whole sync. Leaving optional keys out of the `ExternalSecret` would mean they never arrive.
 
 With these values:
 

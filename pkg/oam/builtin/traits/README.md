@@ -1777,9 +1777,9 @@ an empty file. A missing property can fail the sync of the whole Secret.
   transform checks it on the finished pods, so the order of the traits does not matter. The volume
   says what a file is: a mount of a Secret, ConfigMap, downwardAPI or projected volume with a
   `subPath` (or a `subPathExpr` with no `$(VAR)`) is a file when the volume lists that path, or
-  when it takes a Secret or ConfigMap without `items` and lists no path below it. A mount of
-  another volume with a `subPath` is not judged, and two mounts the trait has no part in are left
-  as written.
+  when the path holds no `/`, as a key does not, the volume takes a Secret or ConfigMap without
+  `items` and lists no path below it. A mount of another volume with a `subPath` is not judged, and
+  two mounts the trait has no part in are left as written.
 
 **Several components, one secret.** Each carries a `secret` trait with the same `name`. There is one
 Secret and at most one `ExternalSecret`. `name`, `description`, `optional`, each key with its

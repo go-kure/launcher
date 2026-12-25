@@ -581,9 +581,10 @@ func isBelow(p, dir string) bool {
 
 // mountsAFile reports whether the mount path of m is a file, which the volume
 // says and not who mounted it. A subPath is a file where the volume lists that
-// path, or takes a Secret or ConfigMap without items (a key holds no "/") and
-// lists nothing under it. A subPathExpr with a $(VAR) reference, and a volume
-// of another source, are not judged.
+// path. It is one too where it holds no "/", as a key does not, the volume takes
+// a Secret or ConfigMap without items, and lists nothing under it. A
+// subPathExpr with a $(VAR) reference, and a volume of another source, are not
+// judged.
 func mountsAFile(pod *corev1.PodSpec, m corev1.VolumeMount) bool {
 	sub := m.SubPath
 	if sub == "" && !strings.Contains(m.SubPathExpr, "$(") {
@@ -601,7 +602,7 @@ func mountsAFile(pod *corev1.PodSpec, m corev1.VolumeMount) bool {
 	case slices.ContainsFunc(paths, func(p string) bool { return isBelow(p, sub) }):
 		return false
 	}
-	return whole
+	return whole && !strings.Contains(sub, "/")
 }
 
 // volumeFiles returns the file paths a Secret, ConfigMap, downwardAPI or

@@ -548,7 +548,8 @@ Gateways in two namespaces may, is refused.
 
 A schema that sets `PropertySchema.OfOptional` on such a `string` says the trait can do without the
 class: unwritten, on a profile that lists no class of the kind, the property stays out, and
-`CanFill` reports no gap. A written name, and classes with no default, are refused as without it.
+`CanFill` reports no gap. A written name, and a profile that lists classes of the kind and marks none
+default, are treated as without it.
 
 A `TraitHandler` reads the class itself in `Apply` with `Trait.Class(property)`. It reads the
 application's name with `Trait.ApplicationName()` (`""` outside a transform), and state shared by
