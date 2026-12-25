@@ -156,13 +156,13 @@ func TestExpand_SecretRefusals(t *testing.T) {
 	for name, tc := range map[string]struct{ values, want string }{
 		"no mapping":     {"secrets: x\n", "a.yaml: secrets: is a mapping of secret names to their settings"},
 		"unknown name":   {"secrets: {smtp: {}}\n", "a.yaml: secrets.smtp: is no secret of the package: it has db"},
-		"no entry":       {"secrets: {db: x}\n", "a.yaml: secrets.db: is a mapping of store, secretName, remoteKey, properties"},
-		"unknown field":  {"secrets: {db: {name: x}}\n", "a.yaml: secrets.db.name: is not one of store, secretName, remoteKey, properties"},
+		"no entry":       {"secrets: {db: x}\n", "a.yaml: secrets.db: is a mapping of properties, remoteKey, secretName, store"},
+		"unknown field":  {"secrets: {db: {name: x}}\n", "a.yaml: secrets.db.name: is not one of properties, remoteKey, secretName, store"},
 		"not a text":     {"secrets: {db: {secretName: 3}}\n", "a.yaml: secrets.db.secretName: is a non-empty string"},
 		"empty text":     {"secrets: {db: {store: ''}}\n", "a.yaml: secrets.db.store: is a non-empty string"},
 		"properties":     {"secrets: {db: {properties: x}}\n", "a.yaml: secrets.db.properties: is a mapping of keys to property names"},
 		"property value": {"secrets: {db: {properties: {password: 1}}}\n", "a.yaml: secrets.db.properties.password: is a non-empty string"},
-		"unknown key":    {"secrets: {db: {properties: {user: u}}}\n", pkg + `a.yaml: secrets.db.properties.user: the secret has no key "user": it has ca.crt, password`},
+		"unknown key":    {"secrets: {db: {properties: {user: u}}}\n", `a.yaml: secrets.db.properties.user: the secret has no key "user": it has ca.crt, password`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := expandSecrets(t, doc, secretTraitProfile, Values{Files: files(tc.values)})
@@ -171,6 +171,16 @@ func TestExpand_SecretRefusals(t *testing.T) {
 			}
 		})
 	}
+
+	// A key of the values may hold a dot: the writer is the one of the keys, not
+	// of the path that names them.
+	t.Run("the writer of a dotted key's neighbour", func(t *testing.T) {
+		_, err := expandSecrets(t, doc, secretTraitProfile, Values{Files: files("secrets: {db: {typo: x}}\n", "secrets: {db.typo: {}}\n")})
+		const want = "a.yaml: secrets.db.typo: is not one of properties, remoteKey, secretName, store"
+		if err == nil || err.Error() != want {
+			t.Errorf("refusal = %v\nwant: %s", err, want)
+		}
+	})
 
 	t.Run("a --set that splits a key", func(t *testing.T) {
 		_, err := expandSecrets(t, doc, secretTraitProfile, Values{Set: []string{"secrets.db.properties.ca.crt=x"}})
@@ -188,6 +198,14 @@ func TestExpand_SecretRefusals(t *testing.T) {
 		"an optional that is an expression": {
 			`name: db, optional: "${ true }"`,
 			"spec.components[0].traits[0].properties.optional: is true or false as written, not an expression",
+		},
+		"an optional that is null": {
+			"name: db, optional: null",
+			"spec.components[0].traits[0].properties.optional: is true or false as written, not an expression",
+		},
+		"a store written null": {
+			"name: db, store: null",
+			"spec.components[0].traits[0].properties.store: where a secret lives is not written in a package: leave it out, and give secrets.db.store in the values",
 		},
 		"a written store": {
 			"name: db, store: vault",
@@ -231,6 +249,9 @@ func TestExpand_SecretRefusals(t *testing.T) {
 		"properties without a store": {
 			doc, classlessProfile, "secrets: {db: {properties: {password: p}}}\n", noStore("properties"),
 		},
+		"empty properties without a store": {
+			doc, classlessProfile, "secrets: {db: {properties: {}}}\n", noStore("properties"),
+		},
 		"an unknown store": {
 			doc, secretTraitProfile, "secrets: {db: {store: nowhere}}\n",
 			trait + `properties.store: the Cluster Profile lists no ClusterSecretStore class "nowhere"; it lists vault, vault-team-a`,
@@ -273,6 +294,78 @@ func TestExpand_OptionalSecret(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A property names a key some trait of the secret declares, whether or not the
+// component of that trait is built. Where every key is plain text the values
+// check refuses another; where one is computed only the build can.
+func TestExpand_SecretKeys(t *testing.T) {
+	const off = "    - id: job\n      type: webservice@v1\n      when: \"${ false }\"\n      properties: {image: \"ghcr.io/example/api:v1.0.0\", port: 8080}\n" +
+		"      traits:\n        - {type: secret@v1, properties: {name: db, keys: [{key: admin, env: ADMIN}]}}\n"
+	const computed = "name: db, keys: [{key: \"${ 'pass' + 'word' }\", env: PGPASSWORD}]"
+	const profile = secretTraitProfile
+	property := func(key string) Values {
+		return Values{Files: files("secrets: {db: {properties: {" + key + ": p}}}\n")}
+	}
+	refusal := func(key, has string) string {
+		return "a.yaml: secrets.db.properties." + key + `: the secret has no key "` + key + `": it has ` + has
+	}
+	holds := func(t *testing.T, err error, want string) {
+		t.Helper()
+		got := ""
+		if err != nil {
+			got = err.Error()
+		}
+		if got != want {
+			t.Errorf("refusal = %q, want %q", got, want)
+		}
+	}
+	for name, tc := range map[string]struct {
+		doc, key    string
+		check, full string
+	}{
+		"a key of a component left out": {
+			secretPkgHead + secretPkgComponent("api", "", "name: db, keys: [{key: password, env: PGPASSWORD}]") + off,
+			"admin", "", "",
+		},
+		"a key of none": {
+			secretPkgHead + secretPkgComponent("api", "", "name: db, keys: [{key: password, env: PGPASSWORD}]") + off,
+			"user", refusal("user", "admin, password"), refusal("user", "admin, password"),
+		},
+		"a key of none, one computed": {
+			secretPkgHead + secretPkgComponent("api", "", computed),
+			"user", "", refusal("user", "password"),
+		},
+		"the computed key": {secretPkgHead + secretPkgComponent("api", "", computed), "password", "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			holds(t, CheckValues(context.Background(), valuesPkg(t, tc.doc), property(tc.key), secretProfile(t, profile)), tc.check)
+			_, err := expandSecrets(t, tc.doc, profile, property(tc.key))
+			holds(t, err, tc.full)
+		})
+	}
+}
+
+// The read of a secret's name in the trait that declares it needs a `when` on
+// the trait while the secret is optional, as the read of an optional input does.
+func TestExpand_OptionalSecretReadsItself(t *testing.T) {
+	doc := secretPkgHead + "    - id: api\n      type: webservice@v1\n      properties: {image: \"ghcr.io/example/api:v1.0.0\", port: 8080}\n" +
+		"      traits:\n        - type: secret@v1\n          when: \"${ secrets.smtp.name != null }\"\n" +
+		"          properties: {name: smtp, optional: true, description: \"Mail, in ${ secrets.smtp.name }\", keys: [{key: password, env: SMTP_PASSWORD}]}\n"
+	for values, want := range map[string]int{"": 0, "secrets: {smtp: {}}\n": 1} {
+		docs := mustRenderSecrets(t, doc, secretTraitProfile, values)
+		if got := len(kindDocs(docs, "ExternalSecret")); got != want {
+			t.Errorf("values %q: %d ExternalSecrets, want %d", values, got, want)
+		}
+	}
+}
+
+// A Transformer that declares no type identity dispatches on the registered
+// name, and its secret traits are a package's secrets all the same.
+func TestPackageSecrets_UndeclaredTransformer(t *testing.T) {
+	doc := secretPkgHead + "    - id: api\n      type: webservice@v1\n      traits:\n        - {type: secret, properties: {name: db, store: vault}}\n"
+	_, err := packageSecrets(oam.NewTransformer(nil, nil), valuesPkg(t, doc))
+	requireRefusal(t, err, "where a secret lives is not written in a package", "secrets.db.store")
 }
 
 // The two reference packages expand on both reference profiles as they are

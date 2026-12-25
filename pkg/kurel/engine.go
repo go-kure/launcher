@@ -153,8 +153,9 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 	if err != nil {
 		return nil, err
 	}
+	// Not wrapped: it is a refusal of the values, as resolveValues words one.
 	if err := fillSecrets(t, components, resolved.decls, resolved.secrets, resolved.values); err != nil {
-		return nil, errors.Errorf("package %s: %w", pkg.Metadata.Name, err)
+		return nil, err
 	}
 
 	names := map[string][]string{}

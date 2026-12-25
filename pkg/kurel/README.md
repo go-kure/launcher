@@ -206,8 +206,8 @@ group answers false.
 (`docs/kurel/design.md` §7). No package and no values file holds a secret value.
 
 - `name` is plain text and `optional` is `true` or `false` as written, so the secrets of a package are known
-  before any value. A package does not write `store`, `secretName`, `remoteKey` or `properties`: the load refuses
-  each and names the values key that does.
+  before any value. A package does not write `store`, `secretName`, `remoteKey` or `properties`: `CheckValues` and
+  `Expand` refuse each and name the values key that does. `Load` holds none of these rules.
 - The values say where one application's secret lives, under `secrets.<name>`: `store`, `secretName`,
   `remoteKey`, and `properties`, a map of the secret's keys to their names in the store. They reach every trait of
   that name. Refused, naming the file or the `--set` entry: a name no trait declares, another field, a value that
@@ -218,7 +218,9 @@ group answers false.
 - A secret that every declaration marks `optional` is built only when the values name it, with an empty entry
   (`smtp: {}`) or with settings; `smtp: null` does not name it. Unnamed, it has no name, and its read is `null`
   as an optional input nobody wrote is.
-- `CheckValues` does not check the keys under `properties` against the secret: a build of the package does.
+- A key under `properties` is one a trait of the name declares, a trait that a `when` switches off included.
+  Where a trait computes its keys, `CheckValues` refuses none, and a build refuses one that no built or
+  plain-text key matches.
 
 **Warnings.** `exp.Warnings` names, by path and sorted, each declared input or object field that no expression
 of the package reads, such as `inputs.database.size`; only the topmost of an unread part is named. Every

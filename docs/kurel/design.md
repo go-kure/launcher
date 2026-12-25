@@ -2009,7 +2009,7 @@ environment variable.
   `secretName: "${ secrets.db.name }"`.
 - A key with no `env` and no `file` is not delivered; it is still part of the Secret.
 - **`name` and `optional` are written as they are**, never as an expression: a name is plain text and
-  `optional` is `true` or `false`. So the load knows every secret of a package before any value.
+  `optional` is `true` or `false`. So every secret of a package is known before any value is read.
 - A secret with `optional: true` is delivered only when the user's values name it
   (a `secrets.smtp` entry, empty or not; `smtp: null` does not name it); without that it generates nothing.
 - A component that a `when` leaves out takes its declaration with it: the secret is built while one
@@ -2096,11 +2096,13 @@ Rules:
 - A Secret a workload reads changes outside the build, so its pods restart only where the cluster
   has a reloader (§8.4).
 - A package never writes `store`, `secretName`, `remoteKey` or `properties` on the trait: where a
-  secret lives is the user's to say. The load refuses each and names the values key.
+  secret lives is the user's to say. Checking the values, and so a build, refuses each and names the
+  values key.
 - A `secrets` entry in the values is refused when no trait declares its name, with the names there are.
   So is another field, a value that is no non-empty string, and a property of a key the secret does not
-  declare. `store`, `remoteKey` and `properties` say something only where the profile has a store: the
-  build refuses them where it has none.
+  declare. A key is declared by any trait of the name, one that a `when` switches off included; where a
+  trait computes its keys, only the build can refuse one. `store`, `remoteKey` and `properties` say
+  something only where the profile has a store: the build refuses them where it has none.
 - `secrets.<name>.name` in an expression gives the Secret's name after the overrides. Nothing else of
   `secrets` is read. A name with a hyphen is written in backticks, as CEL writes such a field:
 
@@ -2112,7 +2114,7 @@ Rules:
 
   The name is known whether or not the component that declares the secret is built. An optional secret
   that the values do not name has none: its read is `null`, under the rules of an optional input nobody
-  wrote.
+  wrote. So its own trait, where it reads the name, needs `when: "${ secrets.smtp.name != null }"`.
 
 ### 7.3 Worked example: where the values of an ExternalSecret come from
 
