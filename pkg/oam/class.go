@@ -159,9 +159,19 @@ func namesClass(s PropertySchema) bool {
 	return s.Type == PropertyTypeString && len(s.Of) > 0
 }
 
+// CheckNamedClassSchema returns what is wrong with the schema of a string with
+// `of`: it names exactly one class type, whose classes a written name is looked
+// up in. Every other schema passes.
+func CheckNamedClassSchema(schema PropertySchema) error {
+	if !namesClass(schema) || (len(schema.Of) == 1 && oneClassSet(schema.Of)) {
+		return nil
+	}
+	return errors.Errorf("schema declares `of` on a string for %s: a string takes exactly one class type", strings.Join(schema.Of, ", "))
+}
+
 // resolveNamedClass returns the class of one of kinds that the property at key
 // names: the one written, and the default where none is written. The trait
-// cannot do without it, so there is no other outcome than an error.
+// cannot do without it, so where neither gives one class it is an error.
 func resolveNamedClass(classes []ClusterClass, kinds []string, key string, written any) (ClusterClass, ClassHow, error) {
 	path := "properties." + key
 	var listed []ClusterClass
@@ -179,6 +189,12 @@ func resolveNamedClass(classes []ClusterClass, kinds []string, key string, writt
 		}
 		name, _ := unnamedScalar(written).(string)
 		if i := slices.Index(names, name); i >= 0 {
+			// Two Gateways may share a name in two namespaces: the profile's
+			// order must not pick one.
+			if slices.Contains(names[i+1:], name) {
+				return ClusterClass{}, "", propertyErrorf(PropertyErrorType, path,
+					"the Cluster Profile lists more than one %s class %q, so the name picks none", kindNames(kinds), name)
+			}
 			return listed[i], ClassNamed, nil
 		}
 		if list == "" {
@@ -459,6 +475,9 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 		s := schema[key]
 		if err := refuseNestedNamedClass(s, "properties."+key); err != nil {
 			return trait, nil, err
+		}
+		if err := CheckNamedClassSchema(s); err != nil {
+			return trait, nil, propertyErrorf(PropertyErrorSchema, "properties."+key, "%v", err)
 		}
 		if s.Type == PropertyTypeClass || namesClass(s) {
 			keys = append(keys, key)

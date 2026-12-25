@@ -217,6 +217,28 @@ func TestExternalSecretStoreFromClasses(t *testing.T) {
 		}
 	})
 
+	t.Run("a string with of takes exactly one class type", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			of      []string
+			refused bool
+		}{
+			"one kind":                {of: []string{storeKind}},
+			"two kinds":               {of: []string{storeKind, "cert-manager.io/v1/ClusterIssuer"}, refused: true},
+			"a kind that is no class": {of: []string{"example.com/v1/Other"}, refused: true},
+		} {
+			schema := oam.PropertySchema{Type: oam.PropertyTypeString, Of: tc.of}
+			tr := NewBuiltinTransformer()
+			tr.RegisterTrait("of-store", ofStoreTrait{schema})
+			_, fillErr := tr.CanFill("of-store", oam.ClusterProfileSpec{Classes: storeClasses()})
+			_, publishErr := jsonschema.Property(schema)
+			for surface, err := range map[string]error{"CanFill": fillErr, "jsonschema": publishErr} {
+				if refused := err != nil && strings.Contains(err.Error(), "exactly one class type"); refused != tc.refused || (err != nil) != tc.refused {
+					t.Errorf("%s, %s: err = %v, want refused %v", name, surface, err, tc.refused)
+				}
+			}
+		}
+	})
+
 	t.Run("a named-class property below the top level is a schema error", func(t *testing.T) {
 		tr := NewBuiltinTransformer()
 		tr.RegisterTrait("nested-store", nestedStoreTrait{})
@@ -253,6 +275,17 @@ func TestExternalSecretStoreFromClasses(t *testing.T) {
 		}
 	})
 }
+
+// ofStoreTrait declares one string property, store, with the schema it is given.
+type ofStoreTrait struct{ store oam.PropertySchema }
+
+func (ofStoreTrait) CanHandle(t string) bool { return t == "of-store" }
+
+func (h ofStoreTrait) PropertySchema() map[string]oam.PropertySchema {
+	return map[string]oam.PropertySchema{"store": h.store}
+}
+
+func (ofStoreTrait) Apply(*oam.Trait, *stack.Application, *stack.Bundle) error { return nil }
 
 // aliasStoreRule is a ClassAliasReader that declares a named-class property,
 // which the engine resolves for no such rule.

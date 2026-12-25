@@ -82,9 +82,11 @@ type PropertySchema struct {
 	// Of lists the API kinds, as group/version/Kind, the property may name a
 	// class of. It is allowed on two types. A Type==class property requires it,
 	// and its kinds must take aliases and share one property set. A
-	// Type==string property with it holds the name of a class as the profile
-	// lists it: the engine resolves it at the top level of a trait's properties
-	// only, refuses one below, and fails the build where no class fits.
+	// Type==string property with it names exactly one class type
+	// (CheckNamedClassSchema) and holds the name of a class as the profile lists
+	// it: the engine resolves it at the top level of a trait's properties only,
+	// refuses one below and one on a ClassAliasReader, and fails the build where
+	// no class, or more than one, fits.
 	Of []string `json:"of,omitempty" yaml:"of,omitempty"`
 	// AdditionalProperties allows keys beyond those in Properties (object types).
 	// Defaults to false.

@@ -863,12 +863,13 @@ A built-in trait also states in `Kinds`, as `group/version/Kind`, every object o
 group it can write, the optional ones included: `monitoring` states `VMPodScrape`,
 `VMRule` and `VMServiceScrape`, and `volsync` both of its replication objects. A component
 kind states none. `Transformer.CanFill(traitType, profile)` reports what a `ClusterProfile`
-lacks for a trait type, nothing when it can fill it: a `FillGap` for each top-level `class`
-property with no class of its kinds, and one for each kind of a need without a When that the profile
+lacks for a trait type, nothing when it can fill it: a `FillGap` for each top-level property
+that takes a class (of type `class`, or a `string` with `of`) with no class of its kinds, and one for each kind of a need without a When that the profile
 does not serve (`ClusterProfileSpec.ServesAPI`; a need with no `Kinds`, as another
 program's type may declare, is met only by an `apis` entry that is its `Capability`, and
 one with neither asks for nothing). It asks about no need with a When, such as the one of
-`expose`, and about no capability binding. An unregistered trait type is an error.
+`expose`, and about no capability binding. An unregistered trait type is an error, and so is a
+top-level `string` property with `of` that does not name exactly one class type.
 `pkg/oam/jsonschema` publishes the same kinds on a trait's schema as `x-launcher-api-kinds`
 (go-kure/launcher#2074). A built-in states every kind it can write outside Kubernetes' own
 groups and none of those groups (`networkpolicy` states none), not what one use writes, so a

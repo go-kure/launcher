@@ -89,11 +89,14 @@ func TestLoweringContext_TraitClass(t *testing.T) {
 }
 
 // storeProbeRule is a trait rule with a property that names a class by its name.
-type storeProbeRule struct{ seen *routeSeen }
+type storeProbeRule struct {
+	of   []string
+	seen *routeSeen
+}
 
 func (storeProbeRule) TraitType() string { return "store" }
-func (storeProbeRule) PropertySchema() map[string]PropertySchema {
-	return map[string]PropertySchema{"store": {Type: PropertyTypeString, Of: []string{clusterSecretStoreKind}}}
+func (r storeProbeRule) PropertySchema() map[string]PropertySchema {
+	return map[string]PropertySchema{"store": {Type: PropertyTypeString, Of: r.of}}
 }
 
 func (r storeProbeRule) LowerTrait(_ *Trait, lctx LoweringContext) (LoweringResult, error) {
@@ -104,23 +107,46 @@ func (r storeProbeRule) LowerTrait(_ *Trait, lctx LoweringContext) (LoweringResu
 func TestLoweringContext_TraitClassByName(t *testing.T) {
 	aws := ClusterClass{Name: "aws", Type: clusterSecretStoreKind}
 	vault := ClusterClass{Name: "vault", Type: clusterSecretStoreKind, Default: true}
+	stores := []string{clusterSecretStoreKind}
+	// Two Gateways may share a name in two namespaces, which a name alone
+	// cannot tell apart.
+	edges := []ClusterClass{
+		{Name: "edge", Type: gatewayKind, Namespace: "gw", TLS: "gateway"},
+		{Name: "edge", Type: gatewayKind, Namespace: "other", TLS: "gateway"},
+	}
 	for _, tc := range []struct {
-		name  string
-		props map[string]any
-		want  ClusterClass
+		name    string
+		of      []string
+		classes []ClusterClass
+		props   map[string]any
+		want    ClusterClass
+		refused string
 	}{
-		{"named", map[string]any{"store": "aws"}, aws},
-		{"unwritten", map[string]any{}, vault},
+		{name: "named", of: stores, classes: []ClusterClass{aws, vault}, props: map[string]any{"store": "aws"}, want: aws},
+		{name: "unwritten", of: stores, classes: []ClusterClass{aws, vault}, props: map[string]any{}, want: vault},
+		{name: "a name two classes carry", of: []string{gatewayKind}, classes: edges,
+			props: map[string]any{"store": "edge"}, refused: "more than one"},
+		{name: "two kinds", of: []string{gatewayKind, ingressClassKind}, classes: edges[:1],
+			props: map[string]any{"store": "edge"}, refused: "exactly one class type"},
+		{name: "a kind that is no class type", of: []string{"example.com/v1/Other"}, classes: []ClusterClass{vault},
+			props: map[string]any{}, refused: "exactly one class type"},
 	} {
 		var seen routeSeen
 		tr := NewTransformer(map[string]ComponentHandler{"claim": claimFillerHandler{map[string]claimSeen{}}}, map[string]TraitHandler{})
-		tr.RegisterTraitLowering(storeProbeRule{seen: &seen})
+		tr.RegisterTraitLowering(storeProbeRule{of: tc.of, seen: &seen})
 		w := makeComponent("w", "claim")
 		w.Properties = map[string]any{"who": "w"}
 		w.Traits = []Trait{{Type: "store", Properties: tc.props}}
 		app := makeApp("myapp", w)
 		app.APIVersion, app.Kind = SupportedAPIVersion, terminalDocumentKind
-		if _, _, err := tr.TransformWithPolicy(app, TransformContext{Classes: []ClusterClass{aws, vault}}); err != nil {
+		_, _, err := tr.TransformWithPolicy(app, TransformContext{Classes: tc.classes})
+		if tc.refused != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.refused) {
+				t.Errorf("%s: err = %v, want it to say %s", tc.name, err, tc.refused)
+			}
+			continue
+		}
+		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
 		if !seen.classFound || !reflect.DeepEqual(seen.class, tc.want) {

@@ -162,6 +162,9 @@ func convert(s oam.PropertySchema) (map[string]any, error) {
 	if s.Type != "" && len(s.Types) > 0 {
 		return nil, errors.Errorf("declares both type %q and types %v; set exactly one", s.Type, s.Types)
 	}
+	if err := oam.CheckNamedClassSchema(s); err != nil {
+		return nil, err
+	}
 	switch {
 	case s.Type == oam.PropertyTypeClass:
 		if err := writeClass(out, s); err != nil {
