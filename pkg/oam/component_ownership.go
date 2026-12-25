@@ -251,13 +251,16 @@ func (o *ownedConfig) Generate(app *stack.Application) ([]*client.Object, error)
 // is withheld whole, whether or not it quotes anything: nothing replays the
 // decorators over the render without the values. A typed error of a decorator's
 // is not kept either.
+//
+// What is reported as it came is typed where it is a merge's refusal of one of
+// the component's own labels (typeLabelConflict).
 func (o *ownedConfig) withholdGeneration(app *stack.Application, refusal error) error {
-	if _, group := o.inner.(*siblingGroupConfig); group {
-		// No trait wraps a group, and it has withheld what its members refuse
-		// itself (podLayers.withhold): its error is the one that came.
-		return refusal
+	// No trait wraps a group, and it has withheld what its members refuse itself
+	// (podLayers.withhold): its error is the one that came.
+	if _, group := o.inner.(*siblingGroupConfig); !group {
+		refusal = withholdSensitive(o.sensitive, app, refusal, o.reportedComponent())
 	}
-	return withholdSensitive(o.sensitive, app, refusal, o.reportedComponent())
+	return o.typeLabelConflict(refusal)
 }
 
 // withholdSensitive is withholdGeneration for the config sensitive, which is nil

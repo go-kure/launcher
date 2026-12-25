@@ -1,6 +1,7 @@
 package oam
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -73,11 +74,11 @@ func (c Component) ObjectMetadata() ObjectMetadata {
 // config takes its metadata from. Metadata a caller builds itself, in a config
 // built directly, is the caller's to check.
 func (m ObjectMetadata) ApplyTo(obj client.Object) error {
-	labels, err := withAuthored(obj.GetLabels(), m.Labels, ObjectLabelsProperty)
+	labels, err := MergeAuthoredMetadata(obj, obj.GetLabels(), m.Labels, ObjectLabelsProperty, false)
 	if err != nil {
 		return err
 	}
-	annotations, err := withAuthored(obj.GetAnnotations(), m.Annotations, ObjectAnnotationsProperty)
+	annotations, err := MergeAuthoredMetadata(obj, obj.GetAnnotations(), m.Annotations, ObjectAnnotationsProperty, false)
 	if err != nil {
 		return err
 	}
@@ -95,18 +96,42 @@ func (m ObjectMetadata) ApplyTo(obj client.Object) error {
 	return nil
 }
 
-// withAuthored returns a copy of own with authored added. Keys are read in
-// sorted order, so the one refused is the same on every build.
-func withAuthored(own, authored map[string]string, property string) (map[string]string, error) {
+// MergeAuthoredMetadata returns a copy of own, the labels or annotations a
+// config set on obj, with the authored ones added. A key own holds with another
+// value is refused. property is the authored property, as the refusal names it,
+// and ends in "labels" where the maps are labels; podTemplate says that they are
+// those of obj's pod template and not of obj itself. Keys are read in sorted
+// order, so the one refused is the same on every build.
+//
+// Under a transform, the refusal of a label under the component, application or
+// part label's key is also a *ComponentLabelError (typeLabelConflict).
+func MergeAuthoredMetadata(obj client.Object, own, authored map[string]string, property string, podTemplate bool) (map[string]string, error) {
 	merged := make(map[string]string, len(own)+len(authored))
 	maps.Copy(merged, own)
 	for _, key := range slices.Sorted(maps.Keys(authored)) {
 		if set, has := own[key]; has && set != authored[key] {
-			return nil, errors.Errorf("%s[%q]: %q is not the value the component sets on its object (%q); remove the key, or write that value", property, key, authored[key], set)
+			return nil, &metadataConflict{obj: obj, property: property, podTemplate: podTemplate, key: key, authored: authored[key], set: set}
 		}
 		merged[key] = authored[key]
 	}
 	return merged, nil
+}
+
+// metadataConflict is the refusal of MergeAuthoredMetadata: key is set to set,
+// and authored with another value.
+type metadataConflict struct {
+	obj                client.Object
+	property           string
+	podTemplate        bool
+	key, authored, set string
+}
+
+func (c *metadataConflict) Error() string {
+	holder := "object"
+	if c.podTemplate {
+		holder = "pod template"
+	}
+	return fmt.Sprintf("%s[%q]: %q is not the value the component sets on its %s (%q); remove the key, or write that value", c.property, c.key, c.authored, holder, c.set)
 }
 
 // annotationsSize is the size the API server holds an object's annotations to:

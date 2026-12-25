@@ -180,7 +180,7 @@ func (c *metadataConfig) Generate(app *stack.Application) ([]*client.Object, err
 				return nil, errors.Errorf("metadata: %s %q has no pod template, so %s applies to nothing there; a Pod's own metadata is its object metadata, which labels and annotations set", t.workload.kind, t.workload.name, metadataPodProperty)
 			}
 			cp := tmpl.DeepCopy()
-			if err := c.pod.ApplyTo(cp); err != nil {
+			if err := c.pod.ApplyTo(obj, cp); err != nil {
 				return nil, errors.Wrapf(err, "metadata: %s", describeObject(obj))
 			}
 			if err := checkSelectorMatchesTemplate(obj, cp); err != nil {

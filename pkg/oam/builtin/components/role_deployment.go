@@ -526,7 +526,7 @@ func (c *RoleDeploymentConfig) createDeployment(app *stack.Application) (*appsv1
 	// labels explicitly.
 	dep.Spec.Selector = podSelector(c.selectorLabels, app.Name)
 	dep.Spec.Template.Labels = componentSelectorLabels(c.selectorLabels, app.Name)
-	if err := c.PodMetadata.ApplyTo(&dep.Spec.Template); err != nil {
+	if err := c.PodMetadata.ApplyTo(dep, &dep.Spec.Template); err != nil {
 		return nil, err
 	}
 	kubernetes.SetDeploymentReplicas(dep, c.Replicas)
