@@ -15,9 +15,9 @@ trait-handler map (a lowerable type and a dispatchable handler type are mutually
 exclusive by construction; see the [OAM model](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam)'s
 Lowering section for the general mechanism). Some traits are **capability-aware** and
 draw platform choices (such as the gateway or the ingress controller) from the `ClusterProfile`'s `capabilities`;
-`expose` requires a binding (`CapabilityRequired`). The issuer, the secret store and the
-StorageClass come from the profile's `classes`. Both apply to dispatchable handlers and
-lowering rules.
+`expose` requires a binding (`CapabilityRequired`). The `certificate`, `pvc` and `external-secret`
+traits take their issuer, StorageClass and secret store from the profile's `classes`. Both apply
+to dispatchable handlers and lowering rules.
 Every built-in trait handler also implements `oam.PropertySchemaProvider`
 (`PropertySchema()`), declaring a constrained schema for its user-facing properties so
 the downstream runtime can validate them before invocation. This includes the platform-reserved keys a
