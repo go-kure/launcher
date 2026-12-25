@@ -217,7 +217,8 @@ supplies is not.
 `ghcr.io/cloudnative-pg/postgresql:<version>` where `imageName` is not written. It expands the package, so it
 takes the arguments of `Expand`, leaves out a component that `when` switches off, names a `forEach` component by
 its `id`, and fails where `Expand` fails. It builds no objects. It takes no policy, so it does not judge whether
-a build's policy accepts an image; it refuses a `version` that forms no image reference.
+a build's policy accepts an image; where the image comes from `version`, it refuses a `version` that forms no
+image reference.
 
 Neither lists an image a component writes itself, such as a literal `image` property: take an image from an
 `image` input to have it listed. Also not listed are an image a component's model or definition uses inside
