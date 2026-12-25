@@ -1,6 +1,7 @@
 package oam_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -28,12 +29,13 @@ func TestClassFor(t *testing.T) {
 		want    string
 		how     oam.ClassHow
 		refused string
+		missing bool // the refusal is an oam.ErrMissingClass
 	}{
 		{name: "served", classes: []oam.ClusterClass{nginx, office}, kinds: route, alias: "internal", want: "office", how: oam.ClassServes},
 		{name: "not written", classes: []oam.ClusterClass{nginx, office}, kinds: route, want: "nginx", how: oam.ClassDefaulted},
-		{name: "a route never falls back", classes: []oam.ClusterClass{nginx}, kinds: route, alias: "internal", refused: `"internal"`},
+		{name: "a route never falls back", classes: []oam.ClusterClass{nginx}, kinds: route, alias: "internal", refused: `"internal"`, missing: true},
 		{name: "an issuer may fall back", classes: []oam.ClusterClass{{Name: "office-ca", Type: issuer, Default: true}}, kinds: []string{issuer}, alias: "internal", want: "office-ca", how: oam.ClassFellBack},
-		{name: "public not served", classes: []oam.ClusterClass{office}, kinds: route, alias: "public", refused: `"public"`},
+		{name: "public not served", classes: []oam.ClusterClass{office}, kinds: route, alias: "public", refused: `"public"`, missing: true},
 		{name: "no class of the kinds", classes: []oam.ClusterClass{{Name: "standard", Type: storage, Default: true}}, kinds: route, how: oam.ClassDefaulted},
 		{name: "unknown alias", classes: []oam.ClusterClass{nginx}, kinds: route, alias: "fast", refused: `"fast"`},
 		{name: "two property sets", classes: []oam.ClusterClass{nginx}, kinds: []string{ingress, issuer}, refused: "one property set"},
@@ -44,6 +46,9 @@ func TestClassFor(t *testing.T) {
 			if tc.refused != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.refused) {
 					t.Fatalf("ClassFor = %q, %q, %v; want a refusal saying %s", class.Name, how, err, tc.refused)
+				}
+				if got := errors.Is(err, oam.ErrMissingClass); got != tc.missing {
+					t.Errorf("errors.Is(%v, ErrMissingClass) = %v, want %v", err, got, tc.missing)
 				}
 				return
 			}

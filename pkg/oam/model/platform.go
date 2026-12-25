@@ -254,7 +254,15 @@ func (e *platformAsk) answer(p Platform, vals []ref.Val) ref.Val {
 		if len(vals) == 2 {
 			return vals[1]
 		}
-		return refusef("%s: the platform file has no domain for it: a Gateway or IngressClass class has one by its one wildcard hostname, or by `preferred`; or give a default as a second argument", e.text)
+		err := errors.Errorf("%s: the platform file has no domain for it: a Gateway or IngressClass class has one by its one wildcard hostname, or by `preferred`; or give a default as a second argument", e.text)
+		// Where no route class serves the alias, the class is missing; one that
+		// serves it and has no domain lacks a setting instead.
+		alias := arg(0)
+		serves := func(kind string) bool { return p != nil && p.HasClass(kind, alias) }
+		if alias != "" && !slices.ContainsFunc(oam.RouteClassTypes(), serves) {
+			err = oam.NewMissingClassError(oam.RouteClassTypes(), alias, err)
+		}
+		return refuse(err)
 	}
 	if p != nil {
 		custom, isCustom := strings.CutPrefix(arg(0), customPrefix)

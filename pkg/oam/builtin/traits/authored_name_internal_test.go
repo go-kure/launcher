@@ -76,7 +76,7 @@ func TestAuthoredObjectName_UsedAsWrittenOrRefused(t *testing.T) {
 			return c.SourcePVC, nil
 		}},
 		{site: "certificate Certificate and Secret", property: "name", use: func(v string) (string, error) {
-			c, err := (&CertificateHandler{}).parseProperties(with(certificate, "name", v), app)
+			c, err := (&CertificateHandler{}).parseProperties(with(certificate, "name", v), "", app)
 			if err != nil {
 				return "", err
 			}

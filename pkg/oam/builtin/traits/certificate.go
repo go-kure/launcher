@@ -61,7 +61,7 @@ func (h *CertificateHandler) PropertySchema() map[string]oam.PropertySchema {
 
 // Apply creates a cert-manager Certificate resource appended to the bundle.
 func (h *CertificateHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *stack.Bundle) error {
-	config, err := h.parseProperties(trait.Properties, app)
+	config, err := h.parseProperties(trait.Properties, trait.ClassAlias("class"), app)
 	if err != nil {
 		return err
 	}
@@ -90,7 +90,8 @@ func (h *CertificateHandler) Apply(trait *oam.Trait, app *stack.Application, bun
 	return nil
 }
 
-func (h *CertificateHandler) parseProperties(props map[string]any, app *stack.Application) (*CertificateConfig, error) {
+// classAlias is the alias the engine read in `class`, "" where none was written.
+func (h *CertificateHandler) parseProperties(props map[string]any, classAlias string, app *stack.Application) (*CertificateConfig, error) {
 	config := &CertificateConfig{
 		componentName: app.Name,
 		Duration:      "2160h",
@@ -115,7 +116,8 @@ func (h *CertificateHandler) parseProperties(props map[string]any, app *stack.Ap
 	// The engine has replaced the alias of `class` with the ClusterIssuer's name.
 	issuer, _ := props["class"].(string)
 	if issuer == "" {
-		return nil, errors.New("no ClusterIssuer to sign the certificate: give the Cluster Profile a default cert-manager.io/v1/ClusterIssuer class under spec.classes, or write a `class` (public or internal) that one of its classes serves")
+		return nil, oam.NewMissingClassError([]string{issuerClassType}, classAlias,
+			errors.New("no ClusterIssuer to sign the certificate: give the Cluster Profile a default cert-manager.io/v1/ClusterIssuer class under spec.classes, or write a `class` (public or internal) that one of its classes serves"))
 	}
 	config.IssuerName = issuer
 	config.IssuerKind = "ClusterIssuer"
