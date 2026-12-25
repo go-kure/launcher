@@ -30,6 +30,7 @@ import (
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	barmanv1 "github.com/cloudnative-pg/plugin-barman-cloud/api/v1"
 	esv1 "github.com/external-secrets/external-secrets/apis/externalsecrets/v1"
+	vmv1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1"
 	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
@@ -172,6 +173,11 @@ func crdFieldRows() []crdFieldRow {
 		{component: "vm-alertmanager-config", typ: reflect.TypeFor[vmv1beta1.VMAlertmanagerConfigSpec](), sets: true},
 		{component: "vm-auth", typ: reflect.TypeFor[vmv1beta1.VMAuthSpec](), sets: true},
 		{component: "vm-single", typ: reflect.TypeFor[vmv1beta1.VMSingleSpec](), sets: true},
+		{component: "vl-single", typ: reflect.TypeFor[vmv1.VLSingleSpec](), sets: true},
+		{component: "vl-agent", typ: reflect.TypeFor[vmv1.VLAgentSpec](), sets: true},
+		{component: "vt-single", typ: reflect.TypeFor[vmv1.VTSingleSpec](), sets: true},
+		{component: "vt-agent", typ: reflect.TypeFor[vmv1.VTAgentSpec](), sets: true},
+		{component: "vm-anomaly", typ: reflect.TypeFor[vmv1.VMAnomalySpec](), sets: true},
 		// The serviceScrapeSpec of those kinds, which their CRDs leave open, is
 		// described by the CRD of the scrape it makes.
 		{component: "vm-service-scrape", typ: reflect.TypeFor[vmv1beta1.VMServiceScrapeSpec](), file: vmServiceScrapeCRD},
@@ -393,6 +399,59 @@ var setsWithoutCRD = map[string][]string{
 		"tolerations[].effect",
 		"tolerations[].operator",
 	},
+	"vl-single": {
+		"dnsPolicy",
+		"image.pullPolicy",
+		"storage.accessModes[]",
+		"storage.volumeMode",
+		"tolerations[].effect",
+		"tolerations[].operator",
+		"volumeMounts[].mountPropagation",
+		"volumeMounts[].recursiveReadOnly",
+	},
+	"vl-agent": {
+		"dnsPolicy",
+		"image.pullPolicy",
+		"persistentVolumeClaimRetentionPolicy.whenDeleted",
+		"persistentVolumeClaimRetentionPolicy.whenScaled",
+		"rollingUpdateStrategy",
+		"tolerations[].effect",
+		"tolerations[].operator",
+		"volumeMounts[].mountPropagation",
+		"volumeMounts[].recursiveReadOnly",
+	},
+	"vt-single": {
+		"dnsPolicy",
+		"image.pullPolicy",
+		"storage.accessModes[]",
+		"storage.volumeMode",
+		"tolerations[].effect",
+		"tolerations[].operator",
+		"volumeMounts[].mountPropagation",
+		"volumeMounts[].recursiveReadOnly",
+	},
+	"vt-agent": {
+		"dnsPolicy",
+		"image.pullPolicy",
+		"persistentVolumeClaimRetentionPolicy.whenDeleted",
+		"persistentVolumeClaimRetentionPolicy.whenScaled",
+		"rollingUpdateStrategy",
+		"tolerations[].effect",
+		"tolerations[].operator",
+		"volumeMounts[].mountPropagation",
+		"volumeMounts[].recursiveReadOnly",
+	},
+	"vm-anomaly": {
+		"dnsPolicy",
+		"image.pullPolicy",
+		"persistentVolumeClaimRetentionPolicy.whenDeleted",
+		"persistentVolumeClaimRetentionPolicy.whenScaled",
+		"rollingUpdateStrategy",
+		"tolerations[].effect",
+		"tolerations[].operator",
+		"volumeMounts[].mountPropagation",
+		"volumeMounts[].recursiveReadOnly",
+	},
 	"vm-agent": {
 		"daemonSetUpdateStrategy",
 		"dnsPolicy",
@@ -501,6 +560,11 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 		"vm-alertmanager-config":   &VMAlertmanagerConfigHandler{},
 		"vm-auth":                  &VMAuthHandler{},
 		"vm-single":                &VMSingleHandler{},
+		"vl-single":                &VLSingleHandler{},
+		"vl-agent":                 &VLAgentHandler{},
+		"vt-single":                &VTSingleHandler{},
+		"vt-agent":                 &VTAgentHandler{},
+		"vm-anomaly":               &VMAnomalyHandler{},
 		"clusterexternalsecret":    &ClusterExternalSecretHandler{},
 		"clustersecretstore":       &ClusterSecretStoreHandler{},
 		"externalsecret":           &ExternalSecretHandler{},

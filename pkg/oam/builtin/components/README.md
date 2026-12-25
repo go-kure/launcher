@@ -1428,8 +1428,9 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
   is a pointer there, as in the operator's own type, so it reaches the object as written and
   launcher fills nothing. A string the operator defaults when it is empty is unset to the operator
   too, so an authored `""` loses nothing.
-  - `vm-single`, `vm-agent`, `vm-alert`, `vm-alertmanager`, `vm-alertmanager-config` and
-    `vm-auth` publish the fields below the top level too (`withAPIDepth`), with descriptions, the
+  - `vm-single`, `vm-agent`, `vm-alert`, `vm-alertmanager`, `vm-alertmanager-config`, `vm-auth`,
+    `vm-anomaly`, `vl-single`, `vl-agent`, `vt-single` and `vt-agent` publish the fields below the
+    top level too (`withAPIDepth`), with descriptions, the
     CRD's fixed sets, and a required mark on each published field the build refuses left out. Where a CRD
     leaves an object open, the fields below it gain no fixed set (`TestVMKinds_KeepSetsAndMarks`).
     `vpa` stays an open object; what else has no schema is listed in `testdata/full_depth_gaps.txt`.

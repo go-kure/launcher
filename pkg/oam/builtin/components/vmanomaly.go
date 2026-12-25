@@ -46,8 +46,14 @@ var vmAnomalyBoundsExtra = map[string][]oam.RefusalClass{
 	"configRawYaml": {oam.RefusalExplicitSecret},
 }
 
-// PropertySchema declares every top-level VMAnomalySpec field by its json name.
+// PropertySchema declares every top-level VMAnomalySpec field by its json name,
+// and every field below it.
 func (h *VMAnomalyHandler) PropertySchema() map[string]oam.PropertySchema {
+	return vmDepthSchema("vm-anomaly", h.declaredSchema)
+}
+
+// declaredSchema declares the top-level fields.
+func (h *VMAnomalyHandler) declaredSchema() map[string]oam.PropertySchema {
 	notes := map[string]string{
 		"replicaCount":    "Held to the policy's replica maximum, for each shard.",
 		"image":           "Under a registry allowlist it is held to it, and a repository left out is refused, since the operator then chooses the image. A digest goes in `tag`, as `sha256:<hex>`.",

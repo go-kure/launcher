@@ -161,6 +161,43 @@ func fullVMAuth() map[string]any {
 	return props
 }
 
+// fullVMAnomaly leaves out logFormat and serviceSpec, which VMAnomaly has not.
+func fullVMAnomaly() map[string]any {
+	props := vmFullParts()
+	delete(props, "logFormat")
+	delete(props, "serviceSpec")
+	props["reader"] = map[string]any{"datasourceURL": "http://metrics:8428", "samplingPeriod": "1m", "tz": "UTC"}
+	props["writer"] = map[string]any{"datasourceURL": "http://metrics:8428", "metricFormat": map[string]any{"__name__": "vm", "for": "q"}}
+	props["monitoring"] = map[string]any{"pull": map[string]any{"port": "8490"}}
+	props["server"] = map[string]any{"port": "8491"}
+	props["configSelector"] = map[string]any{"matchLabels": map[string]any{"team": "a", "gone": nil}}
+	props["shardCount"] = 2
+	props["claimTemplates"] = []any{map[string]any{
+		"metadata": map[string]any{"name": "extra"},
+		"spec":     map[string]any{"accessModes": []any{"ReadWriteOnce"}, "resources": map[string]any{"requests": map[string]any{"storage": "1Gi", "gone": nil}}},
+	}}
+	return props
+}
+
+func fullVLAgent() map[string]any {
+	props := vmFullParts()
+	key := func(name string) map[string]any { return map[string]any{"name": name, "key": "key"} }
+	props["remoteWrite"] = []any{map[string]any{
+		"url":          "http://logs:9428/internal/insert",
+		"basicAuth":    map[string]any{"username": key("auth"), "password": key("auth")},
+		"tlsConfig":    map[string]any{"serverName": "logs", "insecureSkipVerify": false},
+		"sendTimeout":  "30s",
+		"maxDiskUsage": "1GB",
+	}}
+	props["remoteWriteSettings"] = map[string]any{"maxDiskUsagePerURL": 1000000, "queues": 2}
+	props["syslogSpec"] = map[string]any{"tcpListeners": []any{map[string]any{"listenPort": 514, "streamFields": `["a"]`}}}
+	props["claimTemplates"] = []any{map[string]any{
+		"metadata": map[string]any{"name": "extra"},
+		"spec":     map[string]any{"accessModes": []any{"ReadWriteOnce"}, "resources": map[string]any{"requests": map[string]any{"storage": "1Gi", "gone": nil}}},
+	}}
+	return props
+}
+
 // TestVMDepth_UnsignedModulus: modulus is unsigned 64 bits wide, and a value
 // above the signed maximum builds as it did before the fields below a property
 // were published (go-kure/launcher#2069).
@@ -187,6 +224,38 @@ func TestVMDepth_RefusesOutsideCRDSet(t *testing.T) {
 	}
 }
 
+// TestVMDepth_RefusesNewSets: each set the schemas of vm-anomaly and the log
+// and trace instance kinds gain from the CRDs refuses a value outside it.
+func TestVMDepth_RefusesNewSets(t *testing.T) {
+	const bad = "loud"
+	tlsListener := map[string]any{"tcpListeners": []any{map[string]any{"listenPort": 514, "tlsConfig": map[string]any{"minVersion": bad}}}}
+	remoteWrite := []any{map[string]any{"url": "http://traces:10428/insert/native"}}
+	for _, tc := range []struct {
+		kind, field string
+		props       map[string]any
+	}{
+		{"vl-single", "logLevel", map[string]any{"logLevel": bad}},
+		{"vl-single", "logFormat", map[string]any{"logFormat": bad}},
+		{"vl-single", "minVersion", map[string]any{"syslogSpec": tlsListener}},
+		{"vt-single", "minVersion", map[string]any{"grpcSpec": map[string]any{"listenPort": 4317, "tlsConfig": map[string]any{"minVersion": bad}}}},
+		{"vt-agent", "unhealthyPodEvictionPolicy", map[string]any{"remoteWrite": remoteWrite, "podDisruptionBudget": map[string]any{"unhealthyPodEvictionPolicy": bad}}},
+		{"vt-agent", "format", map[string]any{"remoteWrite": []any{map[string]any{"url": "http://traces:10428", "format": bad}}}},
+		{"vt-agent", "discoveryRole", map[string]any{"remoteWrite": remoteWrite, "serviceScrapeSpec": map[string]any{"discoveryRole": bad, "endpoints": []any{}}}},
+		{"vt-agent", "scheme", map[string]any{"remoteWrite": remoteWrite, "serviceScrapeSpec": map[string]any{"endpoints": []any{map[string]any{"scheme": bad}}}}},
+		{"vm-anomaly", "class", map[string]any{
+			"reader": map[string]any{"class": bad, "datasourceURL": "http://metrics:8428", "samplingPeriod": "1m"},
+			"writer": map[string]any{"datasourceURL": "http://metrics:8428"},
+		}},
+	} {
+		t.Run(tc.kind+"/"+tc.field, func(t *testing.T) {
+			_, err := buildWorkload(tc.kind, tc.props)
+			if err == nil || !strings.Contains(err.Error(), tc.field+": value "+bad+" not in allowed set") {
+				t.Errorf("err = %v, want %s refused by its set", err, tc.field)
+			}
+		})
+	}
+}
+
 // TestVMDepth_SameOutput holds what a full document of a VictoriaMetrics kind
 // builds: publishing the fields below a property changes no output
 // (go-kure/launcher#2069). UPDATE_VM_GOLDEN=1 writes the files.
@@ -201,6 +270,8 @@ func TestVMDepth_SameOutput(t *testing.T) {
 		{kind: "vm-alertmanager", golden: "vm_depth_alertmanager.golden.yaml", props: fullVMAlertmanager()},
 		{kind: "vm-alertmanager-config", golden: "vm_depth_alertmanager_config.golden.yaml", props: fullVMAlertmanagerConfig()},
 		{kind: "vm-auth", golden: "vm_depth_auth.golden.yaml", props: fullVMAuth()},
+		{kind: "vl-agent", golden: "vm_depth_vlagent.golden.yaml", props: fullVLAgent()},
+		{kind: "vm-anomaly", golden: "vm_depth_anomaly.golden.yaml", props: fullVMAnomaly()},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			got, err := buildWorkload(tc.kind, tc.props)
@@ -208,7 +279,7 @@ func TestVMDepth_SameOutput(t *testing.T) {
 				t.Fatalf("build: %v", err)
 			}
 			path := filepath.Join("testdata", tc.golden)
-			if os.Getenv("UPDATE_VM_GOLDEN") != "" {
+			if os.Getenv("UPDATE_VM_GOLDEN") == "1" {
 				if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
 					t.Fatalf("write %s: %v", path, err)
 				}
