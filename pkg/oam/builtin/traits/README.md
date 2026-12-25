@@ -108,8 +108,8 @@ second owner of that Secret in the document (another `certificate`, or the Secre
 
 A part of a rule that is not read makes the route match more than was written, so since
 go-kure/launcher#2146 `httproute` (and `expose` on a Gateway) checks each `rules[]` entry
-against the Gateway API `HTTPRouteRule` type. A misspelled key is named before anything is
-read, and a `port` that is not one is refused with its type, never its value. Refused, with
+against the Gateway API `HTTPRouteRule` type. A misspelled key of a rule is named before the
+rule is read, and a `port` that is no port number is refused. Also refused, with
 the path:
 
 - a key the type does not have, a capitalised one (`Matches`) included and whatever it
@@ -124,24 +124,22 @@ the path:
 A match's `method` and `queryParams`, a rule's `name` and `retry`, a backend's `weight`
 (`0` takes the backend out of the traffic) and a timeout of `0s` (which disables it) are
 rendered; they used to be dropped. `backendSelector` stays launcher's own backend key.
-The values of the rendered fields are not validated beyond their type.
 
 `ingress` checks each `rules[]` and `paths[]` entry the same way, and `parentRefs[]`
 takes `name` and `namespace` only. `hostnames` or `parentRefs` that are not a list are
 refused.
 
 On `expose`, a key of the rule itself that the class's type does not take is refused by the
-expose rule, which names the key and the class's type ([The expose trait](#the-expose-trait)).
-Every other refusal of a rule on a Gateway names trait `httproute`, the one `expose` emits, and
-the path as written under `expose`.
+expose rule ([The expose trait](#the-expose-trait)). The rest of a rule on a Gateway is read by
+`httproute`, the one `expose` emits, from what is written under `expose`.
 
 A Go caller passes `rules` as a decoded document holds them: `nil`, `bool`, `string`, a
-built-in number type, `[]any` and `map[string]any`. Any other Go type inside `rules` (a typed
-slice or map, a named string or number, a struct, a non-nil pointer, `[]byte`, `json.Number`)
-is refused by its path and type, on `httproute`, `ingress` and `expose`; a nil pointer is read
-as left out on `httproute` and `ingress`. On those two, `parentRefs` and `hostnames` may be
-typed slices and maps. Text that is not UTF-8 is refused, and so is a value that contains
-itself.
+built-in int, uint or float, `[]any` and `map[string]any`. Inside `rules`, a typed slice or
+map, a named string or number, a struct, a non-nil pointer, `[]byte` and `json.Number` are
+refused on `httproute` and `ingress`, where `parentRefs` and `hostnames` may be typed. A nil
+pointer is read as a written null is, and `expose` reads any typed nil as null first. Text that
+is not UTF-8 is refused; the `httproute` and `ingress` handlers also refuse a value that
+contains itself.
 
 ### What `networkpolicy`, `rbac`, `ingress` and `httproute` reach
 
