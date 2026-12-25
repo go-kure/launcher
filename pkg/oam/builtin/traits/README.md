@@ -1773,10 +1773,11 @@ an empty file. A missing property can fail the sync of the whole Secret.
   restarts.
 - Refused: a target without a pod template launcher can write, a variable a container already has, a
   mount path or volume name already in use, and a workload of another namespace.
-- Refused too: any mount below a `file` path of the trait, in the containers it writes to. A
-  transform checks it on the finished pods, so the order of the traits does not matter. What another
-  mount makes a file is not judged: a `secret` file below a file that another mount puts there is
-  not refused, and the pod then does not start.
+- Refused too, in the containers the trait writes to: any mount below a `file` path of the trait,
+  and another mount at that path in another spelling (`tls` or `/tls/` for `/tls`). A transform
+  checks both on the finished pods, so the order of the traits does not matter. What another mount
+  makes a file is not judged: a `secret` file below a file that another mount puts there is not
+  refused, and the pod then does not start.
 
 **Several components, one secret.** Each carries a `secret` trait with the same `name`. There is one
 Secret and at most one `ExternalSecret`. `name`, `description`, `optional`, each key with its
@@ -1798,7 +1799,8 @@ object, and each can overwrite the other's data.
 
 A lowering rule can give the trait the values of the Secret to write, with
 `(*oam.Trait).SetLiteralSecretData`; no document can. The `helm` component does this for
-`secretValues`. Such a trait takes `name` and an empty `keys`, and no other property. It writes one
+`secretValues`. Such a trait takes `name` and no key (`keys` is left out, null or an empty list),
+and no other property. It writes one
 Secret, named `<component>-<name>` unless the rule set the object's whole name (`SetObjectName`, as
 `helm` does), owned by the component: its selector labels, the application namespace
 (or the Flux namespace, when the component's Flux object reads it by name, see above), and the

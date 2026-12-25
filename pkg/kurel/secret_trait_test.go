@@ -283,11 +283,19 @@ func TestSecretTrait_NothingBelowAFile(t *testing.T) {
 		return `mountPath "` + lower + `" is below "` + upper + `", a file this trait mounts`
 	}
 	tls := secretTrait("db", "{key: a, file: /tls}", "")
+	// The path of the file itself, spelled so that the check of a path already
+	// in use, which compares the text, does not see it.
+	sameFile := func(mount string) string {
+		return `mountPath "` + mount + `" names "/tls", a file this trait mounts`
+	}
 	for _, tc := range []struct {
 		name          string
 		first, second string
 		want          string
 	}{
+		{"the file path written relative", tls, volumeTrait("cfg", "mountPath: tls"), sameFile("tls")},
+		{"the file path with a trailing slash", tls, volumeTrait("cfg", "mountPath: /tls/"), sameFile("/tls/")},
+		{"the file path with a doubled slash", tls, volumeTrait("cfg", "mountPath: //tls"), sameFile("//tls")},
 		{"below the file", tls, volumeTrait("cfg", "mountPath: /tls/ca, subPath: ca"), refusal("/tls/ca", "/tls")},
 		{"a directory below the file", tls, volumeTrait("cfg", "mountPath: /tls/ca"), refusal("/tls/ca", "/tls")},
 		{"a relative mount path", tls, volumeTrait("cfg", "mountPath: tls/ca"), refusal("tls/ca", "/tls")},

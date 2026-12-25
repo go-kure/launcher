@@ -52,6 +52,38 @@ func applySecret(t *testing.T, data map[string]any) (*stack.Application, error) 
 	return bundle.Applications[0], nil
 }
 
+// A trait given literal values delivers no key, so a keys list that holds one is
+// refused whatever Go type a rule gave it, and so is a value that is no list.
+func TestSecretHandler_LiteralKeys(t *testing.T) {
+	apply := func(props map[string]any) error {
+		trait := oam.Trait{Type: "secret", Properties: props}
+		trait.SetLiteralSecretData(map[string]any{"token": "v"})
+		return (&traits.SecretHandler{}).Apply(&trait, newApp("api", "shop"), newBundle())
+	}
+	with := func(keys any) map[string]any { return map[string]any{"name": "creds", "keys": keys} }
+	for name, props := range map[string]map[string]any{
+		"absent":             {"name": "creds"},
+		"null":               with(nil),
+		"a null typed list":  with([]string(nil)),
+		"an empty list":      with([]any{}),
+		"an empty typed one": with([]map[string]any{}),
+	} {
+		if err := apply(props); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, keys := range map[string]any{
+		"a list":       []any{map[string]any{"key": "a"}},
+		"a typed list": []map[string]any{{"key": "a"}},
+		"no list":      "a",
+		"a map":        map[string]any{},
+	} {
+		if err := apply(with(keys)); err == nil || !strings.Contains(err.Error(), `takes no property "keys"`) {
+			t.Errorf("%s: error = %v, want the refusal of keys", name, err)
+		}
+	}
+}
+
 func TestSecretHandler_CanHandle(t *testing.T) {
 	h := &traits.SecretHandler{}
 	if !h.CanHandle("secret") || h.CanHandle("configmap") || h.CanHandle("external-secret") {
