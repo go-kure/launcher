@@ -266,11 +266,11 @@ func (h *HTTPRouteHandler) parseProperties(props map[string]any, app *stack.Appl
 	}
 
 	// Required: rules
-	authoredRules, err := asAuthored(props["rules"], "rules")
+	decoded, err := authoredRules(props["rules"])
 	if err != nil {
 		return nil, err
 	}
-	rawRules, ok := authoredRules.([]any)
+	rawRules, ok := decoded.([]any)
 	if !ok || len(rawRules) == 0 {
 		return nil, errors.New("required property 'rules' missing or empty")
 	}
@@ -283,6 +283,11 @@ func (h *HTTPRouteHandler) parseProperties(props map[string]any, app *stack.Appl
 		ruleMap, ok := rawRule.(map[string]any)
 		if !ok || ruleMap == nil {
 			return nil, errors.Errorf("rules[%d]: expected object", i)
+		}
+
+		path := fmt.Sprintf("rules[%d]", i)
+		if err := checkKeys[gatewayv1.HTTPRouteRule](withoutSelectors(ruleMap), path); err != nil {
+			return nil, err
 		}
 
 		rule := HTTPRouteRule{}
@@ -388,7 +393,7 @@ func (h *HTTPRouteHandler) parseProperties(props map[string]any, app *stack.Appl
 				if rawPort, ok := backendMap["port"]; ok && !oam.IsNullValue(rawPort) {
 					port, ok := toIngressPort(rawPort)
 					if !ok {
-						return nil, errors.Errorf("rules[%d].backendRefs[%d].port must be a valid port number (1–65535), got %v", i, j, rawPort)
+						return nil, errors.Errorf("rules[%d].backendRefs[%d].port must be a valid port number (1–65535), got %T", i, j, rawPort)
 					}
 					br.Port = port
 					portExplicit = true
@@ -476,12 +481,11 @@ func (h *HTTPRouteHandler) parseProperties(props map[string]any, app *stack.Appl
 
 		// The parser above reads what it knows; the whole rule is checked after it, so
 		// its own messages stay.
-		path := fmt.Sprintf("rules[%d]", i)
 		authored, err := checkRouteRule(ruleMap, path)
 		if err != nil {
 			return nil, err
 		}
-		// After the check, so a misspelled key and a wrong type are named first.
+		// After the check, so a wrong type is named first.
 		if t := rule.Timeouts; t != nil && t.Request == 0 && t.BackendRequest == 0 && !t.ZeroRequest && !t.ZeroBackendRequest {
 			return nil, errors.Errorf("%s.timeouts: at least one of request or backendRequest must be set", path)
 		}
