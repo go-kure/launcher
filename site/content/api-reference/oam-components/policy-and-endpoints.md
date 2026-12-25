@@ -341,10 +341,11 @@ One shared schema and parser serve the three types.
   `UDP` or `SCTP`. `port` is a number from 1 to 65535 or an IANA port name (a string of
   digits is not a name). `selector` is required and has `matchLabels` alone, not empty: an
   empty selector would match every pod of the namespace. No other key is taken.
-- **Not a chart value.** The key is split off before any strict decode and never forwarded:
-  `helmrelease` decodes the rest as its `HelmReleaseSpec`, `helmtemplate` splits it off as it does `scopeOverrides`,
-  and `helm` does not put it in `helmOwnedKeys`, which are forwarded, so the lowered members
-  are the same with and without it, under either delivery.
+- **Not a chart value.** The key is split off before any strict decode: `helmrelease`
+  decodes the rest as its `HelmReleaseSpec`, and `helmtemplate` splits it off as it does
+  `scopeOverrides`. `helm` hands it, as written, to the `helmrelease` or `helmtemplate` it
+  lowers to, under either delivery, so a `networkpolicy` peer by component reads it
+  (go-kure/launcher#2077). Nothing else in the lowered members changes.
 - **The type's parse runs first.** A component the type refuses has no endpoint and is
   refused in the parse's words, with or without a declaration. A refused declaration names its
   path (`endpoints[1].selector.matchLabels`) and is refused by a build, by the lowering and by

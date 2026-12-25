@@ -376,9 +376,9 @@ func (s *helmSource) inline() bool { return s.URL != "" || s.inlineBucket() }
 // components (see HelmRule).
 func (HelmRule) LowerComponent(comp *oam.Component, lctx oam.LoweringContext) (oam.LoweringResult, error) {
 	// `endpoints` is split off before the decode and checked after it, so a component
-	// decodeHelm refuses is refused in its words first. It is not in helmOwnedKeys: those
-	// are forwarded to a terminal, and this one never is.
-	rest, _, _ := splitChartEndpoints(comp.Properties)
+	// decodeHelm refuses is refused in its words first. It is not in helmOwnedKeys, which
+	// map onto a terminal's fields: it is launcher's own, handed on below as declared.
+	rest, endpoints, declared := splitChartEndpoints(comp.Properties)
 	props, passthrough, secretValues, err := decodeHelm(rest)
 	if err != nil {
 		return oam.LoweringResult{}, err
@@ -386,14 +386,27 @@ func (HelmRule) LowerComponent(comp *oam.Component, lctx oam.LoweringContext) (o
 	if _, err := declaredChartEndpoints(comp.Properties); err != nil {
 		return oam.LoweringResult{}, errors.Errorf("%s: %w", helmType, err)
 	}
+	var result oam.LoweringResult
 	switch props.Delivery {
 	case "", "flux":
-		return lowerHelmFlux(comp, lctx, props, passthrough, secretValues)
+		result, err = lowerHelmFlux(comp, lctx, props, passthrough, secretValues)
 	case "template":
-		return lowerHelmTemplate(comp, props, passthrough, secretValues)
+		result, err = lowerHelmTemplate(comp, props, passthrough, secretValues)
 	default:
 		return oam.LoweringResult{}, errors.Errorf("%s: unsupported delivery %q; supported values: flux, template", helmType, props.Delivery)
 	}
+	if err != nil || !declared {
+		return result, err
+	}
+	// What reads the emitted components, a NetworkPolicy peer by component among
+	// them, reads the declaration off the one that installs the release
+	// (go-kure/launcher#2077).
+	for i, c := range result.Components {
+		if c.Type == "helmrelease" || c.Type == helmTemplateType {
+			result.Components[i].Properties[chartEndpointsKey] = endpoints
+		}
+	}
+	return result, nil
 }
 
 // Endpoints implements oam.EndpointProvider: the pods the author declared under
