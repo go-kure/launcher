@@ -400,7 +400,12 @@ func TestNamingHook_AnswerIsUsed(t *testing.T) {
 // launcher's default. An authored `name` is not put to the hook.
 func TestNamingHook_RoutingObjectsRenamedAlone(t *testing.T) {
 	routing := claimIngressTrait + claimHTTPRouteTrait
-	cluster, apps := namingTransform(t, namingApp(routing, ""), namingContext(renameBy(map[string]string{
+	context := func(hook func(oam.NameRequest) (string, bool)) oam.TransformContext {
+		ctx := namingContext(hook)
+		ctx.Classes = []oam.ClusterClass{nginxIngressClass()}
+		return ctx
+	}
+	cluster, apps := namingTransform(t, namingApp(routing, ""), context(renameBy(map[string]string{
 		"ingress web-ingress":     "web-public",
 		"httproute web-httproute": "web-route",
 	})))
@@ -416,7 +421,7 @@ func TestNamingHook_RoutingObjectsRenamedAlone(t *testing.T) {
 
 	authored := claimIngressTrait + "            name: shop-front\n"
 	var requests []oam.NameRequest
-	cluster, apps = namingTransform(t, namingApp(authored, ""), namingContext(declineEveryName(&requests)))
+	cluster, apps = namingTransform(t, namingApp(authored, ""), context(declineEveryName(&requests)))
 	for _, req := range requests {
 		if req.Role == oam.NameRoleIngress {
 			t.Errorf("the hook was asked for the name the ingress trait's name sets: %+v", req)

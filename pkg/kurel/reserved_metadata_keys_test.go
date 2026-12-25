@@ -609,6 +609,7 @@ func TestReservedMetadataKeys_NullEntryIsAbsent(t *testing.T) {
 		cluster, err := transformer.Transform(validated, oam.TransformContext{
 			Domain:               kurelDomain,
 			ReservedMetadataKeys: []string{"platform.example/"},
+			Classes:              []oam.ClusterClass{nginxIngressClass()},
 		})
 		if err != nil {
 			return nil, err

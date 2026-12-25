@@ -4,21 +4,21 @@ entries:
   path: class
   source:
     kind: capability
-    ref: ingress
-  trait: ingress
+    ref: endpoint
+  trait: endpoint
 - component: external
   path: scope
   source:
     kind: authored
-  trait: ingress
+  trait: endpoint
 - component: internal
   path: class
   source:
     kind: capability
-    ref: ingress.internal
-  trait: ingress
+    ref: endpoint.internal
+  trait: endpoint
 - component: internal
   path: scope
   source:
     kind: authored
-  trait: ingress
+  trait: endpoint

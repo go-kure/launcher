@@ -51,6 +51,7 @@ func TestNamingHook_SubApplicationRenameLeavesObjectNames(t *testing.T) {
 		cluster, err := tr.Transform(app(), oam.TransformContext{
 			Namespace: "default",
 			Naming:    hook,
+			Classes:   ingressClasses(),
 			Capabilities: map[string]oam.CapabilityBinding{
 				"volsync": {Rendering: map[string]any{"storageClassName": "fast"}},
 			},

@@ -548,11 +548,10 @@ The authored check accepts one property on **every** trait regardless of what it
 declares: `scope`. It is read by the transform engine rather than by a handler —
 `buildCapabilityKey` builds the `"<traitType>.<scope>"` capability key for every Trait
 Kind, so a `volsync` trait can select a scoped `ClusterProfile` binding
-even though its handler declares no such property. The `pvc`, `certificate` and
-`external-secret` traits take their class from the profile's `classes`, and refuse `scope` when
-they are built, as `expose` does. `ingress` and
-`httproute` do declare it, but for an unrelated reason (sub-application naming), and
-their own declaration wins over the engine default. Engine-owned keys are checked even
+even though its handler declares no such property. The `pvc`, `certificate`,
+`external-secret`, `ingress` and `httproute` traits take their class from the profile's
+`classes`, and refuse `scope` when they are built, as `expose` does. A property a handler
+declares wins over the engine default. Engine-owned keys are checked even
 on a trait whose handler or lowering rule declares no `PropertySchema` at all (for
 example a custom handler registered through `RegisterTrait`): a non-string `scope`
 there is rejected, while the handler's own keys stay unchecked because nothing
@@ -1114,7 +1113,7 @@ class, which no property states, so both traits' places are listed.
 | Key | on `ingress` | on `httproute` |
 |-----|--------------|----------------|
 | `annotations`, `name`, `servicePort`, `serviceName` | same key | same key |
-| `class` | `ingressClassName`, `platformAnnotations`, `managedTLS`, `networkPolicy.trafficSources` | `parentRefs`, `networkPolicy.trafficSources` |
+| `class` | `platformClass`, `platformAnnotations`, `managedTLS`, `networkPolicy.trafficSources` | `platformClass`, `networkPolicy.trafficSources` |
 | `rules` | `rules`, `managedTLS.hosts`, `platformAnnotations` | `rules` |
 | `hostnames` | `rules`, `managedTLS.hosts`, `platformAnnotations` | `hostnames`, `rules` |
 | `secretName` | `managedTLS.secretName` | no place |

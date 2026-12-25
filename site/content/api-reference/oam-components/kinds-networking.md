@@ -33,9 +33,8 @@ reference carried as written. Three things the trait has do not reach it:
   nothing for it, whatever Service it names. An author who wants the allow rule
   puts the `expose` or `ingress` trait on the backend component, or authors the
   NetworkPolicy (the `networkpolicy` trait or kind).
-- **No hostname constraint.** The platform's `allowedHostnameWildcard`, which
-  the trait holds every hostname to, is a trait rendering input. A host authored
-  here is not checked against it.
+- **No hostname constraint.** The `hostnames` of an IngressClass class hold the
+  `ingress` trait's hosts. A host authored here is not checked against them.
 - **No environment policy.** `ApplyPolicy` is a no-op: the policy has no rule
   for an Ingress, and its capability lists (`AllowedCapabilities`,
   `ForbiddenCapabilities`, `RequiredCapabilities`) gate trait types, so a policy
@@ -1258,10 +1257,9 @@ apply. Whoever may author a component may author these: a GatewayClass, which is
 cluster-scoped, and a ReferenceGrant, which lets objects of another namespace
 refer to objects of the build namespace, included. A policy can keep the kinds
 out of a build through the object kind policy (`oam.ObjectKindPolicy`). The
-`httproute` trait may take the Gateway it attaches to from a capability
-(`gatewayName`, `gatewayNamespace`); the `gateway` kind does not read it, and a
-`gateway` component is not what that capability names unless the platform says
-so.
+`httproute` trait may take the Gateway it attaches to from a class of the
+Cluster Profile; the `gateway` kind does not read it, and a `gateway` component
+is not what that class names unless the platform says so.
 
 **Not refused:**
 - a list the API wants at least one item of that is authored empty, where the

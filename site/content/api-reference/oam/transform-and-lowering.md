@@ -143,15 +143,15 @@ Thirteen traits report the values their handler fills, as `builtin` entries unde
 | `monitoring` | | `scrapeName`; `ruleName`, only where `rules` is given |
 | `rbac` | | `name`, only where every object the trait generates kept the default |
 | `networkpolicy` | `ingress[i].ports[j].protocol`, `egress[i].ports[j].protocol` | `name` |
-| `ingress` | `rules[i].paths[j].path`, `rules[i].paths[j].pathType` | `name`; `managedTLS.secretName`, where the capability rendered managed TLS; `rules[i].paths[j].backend` and `rules[i].paths[j].port`, where the path names none |
-| `httproute` | `rules[i].matches[j].path.type`, `rules[i].matches[j].path.value`, `rules[i].matches[j].headers[k].type`, and `gatewayNamespace` where the parent reference comes from a `gatewayName` with no namespace | `name`; `rules[i].backendRefs`, where the rule has no list; `rules[i].backendRefs[j].name` and `rules[i].backendRefs[j].port`, where the ref names none |
+| `ingress` | `rules[i].paths[j].path`, `rules[i].paths[j].pathType` | `name`; `managedTLS.secretName`, where `managedTLS` (written by `expose`) names no Secret; `rules[i].paths[j].backend` and `rules[i].paths[j].port`, where the path names none |
+| `httproute` | `rules[i].matches[j].path.type`, `rules[i].matches[j].path.value`, `rules[i].matches[j].headers[k].type` | `name`; `rules[i].backendRefs`, where the rule has no list; `rules[i].backendRefs[j].name` and `rules[i].backendRefs[j].port`, where the ref names none |
 | `pvc` | `accessModes` | `strategy.type`, where `mountPath` mounts a `ReadWriteOnce` or `ReadWriteOncePod` claim without `ReadWriteMany` into a Deployment with no strategy; the path is the Deployment's field |
 | `topology-spread` | | `topologySpreadConstraints`, for a Deployment that gets some: none at one replica or fewer. The trait takes no property, so the path is the Deployment's field |
 | `security-context` | `runAsNonRoot`, `allowPrivilegeEscalation`, `readOnlyRootFilesystem`, only at `psaLevel: restricted`, and each only where the trait did not set it and the workload had none of its own: for `runAsNonRoot` the pod or any container (init containers included) had none, for the other two any container did. A Windows pod is filled for `runAsNonRoot` only | |
 
 For a value in the last column, `builtin` means that launcher computes it, from the component or from another property: the value differs per component, and the entry says who supplied it, not what it is. An object name is reported only where launcher's default stood. A name the consumer's `Naming` hook gave is not reported, also when the hook answers with the default word for word: the report has no source kind for the hook, so the path has no entry.
 
-A fill is reported exactly where the handler's value stands: the key is left out, or holds a value the handler replaces with its own (a null or an empty string, where the parser reads one as unset and does not refuse it; the entry then replaces the one at that path). A value a capability rendered is in the properties the handler is handed, so where the handler keeps it, it stays `capability`, and one the handler replaces in the way just described is `builtin`: an `httproute` binding's `gatewayNamespace: ""` is replaced by the route's default and reported as `builtin`, while its `gatewayName` stays `capability`. A path the policy filled (`minReplicas` and `maxReplicas` of `scaler`, `size` of `pvc`) is `policy`.
+A fill is reported exactly where the handler's value stands: the key is left out, or holds a value the handler replaces with its own (a null or an empty string, where the parser reads one as unset and does not refuse it; the entry then replaces the one at that path). A value a capability rendered is in the properties the handler is handed, so where the handler keeps it, it stays `capability`, and one the handler replaces in the way just described is `builtin`. A path the policy filled (`minReplicas` and `maxReplicas` of `scaler`, `size` of `pvc`) is `policy`.
 
 The report does not name every value a trait supplies. Not reported:
 
@@ -159,7 +159,7 @@ The report does not name every value a trait supplies. Not reported:
 - the trait-level `serviceName` and `servicePort` of `ingress` and `httproute`, and the single entry the `remoteRef` shorthand of `external-secret` stands for;
 - the `targetSecretName` of `external-secret` under creationPolicy `Merge` or `None`: the name is then of a Secret the trait does not make;
 - the seccomp profile and `capabilities.drop` that `security-context` at `restricted` writes into the workload: the trait has no property for either (the three it has are in the table above);
-- what the `expose` rule fills before it emits its trait: the emitted trait's properties are reported as the rule's output. The gateway namespace is one case. The rule writes the Gateway class's `namespace` to `parentRefs[0].namespace` of the `httproute` trait it emits, and the report keeps the source of a rule's input only for a value the output holds at the same path, so the entry reads `rendered` (ref `trait/expose@v1alpha1`, no detail), not `class`;
+- what the `expose` rule fills before it emits its trait: the emitted trait's properties are reported as the rule's output. The gateway namespace is one case. The rule writes the Gateway class's `namespace` to `platformClass.namespace` of the `httproute` trait it emits, and the report keeps the source of a rule's input only for a value the output holds at the same path, so the entry reads `rendered` (ref `trait/expose@v1alpha1`, no detail), not `class`;
 - the fills of a trait not listed above. The `enablePDB` of `scaler` left out is no fill: no object holds a value for it.
 
 A lowered Component Kind has no entry of its own in the report: its rule replaces it by members, and the entries are theirs. `webservice`, `worker`, `oci`, `helm` and `postgresql` declare where each of their keys lands (`LoweringKeyDeclarer`, [Lowering keys](schemas-and-contract.md#lowering-keys)).
@@ -173,7 +173,7 @@ field, so serialization ignores it):
 |--------|---------|
 | `profile` | The value is in the profile document. A binding no handler, rule or applicable `CapabilityDefinition` claims is all `profile`. |
 | `schema-default` | A `CapabilityDefinition` default for a key the profile left out or set to null. |
-| `handler-default` | The trait handler's or lowering rule's `ValidateAndApplyDefaults` added the leaf or changed its value (the `gateway-system` `gatewayNamespace` written into an `expose` binding that names none is the rule's, not the profile's). |
+| `handler-default` | The trait handler's or lowering rule's `ValidateAndApplyDefaults` added the leaf or changed its value. |
 
 An empty `Detail` means not determined, never `profile`: it is empty for a profile
 evaluated with `EvaluateProfile`, for a binding built by hand, for a leaf a
@@ -287,7 +287,7 @@ that performs that expansion, reachable from two entry points:
 **Raw-rule contract: a raw rule rewrites authored input; it does not lower.** Emit what a
 person would author — for example an `expose` trait carrying only its `hostnames` — and
 let `Transform` run the in-transform rules and merge capability rendering. A raw rule
-that copies capability rendering (a `PlatformReserved` field such as `allowedHostnameWildcard`)
+that writes a `PlatformReserved` field (such as `platformClass`)
 into what it emits is writing platform-reserved values into authored input, and
 `Transform` rejects them with `ErrPlatformReserved`. `ctx TransformContext` is still
 passed to the raw rule, but `LowerRaws` no longer needs an evaluated `ClusterProfile`

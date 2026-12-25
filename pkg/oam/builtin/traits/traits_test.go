@@ -72,7 +72,7 @@ func TestIngressHandler_Apply_Basic(t *testing.T) {
 	trait := &oam.Trait{
 		Type: "ingress",
 		Properties: map[string]any{
-			"ingressClassName": "nginx",
+			"platformClass": map[string]any{"name": "nginx"},
 			"rules": []any{
 				map[string]any{
 					"host": "example.com",
@@ -153,7 +153,7 @@ func TestIngressHandler_Apply_Generate(t *testing.T) {
 	trait := &oam.Trait{
 		Type: "ingress",
 		Properties: map[string]any{
-			"ingressClassName": "nginx",
+			"platformClass": map[string]any{"name": "nginx"},
 			"rules": []any{
 				map[string]any{
 					"host": "example.com",
@@ -227,52 +227,29 @@ func TestIngressHandler_Apply_NamedSubApp(t *testing.T) {
 	}
 }
 
-func TestIngressHandler_Apply_Scope(t *testing.T) {
-	h := &traits.IngressHandler{}
-	trait := &oam.Trait{
-		Type: "ingress",
-		Properties: map[string]any{
+// The trait has no `scope`: `name` tells two traits of one component apart, and
+// a written `scope` is refused also beside one.
+func TestIngressHandler_Apply_ScopeRefused(t *testing.T) {
+	for _, name := range []string{"", "custom-ingress"} {
+		props := map[string]any{
 			"scope": "external",
-			"rules": []any{
-				map[string]any{
-					"host":  "example.com",
-					"paths": []any{map[string]any{"path": "/"}},
-				},
-			},
-		},
-	}
-	app := newWebApp("my-app", "default")
-	bundle := newBundle()
-	if err := h.Apply(trait, app, bundle); err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-	if bundle.Applications[0].Name != "my-app-ingress-external" {
-		t.Errorf("expected name 'my-app-ingress-external', got %q", bundle.Applications[0].Name)
-	}
-}
-
-func TestIngressHandler_Apply_NameWinsOverScope(t *testing.T) {
-	h := &traits.IngressHandler{}
-	trait := &oam.Trait{
-		Type: "ingress",
-		Properties: map[string]any{
-			"name":  "custom-ingress",
-			"scope": "external",
-			"rules": []any{
-				map[string]any{
-					"host":  "example.com",
-					"paths": []any{map[string]any{"path": "/"}},
-				},
-			},
-		},
-	}
-	app := newWebApp("my-app", "default")
-	bundle := newBundle()
-	if err := h.Apply(trait, app, bundle); err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-	if bundle.Applications[0].Name != "custom-ingress" {
-		t.Errorf("expected name to win over scope: 'custom-ingress', got %q", bundle.Applications[0].Name)
+			"rules": []any{map[string]any{
+				"host":  "example.com",
+				"paths": []any{map[string]any{"path": "/"}},
+			}},
+		}
+		if name != "" {
+			props["name"] = name
+		}
+		bundle := newBundle()
+		err := (&traits.IngressHandler{}).Apply(&oam.Trait{Type: "ingress", Properties: props}, newWebApp("my-app", "default"), bundle)
+		want := "scope is not a property of the ingress trait: write `name` to tell two traits of one component apart"
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("name %q: Apply = %v, want it to contain %q", name, err, want)
+		}
+		if len(bundle.Applications) != 0 {
+			t.Errorf("name %q: a refused trait added %d sub-applications", name, len(bundle.Applications))
+		}
 	}
 }
 
@@ -1904,7 +1881,7 @@ func TestIngressHandler_Apply_NoServicePort_Errors(t *testing.T) {
 	trait := &oam.Trait{
 		Type: "ingress",
 		Properties: map[string]any{
-			"ingressClassName": "nginx",
+			"platformClass": map[string]any{"name": "nginx"},
 			"rules": []any{
 				map[string]any{
 					"host": "example.com",
@@ -1957,7 +1934,7 @@ func TestIngressHandler_Apply_ExplicitBackend(t *testing.T) {
 	trait := &oam.Trait{
 		Type: "ingress",
 		Properties: map[string]any{
-			"ingressClassName": "nginx",
+			"platformClass": map[string]any{"name": "nginx"},
 			"rules": []any{
 				map[string]any{
 					"host": "example.com",

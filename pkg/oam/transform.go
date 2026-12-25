@@ -2248,14 +2248,24 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			// The class properties are resolved last, on what the handler receives:
 			// an authored alias, one a rule emitted and one a rendering supplied
 			// alike (go-kure/launcher#2074).
-			if p, ok := handler.(PropertySchemaProvider); ok && resolved.literal == nil {
-				// A trait a rule gave literal values writes them as they are: no
-				// class says anything about them (Trait.SetLiteralSecretData).
+			required, conditional := "", false
+			if r, ok := handler.(TraitRequiredClass); ok {
+				required, conditional = r.RequiredClass(resolved.Properties), true
+			}
+			// A trait a rule gave literal values writes them as they are: no
+			// class says anything about them (Trait.SetLiteralSecretData).
+			if p, ok := handler.(PropertySchemaProvider); ok && resolved.literal == nil && (!conditional || required != "") {
 				var err error
 				owner := classOwner{component: entry.component.Name, trait: trait.Type}
 				var classes map[string]ClusterClass
 				var aliases map[string]string
-				if resolved, classes, aliases, err = t.resolveTraitClasses(owner, resolved, p.PropertySchema(), ctx, rec); err != nil {
+				schema := p.PropertySchema()
+				if resolved, classes, aliases, err = t.resolveTraitClasses(owner, resolved, schema, ctx, rec); err == nil && required != "" {
+					if _, found := classes[required]; !found {
+						err = noClassToTake(required, schema[required])
+					}
+				}
+				if err != nil {
 					return nil, &TransformError{
 						Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
 						Cause:   err,
@@ -2263,6 +2273,10 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				}
 				resolved.classes = classes
 				resolved.classAliases = aliases
+			}
+			if warn := t.warnHandler; warn != nil {
+				prefix := fmt.Sprintf("component %q trait %q: ", entry.component.Name, trait.Type)
+				resolved.warn = func(line string) { warn(prefix + line) }
 			}
 			// What the trait's handler resolves its names through. A decorating
 			// trait keeps it for its later Apply calls (decorateSubApplications),

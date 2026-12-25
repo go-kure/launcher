@@ -4,7 +4,7 @@ entries:
   path: host
   source:
     kind: authored
-  trait: ingress
+  trait: endpoint
   traitIndex: 1
 - component: web
   path: opts.a

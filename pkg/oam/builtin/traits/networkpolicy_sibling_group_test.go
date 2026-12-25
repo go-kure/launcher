@@ -62,7 +62,7 @@ func ownPodsCluster(t *testing.T, rule ownPodsRule, path map[string]any, svcTrai
 		}}},
 	}
 	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{
-		Namespace: "default", Capabilities: ingressNetworkPolicyCapabilities("ingress-nginx"),
+		Namespace: "default", Classes: ingressClasses("ingress-nginx"),
 	})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)

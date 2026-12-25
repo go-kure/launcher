@@ -36,9 +36,14 @@ func routedTransformer() *oam.Transformer {
 	return tr
 }
 
-func routedBackends(t *testing.T, tr *oam.Transformer, app *oam.Application, caps map[string]oam.CapabilityBinding) []oam.RoutedBackend {
+// routedBackends reads app's routes on a cluster with the given route classes;
+// nil is one IngressClass that names no traffic source.
+func routedBackends(t *testing.T, tr *oam.Transformer, app *oam.Application, classes []oam.ClusterClass) []oam.RoutedBackend {
 	t.Helper()
-	got, err := tr.RoutedBackends(app, oam.TransformContext{Namespace: "default", Capabilities: caps})
+	if classes == nil {
+		classes = ingressClasses()
+	}
+	got, err := tr.RoutedBackends(app, oam.TransformContext{Namespace: "default", Classes: classes})
 	if err != nil {
 		t.Fatalf("RoutedBackends: %v", err)
 	}
@@ -172,7 +177,7 @@ func TestRoutedBackends_TrafficSourcesChangeNothing(t *testing.T) {
 	if len(bare) == 0 {
 		t.Fatal("no route reported without traffic sources")
 	}
-	with := routedBackends(t, routedTransformer(), app, ingressNetworkPolicyCapabilities("ingress-nginx"))
+	with := routedBackends(t, routedTransformer(), app, ingressClasses("ingress-nginx"))
 	if !reflect.DeepEqual(bare, with) {
 		t.Errorf("with traffic sources: %+v\nwithout: %+v", with, bare)
 	}
@@ -192,7 +197,7 @@ func TestRoutedBackends_Deterministic(t *testing.T) {
 // TransformWithPolicy builds from it.
 func TestRoutedBackends_LeavesTheBuildUnchanged(t *testing.T) {
 	app := routedApp(apiServerComponent(), apiServiceComponent(), routerTo(routePath("api", 80)))
-	caps := ingressNetworkPolicyCapabilities("ingress-nginx")
+	classes := ingressClasses("ingress-nginx")
 	snapshot := func(v any) string {
 		b, err := json.Marshal(v)
 		if err != nil {
@@ -202,7 +207,7 @@ func TestRoutedBackends_LeavesTheBuildUnchanged(t *testing.T) {
 	}
 	// build renders every object the build generates, policies included.
 	build := func(tr *oam.Transformer) string {
-		cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Capabilities: caps})
+		cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: classes})
 		if err != nil {
 			t.Fatalf("TransformWithPolicy: %v", err)
 		}
@@ -226,7 +231,7 @@ func TestRoutedBackends_LeavesTheBuildUnchanged(t *testing.T) {
 	}
 	tr := routedTransformer()
 	appBefore, buildBefore := snapshot(app), build(tr)
-	if rows := routedBackends(t, tr, app, caps); len(rows) == 0 {
+	if rows := routedBackends(t, tr, app, classes); len(rows) == 0 {
 		t.Fatal("no route reported, so the case observes nothing")
 	}
 	if appAfter := snapshot(app); appAfter != appBefore {
@@ -240,7 +245,7 @@ func TestRoutedBackends_LeavesTheBuildUnchanged(t *testing.T) {
 // An error the transform raises before the observation point is returned as is.
 func TestRoutedBackends_ReturnsTheTransformError(t *testing.T) {
 	app := routedApp(apiServerComponent(), apiServiceComponent(ingressTrait(map[string]any{"path": "/", "port": 53})))
-	_, err := routedTransformer().RoutedBackends(app, oam.TransformContext{Namespace: "default"})
+	_, err := routedTransformer().RoutedBackends(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses()})
 	if err == nil {
 		t.Fatal("expected the implicit-backend port refusal")
 	}
@@ -436,7 +441,7 @@ func TestRoutedBackends_SelfRouteNotTheGroupsService(t *testing.T) {
 	tr.RegisterComponentLowering(chartWithNamedService{selfRoute: true})
 	got, err := tr.RoutedBackends(routedApp(oam.Component{
 		Name: "metrics", Type: "chart-with-named-service", Properties: map[string]any{},
-	}), oam.TransformContext{Namespace: "default", Naming: metricsNaming})
+	}), oam.TransformContext{Namespace: "default", Classes: ingressClasses(), Naming: metricsNaming})
 	if err != nil {
 		t.Fatalf("RoutedBackends: %v", err)
 	}
@@ -522,7 +527,7 @@ func TestRoutedBackends_SiblingServiceNamedApart(t *testing.T) {
 	tr.RegisterComponentLowering(chartWithNamedService{})
 	got, err := tr.RoutedBackends(routedApp(oam.Component{
 		Name: "metrics", Type: "chart-with-named-service", Properties: map[string]any{},
-	}), oam.TransformContext{Namespace: "default", Naming: func(req oam.NameRequest) (string, bool) {
+	}), oam.TransformContext{Namespace: "default", Classes: ingressClasses(), Naming: func(req oam.NameRequest) (string, bool) {
 		if req.Role == oam.NameRoleObject && req.Component == "metrics" {
 			return "metrics-http", true
 		}
@@ -593,7 +598,7 @@ func TestRoutedBackends_SubApplicationDecorated(t *testing.T) {
 		t.Errorf("rows = %+v, want %+v", got, plain)
 	}
 	// The full build does run the wrapping, so the case does pin what it claims.
-	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default"})
+	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Classes: ingressClasses()})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}

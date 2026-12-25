@@ -159,9 +159,9 @@ func TestTraitObjectClaim_SameTraitTwiceOnOneComponent(t *testing.T) {
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("err = %v\nwant it to contain %q", err, want)
 	}
-	// A scope sets them apart, as it did before the name was claimed.
-	scoped := strings.Replace(claimIngressTrait, "          properties:\n", "          properties:\n            scope: internal\n", 1)
-	if err := buildErr(t, claimWorkload("web", claimIngressTrait+scoped)); err != nil {
-		t.Errorf("a scoped second ingress trait: %v, want it accepted", err)
+	// A `name` sets them apart.
+	named := claimIngressTrait + "            name: web-internal\n"
+	if err := buildErr(t, claimWorkload("web", claimIngressTrait+named)); err != nil {
+		t.Errorf("a named second ingress trait: %v, want it accepted", err)
 	}
 }

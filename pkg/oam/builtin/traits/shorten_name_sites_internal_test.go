@@ -64,16 +64,10 @@ func TestShortenName_GeneratingSites(t *testing.T) {
 			return c.Repository
 		}},
 		{"ingress Ingress", "-ingress", func(t *testing.T, name string) string {
-			return appliedObjectName(t, &IngressHandler{}, name, scopedIngressProps(""))
-		}},
-		{"ingress Ingress with a scope", "-ingress-external", func(t *testing.T, name string) string {
-			return appliedObjectName(t, &IngressHandler{}, name, scopedIngressProps("external"))
+			return appliedObjectName(t, &IngressHandler{}, name, plainIngressProps())
 		}},
 		{"httproute HTTPRoute", "-httproute", func(t *testing.T, name string) string {
-			return appliedObjectName(t, &HTTPRouteHandler{}, name, scopedHTTPRouteProps(""))
-		}},
-		{"httproute HTTPRoute with a scope", "-httproute-external", func(t *testing.T, name string) string {
-			return appliedObjectName(t, &HTTPRouteHandler{}, name, scopedHTTPRouteProps("external"))
+			return appliedObjectName(t, &HTTPRouteHandler{}, name, plainHTTPRouteProps())
 		}},
 		{"volsync ReplicationSource", "-backup", func(t *testing.T, name string) string {
 			// The ReplicationSource is named after the source PVC, not the component.
@@ -114,32 +108,6 @@ func TestShortenName_GeneratingSites(t *testing.T) {
 	}
 }
 
-// A scope is authored and can be so long that <component>-<kind>-<scope> has
-// no room for a shortened component beside it. The whole name is shortened
-// then, so the object name still fits, is valid, and differs per component.
-func TestRoutingObjectName_OversizedScope(t *testing.T) {
-	scope := strings.Repeat("s", 245)
-	handlers := map[string]struct {
-		h     oam.TraitHandler
-		props map[string]any
-	}{
-		"ingress":   {&IngressHandler{}, scopedIngressProps(scope)},
-		"httproute": {&HTTPRouteHandler{}, scopedHTTPRouteProps(scope)},
-	}
-	for kind, tc := range handlers {
-		got := appliedObjectName(t, tc.h, "web", tc.props)
-		if want := wantShortened("web-"+kind+"-"+scope, "", oam.ShortenLimitSubdomain); got != want {
-			t.Errorf("%s: got %q, want %q", kind, got, want)
-		}
-		if errs := validation.IsDNS1123Subdomain(got); len(errs) > 0 {
-			t.Errorf("%s: IsDNS1123Subdomain(%q) = %v, want no errors", kind, got, errs)
-		}
-		if other := appliedObjectName(t, tc.h, "api", tc.props); other == got {
-			t.Errorf("%s: two components both gave %q", kind, got)
-		}
-	}
-}
-
 // appliedObjectName applies a trait to a component named component and returns
 // the name of the one object the trait's sub-application generates.
 func appliedObjectName(t *testing.T, h oam.TraitHandler, component string, props map[string]any) string {
@@ -159,29 +127,21 @@ func appliedObjectName(t *testing.T, h oam.TraitHandler, component string, props
 	return (*objs[0]).GetName()
 }
 
-func scopedIngressProps(scope string) map[string]any {
-	props := map[string]any{
-		"ingressClassName": "nginx",
+func plainIngressProps() map[string]any {
+	return map[string]any{
+		"platformClass": map[string]any{"name": "nginx"},
 		"rules": []any{map[string]any{
 			"host":  "example.com",
 			"paths": []any{map[string]any{"path": "/"}},
 		}},
 	}
-	if scope != "" {
-		props["scope"] = scope
-	}
-	return props
 }
 
-func scopedHTTPRouteProps(scope string) map[string]any {
-	props := map[string]any{
+func plainHTTPRouteProps() map[string]any {
+	return map[string]any{
 		"parentRefs": []any{map[string]any{"name": "gw"}},
 		"rules":      []any{map[string]any{}},
 	}
-	if scope != "" {
-		props["scope"] = scope
-	}
-	return props
 }
 
 // An authored repository is an override: it is used as written, never

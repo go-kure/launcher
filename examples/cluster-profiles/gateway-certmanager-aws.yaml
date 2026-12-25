@@ -11,10 +11,10 @@ spec:
       default: true
       serves:
         - public
-    - name: internal-gateway
-      type: gateway.networking.k8s.io/v1/Gateway
-      namespace: gateway-system
-      tls: gateway
+    # `internal` is an IngressClass: an authored `ingress` trait takes a class,
+    # and one alias is served once over IngressClasses and Gateways.
+    - name: nginx-internal
+      type: networking.k8s.io/v1/IngressClass
       serves:
         - internal
     - name: internal-ca

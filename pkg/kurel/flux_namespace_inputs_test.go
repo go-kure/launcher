@@ -49,7 +49,7 @@ func fluxNSObjectsNamed(t *testing.T, naming func(oam.NameRequest) (string, bool
 		Spec:       oam.ApplicationSpec{Components: comps},
 	}
 	cluster, err := NewBuiltinTransformer().Transform(app, oam.TransformContext{
-		FluxNamespace: fluxNSTarget, Domain: kurelDomain, Classes: append(prodIssuerClasses(), vaultStoreClasses()...), Naming: naming,
+		FluxNamespace: fluxNSTarget, Domain: kurelDomain, Classes: append(append(prodIssuerClasses(), vaultStoreClasses()...), nginxIngressClass()), Naming: naming,
 	})
 	if err != nil {
 		t.Fatalf("Transform: %v", err)

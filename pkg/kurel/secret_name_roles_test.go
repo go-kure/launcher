@@ -162,7 +162,9 @@ func TestSecretRoles_AuthoredIngressTLSUntouched(t *testing.T) {
                 secretName: own-tls
 `
 	var requests []oam.NameRequest
-	_, apps := namingTransform(t, namingApp(trait, ""), namingContext(declineEveryName(&requests)))
+	ctx := namingContext(declineEveryName(&requests))
+	ctx.Classes = []oam.ClusterClass{nginxIngressClass()}
+	_, apps := namingTransform(t, namingApp(trait, ""), ctx)
 	for _, req := range requests {
 		if req.Role == oam.NameRoleTLSSecret {
 			t.Errorf("the hook was asked for an authored tls entry's Secret: %+v", req)
@@ -170,40 +172,6 @@ func TestSecretRoles_AuthoredIngressTLSUntouched(t *testing.T) {
 	}
 	if tls := onlyOne(t, "Ingresses", generatedOf[*networkingv1.Ingress](apps)).Spec.TLS; len(tls) != 1 || tls[0].SecretName != "own-tls" {
 		t.Errorf("Ingress TLS = %+v, want the one authored entry, own-tls", tls)
-	}
-}
-
-// A rendering of the ingress capability may supply managedTLS, the consumer's
-// path to it: its Secret is named under tls-secret like the expose trait's,
-// after the authored entries.
-func TestSecretRoles_ManagedTLSFromTheCapability(t *testing.T) {
-	trait := claimIngressTrait + `            tls:
-              - hosts: [own.example.com]
-                secretName: own-tls
-`
-	ctx := namingContext(renameBy(map[string]string{"tls-secret web-tls": "web-cert"}))
-	ctx.Capabilities = map[string]oam.CapabilityBinding{"ingress": {Rendering: map[string]any{
-		"managedTLS": map[string]any{"hosts": []any{"shop.example.com"}},
-	}}}
-	_, apps := namingTransform(t, namingApp(trait, ""), ctx)
-	tls := onlyOne(t, "Ingresses", generatedOf[*networkingv1.Ingress](apps)).Spec.TLS
-	if len(tls) != 2 || tls[0].SecretName != "own-tls" || tls[1].SecretName != "web-cert" ||
-		!slices.Equal(tls[1].Hosts, []string{"shop.example.com"}) {
-		t.Errorf("Ingress TLS = %+v, want own-tls, then web-cert for shop.example.com", tls)
-	}
-}
-
-// A capability rendering is the consumer's Go value as written, so managedTLS
-// may be any string-keyed map, as platformAnnotations may.
-func TestSecretRoles_ManagedTLSFromATypedCapabilityMap(t *testing.T) {
-	ctx := namingContext(nil)
-	ctx.Capabilities = map[string]oam.CapabilityBinding{"ingress": {Rendering: map[string]any{
-		"managedTLS": map[string][]string{"hosts": {"shop.example.com"}},
-	}}}
-	_, apps := namingTransform(t, namingApp(claimIngressTrait, ""), ctx)
-	tls := onlyOne(t, "Ingresses", generatedOf[*networkingv1.Ingress](apps)).Spec.TLS
-	if len(tls) != 1 || tls[0].SecretName != "web-tls" || !slices.Equal(tls[0].Hosts, []string{"shop.example.com"}) {
-		t.Errorf("Ingress TLS = %+v, want web-tls for shop.example.com", tls)
 	}
 }
 

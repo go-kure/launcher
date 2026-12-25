@@ -84,8 +84,8 @@ func provTransformer(c *provCapture) *Transformer {
 			"store": provStoreHandler{provComponentHandler{typ: "store", c: c}},
 		},
 		map[string]TraitHandler{
-			"ingress": provTraitHandler{typ: "ingress", c: c},
-			"publish": provTraitHandler{typ: "publish", c: c},
+			"endpoint": provTraitHandler{typ: "endpoint", c: c},
+			"publish":  provTraitHandler{typ: "publish", c: c},
 		})
 }
 
@@ -113,15 +113,15 @@ func provScenarios() []provScenario {
 		}},
 		{name: "02-nested-override", app: func() *Application {
 			return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{},
-				Traits: []Trait{{Type: "ingress", Properties: map[string]any{"tls": map[string]any{"enabled": false}}}}})
+				Traits: []Trait{{Type: "endpoint", Properties: map[string]any{"tls": map[string]any{"enabled": false}}}}})
 		}, caps: map[string]CapabilityBinding{
-			"ingress": rend(map[string]any{"tls": map[string]any{"enabled": true, "issuer": "letsencrypt"}}),
+			"endpoint": rend(map[string]any{"tls": map[string]any{"enabled": true, "issuer": "letsencrypt"}}),
 		}},
 		{name: "03-null-over-rendered", app: func() *Application {
 			return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{},
-				Traits: []Trait{{Type: "ingress", Properties: map[string]any{"host": nil, "path": "/"}}}})
+				Traits: []Trait{{Type: "endpoint", Properties: map[string]any{"host": nil, "path": "/"}}}})
 		}, caps: map[string]CapabilityBinding{
-			"ingress": rend(map[string]any{"host": "example.com"}),
+			"endpoint": rend(map[string]any{"host": "example.com"}),
 		}},
 		{name: "04-list-replaces-list", app: func() *Application {
 			return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{},
@@ -132,18 +132,18 @@ func provScenarios() []provScenario {
 		{name: "05-scoped-and-bare-key", app: func() *Application {
 			return provApp(
 				Component{Name: "internal", Type: "web", Properties: map[string]any{},
-					Traits: []Trait{{Type: "ingress", Properties: map[string]any{"scope": "internal"}}}},
+					Traits: []Trait{{Type: "endpoint", Properties: map[string]any{"scope": "internal"}}}},
 				Component{Name: "external", Type: "web", Properties: map[string]any{},
-					Traits: []Trait{{Type: "ingress", Properties: map[string]any{"scope": "external"}}}})
+					Traits: []Trait{{Type: "endpoint", Properties: map[string]any{"scope": "external"}}}})
 		}, caps: map[string]CapabilityBinding{
-			"ingress.internal": rend(map[string]any{"class": "internal-nginx"}),
-			"ingress":          rend(map[string]any{"class": "public-nginx"}),
+			"endpoint.internal": rend(map[string]any{"class": "internal-nginx"}),
+			"endpoint":          rend(map[string]any{"class": "public-nginx"}),
 		}},
 		{name: "06-empty-rendering-and-no-binding", app: func() *Application {
 			return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{},
 				Traits: []Trait{
 					{Type: "publish", Properties: map[string]any{"port": 80, "opts": map[string]any{"a": 1}}},
-					{Type: "ingress", Properties: map[string]any{"host": "h"}},
+					{Type: "endpoint", Properties: map[string]any{"host": "h"}},
 				}})
 		}, caps: map[string]CapabilityBinding{"publish": rend(map[string]any{})}},
 		{name: "07-component-top-level-fill", app: func() *Application {
@@ -156,12 +156,12 @@ func provScenarios() []provScenario {
 		}},
 		{name: "13-untouched-rendering-key-and-empty-object", app: func() *Application {
 			return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{},
-				Traits: []Trait{{Type: "ingress", Properties: map[string]any{
+				Traits: []Trait{{Type: "endpoint", Properties: map[string]any{
 					"options": map[string]any{"enabled": true},
 					"labels":  map[string]any{},
 				}}}})
 		}, caps: map[string]CapabilityBinding{
-			"ingress": rend(map[string]any{
+			"endpoint": rend(map[string]any{
 				"class":   "nginx",
 				"options": map[string]any{},
 				"labels":  map[string]any{},
@@ -409,7 +409,7 @@ const transformWithPolicyAllocs = 81
 
 func provAllocApp() *Application {
 	return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{"image": "nginx"},
-		Traits: []Trait{{Type: "ingress", Properties: map[string]any{"tls": map[string]any{"enabled": false}}}}})
+		Traits: []Trait{{Type: "endpoint", Properties: map[string]any{"tls": map[string]any{"enabled": false}}}}})
 }
 
 // TestProvenance_ZeroCostOff: the plain path allocates what it did before the
@@ -420,10 +420,10 @@ func TestProvenance_ZeroCostOff(t *testing.T) {
 	if raceEnabled {
 		t.Skip("allocation counts differ under the race detector")
 	}
-	caps := map[string]CapabilityBinding{"ingress": rend(map[string]any{"tls": map[string]any{"enabled": true, "issuer": "x"}})}
+	caps := map[string]CapabilityBinding{"endpoint": rend(map[string]any{"tls": map[string]any{"enabled": true, "issuer": "x"}})}
 	tr := NewTransformer(
 		map[string]ComponentHandler{"web": &pipelineComponentHandler{typ: "web"}},
-		map[string]TraitHandler{"ingress": &stubTraitHandler{typ: "ingress"}})
+		map[string]TraitHandler{"endpoint": &stubTraitHandler{typ: "endpoint"}})
 	app := provAllocApp()
 	ctx := TransformContext{Capabilities: caps}
 	got := testing.AllocsPerRun(50, func() {
@@ -899,7 +899,7 @@ func TestProvenance_LoweredElements(t *testing.T) {
 				for k, v := range t.Properties {
 					props[k] = v
 				}
-				return []Trait{{Type: "ingress", Properties: props}}
+				return []Trait{{Type: "endpoint", Properties: props}}
 			}})
 		},
 		app: func() *Application {
@@ -907,13 +907,13 @@ func TestProvenance_LoweredElements(t *testing.T) {
 				Traits: []Trait{{Type: "expose-src", Properties: map[string]any{"port": 80}}}})
 		},
 		component: "web",
-		trait:     "ingress",
+		trait:     "endpoint",
 		want: map[string]Source{
 			"port":  {Kind: SourceCopied, Ref: "trait/expose-src", From: SourceAuthored},
 			"proto": {Kind: SourceCopied, Ref: "trait/expose-src", From: SourceCapability},
 			"host":  {Kind: SourceRendered, Ref: "trait/expose-src"},
 		},
-		owners: map[string][]provOwner{"web/ingress": {{}}},
+		owners: map[string][]provOwner{"web/endpoint": {{}}},
 	}, {
 		name: "component a trait rule emits passes the trait's value through",
 		register: func(tr *Transformer) {

@@ -1634,7 +1634,7 @@ and by scope, whatever component or trait emits it.
     synthesis reads a routing trait's traffic sources and target component, which a
     kind does not report, so no allow rule is synthesized for it. The trait's other
     rendering inputs do not reach a kind either: the platform's hostname constraint on
-    an Ingress, the capability's Gateway as an HTTPRoute's parent.
+    an Ingress, the Gateway class as an HTTPRoute's parent.
   - No environment policy applies. The policy's capability lists gate trait types, so a
     policy that forbids the trait does not refuse the component; the rendered
     paths emit the same object under the same terms. The open point of

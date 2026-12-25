@@ -46,8 +46,6 @@ func workloadNamesDoc(webProps, jobsProps string) string {
 ` + webProps + `      traits:
 ` + scalerAndRBAC + `        - type: httproute
           properties:
-            parentRefs:
-              - name: gw
             rules:
               - backendRefs:
                   - port: 8080
@@ -59,15 +57,22 @@ func workloadNamesDoc(webProps, jobsProps string) string {
 ` + scalerAndRBAC)
 }
 
-// workloadNamesContext is a transform context that gives the httproute trait
-// its traffic sources, so web's route gets a synthesized ingress NetworkPolicy,
-// and whose Naming hook is hook.
+// workloadNamesContext is a transform context whose Gateway class gives the
+// httproute trait its traffic sources, so web's route gets a synthesized ingress
+// NetworkPolicy, and whose Naming hook is hook.
 func workloadNamesContext(hook func(oam.NameRequest) (string, bool)) oam.TransformContext {
 	return oam.TransformContext{
-		Naming: hook,
-		Capabilities: map[string]oam.CapabilityBinding{"httproute": {Rendering: map[string]any{
-			"networkPolicy": map[string]any{"trafficSources": []any{map[string]any{"namespace": "gateway-system"}}},
-		}}},
+		Naming:  hook,
+		Classes: []oam.ClusterClass{trafficGatewayClass()},
+	}
+}
+
+// trafficGatewayClass is a default Gateway class that states where its router
+// connects from.
+func trafficGatewayClass() oam.ClusterClass {
+	return oam.ClusterClass{
+		Name: "office", Type: "gateway.networking.k8s.io/v1/Gateway", Namespace: "gateway-system", TLS: "gateway",
+		Default: true, TrafficFrom: []oam.ClusterTrafficSource{{Namespace: "gateway-system"}},
 	}
 }
 
@@ -345,8 +350,6 @@ func TestWorkloadNames_RouteFromAnotherComponent(t *testing.T) {
       traits:
         - type: httproute
           properties:
-            parentRefs:
-              - name: gw
             rules:
               - backendRefs:
                   - name: ` + backend + `

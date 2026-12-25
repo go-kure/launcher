@@ -78,19 +78,17 @@ holds it), and `provider` and, without a policy default, `replicas` on `postgres
 The trait probes put one trait on a raw deployment, with the capability bindings
 (`Probe.Capabilities`) and Cluster Profile classes (`Probe.Classes`) the transform runs with, and name the fills the report holds under the trait
 (`Fill.Trait`): `certificate`, `external-secret`, `volsync`, `scaler`, `networkpolicy`,
-`ingress`, `httproute` (also the gateway namespace of a platform gateway), `pvc` (also a
+`ingress`, `httproute` (also on the profile's default Gateway class), `pvc` (also a
 document that mounts the claim, where the report names `strategy.type` too, a field of the
 Deployment), `topology-spread` and `security-context`. The
 `certificate` probe writes the trait's `name`, `tls`, so its Certificate and Secret are named
 `app-tls`, from the component and that name. The
 `external-secret` probe states a default `ClusterSecretStore` class, so its rows name no store path.
-A probe row writes its value at the trait at `Fill.TraitIndex`, when that trait has the row's type. Six limits, observed in these
+A probe row writes its value at the trait at `Fill.TraitIndex`, when that trait has the row's type. Five limits, observed in these
 probes:
 
 - Check A reads declared defaults of components and not of traits, so a declared trait
   default no row names is not seen by it.
-- The `gatewayNamespace` rows state sources and no value: the platform owns that path, so
-  check B does not show that the library applies them.
 - The computed fills (names, backends, a target secret, the repository of a backup) have
   rows that state sources only: no value an author writes is the computed one, so check B
   does not show that the library applies them.

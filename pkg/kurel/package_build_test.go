@@ -131,6 +131,13 @@ func TestPackageBuild_RefusedComponents(t *testing.T) {
 	}
 }
 
+// parentRefs names a Gateway of one cluster, which a package is not built for.
+func TestPackageBuild_RefusedHTTPRouteParentRefs(t *testing.T) {
+	app := packageApp("  components:\n    - name: web\n      type: webservice\n      properties: {image: nginx:1.27, port: 80}\n" +
+		"      traits:\n        - type: httproute\n          properties: {parentRefs: [{name: shared, namespace: infra}], rules: [{}]}\n")
+	requireRefused(t, buildPackageApp(t, app), `component "web"`, "package build", "parentRefs names a Gateway of one cluster")
+}
+
 func TestPackageBuild_RefusedPolicyAndTierAnnotation(t *testing.T) {
 	t.Run("placement", func(t *testing.T) {
 		err := buildPackageApp(t, packageApp(`  components:

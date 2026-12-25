@@ -789,7 +789,7 @@ type capAwareTraitLoweringRule struct{ typ string }
 
 func (r capAwareTraitLoweringRule) TraitType() string { return r.typ }
 func (r capAwareTraitLoweringRule) LowerTrait(trait *Trait, lctx LoweringContext) (LoweringResult, error) {
-	return LoweringResult{Traits: []Trait{{Type: "ingress", Properties: map[string]any{}}}}, nil
+	return LoweringResult{Traits: []Trait{{Type: "endpoint", Properties: map[string]any{}}}}, nil
 }
 func (r capAwareTraitLoweringRule) CapabilityRequired() bool { return true }
 
@@ -864,15 +864,15 @@ func TestLower_StrictCapabilities_MissingDefinitionRejected(t *testing.T) {
 
 // --- Pipeline: PolicyResult.ConsumedCapabilities, lowering path (go-kure/launcher#290) ---
 
-// consumedCapNoopIngressHandler is a trivial no-op TraitHandler for "ingress" —
+// consumedCapNoopEndpointHandler is a trivial no-op TraitHandler for "endpoint" —
 // capAwareTraitLoweringRule.LowerTrait unconditionally emits a terminal
-// {Type: "ingress"} trait, so applyTraits needs a registered handler for it or
+// {Type: "endpoint"} trait, so applyTraits needs a registered handler for it or
 // TransformWithPolicy fails with "no handler for Trait Kind" before ever
 // returning a PolicyResult.
-type consumedCapNoopIngressHandler struct{}
+type consumedCapNoopEndpointHandler struct{}
 
-func (h *consumedCapNoopIngressHandler) CanHandle(t string) bool { return t == "ingress" }
-func (h *consumedCapNoopIngressHandler) Apply(_ *Trait, _ *stack.Application, _ *stack.Bundle) error {
+func (h *consumedCapNoopEndpointHandler) CanHandle(t string) bool { return t == "endpoint" }
+func (h *consumedCapNoopEndpointHandler) Apply(_ *Trait, _ *stack.Application, _ *stack.Bundle) error {
 	return nil
 }
 
@@ -884,7 +884,7 @@ func TestConsumedCapabilities_LoweringPath(t *testing.T) {
 
 	tr := NewTransformer(
 		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-		map[string]TraitHandler{"ingress": &consumedCapNoopIngressHandler{}},
+		map[string]TraitHandler{"endpoint": &consumedCapNoopEndpointHandler{}},
 	)
 	tr.RegisterTraitLowering(traitRule)
 
@@ -899,7 +899,7 @@ func TestConsumedCapabilities_LoweringPath(t *testing.T) {
 
 	caps := map[string]CapabilityBinding{
 		"needs-cap": {Rendering: map[string]any{"key": "value"}},
-		"ingress":   {Rendering: map[string]any{"host": "example.com"}},
+		"endpoint":  {Rendering: map[string]any{"host": "example.com"}},
 	}
 
 	_, result, err := tr.TransformWithPolicy(app, TransformContext{Capabilities: caps})
@@ -919,8 +919,8 @@ func TestConsumedCapabilities_LoweringPath(t *testing.T) {
 
 // TestConsumedCapabilities_LoweringPath_SealedNotDoubleCounted is the
 // sealed-trait companion to TestConsumedCapabilities_LoweringPath: the terminal
-// "ingress" trait carries sealed = true, so applyTraits must skip
-// resolveCapability for it even though a matching "ingress" capability exists —
+// "endpoint" trait carries sealed = true, so applyTraits must skip
+// resolveCapability for it even though a matching "endpoint" capability exists —
 // guards against applyTraits' !trait.sealed check regressing into
 // double-invoking resolveCapability.
 func TestConsumedCapabilities_LoweringPath_SealedNotDoubleCounted(t *testing.T) {
@@ -928,7 +928,7 @@ func TestConsumedCapabilities_LoweringPath_SealedNotDoubleCounted(t *testing.T) 
 
 	tr := NewTransformer(
 		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-		map[string]TraitHandler{"ingress": &consumedCapNoopIngressHandler{}},
+		map[string]TraitHandler{"endpoint": &consumedCapNoopEndpointHandler{}},
 	)
 	tr.RegisterTraitLowering(traitRule)
 
@@ -943,7 +943,7 @@ func TestConsumedCapabilities_LoweringPath_SealedNotDoubleCounted(t *testing.T) 
 
 	caps := map[string]CapabilityBinding{
 		"needs-cap": {Rendering: map[string]any{"key": "value"}},
-		"ingress":   {Rendering: map[string]any{"host": "example.com"}},
+		"endpoint":  {Rendering: map[string]any{"host": "example.com"}},
 	}
 
 	_, result, err := tr.TransformWithPolicy(app, TransformContext{Capabilities: caps})
@@ -951,8 +951,8 @@ func TestConsumedCapabilities_LoweringPath_SealedNotDoubleCounted(t *testing.T) 
 		t.Fatalf("unexpected error: %v", err)
 	}
 	for _, k := range result.ConsumedCapabilities {
-		if k == "ingress" {
-			t.Errorf(`expected sealed "ingress" trait to NOT be recorded, got %v`, result.ConsumedCapabilities)
+		if k == "endpoint" {
+			t.Errorf(`expected sealed "endpoint" trait to NOT be recorded, got %v`, result.ConsumedCapabilities)
 		}
 	}
 }

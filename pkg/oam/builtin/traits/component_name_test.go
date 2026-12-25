@@ -70,7 +70,7 @@ func TestTraitConfigs_ComponentName(t *testing.T) {
 			name:    "httproute",
 			handler: &traits.HTTPRouteHandler{},
 			app:     newWebApp(component, "default"),
-			trait:   httprouteTrait(map[string]any{"gatewayName": "public"}),
+			trait:   httprouteTrait(map[string]any{"platformClass": map[string]any{"name": "public", "namespace": "gateway-system"}}),
 		},
 		{
 			name:    "certificate",

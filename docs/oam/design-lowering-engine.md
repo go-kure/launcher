@@ -164,7 +164,8 @@ enforcement entirely by authoring the `ingress` trait directly instead of going 
 `IngressHandler`'s `allowedHostnameWildcard` entry (`IngressHandler.PropertySchema`, `ingress.go`), with a regression
 test proving the bypass is closed
 (`TestIngressHandler_AllowedHostnameWildcard_InlineAuthoringRejected`,
-`pkg/oam/builtin/traits/ingress_platform_reserved_test.go`).
+`pkg/oam/builtin/traits/ingress_platform_reserved_test.go`). go-kure/launcher#2076 later removed
+the property from both: the accepted host names are stated on the class.
 
 `enforcePlatformReserved` (`property_validate.go`) runs at every point that merges
 capability rendering in: the trait-lowering branch (`lowerDocumentBody`, `lowering.go`)

@@ -395,24 +395,25 @@ Example:
 
 ```yaml
 # cluster.yaml capability rendering:
-httproute:
+volsync:
   rendering:
-    gatewayName: prod-gateway
-    gatewayNamespace: gateway-system
+    copyMethod: Snapshot
+    volumeSnapshotClassName: csi-snapshots
 
-# Application trait, on a webservice that exposes a port:
+# Application trait:
 traits:
-- type: httproute
+- type: volsync
   properties:
-    rules:
-    - {}
-    # gatewayName not set — comes from platform
+    sourcePVC: data
+    schedule: "0 3 * * *"
+    # copyMethod and volumeSnapshotClassName not set — they come from the platform
 
 # Resolved trait properties (what the handler receives):
 {
-  "rules": [{}],
-  "gatewayName": "prod-gateway",
-  "gatewayNamespace": "gateway-system"
+  "sourcePVC": "data",
+  "schedule": "0 3 * * *",
+  "copyMethod": "Snapshot",
+  "volumeSnapshotClassName": "csi-snapshots"
 }
 ```
 

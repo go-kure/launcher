@@ -155,16 +155,3 @@ func claimOwnObjectName(trait *oam.Trait, kind schema.GroupKind, namespace, name
 func resolveSubApplicationName(trait *oam.Trait, def string) (string, error) {
 	return trait.ResolveName(oam.NameSpec{Role: oam.NameRoleSubApplication, Default: def})
 }
-
-// checkAuthoredNamePart refuses an authored value that is one part of a
-// generated object name when the name built from it has a character an object
-// name cannot hold. Only the syntax is checked: the generated name is shortened
-// when it is too long, and shortening would hide an invalid character in the
-// part a digest replaces. full is the name as built, before it is shortened.
-func checkAuthoredNamePart(property, value, object, full string) error {
-	if errs := oam.SubdomainSyntaxErrors(full); len(errs) > 0 {
-		return errors.Errorf("%s %q cannot be part of the name of %s (%q): not a valid DNS-1123 subdomain: %s",
-			property, value, object, full, strings.Join(errs, "; "))
-	}
-	return nil
-}

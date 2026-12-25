@@ -88,6 +88,20 @@ func traitProbes() []Probe {
 		derived("external-secret", "data[0].remoteRef.key"), derived("external-secret", "data[0].remoteRef.property"), derived("external-secret", "targetSecretName"),
 	})
 	externalSecret.Classes = []oam.ClusterClass{{Name: "vault", Type: "external-secrets.io/v1/ClusterSecretStore", Default: true}}
+	ingress := withTrait("deployment with an ingress", oam.Trait{Type: "ingress", Properties: map[string]any{
+		"servicePort": 8080,
+		"rules":       []any{map[string]any{"host": "a.example.com", "paths": []any{map[string]any{}}}},
+	}}, nil, []Fill{
+		tf("ingress", "rules[0].paths[0].path", "/", "/api"),
+		tf("ingress", "rules[0].paths[0].pathType", "Prefix", "Exact"),
+		derived("ingress", "name"), derived("ingress", "rules[0].paths[0].backend"), derived("ingress", "rules[0].paths[0].port"),
+	})
+	ingress.Classes = []oam.ClusterClass{{Name: "nginx", Type: "networking.k8s.io/v1/IngressClass", Default: true}}
+	// The route names no Gateway, so the profile's default Gateway class does.
+	classRoute := withTrait("deployment with an http route on the profile's gateway", oam.Trait{Type: "httproute", Properties: map[string]any{
+		"servicePort": 8080, "rules": []any{map[string]any{}},
+	}}, nil, []Fill{derived("httproute", "name"), derived("httproute", "rules[0].backendRefs")})
+	classRoute.Classes = []oam.ClusterClass{{Name: "gw", Type: "gateway.networking.k8s.io/v1/Gateway", Namespace: "infra", TLS: "gateway", Default: true}}
 	return []Probe{
 		spread, secure, baseline, certificate, externalSecret,
 		withTrait("deployment with a volsync backup", oam.Trait{Type: "volsync", Properties: map[string]any{
@@ -109,14 +123,7 @@ func traitProbes() []Probe {
 			tf("networkpolicy", "egress[0].ports[0].protocol", "TCP", "UDP"),
 			derived("networkpolicy", "name"),
 		}),
-		withTrait("deployment with an ingress", oam.Trait{Type: "ingress", Properties: map[string]any{
-			"servicePort": 8080,
-			"rules":       []any{map[string]any{"host": "a.example.com", "paths": []any{map[string]any{}}}},
-		}}, nil, []Fill{
-			tf("ingress", "rules[0].paths[0].path", "/", "/api"),
-			tf("ingress", "rules[0].paths[0].pathType", "Prefix", "Exact"),
-			derived("ingress", "name"), derived("ingress", "rules[0].paths[0].backend"), derived("ingress", "rules[0].paths[0].port"),
-		}),
+		ingress,
 		withTrait("deployment with an http route", oam.Trait{Type: "httproute", Properties: route(map[string]any{
 			"path":    map[string]any{},
 			"headers": []any{map[string]any{"name": "x-tenant", "value": "a"}},
@@ -126,15 +133,7 @@ func traitProbes() []Probe {
 			tf("httproute", "rules[0].matches[0].headers[0].type", "Exact", "RegularExpression"),
 			derived("httproute", "name"), derived("httproute", "rules[0].backendRefs"),
 		}),
-		// The platform's rendering names the gateway and not its namespace, so the
-		// handler fills it. The property is the platform's to set, so no authored value
-		// is stated.
-		withTrait("deployment with an http route on a platform gateway", oam.Trait{Type: "httproute", Properties: map[string]any{
-			"servicePort": 8080, "rules": []any{map[string]any{}},
-		}}, map[string]oam.CapabilityBinding{"httproute": {Rendering: map[string]any{"gatewayName": "gw"}}}, []Fill{
-			{Component: "app", Trait: "httproute", Path: "gatewayNamespace", WithPolicy: oam.SourceBuiltin, WithoutPolicy: oam.SourceBuiltin},
-			derived("httproute", "name"), derived("httproute", "rules[0].backendRefs"),
-		}),
+		classRoute,
 		withTrait("deployment with a claim", oam.Trait{Type: "pvc", Properties: map[string]any{
 			"name": "data", "size": "1Gi",
 		}}, nil, []Fill{tf("pvc", "accessModes", []any{"ReadWriteOnce"}, []any{"ReadWriteMany"})}),

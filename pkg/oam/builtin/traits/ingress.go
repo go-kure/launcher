@@ -145,7 +145,7 @@ const managedTLSProperty = "managedTLS"
 
 // ingressDerivedNames and ingressDerivedValues are the derived marks of the trait's properties.
 var ingressDerivedNames = map[string]string{
-	"name": "<component>-ingress, with -<scope> when scope is set. Shortened past 253 characters.",
+	"name": "<component>-ingress. Shortened past 253 characters.",
 }
 
 var ingressDerivedValues = map[string]string{
@@ -156,9 +156,8 @@ var ingressDerivedValues = map[string]string{
 }
 
 // PropertySchema declares the ingress trait's user-facing properties.
-// `allowedHostnameWildcard`, `platformAnnotations` and `networkPolicy` are
-// platform-reserved keys populated by capability rendering, or by the expose
-// rule that emits the trait.
+// `platformAnnotations`, `managedTLS`, `platformClass` and `networkPolicy` are
+// platform-reserved keys, written by the expose rule that emits the trait.
 func (h *IngressHandler) PropertySchema() map[string]oam.PropertySchema {
 	return oam.DeclareDerived(map[string]oam.PropertySchema{
 		"rules": {
@@ -215,26 +214,27 @@ func (h *IngressHandler) PropertySchema() map[string]oam.PropertySchema {
 				"secretName": {Type: oam.PropertyTypeString, Description: "Name of the managed Secret, in place of <component>-tls (from an expose trait with a name, <component>-<name>-tls); used as written, never shortened."},
 			},
 		},
-		"ingressClassName":        {Type: oam.PropertyTypeString, Description: "IngressClass that should handle this Ingress."},
-		"servicePort":             {Type: oam.PropertyTypeInteger, Description: "Service port to route to when the component does not expose one (e.g. a Helm chart)."},
-		"serviceName":             {Type: oam.PropertyTypeString, Description: "Service name to route to; requires servicePort to also be set."},
-		"name":                    {Type: oam.PropertyTypeString, Description: "Overrides the sub-application name, allowing multiple ingress traits per component."},
-		"scope":                   {Type: oam.PropertyTypeString, Description: "Suffix appended to the sub-application name to disambiguate multiple ingress traits."},
-		"allowedHostnameWildcard": {Type: oam.PropertyTypeString, PlatformReserved: true, Description: "Platform-reserved wildcard the rule hostnames must fall under."},
-		"networkPolicy":           schemaNetworkPolicy(true),
+		"class": {Type: oam.PropertyTypeClass, Of: []string{ingressClassType}, Description: "Which IngressClass serves the Ingress. Unwritten takes the Cluster Profile's default IngressClass class; with none the build fails."},
+		platformClassProperty: {
+			Type: oam.PropertyTypeObject, PlatformReserved: true,
+			Description: "Platform-reserved IngressClass a lowering rule already chose (expose); no class is resolved beside it.",
+			Properties: map[string]oam.PropertySchema{
+				"name": {Type: oam.PropertyTypeString, Required: true, Description: "Name of the IngressClass."},
+			},
+		},
+		"servicePort":   {Type: oam.PropertyTypeInteger, Description: "Service port to route to when the component does not expose one (e.g. a Helm chart)."},
+		"serviceName":   {Type: oam.PropertyTypeString, Description: "Service name to route to; requires servicePort to also be set."},
+		"name":          {Type: oam.PropertyTypeString, Description: "Overrides the sub-application name, allowing multiple ingress traits per component."},
+		"networkPolicy": schemaNetworkPolicy(true),
 	}, ingressDerivedNames, ingressDerivedValues)
 }
 
 // routingObjectName is the default name of the object a routing trait generates
 // for a component, which is also its sub-application's default name:
-// <component>-<kind>, or <component>-<kind>-<scope> when the trait sets a scope.
-// A name over 253 characters is shortened by the one rule, the suffix kept whole.
-func routingObjectName(component, kind, scope string) string {
-	suffix := "-" + kind
-	if scope != "" {
-		suffix += "-" + scope
-	}
-	return oam.ShortenNameWithSuffix(component, suffix, oam.ShortenLimitSubdomain)
+// <component>-<kind>. A name over 253 characters is shortened by the one rule,
+// the suffix kept whole.
+func routingObjectName(component, kind string) string {
+	return oam.ShortenNameWithSuffix(component, "-"+kind, oam.ShortenLimitSubdomain)
 }
 
 // routingObjectNameOr is the name of a routing trait's object at Generate: the
@@ -253,16 +253,26 @@ func routingObjectNameOr(objectName string, app *stack.Application) string {
 // If the optional 'name' property is set, that value is used as the sub-application
 // name, enabling multiple ingress traits on the same component without collision.
 func (h *IngressHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *stack.Bundle) error {
-	config, err := h.parseProperties(trait.Properties, app)
+	props, class, taken := withRouteClass(trait)
+	config, err := h.parseProperties(props, app)
 	if err != nil {
 		return err
+	}
+	if taken {
+		hosts := make([]string, 0, len(config.Rules))
+		for _, r := range config.Rules {
+			hosts = append(hosts, r.Host)
+		}
+		if err := checkRouteClass(trait, props, class, hosts, app.Name); err != nil {
+			return err
+		}
 	}
 	config.selectorLabels = trait.SelectorLabels(app.Name)
 	config.component = app
 
 	def := config.Name
 	if def == "" {
-		def = routingObjectName(app.Name, "ingress", config.Scope)
+		def = routingObjectName(app.Name, "ingress")
 	}
 	// A lowering rule that set the whole name (`expose`) decides the default of
 	// the Ingress and of its managed Secret; `name` then names the
@@ -388,6 +398,9 @@ func managedTLSSecretName(base string) string {
 }
 
 func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Application) (*IngressConfig, error) {
+	if err := refuseRemoved(props, ingressRemoved, "ingress"); err != nil {
+		return nil, err
+	}
 	defaultPort := resolveDefaultPort(app)
 	config := &IngressConfig{
 		componentName: app.Name,
@@ -431,17 +444,6 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 		config.Name = name
 	}
 
-	if scope, ok := props["scope"].(string); ok && scope != "" {
-		// The scope ends the generated name only; beside an authored name it
-		// names nothing and is left to the capability binding it selects.
-		if config.Name == "" {
-			if err := checkAuthoredNamePart("scope", scope, "the Ingress", app.Name+"-ingress-"+scope); err != nil {
-				return nil, err
-			}
-		}
-		config.Scope = scope
-	}
-
 	// An annotation authored with a null value is absent, per the package's
 	// null contract: it is not written as the text "<nil>".
 	if rawAnnotations, ok := props["annotations"].(map[string]any); ok && rawAnnotations != nil {
@@ -478,8 +480,12 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 		}
 	}
 
-	if className, ok := props["ingressClassName"].(string); ok {
-		config.IngressClassName = className
+	class, chosen, err := platformClassOf(props)
+	if err != nil {
+		return nil, err
+	}
+	if chosen {
+		config.IngressClassName = class.Name
 	}
 
 	decoded, err := authoredRules(props["rules"])
@@ -639,18 +645,6 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 		config.Rules = append(config.Rules, rule)
 	}
 
-	// Optional platform constraint (from capability rendering when used directly;
-	// the expose trait validates and strips this before delegating here).
-	if wildcard, ok := props["allowedHostnameWildcard"].(string); ok && wildcard != "" {
-		hosts := make([]string, 0, len(config.Rules))
-		for _, r := range config.Rules {
-			hosts = append(hosts, r.Host)
-		}
-		if err := validateHostnames(hosts, wildcard, app.Name); err != nil {
-			return nil, err
-		}
-	}
-
 	if rawTLS, ok := props["tls"].([]any); ok {
 		for i, rawEntry := range rawTLS {
 			entry, ok := rawEntry.(map[string]any)
@@ -706,7 +700,6 @@ type IngressConfig struct {
 	// selectorLabels is oam.Trait.SelectorLabels, read at Apply.
 	selectorLabels map[string]string
 	Name           string
-	Scope          string // optional; sub-app name becomes {component}-ingress-{scope} when set and Name is empty
 	// objectName is the Ingress's name as Apply resolved it: Name, else the
 	// naming hook's, else the default. "" on a config built directly
 	// (routingObjectNameOr).

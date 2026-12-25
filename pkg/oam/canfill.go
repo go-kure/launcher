@@ -34,7 +34,8 @@ type FillGap struct {
 // A built-in trait states every kind of a need it can write, not what one use
 // writes, so a gap can be too strict: `monitoring` without rules, on a component
 // with a Service, writes only a VMServiceScrape, yet a profile that lists only
-// that kind gets VMRule and VMPodScrape as gaps.
+// that kind gets VMRule and VMPodScrape as gaps. In the same way an `httproute`
+// that names its Gateway in parentRefs takes no class (TraitRequiredClass).
 //
 // An empty answer covers those alone. A need with a When, which only one use of
 // the type has, is not checked: today that is the built-in `expose`, which a

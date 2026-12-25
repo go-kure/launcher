@@ -35,7 +35,7 @@ spec:
       traits:
         - type: ingress
           properties:
-            ingressClassName: nginx
+            class: public
             rules:
               - host: db.example.com
                 paths:

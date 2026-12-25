@@ -65,7 +65,10 @@ func transformRoute(traitType string, rules ...any) (list, error) {
 					return nil, err
 				}
 				var out list
-				return out, json.Unmarshal(data, &out)
+				if err := json.Unmarshal(data, &out); err != nil {
+					return nil, err
+				}
+				return out, nil
 			}
 		}
 	}
@@ -502,7 +505,7 @@ func TestRoute_GoCallerPartsAreRefused(t *testing.T) {
 		want        string
 	}{
 		{"hostnames a string", "httproute", route(obj{"hostnames": "a.example"}), "hostnames: expected array, got string"},
-		{"parentRefs not a list", "httproute", route(obj{"parentRefs": obj{"name": "gw"}, "gatewayName": "public"}), "parentRefs: expected array, got object"},
+		{"parentRefs not a list", "httproute", route(obj{"parentRefs": obj{"name": "gw"}}), "parentRefs: expected array, got object"},
 		{"parentRefs sectionName", "httproute", route(obj{"parentRefs": list{obj{"name": "gw", "sectionName": "https"}}}), "parentRefs[0].sectionName: unknown field"},
 		{"parentRefs port", "httproute", route(obj{"parentRefs": list{obj{"name": "gw", "port": 443}}}), "parentRefs[0].port: unknown field"},
 		{"parentRefs namespace a number", "httproute", route(obj{"parentRefs": list{obj{"name": "gw", "namespace": 5}}}), "parentRefs[0].namespace: expected string, got number"},

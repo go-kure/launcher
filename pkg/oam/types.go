@@ -1,5 +1,7 @@
 package oam
 
+import "fmt"
+
 // Application represents an OAM Application resource.
 type Application struct {
 	APIVersion string          `yaml:"apiVersion"`
@@ -218,6 +220,9 @@ type Trait struct {
 	// classes is what Trait.Class returns, set on the copy the Transformer hands a
 	// handler's Apply.
 	classes map[string]ClusterClass
+	// warn takes the lines of Trait.Warnf, set on the copy the Transformer hands
+	// a handler's Apply.
+	warn func(string)
 	// literal is what Trait.SetLiteralSecretData set.
 	literal *literalSecretData
 	// peers is what Trait.ComponentPeers reads (component_peers.go), set as
@@ -239,6 +244,15 @@ type Trait struct {
 // trait.
 func (t Trait) ClassAlias(property string) string {
 	return t.classAliases[property]
+}
+
+// Warnf adds a line to the build report, through the handler of
+// Transformer.SetWarningHandler, naming the component and the trait. It does
+// nothing without one, and on any trait but the one a handler's Apply is handed.
+func (t Trait) Warnf(format string, args ...any) {
+	if t.warn != nil {
+		t.warn(fmt.Sprintf(format, args...))
+	}
 }
 
 // Origin returns the trait's authored provenance and whether the lowering engine ever

@@ -669,78 +669,78 @@ func TestTransformWithPolicy_ReturnsPolicyResult(t *testing.T) {
 func TestConsumedCapabilities_DispatchPath(t *testing.T) {
 	tr := NewTransformer(
 		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-		map[string]TraitHandler{"ingress": &capAwarePipelineHandler{typ: "ingress"}},
+		map[string]TraitHandler{"endpoint": &capAwarePipelineHandler{typ: "endpoint"}},
 	)
 	comp := Component{
 		Name:   "web",
 		Type:   "webservice",
-		Traits: []Trait{{Type: "ingress", Properties: map[string]any{}}},
+		Traits: []Trait{{Type: "endpoint", Properties: map[string]any{}}},
 	}
 	app := makeApp("myapp", comp)
 	ctx := TransformContext{
 		Capabilities: map[string]CapabilityBinding{
-			"ingress": {Rendering: map[string]any{"host": "example.com"}},
+			"endpoint": {Rendering: map[string]any{"host": "example.com"}},
 		},
 	}
 	_, result, err := tr.TransformWithPolicy(app, ctx)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got := result.ConsumedCapabilities; len(got) != 1 || got[0] != "ingress" {
-		t.Errorf("expected ConsumedCapabilities = [ingress], got %v", got)
+	if got := result.ConsumedCapabilities; len(got) != 1 || got[0] != "endpoint" {
+		t.Errorf("expected ConsumedCapabilities = [endpoint], got %v", got)
 	}
 }
 
 func TestConsumedCapabilities_ScopedKey(t *testing.T) {
 	tr := NewTransformer(
 		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-		map[string]TraitHandler{"ingress": &capAwarePipelineHandler{typ: "ingress"}},
+		map[string]TraitHandler{"endpoint": &capAwarePipelineHandler{typ: "endpoint"}},
 	)
 	comp := Component{
 		Name:   "web",
 		Type:   "webservice",
-		Traits: []Trait{{Type: "ingress", Properties: map[string]any{"scope": "internal"}}},
+		Traits: []Trait{{Type: "endpoint", Properties: map[string]any{"scope": "internal"}}},
 	}
 	app := makeApp("myapp", comp)
 	ctx := TransformContext{
 		Capabilities: map[string]CapabilityBinding{
 			// Both keys present simultaneously: proves scoped-before-bare precedence,
 			// not just presence (a scoped-only map couldn't distinguish the two).
-			"ingress.internal": {Rendering: map[string]any{"host": "internal.example.com"}},
-			"ingress":          {Rendering: map[string]any{"host": "example.com"}},
+			"endpoint.internal": {Rendering: map[string]any{"host": "internal.example.com"}},
+			"endpoint":          {Rendering: map[string]any{"host": "example.com"}},
 		},
 	}
 	_, result, err := tr.TransformWithPolicy(app, ctx)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got := result.ConsumedCapabilities; len(got) != 1 || got[0] != "ingress.internal" {
-		t.Errorf("expected ConsumedCapabilities = [ingress.internal], got %v", got)
+	if got := result.ConsumedCapabilities; len(got) != 1 || got[0] != "endpoint.internal" {
+		t.Errorf("expected ConsumedCapabilities = [endpoint.internal], got %v", got)
 	}
 }
 
 func TestConsumedCapabilities_EmptyRendering_StillCounted(t *testing.T) {
 	tr := NewTransformer(
 		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-		map[string]TraitHandler{"ingress": &capAwarePipelineHandler{typ: "ingress"}},
+		map[string]TraitHandler{"endpoint": &capAwarePipelineHandler{typ: "endpoint"}},
 	)
 	comp := Component{
 		Name:   "web",
 		Type:   "webservice",
-		Traits: []Trait{{Type: "ingress", Properties: map[string]any{}}},
+		Traits: []Trait{{Type: "endpoint", Properties: map[string]any{}}},
 	}
 	app := makeApp("myapp", comp)
 	ctx := TransformContext{
 		Capabilities: map[string]CapabilityBinding{
-			"ingress": {}, // no Rendering: match, not merge, still counts
+			"endpoint": {}, // no Rendering: match, not merge, still counts
 		},
 	}
 	_, result, err := tr.TransformWithPolicy(app, ctx)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got := result.ConsumedCapabilities; len(got) != 1 || got[0] != "ingress" {
-		t.Errorf("expected ConsumedCapabilities = [ingress], got %v", got)
+	if got := result.ConsumedCapabilities; len(got) != 1 || got[0] != "endpoint" {
+		t.Errorf("expected ConsumedCapabilities = [endpoint], got %v", got)
 	}
 }
 
@@ -774,22 +774,22 @@ func TestConsumedCapabilities_NoMatch_NotReported(t *testing.T) {
 func TestConsumedCapabilities_Deduped(t *testing.T) {
 	tr := NewTransformer(
 		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-		map[string]TraitHandler{"ingress": &capAwarePipelineHandler{typ: "ingress"}},
+		map[string]TraitHandler{"endpoint": &capAwarePipelineHandler{typ: "endpoint"}},
 	)
-	comp1 := Component{Name: "web1", Type: "webservice", Traits: []Trait{{Type: "ingress", Properties: map[string]any{}}}}
-	comp2 := Component{Name: "web2", Type: "webservice", Traits: []Trait{{Type: "ingress", Properties: map[string]any{}}}}
+	comp1 := Component{Name: "web1", Type: "webservice", Traits: []Trait{{Type: "endpoint", Properties: map[string]any{}}}}
+	comp2 := Component{Name: "web2", Type: "webservice", Traits: []Trait{{Type: "endpoint", Properties: map[string]any{}}}}
 	app := makeApp("myapp", comp1, comp2)
 	ctx := TransformContext{
 		Capabilities: map[string]CapabilityBinding{
-			"ingress": {Rendering: map[string]any{"host": "example.com"}},
+			"endpoint": {Rendering: map[string]any{"host": "example.com"}},
 		},
 	}
 	_, result, err := tr.TransformWithPolicy(app, ctx)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got := result.ConsumedCapabilities; len(got) != 1 || got[0] != "ingress" {
-		t.Errorf("expected deduped ConsumedCapabilities = [ingress], got %v", got)
+	if got := result.ConsumedCapabilities; len(got) != 1 || got[0] != "endpoint" {
+		t.Errorf("expected deduped ConsumedCapabilities = [endpoint], got %v", got)
 	}
 }
 
