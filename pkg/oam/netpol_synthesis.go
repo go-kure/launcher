@@ -21,6 +21,49 @@ import (
 	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
 
+// networkPoliciesUnenforced is the one value of the profile's
+// spec.networkPolicies: the cluster enforces no NetworkPolicy.
+const networkPoliciesUnenforced = "unenforced"
+
+// OmittedNetworkPolicy is one generated NetworkPolicy a package build left out.
+type OmittedNetworkPolicy struct {
+	// Name is the name the policy would have had.
+	Name string
+	// Component is the authored component the policy was for, empty for the
+	// policy of an external backend Service, which belongs to none.
+	Component string
+	// Reason is why it is left out.
+	Reason string
+}
+
+// omitUnenforcedPolicies takes the generated NetworkPolicies out of cluster in a
+// package build for a cluster that enforces none, records each in result and
+// warns about it. Only the synthesized config types are one, so no policy an
+// author wrote is touched: CheckPackageObjects refuses that one.
+func (t *Transformer) omitUnenforcedPolicies(ctx TransformContext, cluster *stack.Cluster, componentMap map[string]componentEntry, result *PolicyResult) {
+	if !ctx.PackageBuild || ctx.NetworkPolicies != networkPoliciesUnenforced {
+		return
+	}
+	const reason = "the profile says networkPolicies: " + networkPoliciesUnenforced
+	walkLeafBundles(cluster.Node, func(bundle *stack.Bundle) {
+		bundle.Applications = slices.DeleteFunc(bundle.Applications, func(app *stack.Application) bool {
+			policy, ok := app.Config.(synthesizedPolicy)
+			if !ok {
+				return false
+			}
+			omitted := OmittedNetworkPolicy{Name: policy.policyName(), Reason: reason}
+			if entry, ok := componentMap[policy.synthesizedFor()]; ok {
+				omitted.Component = authoredComponent(entry.component)
+			}
+			result.OmittedNetworkPolicies = append(result.OmittedNetworkPolicies, omitted)
+			if t.warnHandler != nil {
+				t.warnHandler(omitted.Name + " omitted: " + reason)
+			}
+			return true
+		})
+	})
+}
+
 // trafficSourceCollector is implemented by routing trait configs (IngressConfig,
 // HTTPRouteConfig) that expose collected traffic-source data so the cluster
 // post-build stage can synthesize per-component NetworkPolicy allow rules.

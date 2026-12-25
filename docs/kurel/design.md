@@ -2401,11 +2401,12 @@ go-kure/launcher#2080). They settle these points too:
   unknown scope may have none, unless a CRD among the generated objects declares its kind
   namespaced.
 - A CRD the package brings does not make its API served: the profile lists it in `apis`.
-- While no network rules step leaves them out, a `NetworkPolicy` is refused under
-  `networkPolicies: unenforced`.
+- Under `networkPolicies: unenforced`, `Transform` leaves out the policies it generates when it is
+  told the cluster's case (`TransformContext.NetworkPolicies`) and lists them in
+  `PolicyResult.OmittedNetworkPolicies`. Every other `NetworkPolicy` is refused (§5.1).
 
-Still to come: `Build` itself, the check of route hosts, the network rules, the build report and
-the order of item 6.
+Still to come: `Build` itself, the check of route hosts, the rest of the network rules (peers by
+component id, the metrics allowance), the build report and the order of item 6.
 
 1. **A pure function.** A build depends only on the package, the merged values, the Cluster
    Profile, the application name, the namespace and, through the library, the label domain

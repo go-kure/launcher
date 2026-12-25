@@ -108,6 +108,10 @@ func (t *Transformer) CheckPackageObjects(apps []GeneratedApplication, namespace
 	if namespace == "" {
 		return errors.New("a package build needs a namespace")
 	}
+	// ParseClusterProfile refuses this; a spec built in code did not pass it.
+	if spec.NetworkPolicies == networkPoliciesUnenforced && slices.Contains(spec.APIs, networkPolicyKind) {
+		return errors.Errorf("the profile's networkPolicies: %s and the %s entry of its apis contradict each other", networkPoliciesUnenforced, networkPolicyKind)
+	}
 	served, err := apiServerScheme()
 	if err != nil {
 		return errors.Wrap(err, "registering the API server's kinds")
@@ -214,9 +218,10 @@ func apiRefusal(gvk schema.GroupVersionKind, spec ClusterProfileSpec, served *ru
 	networkPolicy := gvk.Kind == "NetworkPolicy" && (gvk.Group == "networking.k8s.io" || gvk.Group == "extensions")
 	var why string
 	switch {
-	case networkPolicy && spec.NetworkPolicies == "unenforced":
-		// go-kure/launcher#2080's network rules step leaves the synthesized ones out.
-		why = "the profile states networkPolicies: unenforced, and a package build does not leave a NetworkPolicy out yet"
+	case networkPolicy && spec.NetworkPolicies == networkPoliciesUnenforced:
+		// A generated one reaches here when TransformContext.NetworkPolicies was
+		// not set, so the text is true for it too.
+		why = "the profile states networkPolicies: unenforced; launcher leaves out only the policies it generates, and only when the transform is told so; guard one you write with `when`"
 	case api == networkPolicyKind && !spec.ServesAPI(api):
 		why = "this build generates NetworkPolicies; the profile lists neither " + networkPolicyKind + " nor networkPolicies: unenforced"
 	case api != networkPolicyKind && !servedByItself(served, gvk) && !spec.ServesAPI(api):

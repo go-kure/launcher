@@ -70,6 +70,11 @@ type TransformContext struct {
 	// caller is the package build's Build (go-kure/launcher#2080), which checks
 	// the generated objects with CheckPackageObjects; unset, nothing changes.
 	PackageBuild bool
+	// NetworkPolicies is the ClusterProfile's spec.networkPolicies, read only
+	// with PackageBuild: under "unenforced" the NetworkPolicies the transform
+	// generates are left out and PolicyResult.OmittedNetworkPolicies lists them
+	// (go-kure/launcher#2077). Non-authorable platform input, like Classes.
+	NetworkPolicies string
 	// classResolutions collects what PolicyResult.Classes reports.
 	classResolutions *[]ClassResolution
 	// warn is the Transformer's warning handler, for LoweringContext.Warnf.
@@ -1406,6 +1411,8 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	if err := ctx.names.resolveSynthesizedPolicyNames(cluster, ctx.subAppOrigins); err != nil {
 		return nil, nil, err
 	}
+	// Once the names are final, the ones PolicyResult reports.
+	t.omitUnenforcedPolicies(ctx, cluster, componentMap, policyResult)
 	postProcessFluxNamespace(cluster, *ctx.traitSubApps, ctx.FluxNamespace)
 	// Where the trait objects landed, before a decorator hides what the check
 	// reads on them.
