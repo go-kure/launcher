@@ -1,6 +1,7 @@
 package kurel
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -131,8 +132,9 @@ func policyNames(apps []oam.GeneratedApplication) []string {
 	return names
 }
 
-// renderApps is every application in order, each followed by its objects in
-// order as YAML; the applications named in without are left out.
+// renderApps is every application in order, with its component and whether it is
+// forced, each followed by its objects in order as YAML; the applications named
+// in without are left out.
 func renderApps(t *testing.T, apps []oam.GeneratedApplication, without []string) []string {
 	t.Helper()
 	var out []string
@@ -140,7 +142,7 @@ func renderApps(t *testing.T, apps []oam.GeneratedApplication, without []string)
 		if slices.Contains(without, app.Name) {
 			continue
 		}
-		out = append(out, "application "+app.Name)
+		out = append(out, fmt.Sprintf("application %s of component %q, forced %t", app.Name, app.Component, app.Forced))
 		for _, object := range app.Objects {
 			raw, err := yaml.Marshal(*object)
 			if err != nil {
