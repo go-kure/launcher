@@ -191,10 +191,13 @@ func mapKey(key string) string {
 // of one field and not two entries of a map.
 func spellings(fields map[string]any, name string) []string {
 	var keys []string
-	for _, key := range slices.Sorted(maps.Keys(fields)) {
+	for key := range fields {
 		if strings.EqualFold(key, name) {
 			keys = append(keys, key)
 		}
 	}
+	// Only the matches are sorted: the check asks once for every required field of
+	// an object, and most keys match none.
+	slices.Sort(keys)
 	return keys
 }

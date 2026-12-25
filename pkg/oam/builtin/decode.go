@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 
 	"gopkg.in/yaml.v3"
@@ -760,7 +761,24 @@ func collectJSONFields(t reflect.Type, path []reflect.Type, index []int, prefix 
 	}
 }
 
-// decoderFields gathers the keyed fields of the struct type t as encoding/json
+// decoderFieldsByType keeps what walkDecoderFields found for each struct type.
+// The fields follow from the type alone, one build asks for the same type many
+// times, and the types are those the program declares, so the map does not grow
+// with the input.
+var decoderFieldsByType sync.Map // reflect.Type -> []jsonField
+
+// decoderFields returns the keyed fields of the struct type t, as
+// walkDecoderFields finds them. The slice is the caller's own; the index of each
+// field is shared between callers and is only read.
+func decoderFields(t reflect.Type) []jsonField {
+	fields, ok := decoderFieldsByType.Load(t)
+	if !ok {
+		fields, _ = decoderFieldsByType.LoadOrStore(t, walkDecoderFields(t))
+	}
+	return slices.Clone(fields.([]jsonField))
+}
+
+// walkDecoderFields gathers the keyed fields of the struct type t as encoding/json
 // discovers them, which both decoders do the same way: level by level, the
 // structs t embeds first, then the ones those embed. An embedded type is explored
 // once per level however many structs embed it, and never again at a deeper level
@@ -770,7 +788,7 @@ func collectJSONFields(t reflect.Type, path []reflect.Type, index []int, prefix 
 // duplicate and drops the name, as the decoders do (the "multiple instances" copy
 // in typeFields, the repeated queue entry in json/v2). A type that embeds itself
 // stops at the repeat.
-func decoderFields(t reflect.Type) []jsonField {
+func walkDecoderFields(t reflect.Type) []jsonField {
 	var fields []jsonField
 	visited := map[reflect.Type]bool{}
 	reached := map[reflect.Type]int{t: 1}
