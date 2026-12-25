@@ -284,6 +284,22 @@ func kindNames(kinds []string) string {
 	return strings.Join(names, " or ")
 }
 
+// listsClassOf reports whether the profile lists a class of one of kinds.
+func listsClassOf(classes []ClusterClass, kinds []string) bool {
+	return slices.ContainsFunc(classes, func(c ClusterClass) bool { return slices.Contains(kinds, c.Type) })
+}
+
+// Class returns the class the engine resolved for a class property, or a string
+// property with `of`, of the trait a TraitHandler applies: the profile's own
+// entry, read-only, with the settings of its type such as a ClusterSecretStore's
+// keyPattern. It is false where the profile gave the property no class, on a
+// trait no transform resolved, and on one a TraitLoweringRule is handed
+// (LoweringContext.TraitClass).
+func (t Trait) Class(property string) (ClusterClass, bool) {
+	c, ok := t.classes[property]
+	return c, ok
+}
+
 // SetStorageClassName gives a trait that a lowering rule builds the name of the
 // StorageClass its claim takes, where the rule holds a real name rather than an
 // alias. It is not a property: no document can write it, and a `class` property
@@ -347,7 +363,7 @@ func (l LoweringContext) ResolveClass(path string, kinds []string, alias string)
 			return ClusterClass{}, false, err
 		}
 	}
-	if !slices.ContainsFunc(l.classes, func(c ClusterClass) bool { return slices.Contains(kinds, c.Type) }) {
+	if !listsClassOf(l.classes, kinds) {
 		return ClusterClass{}, false, nil
 	}
 	class, how, err := lookupClass(l.classes, kinds, alias)
@@ -522,6 +538,9 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 		if err := CheckNamedClassSchema(s); err != nil {
 			return trait, nil, nil, propertyErrorf(PropertyErrorSchema, "properties."+key, "%v", err)
 		}
+		if s.OfOptional && !namesClass(s) {
+			return trait, nil, nil, propertyErrorf(PropertyErrorSchema, "properties."+key, "schema declares ofOptional where no class is taken by its name: it is for a string with `of`")
+		}
 		if s.Type == PropertyTypeClass || namesClass(s) {
 			keys = append(keys, key)
 		}
@@ -542,6 +561,15 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 		done := ClassResolution{Component: owner.component, Trait: owner.trait, Path: key}
 		written := trait.Properties[key]
 		if namesClass(s) {
+			if s.OfOptional && isNullValue(written) && !listsClassOf(ctx.Classes, s.Of) {
+				// Left out, a written null too: the handler asks whether the
+				// property is there.
+				if _, present := trait.Properties[key]; present {
+					set(key, nil, Source{Kind: SourceClass})
+					delete(trait.Properties, key)
+				}
+				continue
+			}
 			class, how, err := resolveNamedClass(ctx.Classes, s.Of, key, written)
 			if err != nil {
 				return trait, nil, nil, err

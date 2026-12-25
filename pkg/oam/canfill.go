@@ -66,7 +66,7 @@ func (t *Transformer) CanFill(traitType string, profile ClusterProfileSpec) ([]F
 			if err := CheckNamedClassSchema(s); err != nil {
 				return nil, errors.Wrapf(err, "trait type %q property %q", traitType, key)
 			}
-			if (s.Type == PropertyTypeClass || namesClass(s)) && !slices.ContainsFunc(profile.Classes, func(c ClusterClass) bool { return slices.Contains(s.Of, c.Type) }) {
+			if (s.Type == PropertyTypeClass || namesClass(s) && !s.OfOptional) && !listsClassOf(profile.Classes, s.Of) {
 				gaps = append(gaps, FillGap{Property: key, Kinds: slices.Clone(s.Of)})
 			}
 		}

@@ -44,6 +44,7 @@ var flatSiteDecisions = map[string]flatSiteDecision{
 	"derived":                    {sample: `derived: The component name.`},
 	"derivedKind":                {sample: `derivedKind: name`},
 	"of":                         {sample: `of: [storage.k8s.io/v1/StorageClass]`},
+	"ofOptional":                 {sample: `ofOptional: true`},
 }
 
 // propertySchemaKeys returns the YAML key of every field of PropertySchema, and

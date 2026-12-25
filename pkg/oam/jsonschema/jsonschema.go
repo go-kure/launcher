@@ -49,6 +49,9 @@ const (
 	// kinds; a string property with the key holds a class name of the Cluster
 	// Profile and has no such enum.
 	KeyOf = "x-launcher-of"
+	// KeyOfOptional is PropertySchema.OfOptional: the trait can do without the
+	// class the property names.
+	KeyOfOptional = "x-launcher-of-optional"
 	// KeyEnabledByDefault is PropertySchema.EnabledByDefault: the object is a
 	// feature that its "enabled" property switches, and the value is the switch
 	// while nobody writes it.
@@ -298,6 +301,9 @@ func writeFacts(out map[string]any, s oam.PropertySchema) {
 	setString(out, KeyGate, s.Gate)
 	if len(s.Of) > 0 {
 		out[KeyOf] = list(s.Of)
+	}
+	if s.OfOptional {
+		out[KeyOfOptional] = true
 	}
 	if s.EnabledByDefault != nil {
 		out[KeyEnabledByDefault] = *s.EnabledByDefault

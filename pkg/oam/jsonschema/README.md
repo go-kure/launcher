@@ -37,7 +37,7 @@ On a type:
 
 `Transformer.CanFill(traitType, clusterProfileSpec)` says what a profile lacks for a trait. A program that holds only
 the schemas asks the same of them: each top-level property with `x-launcher-of` needs a class whose `type` is one of
-those kinds, and each kind under `x-launcher-api-kinds` needs to be served. A kind is served by an entry of the
+those kinds, unless it has `x-launcher-of-optional`, and each kind under `x-launcher-api-kinds` needs to be served. A kind is served by an entry of the
 profile's `apis` that is its group, its group/version or the kind itself, or by a class whose `type` has the same group
 and version (`networking.k8s.io/v1/NetworkPolicy` only by its own entry, and no built-in trait states it).
 
@@ -57,6 +57,7 @@ On a property:
 | `x-launcher-bounded-by` | `BoundedBy` |
 | `x-launcher-derived`, `x-launcher-derived-kind` | `Derived`, `DerivedKind` |
 | `x-launcher-of` | `Of`: the API kinds a `class` property may name a class of. Such a property is written as a `string` whose `enum` is the aliases of those kinds (`oam.ClassSchemaAliases`), unless the schema sets an `enum` of its own, which is then the one written; an `of` it refuses, as one naming a kind with no alias, is an error and no schema is written. A `string` property with `of`, such as the `external-secret` trait's `store`, takes a class by its own name: it is written with `x-launcher-of` and no `enum` of aliases, only one the schema sets itself, and one that does not name exactly one class type is an error (`oam.CheckNamedClassSchema`) |
+| `x-launcher-of-optional` | `OfOptional`, on a `string` with `of`: the trait can do without the class. Unwritten on a profile that lists no class of the kind, the property stays out; a written name, and classes with no default, are held as without it |
 | `x-launcher-enabled-by-default` | `EnabledByDefault`: the object is a feature that its `enabled` property switches, and the value is the switch while nobody writes it |
 
 Two rules read more than what is written. An exclusive group counts a feature while it is on: written

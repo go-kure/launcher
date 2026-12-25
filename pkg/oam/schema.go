@@ -88,6 +88,12 @@ type PropertySchema struct {
 	// refuses one below and one on a ClassAliasReader, and fails the build where
 	// no class, or more than one, fits.
 	Of []string `json:"of,omitempty" yaml:"of,omitempty"`
+	// OfOptional marks a string with `of` that the trait can do without
+	// (go-kure/launcher#2078): where the property is not written and the profile
+	// lists no class of the kind, it stays out, and CanFill reports no gap. A
+	// written name, and classes with no default, are held as without the mark.
+	// It is allowed on a string with `of` only.
+	OfOptional bool `json:"ofOptional,omitempty" yaml:"ofOptional,omitempty"`
 	// AdditionalProperties allows keys beyond those in Properties (object types).
 	// Defaults to false.
 	AdditionalProperties bool `json:"additionalProperties,omitempty" yaml:"additionalProperties,omitempty"`
