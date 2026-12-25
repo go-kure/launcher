@@ -110,6 +110,25 @@ var exposeWritten = map[string]string{
 	kAuthRespHdrs:     "X-Auth-Request-User",
 }
 
+// A group name's ":" and "/" reach the sign-in as written, so the annotation holds
+// no "%" for them; a character that would change the name or the query stays escaped.
+func TestExposeRule_GroupNamesInTheAuthURL(t *testing.T) {
+	trait := oam.Trait{Type: "expose", Properties: map[string]any{
+		"hostnames":     []any{"shop.example.com"},
+		"allowedGroups": []any{"org:team", "/admins", "a&b+c d", "literal%3A%2F"},
+	}}
+	ing, err := generatedIngress(t, webWithTrait(trait),
+		oam.TransformContext{Namespace: "default", Classes: exposeClasses()})
+	if err != nil {
+		t.Fatalf("transform and generate: %v", err)
+	}
+	want := "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/auth" +
+		"?allowed_groups=org:team,/admins,a%26b%2Bc+d,literal%253A%252F"
+	if got := ing.Annotations[kAuthURL]; got != want {
+		t.Errorf("auth-url = %q, want %q", got, want)
+	}
+}
+
 // reservedIngressPrefixes reserves the two prefixes the expose rule writes
 // under, as a consumer that keeps ingress behaviour to its platform would.
 var reservedIngressPrefixes = []string{"nginx.ingress.kubernetes.io/", "cert-manager.io/"}

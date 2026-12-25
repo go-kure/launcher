@@ -318,7 +318,9 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
   `auth.signinURL` and `auth.responseHeaders`. These annotations work with ingress-nginx only:
   on another controller the application stays open. `allowedGroups` must be non-empty, and the
   class must state `auth` or the trait is rejected. The groups go to the sign-in as one
-  comma-separated list, each name query-escaped; a name that holds a comma is refused. A
+  comma-separated list, each name query-escaped except for `:` and `/`; a name that holds a
+  comma is refused. A name that needs escaping gives the URL a `%` or a `+`, which
+  ingress-nginx refuses while its annotation check is on. A
   null `allowedGroups` written in a document is refused; a null from a model or another
   rule leaves the route without a sign-in.
 - **The annotations expose writes** (go-kure/launcher#790). On the ingress path the rule
