@@ -707,10 +707,11 @@ below):
 
 On `main` there is no fallback: after a `go.sum` change the job downloads every module again, and the
 entry it saves carries nothing over from the previous one. With a fallback, each new entry would also
-carry the old module versions and grow. A pull request or merge-queue run keeps the fallback. Modules
-that `go install` needs for a tool (`goimports`, `govulncheck`) are in the entry only when the job that
-saved it had installed that tool; otherwise a job that needs them downloads them again. The `security`
-job restores this cache and never saves it, because it does not download the test dependencies.
+carry the old module versions and grow. A pull request or merge-queue run keeps the fallback. A tool
+that a job installs with `go install` (`goimports`, `govulncheck`) can need modules that `go.sum` does
+not list. The entry holds those only when the job that saved it installed that tool; otherwise a job
+that needs them downloads them again. The `security` job restores this cache and never saves it,
+because it does not download the test dependencies.
 
 **Go build cache** (`~/.cache/go-build`) uses split `actions/cache/restore` + `actions/cache/save`
 so the log can show exact vs fallback restore (`cache-matched-key`). The key ends in a **UTC-day
