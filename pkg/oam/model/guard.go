@@ -41,6 +41,8 @@ type formScope struct {
 	conds   map[string]condComponent
 	allowed map[string]bool
 	groups  map[string]settingsGroup
+	// pkg is set for a package document, which calls the `platform.` functions.
+	pkg bool
 }
 
 // settingsGroup is what the form scan knows of one input that is a settings group: its declared
@@ -336,7 +338,9 @@ func (n nullScope) mayBeNull(e celast.Expr) bool {
 		case "_?_:_":
 			return len(args) != 3 || n.mayBeNull(args[1]) || n.mayBeNull(args[2])
 		case "_&&_", "_||_", "!_", "_==_", "_!=_", "_<_", "_<=_", "_>_", "_>=_", "@in",
-			"startsWith", "endsWith", "contains", "matches":
+			"startsWith", "endsWith", "contains", "matches",
+			// platform.hasAPI and platform.hasClass of a package.
+			hasAPIName, hasClassName:
 			return false
 		}
 	case celast.UnspecifiedExprKind, celast.ListKind, celast.MapKind, celast.StructKind, celast.ComprehensionKind:
@@ -387,7 +391,10 @@ func pureTerms(terms []celast.Expr) bool {
 		celast.PreOrderVisit(t, celast.NewExprVisitor(func(e celast.Expr) {
 			switch e.Kind() {
 			case celast.IdentKind:
-				if !scopeNames[strings.SplitN(strings.TrimPrefix(e.AsIdent(), "."), ".", 2)[0]] {
+				// `platform` of a package is the target of a question, which has one
+				// answer in a build; no loop variable may take the name.
+				name := strings.SplitN(strings.TrimPrefix(e.AsIdent(), "."), ".", 2)[0]
+				if !scopeNames[name] && name != platformName {
 					pure = false
 				}
 			case celast.ComprehensionKind, celast.MapKind, celast.StructKind, celast.UnspecifiedExprKind:

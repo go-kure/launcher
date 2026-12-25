@@ -99,6 +99,9 @@ type Scope struct {
 
 	// files is what `files` and `filesBase64` hold, which only a package reads.
 	files *fileValues
+
+	// platform answers the `platform.` functions, which only a package calls.
+	platform Platform
 }
 
 // segment is one piece of a template: literal text, or a compiled hole when prog is set.
@@ -200,7 +203,7 @@ func (c *Cache) Compile(m *Model) (*Compiled, error) {
 // data names the data files of a package, whose scope holds `files`. The locals
 // and entries are compiled in order.
 func (c *Cache) compile(m *Model, declared map[string]*cel.Type, data map[string]bool, order buildOrder) (*Compiled, error) {
-	w := &walker{cache: c, key: m.Key(), data: data, declared: declared, groups: settingsGroups(m.Spec.Inputs), notYet: map[string]bool{}, conds: map[string]condComponent{}, nulls: map[string]bool{}, sites: map[string]*site{}}
+	w := &walker{cache: c, key: m.Key(), data: data, declared: declared, inputs: m.Spec.Inputs, groups: settingsGroups(m.Spec.Inputs), notYet: map[string]bool{}, conds: map[string]condComponent{}, nulls: map[string]bool{}, sites: map[string]*site{}}
 	for _, v := range m.Spec.Locals {
 		w.notYet[v.Name] = true
 	}
@@ -396,14 +399,19 @@ type walker struct {
 	allowed  map[string]bool          // what the when of the entry being walked holds (formScope.allowed)
 	groups   map[string]settingsGroup // the inputs that are settings groups
 	data     map[string]bool          // for a package: its data files, and whether each is text
+	inputs   map[string]oam.PropertySchema
 	env      *cel.Env
 	sites    map[string]*site
 }
 
 // forms is what the form scan needs to know at this point of the walk.
 func (w *walker) forms() *formScope {
-	return &formScope{notYet: w.notYet, conds: w.conds, allowed: w.allowed, groups: w.groups}
+	return &formScope{notYet: w.notYet, conds: w.conds, allowed: w.allowed, groups: w.groups, pkg: w.isPackage()}
 }
+
+// isPackage says whether the document is a package, whose scope holds `files`
+// and the `platform.` functions.
+func (w *walker) isPackage() bool { return w.declared[filesVar] != nil }
 
 // nullScope is what mayBeNull needs at this point of the walk.
 func (w *walker) nullScope() nullScope {
@@ -467,7 +475,11 @@ func (w *walker) declare(name string, t *cel.Type) error {
 
 func (w *walker) baseEnv() (*cel.Env, error) {
 	if w.env == nil {
-		env, err := newEnv(variables(w.declared)...)
+		opts := variables(w.declared)
+		if w.isPackage() {
+			opts = append(opts, platformFunctions()...)
+		}
+		env, err := newEnv(opts...)
 		if err != nil {
 			return nil, err
 		}
@@ -547,7 +559,11 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 			s.out = out
 			s.inputPath = inputPathOf(ast)
 		}
-		if w.declared[filesVar] != nil {
+		var questions map[int64]string
+		if w.isPackage() {
+			if questions, err = platformCallsOf(path, ast, w.inputs); err != nil {
+				return nil, err
+			}
 			reads, err := fileReadsOf(path, ast, w.data)
 			if err != nil {
 				return nil, err
@@ -565,7 +581,7 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 		s.reads = appendComponentReads(s.reads, ast, w.conds)
 		s.readsLoop = s.readsLoop || spec.loop != "" && readsIdent(ast, spec.loop)
 		s.inputReads = append(s.inputReads, inputReadsOf(ast)...)
-		prog, err := env.Program(ast, cel.CostLimit(maxExpressionCost), cel.CostTrackerOptions(callCosts()...), cel.CustomDecorator(compareDecorator), cel.CustomDecorator(chargeDecorator), cel.InterruptCheckFrequency(interruptCheckFrequency))
+		prog, err := env.Program(ast, cel.CostLimit(maxExpressionCost), cel.CostTrackerOptions(callCosts()...), cel.CustomDecorator(compareDecorator), cel.CustomDecorator(platformDecorator(questions)), cel.CustomDecorator(chargeDecorator),cel.InterruptCheckFrequency(interruptCheckFrequency))
 		if err != nil {
 			return nil, invalid(path, "%s", err)
 		}
@@ -888,6 +904,7 @@ func (c *Compiled) eval(path string, sc Scope, keepNulls bool) (any, int64, erro
 	}
 	budget := newCompareBudget()
 	budget.filled = sc.filled
+	budget.platform = sc.platform
 	act[compareBudgetName] = budget
 	var cost int64
 	var text strings.Builder

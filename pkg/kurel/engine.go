@@ -91,7 +91,8 @@ func Expand(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespa
 	}
 
 	used := map[string]bool{}
-	components, ids, err := compiled.Expand(ctx, t, model.PackageBuild{Name: name, Namespace: namespace, Inputs: resolved.written, Files: pkg.Files}, func(component string) (string, error) {
+	build := model.PackageBuild{Name: name, Namespace: namespace, Inputs: resolved.written, Files: pkg.Files, Platform: newCluster(profile, resolved.facts)}
+	components, ids, err := compiled.Expand(ctx, t, build, func(component string) (string, error) {
 		// Neither refusal quotes the name: an input may have gone into it.
 		if len(validation.IsDNS1123Subdomain(component)) > 0 {
 			return "", errors.New("the component name is not a valid DNS-1123 subdomain")

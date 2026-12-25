@@ -50,6 +50,9 @@ type PackageBuild struct {
 	// Files holds the content of the data files by path. It holds every file the
 	// expressions read.
 	Files map[string][]byte
+	// Platform answers the `platform.` functions. Nil is a cluster that states
+	// nothing.
+	Platform Platform
 }
 
 // packageSelf is what `self` holds in a package beside its name.
@@ -153,6 +156,7 @@ func (p *Package) Expand(ctx context.Context, tr *oam.Transformer, b PackageBuil
 		Ctx:       ctx,
 		filled:    record,
 		namespace: b.Namespace,
+		platform:  b.Platform,
 	}
 	exp, err := p.compiled.expand(tr, sc, nil, componentName)
 	if err != nil {
