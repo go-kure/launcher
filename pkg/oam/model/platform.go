@@ -182,7 +182,12 @@ func routeClassInput(e celast.Expr, inputs map[string]oam.PropertySchema) (strin
 	written := inputsPrefix + strings.Join(fields, ".")
 	schema := inputs[fields[0]]
 	for _, field := range fields[1:] {
-		schema = schema.Properties[field]
+		// A key that an open map does not declare has the map's entry schema.
+		next, declared := schema.Properties[field]
+		if !declared && schema.AdditionalPropertiesSchema != nil {
+			next = *schema.AdditionalPropertiesSchema
+		}
+		schema = next
 	}
 	if schema.Type != oam.PropertyTypeClass {
 		return "", errors.Errorf("platform.domain(%s): %s is no input of type class", written, written)
