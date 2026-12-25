@@ -1223,7 +1223,7 @@ and by scope, whatever component or trait emits it.
   - **No capability is required and none gates them,** a GatewayClass and a
     ReferenceGrant (which lets another namespace refer into the build namespace)
     included: on a cluster without the Gateway API's CRDs the component builds and the
-    object is refused at apply. The `gateway` kind is not the Gateway a capability names
+    object is refused at apply. The `gateway` kind is not the Gateway a class names
     for the `httproute` trait.
   - Required fields follow the rule of the Prometheus operator's kinds: a field the API
     requires that the Go type writes whether or not it was authored must be authored.
@@ -1270,7 +1270,7 @@ and by scope, whatever component or trait emits it.
     a parent's and a backend's `namespace` are written as authored, and whether the
     Gateway's listener and a ReferenceGrant allow them is the cluster's to answer. The
     `httproute` kind treats its parents and backends the same way.
-  - A route is an authored object: no parent is taken from a capability, and the
+  - A route is an authored object: no parent is taken from a class, and the
     NetworkPolicy synthesis allows nothing for its backends.
   - Required are the `name` of a parent and of a backend that are authored. The kind
     itself refuses what the API requires and the type omits: a route with no `rules`,
