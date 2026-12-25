@@ -61,8 +61,8 @@ preflight reject every valid use of the trait.
 ### Networking
 | `type` | Produces | Key properties |
 |--------|----------|----------------|
-| `ingress` | Ingress | `rules[]` (`host`, `paths[]`), `ingressClassName`, `tls[]`, `annotations`; `platformAnnotations` and `managedTLS` are platform-reserved (see below). A path's `pathType` is `Prefix` (the default where it is left out or holds a null), `Exact` or `ImplementationSpecific`; another word is refused. **Pre-GA tightening** (go-kure/launcher#1598): the handler used to read a `pathType` that is not a string (a number, a list, a map, a bool) as left out, and now refuses it, with the path and the accepted words. A backend Service the component renders only in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
-| `httproute` | Gateway API HTTPRoute | `rules[]` (`matches`/`backendRefs`/`filters`/`timeouts`), `hostnames[]`, `annotations`; `parentRefs[]` optional — synthesized from the `gatewayName`/`gatewayNamespace` capability when omitted. A match's `path.type` is `PathPrefix` (the default where it is left out), `Exact` or `RegularExpression`, and a header's `type` is `Exact` (the default) or `RegularExpression`. **Pre-GA tightening** (go-kure/launcher#1592, go-kure/launcher#1598): any other word, the empty string included, and a value that is not a string (a number, a list, a map, a bool) used to build with the default type and are now refused, with the path and the accepted words. A `type` that is left out or holds a null keeps the default. A backend Service the component renders only in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
+| `ingress` | Ingress | `rules[]` (`host`, `paths[]`), `ingressClassName`, `tls[]`, `annotations`; `platformAnnotations` and `managedTLS` are platform-reserved (see below). A rule or path is [read whole or refused](#a-routing-rule-is-read-whole-or-refused). A path's `pathType` is `Prefix` (the default where it is left out or holds a null), `Exact` or `ImplementationSpecific`; another word is refused. **Pre-GA tightening** (go-kure/launcher#1598): the handler used to read a `pathType` that is not a string (a number, a list, a map, a bool) as left out, and now refuses it, with the path and the accepted words. A backend Service the component renders only in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
+| `httproute` | Gateway API HTTPRoute | `rules[]` (`name`/`matches`/`backendRefs`/`filters`/`timeouts`/`retry`; a rule is [read whole or refused](#a-routing-rule-is-read-whole-or-refused)), `hostnames[]`, `annotations`; `parentRefs[]` optional — synthesized from the `gatewayName`/`gatewayNamespace` capability when omitted. A match's `path.type` is `PathPrefix` (the default where it is left out), `Exact` or `RegularExpression`, and a header's `type` is `Exact` (the default) or `RegularExpression`. **Pre-GA tightening** (go-kure/launcher#1592, go-kure/launcher#1598): any other word, the empty string included, and a value that is not a string (a number, a list, a map, a bool) used to build with the default type and are now refused, with the path and the accepted words. A `type` that is left out or holds a null keeps the default. A backend Service the component renders only in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
 | `expose` | Ingress **or** HTTPRoute | `class` (`public` or `internal`), `rules[]`, `hostnames[]`, `httpsRedirect`, `allowedGroups`, `secretName`; see [The expose trait](#the-expose-trait) |
 | `networkpolicy` | NetworkPolicy | `ingress[]`/`egress[]` (`from`/`to`, `ports`), `name` (optional; the policy's name, default `<component>-allow`). A rendered workload in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
 | `cilium-networkpolicy` | CiliumNetworkPolicy | `name`, `endpointSelector` (required), `ingress`/`egress` (raw Cilium rules, at least one rule between them — decoded strictly, and a field the CRD requires must be authored where its parent is, see below) |
@@ -103,6 +103,29 @@ required name leaves no default for a hook to replace, and what refers to the Se
 volume, an `ingress` trait's `tls[]` entry) is authored apart and would not follow a rename. A
 second owner of that Secret in the document (another `certificate`, or the Secret an
 `external-secret` produces) is refused with both named.
+
+### A routing rule is read whole or refused
+
+A part of a rule that is not read makes the route match more than was written, so since
+go-kure/launcher#2146 `httproute` (and `expose` on a Gateway) checks each `rules[]` entry
+against the Gateway API `HTTPRouteRule` type. Refused, with the path (never the value):
+
+- a key the type does not have, a capitalised one (`Matches`) included, and a value of
+  another type (`rules[0].matches[0].path.value: expected string, got number`);
+- `sessionPersistence` and a backend's `filters`, which the trait does not render;
+- a `group` other than `""`, a `kind` other than `Service` and a `namespace` other than
+  the application's on a backend, mirror or external-auth reference;
+- a filter block that is not the one of the filter's `type`, and the path value of the
+  other path modifier `type`.
+
+A match's `method` and `queryParams`, a rule's `name` and `retry`, a backend's `weight`
+(`0` takes the backend out of the traffic) and a timeout of `0s` (which disables it) are
+rendered; they used to be dropped. `backendSelector` stays launcher's own backend key.
+The values of the rendered fields are not validated beyond their type.
+
+`ingress` checks each `rules[]` and `paths[]` entry the same way, and `parentRefs[]`
+takes `name` and `namespace` only. A Go caller's typed slices and maps are read like a
+document's; `hostnames` or `parentRefs` that are not a list are refused.
 
 ### What `networkpolicy`, `rbac`, `ingress` and `httproute` reach
 
@@ -1948,7 +1971,9 @@ Each remaining comma-ok assertion in these files is safe for one of three reason
   shapes (`httproute` `parentRefs`/`rules`, `ingress` `rules`/`paths`, `rbac` `rules`,
   `certificate` `dnsNames`);
 - the value is filtered through `oam.IsNullValue` first (the `networkpolicy` trait
-  parser via `nonNullObject`/`nonNullArray`, `trafficSources`, `backendSelector`);
+  parser via `nonNullObject`/`nonNullArray`, `trafficSources`, `backendSelector`), or
+  read as its JSON, where a typed nil is null (`httproute` `parentRefs`, `hostnames`
+  and `rules`, `ingress` `rules`);
 - a nil map is only read by key and a nil list only ranged, so both shapes parse the
   same (`certificate` `privateKey`, `external-secret` `target`, `expose` `rules[]`, and
   the optional string lists).
