@@ -4,7 +4,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-kure/launcher/pkg/errors"
 )
@@ -43,6 +42,48 @@ func TestRegexPriceFollowsTheProgram(t *testing.T) {
 	}
 }
 
+// A price reads the lengths of the pattern and of the text, the size of the pattern's program
+// and the matches there are, never what a search takes. So a refusal is reached with a pattern
+// whose search stops early, of the length and program size of one whose search is slow. The slow
+// ones are in BenchmarkRegexWorstHole.
+const (
+	slowHole, quickHole       = "(?:a?){1000}b", "b(?:a?){1000}"
+	slowMatches, quickMatches = "a*b|a", "a|xyz"
+)
+
+// samePrice fails where the two patterns are no longer priced alike. On a text of only a's they
+// match the same: nowhere for the holes, at each a for the others.
+func samePrice(t *testing.T, slow, quick string) {
+	t.Helper()
+	if len(slow) != len(quick) || programSize(slow) != programSize(quick) {
+		t.Fatalf("%q has length %d and program size %d, %q has %d and %d, want the same",
+			slow, len(slow), programSize(slow), quick, len(quick), programSize(quick))
+	}
+}
+
+type holeCase struct{ name, expr, text string }
+
+// regexHoles are the most that one hole can search within the limits.
+func regexHoles(hole, matches string) []holeCase {
+	long, short := strings.Repeat("a", 19000), strings.Repeat("a", 8000)
+	return []holeCase{
+		{"matches a large program", "lists.range(40).all(i, inputs.image.matches('" + hole + "') || true)", long},
+		{"replace a large program", "lists.range(40).all(i, regex.replace(inputs.image, '" + hole + "', 'x') != '' || true)", long},
+		{"replace many matches", "lists.range(40).all(i, regex.replace(inputs.image, '" + matches + "', 'x') != '' || true)", short},
+		{"extractAll many matches", "lists.range(40).all(i, regex.extractAll(inputs.image, '" + matches + "').size() > 0 || true)", short},
+	}
+}
+
+// allMatches are the two searches for all matches of a pattern in a long text that are refused.
+func allMatches(pat string) []holeCase {
+	long := strings.Repeat("a", 100000)
+	return []holeCase{
+		{"extractAll a long text", "regex.extractAll(inputs.image, '" + pat + "').size() > 0", long},
+		// cel-go searches every match, also where the count lets it use one
+		{"replace once in a long text", "regex.replace(inputs.image, '" + pat + "', 'x', 1) != ''", long},
+	}
+}
+
 // A search for all matches is paid by the matches there are.
 func TestRegexPriceOfAllMatches(t *testing.T) {
 	// 50,000 characters with 100 matches and a program of size 6: about 100,000 steps
@@ -53,16 +94,14 @@ func TestRegexPriceOfAllMatches(t *testing.T) {
 		t.Errorf("got %d matches for %d steps, want 100 for about 100,000", found, spent)
 	}
 	long := strings.Repeat("a", 100000)
-	for _, expr := range []string{
-		"regex.extractAll(inputs.image, 'a*b|a').size() > 0",
-		// cel-go searches every match, also where the count lets it use one
-		"regex.replace(inputs.image, 'a*b|a', 'x', 1) != ''",
-		"regex.extractAll(inputs.image, '').size() > 0",
-		"regex.replace(inputs.image, '', 'x') != ''",
-	} {
-		got, err := evalText(t, expr, long)
+	samePrice(t, slowMatches, quickMatches)
+	for _, tc := range append(allMatches(quickMatches),
+		holeCase{expr: "regex.extractAll(inputs.image, '').size() > 0", text: long},
+		holeCase{expr: "regex.replace(inputs.image, '', 'x') != ''", text: long},
+	) {
+		got, err := evalText(t, tc.expr, tc.text)
 		if !errors.Is(err, ErrCostLimit) {
-			t.Errorf("%s: got %v, %v, want ErrCostLimit", expr, got, err)
+			t.Errorf("%s: got %v, %v, want ErrCostLimit", tc.expr, got, err)
 		}
 	}
 	for _, tc := range []struct{ expr, text string }{
@@ -78,20 +117,32 @@ func TestRegexPriceOfAllMatches(t *testing.T) {
 	}
 }
 
-// The most that one hole can search within the limits, for the time it takes.
+// The most that one hole can search within the limits is refused.
 func TestRegexOfOneHoleIsBounded(t *testing.T) {
-	for _, tc := range []struct{ name, expr, text string }{
-		{"matches a large program", "lists.range(40).all(i, inputs.image.matches('(?:a?){1000}b') || true)", strings.Repeat("a", 19000)},
-		{"replace a large program", "lists.range(40).all(i, regex.replace(inputs.image, '(?:a?){1000}b', 'x') != '' || true)", strings.Repeat("a", 19000)},
-		{"replace many matches", "lists.range(40).all(i, regex.replace(inputs.image, 'a*b|a', 'x') != '' || true)", strings.Repeat("a", 8000)},
-		{"extractAll many matches", "lists.range(40).all(i, regex.extractAll(inputs.image, 'a*b|a').size() > 0 || true)", strings.Repeat("a", 8000)},
-	} {
+	samePrice(t, slowHole, quickHole)
+	samePrice(t, slowMatches, quickMatches)
+	for _, tc := range regexHoles(quickHole, quickMatches) {
 		t.Run(tc.name, func(t *testing.T) {
-			start := time.Now()
 			got, err := evalText(t, tc.expr, tc.text)
-			t.Logf("one hole took %v", time.Since(start))
 			if !errors.Is(err, ErrCostLimit) {
 				t.Errorf("got %v, %v, want ErrCostLimit", got, err)
+			}
+		})
+	}
+}
+
+// What those refusals take where the search is slow. No CI step runs benchmarks: run this one
+// after a Go upgrade or a change of the cost budget.
+func BenchmarkRegexWorstHole(b *testing.B) {
+	for _, tc := range append(regexHoles(slowHole, slowMatches), allMatches(slowMatches)...) {
+		b.Run(tc.name, func(b *testing.B) {
+			s := stdScope()
+			s.Inputs["image"] = tc.text
+			c := mustCompile(b, oneValue(b, "${"+tc.expr+"}"))
+			for b.Loop() {
+				if _, _, err := c.Eval("spec.locals[0].expr", s); !errors.Is(err, ErrCostLimit) {
+					b.Fatalf("got %v, want ErrCostLimit", err)
+				}
 			}
 		})
 	}

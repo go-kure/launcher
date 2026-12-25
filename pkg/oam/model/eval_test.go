@@ -49,7 +49,7 @@ func stdScope() Scope {
 	}
 }
 
-func mustCompile(t *testing.T, m *Model) *Compiled {
+func mustCompile(t testing.TB, m *Model) *Compiled {
 	t.Helper()
 	c, err := Compile(m)
 	if err != nil {
