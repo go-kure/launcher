@@ -1,10 +1,11 @@
 package traits
 
 import (
-	"bytes"
+	"encoding"
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"reflect"
 	"slices"
 	"strconv"
@@ -41,43 +42,78 @@ type parentRefFields struct {
 	Namespace string `json:"namespace"`
 }
 
-// asAuthored is v as a document holds it, so a Go caller's typed slices and maps are
-// read like a document's: map[string]any, []any, string, bool, int or float64, and
-// nil for a typed nil.
+// asAuthored is v in the forms a document decodes to, so a Go caller's typed slices,
+// maps and named kinds are read like a document's: map[string]any, []any, string, bool,
+// int (uint64 where it does not fit), float64, and nil for a typed nil. Any other Go
+// value is refused by its path: a parser would not read it and checkAuthored, which
+// marshals what it is given, could, so the value would be lost without a message.
 func asAuthored(v any, path string) (any, error) {
-	data, err := json.Marshal(v)
-	if err != nil {
-		return nil, errors.Wrap(err, path)
+	rv := reflect.ValueOf(v)
+	nillable := rv.Kind() == reflect.Map || rv.Kind() == reflect.Slice || rv.Kind() == reflect.Pointer
+	if !rv.IsValid() || nillable && rv.IsNil() {
+		return nil, nil
 	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.UseNumber()
-	var out any
-	if err := dec.Decode(&out); err != nil {
-		return nil, errors.Wrap(err, path)
+	// A type that writes its own JSON is read by no parser, a json.Number neither.
+	switch v.(type) {
+	case json.Marshaler, encoding.TextMarshaler, json.Number:
+		return nil, notAuthorable(path)
 	}
-	return plainNumbers(out), nil
+	switch {
+	case rv.Kind() == reflect.String:
+		return rv.String(), nil
+	case rv.Kind() == reflect.Bool:
+		return rv.Bool(), nil
+	case rv.CanInt():
+		return int(rv.Int()), nil
+	case rv.CanUint():
+		if u := rv.Uint(); u <= math.MaxInt {
+			return int(u), nil
+		}
+		return rv.Uint(), nil
+	case rv.CanFloat():
+		if f := rv.Float(); !math.IsNaN(f) && !math.IsInf(f, 0) {
+			return f, nil
+		}
+	case rv.Kind() == reflect.Map && rv.Type().Key().Kind() == reflect.String:
+		return authoredMap(rv, path)
+	// Bytes are written as base64 text, which is not what they hold.
+	case rv.Kind() == reflect.Slice && rv.Type().Elem().Kind() != reflect.Uint8:
+		return authoredSlice(rv, path)
+	}
+	return nil, notAuthorable(path)
 }
 
-// plainNumbers replaces each json.Number of v, in place, by an int where it is one, as a
-// document decodes it, so a message that names a value's type stays the same.
-func plainNumbers(v any) any {
-	switch v := v.(type) {
-	case map[string]any:
-		for k, e := range v {
-			v[k] = plainNumbers(e)
+// authoredSlice is asAuthored for a slice.
+func authoredSlice(rv reflect.Value, path string) ([]any, error) {
+	out := make([]any, rv.Len())
+	for i := range out {
+		e, err := asAuthored(rv.Index(i).Interface(), fmt.Sprintf("%s[%d]", path, i))
+		if err != nil {
+			return nil, err
 		}
-	case []any:
-		for i, e := range v {
-			v[i] = plainNumbers(e)
-		}
-	case json.Number:
-		if n, err := strconv.Atoi(v.String()); err == nil {
-			return n
-		}
-		f, _ := v.Float64()
-		return f
+		out[i] = e
 	}
-	return v
+	return out, nil
+}
+
+// authoredMap is asAuthored for a map with string keys, read in key order so the same
+// map is always refused for the same key.
+func authoredMap(rv reflect.Value, path string) (map[string]any, error) {
+	keys := rv.MapKeys()
+	slices.SortFunc(keys, func(a, b reflect.Value) int { return strings.Compare(a.String(), b.String()) })
+	out := make(map[string]any, len(keys))
+	for _, k := range keys {
+		e, err := asAuthored(rv.MapIndex(k).Interface(), path+"."+k.String())
+		if err != nil {
+			return nil, err
+		}
+		out[k.String()] = e
+	}
+	return out, nil
+}
+
+func notAuthorable(path string) error {
+	return errors.Errorf("%s: not a value a document can hold", path)
 }
 
 // authoredList is asAuthored for a property that is a list: nil where it is left out.
@@ -130,7 +166,7 @@ func checkAuthored[T any](v map[string]any, path string) (*T, error) {
 }
 
 // knownFields is v without its null keys, which state nothing. It refuses a key t has no
-// field for, spelled exactly, and a null list entry.
+// field for, spelled exactly, whatever it holds, and a null list entry.
 func knownFields(t reflect.Type, v any, path string) (any, error) {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
@@ -144,12 +180,12 @@ func knownFields(t reflect.Type, v any, path string) (any, error) {
 		jsonFieldsOf(t, fields)
 		out := make(map[string]any, len(v))
 		for _, k := range slices.Sorted(maps.Keys(v)) {
-			if v[k] == nil {
-				continue
-			}
 			field, ok := fields[k]
 			if !ok {
 				return nil, errors.Errorf("%s.%s: unknown field", path, k)
+			}
+			if v[k] == nil {
+				continue
 			}
 			e, err := knownFields(field, v[k], path+"."+k)
 			if err != nil {

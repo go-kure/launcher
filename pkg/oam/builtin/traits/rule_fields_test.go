@@ -2,6 +2,7 @@ package traits_test
 
 import (
 	"encoding/json"
+	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -137,6 +138,7 @@ func TestRouteRule_UnreadPartsAreRefused(t *testing.T) {
 		{"auth http path a number", filter(obj{"type": "ExternalAuth", "externalAuth": obj{"protocol": "HTTP", "backendRef": mirror, "http": obj{"path": 5}}}), "rules[0].filters[0].externalAuth.http.path: expected string, got number"},
 		{"auth headers not a list", filter(obj{"type": "ExternalAuth", "externalAuth": obj{"protocol": "HTTP", "backendRef": mirror, "http": obj{"allowedHeaders": "a"}}}), "rules[0].filters[0].externalAuth.http.allowedHeaders: expected array, got string"},
 		{"header modifier list", filter(obj{"type": "RequestHeaderModifier", "requestHeaderModifier": obj{"set": obj{}, "remove": list{"a"}}}), "rules[0].filters[0].requestHeaderModifier.set: expected array, got object"},
+		{"unknown key holding null", match(obj{"methd": nil}), "rules[0].matches[0].methd: unknown field"},
 		{"session persistence", obj{"sessionPersistence": obj{"sessionName": "s"}}, "rules[0].sessionPersistence"},
 	}
 	for _, traitType := range routeTraits {
@@ -488,6 +490,95 @@ func TestRoute_GoCallerPartsAreRefused(t *testing.T) {
 				t.Errorf("error = %v, want it to contain %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// ownJSON writes its own JSON, which no parser here would read.
+type ownJSON struct{}
+
+func (ownJSON) MarshalJSON() ([]byte, error) { return []byte(`"/private"`), nil }
+
+// A Go value no document holds is refused by its path and never quoted: the check would
+// read what the parser does not.
+func TestRoute_GoValuesNoDocumentHoldsAreRefused(t *testing.T) {
+	const secret = "s3cr3t"
+	text := "/private"
+	path := func(v any) obj { return match(obj{"path": obj{"value": v}}) }
+	header := func(v any) obj { return match(obj{"headers": list{obj{"name": "a", "value": v}}}) }
+	port := func(v any) obj { return obj{"backendRefs": list{obj{"name": "other", "port": v}}} }
+	cases := []struct {
+		name string
+		rule any
+		want string
+	}{
+		{"pointer", path(&text), "rules[0].matches[0].path.value"},
+		{"own MarshalJSON", path(ownJSON{}), "rules[0].matches[0].path.value"},
+		{"struct match", obj{"matches": list{gatewayv1.HTTPRouteMatch{}}}, "rules[0].matches[0]"},
+		{"raw message rule", json.RawMessage(`{"matches":[{"method":"POST"}],"matches":[{}]}`), "rules[0]"},
+		{"raw message path", match(obj{"path": json.RawMessage(`{}`)}), "rules[0].matches[0].path"},
+		{"byte header value", header([]byte(secret)), "rules[0].matches[0].headers[0].value"},
+		{"number header value", header(json.Number("Bearer " + secret)), "rules[0].matches[0].headers[0].value"},
+		{"number port", port(json.Number("8080")), "rules[0].backendRefs[0].port"},
+		{"rounding number port", port(json.Number("8080.0000000000000001")), "rules[0].backendRefs[0].port"},
+		{"not a number", port(math.NaN()), "rules[0].backendRefs[0].port"},
+		{"array", obj{"matches": [1]any{obj{}}}, "rules[0].matches"},
+		{"map keyed by any", obj{"timeouts": map[any]any{"request": "1s"}}, "rules[0].timeouts"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := applyRoute(t, "httproute", obj{"parentRefs": list{obj{"name": "gw"}}, "rules": list{tc.rule}})
+			if err == nil {
+				t.Fatalf("built %v, want a refusal", got)
+			}
+			if want := tc.want + ": not a value a document can hold"; err.Error() != want {
+				t.Errorf("error = %v, want %q", err, want)
+			}
+		})
+	}
+}
+
+type pathValue string
+
+// A named string kind and every Go integer kind are read as a document's.
+func TestRoute_GoKindsAreRead(t *testing.T) {
+	for _, port := range []any{
+		int(80), int8(80), int16(80), int32(80), int64(80),
+		uint(80), uint8(80), uint16(80), uint32(80), uint64(80), float32(80),
+	} {
+		got, err := applyRoute(t, "httproute", obj{
+			"parentRefs": list{obj{"name": "gw"}},
+			"rules": list{obj{
+				"matches":     list{obj{"path": map[string]pathValue{"value": "/private"}}},
+				"backendRefs": list{obj{"name": "other", "port": port}},
+			}},
+		})
+		if err != nil {
+			t.Errorf("%T: %v", port, err)
+			continue
+		}
+		want := asJSON(t, list{obj{
+			"matches":     list{obj{"path": obj{"type": "PathPrefix", "value": "/private"}}},
+			"backendRefs": list{obj{"name": "other", "port": 80}},
+		}})
+		if rules := got.(obj)["rules"]; !reflect.DeepEqual(rules, want) {
+			t.Errorf("%T rendered %v", port, rules)
+		}
+	}
+}
+
+// A refusal of a value the parser reads first still names the field.
+func TestRoute_RefusalNamesTheField(t *testing.T) {
+	for want, props := range map[string]obj{
+		"rules[0].timeouts.request: expected string, got number":       {"rules": list{obj{"timeouts": obj{"request": 10}}}},
+		"rules[0].timeouts.backendRequest: expected string, got bool":  {"rules": list{obj{"timeouts": obj{"backendRequest": true}}}},
+		"hostnames[1]: hostnames entries must be strings":              {"rules": list{obj{}}, "hostnames": list{"a.example", 7}},
+		"rules[0].timeouts: at least one of request or backendRequest": {"rules": list{obj{"timeouts": obj{"request": ""}}}},
+	} {
+		props["parentRefs"] = list{obj{"name": "gw"}}
+		_, err := applyRoute(t, "httproute", props)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %v, want it to contain %q", err, want)
+		}
 	}
 }
 
