@@ -543,6 +543,22 @@ func (c *PostgresqlConfig) clusterSpec() (cnpgv1.ClusterSpec, error) {
 	return c.clusterSpecAt(oam.ImageLevelTagged)
 }
 
+// postgresqlImage is the image of a PostgreSQL major version, the one a
+// component that names no imageName runs.
+func postgresqlImage(version string) string {
+	return fmt.Sprintf("ghcr.io/cloudnative-pg/postgresql:%s", version)
+}
+
+// PickedImage implements oam.ImagePicker: the image of the version, and none
+// where comp names its own imageName.
+func (r PostgresqlRule) PickedImage(comp *oam.Component) (string, error) {
+	config, err := r.parse(comp)
+	if err != nil || config.ImageName != "" {
+		return "", err
+	}
+	return postgresqlImage(config.Version), nil
+}
+
 // clusterSpecAt is clusterSpec holding the Cluster's image to the given level
 // (go-kure/launcher#1644).
 func (c *PostgresqlConfig) clusterSpecAt(level oam.ImageReferenceLevel) (cnpgv1.ClusterSpec, error) {
@@ -576,7 +592,7 @@ func (c *PostgresqlConfig) clusterSpecAt(level oam.ImageReferenceLevel) (cnpgv1.
 	// when the image is the one composed from version.
 	imageName := c.ImageName
 	if imageName == "" {
-		imageName = fmt.Sprintf("ghcr.io/cloudnative-pg/postgresql:%s", c.Version)
+		imageName = postgresqlImage(c.Version)
 		if err := ValidateImageRefAt(imageName, level); err != nil {
 			return cnpgv1.ClusterSpec{}, errors.Wrapf(err, "version: %q is refused as the tag of the default image", c.Version)
 		}

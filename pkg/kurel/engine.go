@@ -35,6 +35,22 @@ type Expansion struct {
 // property holds, and the refusal of a read of an output, whose list of the
 // declared output keys can hold a volume name (go-kure/launcher#2131).
 func Expand(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespace string, values Values, profile ProfileSource) (*Expansion, error) {
+	got, err := expandPackage(ctx, t, pkg, name, namespace, values, profile)
+	if err != nil {
+		return nil, err
+	}
+	return &Expansion{Application: got.application}, nil
+}
+
+// expanded is what Expand gives, with what the values come to and, for each
+// component of the application, the id of its entry.
+type expanded struct {
+	application *oam.Application
+	ids         []string
+	inputs      map[string]any
+}
+
+func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespace string, values Values, profile ProfileSource) (*expanded, error) {
 	if t == nil {
 		return nil, errors.New("expanding: no transformer")
 	}
@@ -100,7 +116,7 @@ func Expand(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespa
 	for i, c := range components {
 		names[ids[i]] = append(names[ids[i]], c.Name)
 	}
-	return &Expansion{Application: &oam.Application{
+	return &expanded{ids: ids, inputs: resolved.inputs, application: &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
 		Kind:       "Application",
 		Metadata:   oam.Metadata{Name: name, Namespace: namespace},
