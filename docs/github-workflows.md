@@ -89,7 +89,7 @@ the gate and it still fails; a job skipped where the script allows it stays acce
      ┌────┴────┐
      ▼         ▼
 ┌────────┐ ┌──────────┐
-│  test  │ │ security │  ← Tests + govulncheck (parallel)
+│  test  │ │ security │  ← Tests (two parts, then `test`) + govulncheck (parallel)
 └───┬────┘ └──────────┘
     │
     ▼
@@ -129,7 +129,7 @@ path, `lint` and `test` run against the queue's temporary branch — the merged 
 PR is allowed to land. `detect-changes` runs the
 same path filter as on a PR, diffed from the merge base of the group head with the branch the
 group merges into, so it covers every entry of the group that is not on the branch yet. A group
-that changes no Go-relevant path skips `lint`, `test`, `Security`, `Build kurel` and
+that changes no Go-relevant path skips `lint`, the test parts, `test`, `Security`, `Build kurel` and
 `validate-manifests`. `docs-build` still runs on every `merge_group`, because its full-tree
 forbidden-terms guard is the queue's backstop for a pull request that skipped it. A job skipped
 by its own `if:` reports success, so the required checks still report. `build` fails when `detect-changes`
@@ -174,7 +174,8 @@ self-test (`make test-verify-merge`).
 |-----|------------|---------|--------------|---------|
 | `changes` | `detect-changes` | 2 min | — | Path filter: the `go:` output controls downstream jobs on a PR and in the merge queue, the `docs:` output controls `docs-build` on a PR only (push, schedule and manual runs run them all) |
 | `validate` | `lint` | 40 min | changes | go-version, fmt, tidy, vet, lint (`make lint` gives golangci-lint a 25-minute deadline; setup before it took up to about 12 minutes on a slow runner), tool-version parity (golangci-lint pin across Makefile/ci.yml/docs), govulncheck doc parity, verify-merge self-test, `check-pin-impact.sh` cases (`make test-pin-impact`); diff-based lint on PRs |
-| `test` | `test` | 100 min | changes | Unit tests with race detection and coverage (`-race`); CGO enabled |
+| `test-parts` | `test (components)`, `test (rest)` | 100 min each | changes | Unit tests with race detection and coverage (`-race`), CGO enabled, in [two parts](#the-two-test-parts) |
+| `test` | `test` | 10 min | changes, test-parts | The required check: fails unless every part succeeded, and joins the parts' coverage profiles |
 | `security` | `Security` | 25 min | changes | govulncheck (symbol scan, allowlist-gated), outdated deps check, sensitive file scan (the limit leaves room for a slow Go modules cache restore, go-kure/kure#1377) |
 | `action-pins` | `action-pins` | 2 min | — | Fails if any third-party `uses:` ref is not pinned to a 40-char commit SHA (`go-kure/.github` composite action) |
 | `issue-refs` | `issue-refs` | 2 min | — | Self-tests then runs `scripts/check-issue-refs.sh` over the whole tracked tree, and on a pull request over its commit messages: rejects a bare `#N` or an ownerless `name#N` reference (go-kure/launcher#400, go-kure/launcher#732; `make check-issue-refs`). Also self-tests `scripts/check-format-scope.sh` and, on a pull request, requires the `(format)` scope on commits that change what `app.yaml` accepts (go-kure/launcher#1279; `make check-format-scope`) |
@@ -186,6 +187,28 @@ self-test (`make test-verify-merge`).
 | `cross-platform` | `Cross-Platform Build` | 25 min | build-binaries | Matrix: linux × amd64/arm64 (main + release/* only); the limit leaves room for a slow Go modules cache restore (go-kure/kure#1377) |
 | `validate-manifests` | `validate-manifests` | 20 min | changes | `kurel build` + `flux schema validate` against the `default` (embedded) and `ecosystem` (schemas.fluxoperator.dev) catalogs for a representative `examples/*.yaml` subset; `continue-on-error: true`, not in `build`'s gate (go-kure/launcher#292) |
 | `analyze-changes` | `Analyze Changes` | 5 min | — | Changed files summary, breaking change warning for pkg/ (PR only) |
+
+### The two test parts
+
+The tests run in two jobs side by side. `components` is
+`./pkg/oam/builtin/components`, the package that takes longest; `rest` is every other package of
+`go list ./...`, so a new package lands there by itself. Each part prints the seconds of its
+`Run tests` step and uploads `test-log-<part>` and `coverage-<part>`.
+
+The required check is still named `test`. It runs unless the run is cancelled or no Go-relevant
+path changed, and fails when a part did not succeed:
+
+| Case | `test (…)` | `test` |
+|---|---|---|
+| Both parts pass | success | success |
+| A part fails or times out | failure or cancelled | failure |
+| The run is cancelled | cancelled | cancelled, which satisfies no required check |
+| A pull request or merge-queue run with no Go-relevant change | skipped | skipped |
+
+It runs with `!cancelled()` because a job whose dependency failed is otherwise skipped, and a
+required check accepts a skipped job. It joins the two coverage profiles into the `coverage`
+artifact. Each package is in one part and no `-coverpkg` is set, so no block is counted twice.
+When a part's profile is missing it uploads nothing, and `coverage-check` warns.
 
 ### Cross-Platform Matrix
 
@@ -205,7 +228,7 @@ Runs on main and `release/*` branches only (not PRs):
 - Coverage Threshold: `80%` total, set in `scripts/check-coverage.sh`, which `mise run check-coverage`
   (part of `mise run verify`) runs on a local profile; `scripts/check-coverage-test.sh` pins its
   verdicts
-- Test Timeout: `60m` per test binary (the `test` job's `go test -timeout`); `TEST_TIMEOUT` in the
+- Test Timeout: `60m` per test binary (the test parts' `go test -timeout`); `TEST_TIMEOUT` in the
   `Makefile` is the local copy and matches it. It is a hang guard, not a speed budget: `pkg/kurel`
   has passed in 651 s to 1820 s under `-race` in CI and in other runs was still running at 2100 s,
   and the job's `timeout-minutes` bounds the whole run
@@ -488,12 +511,12 @@ Runs on main and `release/*` branches only (not PRs):
 - **Path filtering** — `dorny/paths-filter` skips jobs when unrelated files change, on a PR and
   in the merge queue
 - **Diff-based lint** — on PRs, lint only checks new/changed lines (`--new-from-rev`)
-- **CGO enabled** — test job installs `build-essential` for cgo-dependent packages, guarded by
+- **CGO enabled** — each test part installs `build-essential` for cgo-dependent packages, guarded by
   `command -v gcc && command -v make` (both, see below). The guard is not an optimisation: the
   unguarded form added a hard dependency on outbound apt reachability, and when the mirror stalls
   the step produces no output until the job's `timeout-minutes` cancels it — indistinguishable, from
   the check list, from a genuinely slow test suite (go-kure/launcher#473). The guard must check
-  **`make` as well as `gcc`**: `build-essential` pulls in `make`, and the `test` job runs
+  **`make` as well as `gcc`**: `build-essential` pulls in `make`, and a test part runs
   `make deps` while carrying no `make` guard of its own, so this step is the only thing that
   guarantees `make` there — a `gcc`-only guard would skip the install on an image with gcc but no
   make and break `make deps`
@@ -710,8 +733,9 @@ entry it saves carries nothing over from the previous one. With a fallback, each
 carry the old module versions and grow. A pull request or merge-queue run keeps the fallback. A tool
 that a job installs with `go install` (`goimports`, `govulncheck`) can need modules that `go.sum` does
 not list. The entry holds those only when the job that saved it installed that tool; otherwise a job
-that needs them downloads them again. The `security` job restores this cache and never saves it,
-because it does not download the test dependencies.
+that needs them downloads them again. In general, a job downloads any module version that the
+restored entry does not hold. The `security` job restores this cache and never saves it,
+because it does not download the test dependencies. Of the two test parts, only `rest` saves it.
 
 **Go build cache** (`~/.cache/go-build`) uses split `actions/cache/restore` + `actions/cache/save`
 so the log can show exact vs fallback restore (`cache-matched-key`). The key ends in a **UTC-day
@@ -742,7 +766,8 @@ the restore computes the bucket:
     key: ${{ steps.gocache.outputs.cache-primary-key }}
 ```
 
-Purpose prefixes: `gocache-validate-`, `gocache-test-race-cover-`, `gocache-security-`,
+Purpose prefixes: `gocache-validate-`, `gocache-test-race-cover-<part>` (one entry per test part;
+their last restore key also takes the other part's entry), `gocache-security-`,
 `gocache-build-` (the `cross-platform` job adds `<os>-<arch>` because cross-compiled artifacts
 differ per target). The `deps-` hash covers `go.mod` and `go.sum`; the source tree is
 deliberately not in the key. The save runs only on a non-exact (fallback/miss) restore, only
@@ -755,7 +780,7 @@ deps-first restore key picks the newest entry for the same `go.mod`/`go.sum` fro
 build cache is content-addressed, so an entry from earlier in the day only costs recompiling the
 packages changed since.
 
-**`lint` and `test` drop old build cache files before the save.** A restored entry holds files from
+**`lint` and the test parts drop old build cache files before the save.** A restored entry holds files from
 earlier days, and saving all of them again makes the entry grow. So the day-bucket step also writes a
 mark file, and a step before the save runs `scripts/prune-go-cache.sh`:
 

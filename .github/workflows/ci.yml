@@ -576,14 +576,21 @@ jobs:
   # Stage 2: Tests and Security (parallel with lint)
   # =============================================================================
 
-  test:
-    name: test
+  # The tests run in two parts side by side (go-kure/launcher#2161). The `test` job below
+  # collects them under the name of the required check.
+  test-parts:
+    name: test (${{ matrix.part }})
     runs-on: autops-kube-kure
     # 100 min: up to 25 min of setup on throttled runners (go-kure/launcher#1773), plus the
     # 60 min test limit, plus the rest
     timeout-minutes: 100
     needs: [changes]
     if: (github.event_name != 'pull_request' && github.event_name != 'merge_group') || needs.changes.outputs.go == 'true'
+    strategy:
+      # A failure in one part must not hide what the other finds.
+      fail-fast: false
+      matrix:
+        part: [components, rest]
 
     steps:
     - name: Checkout code
@@ -630,7 +637,8 @@ jobs:
     # Go build cache keyed on go.mod/go.sum plus a UTC-day bucket, not on a source hash: a
     # per-commit key missed on every Go change and made main save a fresh full snapshot on
     # each merge, while the restore-key fallback already gave every run a warm cache. With
-    # the day bucket, main saves at most once per job per day, or when go.mod/go.sum change
+    # the day bucket, main saves at most once per job (each test part has its own entry) per
+    # day, or when go.mod/go.sum change
     # (go-kure/launcher#777). Warmed on push-to-main (main-scoped, restorable by both PR and
     # merge_group runs); restore-keys fall back deps-first (the newest entry for the same
     # go.mod/go.sum, any day) then job-prefix. Go's build cache is content-addressed, so an
@@ -649,9 +657,11 @@ jobs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.cache/go-build
-        key: ${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go-version.outputs.version }}-gocache-test-race-cover-deps-${{ hashFiles('go.mod', 'go.sum') }}-day-${{ steps.cache-bucket.outputs.day }}
+        key: ${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go-version.outputs.version }}-gocache-test-race-cover-${{ matrix.part }}-deps-${{ hashFiles('go.mod', 'go.sum') }}-day-${{ steps.cache-bucket.outputs.day }}
+        # The last line also takes the other part's entry, or one from before the split.
         restore-keys: |
-          ${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go-version.outputs.version }}-gocache-test-race-cover-deps-${{ hashFiles('go.mod', 'go.sum') }}-
+          ${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go-version.outputs.version }}-gocache-test-race-cover-${{ matrix.part }}-deps-${{ hashFiles('go.mod', 'go.sum') }}-
+          ${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go-version.outputs.version }}-gocache-test-race-cover-${{ matrix.part }}-
           ${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go-version.outputs.version }}-gocache-test-race-cover-
 
     - name: Log Go build cache restore
@@ -663,11 +673,25 @@ jobs:
     - name: Install dependencies
       run: make deps
 
+    # `components` is the one heavy package; `rest` is every other one, so a new package
+    # lands there by itself.
     - name: Run tests
+      env:
+        PART: ${{ matrix.part }}
       run: |
         set -euo pipefail
         mkdir -p coverage
-        go test -v -race -coverprofile=coverage/coverage.out -covermode=atomic -timeout 60m ./... 2>&1 | tee /tmp/gotest.log
+        heavy=github.com/go-kure/launcher/pkg/oam/builtin/components
+        go list ./... > "$RUNNER_TEMP/packages"
+        case "$PART" in
+          components) echo "$heavy" > "$RUNNER_TEMP/part" ;;
+          rest) grep -vxF "$heavy" "$RUNNER_TEMP/packages" > "$RUNNER_TEMP/part" ;;
+          *) echo "::error::unknown part $PART"; exit 1 ;;
+        esac
+        mapfile -t packages < "$RUNNER_TEMP/part"
+        SECONDS=0
+        trap 'echo "Run tests ($PART): $SECONDS s"' EXIT
+        go test -v -race -coverprofile=coverage/coverage.out -covermode=atomic -timeout 60m "${packages[@]}" 2>&1 | tee /tmp/gotest.log
 
     # Drop old files before the save: without this the entry also carries every file restored from an earlier day,
     # until Go's own trim drops it after five unused days. The script says what it keeps. A deleted file that is
@@ -691,8 +715,9 @@ jobs:
         path: ~/.cache/go-build
         key: ${{ steps.gocache.outputs.cache-primary-key }}
 
+    # Both parts restore the modules cache; one of them saves it.
     - name: Save Go modules cache
-      if: success() && steps.gomod.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      if: success() && matrix.part == 'rest' && steps.gomod.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/go/pkg/mod
@@ -703,7 +728,7 @@ jobs:
       if: always()
       continue-on-error: true
       with:
-        name: test-log
+        name: test-log-${{ matrix.part }}
         path: /tmp/gotest.log
         if-no-files-found: warn
 
@@ -711,8 +736,67 @@ jobs:
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       continue-on-error: true
       with:
+        name: coverage-${{ matrix.part }}
+        path: coverage/coverage.out
+        retention-days: 7
+
+  # The required check. It fails unless every part succeeded, and joins the parts' coverage.
+  test:
+    name: test
+    runs-on: autops-kube-kure
+    timeout-minutes: 10
+    needs: [changes, test-parts]
+    # !cancelled(): without it a failed part would leave this job skipped, and a required
+    # check accepts a skipped job. The rest repeats the condition of `test-parts`.
+    if: ${{ !cancelled() && needs.changes.result == 'success' && ((github.event_name != 'pull_request' && github.event_name != 'merge_group') || needs.changes.outputs.go == 'true') }}
+
+    steps:
+    - name: Check the test parts
+      env:
+        PARTS: ${{ needs.test-parts.result }}
+      run: |
+        if [ "$PARTS" != "success" ]; then
+          echo "::error::a test part did not succeed (result: $PARTS)"
+          exit 1
+        fi
+
+    - name: Download the coverage of components
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      continue-on-error: true
+      with:
+        name: coverage-components
+        path: parts/components
+
+    - name: Download the coverage of the rest
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      continue-on-error: true
+      with:
+        name: coverage-rest
+        path: parts/rest
+
+    # Each package is in one part and there is no -coverpkg, so no block is in both
+    # profiles. With one missing, nothing is uploaded and `coverage-check` warns: never
+    # a total of half the tree.
+    - name: Join coverage
+      run: |
+        set -euo pipefail
+        profiles=(parts/components/coverage.out parts/rest/coverage.out)
+        for profile in "${profiles[@]}"; do
+          if [ ! -f "$profile" ]; then
+            echo "::warning::$profile is missing; no joined coverage"
+            exit 0
+          fi
+        done
+        mkdir -p coverage
+        { echo "mode: atomic"; tail -q -n +2 "${profiles[@]}"; } > coverage/coverage.out
+
+    - name: Upload coverage artifact
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      continue-on-error: true
+      with:
         name: coverage
         path: coverage/coverage.out
+        if-no-files-found: warn
         retention-days: 7
 
   security:
