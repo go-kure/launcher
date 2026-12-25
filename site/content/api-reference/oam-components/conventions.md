@@ -33,8 +33,9 @@ name (an extended resource is domain-prefixed; a container's `resizePolicy[].res
 `resourcesetinputprovider`'s `selectors`, a `servicemonitor`'s or `podmonitor`'s `selector` or a
 `prometheus-probe`'s `targets.ingress.selector`: their CRDs put no set on it. Where a CRD
 of `prometheus`, `alertmanager` or `thanosruler` puts no set on a field of a Kubernetes type
-their pods, storage or selectors reuse, none is published either. The
-values are in `fixed_sets.go` and `nested_sets.go`
+their pods, storage or selectors reuse, the full depth adds none either; the sets these kinds
+published before stay (a container's `imagePullPolicy`, a toleration's `operator` and the
+like). The values are in `fixed_sets.go` and `nested_sets.go`
 (`pkg/oam/builtin/components`), and `TestKindEnums_DeclareEveryFixedSet` fails on a fixed set
 without an `enum` and on an `enum` that differs from its source.
 
@@ -155,9 +156,11 @@ refused before too, and is now refused by the schema check.
 `prometheus`, `alertmanager` and `thanosruler` publish their fields to the full depth in the same
 way. Three things differ from their types:
 
-- **Not published**, because the build refuses it whenever it is set: on `prometheus`,
+- **Not published**, because the build refuses every value of it that asks for something (an
+  explicit `false`, `""`, `[]` or `0` of some of them still builds): on `prometheus`,
   `thanos.baseImage`, `thanos.tag`, `thanos.sha`, and the `readOnly`, `recursiveReadOnly`,
-  `mountPropagation`, `subPath` and `subPathExpr` of a `thanos.volumeMounts` entry; on
+  `mountPropagation`, `subPath`, `subPathExpr` and `bindMountOptions` of a
+  `thanos.volumeMounts` entry; on
   `thanosruler`, the `azureAd.scope`, `azureAd.workloadIdentity`, `mode`,
   `queueConfig.maxRetries` and `queueConfig.shardByLabels` of a `remoteWrite` entry. The `status`
   of `storage.volumeClaimTemplate` is not published either: the cluster writes it.

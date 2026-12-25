@@ -445,7 +445,12 @@ func TestKindEnums_EmptyStringMatchesTheHandler(t *testing.T) {
 					if memberErr == nil {
 						continue
 					}
-					if end, excepted := enumMemberException(key); excepted {
+					// An exception covers a refusal that names the field or the
+					// value, so that another failure of the document does not
+					// pass under it.
+					field := strings.TrimSuffix(f.path[len(f.path)-1], "[]")
+					names := strings.Contains(memberErr.Error(), field) || strings.Contains(memberErr.Error(), fmt.Sprint(v))
+					if end, excepted := enumMemberException(key); excepted && names {
 						needed[end] = true
 					} else {
 						t.Errorf("%s: published, and refused by itself: %v", key, memberErr)
