@@ -1,0 +1,301 @@
+---
+apiVersion: operator.victoriametrics.com/v1
+kind: VMEstimator
+metadata:
+  labels:
+    launcher.gokure.dev/application: shop
+    launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
+  name: web
+  namespace: demo
+spec:
+  clusterDomainName: cluster.local
+  componentVersion: v1.0.0
+  imagePullSecrets:
+  - name: registry
+  managedMetadata:
+    labels:
+      team: a
+  select:
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+          - matchExpressions:
+            - key: disk
+              operator: Exists
+      podAntiAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchExpressions:
+            - key: app
+              operator: In
+              values:
+              - metrics
+            matchLabels:
+              team: a
+          topologyKey: kubernetes.io/hostname
+    configMaps:
+    - extra
+    dnsConfig:
+      nameservers:
+      - 10.0.0.10
+    dnsPolicy: ClusterFirst
+    extraArgs:
+      team: a
+    extraEnvs:
+    - name: TOKEN
+      valueFrom:
+        secretKeyRef:
+          key: key
+          name: token
+    hpa:
+      maxReplicas: 3
+      minReplicas: 1
+    image:
+      pullPolicy: IfNotPresent
+      repository: victoriametrics/image
+      tag: v1.0.0
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: 8429
+    logFormat: json
+    logLevel: WARN
+    nodeSelector:
+      team: a
+    podDisruptionBudget:
+      maxUnavailable: 1
+    podMetadata:
+      annotations:
+        team: a
+      labels:
+        team: a
+    priorityClassName: high
+    replicaCount: 1
+    resources:
+      limits:
+        cpu: 100m
+        memory: 64Mi
+      requests:
+        cpu: 100m
+        memory: 64Mi
+    rollingUpdate:
+      maxSurge: 1
+    secrets:
+    - token
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      runAsNonRoot: true
+      runAsUser: 1000
+    serviceScrapeSpec:
+      attach_metadata: {}
+      endpoints:
+      - attach_metadata: {}
+        interval: 30s
+        port: http
+        relabelConfigs:
+        - source_labels:
+          - a
+          sourceLabels:
+          - a
+          target_label: b
+          targetLabel: b
+      jobLabel: job
+      namespaceSelector: {}
+      selector:
+        matchExpressions:
+        - key: app
+          operator: In
+          values:
+          - metrics
+        matchLabels:
+          team: a
+    serviceSpec:
+      metadata:
+        labels:
+          team: a
+        name: extra
+      spec:
+        ports:
+        - name: http
+          port: 8429
+          targetPort: http
+        selector:
+          team: a
+        type: ClusterIP
+    tolerations:
+    - effect: NoSchedule
+      key: m
+      operator: Equal
+      value: "yes"
+    topologySpreadConstraints:
+    - labelSelector:
+        matchExpressions:
+        - key: app
+          operator: In
+          values:
+          - metrics
+        matchLabels:
+          team: a
+      maxSkew: 1
+      topologyKey: zone
+      whenUnsatisfiable: ScheduleAnyway
+    updateStrategy: RollingUpdate
+    volumeMounts:
+    - mountPath: /scratch
+      name: scratch
+    volumes:
+    - emptyDir:
+        sizeLimit: 1Gi
+      name: scratch
+  serviceAccountName: metrics
+  storage:
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+          - matchExpressions:
+            - key: disk
+              operator: Exists
+      podAntiAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchExpressions:
+            - key: app
+              operator: In
+              values:
+              - metrics
+            matchLabels:
+              team: a
+          topologyKey: kubernetes.io/hostname
+    configMaps:
+    - extra
+    configReloaderResources: {}
+    dnsConfig:
+      nameservers:
+      - 10.0.0.10
+    dnsPolicy: ClusterFirst
+    extraArgs:
+      team: a
+    extraEnvs:
+    - name: TOKEN
+      valueFrom:
+        secretKeyRef:
+          key: key
+          name: token
+    image:
+      pullPolicy: IfNotPresent
+      repository: victoriametrics/image
+      tag: v1.0.0
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: 8429
+    logFormat: json
+    logLevel: WARN
+    nodeSelector:
+      team: a
+    podDisruptionBudget:
+      maxUnavailable: 1
+    podMetadata:
+      annotations:
+        team: a
+      labels:
+        team: a
+    priorityClassName: high
+    replicaCount: 1
+    resources:
+      limits:
+        cpu: 100m
+        memory: 64Mi
+      requests:
+        cpu: 100m
+        memory: 64Mi
+    rollingUpdateStrategy: RollingUpdate
+    secrets:
+    - token
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      runAsNonRoot: true
+      runAsUser: 1000
+    serviceScrapeSpec:
+      attach_metadata: {}
+      endpoints:
+      - attach_metadata: {}
+        interval: 30s
+        port: http
+        relabelConfigs:
+        - source_labels:
+          - a
+          sourceLabels:
+          - a
+          target_label: b
+          targetLabel: b
+      jobLabel: job
+      namespaceSelector: {}
+      selector:
+        matchExpressions:
+        - key: app
+          operator: In
+          values:
+          - metrics
+        matchLabels:
+          team: a
+    serviceSpec:
+      metadata:
+        labels:
+          team: a
+        name: extra
+      spec:
+        ports:
+        - name: http
+          port: 8429
+          targetPort: http
+        selector:
+          team: a
+        type: ClusterIP
+    tolerations:
+    - effect: NoSchedule
+      key: m
+      operator: Equal
+      value: "yes"
+    topologySpreadConstraints:
+    - labelSelector:
+        matchExpressions:
+        - key: app
+          operator: In
+          values:
+          - metrics
+        matchLabels:
+          team: a
+      maxSkew: 1
+      topologyKey: zone
+      whenUnsatisfiable: ScheduleAnyway
+    volumeMounts:
+    - mountPath: /scratch
+      name: scratch
+    volumes:
+    - emptyDir:
+        sizeLimit: 1Gi
+      name: scratch
+  streams:
+  - buckets: 8
+    calculate_churn: true
+    filter: '{job="api"}'
+    group_by:
+    - job
+    group_limit: 100
+    hll_precision: 12
+    hll_sparse: true
+    interval: 1m
+    labels:
+      team: a
+    min_cardinality: 10
+  useStrictSecurity: true
