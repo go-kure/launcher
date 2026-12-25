@@ -92,6 +92,12 @@ func secretValuesTrait(t *testing.T, release oam.Component) (name, data string) 
 	if printed := fmt.Sprintf("%v %+v %#v", copied, &copied, copied); strings.Contains(printed, data) || strings.Contains(printed, sensitive) {
 		t.Errorf("printing the trait writes a secret value")
 	}
+	// A recursive printer follows pointers and reads unexported fields.
+	var reached strings.Builder
+	reachableText(reflect.ValueOf(*copied), &reached)
+	if strings.Contains(reached.String(), sensitive) {
+		t.Errorf("reflection over the trait reaches a secret value")
+	}
 	want := map[string]any{"kind": "Secret", "name": name, "valuesKey": "values.yaml"}
 	from, _ := release.Properties["valuesFrom"].([]any)
 	found := false
@@ -109,6 +115,36 @@ func secretValuesTrait(t *testing.T, release oam.Component) (name, data string) 
 		t.Errorf("Secret name %q does not end in the digest of its stored bytes", name)
 	}
 	return name, data
+}
+
+// reachableText writes every string and byte slice reflection reaches from v. The
+// values walked here hold no cycle.
+func reachableText(v reflect.Value, out *strings.Builder) {
+	switch v.Kind() {
+	case reflect.String:
+		out.WriteString(v.String() + "\n")
+	case reflect.Pointer, reflect.Interface:
+		if !v.IsNil() {
+			reachableText(v.Elem(), out)
+		}
+	case reflect.Struct:
+		for i := range v.NumField() {
+			reachableText(v.Field(i), out)
+		}
+	case reflect.Map:
+		for it := v.MapRange(); it.Next(); {
+			reachableText(it.Key(), out)
+			reachableText(it.Value(), out)
+		}
+	case reflect.Slice, reflect.Array:
+		if v.Type().Elem().Kind() == reflect.Uint8 && v.Kind() == reflect.Slice {
+			out.Write(v.Bytes())
+			return
+		}
+		for i := range v.Len() {
+			reachableText(v.Index(i), out)
+		}
+	}
 }
 
 // valuesFromNames lists the kind/name of each valuesFrom entry, in order.

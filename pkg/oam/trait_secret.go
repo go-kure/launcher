@@ -3,10 +3,10 @@ package oam
 // What the engine gives the `secret` trait beside its properties
 // (go-kure/launcher#2078).
 
-// literalSecretData holds values a lowering rule gives a `secret` trait. A
-// Trait holds a pointer to it, so printing a Trait writes an address and no
-// value.
-type literalSecretData struct{ data map[string]any }
+// literalSecretData holds values a lowering rule gives a `secret` trait. It
+// keeps them behind a function: a printer, one that follows pointers and reads
+// unexported fields included, writes an address and no value.
+type literalSecretData struct{ read func() map[string]any }
 
 // SetLiteralSecretData gives a `secret` trait that a lowering rule builds the
 // values of the Secret to write, key to string: the trait then writes that
@@ -18,7 +18,7 @@ type literalSecretData struct{ data map[string]any }
 // rebuild it: a new Trait made from Type and Properties loses them, and is
 // refused for declaring no key.
 func (t *Trait) SetLiteralSecretData(data map[string]any) {
-	t.literal = &literalSecretData{data: data}
+	t.literal = &literalSecretData{read: func() map[string]any { return data }}
 }
 
 // LiteralSecretData returns what SetLiteralSecretData set.
@@ -26,7 +26,7 @@ func (t Trait) LiteralSecretData() (map[string]any, bool) {
 	if t.literal == nil {
 		return nil, false
 	}
-	return t.literal.data, true
+	return t.literal.read(), true
 }
 
 // ApplicationName is the name of the application the trait is applied in, set

@@ -2,9 +2,11 @@ package kurel
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/yaml"
 
 	"github.com/go-kure/launcher/pkg/oam"
@@ -217,7 +219,7 @@ func TestSecretTrait_Refusals(t *testing.T) {
 		{"properties without a store", one(base + ", properties: {password: p}"), classlessProfile, []string{"properties", "no secret store"}},
 		{"no keys", one("name: db, keys: []"), secretTraitProfile, []string{"keys is empty"}},
 		{"a key twice", one("name: db, keys: [{key: a}, {key: a}]"), secretTraitProfile, []string{"twice"}},
-		{"env and file", one("name: db, keys: [{key: a, env: A, file: /a}]"), secretTraitProfile, []string{"both env and file"}},
+		{"env and file", one("name: db, keys: [{key: a, env: A, file: /a}]"), secretTraitProfile, []string{"mutually exclusive"}},
 		{"a relative file", one("name: db, keys: [{key: a, file: etc/a}]"), secretTraitProfile, []string{"absolute path"}},
 		{"one file twice", one("name: db, keys: [{key: a, file: /a}, {key: b, file: /a}]"), secretTraitProfile, []string{"two keys"}},
 		{"one env twice", one("name: db, keys: [{key: a, env: A}, {key: b, env: A}]"), secretTraitProfile, []string{"two keys"}},
@@ -226,6 +228,10 @@ func TestSecretTrait_Refusals(t *testing.T) {
 		{"an idle target", one("name: db, keys: [{key: a}], container: app"), secretTraitProfile, []string{"container", "env or file"}},
 		{"a variable the component sets", secretTraitApp("name: db, keys: [{key: a, env: A}]}\n        - type: env\n          properties: {name: A, value: x"), secretTraitProfile, []string{"variable A", "an earlier secret trait"}},
 		{"a variable two secret traits set", secretTraitApp(base + "}\n        - type: secret\n          properties: {name: other, keys: [{key: a, env: P}]"), secretTraitProfile, []string{"variable P", "an earlier secret trait"}},
+		{"a file below another", one("name: db, keys: [{key: a, file: /tls}, {key: b, file: /tls/ca}]"), secretTraitProfile, []string{`"/tls/ca"`, "below"}},
+		{"a file above another", one("name: db, keys: [{key: a, file: /tls/ca}, {key: b, file: /tls}]"), secretTraitProfile, []string{`"/tls/ca"`, "below"}},
+		{"a file below another secret's", secretTraitApp("name: db, keys: [{key: a, file: /tls}]}\n        - type: secret\n          properties: {name: other, keys: [{key: a, file: /tls/ca}]"), secretTraitProfile, []string{`"/tls/ca"`, "below"}},
+		{"a file above another secret's", secretTraitApp("name: db, keys: [{key: a, file: /tls/ca}]}\n        - type: secret\n          properties: {name: other, keys: [{key: a, file: /tls}]"), secretTraitProfile, []string{`"/tls/ca"`, "below"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, _, err := buildPVCDocsWithProfile(t, tc.app, tc.profile)
@@ -238,6 +244,96 @@ func TestSecretTrait_Refusals(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A build reports the operator only where a trait writes an ExternalSecret
+// (oam.TraitPlatformNeeds).
+func TestSecretTrait_PlatformNeedFollowsTheOutput(t *testing.T) {
+	stores := []oam.ClusterClass{{Name: "vault", Type: storeKind, Default: true}}
+	declared := oam.Trait{Type: "secret", Properties: map[string]any{
+		"name": "db", "keys": []any{map[string]any{"key": "password"}},
+	}}
+	web := oam.Component{Name: "api", Type: "webservice", Traits: []oam.Trait{declared},
+		Properties: map[string]any{"image": "ghcr.io/example/api:v1.0.0", "port": 8080}}
+	helm := helmSecretComponent(secretSentinel, nil)
+	for _, tc := range []struct {
+		name       string
+		components []oam.Component
+		classes    []oam.ClusterClass
+		want       []string
+	}{
+		{"a secret with a store", []oam.Component{web}, stores, []string{"external-secrets.io"}},
+		{"a secret without a store", []oam.Component{web}, nil, nil},
+		{"helm secretValues without a store", []oam.Component{helm}, nil, nil},
+		{"helm secretValues with a store it does not use", []oam.Component{helm}, stores, nil},
+		{"helm secretValues beside a secret with a store", []oam.Component{helm, web}, stores, []string{"external-secrets.io"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := &oam.Application{
+				APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+				Metadata: oam.Metadata{Name: "shop", Namespace: "prod"},
+				Spec:     oam.ApplicationSpec{Components: tc.components},
+			}
+			_, result, err := NewBuiltinTransformer().TransformWithPolicy(app, oam.TransformContext{Domain: kurelDomain, Classes: tc.classes})
+			if err != nil {
+				t.Fatalf("transform: %v", err)
+			}
+			if !slices.Equal(result.PlatformNeeds, tc.want) {
+				t.Errorf("PlatformNeeds = %#v, want %#v", result.PlatformNeeds, tc.want)
+			}
+		})
+	}
+}
+
+// The engine's check of authored properties, and so the published schema, refuse
+// a key with both env and file.
+func TestSecretTrait_EnvAndFileAreExclusiveInTheSchema(t *testing.T) {
+	transformer := NewBuiltinTransformer()
+	app, err := oam.ParseWithExtraTypes([]byte(secretTraitApp("name: db, keys: [{key: a, env: A, file: /a}]")), nil, transformer.LowerableTypes())
+	if err != nil {
+		t.Fatalf("parsing: %v", err)
+	}
+	if _, err := transformer.ValidateAuthoredProperties(app); err == nil {
+		t.Error("the authored check accepted a key with env and file")
+	}
+}
+
+// claimingRule claims a Secret's name for its component and has the secret trait
+// read that Secret, which a store then writes a second time.
+type claimingRule struct{}
+
+func (claimingRule) ComponentType() string { return "claiming" }
+
+func (claimingRule) LowerComponent(comp *oam.Component, lctx oam.LoweringContext) (oam.LoweringResult, error) {
+	name, err := lctx.ResolveName(comp.Name, "creds", oam.NameSpec{Role: oam.NameRoleExternalSecret, Kind: schema.GroupKind{Kind: "Secret"}})
+	if err != nil {
+		return oam.LoweringResult{}, err
+	}
+	return oam.LoweringResult{Components: []oam.Component{{
+		Name: comp.Name, Type: "configmap",
+		Properties: map[string]any{"data": map[string]any{"k": "v"}},
+		Traits: []oam.Trait{{Type: "secret", Properties: map[string]any{
+			"name": "db", "secretName": name, "keys": []any{map[string]any{"key": "password"}},
+		}}},
+	}}}, nil
+}
+
+// The operator writes the Secret, so a rule's claim of its name is a second
+// writer and not the trait's own object.
+func TestSecretTrait_RuleClaimOfTheSecretIsACollision(t *testing.T) {
+	transformer := NewBuiltinTransformer()
+	transformer.RegisterComponentLowering(claimingRule{})
+	app := &oam.Application{
+		APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+		Metadata: oam.Metadata{Name: "shop", Namespace: "prod"},
+		Spec:     oam.ApplicationSpec{Components: []oam.Component{{Name: "api", Type: "claiming"}}},
+	}
+	_, _, err := transformer.TransformWithPolicy(app, oam.TransformContext{
+		Domain: kurelDomain, Classes: []oam.ClusterClass{{Name: "vault", Type: storeKind, Default: true}},
+	})
+	if err == nil || !strings.Contains(err.Error(), "api-creds") {
+		t.Errorf("err = %v, want the second writer of Secret api-creds refused", err)
 	}
 }
 

@@ -354,6 +354,18 @@ type ComponentPlatformNeeds interface {
 	PlatformNeedsFor(component *Component) []PlatformNeed
 }
 
+// TraitPlatformNeeds is ComponentPlatformNeeds for a TraitHandler whose platform
+// needs depend on the trait: the secret trait needs the External Secrets API
+// only when it writes an ExternalSecret. PolicyResult.PlatformNeeds reads
+// PlatformNeedsForTrait, in place of the handler's static list, for each trait
+// of that type that is applied, given the trait as Apply receives it, its
+// classes resolved (Trait.Class). It must not mutate the trait, and it reports a
+// need it cannot tell for sure as the static list would.
+// ContractMetadata.PlatformNeeds stays the declaration published for discovery.
+type TraitPlatformNeeds interface {
+	PlatformNeedsForTrait(trait Trait) []PlatformNeed
+}
+
 // ComponentNamed is an optional interface for trait/component sub-app
 // ApplicationConfig types that expose the OAM component they were emitted for.
 // Consumers use it to attribute each emitted resource to its owning component

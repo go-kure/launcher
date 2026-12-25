@@ -39,7 +39,8 @@ type PolicyResult struct {
 	// rule that emits a component or a trait only for some properties adds its
 	// need only then (a trait rule's own declaration is not read, the trait it
 	// lowered into is), and a component handler that implements
-	// ComponentPlatformNeeds answers for each component by its properties. A
+	// ComponentPlatformNeeds answers for each component by its properties, and a
+	// trait handler that implements TraitPlatformNeeds for each trait. A
 	// capability a component and its trait both declare is one name. A component
 	// a trait lowering rule emits is among them; a sub-application a trait adds
 	// after lowering is not, as it is no component of the lowered document, but

@@ -72,6 +72,9 @@ type TransformContext struct {
 	PackageBuild bool
 	// classResolutions collects what PolicyResult.Classes reports.
 	classResolutions *[]ClassResolution
+	// traitNeeds collects what the TraitPlatformNeeds handlers answer for the
+	// traits they are given, part of PolicyResult.PlatformNeeds.
+	traitNeeds *[]PlatformNeed
 	// warn is the Transformer's warning handler, for LoweringContext.Warnf.
 	warn func(string)
 	// TargetVersion is the Kubernetes release of the cluster the objects are for,
@@ -1154,7 +1157,13 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	ctx.imageLevel = ImageReferenceLevelOf(ctx.Policy)
 	ctx.sourceLevel = SourceReferenceLevelOf(ctx.Policy)
 	ctx.consumedCapabilities = make(map[string]struct{})
-	ctx.classResolutions = &[]ClassResolution{}
+	// One allocation for both lists: a run without provenance allocates no more
+	// than before (TestProvenance_ZeroCostOff).
+	collected := &struct {
+		classes []ClassResolution
+		needs   []PlatformNeed
+	}{classes: []ClassResolution{}}
+	ctx.classResolutions, ctx.traitNeeds = &collected.classes, &collected.needs
 	ctx.warn = t.warnHandler
 	ctx.subAppDecorations = &[]subAppDecoration{}
 	ctx.traitSubApps = &[]traitSubApps{}
@@ -1448,7 +1457,7 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 		sort.Strings(keys)
 		policyResult.ConsumedCapabilities = keys
 	}
-	policyResult.PlatformNeeds = t.platformNeeds(app)
+	policyResult.PlatformNeeds = t.platformNeeds(app, *ctx.traitNeeds)
 	if len(*ctx.classResolutions) > 0 {
 		policyResult.Classes = *ctx.classResolutions
 	}
@@ -1461,14 +1470,15 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 // declare: what ComponentPlatformNeeds answers for the component when the handler
 // implements it, else the handler's ContractMetadata.PlatformNeeds, and for each
 // trait the trait handler's ContractMetadata.PlatformNeeds
-// (go-kure/launcher#2036). It is what the application emits, not what a
+// (go-kure/launcher#2036), unless the handler implements TraitPlatformNeeds: its
+// answers are traitNeeds, taken as each trait was applied. It is what the application emits, not what a
 // lowering rule may emit: a trait lowering rule's own declaration is not read,
 // as the trait it lowered into is the one on the component by now. A need that a
 // component and its trait both declare is one name. nil when nothing is declared.
 // A component whose Kind has no handler or no contract, and a trait with none,
 // declares none (createApplications has refused an unknown Component Kind, and
 // applyEntryTraits an unknown Trait Kind, by now).
-func (t *Transformer) platformNeeds(app *Application) []string {
+func (t *Transformer) platformNeeds(app *Application, traitNeeds []PlatformNeed) []string {
 	set := make(map[string]struct{})
 	add := func(needs []PlatformNeed) {
 		for _, need := range needs {
@@ -1486,11 +1496,16 @@ func (t *Transformer) platformNeeds(app *Application) []string {
 			add(handler.ContractMetadata().PlatformNeeds)
 		}
 		for j := range component.Traits {
-			if handler, ok := t.findTraitHandler(component.Traits[j].Type).(ContractDescriber); ok {
-				add(handler.ContractMetadata().PlatformNeeds)
+			handler := t.findTraitHandler(component.Traits[j].Type)
+			if _, ok := handler.(TraitPlatformNeeds); ok {
+				continue
+			}
+			if d, ok := handler.(ContractDescriber); ok {
+				add(d.ContractMetadata().PlatformNeeds)
 			}
 		}
 	}
+	add(traitNeeds)
 	if len(set) == 0 {
 		return nil
 	}
@@ -2232,6 +2247,9 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				}
 				resolved.classes = classes
 				resolved.classAliases = aliases
+			}
+			if p, ok := handler.(TraitPlatformNeeds); ok && ctx.traitNeeds != nil {
+				*ctx.traitNeeds = append(*ctx.traitNeeds, p.PlatformNeedsForTrait(resolved)...)
 			}
 			// What the trait's handler resolves its names through. A decorating
 			// trait keeps it for its later Apply calls (decorateSubApplications),
