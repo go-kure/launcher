@@ -155,6 +155,9 @@ func validateClusterClasses(classes []ClusterClass) error {
 		if err := validateClusterAuth(at+".auth", c.Auth); err != nil {
 			return err
 		}
+		if err := checkKeyPattern(c.KeyPattern); err != nil {
+			return refuse("keyPattern", "%v", err)
+		}
 		id := [3]string{c.Type, c.Namespace, c.Name}
 		if names[id] {
 			return refuse("name", "the %s %q is listed twice", c.Type, c.Name)
@@ -357,6 +360,47 @@ func (f *ClusterFacts) Fact(name string) (string, bool) {
 		"provider":    f.Provider,
 	}[name]
 	return value, value != ""
+}
+
+// keyPatternPlaceholders are what a ClusterSecretStore's keyPattern is filled
+// with: the application's namespace and name, and the secret's name.
+var keyPatternPlaceholders = []string{"{namespace}", "{name}", "{secret}"}
+
+// checkKeyPattern returns what is wrong with a keyPattern: a brace that is no
+// part of a placeholder would end up in the key of every secret.
+func checkKeyPattern(pattern string) error {
+	rest := pattern
+	for _, p := range keyPatternPlaceholders {
+		// A space, not nothing: the halves left around a placeholder must not
+		// join into another one.
+		rest = strings.ReplaceAll(rest, p, " ")
+	}
+	if strings.ContainsAny(rest, "{}") {
+		return errors.Errorf("keyPattern %q holds a brace that is not one of the placeholders %s", pattern, strings.Join(keyPatternPlaceholders, ", "))
+	}
+	return nil
+}
+
+// refuseEmptyKeyPatterns refuses a keyPattern written empty, which the typed
+// decode reads as one left out.
+func refuseEmptyKeyPatterns(data []byte) error {
+	var written struct {
+		Spec struct {
+			Classes []struct {
+				KeyPattern *string `yaml:"keyPattern"`
+			} `yaml:"classes"`
+		} `yaml:"spec"`
+	}
+	if err := yaml.Unmarshal(data, &written); err != nil {
+		return errors.Wrap(err, "parsing ClusterProfile")
+	}
+	for i, c := range written.Spec.Classes {
+		if c.KeyPattern != nil && *c.KeyPattern == "" {
+			field := fmt.Sprintf("spec.classes[%d].keyPattern", i)
+			return profileValidationError(field, field+": empty; write a pattern or leave the key out")
+		}
+	}
+	return nil
 }
 
 // refuseNulls refuses a null, as a key or as a value, in the fields that state

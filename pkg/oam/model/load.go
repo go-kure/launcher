@@ -497,6 +497,9 @@ func validateSchema(path string, s oam.PropertySchema) error {
 	if s.Of != nil && s.Type != oam.PropertyTypeClass {
 		return invalid(path, "`of` is only for type: class, the type that names class kinds")
 	}
+	if s.OfOptional {
+		return invalid(path, "ofOptional is for a string that takes a class by its name, which an input of a model or a trait cannot")
+	}
 	if s.Required && s.Default != nil {
 		return invalid(path, "default and required are both set, want one: a field with a default is never missing")
 	}

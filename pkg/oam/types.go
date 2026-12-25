@@ -215,6 +215,9 @@ type Trait struct {
 	// selectors is Component.selectors for a trait, set on the copy the
 	// Transformer hands a handler's Apply.
 	selectors selectorScope
+	// classes is what Trait.Class returns, set on the copy the Transformer hands a
+	// handler's Apply.
+	classes map[string]ClusterClass
 	// storageClass is what Trait.SetStorageClassName set.
 	storageClass *string
 	// objectName is what Trait.SetObjectName set.

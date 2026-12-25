@@ -543,6 +543,12 @@ it, so it is refused. A `string` with `of` takes exactly one class type
 (`oam.CheckNamedClassSchema`), and a written name that two classes of that type carry, as two
 Gateways in two namespaces may, is refused.
 
+A schema that sets `PropertySchema.OfOptional` on such a `string` says the trait can do without the
+class: unwritten, on a profile that lists no class of the kind, the property stays out, and
+`CanFill` reports no gap. A written name, and classes with no default, are refused as without it.
+
+A `TraitHandler` reads the class itself in `Apply` with `Trait.Class(property)`.
+
 The name of a class is not unique across kinds, so a `TraitLoweringRule` that needs the class
 itself, with its `namespace`, `hostnames` or `zones`, reads it with
 `LoweringContext.TraitClass(property)`, for a class property and for a `string` property with `of`.

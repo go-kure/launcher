@@ -131,6 +131,10 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
   name in each entry (letters, digits, `-` and `_`). **It works only with the
   ingress-nginx controller: with another controller the application stays open.**
 - A setting that the type does not take is refused, also when it is an empty list.
+- `keyPattern` names the store key of a secret. It may hold `{namespace}`, `{name}` (the
+  application) and `{secret}`. Another brace is refused, and so is a pattern written empty. A
+  pattern without `{secret}` gives all secrets of an application one store entry, so two keys of
+  one name read the same value.
 
 **Storage classes in a build.** A `pvc` trait writes `class: fast`, `bulk` or `shared`.
 `fast` and `bulk` take the class that serves them, else the default class, with a warning.

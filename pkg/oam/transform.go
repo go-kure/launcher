@@ -2227,13 +2227,15 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			if p, ok := handler.(PropertySchemaProvider); ok {
 				var err error
 				owner := classOwner{component: entry.component.Name, trait: trait.Type}
+				var classes map[string]ClusterClass
 				var aliases map[string]string
-				if resolved, _, aliases, err = t.resolveTraitClasses(owner, resolved, p.PropertySchema(), ctx, rec); err != nil {
+				if resolved, classes, aliases, err = t.resolveTraitClasses(owner, resolved, p.PropertySchema(), ctx, rec); err != nil {
 					return nil, &TransformError{
 						Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
 						Cause:   err,
 					}
 				}
+				resolved.classes = classes
 				resolved.classAliases = aliases
 			}
 			// What the trait's handler resolves its names through. A decorating
