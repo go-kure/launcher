@@ -12,19 +12,24 @@ import (
 
 const defsPrefix = "#/$defs/"
 
-// Share returns a document that says what document says and holds equal parts
+// Share returns a document that says what document says and holds repeated parts
 // once, under "$defs", with a "$ref" of the form "#/$defs/<name>" at each place.
 // A name is made of letters, digits, ".", "_" and "-", and nothing stands beside
-// a "$ref". A "$ref" stands only as a value of "properties", as "items" or as
-// "additionalProperties": what stands under "allOf", "anyOf", "oneOf", "not",
-// "if", "then" or "else" stays inline. A part moves where it stands at least
-// twice in what is written and holding it once makes the JSON shorter, and the
-// result is never longer than document.
+// a "$ref" that Share writes. It writes one only as a value of "properties", as
+// "items" or as "additionalProperties": what stands under "allOf", "anyOf",
+// "oneOf", "not", "if", "then" or "else" stays inline.
+//
+// A part moves where it stands at least twice in what is written and its size,
+// written out in full, says that holding it once is shorter. Where a part it
+// holds moves too, that judgment can lose some bytes. The result as a whole is
+// never longer than document.
 //
 // Give it a finished document, with every key the caller adds: two parts are
 // equal where their JSON is, every key counting. document is not changed, and
 // the result is new maps and lists, as JSON reads them. A document that already
 // holds "$ref", "$defs" or "$dynamicRef", or "$id" below its root, is an error.
+// Share looks for these at the root and in every schema under the keywords named
+// above; what stands under any other keyword is copied unread.
 func Share(document map[string]any) (map[string]any, error) {
 	root, err := ownCopy(document)
 	if err != nil {
