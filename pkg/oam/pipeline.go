@@ -1,6 +1,9 @@
 package oam
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // PolicyHandler dispatches a single OAM policy document during pipeline execution.
 //
@@ -119,7 +122,8 @@ type RequiredSecretKey struct {
 	// Property is the store's property the key is filled from; "" without a
 	// store.
 	Property string
-	// Required says a pod does not start without the key.
+	// Required is the declaration's `required`. A pod that reads the key as an
+	// environment variable or a file does not start without a required one.
 	Required bool
 }
 
@@ -128,6 +132,8 @@ type RequiredSecretKey struct {
 // does nothing on any trait but the one a handler's Apply is handed.
 func (t Trait) AddRequiredSecret(secret RequiredSecret) {
 	if t.requiredSecrets != nil {
+		// The result keeps no memory of the caller's.
+		secret.Keys = slices.Clone(secret.Keys)
 		*t.requiredSecrets = append(*t.requiredSecrets, secret)
 	}
 }
