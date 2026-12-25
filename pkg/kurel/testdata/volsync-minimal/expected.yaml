@@ -1,3 +1,4 @@
+warning: component "db" trait "volsync": no VolumeSnapshotClass class is named, so the snapshot takes the cluster's default VolumeSnapshotClass
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:

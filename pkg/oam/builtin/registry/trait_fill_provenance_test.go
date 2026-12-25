@@ -130,6 +130,11 @@ func traitFillCases() []traitFillCase {
 	vsrc := with(with(vsr, "fast", "storageClassName"), "csi-snapclass", "volumeSnapshotClassName")
 	add("volsync", "", "restore.storageClassName", vsrc, nil, "own-fast", "restore", "storageClassName")
 	add("volsync", "", "restore.volumeSnapshotClassName", vsrc, nil, "own-snapclass", "restore", "volumeSnapshotClassName")
+	// The VolumeSnapshotClass those two traits write is one the profile lists.
+	snapshots := []oam.ClusterClass{{Name: "csi-snapclass", Type: "snapshot.storage.k8s.io/v1/VolumeSnapshotClass", Default: true}}
+	for i := len(cases) - 2; i < len(cases); i++ {
+		cases[i].omitted.classes, cases[i].written.classes = snapshots, snapshots
+	}
 
 	add("scaler", "cpuUtilization", "cpuUtilization", map[string]any{"minReplicas": 2, "maxReplicas": 5}, nil, 70, "cpuUtilization")
 

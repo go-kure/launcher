@@ -216,6 +216,7 @@ func derivedRows() []derivedRow {
 	expose := map[string]any{"hostnames": []any{"a.example.com"}}
 	volsync := map[string]any{"sourcePVC": "data", "schedule": "0 3 * * *", "storageClassName": "fast",
 		"volumeSnapshotClassName": "snap", "restore": map[string]any{"capacity": "1Gi"}}
+	snapshots := []oam.ClusterClass{{Type: "snapshot.storage.k8s.io/v1/VolumeSnapshotClass", Name: "snap", Default: true}}
 	secret := map[string]any{"secretName": "db", "store": "vault", "data": []any{map[string]any{"secretKey": "password"}}}
 	rules := []any{map[string]any{"apiGroups": []any{""}, "resources": []any{"pods"}, "verbs": []any{"get"}}}
 	groups := []any{map[string]any{"name": "g", "rules": []any{map[string]any{"alert": "A", "expr": "up == 0"}}}}
@@ -355,11 +356,11 @@ func derivedRows() []derivedRow {
 			write: derivedFixed([]any{map[string]any{"host": "a.example.com", "paths": []any{map[string]any{}}}}),
 			other: []any{map[string]any{"host": "b.example.com", "paths": []any{map[string]any{}}}}},
 
-		{trait: true, types: []string{"volsync"}, path: "name", named: true, doc: derivedOnTrait(volsync), write: derivedFixed("data-backup"), other: "elsewhere"},
-		{trait: true, types: []string{"volsync"}, path: "repository", doc: derivedOnTrait(volsync), write: derivedSuffixed("-volsync-secret"), other: "elsewhere"},
-		{trait: true, types: []string{"volsync"}, path: "restore.name", named: true, doc: derivedOnTrait(volsync), write: derivedFixed("data-restore"), other: "elsewhere"},
-		{trait: true, types: []string{"volsync"}, path: "restore.storageClassName", doc: derivedOnTrait(volsync), write: derivedFixed("fast"), other: "slow"},
-		{trait: true, types: []string{"volsync"}, path: "restore.volumeSnapshotClassName", doc: derivedOnTrait(volsync), write: derivedFixed("snap"), other: "elsewhere"},
+		{trait: true, types: []string{"volsync"}, path: "name", named: true, doc: derivedOnTrait(volsync), classes: snapshots, write: derivedFixed("data-backup"), other: "elsewhere"},
+		{trait: true, types: []string{"volsync"}, path: "repository", doc: derivedOnTrait(volsync), classes: snapshots, write: derivedSuffixed("-volsync-secret"), other: "elsewhere"},
+		{trait: true, types: []string{"volsync"}, path: "restore.name", named: true, doc: derivedOnTrait(volsync), classes: snapshots, write: derivedFixed("data-restore"), other: "elsewhere"},
+		{trait: true, types: []string{"volsync"}, path: "restore.storageClassName", doc: derivedOnTrait(volsync), classes: snapshots, write: derivedFixed("fast"), other: "slow"},
+		{trait: true, types: []string{"volsync"}, path: "restore.volumeSnapshotClassName", doc: derivedOnTrait(volsync), classes: snapshots, write: derivedFixed("snap"), other: "elsewhere"},
 		{trait: true, types: []string{"scaler"}, path: "hpaName", named: true, doc: derivedOnTrait(map[string]any{"minReplicas": 2, "maxReplicas": 5}),
 			write: derivedSuffixed("-hpa"), other: "elsewhere"},
 		{trait: true, types: []string{"scaler"}, path: "pdbName", named: true, doc: derivedOnTrait(map[string]any{"minReplicas": 2, "maxReplicas": 5, "enablePDB": true}),
