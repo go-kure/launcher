@@ -1,6 +1,7 @@
 package kurel
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -247,73 +248,111 @@ func TestSecretTrait_Refusals(t *testing.T) {
 	}
 }
 
-// Nothing is mounted below a file where one of the two mounts is the secret
-// trait's, whichever trait runs first. What a file is comes from the volume. Two
-// mounts the trait has no part in are left as they are.
+// Nothing is mounted below a file a secret trait mounts, in the containers it
+// writes to, whatever mounts there and whichever trait runs first. What another
+// mount makes a file is not judged.
 func TestSecretTrait_NothingBelowAFile(t *testing.T) {
-	const (
-		cm     = "type: configMap, configMapName: settings"
-		cmPath = "type: configMap, configMap: {name: settings, items: [{key: ca, path: dir/ca}]}"
-		proj   = "type: projected, projected: {sources: [{secret: {name: certs}}]}"
-		projAt = "type: projected, projected: {sources: [{secret: {name: certs, items: [{key: ca, path: dir/ca}]}}]}"
-	)
+	const cm = "type: configMap, configMapName: settings"
+	secretTrait := func(name, keys, more string) string {
+		return "        - type: secret\n          properties: {name: " + name + ", keys: [" + keys + "]" + more + "}\n"
+	}
+	volumeTrait := func(name, mount string) string {
+		return "        - type: volume\n          properties: {name: " + name + ", " + cm + ", " + mount + "}\n"
+	}
+	// refusal is the two paths of the message, "" where the build is accepted.
+	refusal := func(lower, upper string) string {
+		return `mountPath "` + lower + `" is below "` + upper + `", a file this trait mounts`
+	}
+	tls := secretTrait("db", "{key: a, file: /tls}", "")
 	for _, tc := range []struct {
-		name string
-		// file is the secret trait's, mount the volume trait's; each goes to
-		// the container named, the main one where it is empty.
-		file, secretIn, mount, mountIn string
-		// lower and upper are the two paths of the refusal, "" where the build
-		// is accepted.
-		lower, upper string
+		name          string
+		first, second string
+		want          string
 	}{
-		{"below the secret's file", "/tls", "", cm + ", mountPath: /tls/ca, subPath: ca", "", "/tls/ca", "/tls"},
-		{"a directory below the secret's file", "/tls", "", cm + ", mountPath: /tls/ca", "", "/tls/ca", "/tls"},
-		{"below the secret's file in an init container", "/tls", "setup", cm + ", mountPath: /tls/ca", "setup", "/tls/ca", "/tls"},
-		{"below a key of a volume without items", "/tls/client", "", cm + ", mountPath: /tls, subPath: ca", "", "/tls/client", "/tls"},
-		{"below a key in an init container", "/tls/client", "setup", cm + ", mountPath: /tls, subPath: ca", "setup", "/tls/client", "/tls"},
-		{"below a literal subPathExpr", "/tls/client", "", cm + ", mountPath: /tls, subPathExpr: ca", "", "/tls/client", "/tls"},
-		{"below an item's path", "/tls/client", "", cmPath + ", mountPath: /tls, subPath: dir/ca", "", "/tls/client", "/tls"},
-		{"below a directory of the items", "/tls/client", "", cmPath + ", mountPath: /tls, subPath: dir", "", "", ""},
-		{"below a key of a projected volume", "/tls/client", "", proj + ", mountPath: /tls, subPath: ca", "", "/tls/client", "/tls"},
-		{"below a directory of a projected volume", "/tls/client", "", projAt + ", mountPath: /tls, subPath: dir", "", "", ""},
-		{"below a whole volume", "/tls/client", "", cm + ", mountPath: /tls", "", "", ""},
-		{"below a subPath no key can name", "/tls/client", "", cm + ", mountPath: /tls, subPath: no/key", "", "", ""},
-		{"above, in another container", "/tls", "", cm + ", mountPath: /tls/ca", "setup", "", ""},
+		{"below the file", tls, volumeTrait("cfg", "mountPath: /tls/ca, subPath: ca"), refusal("/tls/ca", "/tls")},
+		{"a directory below the file", tls, volumeTrait("cfg", "mountPath: /tls/ca"), refusal("/tls/ca", "/tls")},
+		{"a relative mount path", tls, volumeTrait("cfg", "mountPath: tls/ca"), refusal("tls/ca", "/tls")},
+		{"an unclean mount path", tls, volumeTrait("cfg", "mountPath: /tls/./ca"), refusal("/tls/./ca", "/tls")},
+		{
+			"in an init container",
+			secretTrait("db", "{key: a, file: /tls}", ", container: setup"),
+			volumeTrait("cfg", "mountPath: /tls/ca, container: setup"),
+			refusal("/tls/ca", "/tls"),
+		},
+		{"the file of another secret", tls, secretTrait("other", "{key: a, file: /tls/client}", ""), refusal("/tls/client", "/tls")},
+		{"a path that only shares a prefix", tls, volumeTrait("cfg", "mountPath: /tls2"), ""},
+		{"in a container the trait does not write to", tls, volumeTrait("cfg", "mountPath: /tls/ca, container: setup"), ""},
+		{
+			"below a file another mount puts there",
+			secretTrait("db", "{key: a, file: /tls/client}", ""),
+			volumeTrait("cfg", "mountPath: /tls, subPath: ca"),
+			"",
+		},
 	} {
-		container := func(name string) string {
-			if name == "" {
-				return ""
-			}
-			return ", container: " + name
-		}
-		secret := "        - type: secret\n          properties: {name: db, keys: [{key: a, file: " + tc.file + "}]" + container(tc.secretIn) + "}\n"
-		volume := "        - type: volume\n          properties: {name: cfg, " + tc.mount + container(tc.mountIn) + "}\n"
 		for _, order := range []struct{ name, traits string }{
-			{"secret first", secret + volume},
-			{"volume first", volume + secret},
+			{"as written", tc.first + tc.second},
+			{"reversed", tc.second + tc.first},
 		} {
 			t.Run(tc.name+", "+order.name, func(t *testing.T) {
-				app := nothingBelowApp + order.traits
-				_, _, err := buildPVCDocsWithProfile(t, app, classlessProfile)
-				if tc.lower == "" {
-					if err != nil {
-						t.Fatalf("build: %v", err)
-					}
-					return
-				}
-				want := `mountPath "` + tc.lower + `" is below "` + tc.upper + `", which is a file`
-				if err == nil || !strings.Contains(err.Error(), want) {
-					t.Errorf("err = %v, want it to contain %q", err, want)
+				_, _, err := buildPVCDocsWithProfile(t, nothingBelowApp+order.traits, classlessProfile)
+				switch {
+				case tc.want == "" && err != nil:
+					t.Fatalf("build: %v", err)
+				case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+					t.Errorf("err = %v, want it to contain %q", err, tc.want)
 				}
 			})
 		}
 	}
 
+	t.Run("two keys of one trait", func(t *testing.T) {
+		app := nothingBelowApp + secretTrait("db", "{key: a, file: /tls}, {key: b, file: /tls/client}", "")
+		want := refusal("/tls/client", "/tls")
+		if _, _, err := buildPVCDocsWithProfile(t, app, classlessProfile); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want it to contain %q", err, want)
+		}
+	})
+
 	t.Run("two mounts of the author's beside the trait", func(t *testing.T) {
-		app := nothingBelowApp +
-			"        - type: secret\n          properties: {name: db, keys: [{key: a, file: /etc/db/a}]}\n" +
-			"        - type: volume\n          properties: {name: cfg, " + cm + ", mountPath: /tls, subPath: ca}\n" +
-			"        - type: volume\n          properties: {name: more, " + cm + ", mountPath: /tls/more}\n"
+		app := nothingBelowApp + secretTrait("db", "{key: a, file: /etc/db/a}", "") +
+			volumeTrait("cfg", "mountPath: /tls, subPath: ca") + volumeTrait("more", "mountPath: /tls/more")
+		if _, _, err := buildPVCDocsWithProfile(t, app, classlessProfile); err != nil {
+			t.Fatalf("build: %v", err)
+		}
+	})
+
+	// A second workload of the source has mounts that look like the trait's own:
+	// it was not written to, so it is left as it is.
+	t.Run("a workload the trait was not applied to", func(t *testing.T) {
+		const deployment = `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: %s
+spec:
+  selector: {matchLabels: {app: %[1]s}}
+  template:
+    metadata: {labels: {app: %[1]s}}
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/example/app:v1.0.0
+`
+		const lookAlike = `          volumeMounts:
+            - {name: secret-db, mountPath: /tls, subPath: a}
+            - {name: other, mountPath: /tls/client}
+      volumes:
+        - {name: secret-db, configMap: {name: settings}}
+        - {name: other, configMap: {name: settings}}
+`
+		app := `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: shop
+  namespace: prod
+spec:
+  components:
+` + manifestsInline("raw", fmt.Sprintf(deployment, "one")+"---\n"+fmt.Sprintf(deployment, "two")+lookAlike) +
+			"      traits:\n" + secretTrait("db", "{key: a, file: /tls}", ", workload: Deployment/one, container: app")
 		if _, _, err := buildPVCDocsWithProfile(t, app, classlessProfile); err != nil {
 			t.Fatalf("build: %v", err)
 		}
