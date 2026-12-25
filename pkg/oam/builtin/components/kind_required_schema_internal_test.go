@@ -45,14 +45,7 @@ func schemaNode(schema map[string]oam.PropertySchema, path string) (oam.Property
 // nestedRefusedUnpublished lists, by kind component and path, the nested fields
 // a kind refuses unauthored (apiSetKinds) that its schema does not publish as
 // required, each with the reason.
-var nestedRefusedUnpublished = map[string]string{
-	"vm-alertmanager-config receivers[].webex_configs[].room_id": vmNotFullDepth,
-	"vm-alertmanager-config time_intervals[].name":               vmNotFullDepth,
-}
-
-// vmNotFullDepth is why a field of vm-alertmanager-config is excepted; the
-// change that publishes the VictoriaMetrics kinds in full removes it.
-const vmNotFullDepth = "the kind's schema declares no field there; publishing the VictoriaMetrics kinds in full removes this exception"
+var nestedRefusedUnpublished = map[string]string{}
 
 // TestAPISetKinds_NestedRefusedIsPublished holds each nested field a row of
 // apiSetKinds lists as refused to the kind's published schema: Required there,
