@@ -136,7 +136,8 @@ var fieldSets = map[reflect.Type]map[string][]any{
 	reflect.TypeFor[helmv2.WaitStrategy]():      {"name": enumValues(orEmpty([]string{"legacy", "poller"}))},
 	reflect.TypeFor[fluxmeta.ValuesReference](): {"kind": enumValues([]string{"ConfigMap", "Secret"})},
 	reflect.TypeFor[mdbv1.BootstrapFrom](): {
-		"backupContentType": enumValues([]string{"Logical", "Physical"}),
+		// "" is taken with a point in time recovery and refused otherwise (mariadbZerosOf).
+		"backupContentType": enumValues(orEmpty([]string{"Logical", "Physical"})),
 		"logLevel":          enumValues(mariadbLogLevels),
 	},
 	reflect.TypeFor[mdbv1.Container]():       {"imagePullPolicy": enumValues(orEmpty(pullPolicies))},
