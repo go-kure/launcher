@@ -15,7 +15,7 @@ consumer can offer the values as a selection. That holds for every property the 
 declares, and for the fields one level inside an object or list item it leaves open
 (`strategy.type`, `privateKey.algorithm`, `webhooks[].failurePolicy`): the schema declares
 those fields, and the object stays open for its other keys. A kind of the core Kubernetes API,
-of the Gateway API, of cert-manager, of External Secrets, of CloudNativePG, of Flux or of the Flux Operator, and a `servicemonitor`, `podmonitor`, `prometheus-probe` or `prometheusrule`, declares its fixed sets at every depth (below); on another kind, a field
+of the Gateway API, of cert-manager, of External Secrets, of CloudNativePG, of the Prometheus operator, of Flux or of the Flux Operator declares its fixed sets at every depth (below); on another kind, a field
 further down that the schema does not declare is left to the API server. The values are what the API server's
 validation accepts for that field: the CRD's enum, else the constants of the linked API type,
 narrowed where the validation takes fewer (a webhook's `sideEffects` is `None` or
@@ -31,7 +31,9 @@ name (an extended resource is domain-prefixed; a container's `resizePolicy[].res
 `cpu` or `memory`). Nor does the `operator` of a namespace selector's match expression on a
 `gateway` or a `listenerset`, nor of an `imageupdateautomation`'s `policySelector`, a
 `resourcesetinputprovider`'s `selectors`, a `servicemonitor`'s or `podmonitor`'s `selector` or a
-`prometheus-probe`'s `targets.ingress.selector`: their CRDs put no set on it. The
+`prometheus-probe`'s `targets.ingress.selector`: their CRDs put no set on it. Where a CRD
+of `prometheus`, `alertmanager` or `thanosruler` puts no set on a field of a Kubernetes type
+their pods, storage or selectors reuse, none is published either. The
 values are in `fixed_sets.go` and `nested_sets.go`
 (`pkg/oam/builtin/components`), and `TestKindEnums_DeclareEveryFixedSet` fails on a fixed set
 without an `enum` and on an `enum` that differs from its source.
@@ -148,9 +150,23 @@ full depth too, with descriptions, fixed sets and the
 still builds does not change. A value outside a set the schema did not publish before is now refused
 by the schema check: a misspelled `relabelings[].action` or `tlsConfig.minVersion` of a monitor
 endpoint built before, and only the API server refused it. A field marked required and left out was
-refused before too, and is now refused by the schema check. The other kinds of the operator
-(`prometheus`, `alertmanager`, `thanosruler`) declare their top-level properties and leave the
-structured ones open.
+refused before too, and is now refused by the schema check.
+
+`prometheus`, `alertmanager` and `thanosruler` publish their fields to the full depth in the same
+way. Three things differ from their types:
+
+- **Not published**, because the build refuses it whenever it is set: on `prometheus`,
+  `thanos.baseImage`, `thanos.tag`, `thanos.sha`, and the `readOnly`, `recursiveReadOnly`,
+  `mountPropagation`, `subPath` and `subPathExpr` of a `thanos.volumeMounts` entry; on
+  `thanosruler`, the `azureAd.scope`, `azureAd.workloadIdentity`, `mode`,
+  `queueConfig.maxRetries` and `queueConfig.shardByLabels` of a `remoteWrite` entry. The `status`
+  of `storage.volumeClaimTemplate` is not published either: the cluster writes it.
+- **Not marked required**, because a document without it builds and the API server answers: a
+  restart rule's `action` and `exitCodes.operator`, and a projected pod certificate's `keyType`
+  and `signerName`.
+- **Refused but not marked**, where the refusal is about a pair or an entry and not one field: the
+  certificate and `keySecret` of `alertmanager`'s `clusterTLS.client`, and the `image` of a
+  `thanosruler` init container.
 
 ### MariaDB kinds
 
@@ -818,12 +834,12 @@ value may be unset leaves out an optional parent instead.
 
 The kinds published to full depth (the core Kubernetes, Gateway API, cert-manager, External
 Secrets, CloudNativePG, Flux, MariaDB job, Cilium, MetalLB and Garage kinds, and the Prometheus
-operator's scrape and rule kinds) require, under an optional parent too:
+operator kinds) require, under an optional parent too:
 
 - every generated path and every field a kind's own check refuses (`gateway`
-  `tls.backend.clientCertificateRef.name`), except the `username` and `password` of a `basicAuth`
-  on a `servicemonitor`, `podmonitor` or `prometheus-probe`: the build refuses a block that lacks
-  one of them, and the schema marks only the `key` below each;
+  `tls.backend.clientCertificateRef.name`), the `username` and `password` of a monitoring
+  `basicAuth` among them (the exceptions of the server kinds are under
+  [Prometheus operator scrape and rule kinds](#prometheus-operator-scrape-and-rule-kinds));
 - in the core kinds, every nested field the API type declares required and the API server
   refuses an object without (`ingress` `rules[].http.paths[].pathType`, a volume's `name`). A
   field the server accepts an object without, such as a volume's `iscsi.lun`, stays optional.

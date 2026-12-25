@@ -127,10 +127,6 @@ var enumOpenFields = map[string]bool{
 	"gateway.listeners[].allowedRoutes.namespaces.selector.matchExpressions[].operator":     true,
 	"listenerset.listeners[].allowedRoutes.namespaces.selector.matchExpressions[].operator": true,
 
-	"podmonitor.selector.matchExpressions[].operator":                       true,
-	"prometheus-probe.targets.ingress.selector.matchExpressions[].operator": true,
-	"servicemonitor.selector.matchExpressions[].operator":                   true,
-
 	"cilium-nodeconfig.nodeSelector.matchExpressions[].operator":                               true,
 	"metallb-bgpadvertisement.ipAddressPoolSelectors[].matchExpressions[].operator":            true,
 	"metallb-bgpadvertisement.nodeSelectors[].matchExpressions[].operator":                     true,
@@ -142,6 +138,9 @@ var enumOpenFields = map[string]bool{
 	"metallb-l2advertisement.nodeSelectors[].matchExpressions[].operator":                      true,
 	"metallb-l2advertisement.preferredNodeSelectors[].preference.matchExpressions[].operator":  true,
 	"metallb-l2advertisement.serviceSelectors[].matchExpressions[].operator":                   true,
+
+	// Not published: the operator passes it to Thanos at no version.
+	"thanosruler.remoteWrite[].mode": true,
 
 	// The hook parser takes HTTP or HTTPS in any letter case, which a fixed set
 	// would refuse, so none is published (go-kure/launcher#2069).
@@ -680,7 +679,8 @@ func (w *enumWalk) set(path string, owner reflect.Type, field string, typ reflec
 	if len(values) == 0 {
 		return
 	}
-	// The CRD of an External Secrets, CloudNativePG or MariaDB job kind decides:
+	// The CRD of an External Secrets, CloudNativePG, Prometheus operator or
+	// MariaDB job kind decides:
 	// where it has the field and puts no set on it, none has to be published.
 	crdDecides := slices.Contains(completedKinds, w.kind) || strings.HasPrefix(w.kind, "mariadb-")
 	if len(enum) == 0 && crdDecides && components.CRDHoldsNoSet(w.t, w.kind, path) {

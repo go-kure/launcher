@@ -3,6 +3,7 @@ package components
 import (
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -51,10 +52,20 @@ func (h *ThanosRulerHandler) ComponentObject() (schema.GroupKind, oam.ObjectScop
 	return monitoringKind(monitoringv1.ThanosRulerKind), oam.ObjectScopeNamespaced
 }
 
-// PropertySchema declares the top-level monitoringv1.ThanosRulerSpec fields by
-// their json names. Structured fields are open objects whose content is
-// checked by the strict decode, not by this schema.
+// PropertySchema publishes the fields of monitoringv1.ThanosRulerSpec to their
+// full depth, less the ones the kind refuses.
 func (h *ThanosRulerHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("thanosruler", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ThanosRulerHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("thanosruler", h.declaredSchema())
+}
+
+// declaredSchema is what the kind says of each of its fields by hand: the
+// top-level fields by their json names.
+func (h *ThanosRulerHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "ThanosRuler spec."
 	const decoded = " Decoded strictly into the Prometheus operator's API type: see "
 	const core = " Decoded strictly into the Kubernetes API type: see "
@@ -149,10 +160,11 @@ func (h *ThanosRulerHandler) PropertySchema() map[string]oam.PropertySchema {
 			"One container."+core+"Container in the Kubernetes API reference."),
 		"tracingConfig":     object("tracingConfig: the Secret key that holds the tracing configuration. Experimental upstream. tracingConfigFile takes precedence." + secretKey),
 		"tracingConfigFile": text("tracingConfigFile: the path, in the thanos-ruler container, of the tracing configuration file. Experimental upstream. Takes precedence over tracingConfig."),
-		thanosRulerExternalLabelsProperty: {
+		// The CRD's field is labels, so the depth pass does not reach this one.
+		thanosRulerExternalLabelsProperty: withAPIFields(oam.PropertySchema{
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: spec + "labels, published as externalLabels: the Prometheus external labels added to every series and alert the ruler yields, a map of label names to values. They are not Kubernetes labels: the labels property sets the ThanosRuler object's own, and the reserved-key and component-label checks of that property do not apply here.",
-		},
+		}, apiSchema(reflect.TypeFor[map[string]string](), "")),
 		"alertDropLabels": texts("alertDropLabels: the label names dropped from the alerts; thanos_ruler_replica is always dropped.",
 			"The name of one label."),
 		"externalPrefix":         text("externalPrefix: the path prefix under which Thanos Ruler is reached from outside, which the URLs it generates are built from."),

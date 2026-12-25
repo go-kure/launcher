@@ -53,11 +53,21 @@ func (h *AlertmanagerHandler) ComponentObject() (schema.GroupKind, oam.ObjectSco
 	return monitoringKind(monitoringv1.AlertmanagersKind), oam.ObjectScopeNamespaced
 }
 
-// PropertySchema declares the top-level monitoringv1.AlertmanagerSpec fields
-// by their json names, less baseImage, tag and sha, which the kind refuses
-// (validateAlertmanager). Structured fields are open objects whose content is
-// checked by the strict decode, not by this schema.
+// PropertySchema publishes the fields of monitoringv1.AlertmanagerSpec to their
+// full depth, less the ones the kind refuses.
 func (h *AlertmanagerHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("alertmanager", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *AlertmanagerHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("alertmanager", h.declaredSchema())
+}
+
+// declaredSchema is what the kind says of each of its fields by hand: the
+// top-level fields by their json names, less baseImage, tag and sha, which the
+// kind refuses (validateAlertmanager).
+func (h *AlertmanagerHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "Alertmanager spec."
 	const decoded = " Decoded strictly into the Prometheus operator's API type: see "
 	const core = " Decoded strictly into the Kubernetes API type: see "

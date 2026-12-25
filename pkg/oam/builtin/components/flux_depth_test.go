@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -86,15 +88,25 @@ var cloudNativePGKinds = []string{
 	"cnpg-publication", "cnpg-scheduledbackup", "cnpg-subscription",
 }
 
+// prometheusOperatorKinds are the component types of a Prometheus Operator API
+// type.
+var prometheusOperatorKinds = []string{
+	"alertmanager", "podmonitor", "prometheus", "prometheus-probe", "prometheusrule",
+	"servicemonitor", "thanosruler",
+}
+
 // completedKinds are the kinds whose documents are completed with what each
 // parent requires, and whose published schema is held strictly to the build.
-var completedKinds = slices.Concat(externalSecretKinds, cloudNativePGKinds)
+var completedKinds = slices.Concat(externalSecretKinds, cloudNativePGKinds, prometheusOperatorKinds)
 
 // depthKinds are the kinds whose full depth is held to what they build.
 func depthKinds(t *testing.T) []string {
 	t.Helper()
 	return append(fluxAPIKinds(t), completedKinds...)
 }
+
+// completedRoots holds, by kind, the schema completedDocument reads.
+var completedRoots sync.Map
 
 // completedDocument is a document of kind that holds what each parent of path
 // requires, for the kinds whose build refuses a parent without it.
@@ -103,8 +115,13 @@ func completedDocument(kind string, path []string) map[string]any {
 	if isStoreProviderPath(kind, strings.TrimSuffix(path[0], "[]")) {
 		base = map[string]any{}
 	}
-	root := oam.PropertySchema{Type: oam.PropertyTypeObject, Properties: registry.ComponentHandlers()[kind].(oam.PropertySchemaProvider).PropertySchema()}
-	props := completed(base, root, path[:len(path)-1]).(map[string]any)
+	// Fetched once per kind: PropertySchema answers a copy of the whole tree,
+	// and completed only reads it.
+	cached, ok := completedRoots.Load(kind)
+	if !ok {
+		cached, _ = completedRoots.LoadOrStore(kind, oam.PropertySchema{Type: oam.PropertyTypeObject, Properties: registry.ComponentHandlers()[kind].(oam.PropertySchemaProvider).PropertySchema()})
+	}
+	props := completed(base, cached.(oam.PropertySchema), path[:len(path)-1]).(map[string]any)
 	// The build asks a store for these, which the API would default.
 	for _, d := range [][]string{
 		{"provider", "vault", "version", "v2"},
@@ -131,7 +148,115 @@ func completedDocument(kind string, path []string) map[string]any {
 		object, _ := valueAtPath(props, []string{"target", "objects[]"})
 		delete(object.(map[string]any), "tablesInSchema")
 	}
+	// A claim template that is the volume in use is refused with a parent of
+	// its storage request nulled, so an emptyDir stands before it.
+	if slices.Contains(prometheusOperatorKinds, kind) && len(path) > 1 && path[0] == "storage" && path[1] != "emptyDir" {
+		if storage, ok := props["storage"].(map[string]any); ok {
+			storage["emptyDir"] = map[string]any{}
+		}
+	}
+	// A patch of a container the operator generates names no image, and the
+	// build then asks for the version of the one it patches.
+	if len(path) == 2 && path[1] == "image" {
+		generated := map[string]string{
+			"alertmanager containers[]":     "alertmanager",
+			"alertmanager initContainers[]": "init-config-reloader",
+			"prometheus containers[]":       "prometheus",
+			"prometheus initContainers[]":   "init-config-reloader",
+			"thanosruler containers[]":      "thanos-ruler",
+		}[kind+" "+path[0]]
+		if list, ok := props[strings.TrimSuffix(path[0], "[]")].([]any); ok && generated != "" {
+			list[0].(map[string]any)["name"] = generated
+			if kind == "alertmanager" {
+				props["version"] = "v0.35.1"
+			}
+		}
+	}
+	monitoringSiblings(kind, path, props)
 	return props
+}
+
+// monitoringSiblings writes into a document of a Prometheus operator kind what
+// its build asks beside the field at path, and leaves what the document holds.
+func monitoringSiblings(kind string, path []string, props map[string]any) {
+	if !slices.Contains(prometheusOperatorKinds, kind) {
+		return
+	}
+	set := func(at string, value any) {
+		keys := strings.Split(at, ".")
+		object := props
+		for _, key := range keys[:len(keys)-1] {
+			name, list := strings.CutSuffix(key, "[]")
+			if list {
+				object = object[name].([]any)[0].(map[string]any)
+				continue
+			}
+			next, ok := object[name].(map[string]any)
+			if !ok {
+				next = map[string]any{}
+				object[name] = next
+			}
+			object = next
+		}
+		if _, held := object[keys[len(keys)-1]]; !held {
+			object[keys[len(keys)-1]] = value
+		}
+	}
+	secretKey := func() map[string]any { return map[string]any{"name": "a", "key": "a"} }
+	at := strings.Join(path, ".")
+	has := func(at string) bool {
+		_, ok := valueAtPath(props, strings.Split(at, "."))
+		return ok
+	}
+	// A server takes each credential as a file path or as a reference, and a
+	// client as a reference alone; the other choice is the one a null leaves.
+	served := func(of string) {
+		switch {
+		case at == of+".certFile":
+			set(of+".cert", map[string]any{"secret": secretKey()})
+		case !has(of+".cert.secret") && !has(of+".cert.configMap"):
+			set(of+".certFile", "/c")
+		}
+		switch {
+		case at == of+".keyFile":
+			set(of+".keySecret", secretKey())
+		case !has(of + ".keySecret"):
+			set(of+".keyFile", "/k")
+		}
+	}
+	claim := func(of string) {
+		set(of+".spec.accessModes", []any{"ReadWriteOnce"})
+		set(of+".spec.resources.requests.storage", "1Gi")
+	}
+	switch {
+	case strings.HasPrefix(at, "clusterTLS."):
+		served("clusterTLS.server")
+		if !has("clusterTLS.client.cert.secret") && !has("clusterTLS.client.cert.configMap") {
+			set("clusterTLS.client.cert", map[string]any{})
+			set("clusterTLS.client.cert.secret", secretKey())
+		}
+		set("clusterTLS.client.keySecret", secretKey())
+	case strings.HasPrefix(at, "web.tlsConfig."):
+		served("web.tlsConfig")
+	case at == "storage.emptyDir", strings.HasPrefix(at, "storage.ephemeral."):
+		claim("storage.ephemeral.volumeClaimTemplate")
+	case strings.HasPrefix(at, "storage.volumeClaimTemplate."):
+		claim("storage.volumeClaimTemplate")
+	case strings.HasPrefix(at, "remoteWrite[].azureAd."):
+		for _, method := range []string{"managedIdentity", "oauth", "sdk"} {
+			if has("remoteWrite[].azureAd." + method) {
+				return
+			}
+		}
+		if path[2] == "managedIdentity" {
+			set("remoteWrite[].azureAd.sdk", map[string]any{"tenantId": "a"})
+		} else {
+			set("remoteWrite[].azureAd.managedIdentity", map[string]any{"clientId": "a"})
+		}
+	// The operator reads an Alertmanager API version for Prometheus 2 alone.
+	case at == "alerting.alertmanagers[].apiVersion":
+		set("version", "v2.55.0")
+	}
 }
 
 // outcome is what a document of kind builds, or the refusal of its build.
@@ -371,6 +496,17 @@ func saysAt(message, want string) bool {
 	return regexp.MustCompile(`(^| )(properties\.)?` + regexp.QuoteMeta(want)).MatchString(message)
 }
 
+// nullRefusedWith is, by kind and path, the refusal of a null that names a pair
+// or an entry and not the field, so the field is not published required: a
+// client's certificate and key stand together, and an init container the
+// operator merges into nothing names an image.
+var nullRefusedWith = map[string]string{
+	"alertmanager clusterTLS/client/cert":        "client key specified without client cert",
+	"alertmanager clusterTLS/client/cert/secret": "client key specified without client cert",
+	"alertmanager clusterTLS/client/keySecret":   "client cert specified without client key",
+	"thanosruler initContainers[]/image":         "names no image",
+}
+
 // A null at a published path does not turn a refused document into one that
 // builds, and does not change what it builds. The inert fields of a HelmChart
 // template are the exception, held by TestFluxDepth_InertChartFields.
@@ -383,8 +519,9 @@ func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
 			return map[string]any{"chart": map[string]any{"kind": "OCIRepository", "spec": map[string]any{"url": "oci://example.com/charts/c"}}}
 		},
 	}
-	compared := 0
-	for _, kind := range depthKinds(t) {
+	var compared atomic.Int64
+	// One subtest per kind, in parallel: a server kind has thousands of paths.
+	compare := func(t *testing.T, kind string) {
 		var paths []string
 		var walk func(path string, node oam.PropertySchema)
 		walk = func(path string, node oam.PropertySchema) {
@@ -433,7 +570,7 @@ func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
 					setAtPath(props, keys, nil)
 					return props
 				}
-				compared++
+				compared.Add(1)
 				// A null compares nothing where the document is refused without it.
 				// A store's choice of provider is all its document holds, and the
 				// build refuses a generator in a data entry whatever it holds.
@@ -457,7 +594,8 @@ func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
 						if err == nil {
 							err = checkedBuildErr
 						}
-						if !refusedAsRequired(err, path) {
+						with := nullRefusedWith[kind+" "+path]
+						if named := with != "" && strings.Contains(err.Error(), with); !named && !refusedAsRequired(err, path) {
 							t.Errorf("%s %s: a null is refused for another reason than that the field is required: %v", kind, path, err)
 						}
 					}
@@ -471,9 +609,17 @@ func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
 			}
 		}
 	}
+	t.Run("kinds", func(t *testing.T) {
+		for _, kind := range depthKinds(t) {
+			t.Run(kind, func(t *testing.T) {
+				t.Parallel()
+				compare(t, kind)
+			})
+		}
+	})
 	// A walk that finds no path passes every case above.
-	if compared < 500 {
-		t.Errorf("compared %d paths, want every nested path of the kinds", compared)
+	if n := compared.Load(); n < 500 {
+		t.Errorf("compared %d paths, want every nested path of the kinds", n)
 	}
 }
 

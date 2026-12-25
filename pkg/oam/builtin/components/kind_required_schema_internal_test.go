@@ -124,6 +124,9 @@ func TestKindSchemas_PublishNestedRequired(t *testing.T) {
 			checked++
 			node, ok := schemaNode(schema, path)
 			switch {
+			// The cluster writes a claim's status, so apiFields publishes no
+			// field of it; the build holds the marks of what is authored there.
+			case !ok && strings.HasPrefix(path, "storage.volumeClaimTemplate.status."):
 			case !ok:
 				_, hasRow := nestedRequiredTypes[component+" "+path]
 				t.Errorf("%s: %s is refused unauthored by the build, and the published schema does not declare it (nestedRequiredTypes row: %v; a gap with no row needs one)", component, path, hasRow)

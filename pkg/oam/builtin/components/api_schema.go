@@ -319,10 +319,13 @@ var apiDepthKinds = map[string]reflect.Type{
 	"clusterissuer": reflect.TypeFor[certv1.IssuerSpec](),
 	"issuer":        reflect.TypeFor[certv1.IssuerSpec](),
 
+	"alertmanager":     reflect.TypeFor[monitoringv1.AlertmanagerSpec](),
 	"podmonitor":       reflect.TypeFor[monitoringv1.PodMonitorSpec](),
+	"prometheus":       reflect.TypeFor[monitoringv1.PrometheusSpec](),
 	"prometheus-probe": reflect.TypeFor[monitoringv1.ProbeSpec](),
 	"prometheusrule":   reflect.TypeFor[monitoringv1.PrometheusRuleSpec](),
 	"servicemonitor":   reflect.TypeFor[monitoringv1.ServiceMonitorSpec](),
+	"thanosruler":      reflect.TypeFor[monitoringv1.ThanosRulerSpec](),
 
 	"clusterexternalsecret": reflect.TypeFor[esv1.ClusterExternalSecretSpec](),
 	"clustersecretstore":    reflect.TypeFor[esv1.SecretStoreSpec](),
@@ -471,6 +474,21 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 		selectorTakesAnyOperator(out["selector"])
 	case "prometheus-probe":
 		selectorTakesAnyOperator(out["targets"].Properties["ingress"].Properties["selector"])
+	// The type of a claim template's metadata and spec documents neither.
+	case "alertmanager", "prometheus", "thanosruler":
+		for path, desc := range monitoringClaimTemplateTexts {
+			out = changedAt(out, path, func(node oam.PropertySchema) oam.PropertySchema {
+				node.Description = desc
+				return node
+			})
+		}
+		out = withoutFieldsAt(out, monitoringServerUnpublished[kind])
+		for _, path := range monitoringServerUnmarked {
+			out = changedAt(out, path, func(node oam.PropertySchema) oam.PropertySchema {
+				node.Required = false
+				return node
+			})
+		}
 	// The External Secrets kinds refuse "" where the API server would replace it.
 	case "clustersecretstore", "secretstore":
 		selectorTakesAnyOperator(out["conditions"].Items.Properties["namespaceSelector"])
@@ -519,6 +537,7 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 		selectorTakesAnyOperator(*allocation["serviceSelectors"].Items)
 	}
 	out = withoutSetsAt(out, cnpgUnsetPaths[kind])
+	out = withoutSetsAt(out, monitoringServerUnsetPaths[kind])
 	// A CloudNativePG kind refuses "" where the operator would replace it.
 	if zeros, ok := cnpgRefusedZeros[kind]; ok {
 		// The Pooler's template is declared by the kind, with its own sets.
@@ -653,11 +672,128 @@ var (
 	}
 )
 
+// monitoringPodUnset are the nodes of the pod fields of a Prometheus,
+// Alertmanager or ThanosRuler below which their CRDs put no fixed set and the
+// reused Kubernetes type has one, as cnpgUnsetPaths.
+var monitoringPodUnset = []string{
+	"affinity",
+	"containers[].lifecycle",
+	"containers[].livenessProbe",
+	"containers[].ports",
+	"containers[].readinessProbe",
+	"containers[].resizePolicy",
+	"containers[].restartPolicyRules",
+	"containers[].securityContext",
+	"containers[].startupProbe",
+	"containers[].volumeMounts",
+	"initContainers[].lifecycle",
+	"initContainers[].livenessProbe",
+	"initContainers[].ports",
+	"initContainers[].readinessProbe",
+	"initContainers[].resizePolicy",
+	"initContainers[].restartPolicyRules",
+	"initContainers[].securityContext",
+	"initContainers[].startupProbe",
+	"initContainers[].volumeMounts",
+	"securityContext.appArmorProfile",
+	"securityContext.seccompProfile",
+	"storage",
+	"topologySpreadConstraints[].labelSelector",
+	"volumes",
+}
+
+// monitoringServerUnsetPaths are monitoringPodUnset and the label selectors and
+// further containers of each of the three kinds.
+// TestCRDSchemas_SetsTakeWhatTheCRDTakes holds the lists to the CRDs.
+var monitoringServerUnsetPaths = map[string][]string{
+	"alertmanager": slices.Concat(monitoringPodUnset, []string{
+		"alertmanagerConfigNamespaceSelector",
+		"alertmanagerConfigSelector",
+	}),
+	"prometheus": slices.Concat(monitoringPodUnset, []string{
+		"podMonitorNamespaceSelector",
+		"podMonitorSelector",
+		"probeNamespaceSelector",
+		"probeSelector",
+		"ruleNamespaceSelector",
+		"ruleSelector",
+		"scrapeConfigNamespaceSelector",
+		"scrapeConfigSelector",
+		"serviceMonitorNamespaceSelector",
+		"serviceMonitorSelector",
+		"thanos.volumeMounts",
+	}),
+	"thanosruler": slices.Concat(monitoringPodUnset, []string{
+		"ruleNamespaceSelector",
+		"ruleSelector",
+	}),
+}
+
 // withoutSetsAt returns schema with no fixed set at or below the node each of
 // paths names. Neither schema nor any node of it is modified.
 func withoutSetsAt(schema map[string]oam.PropertySchema, paths []string) map[string]oam.PropertySchema {
 	for _, path := range paths {
 		schema = changedAt(schema, path, withoutSets)
+	}
+	return schema
+}
+
+// monitoringServerUnpublished are, by kind, the fields below the top level that
+// the kind refuses whenever they are set, so none is published. The objects that
+// hold them stay open.
+var monitoringServerUnpublished = map[string][]string{
+	// Of a sidecar mount the operator copies the name and the mount path alone.
+	"prometheus": {
+		"thanos.baseImage",
+		"thanos.sha",
+		"thanos.tag",
+		"thanos.volumeMounts[].mountPropagation",
+		"thanos.volumeMounts[].readOnly",
+		"thanos.volumeMounts[].recursiveReadOnly",
+		"thanos.volumeMounts[].subPath",
+		"thanos.volumeMounts[].subPathExpr",
+	},
+	// The operator passes these to Thanos at no version
+	// (thanosRulerNeverReadFields).
+	"thanosruler": {
+		"remoteWrite[].azureAd.scope",
+		"remoteWrite[].azureAd.workloadIdentity",
+		"remoteWrite[].mode",
+		"remoteWrite[].queueConfig.maxRetries",
+		"remoteWrite[].queueConfig.shardByLabels",
+	},
+}
+
+// monitoringServerUnmarked are the fields of the server kinds' containers and
+// volumes that the API requires and these kinds pass through unchecked: a
+// document without one builds, so none is published Required.
+var monitoringServerUnmarked = []string{
+	"containers[].restartPolicyRules[].action",
+	"containers[].restartPolicyRules[].exitCodes.operator",
+	"initContainers[].restartPolicyRules[].action",
+	"initContainers[].restartPolicyRules[].exitCodes.operator",
+	"volumes[].projected.sources[].podCertificate.keyType",
+	"volumes[].projected.sources[].podCertificate.signerName",
+}
+
+// monitoringClaimTemplateTexts are the descriptions of the nodes of a server
+// kind's claim template whose type has none.
+var monitoringClaimTemplateTexts = map[string]string{
+	"storage.volumeClaimTemplate.metadata": "The name, labels and annotations of the claim template.",
+	"storage.volumeClaimTemplate.spec":     "What each claim asks for, a PersistentVolumeClaim's spec: access modes, resources, storage class and data source.",
+}
+
+// withoutFieldsAt returns schema without the field each path names, a path of at
+// least two names as changedAt takes it. Neither schema nor any node on the way
+// is modified.
+func withoutFieldsAt(schema map[string]oam.PropertySchema, paths []string) map[string]oam.PropertySchema {
+	for _, path := range paths {
+		i := strings.LastIndex(path, ".")
+		schema = changedAt(schema, path[:i], func(node oam.PropertySchema) oam.PropertySchema {
+			node.Properties = maps.Clone(node.Properties)
+			delete(node.Properties, path[i+1:])
+			return node
+		})
 	}
 	return schema
 }
