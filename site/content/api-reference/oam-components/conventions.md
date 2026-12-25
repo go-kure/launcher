@@ -217,10 +217,10 @@ published there.
 `vm-single`, `vl-agent`, `vl-single`, `vt-agent` and `vt-single` publish their fields to the full
 depth too, with descriptions and the fixed sets of the VictoriaMetrics operator's CRDs, and a
 required mark on each published field the build refuses left out, under an open object too.
-Some of those CRDs leave an object open (`affinity`; `serviceScrapeSpec` in the CRDs of the kinds
-other than `vt-agent`). The fields below an open object are published with their types and gain no
-fixed set from this. The other kinds of the operator
-declare their top-level properties and leave the structured ones open.
+Some of those CRDs leave an object open: `affinity`, and the `serviceScrapeSpec` of a kind that has
+one, `vt-agent` excepted. The fields below an open object are published with their types and gain no
+fixed set from this. The other kinds of the operator declare their top-level properties and leave
+the structured ones open.
 
 Build output does not change. A required field left out was refused before and is now refused by
 the schema check. A value of the wrong type is refused by the schema check at any depth. A value
