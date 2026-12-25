@@ -53,14 +53,14 @@ func TestRefusalEdges_EnumShowsNoUnreadableValue(t *testing.T) {
         ensure: `+value+"\n")
 	}
 	err := edgeBuildErr(t, app(`"https://user:EXAMPLE@example.test/"`))
-	if err == nil || !strings.Contains(err.Error(), "properties.ensure: value [a value that could not be shown] not in allowed set [present absent]") {
+	if err == nil || !strings.Contains(err.Error(), "properties.ensure: value [a value that could not be shown] not in allowed set [present]") {
 		t.Fatalf("got %v, want the enum refusal without the value", err)
 	}
 	if strings.Contains(err.Error(), "EXAMPLE") {
 		t.Errorf("the refusal carries the value: %v", err)
 	}
 	err = edgeBuildErr(t, app("maybe"))
-	if err == nil || !strings.Contains(err.Error(), "properties.ensure: value maybe not in allowed set [present absent]") {
+	if err == nil || !strings.Contains(err.Error(), "properties.ensure: value maybe not in allowed set [present]") {
 		t.Fatalf("got %v, want the readable value named", err)
 	}
 }
