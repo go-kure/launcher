@@ -1086,6 +1086,8 @@ var configContracts = map[string]configContract{
 	"fluxNamespaceInputObject":      {notForwarded: "a trait sub-application contract the late-maker check reads before the wrap"},
 	"synthesizedPolicy":             {notForwarded: "the NetworkPolicy synthesis's own configs, which the transform names before the wrap"},
 	"*siblingGroupConfig":           {notForwarded: "the engine's own type, asserted while it builds the group"},
+	"metricsScraper":                {notForwarded: "a trait sub-application contract the NetworkPolicy synthesis reads before the wrap"},
+	"networkPolicyWriter":           {notForwarded: "the authored policy configs' marker, which the NetworkPolicy synthesis reads before the wrap"},
 	"componentOwner":                {notForwarded: "the wrapper itself"},
 	"plainLabelled":                 {notForwarded: "the wrapper itself, which the transform hands its plain labels"},
 }

@@ -117,6 +117,7 @@ func Render(t *oam.Transformer, in RenderInput) (*RenderResult, error) {
 		Namespace:    in.Namespace,
 		Capabilities: evaluatedProfile.Spec.Capabilities,
 		Classes:      evaluatedProfile.Spec.Classes,
+		Metrics:      evaluatedProfile.Spec.Metrics,
 		Domain:       kurelDomain,
 		PackageName:  in.PackageName,
 		AppVersion:   in.PackageVersion,

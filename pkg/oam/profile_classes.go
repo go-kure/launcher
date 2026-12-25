@@ -18,8 +18,9 @@ import (
 // and `networkPolicies` are also read by the library calls CheckPackageObjects
 // (package_build.go) and CanFill (canfill.go, not `networkPolicies`), and
 // `apis`, `classes` and `facts` by the `platform.` functions of a package
-// (pkg/kurel). No command makes any of these calls. Nothing acts on `metrics`
-// yet.
+// (pkg/kurel). No command makes any of these calls. A transform takes `metrics`
+// as TransformContext.Metrics, which `kurel render` passes, and writes
+// <component>-allow-metrics from it.
 
 // The API kinds a class of a Cluster Profile may have.
 const (

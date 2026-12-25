@@ -47,6 +47,7 @@
 #   pkg/oam/naming.go                      authored names and the name-collision check
 #   pkg/oam/naming_lowering.go             authored names at lowering
 #   pkg/oam/netpol_synthesis.go            two components resolving one Service name; a backend selector
+#   pkg/oam/netpol_metrics.go              a monitored component behind a policy with no metrics source
 #   pkg/oam/object_metadata.go             the authored labels and annotations properties
 #   pkg/oam/object_name.go                 the authored objectName property
 #   pkg/oam/part_selector.go               a selector that has two parts with pods to choose from
@@ -156,6 +157,7 @@ ACCEPT_PATHS=(
   pkg/oam/naming.go
   pkg/oam/naming_lowering.go
   pkg/oam/netpol_synthesis.go
+  pkg/oam/netpol_metrics.go
   pkg/oam/object_metadata.go
   pkg/oam/object_name.go
   pkg/oam/part_selector.go

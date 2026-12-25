@@ -65,6 +65,12 @@ type TransformContext struct {
 	// transform holds it to the rules ParseClusterProfile does. Non-authorable
 	// platform input, like Capabilities.
 	Classes []ClusterClass
+	// Metrics is the ClusterProfile's spec.metrics: where the cluster's metrics
+	// collector connects from. A component a monitoring trait scrapes, whose
+	// pods a NetworkPolicy of the build selects for ingress, gets
+	// <component>-allow-metrics from it; with PackageBuild and no source that
+	// case is refused. Non-authorable platform input, like Capabilities.
+	Metrics *ClusterMetrics
 	// PackageBuild asks for what a package build refuses before anything is
 	// generated or fetched (PackageBuildRefuser, and the tier annotation). Its
 	// caller is the package build's Build (go-kure/launcher#2080), which checks
@@ -1425,6 +1431,10 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 		return nil, nil, err
 	}
 	synthesizeEndpointIngressNetworkPolicies(cluster, componentMap, ctx.IngressPeers)
+	// After every other policy of the build is there: it reads them.
+	if err := t.synthesizeMetricsNetworkPolicies(ctx, cluster, componentMap, scope, policyResult); err != nil {
+		return nil, nil, err
+	}
 	if err := ctx.names.resolveSynthesizedPolicyNames(cluster, ctx.subAppOrigins); err != nil {
 		return nil, nil, err
 	}

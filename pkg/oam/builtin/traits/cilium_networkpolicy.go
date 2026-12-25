@@ -147,6 +147,10 @@ type CiliumNetworkPolicyConfig struct {
 // provenance attribution.
 func (c *CiliumNetworkPolicyConfig) ComponentName() string { return c.componentName }
 
+// NetworkPolicyTarget says this is a Cilium policy the transform reads for
+// <component>-allow-metrics, of the trait's own component alone.
+func (c *CiliumNetworkPolicyConfig) NetworkPolicyTarget() string { return c.componentName }
+
 // Generate creates a cilium.io/v2 CiliumNetworkPolicy via JSON round-trip.
 func (c *CiliumNetworkPolicyConfig) Generate(app *stack.Application) ([]*client.Object, error) {
 	rule, err := c.toAPIRule()
