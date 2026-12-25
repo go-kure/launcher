@@ -1799,8 +1799,8 @@ object, and each can overwrite the other's data.
 
 A lowering rule can give the trait the values of the Secret to write, with
 `(*oam.Trait).SetLiteralSecretData`; no document can. The `helm` component does this for
-`secretValues`. Such a trait takes `name` and no key (`keys` is left out, null or an empty list),
-and no other property. It writes one
+`secretValues`. Such a trait takes `name` and `keys` written as an empty list (the engine refuses
+`keys` left out or null), and no other property. It writes one
 Secret, named `<component>-<name>` unless the rule set the object's whole name (`SetObjectName`, as
 `helm` does), owned by the component: its selector labels, the application namespace
 (or the Flux namespace, when the component's Flux object reads it by name, see above), and the

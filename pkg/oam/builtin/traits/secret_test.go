@@ -67,6 +67,7 @@ func TestSecretHandler_LiteralKeys(t *testing.T) {
 		"a null typed list":  with([]string(nil)),
 		"an empty list":      with([]any{}),
 		"an empty typed one": with([]map[string]any{}),
+		"an empty array":     with([0]string{}),
 	} {
 		if err := apply(props); err != nil {
 			t.Errorf("%s: %v", name, err)
