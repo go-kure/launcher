@@ -110,7 +110,7 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 			return refuseExpose(component, key, key+" is not a property of the expose trait: "+exposeRemoved[key])
 		}
 	}
-	if err := checkExposeShapes(trait.Properties, component); err != nil {
+	if err := checkExposeValues(trait.Properties, component); err != nil {
 		return oam.LoweringResult{}, err
 	}
 
@@ -144,6 +144,10 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 	}
 
 	props := maps.Clone(trait.Properties)
+	// A null is absent, so hostnames beside a null rules stands for the rules.
+	if oam.IsNullValue(props["rules"]) {
+		delete(props, "rules")
+	}
 	hosts := uniqueStrings(append(ruleHosts(props), hostnameList(props)...))
 	if err := checkClassHosts(class, hosts, component); err != nil {
 		return oam.LoweringResult{}, err
@@ -356,13 +360,23 @@ func trafficSources(from []oam.ClusterTrafficSource) []any {
 	return sources
 }
 
-// checkExposeShapes refuses a value the rule reads in any other shape than a
-// decoded document has. A library caller may write a typed Go value, which the
-// checks would pass over and the emitted trait's handler would still render.
-func checkExposeShapes(props map[string]any, component string) error {
-	refuse := func(field, want string) error {
-		_, err := refuseExpose(component, field, field+" must be "+want)
+// checkExposeValues refuses, at any depth, a value of a Go type that a decoded
+// document does not have: a library caller may write one, which the checks would
+// pass over and the emitted trait's handler would still render. It also refuses
+// a property the checks read in another kind, and a blank host or group name.
+func checkExposeValues(props map[string]any, component string) error {
+	refuse := func(field, message string) error {
+		_, err := refuseExpose(component, field, message)
 		return err
+	}
+	for _, key := range slices.Sorted(maps.Keys(props)) {
+		if path, value, found := undecodedValue(key, props[key]); found {
+			return refuse(key, fmt.Sprintf("%s holds a %T, which a decoded document does not have", path, value))
+		}
+	}
+	named := func(entry any) bool {
+		name, ok := entry.(string)
+		return ok && strings.TrimSpace(name) != ""
 	}
 	for _, key := range []string{"rules", "hostnames"} {
 		value := props[key]
@@ -371,37 +385,69 @@ func checkExposeShapes(props map[string]any, component string) error {
 		}
 		list, ok := value.([]any)
 		if !ok {
-			return refuse(key, "a list, as a decoded document has it")
+			return refuse(key, key+" must be a list")
 		}
 		for _, entry := range list {
 			if key == "hostnames" {
-				if _, ok := entry.(string); !ok {
-					return refuse(key, "a list of host names")
+				if !named(entry) {
+					return refuse(key, "hostnames: every entry must be a host name")
 				}
 				continue
 			}
 			rule, ok := entry.(map[string]any)
 			if !ok {
-				return refuse(key, "a list of objects")
+				return refuse(key, "rules must be a list of objects")
 			}
 			if host, ok := rule["host"]; ok && !oam.IsNullValue(host) {
 				if _, ok := host.(string); !ok {
-					return refuse(key, "rules whose host is a string")
+					return refuse(key, "rules: a host must be a string")
 				}
 			}
 		}
 	}
+	// A list that is null or empty is refused where the groups are read.
+	if groups, ok := props["allowedGroups"].([]any); ok && slices.ContainsFunc(groups, func(g any) bool { return !named(g) }) {
+		return refuse("allowedGroups", "allowedGroups: every entry must be a group name")
+	}
 	if value := props["annotations"]; !oam.IsNullValue(value) {
 		if _, ok := value.(map[string]any); !ok {
-			return refuse("annotations", "an object, as a decoded document has it")
+			return refuse("annotations", "annotations must be an object")
 		}
 	}
 	if value := props["httpsRedirect"]; !oam.IsNullValue(value) {
 		if _, ok := value.(bool); !ok {
-			return refuse("httpsRedirect", "true or false")
+			return refuse("httpsRedirect", "httpsRedirect must be true or false")
 		}
 	}
 	return nil
+}
+
+// undecodedValue returns the first value at or under path, in sorted order, whose
+// Go type no decoded document has, with its own path. A null is absent, and a
+// number is one of any built-in number kind.
+func undecodedValue(path string, value any) (string, any, bool) {
+	if oam.IsNullValue(value) {
+		return "", nil, false
+	}
+	switch v := value.(type) {
+	case string, bool, float32, float64,
+		int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
+	case []any:
+		for i, item := range v {
+			if at, bad, found := undecodedValue(fmt.Sprintf("%s[%d]", path, i), item); found {
+				return at, bad, true
+			}
+		}
+	case map[string]any:
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			if at, bad, found := undecodedValue(path+"."+key, v[key]); found {
+				return at, bad, true
+			}
+		}
+	default:
+		return path, value, true
+	}
+	return "", nil, false
 }
 
 // checkRuleKeys refuses a key of a rule that the trait the class calls for does

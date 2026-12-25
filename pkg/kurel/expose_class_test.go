@@ -372,6 +372,29 @@ func TestExposeClass_RuleKeys(t *testing.T) {
 	}
 }
 
+// A null rules is absent, so hostnames stands for the rules.
+func TestExposeClass_NullRules(t *testing.T) {
+	for class, kind := range map[string]string{"public": "Ingress", "internal": "HTTPRoute"} {
+		docs, _ := buildExpose(t, exposeTrait("class: "+class+", hostnames: [app.example.com], rules: null"), routeProfile)
+		if docOfKind(docs, kind, "") == nil {
+			t.Errorf("class %s: no %s among %d documents", class, kind, len(docs))
+		}
+	}
+}
+
+// An entry that names nothing is refused, not dropped or passed on.
+func TestExposeClass_BlankEntries(t *testing.T) {
+	for _, tc := range []struct{ field, props string }{
+		{"hostnames", `class: internal, hostnames: [app.example.com, ""]`},
+		{"hostnames", `hostnames: [app.example.com, "  "]`},
+		{"allowedGroups", `hostnames: [app.example.com], allowedGroups: [admins, ""]`},
+		{"allowedGroups", `hostnames: [app.example.com], allowedGroups: [admins, " "]`},
+	} {
+		_, _, err := buildPVCDocsWithProfile(t, exposeTrait(tc.props), routeProfile)
+		requireRefused(t, err, tc.field)
+	}
+}
+
 // Each group reaches the sign-in as written.
 func TestExposeClass_Groups(t *testing.T) {
 	const host = "hostnames: [app.example.com], "

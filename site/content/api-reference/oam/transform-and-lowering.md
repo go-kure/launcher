@@ -556,9 +556,9 @@ that no class serves is an error, and a default that stands in is a warning. It 
 error and nothing reported, where the profile lists no class of `kinds` at all.
 `PolicyResult.Classes` lists what it resolved.
 
-`LoweringContext.TraitAlias(property)` is the alias the document wrote in a class property,
-which by then holds the class's name. It is `""` where none was written, and for a
-`ClassAliasReader`. Outside a build, `oam.ClassFor(classes, kinds, alias)` answers which class
+`LoweringContext.TraitAlias(property)` is the alias written in a class property, by the document
+or by a capability rendering; the property holds the class's name by then. It is `""` where
+neither wrote one, and for a `ClassAliasReader` whose `ReadsClassAliases` is true. Outside a build, `oam.ClassFor(classes, kinds, alias)` answers which class
 a build gives a class property of `kinds` that holds `alias` (`""` for an unwritten one), for a
 program that holds the classes of a profile. It returns the class and how it was chosen; the
 class is the zero value where the profile has none to give.

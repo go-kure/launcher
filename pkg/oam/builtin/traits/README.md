@@ -270,7 +270,9 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
   host with `path: /` + the component service port and drops `hostnames`; an HTTPRoute gets a
   single catch-all rule backed by the component service and keeps `hostnames` on the route,
   which is where a Gateway API route matches them (supply `rules` for finer control; both
-  together keep `rules` for routing while all hosts are still checked).
+  together keep `rules` for routing while all hosts are still checked). A blank entry in
+  `hostnames` or `allowedGroups` is refused. So is, from a library caller, a value of any Go type
+  that a decoded document does not have, at any depth (a typed map or slice, a named string).
 - **`httpsRedirect`** (default `true`) writes `ssl-redirect` and `force-ssl-redirect` on an
   Ingress with TLS. On a Gateway the listener decides, and a written value draws a warning.
 - **Sign-in** (`auth` on the class): writing `allowedGroups: [...]` emits the nginx `auth-url` /

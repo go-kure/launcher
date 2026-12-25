@@ -26,11 +26,8 @@ spec:
     # ClusterProfile. See 03-webservice-with-tls.yaml.
     - type: expose
       properties:
-        rules:
-        - host: my-app.example.com
-          paths:
-          - path: /
-            port: 8080
+        hostnames:
+        - my-app.example.com
     - type: certificate
       properties:
         name: public-tls
