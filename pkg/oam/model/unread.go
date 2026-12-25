@@ -1,7 +1,6 @@
 package model
 
 import (
-	"maps"
 	"slices"
 	"strings"
 
@@ -37,21 +36,36 @@ func unreadInputs(inputs map[string]oam.PropertySchema, c *Compiled) []string {
 			passed = true
 		}
 		if !passed {
-			unread = append(unread, inputsPrefix+strings.Join(path, "."))
+			unread = append(unread, unreadPath(path))
 			return
 		}
 		if s.Type != oam.PropertyTypeObject {
 			return
 		}
-		for _, key := range slices.Sorted(maps.Keys(s.Properties)) {
+		for key, field := range s.Properties {
 			if len(path) == 1 && s.EnabledByDefault != nil && key == switchField {
 				continue
 			}
-			walk(append(slices.Clip(path), key), s.Properties[key])
+			walk(append(slices.Clip(path), key), field)
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(inputs)) {
-		walk([]string{name}, inputs[name])
+	for name, s := range inputs {
+		walk([]string{name}, s)
 	}
+	slices.Sort(unread)
 	return unread
+}
+
+// unreadPath writes the path of a declaration. A key that holds a dot stands in
+// brackets, so that it is not taken for a field below another one.
+func unreadPath(path []string) string {
+	out := inputsPrefix + path[0]
+	for _, key := range path[1:] {
+		if strings.Contains(key, ".") {
+			out += "['" + key + "']"
+		} else {
+			out += "." + key
+		}
+	}
+	return out
 }
