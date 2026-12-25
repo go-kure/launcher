@@ -3,6 +3,7 @@ package traits
 import (
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -18,6 +19,16 @@ import (
 // The `secret` trait's other form: the Secret of a helm component's
 // secretValues, whose values a lowering rule hands over beside the properties
 // (oam.Trait.SetLiteralSecretData). No document can write it.
+
+// declaresNoKey reports whether the value of keys is nothing, a null or an empty
+// list. It goes by the value and not by its Go type, which a rule chooses.
+func declaresNoKey(v any) bool {
+	if v == nil {
+		return true
+	}
+	list := reflect.ValueOf(v)
+	return list.Kind() == reflect.Slice && list.Len() == 0
+}
 
 // applyLiteral appends the Secret holding data to the bundle. Its name is the
 // whole name the rule set, else `<component>-<name>`, and it mounts nothing
@@ -38,7 +49,7 @@ func (h *SecretHandler) applyLiteral(trait *oam.Trait, app *stack.Application, b
 	// Nothing else is read beside the values, so a property a rule set as well
 	// would be lost without a word.
 	for _, key := range slices.Sorted(maps.Keys(trait.Properties)) {
-		if keys, _ := trait.Properties[key].([]any); key == "name" || (key == "keys" && len(keys) == 0) || oam.IsEngineTraitProperty(key) {
+		if key == "name" || (key == "keys" && declaresNoKey(trait.Properties[key])) || oam.IsEngineTraitProperty(key) {
 			continue
 		}
 		return errors.Errorf("secret trait %q: a trait given literal values takes no property %q", name, key)

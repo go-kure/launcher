@@ -548,11 +548,16 @@ func (c *secretDeliveryConfig) Generate(app *stack.Application) ([]*client.Objec
 	return objs, nil
 }
 
-// CheckFinishedPods refuses a mount below a file this trait mounts, in the
-// containers it wrote to (oam.FinishedPodCheck). It reads the finished pods, so a
-// trait that runs after this one is seen too. What another mount makes a file is
-// the kubelet's to decide, and is not judged.
+// CheckFinishedPods refuses, in the containers this trait wrote to, a mount
+// below a file it mounts and another mount at the path of one, however that path
+// is spelled (oam.FinishedPodCheck). It reads the finished pods, so a trait that
+// runs after this one is seen too. What another mount makes a file is the
+// kubelet's to decide, and is not judged.
 func (c *secretDeliveryConfig) CheckFinishedPods(objs []*client.Object) error {
+	var own []string
+	for _, v := range c.volumes() {
+		own = append(own, v.volume.Name)
+	}
 	for _, w := range workloadRefs(objs) {
 		written := c.written[w.object]
 		for _, containers := range [][]corev1.Container{w.podSpec.InitContainers, w.podSpec.Containers} {
@@ -568,6 +573,10 @@ func (c *secretDeliveryConfig) CheckFinishedPods(objs []*client.Object) error {
 							return errors.Errorf("secret %q: mountPath %q is below %q, a file this trait mounts, in container %q of %s/%s; nothing is mounted below a file, so change one of the two",
 								c.name, m.MountPath, d.file, container.Name, w.kind, w.name)
 						}
+						if d.file != "" && at == d.file && !slices.Contains(own, m.Name) {
+							return errors.Errorf("secret %q: mountPath %q names %q, a file this trait mounts, in container %q of %s/%s; two mounts cannot take one path, so change one of the two",
+								c.name, m.MountPath, d.file, container.Name, w.kind, w.name)
+						}
 					}
 				}
 			}
@@ -578,8 +587,8 @@ func (c *secretDeliveryConfig) CheckFinishedPods(objs []*client.Object) error {
 
 // check refuses what the pod cannot take: a Secret of another namespace, a
 // volume name or a mount path it already uses, and a variable a container
-// already has. A mount below a file is refused once every trait has run
-// (CheckFinishedPods).
+// already has. A mount below a file, and a file's path spelled another way, are
+// refused once every trait has run (CheckFinishedPods).
 func (c *secretDeliveryConfig) check(ctx targetContext, objs []*client.Object, t resolvedTarget, namespace string, volumes []secretVolume) error {
 	if err := checkPodNamespace(t, namespace, namespace, secretTraitType, "reads", "Secret", c.secretName,
 		"put the workload in the application's namespace"); err != nil {
