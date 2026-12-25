@@ -19,10 +19,10 @@ const defsPrefix = "#/$defs/"
 // "items" or as "additionalProperties": what stands under "allOf", "anyOf",
 // "oneOf", "not", "if", "then" or "else" stays inline.
 //
-// A part moves where it stands at least twice in what is written and its size,
-// written out in full, says that holding it once is shorter. Where a part it
-// holds moves too, that judgment can lose some bytes. The result as a whole is
-// never longer than document.
+// A part moves where it stands at least twice in what is written and an estimate
+// says that holding it once is shorter. The estimate takes the part written out
+// in full, and its name before any suffix, so it can be some bytes off either
+// way. The result as a whole is never longer than document.
 //
 // Give it a finished document, with every key the caller adds: two parts are
 // equal where their JSON is, every key counting. document is not changed, and
@@ -57,8 +57,8 @@ func Share(document map[string]any) (map[string]any, error) {
 		out["$defs"] = defs
 	}
 
-	// choose judges each part by its size written out in full, so in a small
-	// document a few bytes can be lost.
+	// choose only estimates what a part saves, so a small document can come out
+	// longer.
 	after, err := json.Marshal(out)
 	if err != nil {
 		return nil, errors.Wrap(err, "shared document")
@@ -237,7 +237,7 @@ func clone(v any) any {
 	return v
 }
 
-// places are the keywords launcher writes schemas under, and whether a reference
+// places are the keywords a schema is looked for under, and whether a reference
 // may stand there. The suffix goes on the name of a part found there.
 var places = []struct {
 	keyword, suffix string
