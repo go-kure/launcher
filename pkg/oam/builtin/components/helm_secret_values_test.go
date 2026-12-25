@@ -144,6 +144,7 @@ func reachableText(v reflect.Value, out *strings.Builder) {
 		for i := range v.Len() {
 			reachableText(v.Index(i), out)
 		}
+	default: // holds no string or bytes a printer could write
 	}
 }
 
