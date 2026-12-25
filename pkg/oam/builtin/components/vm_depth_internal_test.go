@@ -156,6 +156,11 @@ func TestVMKinds_MarkWhatTheirOwnListRefuses(t *testing.T) {
 		required map[string]string
 		handler  oam.PropertySchemaProvider
 	}{
+		"vl-single":              {vlSingleKindValue.required, &VLSingleHandler{}},
+		"vl-agent":               {vlAgentKindValue.required, &VLAgentHandler{}},
+		"vt-single":              {vtSingleKindValue.required, &VTSingleHandler{}},
+		"vt-agent":               {vtAgentKindValue.required, &VTAgentHandler{}},
+		"vm-anomaly":             {vmAnomalyKindValue.required, &VMAnomalyHandler{}},
 		"vm-agent":               {vmAgentKindValue.required, &VMAgentHandler{}},
 		"vm-alert":               {vmAlertKindValue.required, &VMAlertHandler{}},
 		"vm-alertmanager":        {vmAlertmanagerKindValue.required, &VMAlertmanagerHandler{}},
@@ -180,6 +185,88 @@ func TestVMKinds_MarkWhatTheirOwnListRefuses(t *testing.T) {
 	}
 }
 
+// vmSharedSetsBefore and vmOwnSetsBefore are the fixed sets vm-anomaly and the
+// log and trace instance kinds published before the fields below a property
+// were: those all five published, and those of one kind.
+var vmSharedSetsBefore = map[string]string{
+	"containers[].imagePullPolicy":                   `["Always","IfNotPresent","Never",""]`,
+	"containers[].restartPolicy":                     `["Always","Never","OnFailure",""]`,
+	"containers[].terminationMessagePolicy":          `["File","FallbackToLogsOnError",""]`,
+	"dnsPolicy":                                      `["ClusterFirstWithHostNet","ClusterFirst","Default","None",""]`,
+	"image.pullPolicy":                               `["Always","IfNotPresent","Never",""]`,
+	"initContainers[].imagePullPolicy":               `["Always","IfNotPresent","Never",""]`,
+	"initContainers[].restartPolicy":                 `["Always","Never","OnFailure",""]`,
+	"initContainers[].terminationMessagePolicy":      `["File","FallbackToLogsOnError",""]`,
+	"securityContext.fsGroupChangePolicy":            `["OnRootMismatch","Always",""]`,
+	"securityContext.procMount":                      `["Default","Unmasked",""]`,
+	"securityContext.seLinuxChangePolicy":            `["Recursive","MountOption",""]`,
+	"securityContext.supplementalGroupsPolicy":       `["Merge","Strict",""]`,
+	"tolerations[].effect":                           `["NoSchedule","PreferNoSchedule","NoExecute",""]`,
+	"tolerations[].operator":                         `["Exists","Equal","Lt","Gt",""]`,
+	"topologySpreadConstraints[].nodeAffinityPolicy": `["Ignore","Honor",""]`,
+	"topologySpreadConstraints[].nodeTaintsPolicy":   `["Ignore","Honor",""]`,
+	"topologySpreadConstraints[].whenUnsatisfiable":  `["DoNotSchedule","ScheduleAnyway",""]`,
+	"volumeMounts[].mountPropagation":                `["None","HostToContainer","Bidirectional",""]`,
+	"volumeMounts[].recursiveReadOnly":               `["Disabled","IfPossible","Enabled",""]`,
+}
+
+var vmOwnSetsBefore = map[string]map[string]string{
+	"vl-agent":   vmShardedSetsBefore,
+	"vl-single":  vmClaimSetsBefore,
+	"vm-anomaly": vmShardedSetsBefore,
+	"vt-agent":   vmShardedSetsBefore,
+	"vt-single":  vmClaimSetsBefore,
+}
+
+var vmShardedSetsBefore = map[string]string{
+	"persistentVolumeClaimRetentionPolicy.whenDeleted": `["Retain","Delete",""]`,
+	"persistentVolumeClaimRetentionPolicy.whenScaled":  `["Retain","Delete",""]`,
+	"rollingUpdateStrategy":                            `["RollingUpdate","OnDelete","Recreate",""]`,
+}
+
+var vmClaimSetsBefore = map[string]string{
+	"storage.accessModes[]": `["ReadWriteOnce","ReadOnlyMany","ReadWriteMany","ReadWriteOncePod",""]`,
+	"storage.volumeMode":    `["Filesystem","Block",""]`,
+}
+
+// TestVMKinds_KeepSetsPublishedBefore holds that each of those sets is published
+// with its values; a set lost from a declaration fails here.
+func TestVMKinds_KeepSetsPublishedBefore(t *testing.T) {
+	handlers := map[string]oam.PropertySchemaProvider{
+		"vl-agent":   &VLAgentHandler{},
+		"vl-single":  &VLSingleHandler{},
+		"vm-anomaly": &VMAnomalyHandler{},
+		"vt-agent":   &VTAgentHandler{},
+		"vt-single":  &VTSingleHandler{},
+	}
+	for _, kind := range slices.Sorted(maps.Keys(vmOwnSetsBefore)) {
+		is, required := map[string]string{}, map[string]bool{}
+		for name, node := range handlers[kind].PropertySchema() {
+			vmMarks(name, node, is, required)
+		}
+		for _, sets := range []map[string]string{vmSharedSetsBefore, vmOwnSetsBefore[kind]} {
+			for _, path := range slices.Sorted(maps.Keys(sets)) {
+				if is[path] != sets[path] {
+					t.Errorf("%s %s: the set %s is now %q", kind, path, sets[path], is[path])
+				}
+			}
+		}
+	}
+}
+
+// TestVMKinds_SayAFieldListHoldsAList holds that a field list, a string the
+// decode takes only where it holds a JSON list, says so before the operator's
+// words.
+func TestVMKinds_SayAFieldListHoldsAList(t *testing.T) {
+	const path, want = "syslogSpec.tcpListeners[].streamFields", "A JSON list of strings, written as a string. StreamFields "
+	for _, handler := range []oam.PropertySchemaProvider{&VLSingleHandler{}, &VLAgentHandler{}} {
+		node, ok := schemaNode(handler.PropertySchema(), path)
+		if !ok || node.Type != oam.PropertyTypeString || !strings.HasPrefix(node.Description, want) {
+			t.Errorf("%T %s: published %t, type %q, description %q", handler, path, ok, node.Type, node.Description)
+		}
+	}
+}
+
 // TestVMKinds_KeepSetsAndMarks holds what publishing the fields below a property
 // adds to the declared schema: every declared set and mark stays, a set the
 // declaration lacks is one the CRD has at that path, and a mark it lacks is one
@@ -190,6 +277,11 @@ func TestVMKinds_KeepSetsAndMarks(t *testing.T) {
 		oam.PropertySchemaProvider
 		declaredSchema() map[string]oam.PropertySchema
 	}{
+		"vl-single":              &VLSingleHandler{},
+		"vl-agent":               &VLAgentHandler{},
+		"vt-single":              &VTSingleHandler{},
+		"vt-agent":               &VTAgentHandler{},
+		"vm-anomaly":             &VMAnomalyHandler{},
 		"vm-agent":               &VMAgentHandler{},
 		"vm-alert":               &VMAlertHandler{},
 		"vm-alertmanager":        &VMAlertmanagerHandler{},

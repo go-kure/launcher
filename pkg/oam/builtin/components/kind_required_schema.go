@@ -64,6 +64,11 @@ var handRefusedRequired = map[string]map[string]string{
 	"tlsroute":   {"rules[].backendRefs": gatewayRouteBackendRefsText},
 	"udproute":   {"rules[].backendRefs": gatewayRouteBackendRefsText},
 	// These kinds refuse these through their own required list.
+	"vl-single":              labelSelectorRequired(vlSingleOpenSelectors...),
+	"vl-agent":               labelSelectorRequired(vlAgentOpenSelectors...),
+	"vt-single":              labelSelectorRequired(vtSingleOpenSelectors...),
+	"vt-agent":               labelSelectorRequired(vtAgentOpenSelectors...),
+	"vm-anomaly":             labelSelectorRequired(vmAnomalyOpenSelectors...),
 	"vm-agent":               labelSelectorRequired(vmAgentOpenSelectors...),
 	"vm-alert":               labelSelectorRequired(vmAlertOpenSelectors...),
 	"vm-alertmanager":        labelSelectorRequired(vmAlertmanagerOpenSelectors...),

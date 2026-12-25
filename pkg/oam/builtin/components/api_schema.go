@@ -23,6 +23,7 @@ import (
 	volsyncv1alpha1 "github.com/backube/volsync/api/v1alpha1"
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
+	vmv1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1"
 	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
@@ -106,6 +107,12 @@ func apiSchema(typ reflect.Type, desc string) oam.PropertySchema {
 	case reflect.TypeFor[vmv1beta1.StringOrArray]():
 		s.Types = []oam.PropertyType{oam.PropertyTypeString, oam.PropertyTypeArray}
 		s.Items = &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "One entry of the list.", GoValue: true}
+		return s
+	// The decode takes a string only where its content is a JSON list of
+	// strings, which the operator's words for these fields do not say.
+	case reflect.TypeFor[vmv1.FieldsListString]():
+		s.Type = oam.PropertyTypeString
+		s.Description = strings.TrimSpace("A JSON list of strings, written as a string. " + desc)
 		return s
 	}
 	switch typ.Kind() {
@@ -409,6 +416,12 @@ var apiDepthKinds = map[string]reflect.Type{
 	"vm-alertmanager-config": reflect.TypeFor[vmv1beta1.VMAlertmanagerConfigSpec](),
 	"vm-auth":                reflect.TypeFor[vmv1beta1.VMAuthSpec](),
 	"vm-single":              reflect.TypeFor[vmv1beta1.VMSingleSpec](),
+
+	"vl-single":  reflect.TypeFor[vmv1.VLSingleSpec](),
+	"vl-agent":   reflect.TypeFor[vmv1.VLAgentSpec](),
+	"vt-single":  reflect.TypeFor[vmv1.VTSingleSpec](),
+	"vt-agent":   reflect.TypeFor[vmv1.VTAgentSpec](),
+	"vm-anomaly": reflect.TypeFor[vmv1.VMAnomalySpec](),
 
 	// The VolSync replication kinds.
 	"replicationdestination": reflect.TypeFor[volsyncv1alpha1.ReplicationDestinationSpec](),
