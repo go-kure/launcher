@@ -41,7 +41,7 @@ var handRefusedRequired = map[string]map[string]string{
 	},
 	// A policy kind's list is kept by hand (ciliumNetworkPolicyRequired).
 	"cilium-clusterwidenetworkpolicy": ciliumPolicyMarks(ciliumClusterwideNetworkPolicyRequired),
-	"cilium-networkpolicy":            ciliumPolicyMarks(ciliumNetworkPolicyRequired, "spec.nodeSelector", "specs[].nodeSelector"),
+	"cilium-networkpolicy":            namespacedCiliumPolicyMarks(),
 	// The CRD requires it, and the type leaves an unauthored one out too.
 	"helmrelease":       {"chart.spec.sourceRef.kind": "the kind of the source: HelmRepository, GitRepository or Bucket"},
 	"cnpg-database":     {"cluster.name": cnpgClusterRefText},
@@ -65,6 +65,17 @@ func ciliumPolicyMarks(required map[string]string, refused ...string) map[string
 		return strings.HasSuffix(path, ".labels[].key") ||
 			slices.ContainsFunc(refused, func(field string) bool { return strings.HasPrefix(path, field+".") })
 	})
+	return out
+}
+
+// namespacedCiliumPolicyMarks is the cilium-networkpolicy kind's: nothing below
+// the nodeSelector it refuses, and the endpointSelector, which validateCiliumRule
+// refuses a rule without (the CRD takes either selector).
+func namespacedCiliumPolicyMarks() map[string]string {
+	out := ciliumPolicyMarks(ciliumNetworkPolicyRequired, "spec.nodeSelector", "specs[].nodeSelector")
+	for _, rule := range []string{"spec", "specs[]"} {
+		out[rule+".endpointSelector"] = "the endpoints of the namespace the rule selects; {} selects every one"
+	}
 	return out
 }
 

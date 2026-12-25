@@ -299,8 +299,9 @@ to the linked `CiliumNetworkPolicy` type.
 At least one of the two must be set, and an empty `specs` sets nothing. The
 schema publishes this as an `atLeastOne` group (`HandlerSchemas().AtLeastOne`).
 Below each, the schema publishes the fields of a rule to the full depth, with the
-descriptions, required marks and fixed sets of the CRD. That a rule needs a
-selector and an entry in one of its four lists is not published.
+descriptions, required marks and fixed sets of the CRD, and `endpointSelector`
+as required. That a rule needs an entry in one of its four lists is not
+published.
 
 The whole rule is authorable: `endpointSelector`, `ingress`, `ingressDeny`,
 `egress`, `egressDeny`, `labels`, `enableDefaultDeny`, `description`, `log`.
@@ -318,7 +319,9 @@ match expression, an `authentication`'s `mode`, an ICMP field's `family`, an
 entry of `fromEntities` and `toEntities`, a port's `protocol`, the `kind` of a
 listener's `envoyConfig` and a header match's `mismatch`. Cilium reads a
 `protocol` in any case and the CRD takes the upper case only, so `tcp`, which
-built before, is refused.
+built before, is refused; so is an empty `operator`. An empty string passes the
+schema check in each of the other sets, as the strict decode takes it: where the
+object is written with one the CRD does not list, the API server refuses it.
 
 **Required.** Inside a rule the CRD requires 59 fields that the Cilium type
 writes whether or not they were authored, so that the object would not show the
@@ -347,7 +350,8 @@ expressions as well, and so does the list: an incomplete one is refused by this
 rule, a complete one by the rule below, in Validation (a rule with a
 `nodeSelector`). A rule label without its `key` is
 refused earlier, by Cilium's own decoding. An authored empty value in a
-required field is not checked: it is the API server's to refuse.
+required field is not checked, a match expression's `operator` apart (Fixed
+sets, above): it is the API server's to refuse.
 
 **The list is kept by hand, not generated**, as the
 `cilium-clusterwidenetworkpolicy` kind's is, while the other Cilium kinds' lists
@@ -1057,7 +1061,8 @@ A null entry of `specs` is refused by its path.
   of `matchName` and `matchPattern`; a port's `rules` exactly one of `http` and
   `dns`.
 - the value rules the schema does not publish: patterns, ranges, lengths and
-  formats (a port, a CIDR), and an authored empty value in a required field;
+  formats (a port, a CIDR), and an authored empty value in a required field,
+  a match expression's `operator` apart, which the schema check refuses;
 - what Cilium's own reader refuses of an object the API server has admitted
   (which peers may be combined, a port's range). The `cilium-networkpolicy`
   kind leaves these too;
