@@ -77,6 +77,44 @@ var enumOpenSets = map[string]string{
 	"k8s.io/api/core/v1.ResourceName":                               "a resource name may be a domain-prefixed extended resource",
 }
 
+// enumMemberNeedsMore lists the published values the build refuses in the
+// document the test writes them into, keyed by the end of
+// "<component>.<path>=<value>", each with what the value needs beside it.
+var enumMemberNeedsMore = map[string]string{
+	"dnsPolicy=None": "dnsConfig.nameservers",
+	"volumeMounts[].mountPropagation=Bidirectional":                        "a privileged container",
+	"volumeMounts[].recursiveReadOnly=IfPossible":                          "readOnly: true",
+	"volumeMounts[].recursiveReadOnly=Enabled":                             "readOnly: true",
+	"matchExpressions[].operator=Exists":                                   "no values",
+	"matchExpressions[].operator=DoesNotExist":                             "no values",
+	"cilium-bgpadvertisement.advertisements[].advertisementType=Service":   "service",
+	"cilium-bgpadvertisement.advertisements[].advertisementType=Interface": "interface",
+	"cnpg-databaserole.password.mode=secret":                               "password.secret",
+	"fluxcd-receiver.resources[].kind=Kustomization":                       "apiVersion",
+	"fluxcd-receiver.resources[].kind=HelmRelease":                         "apiVersion",
+	"fluxcd-receiver.resources[].kind=ImagePolicy":                         "apiVersion",
+	"fluxcd-receiver.resources[].kind=ImageUpdateAutomation":               "apiVersion",
+	"fluxcd-receiver.resources[].kind=ExternalArtifact":                    "apiVersion",
+	"helmrepository.type=oci":                                              "an oci:// url",
+	"helmtemplate.source.kind=OCIRepository":                               "an oci:// url",
+	"mutatingadmissionpolicy.mutations[].patchType=JSONPatch":              "jsonPatch",
+	"role-deployment.tolerations[].operator=Equal":                         "a key",
+	"role-deployment.tolerations[].operator=Lt":                            "a key",
+	"role-deployment.tolerations[].operator=Gt":                            "a key",
+	"service.type=ExternalName":                                            "externalName",
+}
+
+// enumMemberException returns the entry of enumMemberNeedsMore that key, a
+// "<component>.<path>=<value>", ends with.
+func enumMemberException(key string) (string, bool) {
+	for end := range enumMemberNeedsMore {
+		if key == end || strings.HasSuffix(key, "."+end) {
+			return end, true
+		}
+	}
+	return "", false
+}
+
 // enumOpenFields lists, per "<component>.<path>", a field whose type has a fixed
 // set and that publishes none: its CRD puts no set on it
 // (TestCRDSchemas_SetsTakeWhatTheCRDTakes holds that), or the reason stands
@@ -135,6 +173,13 @@ var enumOverrides = map[string]struct {
 	accepted []string
 	cite     string
 }{
+	"alertmanager.alertmanagerConfigFileSystemMode": {
+		[]string{"DenyAll", "FromAlertmanagerConfigMatcherStrategy"},
+		"the alertmanager kind refuses AllowAll (go-kure/launcher#1300)",
+	},
+
+	"cnpg-databaserole.ensure": {[]string{"present"}, "the DatabaseRole CRD refuses absent"},
+
 	"storageclass.reclaimPolicy": {[]string{"Delete", "Retain"}, storageClassReclaim},
 
 	"mutatingwebhookconfiguration.webhooks[].sideEffects":   {[]string{"None", "NoneOnDryRun"}, webhookSideEffects},
@@ -319,7 +364,13 @@ func TestKindEnums_WalkReportsAMissingEnum(t *testing.T) {
 func TestKindEnums_EmptyStringMatchesTheHandler(t *testing.T) {
 	handlers := registry.ComponentHandlers()
 	stricter := map[string]bool{}
+	needed := map[string]bool{}
 	defer func() {
+		for _, end := range slices.Sorted(maps.Keys(enumMemberNeedsMore)) {
+			if !needed[end] {
+				t.Errorf("enumMemberNeedsMore names %s, which every kind builds by itself", end)
+			}
+		}
 		for _, name := range slices.Sorted(maps.Keys(enumSchemaStricter)) {
 			if !stricter[name] {
 				t.Errorf("enumSchemaStricter names %s, whose enum and handler agree", name)
@@ -376,6 +427,31 @@ func TestKindEnums_EmptyStringMatchesTheHandler(t *testing.T) {
 			if controlErr := build(listed); controlErr != nil && slices.Contains(completedKinds, kind) && !refusedWhole {
 				t.Errorf("%s: no document builds with a listed value: %v", name, controlErr)
 				continue
+			}
+			// No value of a published set is refused by itself: where the
+			// first builds, each does, or enumMemberNeedsMore says why not.
+			if build(listed) == nil {
+				for _, v := range f.enum {
+					if v == "" || v == f.enum[slices.IndexFunc(f.enum, func(v any) bool { return v != "" })] {
+						continue
+					}
+					value := v
+					if f.list {
+						value = []any{v}
+					}
+					alone := base()
+					setAtPath(alone, f.path, value)
+					key := fmt.Sprintf("%s=%v", name, v)
+					memberErr := build(alone)
+					if memberErr == nil {
+						continue
+					}
+					if end, excepted := enumMemberException(key); excepted {
+						needed[end] = true
+					} else {
+						t.Errorf("%s: published, and refused by itself: %v", key, memberErr)
+					}
+				}
 			}
 			// Every published set of these kinds refuses a value outside it.
 			if slices.Contains(completedKinds, kind) {

@@ -68,7 +68,7 @@ func (h *CnpgDatabaseRoleHandler) declaredSchema() map[string]oam.PropertySchema
 			Description: "Required. " + spec + "name: the name of the role inside PostgreSQL. postgres, streaming_replica and every name that starts with pg_ or cnpg_ are reserved. The API refuses a change once the object exists.",
 		},
 		"comment": str("comment: a description of the role."),
-		"ensure":  withEnum(str("ensure: present. The API refuses absent on a DatabaseRole: a role is removed by deleting the object with databaseRoleReclaimPolicy: delete. Unset, the API's default applies: present."), cnpgEnsureOptions...),
+		"ensure":  withEnum(str("ensure: present. The API refuses absent on a DatabaseRole: a role is removed by deleting the object with databaseRoleReclaimPolicy: delete. Unset, the API's default applies: present."), cnpgv1.EnsurePresent),
 		"passwordSecret": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: spec + "passwordSecret: the Secret that holds the role's password: {name: <secret>}, a kubernetes.io/basic-auth Secret with a username and a password. Not with password or disablePassword: true. launcher emits no Secret for it.",

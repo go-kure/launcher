@@ -120,9 +120,8 @@ Below a property, the required marks are those of the CRDs, with these exception
 - Required by the CRD and not marked, on `cnpg-cluster`:
   `postgresql.syncReplicaElectionConstraint.enabled` and
   `replicationSlots.synchronizeReplicas.enabled`.
-- Required by the CRD and not marked, on `cnpg-pooler` under `template.spec`: `containers`;
-  `restartPolicyRules[].action` and `restartPolicyRules[].exitCodes.operator` of a container or an
-  init container; and `volumes[].projected.sources[].podCertificate.keyType` and `.signerName`.
+- Required by the CRD and not marked, on `cnpg-pooler`: `template.spec.containers`, which the
+  Pooler takes as an empty list.
 
 ### Flux kinds
 

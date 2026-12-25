@@ -85,9 +85,9 @@ func TestCiliumPolicySchemas_RefuseAValueOutsideACRDSet(t *testing.T) {
 					if err == nil || !strings.Contains(err.Error(), under+tc.path) || !strings.Contains(err.Error(), "not in allowed set") {
 						t.Errorf("got %v, want the value at %s refused", err, under+tc.path)
 					}
-					// The build took it: only the API server refused it.
-					if _, err := h.ToApplicationConfig(&oam.Component{Name: "web", Type: kind, Properties: props}, "data"); err != nil {
-						t.Errorf("the handler alone refuses it: %v", err)
+					// The build takes it: only the API server refused it.
+					if objects, err := pvTransform(kind, h, props, nil); err != nil || len(objects) != 1 {
+						t.Errorf("without the schema check: %d objects, %v", len(objects), err)
 					}
 				})
 			}

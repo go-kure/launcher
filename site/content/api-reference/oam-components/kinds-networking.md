@@ -351,8 +351,9 @@ rule, a complete one by the rule below, in Validation (a rule with a
 `nodeSelector`). A rule label without its `key` is
 refused earlier, by Cilium's own decoding. An authored empty value in a
 required field is the API server's to refuse, but for two: a match expression's
-`operator`, which the schema check refuses (Fixed sets, above), and a rule
-label's `key`, which the decoding refuses.
+`operator`, which the schema check refuses (Fixed sets, above), and the `key` of
+a rule label in its object form, which the decoding refuses. A string label such
+as `"k8s:=value"` is taken with an empty key.
 
 **The list is kept by hand, not generated**, as the
 `cilium-clusterwidenetworkpolicy` kind's is, while the other Cilium kinds' lists
@@ -995,9 +996,10 @@ namespace of the cluster, and a rule selects endpoints or nodes, by
 
 At least one of `spec` and `specs` must be set, and an empty `specs` sets
 nothing. The schema publishes this as an `atLeastOne` group, as the namespaced
-kind's does. The fields of a rule, the fixed sets and `labels`, which is not
-listed and takes a string or an object, are as the namespaced kind publishes
-them; this kind lists `nodeSelector` too.
+kind's does. The fixed sets and `labels`, which is not listed and takes a string
+or an object, are as the namespaced kind publishes them, and so are the fields
+of a rule but for the selectors: this kind lists `nodeSelector` too, and
+publishes neither it nor `endpointSelector` as required.
 
 **Required.** Inside a rule the CRD requires 59 fields that the Cilium type
 writes whether or not they were authored, so that the object would not show the
@@ -1064,7 +1066,8 @@ A null entry of `specs` is refused by its path.
 - the value rules the schema does not publish: patterns, ranges, lengths and
   formats (a port, a CIDR), and an authored empty value in a required field,
   apart from a match expression's `operator`, which the schema check refuses,
-  and a rule label's `key`, which Cilium's decoding refuses;
+  and the `key` of a rule label in its object form, which Cilium's decoding
+  refuses;
 - what Cilium's own reader refuses of an object the API server has admitted
   (which peers may be combined, a port's range). The `cilium-networkpolicy`
   kind leaves these too;

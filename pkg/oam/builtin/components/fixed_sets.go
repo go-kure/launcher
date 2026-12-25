@@ -308,10 +308,10 @@ var (
 
 // The Prometheus operator.
 var (
+	// Without AllowAll, which the alertmanager kind refuses.
 	monitoringConfigFileSystemModes = []monitoringv1.AlertmanagerConfigFileSystemMode{
 		monitoringv1.DenyAllAlertmanagerConfigFileSystemMode,
 		monitoringv1.FromAlertmanagerConfigMatcherStrategyAlertmanagerConfigFileSystemMode,
-		monitoringv1.AllowAllAlertmanagerConfigFileSystemMode,
 	}
 	monitoringMatcherStrategies = []monitoringv1.AlertmanagerConfigMatcherStrategyType{
 		monitoringv1.OnNamespaceConfigMatcherStrategyType,
