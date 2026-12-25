@@ -16,7 +16,22 @@ import (
 type Expansion struct {
 	// Application is the expanded OAM Application, which Transform takes.
 	Application *oam.Application
+	// Warnings are what the package holds that its author should look at, sorted
+	// by path. They fail nothing and quote no value.
+	Warnings []Warning
 }
+
+// Warning is one remark on a package.
+type Warning struct {
+	// Path names what the warning is about, such as `inputs.database.size`.
+	Path string
+	// Text says what is the matter with it.
+	Text string
+}
+
+// unreadInput is the warning on a declared input that no expression reads
+// (model.Package.UnreadInputs).
+const unreadInput = "no expression of the package reads this input"
 
 // Expand expands pkg into the Application named name in namespace, with values
 // and profile as CheckValues holds them. It fills in neither name. t names the
@@ -43,7 +58,7 @@ func Expand(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespa
 	if err != nil {
 		return nil, err
 	}
-	return &Expansion{Application: got.application}, nil
+	return &Expansion{Application: got.application, Warnings: got.warnings}, nil
 }
 
 // expanded is what Expand gives, with what the values come to and, for each
@@ -52,6 +67,7 @@ type expanded struct {
 	application *oam.Application
 	ids         []string
 	inputs      map[string]any
+	warnings    []Warning
 }
 
 func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespace string, values Values, profile ProfileSource) (*expanded, error) {
@@ -128,7 +144,11 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 	for i, c := range components {
 		names[ids[i]] = append(names[ids[i]], c.Name)
 	}
-	return &expanded{ids: ids, inputs: resolved.inputs, application: &oam.Application{
+	var warnings []Warning
+	for _, path := range compiled.UnreadInputs() {
+		warnings = append(warnings, Warning{Path: path, Text: unreadInput})
+	}
+	return &expanded{ids: ids, inputs: resolved.inputs, warnings: warnings, application: &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
 		Kind:       "Application",
 		Metadata:   oam.Metadata{Name: name, Namespace: namespace},

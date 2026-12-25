@@ -129,8 +129,8 @@ Smaller rules, each closing one trap:
 - In a package document anchors, aliases, merge keys, keys that are not strings, tags of its own,
   NaN and Inf are refused, each with its line. A document with an anchor, an alias or a merge key
   gets one error for that, for the first of them, and its other values are judged once it has none.
-  Its path annotation is still checked, and the name of a document that is no `Package`, and can add
-  more.
+  Its path annotation is still checked, and the name of a document that is no `Package`; either can
+  add more errors.
 - The errors of a load are collected and ordered by path and line.
 - A `ClusterProfile` document may sit in a package only at a path that an example names (§3.2). It
   is loaded as a profile for that example, never as part of the package. For the digest it is a
@@ -205,7 +205,10 @@ its line.
 ### 3.3 Inputs
 
 `spec.inputs` is the schema of the package. A value with no declared input is an error. `kurel
-validate` warns for a declared input field, at any depth, that no expression reads.
+validate` warns for a declared input field, at any depth, that no expression reads, and `Expand`
+returns the same warnings with the Application. A field passed on inside a whole object is read.
+The items of a list and the values of a map are not looked at field by field, and the switch of a
+feature is never named.
 
 ```yaml {check="snippet"}
 inputs:
@@ -554,7 +557,7 @@ components:
 |---|---|
 | A component whose `when` is false generates nothing, and its expressions are not evaluated. | A disabled feature cannot fail. |
 | **Every trait takes `when`**, with the same rules as a component's. Launcher has it already: `ComponentTrait.When` (`pkg/oam/model/types.go`) and `CarrierTrait.When` (`pkg/oam/model/trait_types.go`). | "A certificate only where cert-manager runs" needs no second component. |
-| A component or a local may read `components.<id>.name` (and its outputs) of a conditional component only where that condition holds, in one of the four guard places of §3.3 (the `when`, the true branch of `? :`, the right side of `!g \|\|` or of `g &&`), where the test holds every top-level `&&` term of that `when`. The terms are compared as text, so they are written the same way in both places (`pkg/oam/model/README.md`). | No read of something that is not there. |
+| A component or a local may read `components.<id>.name` (and its outputs) of a conditional component only where that condition holds, in one of the four guard places of §3.3 (the `when`, the true branch of `? :`, the right side of `!g \|\|` or of `g &&`), where the test holds every top-level `&&` term of that `when`, or in the properties of a trait whose `when` passes that test. The terms are compared as text, so they are written the same way in both places (`pkg/oam/model/README.md`). | No read of something that is not there. |
 | **A read of `components.<id>` orders `<id>` first**. The reading component comes after `<id>` in the output; a local that reads it passes that order on to every component that reads the local. A read cycle is a load error that names each read. | The order follows the reads, so the author never repeats them in a policy. |
 | **Inside a component's own traits, `components.<own id>` is readable**: its name and its outputs, such as `components.db.rw_service.name` (`pkg/oam/model/README.md`). Such a read adds no order. An entry with `forEach` reads none. The component is asked for its outputs before its traits are built and again with them, and a build where its traits change its outputs is refused. | A trait does not rebuild the name by hand. |
 | A peer named in a traffic rule (§6.4) adds no order. | Two components that talk to each other both ways are no cycle. |
@@ -566,7 +569,7 @@ locals:
   - name: database
     expr: >-
       ${ inputs.database.enabled
-         ? {'addr': components.db.name + '-rw:5432', 'name': 'app'}
+         ? {'addr': components.db.rw_service.name + ':5432', 'name': 'app'}
          : (inputs.externalDatabase.enabled
             ? {'addr': inputs.externalDatabase.host + ':' + string(inputs.externalDatabase.port),
                'name': inputs.externalDatabase.database}
@@ -2262,7 +2265,7 @@ What an expression can read:
 | `secrets.<name>.name` | The name of the Secret of a `secret` trait, after the overrides (§7). |
 | `platform.hasAPI(...)`, `platform.hasClass(...)`, `platform.domain(...)`, `platform.fact(...)` | Questions to the platform file, with literal arguments; `platform.domain` also takes a class input (§5.3). `Package` only. |
 | `self.name`, `self.namespace`, `self.package.name`, `self.package.version` | The build and the package. |
-| `components.<id>.name` | The name of an object component `<id>` generates, and its outputs. The read orders `<id>` first; inside a component's own traits it reads its own and adds no order (§3.5). Readable from components and locals. |
+| `components.<id>.name` | The name of the object component `<id>` generates, where its type publishes an object of its own. Every other output is read under its own key, such as `components.db.rw_service.name`, the read-write Service of a `postgresql` component. The read orders `<id>` first; inside a component's own traits it reads its own and adds no order (§3.5). Readable from components and locals. |
 | `files['<path>']`, `filesBase64['<path>']` | A data file (§3.7). |
 | the loop variable | Inside a component with `forEach`. |
 

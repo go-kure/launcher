@@ -38,6 +38,7 @@ type Package struct {
 	compiled *Compiled
 	inputs   map[string]oam.PropertySchema
 	reads    []fileRead
+	unread   []string // the declared inputs that no expression reads (UnreadInputs)
 }
 
 // PackageBuild is what one expansion of a package is given.
@@ -115,7 +116,7 @@ func CompilePackage(d PackageDocument) (*Package, error) {
 	for _, path := range slices.Sorted(maps.Keys(compiled.sites)) {
 		reads = append(reads, compiled.sites[path].files...)
 	}
-	return &Package{compiled: compiled, inputs: m.Spec.Inputs, reads: reads}, nil
+	return &Package{compiled: compiled, inputs: m.Spec.Inputs, reads: reads, unread: unreadInputs(m.Spec.Inputs, compiled)}, nil
 }
 
 // checkLoopNames refuses an entry with forEach whose name does not hold its loop
