@@ -427,6 +427,10 @@ type secretDeliveryConfig struct {
 	componentType    string
 	name, secretName string
 	deliveries       []secretDelivery
+	// written holds the workloads the last Generate wrote into, each with the
+	// names of the containers. It is keyed by the object itself, which the
+	// traits that run later write to as well.
+	written map[client.Object][]string
 }
 
 // EnvWriters adds this trait's variables to what the configs inside it report.
@@ -523,11 +527,13 @@ func (c *secretDeliveryConfig) Generate(app *stack.Application) ([]*client.Objec
 			return nil, err
 		}
 	}
+	c.written = map[client.Object][]string{}
 	for _, t := range targets {
 		for _, v := range volumes {
 			t.workload.podSpec.Volumes = append(t.workload.podSpec.Volumes, *v.volume.DeepCopy())
 		}
 		for _, container := range t.containers {
+			c.written[t.workload.object] = append(c.written[t.workload.object], container.Name)
 			for _, d := range c.deliveries {
 				if d.env != "" {
 					container.Env = append(container.Env, c.envVar(d))
@@ -541,30 +547,25 @@ func (c *secretDeliveryConfig) Generate(app *stack.Application) ([]*client.Objec
 	return objs, nil
 }
 
-// CheckFinishedPods refuses a mount below a file where one of the two mounts is
-// this trait's (oam.FinishedPodCheck). It reads the finished pods, so a trait
-// that runs after this one is seen too.
+// CheckFinishedPods refuses a mount below a file this trait mounts, in the
+// containers it wrote to (oam.FinishedPodCheck). It reads the finished pods, so a
+// trait that runs after this one is seen too. What another mount makes a file is
+// the kubelet's to decide, and is not judged.
 func (c *secretDeliveryConfig) CheckFinishedPods(objs []*client.Object) error {
-	var own []corev1.VolumeMount
-	for _, v := range c.volumes() {
-		own = append(own, v.mounts...)
-	}
-	isOwn := func(m corev1.VolumeMount) bool {
-		return slices.ContainsFunc(own, func(o corev1.VolumeMount) bool {
-			return o.Name == m.Name && o.MountPath == m.MountPath && o.SubPath == m.SubPath
-		})
-	}
 	for _, w := range workloadRefs(objs) {
+		written := c.written[w.object]
 		for _, containers := range [][]corev1.Container{w.podSpec.InitContainers, w.podSpec.Containers} {
 			for _, container := range containers {
-				for _, upper := range container.VolumeMounts {
-					if !mountsAFile(w.podSpec, upper) {
-						continue
-					}
-					for _, lower := range container.VolumeMounts {
-						if isBelow(lower.MountPath, upper.MountPath) && (isOwn(lower) || isOwn(upper)) {
-							return errors.Errorf("secret %q: mountPath %q is below %q, which is a file, in container %q of %s/%s; nothing is mounted below a file, so change one of the two",
-								c.name, lower.MountPath, upper.MountPath, container.Name, w.kind, w.name)
+				if !slices.Contains(written, container.Name) {
+					continue
+				}
+				for _, m := range container.VolumeMounts {
+					// The kubelet takes a relative mount path from the root.
+					at := path.Clean("/" + m.MountPath)
+					for _, d := range c.deliveries {
+						if d.file != "" && strings.HasPrefix(at, d.file+"/") {
+							return errors.Errorf("secret %q: mountPath %q is below %q, a file this trait mounts, in container %q of %s/%s; nothing is mounted below a file, so change one of the two",
+								c.name, m.MountPath, d.file, container.Name, w.kind, w.name)
 						}
 					}
 				}
@@ -572,80 +573,6 @@ func (c *secretDeliveryConfig) CheckFinishedPods(objs []*client.Object) error {
 		}
 	}
 	return nil
-}
-
-// isBelow reports whether the path p is below dir.
-func isBelow(p, dir string) bool {
-	return strings.HasPrefix(path.Clean(p), strings.TrimSuffix(path.Clean(dir), "/")+"/")
-}
-
-// mountsAFile reports whether the mount path of m is a file, which the volume
-// says and not who mounted it. A subPath is a file where the volume lists that
-// path. It is one too where it holds no "/", as a key does not, the volume takes
-// a Secret or ConfigMap without items, and lists nothing under it. A
-// subPathExpr with a $(VAR) reference, and a volume of another source, are not
-// judged.
-func mountsAFile(pod *corev1.PodSpec, m corev1.VolumeMount) bool {
-	sub := m.SubPath
-	if sub == "" && !strings.Contains(m.SubPathExpr, "$(") {
-		sub = m.SubPathExpr
-	}
-	i := slices.IndexFunc(pod.Volumes, func(v corev1.Volume) bool { return v.Name == m.Name })
-	if sub == "" || i < 0 {
-		return false
-	}
-	sub = path.Clean(sub)
-	paths, whole := volumeFiles(pod.Volumes[i].VolumeSource)
-	switch {
-	case slices.Contains(paths, sub):
-		return true
-	case slices.ContainsFunc(paths, func(p string) bool { return isBelow(p, sub) }):
-		return false
-	}
-	return whole && !strings.Contains(sub, "/")
-}
-
-// volumeFiles returns the file paths a Secret, ConfigMap, downwardAPI or
-// projected volume lists, and whether it also takes a Secret or ConfigMap
-// without items, each key of which is a file under its own name.
-func volumeFiles(v corev1.VolumeSource) (paths []string, whole bool) {
-	keys := func(items []corev1.KeyToPath) {
-		whole = whole || len(items) == 0
-		for _, item := range items {
-			paths = append(paths, item.Path)
-		}
-	}
-	fields := func(items []corev1.DownwardAPIVolumeFile) {
-		for _, item := range items {
-			paths = append(paths, item.Path)
-		}
-	}
-	switch {
-	case v.Secret != nil:
-		keys(v.Secret.Items)
-	case v.ConfigMap != nil:
-		keys(v.ConfigMap.Items)
-	case v.DownwardAPI != nil:
-		fields(v.DownwardAPI.Items)
-	case v.Projected != nil:
-		for _, s := range v.Projected.Sources {
-			switch {
-			case s.Secret != nil:
-				keys(s.Secret.Items)
-			case s.ConfigMap != nil:
-				keys(s.ConfigMap.Items)
-			case s.DownwardAPI != nil:
-				fields(s.DownwardAPI.Items)
-			case s.ServiceAccountToken != nil:
-				paths = append(paths, s.ServiceAccountToken.Path)
-			case s.ClusterTrustBundle != nil:
-				paths = append(paths, s.ClusterTrustBundle.Path)
-			case s.PodCertificate != nil:
-				paths = append(paths, s.PodCertificate.CredentialBundlePath, s.PodCertificate.KeyPath, s.PodCertificate.CertificateChainPath)
-			}
-		}
-	}
-	return paths, whole
 }
 
 // check refuses what the pod cannot take: a Secret of another namespace, a

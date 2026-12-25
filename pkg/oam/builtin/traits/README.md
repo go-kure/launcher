@@ -1710,9 +1710,9 @@ traits:
   `store`, `remoteKey` or `properties` is refused.
 
 **The store's keys.** `keyPattern` on the store class fills `{namespace}`, `{name}` (the
-application) and `{secret}`. A pattern without `{secret}` is accepted, and then every secret of an
-application that writes no `remoteKey` reads one store entry: two keys of one name get the same
-value unless `properties` sets them apart. **Every declared key needs its property in the store,
+application) and `{secret}`. A pattern without `{secret}` is accepted, and then the secrets of an
+application that use one store and write no `remoteKey` read one store entry: two keys of one name
+get the same value unless `properties` sets them apart. **Every declared key needs its property in the store,
 a `required: false` one too**: an empty value is enough, and the pod then gets an empty variable or
 an empty file. A missing property can fail the sync of the whole Secret.
 
@@ -1727,13 +1727,10 @@ an empty file. A missing property can fail the sync of the whole Secret.
   restarts.
 - Refused: a target without a pod template launcher can write, a variable a container already has, a
   mount path or volume name already in use, and a workload of another namespace.
-- Refused too: a mount below a file, where one of the two mounts is a `secret` trait's. A
-  transform checks it on the finished pods, so the order of the traits does not matter. The volume
-  says what a file is: a mount of a Secret, ConfigMap, downwardAPI or projected volume with a
-  `subPath` (or a `subPathExpr` with no `$(VAR)`) is a file when the volume lists that path, or
-  when the path holds no `/`, as a key does not, the volume takes a Secret or ConfigMap without
-  `items` and lists no path below it. A mount of another volume with a `subPath` is not judged, and
-  two mounts the trait has no part in are left as written.
+- Refused too: any mount below a `file` path of the trait, in the containers it writes to. A
+  transform checks it on the finished pods, so the order of the traits does not matter. What another
+  mount makes a file is not judged: a `secret` file below a file that another mount puts there is
+  not refused, and the pod then does not start.
 
 **Several components, one secret.** Each carries a `secret` trait with the same `name`. There is one
 Secret and at most one `ExternalSecret`. `name`, `description`, `optional`, each key with its

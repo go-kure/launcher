@@ -2078,9 +2078,9 @@ Rules:
 - **With a store, every declared key needs its property in the store, an optional one too.** An empty
   value is enough; the pod then gets an empty variable or an empty file. A missing property can fail
   the sync of the whole Secret (§7.3).
-- A `keyPattern` without `{secret}` is accepted, and then every secret of an application that writes
-  no `remoteKey` reads one store entry: two keys of one name get the same value unless `properties`
-  sets them apart.
+- A `keyPattern` without `{secret}` is accepted, and then the secrets of an application that use one
+  store and write no `remoteKey` read one store entry: two keys of one name get the same value unless
+  `properties` sets them apart.
 - `platform.hasClass('external-secrets.io/v1/ClusterSecretStore')` answers whether the profile has
   any store at all.
 - A Secret a workload reads changes outside the build, so its pods restart only where the cluster
