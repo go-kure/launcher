@@ -217,32 +217,38 @@ func TestExpand_SecretRefusals(t *testing.T) {
 	// What only a store reads, given in the values for a profile with none. The
 	// trait refuses it and names the secret; a written store is looked up among
 	// the classes first, and that refusal names the store.
-	for field, tc := range map[string]struct {
-		value string
-		want  []string
-	}{
-		"store":      {"vault", []string{`trait "secret"`, "properties.store", `class "vault"`}},
-		"remoteKey":  {"a/b", []string{`secret "db"`, "remoteKey is set", "by a package's values"}},
-		"properties": {"{password: p}", []string{`secret "db"`, "properties is set", "by a package's values"}},
+	const trait = `transforming application: component "shop-api" trait "secret": `
+	noStore := func(field string) string {
+		return trait + `secret "db": ` + field + " is set (by the trait, or by a package's values), but the Cluster Profile has no secret store (no class of type external-secrets.io/v1/ClusterSecretStore), so nothing reads it: leave it out, or add a store to the profile"
+	}
+	two := secretPkgHead + secretPkgComponent("api", "", dbTrait) + secretPkgComponent("worker", "", dbTrait+", optional: true")
+	for name, tc := range map[string]struct{ doc, profile, values, want string }{
+		"store without a store": {
+			doc, classlessProfile, "secrets: {db: {store: vault}}\n",
+			trait + `properties.store: the Cluster Profile lists no ClusterSecretStore class "vault"; it lists none`,
+		},
+		"remoteKey without a store": {doc, classlessProfile, "secrets: {db: {remoteKey: a/b}}\n", noStore("remoteKey")},
+		"properties without a store": {
+			doc, classlessProfile, "secrets: {db: {properties: {password: p}}}\n", noStore("properties"),
+		},
+		"an unknown store": {
+			doc, secretTraitProfile, "secrets: {db: {store: nowhere}}\n",
+			trait + `properties.store: the Cluster Profile lists no ClusterSecretStore class "nowhere"; it lists vault, vault-team-a`,
+		},
+		// Two declarations of one secret, one of them optional: it is not
+		// optional, and the build refuses the difference.
+		"declared optional once": {
+			two, classlessProfile, "",
+			`transforming application: component "shop-worker" trait "secret": secret "db": component "shop-api" and component "shop-worker" declare it with a different optional; every declaration of a secret is equal in name, description, optional, keys and their required, store, secretName, remoteKey and properties, and only env and file differ`,
+		},
 	} {
-		t.Run(field+" without a store", func(t *testing.T) {
-			_, err := renderSecrets(t, doc, classlessProfile, Values{Files: files("secrets: {db: {" + field + ": " + tc.value + "}}\n")})
-			requireRefusal(t, err, tc.want...)
+		t.Run(name, func(t *testing.T) {
+			_, err := renderSecrets(t, tc.doc, tc.profile, Values{Files: files(tc.values)})
+			if err == nil || err.Error() != tc.want {
+				t.Errorf("refusal = %v\nwant: %s", err, tc.want)
+			}
 		})
 	}
-
-	t.Run("an unknown store", func(t *testing.T) {
-		_, err := renderSecrets(t, doc, secretTraitProfile, Values{Files: files("secrets: {db: {store: nowhere}}\n")})
-		requireRefusal(t, err, "nowhere", "vault", "vault-team-a")
-	})
-
-	// Two declarations of one secret, one of them optional: it is not optional,
-	// and the build refuses the difference.
-	t.Run("declared optional once", func(t *testing.T) {
-		two := secretPkgHead + secretPkgComponent("api", "", dbTrait) + secretPkgComponent("worker", "", dbTrait+", optional: true")
-		_, err := renderSecrets(t, two, classlessProfile, Values{})
-		requireRefusal(t, err, `"db"`, "optional")
-	})
 }
 
 func TestExpand_OptionalSecret(t *testing.T) {
