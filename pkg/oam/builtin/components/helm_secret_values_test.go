@@ -85,7 +85,7 @@ func secretValuesTrait(t *testing.T, release oam.Component) (name, data string) 
 		t.Fatal("trait has no values.yaml string")
 	}
 	// A copy keeps the values, and printing the trait writes none of them.
-	copied := trait
+	copied := *trait
 	if got, _ := copied.LiteralSecretData(); !reflect.DeepEqual(got, d) {
 		t.Errorf("a copy of the trait lost the literal values")
 	}
@@ -94,7 +94,7 @@ func secretValuesTrait(t *testing.T, release oam.Component) (name, data string) 
 	}
 	// A recursive printer follows pointers and reads unexported fields.
 	var reached strings.Builder
-	reachableText(reflect.ValueOf(*copied), &reached)
+	reachableText(reflect.ValueOf(copied), &reached)
 	if strings.Contains(reached.String(), sensitive) {
 		t.Errorf("reflection over the trait reaches a secret value")
 	}
