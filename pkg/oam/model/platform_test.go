@@ -183,6 +183,7 @@ func TestPackage_PlatformWhenGuard(t *testing.T) {
 	p, err := compilePackage(t, model.PackageDocument{
 		Name: "shop", Version: "1.0.0",
 		Components: []model.Component{
+			configMapEntry("always", "", "here"),
 			{ID: "scrape", Type: "configmap@v1", When: when, Properties: map[string]any{"data": map[string]any{"a": "b"}}},
 			{ID: "settings", Type: "configmap@v1", When: when, Properties: map[string]any{"data": map[string]any{"of": "${ components.scrape.name }"}}},
 		},
@@ -193,7 +194,7 @@ func TestPackage_PlatformWhenGuard(t *testing.T) {
 	for _, tc := range []struct {
 		platform model.Platform
 		want     int
-	}{{stated, 2}, {nil, 0}} {
+	}{{stated, 3}, {nil, 1}} {
 		components, _, err := p.Expand(context.Background(), expandTransformer(t), model.PackageBuild{Name: "shop", Namespace: "shop", Platform: tc.platform}, nil)
 		if err != nil || len(components) != tc.want {
 			t.Errorf("got %d components, %v; want %d", len(components), err, tc.want)
