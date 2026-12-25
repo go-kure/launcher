@@ -204,6 +204,47 @@ func TestVolsyncKinds_SchemaCheckBuildsAsWritten(t *testing.T) {
 	}
 }
 
+// TestVolsyncKinds_PublishedBelowTheMovers: what the schema of the two kinds
+// holds below a mover. copyMethod takes the set of the CRD under a key in any
+// letter case, a field a mover requires is required, the user of a secret
+// volume's files is not published, and external.parameters is a map of strings.
+func TestVolsyncKinds_PublishedBelowTheMovers(t *testing.T) {
+	for _, kind := range volsyncMoverKinds {
+		for _, mover := range kind.sized {
+			for _, key := range []string{"copyMethod", "CopyMethod"} {
+				_, checkErr, _ := outcome(kind.component, moverWith(mover, key, "Cloned"), true)
+				if checkErr == nil {
+					t.Errorf("%s %s.%s: the schema check takes a value outside the set", kind.component, mover, key)
+				}
+			}
+		}
+		schema := kind.handler.(oam.PropertySchemaProvider).PropertySchema()
+		for _, mover := range kind.config {
+			_, checkErr, _ := outcome(kind.component, moverWith(mover, "moverVolumes", []any{map[string]any{"mountPath": "creds"}}), true)
+			if checkErr == nil {
+				t.Errorf("%s %s: the schema check takes a volume with no volumeSource", kind.component, mover)
+			}
+			secret := schema[mover].Properties["moverVolumes"].Items.Properties["volumeSource"].Properties["secret"]
+			if _, ok := secret.Properties["secretName"]; !ok {
+				t.Errorf("%s %s: the secret of a volume publishes no secretName", kind.component, mover)
+			}
+			if _, ok := secret.Properties["defaultUser"]; ok {
+				t.Errorf("%s %s: publishes defaultUser", kind.component, mover)
+			}
+			items := secret.Properties["items"]
+			if items.Items == nil {
+				t.Errorf("%s %s: the secret of a volume publishes no items", kind.component, mover)
+			} else if _, ok := items.Items.Properties["user"]; ok {
+				t.Errorf("%s %s: publishes items[].user", kind.component, mover)
+			}
+		}
+		parameters := schema["external"].Properties["parameters"]
+		if value := parameters.AdditionalPropertiesSchema; value == nil || value.Type != oam.PropertyTypeString {
+			t.Errorf("%s: external.parameters is no map of strings: %+v", kind.component, parameters)
+		}
+	}
+}
+
 // replicationSourceFull is a value of every top-level field of a
 // ReplicationSource's spec, and under each mover of every field of its type.
 // The operator takes one mover per object; the kind leaves that to it, and the

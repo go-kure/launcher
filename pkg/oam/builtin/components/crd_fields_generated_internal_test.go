@@ -23,6 +23,7 @@ import (
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
 
+	volsyncv1alpha1 "github.com/backube/volsync/api/v1alpha1"
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	ciliumapi "github.com/cilium/cilium/pkg/policy/api"
@@ -174,6 +175,9 @@ func crdFieldRows() []crdFieldRow {
 		// The serviceScrapeSpec of those kinds, which their CRDs leave open, is
 		// described by the CRD of the scrape it makes.
 		{component: "vm-service-scrape", typ: reflect.TypeFor[vmv1beta1.VMServiceScrapeSpec](), file: vmServiceScrapeCRD},
+		// The VolSync replication kinds.
+		{component: "replicationdestination", typ: reflect.TypeFor[volsyncv1alpha1.ReplicationDestinationSpec](), sets: true},
+		{component: "replicationsource", typ: reflect.TypeFor[volsyncv1alpha1.ReplicationSourceSpec](), sets: true},
 	}
 	return rows
 }
@@ -544,6 +548,8 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 		"metallb-community":               &MetalLBCommunityHandler{},
 		"metallb-ipaddresspool":           &MetalLBIPAddressPoolHandler{},
 		"metallb-l2advertisement":         &MetalLBL2AdvertisementHandler{},
+		"replicationdestination":          &ReplicationDestinationHandler{},
+		"replicationsource":               &ReplicationSourceHandler{},
 	}
 	sets := 0
 	unused := map[string]bool{}

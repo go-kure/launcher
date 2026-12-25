@@ -30,9 +30,13 @@ func (h *ReplicationSourceHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level ReplicationSourceSpec field by its
-// json name. Each mover is an open object whose content is checked by the
-// strict decode, not by this schema.
+// json name, and below it the fields of its API type.
 func (h *ReplicationSourceHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("replicationsource", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ReplicationSourceHandler) schema() map[string]oam.PropertySchema {
 	const spec = "ReplicationSource spec."
 	schema := volsyncSchema("ReplicationSource", "overrides the size of the point-in-time copy of the volume")
 	schema["sourcePVC"] = oam.PropertySchema{
@@ -43,7 +47,7 @@ func (h *ReplicationSourceHandler) PropertySchema() map[string]oam.PropertySchem
 		Type: oam.PropertyTypeObject, AdditionalProperties: true,
 		Description: spec + "syncthing: synchronize with Syncthing peers; of each of peers, address, ID and introducer are required. configCapacity sizes the configuration volume and is held to the EnvironmentPolicy storage maximum, and the cpu and memory of moverResources to its maxima. moverSecurityContext.windowsOptions.hostProcess is refused unless the policy allows privileged workloads; of a moverVolumes entry, mountPath and volumeSource are required. Decoded strictly into VolSync's API type: see ReplicationSourceSyncthingSpec in its API reference.",
 	}
-	return oam.DeclareBounds(withNestedEnums("replicationsource", schema), volsyncBounds(true))
+	return oam.DeclareBounds(withAPIDepth("replicationsource", withNestedEnums("replicationsource", schema)), volsyncBounds(true))
 }
 
 // replicationSourceKind is the replicationsource kind: see policyHeldKind.

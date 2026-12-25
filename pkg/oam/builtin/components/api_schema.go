@@ -20,6 +20,7 @@ import (
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
 
+	volsyncv1alpha1 "github.com/backube/volsync/api/v1alpha1"
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
@@ -320,8 +321,8 @@ func withAPIFields(prop, derived oam.PropertySchema) oam.PropertySchema {
 // cert-manager, of External Secrets, of Flux, of the Flux Operator, of
 // CloudNativePG and of its Barman Cloud plugin, of the mariadb-operator, of
 // Cilium, of MetalLB and of the Garage operator, the scrape, rule and server
-// kinds of the Prometheus operator, and kinds of the VictoriaMetrics operator
-// (go-kure/launcher#2069).
+// kinds of the Prometheus operator, kinds of the VictoriaMetrics operator and
+// the replication kinds of VolSync (go-kure/launcher#2069).
 var apiDepthKinds = map[string]reflect.Type{
 	// A policy has no spec type: its two properties are rules.
 	"cilium-clusterwidenetworkpolicy": reflect.TypeFor[ciliumNetworkPolicyProperties](),
@@ -408,6 +409,10 @@ var apiDepthKinds = map[string]reflect.Type{
 	"vm-alertmanager-config": reflect.TypeFor[vmv1beta1.VMAlertmanagerConfigSpec](),
 	"vm-auth":                reflect.TypeFor[vmv1beta1.VMAuthSpec](),
 	"vm-single":              reflect.TypeFor[vmv1beta1.VMSingleSpec](),
+
+	// The VolSync replication kinds.
+	"replicationdestination": reflect.TypeFor[volsyncv1alpha1.ReplicationDestinationSpec](),
+	"replicationsource":      reflect.TypeFor[volsyncv1alpha1.ReplicationSourceSpec](),
 
 	// The mariadb-operator kinds.
 	"mariadb":                reflect.TypeFor[mdbv1.MariaDBSpec](),
@@ -579,6 +584,8 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 		out = withoutRefusedEmpty(out, garageBucketDefaultedZeros)
 	case "garage-key":
 		out = withoutRefusedEmpty(out, garageKeyDefaultedZeros)
+	case "replicationsource", "replicationdestination":
+		out = withoutFieldsAt(withCopyMethodSetAlone(out), volsyncUnpublished(out))
 	// A rule label is an object or a short string, and a union holds no object
 	// member: no node is published, and the strict decode holds what is authored.
 	case "cilium-networkpolicy", "cilium-clusterwidenetworkpolicy":
@@ -631,6 +638,41 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 		out = requireAt(out, strings.Split(path, "."), nil)
 	}
 	return out
+}
+
+// withCopyMethodSetAlone returns schema with no fixed set below a mover but the
+// one of its copyMethod: the VolSync CRDs put no set on any other field, those
+// of the Kubernetes types the movers embed included. schema is not modified.
+func withCopyMethodSetAlone(schema map[string]oam.PropertySchema) map[string]oam.PropertySchema {
+	out := maps.Clone(schema)
+	for _, name := range []string{"rclone", "restic", "rsync", "rsyncTLS", "syncthing"} {
+		mover, ok := schema[name]
+		if !ok {
+			continue
+		}
+		stripped := withoutSets(mover)
+		// Syncthing copies no volume.
+		if copyMethod, ok := mover.Properties["copyMethod"]; ok {
+			stripped.Properties["copyMethod"] = copyMethod
+		}
+		out[name] = stripped
+	}
+	return out
+}
+
+// volsyncUnpublished are the fields below the movers of schema that the VolSync
+// CRD does not declare: the user of a secret volume's files, which the linked
+// Kubernetes type has and the API server refuses on these objects.
+func volsyncUnpublished(schema map[string]oam.PropertySchema) []string {
+	var paths []string
+	for _, mover := range []string{"rclone", "restic", "rsyncTLS", "syncthing"} {
+		if _, ok := schema[mover]; !ok {
+			continue
+		}
+		secret := mover + ".moverVolumes[].volumeSource.secret."
+		paths = append(paths, secret+"defaultUser", secret+"items[].user")
+	}
+	return paths
 }
 
 // refusedWholeRequired are the fields the CRD requires of a generator in a data

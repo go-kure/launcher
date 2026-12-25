@@ -236,6 +236,14 @@ declare its fields.
 `routes` and `extraRules` are lists whose entries are any JSON value, and `custom_fields` is an
 object whose values are. A claim template's `status` is not published, as on every kind.
 
+### VolSync kinds
+
+`replicationsource` and `replicationdestination` publish their fields to the full depth too,
+with descriptions, required marks and the one set the CRDs of the linked VolSync module declare,
+`copyMethod`'s. The schema check now refuses a `copyMethod` outside that set under a key written
+in another letter case; before, only the key as published was held to the set. See
+[Kinds: secrets, certificates and backup](kinds-secrets-certs-backup.md#replicationsource-replicationdestination).
+
 ### Workload types
 
 `webservice`, `worker` and `role-deployment` declare their own properties rather than an API
@@ -869,9 +877,9 @@ that parent is authored. A `null` there counts as left out and is refused too: a
 value may be unset leaves out an optional parent instead.
 
 The kinds published to full depth (the core Kubernetes, Gateway API, cert-manager, External
-Secrets, CloudNativePG, Flux, MariaDB, Cilium, MetalLB and Garage kinds, the Prometheus
-operator kinds, and those listed under [VictoriaMetrics kinds](#victoriametrics-kinds)) require,
-under an optional parent too:
+Secrets, CloudNativePG, Flux, MariaDB, Cilium, MetalLB, Garage and VolSync kinds, the
+Prometheus operator kinds, and those listed under [VictoriaMetrics kinds](#victoriametrics-kinds))
+require, under an optional parent too:
 
 - every generated path and every field a kind's own check refuses (`gateway`
   `tls.backend.clientCertificateRef.name`), the `username` and `password` of a monitoring
