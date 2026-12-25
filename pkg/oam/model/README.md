@@ -612,7 +612,16 @@ site reads only what is earlier. A package (`CompilePackage`) orders them by the
 - In its traits, and only there, an entry without `forEach` reads its own outputs, and the read adds no
   order. Its component is asked for its outputs before its traits are built and again with them, and a
   build where the traits change them (a name or a kind, one output more or less) is refused.
-- A read of an entry with a `when` is guarded as `components[].when` says, in a local as in an entry.
+- An entry with a `when` is read only where that `when` holds, in a local as in an entry, and
+  `CompilePackage` checks it. Two places qualify: the true branch of a conditional whose test holds every
+  top-level `&&` term of the `when`, and any site of an entry whose own `when` holds them, except that
+  `when` itself. Terms are compared as CEL text, ignoring parentheses and order: a `when` built from a
+  comprehension holds nothing, and a conditional inside the body of a comprehension or a `cel.bind` grants
+  nothing. Such a `when` may read `inputs`, `self`, `locals`, `components` and ask the platform, so
+  `${ platform.hasAPI('postgresql.cnpg.io') }` guards; one that reads any other name is no guard. A read of
+  an entry whose `when` can give null is refused. Known not to give null are a comparison, `&&`, `||`, `!`,
+  `in`, a string test, `platform.hasAPI`, `platform.hasClass`, a bool literal, a required or defaulted bool
+  input, and a conditional or a local built only of those, so write `inputs.x == true` for an optional bool.
 
 `(*Package).Order()` gives the reads between entries, as `ComponentOrder{Component, After, Path}`, and
 `(*Package).Expand` gives the components in the order it built them.
