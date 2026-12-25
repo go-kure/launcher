@@ -147,19 +147,19 @@ type ambiguousAliasError struct {
 
 func (e *ambiguousAliasError) Error() string {
 	// Only the two route types share a property set, so the texts name them.
-	return e.ambiguity() + ": mark one Gateway or IngressClass class `default: true`, or, on an `expose` trait, write `classType: ingress` or `classType: gateway`"
+	return e.ambiguity(fmt.Sprintf("%q", e.alias)) + ": mark one Gateway or IngressClass class `default: true`, or, on an `expose` trait, write `classType: ingress` or `classType: gateway`"
 }
 
-// ambiguity is the refusal without a remedy. It names the classes by type,
-// whatever order the profile lists them in.
-func (e *ambiguousAliasError) ambiguity() string {
+// ambiguity is the refusal without a remedy, with served as its name for the
+// alias. It names the classes by type, whatever order the profile lists them in.
+func (e *ambiguousAliasError) ambiguity(served string) string {
 	classes := slices.SortedFunc(slices.Values(e.classes), func(a, b ClusterClass) int { return strings.Compare(a.Type, b.Type) })
 	named := make([]string, len(classes))
 	for i, c := range classes {
 		named[i] = fmt.Sprintf("%s %q", kindNames([]string{c.Type}), c.Name)
 	}
-	return fmt.Sprintf("%s of the Cluster Profile both serve %q, and there is no default route class to pick the type",
-		strings.Join(named, " and "), e.alias)
+	return fmt.Sprintf("%s of the Cluster Profile both serve %s, and there is no default route class to pick the type",
+		strings.Join(named, " and "), served)
 }
 
 // resolveClassAlias returns the class an alias of one of kinds resolves to. Where

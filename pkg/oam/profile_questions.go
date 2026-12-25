@@ -60,8 +60,10 @@ func (s ClusterProfileSpec) RouteDomain(alias string) (string, bool, error) {
 	class, _, err := LoweringContext{classes: s.Classes}.ResolveClass("class", RouteClassTypes(), alias)
 	var ambiguous *ambiguousAliasError
 	if errors.As(err, &ambiguous) {
-		// A domain is asked of no trait, so `classType` is no way out here.
-		return "", false, errors.Errorf("%s: mark one Gateway or IngressClass class `default: true`, or write the host without `platform.domain`", ambiguous.ambiguity())
+		// A domain is asked of no trait, so `classType` is no way out here. The
+		// alias may be the value of an input, which a failed expression never prints.
+		return "", false, errors.Errorf("%s: mark one Gateway or IngressClass class `default: true`, or write the host without `platform.domain`",
+			ambiguous.ambiguity("the alias asked for"))
 	}
 	if class.Preferred != "" {
 		domain := strings.TrimPrefix(class.Preferred, "*.")
