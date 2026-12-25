@@ -2,6 +2,7 @@ package oam
 
 import (
 	"encoding/json"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -33,6 +34,19 @@ func TestValidatePropertyValue_GoValueBytes(t *testing.T) {
 				t.Errorf("got %#v, want it as written", got)
 			}
 		})
+	}
+}
+
+// An unsigned value above the largest int is left to the decode on a GoValue
+// integer node, and refused on any other.
+func TestValidatePropertyValue_GoValueUnsigned(t *testing.T) {
+	big := uint64(math.MaxInt64) + 1
+	got, err := validatePropertyValue(PropertySchema{Type: PropertyTypeInteger, GoValue: true}, big, "p")
+	if err != nil || got != any(big) {
+		t.Errorf("a GoValue node: got %#v, %v, want it as written", got, err)
+	}
+	if _, err := validatePropertyValue(PropertySchema{Type: PropertyTypeInteger}, big, "p"); err == nil {
+		t.Error("another node accepts it")
 	}
 }
 
