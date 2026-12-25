@@ -32,7 +32,8 @@ func transformRoute(traitType string, rules ...any) (list, error) {
 	props := obj{"serviceName": "svc", "servicePort": 80, "rules": rules}
 	ctx := oam.TransformContext{Namespace: "default"}
 	if traitType == "expose" {
-		ctx.Capabilities = gatewayCapability()
+		ctx.Classes = []oam.ClusterClass{{Name: "gw", Namespace: "gateway-system",
+			Type: "gateway.networking.k8s.io/v1/Gateway", TLS: "gateway", Default: true}}
 	} else {
 		props["parentRefs"] = list{obj{"name": "gw"}}
 	}
@@ -148,12 +149,36 @@ func TestRouteRule_UnreadPartsAreRefused(t *testing.T) {
 				if err == nil {
 					t.Fatalf("built %v, want a refusal naming %q", rules, tc.want)
 				}
-				if !strings.Contains(err.Error(), tc.want) {
-					t.Errorf("error = %v, want it to contain %q", err, tc.want)
+				want := tc.want
+				// `expose` refuses a key of the rule itself before it lowers, in its own words.
+				if key, ofRule := exposeRefusedKeys[tc.name]; ofRule && traitType == "expose" {
+					want = `whose rules take backendRefs, filters, matches, name, retry, timeouts and not "` + key + `"`
+				}
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error = %v, want it to contain %q", err, want)
 				}
 			})
 		}
 	}
+}
+
+// On an IngressClass a key of an `httproute` rule is still refused, naming the class's type.
+func TestExposeRule_RetryOnAnIngressClassIsRefused(t *testing.T) {
+	rule := obj{"retry": obj{"attempts": 1}}
+	_, err := platformAnnotationsTransformer().Transform(
+		webWithTrait(oam.Trait{Type: "expose", Properties: obj{"rules": list{rule}}}),
+		oam.TransformContext{Namespace: "default", Classes: exposeClasses()})
+	want := `the class "nginx" is a IngressClass, whose rules take host, paths and not "retry"`
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("error = %v, want it to contain %q", err, want)
+	}
+}
+
+// exposeRefusedKeys are the cases above whose refused key is one of the rule itself.
+var exposeRefusedKeys = map[string]string{
+	"unknown rule key":    "match",
+	"capitalised key":     "Matches",
+	"session persistence": "sessionPersistence",
 }
 
 // A header's value may be a credential: a refusal names the path and the type only.
@@ -510,6 +535,11 @@ func (*ptrRule) MarshalJSON() ([]byte, error)   { return []byte(`{"matches":[{"m
 func (*ptrHosts) MarshalJSON() ([]byte, error)  { return []byte(`["b.example"]`), nil }
 func (*ptrMethod) MarshalText() ([]byte, error) { return []byte("POST"), nil }
 
+// nilMethod writes its own text also where it is nil, so a nil one is not one left out.
+type nilMethod []string
+
+func (nilMethod) MarshalText() ([]byte, error) { return []byte("POST"), nil }
+
 // A value that contains itself is refused, at the list entry that holds it.
 func TestRoute_GoValueThatContainsItselfIsRefused(t *testing.T) {
 	rule := obj{}
@@ -548,6 +578,7 @@ func TestRoute_GoValuesNoDocumentHoldsAreRefused(t *testing.T) {
 		{"map with a pointer marshaler", ptrRule{}, "rules[0]"},
 		{"slice with a pointer marshaler", obj{"matches": ptrHosts{}}, "rules[0].matches"},
 		{"string with a pointer marshaler", match(obj{"method": ptrMethod("GET")}), "rules[0].matches[0].method"},
+		{"nil value that writes its own text", match(obj{"method": nilMethod(nil)}), "rules[0].matches[0].method"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

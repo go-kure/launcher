@@ -120,8 +120,10 @@ func (h *HTTPRouteHandler) PropertySchema() map[string]oam.PropertySchema {
 			Items: &oam.PropertySchema{
 				Type:                 oam.PropertyTypeObject,
 				AdditionalProperties: true,
-				Description:          "A single routing rule (matches, backends, filters, timeouts).",
+				Description:          "A single routing rule (name, matches, backends, filters, timeouts, retry).",
 				Properties: map[string]oam.PropertySchema{
+					"name":        {Type: oam.PropertyTypeString, Description: "Name of the rule."},
+					"retry":       {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Per-rule retry: codes, attempts and backoff."},
 					"matches":     openArray("Gateway API match conditions selecting requests for this rule.", "A single Gateway API match condition."),
 					"backendRefs": openArray("Backend services requests matching this rule are forwarded to.", "A single backend reference (name/port)."),
 					"filters":     openArray("Gateway API filters applied to matching requests.", "A single Gateway API filter (e.g. RequestRedirect, URLRewrite)."),

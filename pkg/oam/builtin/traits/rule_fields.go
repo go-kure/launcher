@@ -65,16 +65,20 @@ func authored(v any, path, top string, depth int) (any, error) {
 		return nil, errors.Errorf("%s: nested too deeply, or contains itself", top)
 	}
 	rv := reflect.ValueOf(v)
-	nillable := rv.Kind() == reflect.Map || rv.Kind() == reflect.Slice || rv.Kind() == reflect.Pointer
-	if !rv.IsValid() || nillable && rv.IsNil() {
+	if !rv.IsValid() {
 		return nil, nil
 	}
 	// A type that writes its own JSON or text is read by no parser, a json.Number
 	// neither. The pointer type has the methods of both receivers, and encoding/json
-	// calls a pointer one on an element of a typed slice.
+	// calls a pointer one on an element of a typed slice. A nil value of such a type
+	// can write text too, so this goes before the typed nil below.
 	if p := reflect.PointerTo(rv.Type()); p.Implements(reflect.TypeFor[json.Marshaler]()) ||
 		p.Implements(reflect.TypeFor[encoding.TextMarshaler]()) || rv.Type() == reflect.TypeFor[json.Number]() {
 		return nil, notAuthorable(path)
+	}
+	nillable := rv.Kind() == reflect.Map || rv.Kind() == reflect.Slice || rv.Kind() == reflect.Pointer
+	if nillable && rv.IsNil() {
+		return nil, nil
 	}
 	switch {
 	case rv.Kind() == reflect.String:
