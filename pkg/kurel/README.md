@@ -188,14 +188,17 @@ bytes, which a data file (at most 1 MiB) and its base64 form can pass.
 
 | Function | Answer |
 | --- | --- |
-| `platform.hasAPI('<group>[/<version>[/<Kind>]]')` | Whether the profile serves the API. A kind is answered as `ClusterProfileSpec.ServesAPI` does; a group or group/version is true when something under it is served. A kind the API server serves alone, such as `apps/v1/Deployment`, is false, because a profile does not list it. NetworkPolicy is one a profile can list, and it counts only with its exact entry. |
+| `platform.hasAPI('<group>[/<version>[/<Kind>]]')` | Whether the profile serves the API. A kind is answered as `ClusterProfileSpec.ServesAPI` does; a group or group/version is true when something under it is served. A profile does not list a kind that the API server serves alone, such as `apps/v1/Deployment`, so the answer for one is false; a profile that lists it anyway, or its group or group/version, is believed. NetworkPolicy is one a profile can list, and it counts only with its exact entry. |
 | `platform.hasClass('<API kind>'[, '<alias>'])` | Whether the profile has a class of the type, with an alias one that serves it. A default that would stand in does not count. |
 | `platform.domain('<alias>'[, '<default>'])` | The domain of the Gateway or IngressClass class that takes the alias: its `preferred` wildcard, or its only one, without `*.`. An alias that no class serves gives the default of the call or the error, never the default class. The first argument may also be an input of type `class` whose `of` holds only those two; unset, it takes the default class. |
 | `platform.fact('<name>'[, '<default>'])` | The fact from the profile, or from the values where the profile does not state it. A custom fact is `custom/<name>`. |
 
-A `domain` or a `fact` that the platform does not have fails the build, unless the call gives a default. Every other
-argument is a literal string. A class type, an alias or a fact name that does not exist is refused when the package
-is compiled; an API is held to its form only, so a mistyped group answers false.
+A `domain` or a `fact` that the platform does not have fails the build, unless the call gives a default. As with any
+failure of an expression, `||` and `&&` pass over it where the other side decides the result. Every argument but the
+input of `domain` is a literal string. A class type, an alias or a well-known fact name that does not exist is refused
+when the package is compiled; a `custom/` name is taken as written, and an API is held to its form only, so a mistyped
+group answers false. The `expose` trait does not read classes yet (go-kure/launcher#2076): it attaches to what its
+capability names, which can differ from the class that `domain` answers for.
 
 A failed expression prints no value of an input and no content of a data file. Some refusals are not held to
 that (go-kure/launcher#2131). Asking a component without `forEach` for its outputs can fail in words that quote
