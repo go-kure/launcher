@@ -1,6 +1,7 @@
 package model
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -690,11 +691,18 @@ func (w *walker) walkMap(path string, m map[string]any, spec siteSpec) error {
 
 // walkAnyMap is walkMap for a free-form map whose keys are not all strings, which yaml.v3 gives as
 // map[any]any. The text of a key is its path segment, so the integer key 1 and the string key "1"
-// are two entries with one path, and the second is refused as a path that is already taken.
+// are two entries with one path, and the map is refused, whether or not either value is a template:
+// only one of the two would be built.
 func (w *walker) walkAnyMap(path string, m map[any]any, spec siteSpec) error {
 	entries := make([]entry, 0, len(m))
 	for k, v := range m {
 		entries = append(entries, entry{keyText(k), v})
+	}
+	slices.SortFunc(entries, func(a, b entry) int { return cmp.Compare(a.key, b.key) })
+	for i := 1; i < len(entries); i++ {
+		if key := entries[i].key; key == entries[i-1].key {
+			return invalid(path+"."+key, "two keys of the map give the same path")
+		}
 	}
 	return w.walkEntries(path, entries, spec)
 }

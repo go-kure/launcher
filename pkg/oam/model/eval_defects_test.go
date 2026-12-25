@@ -180,6 +180,12 @@ func TestPathCollisionIsRefused(t *testing.T) {
 		{"an integer key and a string key of the same text", map[string]any{
 			"p": map[any]any{1: "${1}", "1": "${2}"},
 		}, propsBase + "p.1"},
+		{"keys of one text where one value is no template", map[string]any{
+			"p": map[any]any{1: 5, "1": "${2}"},
+		}, propsBase + "p.1"},
+		{"keys of one text over different maps", map[string]any{
+			"p": map[any]any{1: map[string]any{"a": "${1}"}, "1": map[string]any{"b": "${2}"}},
+		}, propsBase + "p.1"},
 	}
 	for _, tc := range rows {
 		t.Run(tc.name, func(t *testing.T) {

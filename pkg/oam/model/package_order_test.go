@@ -371,18 +371,16 @@ func TestModel_TraitFailsBeforeTheComponentIsNamed(t *testing.T) {
 	}
 }
 
-// Two keys of a Go map can have one text, and the read below either of them counts.
+// Two keys of a Go map can have one text, so one of them would be built and
+// either could be. Such a map is refused, whichever of them reads.
 func TestPackageOrder_KeysWithOneText(t *testing.T) {
 	// The order a map is walked in is random, so one build would not show it.
 	for range 64 {
 		app := readEntry("app", "x")
 		app.Properties["data"] = map[string]any{"nested": map[any]any{1: 5, "1": "${ components.db.name }"}}
-		p, err := compilePackage(t, model.PackageDocument{Components: []model.Component{app, readEntry("db", "x")}})
-		if err != nil {
-			t.Fatalf("CompilePackage: %v", err)
-		}
-		if order := p.Order(); len(order) != 1 || order[0].Component != "app" || order[0].After != "db" {
-			t.Fatalf("Order = %v, want app after db", order)
+		_, err := compilePackage(t, model.PackageDocument{Components: []model.Component{app, readEntry("db", "x")}})
+		if !errors.Is(err, model.ErrInvalid) || !strings.Contains(err.Error(), "spec.components[0].properties.data.nested.1") || !strings.Contains(err.Error(), "same path") {
+			t.Fatalf("CompilePackage = %v, want the refusal of two keys with one text", err)
 		}
 	}
 }
