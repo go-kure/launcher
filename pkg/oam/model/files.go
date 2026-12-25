@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/base64"
+	"unicode/utf8"
 
 	"cel.dev/cel-go/cel"
 	celast "cel.dev/cel-go/common/ast"
@@ -51,6 +52,10 @@ func readFiles(reads []fileRead, content map[string][]byte) (*fileValues, error)
 				v.base64[r.path] = base64.StdEncoding.EncodeToString(data)
 			}
 		} else if _, done := v.text[r.path]; !done {
+			// the compile was told it is text, and a build gives the content anew
+			if !utf8.Valid(data) {
+				return nil, errors.Errorf("model: the data file %q is not UTF-8, and is read as text", r.path)
+			}
 			v.text[r.path] = string(data)
 		}
 	}

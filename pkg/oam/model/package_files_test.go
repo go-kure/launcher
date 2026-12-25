@@ -65,6 +65,16 @@ func TestPackage_Files(t *testing.T) {
 	}
 }
 
+// A build gives the content anew: a file the compile was told is text is still
+// held to UTF-8.
+func TestPackage_FilesContentNotText(t *testing.T) {
+	_, err := packageData(t, nil, map[string]any{"k": "${ files['conf/a'] }"}, map[string]string{"conf/a": "a\xffb"})
+	const want = `the data file "conf/a" is not UTF-8`
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("refusal = %v, want %q", err, want)
+	}
+}
+
 func TestPackage_FilesRefusals(t *testing.T) {
 	files := map[string]string{"conf/a": "secret-content", "img/b": "\x89PNG"}
 	for _, test := range []struct{ name, expr, want string }{

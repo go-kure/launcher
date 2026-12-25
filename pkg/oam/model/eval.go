@@ -945,8 +945,9 @@ var celReasons = []struct{ start, reason string }{
 // expression quotes no value of an input (docs/kurel/design.md): it says a refusal of this
 // package as written, a failure of cel-go by a reason of celReasons, and any other as
 // "evaluation failed". It does not wrap the cel-go error, so a caller that prints the chain does
-// not show it. A refusal of a component's output query (its kind's, or the engine's of a name) and
-// of a read of an output does not pass here and can quote one (README.md "Errors").
+// not show it. A refusal of a component's output query (its kind's, or the engine's of a name,
+// label or annotation) and of a read of an output does not pass here and can quote one (README.md
+// "Errors").
 func siteError(path string, err error, budget *buildBudget) error {
 	if errors.Is(err, interpreter.InterruptError{}) {
 		if budget != nil {

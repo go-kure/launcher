@@ -841,11 +841,11 @@ mixed text is an error that names the site, never the text `null` and never an e
 
 **Errors.** A failed expression names the site and a reason, not the text of cel-go and not a
 value of an input: a credential written in the wrong place would reach a log. Some other refusals
-of a build are not held to that (go-kure/launcher#2131). They come from asking a component
-without `forEach` for its outputs: its kind words its own refusal and can quote a property; the
-refusal of an invalid `objectName`, or of a generated name for a component whose type is a model,
-quotes the name; and the list of the output keys that a component declares can hold a volume
-name. A refusal that this
+of a build are not held to that (go-kure/launcher#2131). Asking a component without `forEach` for
+its outputs can fail in words that quote what a property holds: its kind's own refusal, or that of
+an invalid `objectName`, label or annotation, or of a generated name for a component whose type is
+a model. And the refusal of a read of an output lists the output keys that the component declares,
+which can hold a volume name. A refusal that this
 package words for an expression (a
 cost limit, a quantity, `json.parse`, `yaml.parse`, a time zone name) is printed as written. A
 failure of cel-go is printed as one of a fixed list of reasons, such as `no such key`, `index out

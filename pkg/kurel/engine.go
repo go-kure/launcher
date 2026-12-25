@@ -30,10 +30,10 @@ type Expansion struct {
 // come last, with the ids of their rules turned into the component names.
 //
 // A failed expression prints no value of an input and no content of a data file.
-// The refusals of the output query of a component without forEach are not held to
-// that: its kind words its own and can quote a property, the refusal of a name
-// quotes it, and the list of the output keys that a component declares can hold a
-// volume name (go-kure/launcher#2131).
+// Not held to that are the refusals of the output query of a component without
+// forEach, by its kind or of a name, label or annotation, which can quote what a
+// property holds, and the refusal of a read of an output, whose list of the
+// declared output keys can hold a volume name (go-kure/launcher#2131).
 func Expand(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespace string, values Values, profile ProfileSource) (*Expansion, error) {
 	if t == nil {
 		return nil, errors.New("expanding: no transformer")
