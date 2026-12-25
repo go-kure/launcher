@@ -885,10 +885,7 @@ require, under an optional parent too:
 - every generated path and every field a kind's own check refuses (`gateway`
   `tls.backend.clientCertificateRef.name`), the `username` and `password` of a monitoring
   `basicAuth` among them (the exceptions of the server kinds are under
-  [Prometheus operator scrape and rule kinds](#prometheus-operator-scrape-and-rule-kinds)),
-  but for four fields under a `cnpg-pooler`'s `template`, which the schema takes left out and the
-  build refuses: a restart rule's `action` and `exitCodes.operator`, and a pod-certificate volume
-  source's `signerName` and `keyType`;
+  [Prometheus operator scrape and rule kinds](#prometheus-operator-scrape-and-rule-kinds));
 - in the core kinds, every nested field the API type declares required and the API server
   refuses an object without (`ingress` `rules[].http.paths[].pathType`, a volume's `name`). A
   field the server accepts an object without, such as a volume's `iscsi.lun`, stays optional.
