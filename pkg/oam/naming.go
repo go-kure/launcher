@@ -38,8 +38,10 @@ const (
 	// NameRoleTLSSecret is the Secret of the TLS entry the expose trait manages
 	// on its Ingress: cert-manager's ingress-shim writes it, and the Ingress's
 	// `tls[].secretName` is launcher's one reference to it, written with the
-	// resolved name. Default: "<component>-tls". An ingress trait's own authored
-	// `tls[].secretName` is not resolved under it.
+	// resolved name. Default: "<component>-tls", or "<component>-<name>-tls" for
+	// an expose trait with a `name`; a hook's name for the Ingress does not
+	// change it. An ingress trait's own authored `tls[].secretName` is not
+	// resolved under it.
 	NameRoleTLSSecret NameRole = "tls-secret"
 	// NameRoleExternalSecret is the Secret the external-secret trait's
 	// ExternalSecret produces. Default: the trait's `secretName`, the

@@ -244,8 +244,9 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
   written alias signs for the route; without a written one, the alias is the one the class
   serves, and where it serves none or both, the default ClusterIssuer class signs. A profile that
   lists ClusterIssuer classes but none for `public` fails the build; for `internal` the default
-  stands in. The trait then derives `spec.tls[]` from the rule hosts under a Secret named after
-  the route with `-tls`, and emits the `cert-manager.io/cluster-issuer` annotation. A host outside the class's
+  stands in. The trait then derives `spec.tls[]` from the rule hosts under a `<component>-tls`
+  Secret (`<component>-<name>-tls` with `name`), and emits the `cert-manager.io/cluster-issuer`
+  annotation. A host outside the class's
   `hostnames` or the issuer's `zones` is refused; where neither is stated, the build report says
   that host names are not checked. Where the profile gives no ClusterIssuer class for the route (it lists
   none, also for `public`, or has no default to take) the Ingress serves plain HTTP, and the

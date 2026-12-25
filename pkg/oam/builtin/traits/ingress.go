@@ -212,7 +212,7 @@ func (h *IngressHandler) PropertySchema() map[string]oam.PropertySchema {
 			Description: "Platform-reserved TLS entry the platform manages, added after the tls entries; its Secret's name is resolved under the Naming hook role tls-secret.",
 			Properties: map[string]oam.PropertySchema{
 				"hosts":      {Type: oam.PropertyTypeArray, Required: true, Description: "Hostnames covered by the managed certificate.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "A hostname covered by the certificate."}},
-				"secretName": {Type: oam.PropertyTypeString, Description: "Name of the managed Secret, in place of <component>-tls; used as written, never shortened."},
+				"secretName": {Type: oam.PropertyTypeString, Description: "Name of the managed Secret, in place of <component>-tls (from an expose trait with a name, <component>-<name>-tls); used as written, never shortened."},
 			},
 		},
 		"ingressClassName":        {Type: oam.PropertyTypeString, Description: "IngressClass that should handle this Ingress."},
@@ -380,10 +380,11 @@ func managedTLSOf(raw any) (*managedTLS, error) {
 	return managed, nil
 }
 
-// managedTLSSecretName is the default name of the managed TLS Secret,
-// "<component>-tls", shortened by the one rule when it is over 253 characters.
-func managedTLSSecretName(component string) string {
-	return oam.ShortenNameWithSuffix(component, "-tls", oam.ShortenLimitSubdomain)
+// managedTLSSecretName is the default name of the managed TLS Secret: base,
+// the component name or the whole name a lowering rule set for the Ingress, then
+// "-tls", shortened by the one rule when it is over 253 characters.
+func managedTLSSecretName(base string) string {
+	return oam.ShortenNameWithSuffix(base, "-tls", oam.ShortenLimitSubdomain)
 }
 
 func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Application) (*IngressConfig, error) {
