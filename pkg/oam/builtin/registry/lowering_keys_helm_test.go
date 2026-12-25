@@ -80,6 +80,11 @@ func helmKeyVariants() map[string][]keyVariant {
 		return []keyVariant{{name: "flux", base: flux, value: value}}
 	}
 
+	endpoints := []any{map[string]any{
+		"name": "http", "protocol": "TCP", "port": 8080,
+		"selector": map[string]any{"matchLabels": map[string]any{"app": "web"}},
+	}}
+
 	return map[string][]keyVariant{
 		"chart": {
 			{name: "flux", base: flux, value: "api", moves: []reportedAt{releaseAt("chart.spec.chart")}},
@@ -162,10 +167,7 @@ func helmKeyVariants() map[string][]keyVariant {
 		})},
 
 		"helmReleaseName": nowhere("release-object"),
-		"endpoints": nowhere([]any{map[string]any{
-			"name": "http", "protocol": "TCP", "port": 8080,
-			"selector": map[string]any{"matchLabels": map[string]any{"app": "web"}},
-		}}),
+		"endpoints":       {forwarded("endpoints", endpoints), rendered("endpoints", endpoints)},
 	}
 }
 
@@ -359,9 +361,9 @@ func TestLoweringKeys_HelmConditionsAndUnchanged(t *testing.T) {
 	}
 	slices.Sort(unchanged)
 	want := []string{
-		"helmrelease driftDetection", "helmrelease install", "helmrelease interval", "helmrelease releaseName",
+		"helmrelease driftDetection", "helmrelease endpoints", "helmrelease install", "helmrelease interval", "helmrelease releaseName",
 		"helmrelease targetNamespace", "helmrelease upgrade", "helmrelease values",
-		"helmtemplate chart", "helmtemplate hookGroupNamePrefix", "helmtemplate layoutKustomizationName",
+		"helmtemplate chart", "helmtemplate endpoints", "helmtemplate hookGroupNamePrefix", "helmtemplate layoutKustomizationName",
 		"helmtemplate releaseName", "helmtemplate scopeOverrides", "helmtemplate secretValues",
 		"helmtemplate values", "helmtemplate version",
 	}

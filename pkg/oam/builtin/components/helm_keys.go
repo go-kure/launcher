@@ -76,8 +76,9 @@ func (HelmRule) LoweringKeys() map[string][]oam.LoweredKey {
 		"valuesMode": nil,
 		// Names the HelmRelease object.
 		"helmReleaseName": nil,
-		// Launcher's own declaration, split off before the lowering.
-		chartEndpointsKey: nil,
+		// Launcher's own declaration, handed as written to the component that
+		// installs the release.
+		chartEndpointsKey: {{Member: helmReleaseMember, Path: chartEndpointsKey, Unchanged: true, When: flux()}, rendered(chartEndpointsKey)},
 
 		"chart":   {release("chart.spec.chart", flux()), rendered("chart")},
 		"version": {release("chart.spec.version", flux()), source(helmOCIMember, "ref"), release("chartRef", flux()), rendered("version")},

@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/components"
+	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
 	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
 
@@ -349,27 +350,52 @@ func TestHelmRelease_EndpointsNeverReachTheSpec(t *testing.T) {
 	}
 }
 
-// helm: the declaration is split off and never forwarded, under either delivery: the
-// lowered members are the same as without it.
-func TestHelmRule_EndpointsNeverForwarded(t *testing.T) {
+// helm hands the declaration, as written, to the terminal that installs the
+// release, so what reads the emitted components reads it too. It changes nothing
+// else in the lowered members, under either delivery.
+func TestHelmRule_EndpointsGoToTheTerminal(t *testing.T) {
 	for _, delivery := range []string{"", "template"} {
 		t.Run("delivery="+delivery, func(t *testing.T) {
-			build := func(withEndpoints bool) []byte {
+			declared := []any{chartEntry("http", "", 8080), chartEntry("dns", "UDP", "dns")}
+			build := func(withEndpoints bool) []oam.Component {
 				props := map[string]any{"chart": "podinfo", "version": "6.0.0", "source": map[string]any{"url": "https://charts.example.com"}, "values": map[string]any{"a": 1}}
 				if delivery != "" {
 					props["delivery"] = delivery
 				}
 				if withEndpoints {
-					props["endpoints"] = []any{chartEntry("http", "", 8080), chartEntry("dns", "UDP", "dns")}
+					props["endpoints"] = declared
 				}
-				out, err := json.Marshal(lowerHelm(t, helmLowering("doc"), "shop", props))
-				if err != nil {
-					t.Fatal(err)
-				}
-				return out
+				return lowerHelm(t, helmLowering("doc"), "shop", props)
 			}
-			if plain, declared := build(false), build(true); string(plain) != string(declared) {
-				t.Errorf("a declaration changed the lowered output:\nplain:    %s\ndeclared: %s", plain, declared)
+			plain, with := build(false), build(true)
+			carried := 0
+			for _, c := range with {
+				got, ok := c.Properties["endpoints"]
+				if !ok {
+					continue
+				}
+				if c.Type != "helmrelease" && c.Type != "helmtemplate" {
+					t.Errorf("%s component %q carries endpoints", c.Type, c.Name)
+				}
+				if !reflect.DeepEqual(got, declared) {
+					t.Errorf("%s endpoints = %v, want %v", c.Type, got, declared)
+				}
+				delete(c.Properties, "endpoints")
+				carried++
+			}
+			if carried != 1 {
+				t.Errorf("%d members carry the declaration, want one", carried)
+			}
+			want, err := json.Marshal(plain)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := json.Marshal(with)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != string(want) {
+				t.Errorf("a declaration changed more than the terminal's endpoints:\nplain:    %s\ndeclared: %s", want, got)
 			}
 		})
 	}
@@ -398,5 +424,23 @@ func TestChartEndpoints_ThroughTheTransformer(t *testing.T) {
 				t.Errorf("repeated name: err = %v, want a refusal", err)
 			}
 		})
+	}
+}
+
+// Every built-in lowering rule whose component takes `endpoints` hands the
+// declaration on: a rule that gains the property needs to hand it on too.
+func TestChartEndpoints_NoLoweringDropsThem(t *testing.T) {
+	var takes []string
+	for _, rule := range registry.ComponentLoweringRules() {
+		schema, ok := rule.(oam.PropertySchemaProvider)
+		if !ok {
+			continue
+		}
+		if _, ok := schema.PropertySchema()["endpoints"]; ok {
+			takes = append(takes, rule.ComponentType())
+		}
+	}
+	if !reflect.DeepEqual(takes, []string{"helm"}) {
+		t.Errorf("lowering rules that take endpoints = %v, want helm, which TestHelmRule_EndpointsGoToTheTerminal walks", takes)
 	}
 }
