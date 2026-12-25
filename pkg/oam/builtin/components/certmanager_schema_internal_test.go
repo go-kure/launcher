@@ -91,8 +91,8 @@ func TestSchemas_RequireOnlyWhatTheCRDRequires(t *testing.T) {
 		"mariadb-restore":        {&MariadbRestoreHandler{}, 42},
 		"mariadb-sqljob":         {&MariadbSqlJobHandler{}, 27},
 
-		"replicationdestination": {&ReplicationDestinationHandler{}, 9999},
-		"replicationsource":      {&ReplicationSourceHandler{}, 9999},
+		"replicationdestination": {&ReplicationDestinationHandler{}, 142},
+		"replicationsource":      {&ReplicationSourceHandler{}, 192},
 	} {
 		var spec apiextensionsv1.JSONSchemaProps
 		for _, version := range generatedKindCRDOf(t, component).Spec.Versions {
