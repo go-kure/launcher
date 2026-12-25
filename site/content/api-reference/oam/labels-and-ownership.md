@@ -790,5 +790,5 @@ reserved prefix by being a `ConfigWrapper`, with no method to hand on. Under a w
 does not say it wraps, the pairs are checked as authored.
 **Breaking for documents:** an `expose` trait whose authored annotation
 contradicts a value the trait writes is now refused where the trait's value used to win
-silently (`pkg/oam/builtin/traits/README.md`, "Capability-aware traits").
+silently (`pkg/oam/builtin/traits/README.md`, "The expose trait").
 

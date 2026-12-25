@@ -510,5 +510,6 @@ kurel build <package-dir> \
 Output is static Kubernetes manifests on stdout (YAML, multi-document). Pipe into
 `kubectl apply`, a GitOps repo, or a CI artifact store.
 
-The `--profile` flag is required. Without a profile, capability-aware traits will fail
-with `ErrMissingCapability`.
+The `--profile` flag is required. Without a profile there is no class for `expose`,
+`certificate`, `pvc` or `external-secret` to take, and a capability that a trait requires is
+missing (`ErrMissingCapability`).
