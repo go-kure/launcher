@@ -152,7 +152,13 @@ func peerID(raw any) (string, bool) {
 		return "", false
 	}
 	for key, value := range peer {
-		if key != "component" && !oam.IsNullValue(value) {
+		switch key {
+		case "component":
+		case "podSelector", "namespaceSelector", "ipBlock":
+			if !oam.IsNullValue(value) {
+				return "", false
+			}
+		default:
 			return "", false
 		}
 	}

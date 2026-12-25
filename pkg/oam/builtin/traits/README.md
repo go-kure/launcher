@@ -474,9 +474,9 @@ The trait asks the transform (`oam.Trait.ComponentPeers`) and writes one
 
 | The named component | Peers |
 | --- | --- |
-| runs pods launcher labels (a workload kind, or a `manifests` or rendered chart workload) | one, the application and component labels |
-| runs pods an operator makes, and declares endpoints (`postgresql`, `cnpg-cluster`, `cnpg-pooler`) | one for each endpoint selector |
-| is a chart release (`helmrelease`) | the labels, and one for each declared endpoint selector |
+| runs pods launcher labels (a workload kind, or a `manifests` workload) | one, the application and component labels |
+| runs pods an operator makes, and declares endpoints (`postgresql`, `cnpg-cluster`, `cnpg-pooler`, a rendered chart of custom resources) | one for each endpoint selector |
+| is a chart release (`helmrelease`, or `helm` under Flux), or a rendered chart with a workload (`helmtemplate`, or `helm` under `delivery: template`) | the labels, and one for each declared endpoint selector |
 | runs no pods (a Service or a ConfigMap alone, whatever endpoints it declares) | refused |
 | has pods launcher cannot tell the labels of, and declares no endpoint | refused |
 | runs a workload or release in another namespace or on another cluster | refused |
@@ -494,6 +494,10 @@ Pods an operator starts from a custom resource carry no launcher label. Where
 the component runs other pods too, a chart release among them, the peer selects
 those with no warning: a peer that must reach the operator's pods needs the
 chart's `endpoints`, or a `podSelector` of its own.
+
+A `passthrough` object is not read for where it runs. On its own, its
+component is refused as one whose pod labels launcher cannot tell; beside pods
+launcher labels, the peer selects only those of the application's namespace.
 
 A package writes the id of `spec.components`, and `kurel.Expand` turns it into
 names (see [`pkg/kurel`](https://pkg.go.dev/github.com/go-kure/launcher/pkg/kurel)).

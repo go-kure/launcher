@@ -180,8 +180,8 @@ subdomain, the namespace a DNS-1123 label. In this order:
 `Expand` turns it into the names of the components the entry gave, one peer each; `Transform` then writes their
 selectors (`pkg/oam/builtin/traits/README.md`). An unknown id is refused. Where the entry gave none, the peer is
 left out, and a rule left with no peer is left out with it, so it never allows every source or destination; the
-rule list stays, so the policy still isolates that direction. `Expansion.Omitted` has a line for each. A peer adds
-no order between components.
+rule list stays, so the policy still isolates that direction. `Expansion.Omitted` lists what was left out, equal
+lines once. A peer adds no order between components.
 
 **Data files.** `files['conf/nginx.conf']` is the text of a data file of the package, and
 `filesBase64['conf/nginx.conf']` its bytes, base64-encoded. The path is written as a literal and the two maps are
