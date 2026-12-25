@@ -1463,7 +1463,8 @@ traits:
     allowance is written and `PolicyResult.OmittedNetworkPolicies` says so.
   - A Cilium policy with ingress rules never brings an allowance. It is reported
     the same way unless the `matchLabels` of each such rule's
-    `endpointSelector` (keys bare, `any:` or `k8s:`) surely rule the pods out.
+    `endpointSelector` (keys bare, `any:` or `k8s:`) surely rule the pods out,
+    under `unenforced` too.
   - It says so too where a policy isolates the pods and launcher cannot tell the
     pod port: a `service` component whose scraped port name is no TCP port, or a
     caller's own component handler that names a port with no number.

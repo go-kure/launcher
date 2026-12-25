@@ -1970,7 +1970,7 @@ spec:
   written and the report names the policy (a policy rendered with secret values is not named).
 - **A Cilium policy with ingress rules** never brings an allowance. It is reported the same way,
   unless the `matchLabels` of each such rule's `endpointSelector` (keys bare, `any:` or `k8s:`)
-  surely rule the pods out.
+  surely rule the pods out; under `unenforced` too, which speaks of NetworkPolicy alone.
 - **A scrape object written as a component brings no allowance.** A `vmservicescrape@v1beta1`
   component is an object the author wrote; the author lets the collector in with a `networkpolicy`
   rule, or uses the `monitoring` trait instead.
