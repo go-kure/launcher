@@ -52,8 +52,9 @@ type PolicyResult struct {
 	PlatformNeeds []string
 	// Classes lists each class launcher chose from TransformContext.Classes, in
 	// the order it chose them: for a class alias or a class name a document
-	// writes, and for a claim, a certificate or an external secret that named
-	// none (go-kure/launcher#2074). Nil when it chose none.
+	// writes, for a claim, a certificate or an external secret that named none,
+	// and for a class a lowering rule asked for (LoweringContext.ResolveClass)
+	// (go-kure/launcher#2074). Nil when it chose none.
 	Classes []ClassResolution
 }
 

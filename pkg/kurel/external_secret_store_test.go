@@ -239,6 +239,26 @@ func TestExternalSecretStoreFromClasses(t *testing.T) {
 		}
 	})
 
+	t.Run("CanFill asks for a class of a class property and of a string with of only", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			schema  oam.PropertySchema
+			profile oam.ClusterProfileSpec
+			gaps    int
+		}{
+			"an integer with of":  {schema: oam.PropertySchema{Type: oam.PropertyTypeInteger, Of: []string{storeKind}}},
+			"a class without of":  {schema: oam.PropertySchema{Type: oam.PropertyTypeClass}, profile: oam.ClusterProfileSpec{Classes: storeClasses()}, gaps: 1},
+			"a string with of":    {schema: oam.PropertySchema{Type: oam.PropertyTypeString, Of: []string{storeKind}}, gaps: 1},
+			"a string without of": {schema: oam.PropertySchema{Type: oam.PropertyTypeString}},
+		} {
+			tr := NewBuiltinTransformer()
+			tr.RegisterTrait("of-store", ofStoreTrait{tc.schema})
+			gaps, err := tr.CanFill("of-store", tc.profile)
+			if err != nil || len(gaps) != tc.gaps {
+				t.Errorf("%s: gaps = %v, err = %v, want %d", name, gaps, err, tc.gaps)
+			}
+		}
+	})
+
 	t.Run("a named-class property below the top level is a schema error", func(t *testing.T) {
 		tr := NewBuiltinTransformer()
 		tr.RegisterTrait("nested-store", nestedStoreTrait{})

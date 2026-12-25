@@ -9,8 +9,8 @@ import (
 
 // FillGap is one thing a Cluster Profile lacks for a trait type.
 type FillGap struct {
-	// Property is the property with `of` that no class of the profile can fill;
-	// "" for a platform need.
+	// Property is the class property, or the string with `of`, that no class of
+	// the profile can fill; "" for a platform need.
 	Property string
 	// Capability is what a platform need names (PlatformNeed.Capability); "" for
 	// a property, and for a need that states kinds and no capability.
@@ -24,8 +24,8 @@ type FillGap struct {
 // CanFill reports what profile lacks for the trait type that traitType names,
 // by any name an application may write for it (go-kure/launcher#2074).
 //
-// Each property with `of` at the top level of the type's properties, a class
-// property or a string that names a class, needs a class of one of its kinds,
+// Each class property and each string with `of`, which names a class, at the top
+// level of the type's properties needs a class of one of its kinds,
 // and each platform need without a When needs every kind it states to be served
 // (ClusterProfileSpec.ServesAPI). A need that states no kinds is met only by an
 // `apis` entry that is its Capability as written; one that states neither asks
@@ -66,7 +66,7 @@ func (t *Transformer) CanFill(traitType string, profile ClusterProfileSpec) ([]F
 			if err := CheckNamedClassSchema(s); err != nil {
 				return nil, errors.Wrapf(err, "trait type %q property %q", traitType, key)
 			}
-			if len(s.Of) > 0 && !slices.ContainsFunc(profile.Classes, func(c ClusterClass) bool { return slices.Contains(s.Of, c.Type) }) {
+			if (s.Type == PropertyTypeClass || namesClass(s)) && !slices.ContainsFunc(profile.Classes, func(c ClusterClass) bool { return slices.Contains(s.Of, c.Type) }) {
 				gaps = append(gaps, FillGap{Property: key, Kinds: slices.Clone(s.Of)})
 			}
 		}
