@@ -19,12 +19,42 @@ const secretKindName = "secret." + registry.LauncherDomain
 
 // secretSettings are the fields of a secret that the values give and a package
 // does not write.
-var secretSettings = []string{"store", "secretName", "remoteKey", "properties"}
+var secretSettings = []string{"properties", "remoteKey", "secretName", "store"}
 
 // secretDecl is one secret of a package.
 type secretDecl struct {
 	// optional is true where every trait of the name says so.
 	optional bool
+	// keys are the keys the traits of the name write as plain text, those of a
+	// component or trait that a `when` switches off included.
+	keys map[string]bool
+	// computed is true where one of the traits writes its keys otherwise, so only
+	// a build knows them all.
+	computed bool
+}
+
+// secretKeys adds to into the keys that the properties of a secret trait write
+// as plain text, and tells whether that is all of them.
+func secretKeys(properties map[string]any, into map[string]bool) bool {
+	entries, ok := properties["keys"].([]any)
+	plain := ok && len(entries) > 0
+	for _, entry := range entries {
+		fields, _ := entry.(map[string]any)
+		key, ok := fields["key"].(string)
+		if !ok || strings.Contains(key, "${") {
+			plain = false
+			continue
+		}
+		into[key] = true
+	}
+	return plain
+}
+
+// unknownKey refuses a property of a key that the secret does not declare.
+func unknownKey(m *merged, secret, key string, declared map[string]bool) error {
+	keys := []string{secretsKey, secret, "properties", key}
+	return errors.Errorf("%s: %s: the secret has no key %q: it has %s",
+		m.at(keys), strings.Join(keys, "."), key, strings.Join(slices.Sorted(maps.Keys(declared)), ", "))
 }
 
 // secretValue is what the values say of one secret.
@@ -35,9 +65,13 @@ type secretValue struct {
 
 // isSecretTrait tells whether ref, a trait type as written, is the secret trait.
 func isSecretTrait(t *oam.Transformer, ref string) bool {
-	// A type that does not resolve is refused where the application is built.
 	id, err := t.ResolveTraitType(ref)
-	return err == nil && id.Name == secretKindName
+	if err != nil {
+		// A Transformer that declares no identity dispatches on the registered
+		// name; any other reference is refused where the application is built.
+		return ref == "secret"
+	}
+	return id.Name == secretKindName
 }
 
 // packageSecrets reads the secrets that the traits of pkg declare. A name and
@@ -59,20 +93,25 @@ func packageSecrets(t *oam.Transformer, pkg *Package) (map[string]secretDecl, er
 				return nil, refuse("name", "the name of a secret is plain text, not an expression")
 			}
 			optional := false
-			if written := trait.Properties["optional"]; written != nil {
+			if written, has := trait.Properties["optional"]; has {
 				if optional, ok = written.(bool); !ok {
 					return nil, refuse("optional", "is true or false as written, not an expression")
 				}
 			}
 			for _, field := range secretSettings {
-				if trait.Properties[field] != nil {
+				if _, has := trait.Properties[field]; has {
 					return nil, refuse(field, "where a secret lives is not written in a package: leave it out, and give secrets."+name+"."+field+" in the values")
 				}
 			}
-			if was, seen := decls[name]; seen {
-				optional = optional && was.optional
+			decl, seen := decls[name]
+			if !seen {
+				decl = secretDecl{optional: true, keys: map[string]bool{}}
 			}
-			decls[name] = secretDecl{optional: optional}
+			decl.optional = decl.optional && optional
+			if !secretKeys(trait.Properties, decl.keys) {
+				decl.computed = true
+			}
+			decls[name] = decl
 		}
 	}
 	return decls, nil
@@ -85,8 +124,10 @@ func resolveSecrets(m *merged, decls map[string]secretDecl) (map[string]secretVa
 	if !ok {
 		return nil, nil
 	}
-	refuse := func(path, text string) error {
-		source := m.writer(path)
+	// A key of the values may hold a dot, so who wrote a value is found by its
+	// keys, and not by the path that names it.
+	refuse := func(keys []string, text string) error {
+		path, source := strings.Join(keys, "."), m.at(keys)
 		// A --set that writes below the refused path made a map of it.
 		if set, ok := strings.CutPrefix(source, setPrefix); ok && strings.HasPrefix(set, path+".") {
 			text += " (" + source + " splits at every dot; for a key that holds a dot, use a values file)"
@@ -95,12 +136,13 @@ func resolveSecrets(m *merged, decls map[string]secretDecl) (map[string]secretVa
 	}
 	tree, ok := written.(map[string]any)
 	if !ok {
-		return nil, refuse(secretsKey, "is a mapping of secret names to their settings")
+		return nil, refuse([]string{secretsKey}, "is a mapping of secret names to their settings")
 	}
 	out := map[string]secretValue{}
 	for _, name := range slices.Sorted(maps.Keys(tree)) {
-		path := secretsKey + "." + name
-		if _, ok := decls[name]; !ok {
+		path := []string{secretsKey, name}
+		decl, ok := decls[name]
+		if !ok {
 			known := "it has none"
 			if len(decls) > 0 {
 				known = "it has " + strings.Join(slices.Sorted(maps.Keys(decls)), ", ")
@@ -113,7 +155,7 @@ func resolveSecrets(m *merged, decls map[string]secretDecl) (map[string]secretVa
 		}
 		var value secretValue
 		for _, field := range slices.Sorted(maps.Keys(fields)) {
-			at := path + "." + field
+			at := []string{secretsKey, name, field}
 			var into *string
 			switch field {
 			case "store":
@@ -131,7 +173,10 @@ func resolveSecrets(m *merged, decls map[string]secretDecl) (map[string]secretVa
 				for _, key := range slices.Sorted(maps.Keys(properties)) {
 					property, ok := properties[key].(string)
 					if !ok || property == "" {
-						return nil, refuse(at+"."+key, "is a non-empty string")
+						return nil, refuse(append(at, key), "is a non-empty string")
+					}
+					if !decl.computed && !decl.keys[key] {
+						return nil, unknownKey(m, name, key, decl.keys)
 					}
 					value.properties[key] = property
 				}
@@ -188,21 +233,16 @@ func fillSecrets(t *oam.Transformer, components []oam.Component, decls map[strin
 				continue
 			}
 			if keys[name] == nil {
-				keys[name] = map[string]bool{}
+				keys[name] = maps.Clone(decls[name].keys)
 			}
-			declared, _ := trait.Properties["keys"].([]any)
-			for _, entry := range declared {
-				fields, _ := entry.(map[string]any)
-				if key, ok := fields["key"].(string); ok {
-					keys[name][key] = true
-				}
-			}
+			secretKeys(trait.Properties, keys[name])
 			for field, text := range map[string]string{"store": value.store, "secretName": value.secretName, "remoteKey": value.remoteKey} {
 				if text != "" {
 					trait.Properties[field] = text
 				}
 			}
-			if len(value.properties) > 0 {
+			// An empty mapping is written too: only a store reads it.
+			if value.properties != nil {
 				properties := map[string]any{}
 				for key, property := range value.properties {
 					properties[key] = property
@@ -220,9 +260,7 @@ func fillSecrets(t *oam.Transformer, components []oam.Component, decls map[strin
 		}
 		for _, key := range slices.Sorted(maps.Keys(values[name].properties)) {
 			if !declared[key] {
-				path := secretsKey + "." + name + ".properties." + key
-				return errors.Errorf("%s: %s: the secret has no key %q: it has %s",
-					m.writer(path), path, key, strings.Join(slices.Sorted(maps.Keys(declared)), ", "))
+				return unknownKey(m, name, key, declared)
 			}
 		}
 	}
