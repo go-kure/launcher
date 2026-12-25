@@ -67,7 +67,7 @@ func TestImages_ReferencePackages(t *testing.T) {
 			replaced: []string{
 				`"${ inputs.host != null ? inputs.host : 'notes.' + platform.domain(inputs.exposure, 'localtest.me') }"`, `"${ 'notes.localtest.me' }"`,
 				`components.db.name + '-rw'`, `'db-rw'`,
-				// A conditional of a map and null does not compile yet.
+				// A conditional of a map and null does not compile yet (go-kure/launcher#2071).
 				`: null }`, `: {'host': '', 'port': 0, 'name': '', 'sslMode': ''} }`,
 				"        storage:\n          class: fast                 # new in this design (6.3)\n", "",
 				"        credentialsSecret: \"${ secrets.db.name }\"    # not a property of the type yet (design section 13)\n", "",
