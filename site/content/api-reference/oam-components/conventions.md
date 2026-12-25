@@ -171,13 +171,13 @@ The `cilium-` and `metallb-` kinds, `garage-bucket` and
 sets generated from the CRDs of the linked modules, a network policy rule's `labels` apart
 ([Kinds: networking](kinds-networking.md#cilium-networkpolicy)). Required marks follow the CRDs but
 for these: `garage-key`'s `importKey.secretRef.name`, which the Garage operator's validation
-requires, and a network policy rule's marks, which are the fields the build requires. The schema
+requires, and a network policy rule's marks, which are fields the build requires. The schema
 check now refuses a value outside these sets, which the build took and only the API server refused:
 `advertisements[].attributes.communities.wellKnown[]`, `advertisements[].service.addresses[]`, an
 `autoDiscovery`'s `mode`, the `addressFamily` of a `defaultGateway`, the `protocol` of a redirect
 policy's frontend port, the `operator` of a match expression of the Cilium kinds other than
-`cilium-nodeconfig`, and the other sets of a network policy rule, which that section lists. Outside
-the network policies, an empty `operator` there built before and is now refused too. The sets
+`cilium-nodeconfig`, and the other sets of a network policy rule, which that section lists. An empty
+`operator`, in those Cilium kinds or in a network policy rule, built before and is now refused too. The sets
 published before keep their values, and the check now matches a key of an open object in any letter
 case, so a wrong value under `AFI` is refused as one under `afi` is, where the build took it. A
 required field left out, and an empty or unknown `lifecycle.rules[].status`, were refused before and

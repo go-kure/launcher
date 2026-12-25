@@ -162,6 +162,32 @@ func TestAPIRequired_IsPublishedAtEveryPosition(t *testing.T) {
 	}
 }
 
+// refusalNames says the refusal at `at` names the field left out: the field, a
+// parent or a child of it. Whole field names: a refusal of secretRef.namespace
+// is none of secretRef.name.
+func refusalNames(at, left string) bool {
+	return at == left || strings.HasPrefix(left, at+".") ||
+		strings.HasPrefix(at, left+".") || strings.HasPrefix(at, left+" ")
+}
+
+func TestRefusalNames(t *testing.T) {
+	left := "importKey.secretRef.name"
+	for name, tc := range map[string]struct {
+		at   string
+		want bool
+	}{
+		"the field":                    {left, true},
+		"the field, with words after":  {left + " (and more)", true},
+		"a parent":                     {"importKey.secretRef", true},
+		"a child":                      {left + ".first", true},
+		"a sibling with a longer name": {"importKey.secretRef.namespace", false},
+	} {
+		if got := refusalNames(tc.at, left); got != tc.want {
+			t.Errorf("%s: refusalNames(%q, %q) = %v", name, tc.at, left, got)
+		}
+	}
+}
+
 // TestAPIRequired_NoBuildFillsARequiredField holds that no kind writes a value
 // for a nested required field the document leaves out: requiring one of those
 // would refuse a document that built a complete object.
@@ -226,11 +252,7 @@ func TestAPIRequired_NoBuildFillsARequiredField(t *testing.T) {
 				// The refusal names a map's key as [k], the walk as .k.
 				at = strings.ReplaceAll(at, "[k]", ".k")
 				at, left := listIndex.ReplaceAllString(at, ""), listIndex.ReplaceAllString(strings.Join(path, "."), "")
-				// Whole field names: a refusal of secretRef.namespace is none of
-				// secretRef.name. A refusal may name a parent, or a child.
-				named := at == left || strings.HasPrefix(left, at+".") ||
-					strings.HasPrefix(at, left+".") || strings.HasPrefix(at, left+" ")
-				if !named {
+				if !refusalNames(at, left) {
 					t.Errorf("%s: left out, the build refuses another field: %v", name, err)
 				}
 				refused++

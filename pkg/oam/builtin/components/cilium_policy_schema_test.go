@@ -1,6 +1,7 @@
 package components_test
 
 import (
+	"encoding/json"
 	"maps"
 	"strings"
 	"testing"
@@ -105,16 +106,118 @@ func TestCiliumPolicySchemas_StillTake(t *testing.T) {
 		}},
 		"egress": []any{map[string]any{"toFQDNs": []any{map[string]any{"matchName": "example.com"}}}},
 	}
-	for kind, h := range policyKinds {
+	for kind := range policyKinds {
 		for name, props := range map[string]map[string]any{
 			"spec":  {"spec": rule},
 			"specs": {"specs": []any{rule}},
 		} {
 			t.Run(kind+" "+name, func(t *testing.T) {
-				if err := certBuild(kind, h, props); err != nil {
-					t.Error(err)
+				objects, checkErr, buildErr := buildObjects(kind, props)
+				if checkErr != nil || buildErr != nil || len(objects) != 1 {
+					t.Fatalf("check %v, build %v, %d objects", checkErr, buildErr, len(objects))
+				}
+				data, err := json.Marshal(*objects[0])
+				if err != nil {
+					t.Fatal(err)
+				}
+				// The populated entry of the selector survives the null one.
+				if want := `io.kubernetes.pod.namespace":"shop"`; !strings.Contains(string(data), want) {
+					t.Errorf("the built object lacks %s: %s", want, data)
 				}
 			})
+		}
+	}
+}
+
+// Every published set of a rule but the operator's takes "", as the strict
+// decode does. An empty operator built before, and the schema check refuses it.
+// Each row's listed value builds first, so a refusal of "" is of "".
+func TestCiliumPolicySchemas_EmptyString(t *testing.T) {
+	for name, tc := range map[string]struct {
+		rule    func(value string) map[string]any
+		listed  string
+		refused bool
+	}{
+		"a selector operator": {
+			func(v string) map[string]any {
+				return ruleWith(map[string]any{"endpointSelector": selectorWith(v)})
+			},
+			"Exists", true,
+		},
+		"an authentication mode": {
+			func(v string) map[string]any {
+				return ingressOf(map[string]any{"authentication": map[string]any{"mode": v}})
+			},
+			"required", false,
+		},
+		"an ICMP family": {
+			func(v string) map[string]any {
+				return ingressOf(map[string]any{"icmps": []any{map[string]any{"fields": []any{map[string]any{"family": v, "type": 8}}}}})
+			},
+			"IPv4", false,
+		},
+		"an entity": {
+			func(v string) map[string]any { return ingressOf(map[string]any{"fromEntities": []any{v}}) },
+			"world", false,
+		},
+		"a protocol": {
+			func(v string) map[string]any {
+				return portsOf(map[string]any{"ports": []any{map[string]any{"port": "80", "protocol": v}}})
+			},
+			"TCP", false,
+		},
+		"an Envoy configuration kind": {
+			func(v string) map[string]any {
+				return portsOf(map[string]any{"listener": map[string]any{"name": "l", "envoyConfig": map[string]any{"kind": v, "name": "c"}}})
+			},
+			"CiliumEnvoyConfig", false,
+		},
+		"a header mismatch": {
+			func(v string) map[string]any {
+				return portsOf(map[string]any{"rules": map[string]any{"http": []any{map[string]any{
+					"headerMatches": []any{map[string]any{"name": "x-a", "mismatch": v}},
+				}}}})
+			},
+			"LOG", false,
+		},
+	} {
+		for kind, h := range policyKinds {
+			t.Run(kind+" "+name, func(t *testing.T) {
+				if err := certBuild(kind, h, map[string]any{"spec": tc.rule(tc.listed)}); err != nil {
+					t.Fatalf("%q: %v", tc.listed, err)
+				}
+				props := map[string]any{"spec": tc.rule("")}
+				err := certBuild(kind, h, props)
+				if !tc.refused {
+					if err != nil {
+						t.Errorf(`"": %v`, err)
+					}
+					return
+				}
+				if err == nil || !strings.Contains(err.Error(), "not in allowed set") {
+					t.Errorf(`"": got %v, want it refused by the schema check`, err)
+				}
+				if _, err := h.ToApplicationConfig(&oam.Component{Name: "web", Type: kind, Properties: props}, "data"); err != nil {
+					t.Errorf(`"": the handler alone refuses it: %v`, err)
+				}
+			})
+		}
+	}
+}
+
+// The namespaced kind refuses a rule without an endpointSelector, so the schema
+// publishes it required; the cluster-wide kind takes either selector.
+func TestCiliumPolicySchemas_EndpointSelectorMark(t *testing.T) {
+	for kind, h := range policyKinds {
+		want := kind == "cilium-networkpolicy"
+		for _, name := range []string{"spec", "specs"} {
+			node := h.PropertySchema()[name]
+			if node.Items != nil {
+				node = *node.Items
+			}
+			if got := node.Properties["endpointSelector"].Required; got != want {
+				t.Errorf("%s %s.endpointSelector: required %v, want %v", kind, name, got, want)
+			}
 		}
 	}
 }
@@ -144,6 +247,9 @@ func TestCiliumNetworkPolicySchema_LeavesNodeSelectorToTheBuild(t *testing.T) {
 		}
 		if _, ok := node.Properties["nodeSelector"]; ok {
 			t.Errorf("%s publishes nodeSelector", name)
+		}
+		if _, ok := node.Properties["endpointSelector"]; !ok {
+			t.Errorf("%s does not publish the fields of a rule", name)
 		}
 	}
 }
