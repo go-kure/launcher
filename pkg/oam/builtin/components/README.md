@@ -1133,6 +1133,12 @@ See [Policy defaults, endpoints and outputs](/site/content/api-reference/oam-com
 
 See [Policy defaults, endpoints and outputs](/site/content/api-reference/oam-components/policy-and-endpoints.md#declared-endpoints-of-a-chart).
 
+A `networkpolicy` peer that names a `helmrelease` component selects the labels launcher puts on the
+release's pods, and each declared endpoint selector. A release with `targetNamespace` outside the
+application's namespace, or with `kubeConfig`, is refused
+([NetworkPolicy peers by component](/pkg/oam/builtin/traits/README.md#networkpolicy-peers-by-component);
+go-kure/launcher#2077).
+
 ## Declared outputs
 
 Every kind component (a type that takes `objectName`) publishes its one object as the output
