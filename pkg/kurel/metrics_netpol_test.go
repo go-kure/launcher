@@ -525,6 +525,80 @@ func TestMetricsAllowance_CiliumPolicy(t *testing.T) {
 	}
 }
 
+// splitRule is a caller's own lowering rule: the pods and their Service are
+// separate members, and `monitoring` sits on the pods' member.
+type splitRule struct{}
+
+func (splitRule) ComponentType() string { return "split" }
+
+func (splitRule) LowerComponent(comp *oam.Component, _ oam.LoweringContext) (oam.LoweringResult, error) {
+	return oam.LoweringResult{Components: []oam.Component{
+		{
+			Name: comp.Name, Type: "role-deployment",
+			Properties: map[string]any{"image": "registry.example.test/web:1"},
+			Traits:     []oam.Trait{{Type: "monitoring", Properties: map[string]any{"port": 9090}}},
+		},
+		{Name: comp.Name, Type: "service", Properties: map[string]any{
+			"selector": map[string]any{"tier": "database"},
+			"ports":    []any{map[string]any{"port": 80, "targetPort": 8080}},
+		}},
+	}}, nil
+}
+
+// TestMetricsAllowance_PodScrapeBesideAService: a scrape of the pods is not
+// moved to the pods of a Service that another member brings.
+func TestMetricsAllowance_PodScrapeBesideAService(t *testing.T) {
+	tr := NewBuiltinTransformer()
+	tr.RegisterComponentLowering(splitRule{})
+	doc := packageApp("  components:\n" + componentWith("web", "split", "{}", "") +
+		componentWith("all", "networkpolicy", "{podSelector: {}}", ""))
+	built := buildNetpol(t, tr, doc, "none", withMetrics, netpolClasses)
+	requireMetricsPolicy(t, built, "web", partSelector("web"), intstr.FromInt32(9090))
+}
+
+// TestMetricsAllowance_GeneratedPolicyMaySelect: a generated policy of another
+// component or of an external backend is judged like an authored one.
+func TestMetricsAllowance_GeneratedPolicyMaySelect(t *testing.T) {
+	const exposed = "        - type: expose\n          properties: {class: public, rules: [{host: web.example.test, paths: [{path: /}]}]}\n"
+	jobs := componentWith("jobs", "worker", `{image: "registry.example.test/jobs:1"}`, monitoredPort("9090"))
+	routed := func(t *testing.T, doc string) netpolBuild {
+		t.Helper()
+		return buildNetpol(t, NewBuiltinTransformer(), doc, "none", withMetrics, netpolEntry, netpolClasses)
+	}
+	t.Run("a Service selecting the component and a label more", func(t *testing.T) {
+		front := componentWith("front", "service",
+			"{selector: {"+kurelDomain+"/component: jobs, tier: backend}, ports: [{port: 80, targetPort: 8080}]}", exposed)
+		requireCannotTell(t, routed(t, packageApp("  components:\n"+front+jobs)), "jobs", "front-allow-ingress-traffic")
+	})
+	t.Run("a scrape through a Service selecting by another label", func(t *testing.T) {
+		web := componentWith("web", "webservice", webProps, exposed)
+		scraped := componentWith("metrics", "service", "{selector: {tier: backend}, ports: [{port: 9090}]}", monitored)
+		requireCannotTell(t, routed(t, packageApp("  components:\n"+web+scraped)), "metrics", "web-allow-ingress-traffic")
+	})
+	t.Run("an external backend", func(t *testing.T) {
+		requireCannotTell(t, routed(t, routedApp(jobs)), "jobs", "legacy-svc-allow-ingress-traffic")
+	})
+}
+
+// TestMetricsAllowance_CiliumUnenforced: "unenforced" speaks of NetworkPolicy,
+// so a Cilium policy that may block the scrape is still named.
+func TestMetricsAllowance_CiliumUnenforced(t *testing.T) {
+	const cilium = "        - type: cilium-networkpolicy\n          properties: {name: allow, endpointSelector: {}, ingress: [{fromEndpoints: [{matchLabels: {role: admin}}]}]}\n"
+	doc := packageApp("  components:\n" +
+		componentWith("guard", "networkpolicy", "{podSelector: {matchLabels: {tier: backend}}}", "") +
+		componentWith("web", "webservice", webProps, monitored+cilium))
+	requireCannotTell(t, buildNetpol(t, NewBuiltinTransformer(), doc, "none", withMetrics, netpolNone, netpolClasses), "web", "allow")
+}
+
+// TestMetricsAllowance_CiliumLabelTwice: one key asked for under two sources with
+// two values is a selector launcher does not read.
+func TestMetricsAllowance_CiliumLabelTwice(t *testing.T) {
+	key := kurelDomain + "/component"
+	raw := manifestsInline("raw", "apiVersion: cilium.io/v2\nkind: CiliumNetworkPolicy\nmetadata: {name: by-hand}\n"+
+		"spec: {endpointSelector: {matchLabels: {\"any:"+key+"\": web, \"k8s:"+key+"\": other}}, ingress: [{}]}")
+	requireCannotTell(t, buildComponents(t, plainWithMetrics, componentWith("web", "webservice", webProps, monitored), raw), "web", "by-hand")
+}
+
 const rawPolicy = `
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

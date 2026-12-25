@@ -511,8 +511,9 @@ func (c *MonitoringConfig) ComponentName() string { return c.componentName }
 // MetricsScrape says what the scrape reaches, for the transform's
 // <component>-allow-metrics policy: the component, the labels of the pods of the
 // component the trait is on and the pod port, which is what a NetworkPolicy
-// matches. The port is 0 where launcher cannot tell it.
-func (c *MonitoringConfig) MetricsScrape() (string, map[string]string, intstr.IntOrString) {
+// matches. The port is 0 where launcher cannot tell it. The last result says the
+// scrape goes through the component's Service (a VMServiceScrape).
+func (c *MonitoringConfig) MetricsScrape() (string, map[string]string, intstr.IntOrString, bool) {
 	pods := componentLabels(c.pods, c.componentName)
 	var port any
 	switch {
@@ -528,10 +529,10 @@ func (c *MonitoringConfig) MetricsScrape() (string, map[string]string, intstr.In
 		port = c.portNumber
 	}
 	if name, ok := port.(string); ok {
-		return c.componentName, pods, intstr.FromString(name)
+		return c.componentName, pods, intstr.FromString(name), c.hasService
 	}
 	number, _ := port.(int64)
-	return c.componentName, pods, intstr.FromInt32(int32(number)) //nolint:gosec // a port: 0..65535
+	return c.componentName, pods, intstr.FromInt32(int32(number)), c.hasService //nolint:gosec // a port: 0..65535
 }
 
 // BuiltinDefaults implements oam.BuiltinDefaultReporter: each object name that
