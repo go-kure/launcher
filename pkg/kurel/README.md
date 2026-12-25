@@ -191,7 +191,7 @@ those of the values.
 | --- | --- |
 | `platform.hasAPI('<group>[/<version>[/<Kind>]]')` | Whether the profile serves the API. A kind is answered as `ClusterProfileSpec.ServesAPI` does; a group or group/version is true when something under it is served. A profile does not list a kind that the API server serves alone, such as `apps/v1/Deployment`, so the answer for one is false, unless `apis` lists it, its group or its group/version, or the type of a class has its group and version. NetworkPolicy is one a profile can list, and it counts only with its exact entry. |
 | `platform.hasClass('<API kind>'[, '<alias>'])` | Whether the profile has a class of the type, with an alias one that serves it. A default that would stand in does not count. |
-| `platform.domain('<alias>'[, '<default>'])` | The domain of the Gateway or IngressClass class that takes the alias: its `preferred` wildcard, or its only one, without `*.`. An alias that no class serves gives the default of the call or the error (an `oam.ErrMissingClass`), never the default class. The first argument may also be an input of type `class` whose `of` holds only those two, written with dots (`inputs.a.b`, not `inputs.a['b']`); where no value and no `default` sets it, it takes the default class. A settings group that nobody wrote reads its defaults. A read below another object that is still absent once the defaults are filled in, or at a key that an open map does not hold, fails. |
+| `platform.domain('<alias>'[, '<default>'])` | The domain of the Gateway or IngressClass class that takes the alias: its `preferred` wildcard, or its only one, without `*.`. An alias that no class serves gives the default of the call or the error (an `oam.ErrMissingClass`), never the default class. The first argument may also be an input of type `class` whose `of` holds only those two, written with dots (`inputs.a.b`, not `inputs.a['b']`); an optional one that no value and no `default` sets takes the default class. A settings group that nobody wrote reads its defaults. A read below another object that is still absent once the defaults are filled in, or at a key that an open map does not hold, fails. |
 | `platform.fact('<name>'[, '<default>'])` | The fact from the profile, or from the values where the profile does not state it. A custom fact is `custom/<name>`. |
 
 A `domain` or a `fact` that the platform does not have fails the build, unless the call gives a default; `||` and
@@ -205,8 +205,8 @@ of the package reads, such as `inputs.database.size`; only the topmost of an unr
 expression counts, those of a switched-off component too. A field passed on inside a whole object is read, and
 so is every field of an object that is indexed or searched with `in`, even by a literal key
 (`inputs.db['name']`). The items of a list and the values of a map are not looked at, and the switch of a
-feature is never named. A key that holds a dot is written `inputs.db['tls.name']`. A warning fails nothing and
-quotes no value.
+feature is never named. A key that holds a dot or `[` is written quoted in brackets, `inputs.db["tls.name"]`.
+A warning fails nothing and quotes no value.
 
 A failed expression prints no value of an input and no content of a data file. Some refusals are not held to
 that (go-kure/launcher#2131). Asking a component without `forEach` for its outputs can fail in words that quote

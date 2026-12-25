@@ -2,6 +2,7 @@ package model
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/go-kure/launcher/pkg/oam"
@@ -56,13 +57,13 @@ func unreadInputs(inputs map[string]oam.PropertySchema, c *Compiled) []string {
 	return unread
 }
 
-// unreadPath writes the path of a declaration. A key that holds a dot stands in
-// brackets, so that it is not taken for a field below another one.
+// unreadPath writes the path of a declaration. A key that holds a dot or a `[`
+// stands quoted in brackets, so that two declarations get two paths.
 func unreadPath(path []string) string {
 	out := inputsPrefix + path[0]
 	for _, key := range path[1:] {
-		if strings.Contains(key, ".") {
-			out += "['" + key + "']"
+		if strings.ContainsAny(key, ".[") {
+			out += "[" + strconv.Quote(key) + "]"
 		} else {
 			out += "." + key
 		}

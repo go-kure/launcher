@@ -130,8 +130,8 @@ Smaller rules, each closing one trap:
   NaN and Inf are refused, each with its line. A document with an anchor, an alias or a merge key
   gets one error for that, for the first of them, and its other values are judged once it has none.
   Its path annotation is still checked, and the name of a document that is no `Package`; either can
-  add more errors. A launcher document whose `apiVersion` or `kind` is written through such a
-  construct or a tag gets that error alone.
+  add more errors. Where such a construct hides what `apiVersion` or `kind` reads as, the document
+  gets that error alone.
 - The errors of a load are collected and ordered by path and line.
 - A `ClusterProfile` document may sit in a package only at a path that an example names (§3.2). It
   is loaded as a profile for that example, never as part of the package. For the digest it is a
@@ -207,7 +207,8 @@ its line.
 
 `spec.inputs` is the schema of the package. A value with no declared input is an error. `kurel
 validate`, which is not built yet, is to warn for a declared input field, at any depth, that no
-expression reads; `Expand` returns these warnings with the Application today. A field passed on
+expression reads; `Expand` returns these warnings with the Application today, one for the topmost
+unread field only. A field passed on
 inside a whole object is read, and so is every field of an object that is indexed or searched with
 `in`. The items of a list and the values of a map are not looked at field by field, and the switch
 of a feature is never named.
@@ -559,7 +560,7 @@ components:
 |---|---|
 | A component whose `when` is false generates nothing, and its expressions are not evaluated. | A disabled feature cannot fail. |
 | **Every trait takes `when`**, with the same rules as a component's. Launcher has it already: `ComponentTrait.When` (`pkg/oam/model/types.go`) and `CarrierTrait.When` (`pkg/oam/model/trait_types.go`). | "A certificate only where cert-manager runs" needs no second component. |
-| A component or a local may read `components.<id>.name` (and its outputs) of a conditional component only where that condition holds, in one of the four guard places of §3.3 (the `when`, the true branch of `? :`, the right side of `!g \|\|` or of `g &&`), where the test holds every top-level `&&` term of that `when`, or in the properties of a trait whose `when` passes that test. The terms are compared as CEL parses them, so write them the same way in both places (`pkg/oam/model/README.md`). | No read of something that is not there. |
+| A component or a local may read `components.<id>.name` (and its outputs) of a conditional component only where that condition holds, in one of the four guard places of §3.3 (the `when`, the true branch of `? :`, the right side of `!g \|\|` or of `g &&`), where the test holds every top-level `&&` term of that `when`, or in the properties of a trait whose `when` passes that test. The terms are compared as CEL parses them, so write them the same way in both places; a `when` with a comprehension or a map literal guards no read (`pkg/oam/model/README.md`). | No read of something that is not there. |
 | **A read of `components.<id>` orders `<id>` first**. The reading component comes after `<id>` in the output; a local that reads it passes that order on to every component that reads the local. A read cycle is a load error that names each read. | The order follows the reads, so the author never repeats them in a policy. |
 | **Inside a component's own traits, `components.<own id>` is readable**: its name and its outputs, such as `components.db.rw_service.name` (`pkg/oam/model/README.md`). Such a read adds no order. An entry with `forEach` reads none. The component is asked for its outputs before its traits are built and again with them, and a build where its traits change its outputs is refused. | A trait does not rebuild the name by hand. |
 | A peer named in a traffic rule (§6.4) adds no order. | Two components that talk to each other both ways are no cycle. |
