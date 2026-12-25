@@ -52,12 +52,8 @@ func (s ClusterProfileSpec) HasClass(kind, alias string) bool {
 // wildcard, or its only one, without "*.". It is false where the alias comes to
 // no class, and where the class has no wildcard, or several and prefers none.
 func (s ClusterProfileSpec) RouteDomain(alias string) (string, bool) {
-	var class ClusterClass
-	if alias == "" {
-		class, _ = defaultClass(s.Classes, RouteClassTypes())
-	} else if found, _, err := resolveClassAlias(s.Classes, RouteClassTypes(), alias); err == nil {
-		class = found
-	}
+	// The class is the zero value where the alias comes to none.
+	class, _, _ := LoweringContext{classes: s.Classes}.ResolveClass("class", RouteClassTypes(), alias)
 	if class.Preferred != "" {
 		domain := strings.TrimPrefix(class.Preferred, "*.")
 		return domain, domain != ""

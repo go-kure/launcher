@@ -83,6 +83,7 @@ func TestClusterProfileSpec_RouteDomain(t *testing.T) {
 		{"no default for no alias", "", "", class(ClusterClass{Hostnames: []string{"*.example.com"}})},
 		{"an alias no class serves", "internal", "", class(ClusterClass{Default: true, Hostnames: []string{"*.example.com"}})},
 		{"nothing stated", "public", "", ClusterProfileSpec{}},
+		{"an alias no route has", "typo", "", class(ClusterClass{Default: true, Hostnames: []string{"*.example.com"}})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, ok := tc.spec.RouteDomain(tc.alias)
