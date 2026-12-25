@@ -135,19 +135,26 @@ subdomain, the namespace a DNS-1123 label. In this order:
 1. The input declarations are checked, every expression is compiled and `spec.policies` is read, all before
    the values. A policy is a `dependency` with a name of its own, a DNS-1123 subdomain, and `rules` that name
    components by `id`. An expression reads `inputs.*`, `locals.*`, the loop variable, `self.name`
-   (the application name), `self.namespace`, `self.package.name`, `self.package.version`, the outputs of an
-   earlier component without `forEach`, and the data files of the package (below). The `platform.*` functions
-   are not built yet, so a package that uses one is refused.
+   (the application name), `self.namespace`, `self.package.name`, `self.package.version`, the outputs of
+   another component without `forEach` (and, in a component's traits, its own), and the data files of the
+   package (below). The reads order the locals and the components
+   (`pkg/oam/model/README.md`, "Reads and order in a package"). The `platform.*` functions are not built yet,
+   so a package that uses one is refused.
 2. The values are checked as `CheckValues` does.
-3. The locals, then `spec.checks`, each failing one reported on its own line, then the components in document
-   order. A component whose `when` is false is left out. A component that states no name takes
+3. The locals that read no component, then `spec.checks`, each failing one reported on its own line, then
+   the other locals and the components, each after what it reads and otherwise in document order. A component
+   whose `when` is false is left out. A component that states no name takes
    `<name>-<id>`; each name is a DNS-1123 subdomain that no other component has. The name of a component with
    `forEach` must read the loop variable, and not a variable of the same name that a comprehension or
    `cel.bind` binds: one without it, or with no name, is refused when compiled. So is a loop variable named
    `files`, `filesBase64` or `platform`.
 4. In the policies, each id becomes the names of its components: every one of a `forEach` entry, and none of a
-   switched-off one, whose rule or policy goes when nothing is left of it. `Expand` does not order the
-   components: `Transform` does, and it refuses a cycle.
+   switched-off one, whose rule or policy goes when nothing is left of it. Where one component reads another,
+   `Expand` adds a `dependency` policy after the package's own that states those reads, named `reads`, or
+   `reads-2` and so on where the package takes the name. So a read gives the same ordered groups as a written
+   rule, and the Transformer needs the `dependency` policy handler for a package with a read. A written rule
+   that would reverse a read is refused, naming both. `Transform` orders what else the policies say, and
+   refuses a cycle among them.
 
 **Data files.** `files['conf/nginx.conf']` is the text of a data file of the package, and
 `filesBase64['conf/nginx.conf']` its bytes, base64-encoded. The path is written as a literal and the two maps are
