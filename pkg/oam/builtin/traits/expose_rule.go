@@ -77,7 +77,8 @@ func (ExposeRule) ClassTypes(property string, properties map[string]any) ([]stri
 }
 
 // classTypeNote says, where `classType` took a class of the type that the alias
-// alone does not come to, that `platform.domain` answers for the other one.
+// alone does not come to, that `platform.domain` answers for the other one, or
+// does not answer where there is no default route class.
 func classTypeNote(written any, class oam.ClusterClass, lctx oam.LoweringContext) string {
 	alias := lctx.TraitAlias("class")
 	// Without an alias the class is the default, which is what the domain of no
@@ -114,7 +115,7 @@ var exposeDerivedValues = map[string]string{
 // PropertySchema declares the expose trait's user-facing properties.
 func (ExposeRule) PropertySchema() map[string]oam.PropertySchema {
 	return oam.DeclareDerived(map[string]oam.PropertySchema{
-		"class":         {Type: oam.PropertyTypeClass, Of: []string{gatewayClassType, ingressClassType}, Description: "Where the route attaches. Unwritten takes the Cluster Profile's default Gateway or IngressClass class; with no default the build fails. Where a Gateway and an IngressClass both serve the alias, the default route class's type decides."},
+		"class":         {Type: oam.PropertyTypeClass, Of: []string{gatewayClassType, ingressClassType}, Description: "Where the route attaches. Unwritten takes the Cluster Profile's default Gateway or IngressClass class; with no default the build fails. Where a Gateway and an IngressClass both serve the alias, the default route class's type decides, unless `classType` names one."},
 		"classType":     {Type: oam.PropertyTypeString, Enum: []any{"ingress", "gateway"}, Description: "Takes `class` among the IngressClasses or the Gateways alone, so that where both serve an alias this exposure takes that type, whatever the default route class is. It names a type, never a class."},
 		"httpsRedirect": {Type: oam.PropertyTypeBoolean, Default: true, Description: "Whether an Ingress with TLS sends plain HTTP to HTTPS (nginx annotations). On a Gateway the listener decides."},
 		"secretName":    {Type: oam.PropertyTypeString, Description: "Overrides the default name of the Secret of an Ingress that a ClusterIssuer signs for."},
