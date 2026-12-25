@@ -100,6 +100,22 @@ func TestPackage_UnreadInputs(t *testing.T) {
 			doc:    model.PackageDocument{Components: entry("${ [{'a': 'x'}].map(inputs, inputs.a)[0] }")},
 			want:   []string{"inputs.a"},
 		},
+		"a key that holds a dot is told from a field below another": {
+			inputs: map[string]oam.PropertySchema{"db": {Type: oam.PropertyTypeObject, Properties: map[string]oam.PropertySchema{
+				"tls.name": str,
+				"tls":      {Type: oam.PropertyTypeObject, Properties: map[string]oam.PropertySchema{"name": str}},
+			}}},
+			doc:  model.PackageDocument{Components: entry("${ inputs.db.tls.name }")},
+			want: []string{"inputs.db['tls.name']"},
+		},
+		"the order is that of the whole path": {
+			inputs: map[string]oam.PropertySchema{"cfg": {Type: oam.PropertyTypeObject, Properties: map[string]oam.PropertySchema{
+				"a":   {Type: oam.PropertyTypeObject, Properties: map[string]oam.PropertySchema{"used": str, "z": str}},
+				"a-b": str,
+			}}},
+			doc:  model.PackageDocument{Components: entry("${ inputs.cfg.a.used }")},
+			want: []string{"inputs.cfg.a-b", "inputs.cfg.a.z"},
+		},
 		"a map and a list are one input each, in the order of the path": {
 			inputs: map[string]oam.PropertySchema{
 				"z": str,
