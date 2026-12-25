@@ -17,7 +17,13 @@ import (
 // trait object that does not say, so a new input without the method would be
 // admitted silently, wherever its trait makes the object.
 func TestFluxNamespaceInput_EveryImplementerSaysWhetherItProduces(t *testing.T) {
-	pkgs, err := packages.Load(&packages.Config{Mode: packages.NeedName | packages.NeedTypes}, "github.com/go-kure/launcher/pkg/oam/builtin/...")
+	// The load takes the test binary's build flags: under -race it then reuses the
+	// packages compiled for this run, and without them it compiles them all again.
+	cfg := &packages.Config{Mode: packages.NeedName | packages.NeedTypes}
+	if raceEnabled {
+		cfg.BuildFlags = []string{"-race"}
+	}
+	pkgs, err := packages.Load(cfg, "github.com/go-kure/launcher/pkg/oam/builtin/...")
 	if err != nil {
 		t.Fatalf("packages.Load: %v", err)
 	}
