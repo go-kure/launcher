@@ -13,9 +13,11 @@ in `pkg/oam/builtin/registry`) — it lowers into a terminal `ingress` or `httpr
 than building a resource itself, so it is never also present in the dispatchable
 trait-handler map (a lowerable type and a dispatchable handler type are mutually
 exclusive by construction; see the [OAM model](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam)'s
-Lowering section for the general mechanism). Some traits are **capability-aware**
-(`CapabilityRequired`) and draw platform choices (issuer, gateway, secret store) from
-the `ClusterProfile` — this applies to both dispatchable handlers and lowering rules.
+Lowering section for the general mechanism). Some traits are **capability-aware** and
+draw platform choices (such as the gateway or the ingress controller) from the `ClusterProfile`'s `capabilities`;
+`expose` requires a binding (`CapabilityRequired`). The issuer, the secret store and the
+StorageClass come from the profile's `classes`. Both apply to dispatchable handlers and
+lowering rules.
 Every built-in trait handler also implements `oam.PropertySchemaProvider`
 (`PropertySchema()`), declaring a constrained schema for its user-facing properties so
 the downstream runtime can validate them before invocation. This includes the platform-reserved keys a

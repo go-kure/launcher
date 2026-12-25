@@ -1209,16 +1209,16 @@ nothing is released, so the list can still change freely. The initial list is th
   the class each alias it may take gets on that profile, by `serves` or by a fallback. With
   `--values` as well, it prints the one class each property gets in this install, and why (§10).
 
-Today a class property is built for StorageClasses and ClusterIssuers only: the `pvc` and
-`certificate` traits take `class`, and the engine resolves it against the profile's `classes`
+Today the built-in `class` properties are for StorageClasses and ClusterIssuers only: the `pvc`
+and `certificate` traits take `class`, and the engine resolves it against the profile's `classes`
 (`pkg/oam/class.go`). The `external-secret` trait names a ClusterSecretStore class by its own name,
 as `store`, or takes the default one. A `Model` or `Trait`
 document may declare a class input and pass it to `class`, and passes a store name to `store`
-through a `string` input (`pkg/oam/model`); a `Package`
-has no loader yet. Elsewhere the profile
+through a `string` input (`pkg/oam/model`). Elsewhere the profile
 entry is still selected by key name: the engine reads a trait property named `scope` on any
 trait (`pkg/oam/transform.go`, `buildCapabilityKey`), among the built-in traits only `expose`,
-`ingress` and `httproute` declare it and `pvc` refuses it, and a missing entry silently gets
+`ingress` and `httproute` declare it and `pvc`, `certificate` and `external-secret` refuse it,
+and a missing entry silently gets
 the default one (`pkg/oam/transform.go`, `resolveCapability`).
 
 **Exposure and TLS: two modes per Gateway class.** An Ingress holds its host names and the name of

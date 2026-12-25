@@ -42,7 +42,8 @@ type FillGap struct {
 // binding the type requires (ContractMetadata.RequiredCapabilityKeys).
 //
 // The gaps come by class property and then by need, in a fixed order. A name
-// that resolves to no registered trait type is an error.
+// that resolves to no registered trait type is an error, and so is a top-level
+// string property with `of` that CheckNamedClassSchema refuses.
 func (t *Transformer) CanFill(traitType string, profile ClusterProfileSpec) ([]FillGap, error) {
 	key, _, err := resolveRef(t.traitTypes, traitType, byKey)
 	if err != nil {
@@ -62,6 +63,9 @@ func (t *Transformer) CanFill(traitType string, profile ClusterProfileSpec) ([]F
 		schema := p.PropertySchema()
 		for _, key := range slices.Sorted(maps.Keys(schema)) {
 			s := schema[key]
+			if err := CheckNamedClassSchema(s); err != nil {
+				return nil, errors.Wrapf(err, "trait type %q property %q", traitType, key)
+			}
 			if len(s.Of) > 0 && !slices.ContainsFunc(profile.Classes, func(c ClusterClass) bool { return slices.Contains(s.Of, c.Type) }) {
 				gaps = append(gaps, FillGap{Property: key, Kinds: slices.Clone(s.Of)})
 			}
