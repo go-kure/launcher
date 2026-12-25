@@ -10,8 +10,10 @@ import (
 )
 
 // These tests hold oam.PropertySchema.ComponentRef (go-kure/launcher#2167): the
-// mark on a string that names a component of the application. They read every
-// schema the built-in types publish, and keep no list of fields.
+// mark on a string that names a component of the application. The completeness
+// test reads every schema the built-in types publish and lists no field that has
+// to be marked: componentRefOtherNames lists the ones excused, and
+// componentRefCases the refusal of each marked one.
 
 // componentRefWording is how a description says a string names a component. A
 // field that does so is worded this way (PropertySchema.ComponentRef).
@@ -82,8 +84,8 @@ func TestComponentRef_Marked(t *testing.T) {
 	builtinSchemaNodes(func(n stringLeaf) {
 		_, other := componentRefOtherNames[n.path]
 		switch {
-		case n.schema.ComponentRef && !isString(n.schema):
-			t.Errorf("%s: ComponentRef sits on a node that is no string", n.path)
+		case n.schema.ComponentRef && (n.schema.Type != oam.PropertyTypeString || len(n.schema.Types) > 0):
+			t.Errorf("%s: ComponentRef sits on a node that takes something other than a string", n.path)
 		case isString(n.schema) && !n.schema.ComponentRef && namesComponent(n):
 			if other {
 				excused[n.path] = true
