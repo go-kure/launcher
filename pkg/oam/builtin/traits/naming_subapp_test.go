@@ -34,7 +34,7 @@ func TestNamingHook_SubApplicationRenameLeavesObjectNames(t *testing.T) {
 						"rules":      []any{map[string]any{}},
 					}},
 					{Type: "volsync", Properties: map[string]any{"sourcePVC": "data", "schedule": "@daily", "copyMethod": "Clone"}},
-					{Type: "secret", Properties: map[string]any{"name": "web-creds", "stringData": map[string]any{"a": "1"}}},
+					literalSecret("web-creds", map[string]any{"a": "1"}),
 				},
 			}}},
 		}

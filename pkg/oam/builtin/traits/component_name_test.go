@@ -31,7 +31,8 @@ func TestTraitConfigs_ComponentName(t *testing.T) {
 			name:    "secret",
 			handler: &traits.SecretHandler{},
 			app:     newApp(component, "default"),
-			trait:   &oam.Trait{Type: "secret", Properties: map[string]any{"name": "creds"}},
+			// The form that appends a sub-application without a transform.
+			trait: func() *oam.Trait { s := literalSecret("creds", map[string]any{"k": "v"}); return &s }(),
 		},
 		{
 			name:    "scaler",

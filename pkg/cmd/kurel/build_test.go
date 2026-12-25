@@ -713,7 +713,7 @@ func TestBuildCommand_RefusesInDocumentObjectCollision(t *testing.T) {
 `
 	// A secret component and a secret trait emitting one Secret
 	// (go-kure/launcher#790).
-	secretComponentAndTrait := `    - name: web-shared
+	secretComponentAndTrait := `    - name: shop-shared
       type: secret
       properties:
         stringData:
@@ -726,6 +726,7 @@ func TestBuildCommand_RefusesInDocumentObjectCollision(t *testing.T) {
         - type: secret
           properties:
             name: shared
+            keys: [{key: k}]
 `
 	// The same two with the trait's owner listed first.
 	secretTraitAndComponent := `    - name: web
@@ -736,7 +737,8 @@ func TestBuildCommand_RefusesInDocumentObjectCollision(t *testing.T) {
         - type: secret
           properties:
             name: shared
-    - name: web-shared
+            keys: [{key: k}]
+    - name: shop-shared
       type: secret
       properties:
         stringData:
@@ -751,9 +753,9 @@ func TestBuildCommand_RefusesInDocumentObjectCollision(t *testing.T) {
 		// whichever of the two owners comes first: the component's claim is made
 		// before any trait runs.
 		{"secret component and secret trait", secretComponentAndTrait,
-			`component "web" trait "secret": name collision: Secret "shop/web-shared" is named by component "web-shared" (role "object", its default) and by component "web" traits[0] "secret" (its own object, set by name); give one of them another name`},
+			`component "web" trait "secret": name collision: Secret "shop/shop-shared" is named by component "shop-shared" (role "object", its default)`},
 		{"secret trait and secret component", secretTraitAndComponent,
-			`component "web" trait "secret": name collision: Secret "shop/web-shared" is named by component "web-shared" (role "object", its default) and by component "web" traits[0] "secret" (its own object, set by name); give one of them another name`},
+			`component "web" trait "secret": name collision: Secret "shop/shop-shared" is named by component "shop-shared" (role "object", its default)`},
 		{"trait and trait", doubledConfigMapComponent,
 			`component "web" trait "configmap": name collision: ConfigMap "shop/web-settings" is named by component "web" traits[0] "configmap" (its own object, set by name) and by component "web" traits[1] "configmap" (its own object, set by name); give one of them another name`},
 		{"trait and component", traitAndComponent,
@@ -765,7 +767,12 @@ func TestBuildCommand_RefusesInDocumentObjectCollision(t *testing.T) {
 		for _, toDir := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s, output directory %t", tt.name, toDir), func(t *testing.T) {
 				appPath := writeTempFile(t, t.TempDir(), "app.yaml", fmt.Sprintf(collisionAppYAML, "shop", tt.components))
-				args := []string{"build", appPath, "--profile", emptyProfilePath}
+				// A secret trait claims its Secret only where a store fills it.
+				profile := emptyProfilePath
+				if strings.Contains(tt.name, "secret trait") {
+					profile = writeTempFile(t, t.TempDir(), "store.yaml", storeProfileYAML)
+				}
+				args := []string{"build", appPath, "--profile", profile}
 				out := filepath.Join(t.TempDir(), "out")
 				if toDir {
 					args = append(args, "-o", out)

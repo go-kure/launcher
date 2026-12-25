@@ -774,6 +774,9 @@ func markComponentOwnership(cluster *stack.Cluster, order *componentOrder, subAp
 			// config rendered.
 			own := owners[s.owner]
 			own.sensitive = nil
+			if isApplicationScoped(sub.Config) {
+				own = owner{}
+			}
 			owners[sub] = own
 		}
 	}

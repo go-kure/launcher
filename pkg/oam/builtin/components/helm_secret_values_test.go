@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -75,13 +76,21 @@ func secretValuesTrait(t *testing.T, release oam.Component) (name, data string) 
 		t.Errorf("secretValues forwarded to the helmrelease")
 	}
 	name, _ = trait.Properties["name"].(string)
-	d, _ := trait.Properties["stringData"].(map[string]any)
-	if len(trait.Properties) != 2 || len(d) != 1 {
-		t.Fatalf("trait has properties %d and stringData entries %d, want exactly name and a one-key stringData", len(trait.Properties), len(d))
+	d, _ := trait.LiteralSecretData()
+	if want := map[string]any{"name": name, "keys": []any{}}; !reflect.DeepEqual(trait.Properties, want) || len(d) != 1 {
+		t.Fatalf("trait has %d properties and %d literal entries, want exactly name, an empty keys and one literal entry", len(trait.Properties), len(d))
 	}
 	data, _ = d["values.yaml"].(string)
 	if data == "" {
-		t.Fatal("trait stringData has no values.yaml string")
+		t.Fatal("trait has no values.yaml string")
+	}
+	// A copy keeps the values, and printing the trait writes none of them.
+	copied := trait
+	if got, _ := copied.LiteralSecretData(); !reflect.DeepEqual(got, d) {
+		t.Errorf("a copy of the trait lost the literal values")
+	}
+	if printed := fmt.Sprintf("%v %+v %#v", copied, &copied, copied); strings.Contains(printed, data) || strings.Contains(printed, sensitive) {
+		t.Errorf("printing the trait writes a secret value")
 	}
 	want := map[string]any{"kind": "Secret", "name": name, "valuesKey": "values.yaml"}
 	from, _ := release.Properties["valuesFrom"].([]any)

@@ -259,8 +259,8 @@ func TestHelmSecretValues_ChangeMovesSecretNameAndRelease(t *testing.T) {
 }
 
 // TestHelmSecretValues_PolicyForbidsExplicitSecrets: a policy that forbids
-// explicit secrets refuses secretValues under either delivery, and an authored
-// secret trait, with a violation naming the component and no value. A policy
+// explicit secrets refuses secretValues under either delivery, and a secret
+// trait a rule gave literal values, with a violation naming the component and no value. A policy
 // that does not implement the optional interface allows all three.
 func TestHelmSecretValues_PolicyForbidsExplicitSecrets(t *testing.T) {
 	template := func(p map[string]any) {
@@ -269,14 +269,13 @@ func TestHelmSecretValues_PolicyForbidsExplicitSecrets(t *testing.T) {
 		p["source"] = map[string]any{"url": "http://127.0.0.1:1"}
 		delete(p, "valuesFrom")
 	}
-	authored := oam.Component{Name: "settings", Type: "configmap",
+	literal := oam.Component{Name: "settings", Type: "configmap",
 		Properties: map[string]any{"data": map[string]any{"k": "v"}},
-		Traits: []oam.Trait{{Type: "secret", Properties: map[string]any{
-			"name": "settings-creds", "stringData": map[string]any{"password": secretSentinel}}}}}
+		Traits:     []oam.Trait{literalSecretTrait("settings-creds", map[string]any{"password": secretSentinel})}}
 	cases := map[string]oam.Component{
-		"flux delivery":         helmSecretComponent(secretSentinel, nil),
-		"template delivery":     helmSecretComponent(secretSentinel, template),
-		"authored secret trait": authored,
+		"flux delivery":        helmSecretComponent(secretSentinel, nil),
+		"template delivery":    helmSecretComponent(secretSentinel, template),
+		"literal secret trait": literal,
 	}
 	for name, comp := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -286,21 +285,27 @@ func TestHelmSecretValues_PolicyForbidsExplicitSecrets(t *testing.T) {
 		})
 	}
 
-	for _, name := range []string{"flux delivery", "authored secret trait"} {
+	for _, name := range []string{"flux delivery", "literal secret trait"} {
 		if _, err := generateSecretApp("", permissivePolicy{&oam.NoopPolicy{}}, cases[name]); err != nil {
 			t.Errorf("%s: a policy without the optional interface refused it: %v", name, err)
 		}
 	}
 }
 
-// TestHelmSecretValues_AuthoredSecretTrait: the secret trait is authorable on
-// its own, and emits the component's labelled Secret beside the component.
-func TestHelmSecretValues_AuthoredSecretTrait(t *testing.T) {
+// literalSecretTrait is the secret trait as a lowering rule builds it with the
+// values of the Secret to write.
+func literalSecretTrait(name string, data map[string]any) oam.Trait {
+	trait := oam.Trait{Type: "secret", Properties: map[string]any{"name": name, "keys": []any{}}}
+	trait.SetLiteralSecretData(data)
+	return trait
+}
+
+// TestHelmSecretValues_LiteralSecretTrait: a secret trait given literal values
+// emits the component's labelled Secret beside the component.
+func TestHelmSecretValues_LiteralSecretTrait(t *testing.T) {
 	apps, err := generateSecretApp("", nil, oam.Component{Name: "settings", Type: "configmap",
 		Properties: map[string]any{"data": map[string]any{"k": "v"}},
-		Traits: []oam.Trait{{Type: "secret", Properties: map[string]any{
-			"name": "creds", "type": "kubernetes.io/basic-auth",
-			"stringData": map[string]any{"username": "admin", "password": secretSentinel}}}}})
+		Traits:     []oam.Trait{literalSecretTrait("creds", map[string]any{"username": "admin", "password": secretSentinel})}})
 	if err != nil {
 		t.Fatalf("transform: %v", err)
 	}
@@ -315,40 +320,39 @@ func TestHelmSecretValues_AuthoredSecretTrait(t *testing.T) {
 	if secret == nil {
 		t.Fatal("no Secret generated")
 	}
-	if secret.Name != "settings-creds" || secret.Namespace != "default" || secret.Type != "kubernetes.io/basic-auth" {
+	if secret.Name != "settings-creds" || secret.Namespace != "default" || secret.Type != "" {
 		t.Errorf("Secret %s/%s type %q", secret.Namespace, secret.Name, secret.Type)
 	}
 	if string(secret.Data["password"]) != secretSentinel || string(secret.Data["username"]) != "admin" {
-		t.Error("the Secret does not hold the authored entries")
+		t.Error("the Secret does not hold the given entries")
 	}
 	if want := componentLabels("settings"); !maps.Equal(secret.Labels, want) {
 		t.Errorf("Secret labels %v, want %v", secret.Labels, want)
 	}
 }
 
-// TestHelmSecretValues_AuthoredSecretTraitRefusalsCarryNoValue: a wrongly
-// shaped secret trait is refused by the pipeline, property validation included,
-// without quoting what it holds.
-func TestHelmSecretValues_AuthoredSecretTraitRefusalsCarryNoValue(t *testing.T) {
-	cases := map[string]map[string]any{
-		"stringData not an object":  {"stringData": secretSentinel},
-		"stringData value a list":   {"stringData": map[string]any{"password": []any{secretSentinel}}},
-		"stringData value a number": {"stringData": map[string]any{"password": 12345}},
-		"data not base64":           {"data": map[string]any{"token": secretSentinel + "!"}},
-		"data not an object":        {"data": secretSentinel},
-		"key in both": {"stringData": map[string]any{"password": secretSentinel},
-			"data": map[string]any{"password": "cGxhaW4="}},
+// TestHelmSecretValues_LiteralSecretTraitRefusalsCarryNoValue: wrong literal
+// values, and a property beside them, are refused without quoting a value.
+func TestHelmSecretValues_LiteralSecretTraitRefusalsCarryNoValue(t *testing.T) {
+	property := literalSecretTrait("settings-creds", map[string]any{"password": secretSentinel})
+	property.Properties["secretName"] = "other"
+	cases := map[string]struct {
+		trait oam.Trait
+		want  string
+	}{
+		"value a list":   {literalSecretTrait("settings-creds", map[string]any{"password": []any{secretSentinel}}), "stringData.password"},
+		"value a number": {literalSecretTrait("settings-creds", map[string]any{"password": 12345}), "stringData.password"},
+		"invalid key":    {literalSecretTrait("settings-creds", map[string]any{"a/b": secretSentinel}), `invalid key "a/b"`},
+		"a property":     {property, `takes no property "secretName"`},
 	}
-	for name, props := range cases {
+	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			p := map[string]any{"name": "settings-creds"}
-			maps.Copy(p, props)
 			_, err := generateSecretApp("", nil, oam.Component{Name: "settings", Type: "configmap",
 				Properties: map[string]any{"data": map[string]any{"k": "v"}},
-				Traits:     []oam.Trait{{Type: "secret", Properties: p}}})
+				Traits:     []oam.Trait{tc.trait}})
 			assertNoSentinel(t, err)
-			if !strings.Contains(err.Error(), "stringData") && !strings.Contains(err.Error(), "data") {
-				t.Errorf("error %q names neither property", err)
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error %q lacks %q", err, tc.want)
 			}
 		})
 	}
@@ -412,8 +416,7 @@ spec:
         - type: secret
           properties:
             name: extra-creds
-            stringData:
-              token: ` + secretSentinel + `
+            keys: [{key: token}]
 `
 	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes([]byte(fmt.Sprintf(doc, "{auth: {password: "+secretSentinel+"}}")), nil, transformer.LowerableTypes())
@@ -436,8 +439,8 @@ spec:
 			}
 		}
 	}
-	if secrets != 2 {
-		t.Errorf("generated %d Secrets, want the values Secret and the authored one", secrets)
+	if secrets != 1 {
+		t.Errorf("generated %d Secrets, want the values Secret alone: the authored trait holds no value", secrets)
 	}
 
 	app, err = oam.ParseWithExtraTypes([]byte(fmt.Sprintf(doc, secretSentinel)), nil, transformer.LowerableTypes())

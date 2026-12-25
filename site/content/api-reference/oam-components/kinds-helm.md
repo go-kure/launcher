@@ -155,6 +155,7 @@ or empty it changes nothing. The `helmrelease` kind has no such property: there,
 name a Secret in `valuesFrom`.
 
 *Under `delivery: flux`* the rule appends a `secret` trait to the `helmrelease`,
+given the values in Go (`oam.Trait.SetLiteralSecretData`, which no document can write),
 after its authored traits and after the values ConfigMap's trait. The trait's
 Secret holds the tree under the key `values.yaml`, serialized as the values
 ConfigMap's is, and is named `<component>-secret-values-<first 10 hex digits of
@@ -163,8 +164,8 @@ the sha256 of those bytes>`, shortened past 253 bytes by the same rule
 valuesKey: values.yaml}` is placed after the values ConfigMap's entry and before
 the authored entries, so the order is: values ConfigMap, values Secret,
 authored. No value of `secretValues` is written to the HelmRelease or to the
-values ConfigMap. Being an ordinary `secret` trait, it is checked by that trait
-(the 1 MiB limit), labelled like the trait's other Secrets, emitted after the HelmRelease,
+values ConfigMap. The trait checks the values (the 1 MiB limit). The Secret is
+labelled as the component's, emitted after the HelmRelease,
 and moved with the release into the Flux namespace. A change in `secretValues`
 renames the Secret and so changes the HelmRelease, which is what makes Flux
 upgrade the release at once (under this default name; see `valuesSecretName`

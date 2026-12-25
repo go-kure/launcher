@@ -154,8 +154,10 @@ takes the default class. Where that leaves no issuer, the build fails. A `certif
 
 **Store classes in a build.** An `external-secret` trait writes `store`, the name of a
 `ClusterSecretStore` class, or nothing. The written name must be a listed one; a trait that writes
-none takes the default class. Where that leaves no store, the build fails. A store has no aliases,
-and `keyPattern` is not read by a build yet. The trait names a ClusterSecretStore only: for a
+none takes the default class. Where that leaves no store, the build fails. A store has no aliases. `keyPattern` is read by the `secret` trait
+only: `{namespace}`, `{name}` (the application) and `{secret}` are filled in to make the key in the
+store. A `secret` trait writes `store` too, or nothing; where the profile lists no store at all it
+writes no ExternalSecret instead of failing. The `external-secret` trait names a ClusterSecretStore only: for a
 namespaced SecretStore, write an `externalsecret` component. A written `scope` is refused, and so
 is an `external-secret` or `external-secret.<scope>` capability binding.
 

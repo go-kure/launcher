@@ -21,6 +21,16 @@ func runKurel(t *testing.T, args ...string) (string, error) {
 	return stdout.String(), err
 }
 
+// storeProfileYAML is a Cluster Profile with one secret store.
+const storeProfileYAML = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: test-cluster
+spec:
+  classes:
+    - {name: vault, type: external-secrets.io/v1/ClusterSecretStore, default: true}
+`
+
 // collisionAppYAML is an application "shop"; %s is the application namespace
 // and %s the components.
 const collisionAppYAML = `apiVersion: launcher.gokure.dev/v1alpha1

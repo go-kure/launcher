@@ -1,9 +1,7 @@
 package traits_test
 
 import (
-	"encoding/base64"
 	"maps"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -11,13 +9,13 @@ import (
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/go-kure/launcher/pkg/oam"
-	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 	"github.com/go-kure/launcher/pkg/oam/builtin/traits"
 )
 
-// The secret trait (go-kure/launcher#786): a Secret the document carries,
-// emitted under data, owned by the component, refusable by policy, and never
-// quoted in an error.
+// The secret trait given literal values (go-kure/launcher#786): the Secret of a
+// helm component's secretValues, emitted under data, owned by the component,
+// refusable by policy, and never quoted in an error. The trait a document writes
+// is tested in pkg/kurel/secret_trait_test.go.
 
 // secretSentinel is the value no error may carry.
 const secretSentinel = "s3cr3t-sentinel-value"
@@ -27,14 +25,21 @@ type noExplicitSecrets struct{ *oam.NoopPolicy }
 
 func (noExplicitSecrets) AllowExplicitSecrets() bool { return false }
 
-// applySecret applies a secret trait named "creds" with props to component
-// "api" and returns the sub-application it appended.
-func applySecret(t *testing.T, props map[string]any) (*stack.Application, error) {
+// literalSecret is the secret trait as a lowering rule builds it with the values
+// of the Secret to write.
+func literalSecret(name string, data map[string]any) oam.Trait {
+	trait := oam.Trait{Type: "secret", Properties: map[string]any{"name": name, "keys": []any{}}}
+	trait.SetLiteralSecretData(data)
+	return trait
+}
+
+// applySecret applies a secret trait named "creds" with the literal values data
+// to component "api" and returns the sub-application it appended.
+func applySecret(t *testing.T, data map[string]any) (*stack.Application, error) {
 	t.Helper()
-	p := map[string]any{"name": "creds"}
-	maps.Copy(p, props)
+	trait := literalSecret("creds", data)
 	bundle := newBundle()
-	err := (&traits.SecretHandler{}).Apply(&oam.Trait{Type: "secret", Properties: p}, newApp("api", "shop"), bundle)
+	err := (&traits.SecretHandler{}).Apply(&trait, newApp("api", "shop"), bundle)
 	if err != nil {
 		if len(bundle.Applications) != 0 {
 			t.Errorf("refused trait still added %d bundle app(s)", len(bundle.Applications))
@@ -54,22 +59,23 @@ func TestSecretHandler_CanHandle(t *testing.T) {
 	}
 }
 
-// TestSecretHandler_PropertySchema_IsTheKindsPlusName: the trait declares the
-// secret kind's properties, word for word, and `name`, which the kind takes
-// from its component.
-func TestSecretHandler_PropertySchema_IsTheKindsPlusName(t *testing.T) {
-	got := (&traits.SecretHandler{}).PropertySchema()
-	name, ok := got["name"]
-	if !ok || !name.Required || name.Type != oam.PropertyTypeString {
-		t.Errorf("name = %+v (declared %t), want a required string", name, ok)
+// TestSecretHandler_PropertySchema_HoldsNoValue: the trait declares no property
+// a value could be written in, and points such a document at the component.
+func TestSecretHandler_PropertySchema_HoldsNoValue(t *testing.T) {
+	h := &traits.SecretHandler{}
+	schema := h.PropertySchema()
+	for _, key := range []string{"stringData", "data", "type", "immutable"} {
+		if _, ok := schema[key]; ok {
+			t.Errorf("the schema declares %q", key)
+		}
+		if hint := h.UnsupportedFieldHint(key); !strings.Contains(hint, "component of type secret") {
+			t.Errorf("hint for %q = %q, want it to name the secret component", key, hint)
+		}
 	}
-	delete(got, "name")
-	kind := (&components.SecretHandler{}).PropertySchema()
-	if _, own := kind["name"]; own {
-		t.Error("the secret kind declares name; its Secret is named after the component")
-	}
-	if len(kind) == 0 || !reflect.DeepEqual(got, kind) {
-		t.Errorf("the trait's properties beside name are %v, want the kind's %v", got, kind)
+	for _, key := range []string{"name", "keys"} {
+		if !schema[key].Required {
+			t.Errorf("%q is not required", key)
+		}
 	}
 }
 
@@ -83,17 +89,10 @@ func TestSecretHandler_ValidateAndApplyDefaults_RejectsUnknownKey(t *testing.T) 
 	}
 }
 
-// TestSecretHandler_Generate: stringData and data both land under data, decoded
-// (the API serializes them base64), with the component's label, the trait's
-// name, the application's namespace, the authored type and immutable, and no
-// stringData.
+// TestSecretHandler_Generate: the literal values land under data, with the
+// component's label, the trait's name and the application's namespace.
 func TestSecretHandler_Generate(t *testing.T) {
-	app, err := applySecret(t, map[string]any{
-		"stringData": map[string]any{"password": secretSentinel},
-		"data":       map[string]any{"token": base64.StdEncoding.EncodeToString([]byte("raw\x00bytes"))},
-		"type":       "kubernetes.io/basic-auth",
-		"immutable":  true,
-	})
+	app, err := applySecret(t, map[string]any{"password": secretSentinel})
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -117,69 +116,33 @@ func TestSecretHandler_Generate(t *testing.T) {
 	if want := map[string]string{"gokure.dev/component": oam.ComponentLabelValue("api")}; !maps.Equal(secret.Labels, want) {
 		t.Errorf("labels = %v, want %v", secret.Labels, want)
 	}
-	if len(secret.Data) != 2 || string(secret.Data["password"]) != secretSentinel || string(secret.Data["token"]) != "raw\x00bytes" {
-		t.Errorf("data keys %d, want password and token decoded", len(secret.Data))
+	if len(secret.Data) != 1 || string(secret.Data["password"]) != secretSentinel || secret.StringData != nil {
+		t.Errorf("data does not hold the one value, or stringData is set")
 	}
-	if secret.StringData != nil {
-		t.Error("stringData is emitted; every entry belongs under data")
-	}
-	if secret.Type != "kubernetes.io/basic-auth" {
-		t.Errorf("type = %q", secret.Type)
-	}
-	if secret.Immutable == nil || !*secret.Immutable {
-		t.Errorf("immutable = %v, want true", secret.Immutable)
+	if secret.Type != "" || secret.Immutable != nil {
+		t.Errorf("type %q immutable %v, want both unset", secret.Type, secret.Immutable)
 	}
 }
 
-// TestSecretHandler_Generate_Defaults: with only a name the Secret has no
-// entries, no type and no immutable.
-func TestSecretHandler_Generate_Defaults(t *testing.T) {
-	app, err := applySecret(t, nil)
-	if err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-	objects, err := app.Config.Generate(app)
-	if err != nil {
-		t.Fatalf("Generate: %v", err)
-	}
-	secret := (*objects[0]).(*corev1.Secret)
-	if secret.Data != nil || secret.Type != "" || secret.Immutable != nil {
-		t.Errorf("Secret = data %v type %q immutable %v, want all unset", secret.Data, secret.Type, secret.Immutable)
-	}
-}
-
-// TestSecretHandler_Apply_Refusals: every refusal names the key or the type of
-// what is wrong and never a value, a base64 error included.
+// TestSecretHandler_Apply_Refusals: every refusal names the key of what is
+// wrong and never a value.
 func TestSecretHandler_Apply_Refusals(t *testing.T) {
 	limit := corev1.MaxSecretSize
 	cases := []struct {
 		name    string
-		props   map[string]any
+		data    map[string]any
 		wantErr string
 	}{
-		{"stringData not an object", map[string]any{"stringData": secretSentinel}, `secret trait "creds": stringData`},
-		{"stringData value not a string", map[string]any{"stringData": map[string]any{"pin": 12345}},
-			`secret trait "creds": stringData.pin: must be a string, got int; quote the value`},
-		{"stringData nested value", map[string]any{"stringData": map[string]any{"auth": map[string]any{"password": secretSentinel}}},
+		{"value not a string", map[string]any{"pin": 12345}, `secret trait "creds": stringData.pin: must be a string, got int; quote the value`},
+		{"nested value", map[string]any{"auth": map[string]any{"password": secretSentinel}},
 			`secret trait "creds": stringData.auth: must be a string, got map[string]interface {}`},
-		{"data not base64", map[string]any{"data": map[string]any{"token": secretSentinel + "!"}},
-			`secret trait "creds": data.token: invalid base64`},
-		{"data value not a string", map[string]any{"data": map[string]any{"token": []any{secretSentinel}}},
-			`secret trait "creds": data.token: must be a base64-encoded string, got []interface {}`},
-		{"key in both", map[string]any{
-			"stringData": map[string]any{"password": secretSentinel},
-			"data":       map[string]any{"password": base64.StdEncoding.EncodeToString([]byte(secretSentinel))},
-		}, `secret trait "creds": data.password: key also appears in stringData`},
-		{"invalid key", map[string]any{"stringData": map[string]any{"bad key": secretSentinel}},
-			`secret trait "creds": stringData: invalid key "bad key"`},
-		{"a byte over the limit", map[string]any{"stringData": map[string]any{"a": strings.Repeat("a", limit/2), "b": strings.Repeat("b", limit/2+1)}},
+		{"invalid key", map[string]any{"bad key": secretSentinel}, `secret trait "creds": stringData: invalid key "bad key"`},
+		{"a byte over the limit", map[string]any{"a": strings.Repeat("a", limit/2), "b": strings.Repeat("b", limit/2+1)},
 			`secret trait "creds": stringData and data hold 1048577 bytes, over the 1048576-byte limit`},
-		{"type not a string", map[string]any{"type": 1}, `secret trait "creds": type`},
-		{"immutable not a bool", map[string]any{"immutable": "yes"}, `secret trait "creds": immutable`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := applySecret(t, tc.props)
+			_, err := applySecret(t, tc.data)
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("Apply error = %v, want one containing %q", err, tc.wantErr)
 			}
@@ -193,13 +156,14 @@ func TestSecretHandler_Apply_Refusals(t *testing.T) {
 // TestSecretHandler_Apply_AtTheSizeLimit: exactly 1 MiB of decoded values is
 // accepted.
 func TestSecretHandler_Apply_AtTheSizeLimit(t *testing.T) {
-	if _, err := applySecret(t, map[string]any{"stringData": map[string]any{"k": strings.Repeat("a", corev1.MaxSecretSize)}}); err != nil {
+	if _, err := applySecret(t, map[string]any{"k": strings.Repeat("a", corev1.MaxSecretSize)}); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 }
 
 func TestSecretHandler_Apply_MissingName(t *testing.T) {
-	err := (&traits.SecretHandler{}).Apply(&oam.Trait{Type: "secret", Properties: map[string]any{}}, newApp("api", "shop"), newBundle())
+	trait := literalSecret("", nil)
+	err := (&traits.SecretHandler{}).Apply(&trait, newApp("api", "shop"), newBundle())
 	if err == nil || !strings.Contains(err.Error(), "required property 'name'") {
 		t.Fatalf("err = %v, want the missing-name refusal", err)
 	}
@@ -210,8 +174,8 @@ func TestSecretHandler_Apply_MissingName(t *testing.T) {
 func TestSecretHandler_Apply_Name(t *testing.T) {
 	apply := func(name string) error {
 		bundle := newBundle()
-		return (&traits.SecretHandler{}).Apply(&oam.Trait{Type: "secret", Properties: map[string]any{
-			"name": name, "stringData": map[string]any{"password": secretSentinel}}}, newApp("api", "shop"), bundle)
+		trait := literalSecret(name, map[string]any{"password": secretSentinel})
+		return (&traits.SecretHandler{}).Apply(&trait, newApp("api", "shop"), bundle)
 	}
 	for _, name := range []string{"BAD_NAME", "-creds", "creds.", "a/b", strings.Repeat("a", 254)} {
 		err := apply(name)
@@ -234,7 +198,7 @@ func TestSecretHandler_Apply_Name(t *testing.T) {
 // the trait, naming the Secret and no value; one that does not implement the
 // optional interface, and no policy at all, allow it.
 func TestSecretConfig_ApplyPolicy(t *testing.T) {
-	app, err := applySecret(t, map[string]any{"stringData": map[string]any{"password": secretSentinel}})
+	app, err := applySecret(t, map[string]any{"password": secretSentinel})
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -306,8 +270,7 @@ func TestSecretConfig_Generate_Name(t *testing.T) {
 // and force-replace traits, whichever side of the secret trait they are
 // authored on (go-kure/launcher#782), and none without them.
 func TestSecretTrait_SubApplicationTakesDeliveryIntent(t *testing.T) {
-	secret := oam.Trait{Type: "secret", Properties: map[string]any{
-		"name": "creds", "stringData": map[string]any{"password": secretSentinel}}}
+	secret := literalSecret("creds", map[string]any{"password": secretSentinel})
 	cases := []struct {
 		name   string
 		traits []oam.Trait

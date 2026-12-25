@@ -753,8 +753,7 @@ object named, and is not read as holding no key.
   inline values included, and so are the `helm` component's own `values` and `secretValues`
   wherever they go: inline, or into the ConfigMap or Secret that `valuesMode: configMap` and
   `secretValues` generate. Two routes stay open: values an authored `valuesFrom` entry reads,
-  whatever object it names (an object in the cluster, or a ConfigMap or Secret a `configmap`
-  or `secret` trait of the document generates, whose data is not read as values), and labels
+  whatever object it names (an object in the cluster, or a ConfigMap a `configmap` trait of the document generates, the Secret of `secretValues`, whose data is not read as values), and labels
   the chart's own templates set. A consumer that needs those closed renders the chart at
   build time (`delivery: template`), or adds an admission check in the cluster. A
   HelmRelease's `spec.postRenderers` are not read either.

@@ -681,7 +681,6 @@ var derivedExempt = map[string]string{
 	"trait configmap name":                             "required; the words say how the object name is composed from it",
 	"trait expose name":                                "optional; the words say how the object name is composed from it",
 	"trait pvc name":                                   "required; the words say how the object name is composed from it",
-	"trait secret name":                                "required; the words say how the object name is composed from it",
 	"trait ingress managedTLS.secretName":              "platform-reserved: no document writes it",
 	"component artifactgenerator artifacts[]":          "the controller applies the default; launcher writes nothing",
 	"component artifactgenerator serviceAccountName":   "the words say what the controller checks without one",

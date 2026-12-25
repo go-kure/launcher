@@ -547,7 +547,16 @@ A schema that sets `PropertySchema.OfOptional` on such a `string` says the trait
 class: unwritten, on a profile that lists no class of the kind, the property stays out, and
 `CanFill` reports no gap. A written name, and classes with no default, are refused as without it.
 
-A `TraitHandler` reads the class itself in `Apply` with `Trait.Class(property)`.
+A `TraitHandler` reads the class itself in `Apply` with `Trait.Class(property)`. It reads the
+application's name with `Trait.ApplicationName()` (`""` outside a transform), and state shared by
+every trait of one transform with `Trait.RunState(key, newState)`, as a lowering rule does with
+`LoweringContext.RunState`. A sub-application whose config has `ApplicationScoped() bool` answering
+true belongs to the application and to no component: it carries the application labels only, and no
+component's `metadata`, `prune-protection` or `force-replace` reaches it.
+
+A lowering rule gives the `secret` trait the values of a Secret to write with
+`Trait.SetLiteralSecretData` (`LiteralSecretData` reads them); no document can. The values are
+carried beside the properties, so copy the trait and do not rebuild it.
 
 The name of a class is not unique across kinds, so a `TraitLoweringRule` that needs the class
 itself, with its `namespace`, `hostnames` or `zones`, reads it with

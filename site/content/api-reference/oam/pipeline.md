@@ -363,7 +363,7 @@ converges, and refused under `TransformContext.GroupsWaitForFluxObjects` (below)
 HelmRelease's `valuesFrom`, `kubeConfig` and chart-template `verify` Secret, a source's
 `secretRef`, `certSecretRef`, `proxySecretRef` and the Secrets under `verify` and `sts`); a
 sub-application config names the ConfigMap or Secret it produces (`FluxNamespaceInput`: the
-`configmap` trait's ConfigMap, the `secret` trait's Secret, the Secret an `external-secret` trait's ExternalSecret or a
+`configmap` trait's ConfigMap, the Secret of a `helm` component's `secretValues`, the Secret an `external-secret` trait's ExternalSecret or a
 `certificate` trait's Certificate writes). Both kind and name must match. Every other trait object —
 a ConfigMap or Secret the Flux object does not name, a Certificate whose Secret it does not name, a
 claim, a NetworkPolicy, a route — stays in the application namespace with the
