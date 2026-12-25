@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -260,27 +259,18 @@ func monitoringSiblings(kind string, path []string, props map[string]any) {
 	}
 }
 
-// validated is props as the schema check of kind leaves them, or its refusal.
-func validated(kind string, props map[string]any) (map[string]any, error) {
-	handler := registry.ComponentHandlers()[kind]
-	app, err := oam.NewTransformer(map[string]oam.ComponentHandler{kind: handler}, nil).ValidateAuthoredProperties(&oam.Application{Spec: oam.ApplicationSpec{
-		Components: []oam.Component{{Name: "web", Type: kind, Properties: props}},
-	}})
-	if err != nil {
-		return nil, err
-	}
-	return app.Spec.Components[0].Properties, nil
-}
-
 // outcome is what a document of kind builds, or the refusal of its build.
 // checked runs the schema check first, and reports its refusal apart.
 func outcome(kind string, props map[string]any, checked bool) (built string, checkErr, buildErr error) {
 	handler := registry.ComponentHandlers()[kind]
 	if checked {
-		var err error
-		if props, err = validated(kind, props); err != nil {
+		app, err := oam.NewTransformer(map[string]oam.ComponentHandler{kind: handler}, nil).ValidateAuthoredProperties(&oam.Application{Spec: oam.ApplicationSpec{
+			Components: []oam.Component{{Name: "web", Type: kind, Properties: props}},
+		}})
+		if err != nil {
 			return "", err, nil
 		}
+		props = app.Spec.Components[0].Properties
 	}
 	config, err := handler.ToApplicationConfig(&oam.Component{Name: "web", Type: kind, Properties: props}, "data")
 	if err != nil {
@@ -292,35 +282,6 @@ func outcome(kind string, props map[string]any, checked bool) (built string, che
 	}
 	data, err := json.Marshal(objects)
 	return string(data), nil, err
-}
-
-// uncheckedBuilds builds each document of one kind once. A build is a function of its document,
-// and the walk below asks for the same one often: sibling paths share their completed document,
-// and what the schema check leaves of a null is often that document too.
-type uncheckedBuilds struct {
-	kind string
-	seen map[string][]uncheckedBuild
-}
-
-type uncheckedBuild struct {
-	props any
-	built string
-	err   error
-}
-
-func (b *uncheckedBuilds) of(props map[string]any) (string, error) {
-	// %#v writes 1 and 1.0 alike, so it only narrows the search.
-	key := fmt.Sprintf("%#v", props)
-	for _, done := range b.seen[key] {
-		if reflect.DeepEqual(done.props, any(props)) {
-			return done.built, done.err
-		}
-	}
-	// A copy taken first: a build that wrote into its input would leave the memory wrong.
-	done := uncheckedBuild{props: mdbDeepCopy(props)}
-	done.built, _, done.err = outcome(b.kind, props, false)
-	b.seen[key] = append(b.seen[key], done)
-	return done.built, done.err
 }
 
 // A null or empty entry of a map of strings builds as it did before the map was
@@ -589,7 +550,6 @@ func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
 		if kind == "helmrelease" {
 			bases = chartBases
 		}
-		builds := &uncheckedBuilds{kind: kind, seen: map[string][]uncheckedBuild{}}
 		for _, base := range bases {
 			for _, path := range paths {
 				if strings.HasPrefix(path, "chart") && kind != "helmrelease" && kind != "helmchart" {
@@ -616,17 +576,12 @@ func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
 				// build refuses a generator in a data entry whatever it holds.
 				choice := isStoreProviderPath(kind, "provider") && strings.Count(path, "/") == 1 && strings.HasPrefix(path, "provider/")
 				if slices.Contains(completedKinds, kind) && !choice && !strings.Contains(path, "data[]/sourceRef/generatorRef") {
-					if _, err := builds.of(completedDocument(kind, strings.Split(path, "/"))); err != nil {
+					if _, _, err := outcome(kind, completedDocument(kind, strings.Split(path, "/")), false); err != nil {
 						t.Errorf("%s %s: the document without the null is refused: %v", kind, path, err)
 					}
 				}
 				want, _, buildErr := outcome(kind, document(), false)
-				var got string
-				var checkedBuildErr error
-				props, checkErr := validated(kind, document())
-				if checkErr == nil {
-					got, checkedBuildErr = builds.of(props)
-				}
+				got, checkErr, checkedBuildErr := outcome(kind, document(), true)
 				switch {
 				case checkErr != nil && buildErr == nil && slices.Contains(completedKinds, kind):
 					t.Errorf("%s %s: a null builds as written and the schema check refuses it: %v", kind, path, checkErr)
