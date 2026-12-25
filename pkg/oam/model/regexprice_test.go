@@ -52,8 +52,8 @@ const (
 )
 
 // samePrice fails where the two patterns are no longer priced alike: in length, in program size,
-// or in what a match and a search for all matches charge on a text of only a's that is short
-// enough to search with either.
+// or in what is charged on a text of only a's that is short enough to search with either. The
+// text is charged as matches charges it, and as a search for all matches does (extractAll).
 func samePrice(t *testing.T, slow, quick string) {
 	t.Helper()
 	if len(slow) != len(quick) || programSize(slow) != programSize(quick) {
@@ -61,17 +61,16 @@ func samePrice(t *testing.T, slow, quick string) {
 			slow, len(slow), programSize(slow), quick, len(quick), programSize(quick))
 	}
 	text := strings.Repeat("a", 1000)
-	charged := func(pat string) (found, steps int) {
-		b := newCompareBudget()
-		b.payMatch(text, pat, 0)
-		found = b.countMatches(regexp.MustCompile(pat), text, programSize(pat))
-		return found, maxCompareSteps - b.left
+	type charge struct{ matches, found, all int }
+	charged := func(pat string) charge {
+		one, every := newCompareBudget(), newCompareBudget()
+		one.payMatch(text, pat, 0)
+		size := every.payMatch(text, pat, 1)
+		found := every.countMatches(regexp.MustCompile(pat), text, size)
+		return charge{maxCompareSteps - one.left, found, maxCompareSteps - every.left}
 	}
-	slowFound, slowSteps := charged(slow)
-	quickFound, quickSteps := charged(quick)
-	if slowFound != quickFound || slowSteps != quickSteps || slowSteps == 0 {
-		t.Fatalf("%q finds %d for %d steps, %q finds %d for %d, want the same, and a charge",
-			slow, slowFound, slowSteps, quick, quickFound, quickSteps)
+	if s, q := charged(slow), charged(quick); s != q || s.all == 0 {
+		t.Fatalf("%q charges %+v, %q charges %+v, want the same, and a charge", slow, s, quick, q)
 	}
 }
 
