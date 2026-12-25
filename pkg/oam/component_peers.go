@@ -115,8 +115,11 @@ func (s peerSource) add(got *peerPods, e componentEntry, name string) error {
 	case podsNone:
 		return nil
 	case podsRun:
-		got.labelled = true
-		return nil
+		// A release says where its pods run, which is read below.
+		if _, release := e.config.(ChartReleaseConfig); !release {
+			got.labelled = true
+			return nil
+		}
 	case podsUnknown:
 		// What the config says of them is read below.
 	}

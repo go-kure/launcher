@@ -129,6 +129,7 @@ func builtinPeers(t *testing.T, appYAML string) ([]map[string]string, error) {
 const (
 	helmReleaseChart = `chart: {spec: {chart: app, sourceRef: {kind: HelmRepository, name: charts}}}`
 	chartEndpoint    = `endpoints: [{port: 80, selector: {matchLabels: {app: chart}}}]`
+	helmSource       = `source: {kind: HelmRepository, url: "https://charts.example.test"}, chart: app, version: "1.0.0"`
 )
 
 var chartLabels = map[string]string{"app": "chart"}
@@ -157,6 +158,7 @@ func TestComponentPeer_Selectors(t *testing.T) {
 		{"manifests with a workload in the application namespace", peerComponent("other", "manifests", workload(", namespace: shop")), []map[string]string{componentLabels("other")}},
 		{"helmrelease", peerComponent("other", "helmrelease", `{`+helmReleaseChart+`}`), []map[string]string{componentLabels("other")}},
 		{"helmrelease with endpoints", peerComponent("other", "helmrelease", `{`+helmReleaseChart+`, `+chartEndpoint+`}`), []map[string]string{componentLabels("other"), chartLabels}},
+		{"helm with endpoints", peerComponent("other", "helm", `{`+helmSource+`, `+chartEndpoint+`}`), []map[string]string{componentLabels("other"), chartLabels}},
 		{"an operator's database", peerComponent("other", "postgresql", `{version: "16", storageSize: 1Gi}`), []map[string]string{{"cnpg.io/cluster": "other"}}},
 		{"an operator's database with a pooler", peerComponent("other", "postgresql", `{version: "16", storageSize: 1Gi, pooler: {enabled: true}}`), []map[string]string{{"cnpg.io/cluster": "other"}, {"cnpg.io/poolerName": "other-pooler"}}},
 	} {
@@ -347,6 +349,49 @@ func TestComponentPeer_Rendered(t *testing.T) {
 				t.Errorf("err = %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// runningRelease is a consumer's chart release on another cluster that also
+// says it runs pods.
+type runningRelease struct{}
+
+func (runningRelease) CanHandle(typ string) bool { return typ == "running-release" }
+
+func (r runningRelease) ToApplicationConfig(*oam.Component, string) (stack.ApplicationConfig, error) {
+	return r, nil
+}
+
+func (runningRelease) Generate(*stack.Application) ([]*client.Object, error) { return nil, nil }
+
+func (runningRelease) ServiceAccountName() (string, bool) { return "", true }
+
+func (runningRelease) ReleasePlacement() (string, bool) { return "", true }
+
+// Where a release runs is read whatever else its config says.
+func TestComponentPeer_RunningReleaseElsewhere(t *testing.T) {
+	tr := kurel.NewBuiltinTransformer()
+	tr.RegisterComponent("running-release", runningRelease{})
+	app, err := oam.ParseWithExtraTypes([]byte(peerApp(fromOther, peerComponent("other", "configmap", "{}"))), nil, tr.LowerableTypes())
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	app.Spec.Components[1].Type = "running-release"
+	_, err = tr.Transform(app, oam.TransformContext{})
+	if want := `component "other" runs a workload on another cluster`; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+}
+
+// A null is a key left out only for a key a peer has; a misspelled one is
+// refused in a package as in a document.
+func TestExpand_ComponentPeerUnknownNullKey(t *testing.T) {
+	got, err := expand(t, peerPackage(`{ingress: [{from: [{component: web, podSelectorr: null}]}]}`))
+	if err == nil {
+		_, err = kurel.NewBuiltinTransformer().Transform(got.Application, oam.TransformContext{PackageBuild: true})
+	}
+	if want := `unsupported key "podSelectorr"`; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %v, want %q", err, want)
 	}
 }
 
