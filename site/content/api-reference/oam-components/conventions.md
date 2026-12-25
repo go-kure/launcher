@@ -112,7 +112,7 @@ still builds. Where a CRD puts no set on a field of a reused Kubernetes type (an
 template, a Service template), none is published below it; the sets a kind listed before stay.
 
 Two places are not published to the full depth. A `cnpg-objectstore` declares no
-`configuration.serverName`, which it refuses. A `cnpg-pooler` declares its `template` as before, as
+`configuration.serverName`: it refuses a non-empty one, and an empty one is not emitted. A `cnpg-pooler` declares its `template` as before, as
 an open object, which names neither `template.metadata.name` nor the pod fields the kind refuses
 (`template.spec.activeDeadlineSeconds`, `ephemeralContainers`, `overhead` and `priority`).
 
@@ -884,7 +884,9 @@ require, under an optional parent too:
 - every generated path and every field a kind's own check refuses (`gateway`
   `tls.backend.clientCertificateRef.name`), the `username` and `password` of a monitoring
   `basicAuth` among them (the exceptions of the server kinds are under
-  [Prometheus operator scrape and rule kinds](#prometheus-operator-scrape-and-rule-kinds));
+  [Prometheus operator scrape and rule kinds](#prometheus-operator-scrape-and-rule-kinds)),
+  but for the restart-rule and pod-certificate fields under a `cnpg-pooler`'s `template` (see
+  [CloudNativePG kinds](#cloudnativepg-kinds));
 - in the core kinds, every nested field the API type declares required and the API server
   refuses an object without (`ingress` `rules[].http.paths[].pathType`, a volume's `name`). A
   field the server accepts an object without, such as a volume's `iscsi.lun`, stays optional.
