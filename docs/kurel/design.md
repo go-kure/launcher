@@ -2075,7 +2075,8 @@ secrets:
 
 Order of the store key, first match wins: the values' `remoteKey`, then the `keyPattern` of the store
 in use, then the default. The library gives the list of what to provide as data with the build
-(`PolicyResult.Secrets`). `kurel describe` and the report of a build say it in plain words:
+(`PolicyResult.Secrets`). `kurel describe` and the report of a build, both still to be built, say it in
+plain words:
 
 ```
 # no secret store in the platform file

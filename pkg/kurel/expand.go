@@ -64,6 +64,11 @@ func resolveValues(ctx context.Context, t *oam.Transformer, pkg *Package, values
 	delete(merged.tree, factsKey)
 	secrets, err := resolveSecrets(merged, decls)
 	if err != nil {
+		// The values may be right and a trait's type wrong: a name that two
+		// trait Kinds claim is read as no declaration.
+		if unread := ambiguousSecretTrait(t, pkg); unread != nil {
+			return nil, unread
+		}
 		return nil, err
 	}
 	delete(merged.tree, secretsKey)

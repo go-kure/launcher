@@ -368,6 +368,14 @@ func TestIsSecretTrait_AmbiguousName(t *testing.T) {
 	_, err := Expand(context.Background(), tr, valuesPkg(t, secretPkgHead+secretPkgComponent("api", "", dbTrait)), "shop", "prod",
 		Values{Files: files("secrets: {db: {secretName: mine}}\n")}, secretProfile(t, secretTraitProfile))
 	requireRefusal(t, err, "spec.components[0].traits[0].type", "ambiguous")
+
+	// A trait that a `when` switches off, with no values for its secret, is
+	// dropped before anything needs its type.
+	doc := secretPkgHead + "    - id: api\n      type: webservice@v1\n      traits:\n" +
+		"        - {type: secret@v1, when: \"${ false }\", properties: {" + dbTrait + "}}\n"
+	if _, err := Expand(context.Background(), tr, valuesPkg(t, doc), "shop", "prod", Values{}, secretProfile(t, secretTraitProfile)); err != nil {
+		t.Errorf("a switched-off trait of an ambiguous name: %v", err)
+	}
 }
 
 // The read of a secret's name in the trait that declares it needs a `when` on

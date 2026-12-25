@@ -82,18 +82,10 @@ func packageSecrets(t *oam.Transformer, pkg *Package) (map[string]secretDecl, er
 	decls := map[string]secretDecl{}
 	for i, c := range pkg.Spec.Components {
 		for j, trait := range c.Traits {
-			of := indexed(indexed("spec.components", i)+".traits", j)
-			// A name that two trait Kinds claim says nothing of which secrets
-			// there are, so it is refused before the values are held to them.
-			if short, _, _ := strings.Cut(trait.Type, "@"); short == "secret" {
-				if _, err := t.ResolveTraitType(trait.Type); errors.Is(err, oam.ErrTypeReferenceAmbiguous) {
-					return nil, errors.Errorf("package %s: %s.type: %w", pkg.Metadata.Name, of, err)
-				}
-			}
 			if !isSecretTrait(t, trait.Type) {
 				continue
 			}
-			at := of + ".properties."
+			at := indexed(indexed("spec.components", i)+".traits", j) + ".properties."
 			refuse := func(field, text string) error {
 				return errors.Errorf("package %s: %s%s: %s", pkg.Metadata.Name, at, field, text)
 			}
@@ -124,6 +116,23 @@ func packageSecrets(t *oam.Transformer, pkg *Package) (map[string]secretDecl, er
 		}
 	}
 	return decls, nil
+}
+
+// ambiguousSecretTrait is the refusal of the first trait of pkg whose type is
+// the name `secret` claimed by two trait Kinds, and nil where there is none.
+// packageSecrets reads no declaration from such a trait.
+func ambiguousSecretTrait(t *oam.Transformer, pkg *Package) error {
+	for i, c := range pkg.Spec.Components {
+		for j, trait := range c.Traits {
+			if short, _, _ := strings.Cut(trait.Type, "@"); short != "secret" {
+				continue
+			}
+			if _, err := t.ResolveTraitType(trait.Type); errors.Is(err, oam.ErrTypeReferenceAmbiguous) {
+				return errors.Errorf("package %s: %s.type: %w", pkg.Metadata.Name, indexed(indexed("spec.components", i)+".traits", j), err)
+			}
+		}
+	}
+	return nil
 }
 
 // resolveSecrets holds the values key `secrets` to the secrets of the package.
