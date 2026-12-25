@@ -157,10 +157,9 @@ subdomain, the namespace a DNS-1123 label. In this order:
    the values. A policy is a `dependency` with a name of its own, a DNS-1123 subdomain, and `rules` that name
    components by `id`. An expression reads `inputs.*`, `locals.*`, the loop variable, `self.name`
    (the application name), `self.namespace`, `self.package.name`, `self.package.version`, the outputs of
-   another component without `forEach` (and, in a component's traits, its own), and the data files of the
-   package (below). The reads order the locals and the components
-   (`pkg/oam/model/README.md`, "Reads and order in a package"). The `platform.*` functions are not built yet,
-   so a package that uses one is refused.
+   another component without `forEach` (and, in a component's traits, its own), the data files of the
+   package (below), and it asks the Cluster Profile through the four `platform.` functions (below). The
+   reads order the locals and the components (`pkg/oam/model/README.md`, "Reads and order in a package").
 2. The values are checked as `CheckValues` does.
 3. The locals that read no component, then `spec.checks`, each failing one reported on its own line, then
    the other locals and the components, each after what it reads and otherwise in document order. A component
@@ -185,10 +184,23 @@ evaluated. A hole that is one such read and nothing else gives the whole file. A
 inside a larger expression or in text, or taken from a local, is held to the bound of every value, 1,000,000
 bytes, which a data file (at most 1 MiB) and its base64 form can pass.
 
+**Questions to the platform.** `profile` is the cluster; with no `Profile` it states nothing.
+
+| Function | Answer |
+| --- | --- |
+| `platform.hasAPI('<group>[/<version>[/<Kind>]]')` | Whether the profile serves the API. A kind is answered as `ClusterProfileSpec.ServesAPI` does; a group or group/version is true when something under it is served. A kind the API server serves alone, such as `apps/v1/Deployment`, is false, because a profile does not list it. NetworkPolicy is one a profile can list, and it counts only with its exact entry. |
+| `platform.hasClass('<API kind>'[, '<alias>'])` | Whether the profile has a class of the type, with an alias one that serves it. A default that would stand in does not count. |
+| `platform.domain('<alias>'[, '<default>'])` | The domain of the Gateway or IngressClass class that takes the alias: its `preferred` wildcard, or its only one, without `*.`. An alias that no class serves gives the default of the call or the error, never the default class. The first argument may also be an input of type `class` whose `of` holds only those two; unset, it takes the default class. |
+| `platform.fact('<name>'[, '<default>'])` | The fact from the profile, or from the values where the profile does not state it. A custom fact is `custom/<name>`. |
+
+A `domain` or a `fact` that the platform does not have fails the build, unless the call gives a default. Every other
+argument is a literal string. A class type, an alias or a fact name that does not exist is refused when the package
+is compiled; an API is held to its form only, so a mistyped group answers false.
+
 A failed expression prints no value of an input and no content of a data file. Some refusals are not held to
 that (go-kure/launcher#2131). Asking a component without `forEach` for its outputs can fail in words that quote
 what a property holds: its kind's own refusal, or that of an invalid `objectName`, label or annotation, or of a
-generated name for a component whose type is a model. And the refusal of a read of an output lists the output keys
+generated name for a component whose type is a model. And a refusal of a read of an output can list the output keys
 that the component declares, which can hold a volume name.
 
 A package gives at most 50 components (`model.MaxComponents`), and at least one. A component whose type is a

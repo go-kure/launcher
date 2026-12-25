@@ -1033,9 +1033,10 @@ a component needs is reported but never checked (`pkg/oam/pipeline.go`: "Nothing
 A tool that writes `apis` from what it found (an installed CRD, a rendered release) writes a promise the
 profile owner makes: it may list a found kind where it knows a controller acts on it.
 
-*To settle in the build: what a question less precise than an entry answers, such as
-`platform.hasAPI('postgresql.cnpg.io')` on a profile that lists only `postgresql.cnpg.io/v1`.*
-`ClusterProfileSpec.ServesAPI` takes one `group/version/Kind`, so it does not meet the case.
+A question less precise than an entry is true when something under it is served:
+`platform.hasAPI('postgresql.cnpg.io')` is true on a profile that lists only `postgresql.cnpg.io/v1`,
+and so is a question for a group that only the type of a class names
+(`ClusterProfileSpec.HasAPI`, go-kure/launcher#2071).
 
 **A class's type is a served API.** It needs no line in `apis`. The objects the build writes for a
 class are covered by the API group and version of that class's type:
@@ -1581,6 +1582,15 @@ Rules:
     - name: host
       expr: "${ inputs.host != null ? inputs.host : 'notes.' + platform.domain(inputs.exposure, 'localtest.me') }"
   ```
+- **A literal from a closed list is checked when the package is compiled**: the class type of
+  `hasClass` and the alias it takes, the alias of `domain`, the name of a fact (a well-known one or
+  `custom/<name>`). The API of `hasAPI` is held to its form only, so a mistyped group answers false.
+  A class input of `domain` is one whose `of` holds only Gateway and IngressClass.
+- **`domain` answers for the class that a route with that alias takes.** An unset class input takes the
+  default route class. An alias that no class serves gives the given default or the error, never the
+  default class: neither `public` nor `internal` lets a default stand in. An alias with a stand-in, if a
+  route ever gets one, would answer for the class that stands in. A hostname `*` is no domain, and a
+  wildcard that a class lists twice counts once.
 - Only a `Package` calls these functions. A model gets the answer as a property, so it stays
   portable.
 - An expression cannot read a class's settings or the Kubernetes version. The package says "expose

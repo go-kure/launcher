@@ -151,21 +151,21 @@ func TestPackage_PlatformMissing(t *testing.T) {
 
 func TestPackage_PlatformRefusals(t *testing.T) {
 	for expr, want := range map[string]string{
-		"platform.hasAPI('a/b/c/d')":        "not a group, group/version or group/version/Kind",
-		"platform.hasAPI('cilium.io/')":     "not a group, group/version or group/version/Kind",
-		"platform.hasAPI(self.name)":        "an argument is a literal string",
-		"platform.hasClass('StorageClass')": "no class type \"StorageClass\"",
+		"platform.hasAPI('a/b/c/d')":                                    "not a group, group/version or group/version/Kind",
+		"platform.hasAPI('cilium.io/')":                                 "not a group, group/version or group/version/Kind",
+		"platform.hasAPI(self.name)":                                    "an argument is a literal string",
+		"platform.hasClass('StorageClass')":                             "no class type \"StorageClass\"",
 		"platform.hasClass('storage.k8s.io/v1/StorageClass', 'public')": "takes no alias \"public\"",
-		"platform.domain('fast')":                               "takes no alias \"fast\"",
-		"platform.domain('public', self.name)":                  "an argument is a literal string",
-		"platform.domain(inputs.host)":                          "inputs.host is no input of type class",
-		"platform.domain(inputs.storage)":                       "inputs.storage has no domain",
-		"platform.domain(inputs.exposure + 'x')":                "a literal alias or an input of type class",
-		"platform.fact('clustername')":                          "no well-known fact \"clustername\"",
-		"platform.fact('custom/')":                              "no well-known fact \"custom/\"",
-		"platform.fact(inputs.host)":                            "an argument is a literal string",
-		"cel.bind(f, 'clusterName', platform.fact(f))":          "an argument is a literal string",
-		"platform.hasClass('storage.k8s.io/v1/StorageClass', '')": "takes no alias \"\"",
+		"platform.domain('fast')":                                       "takes no alias \"fast\"",
+		"platform.domain('public', self.name)":                          "an argument is a literal string",
+		"platform.domain(inputs.host)":                                  "inputs.host is no input of type class",
+		"platform.domain(inputs.storage)":                               "inputs.storage has no domain",
+		"platform.domain(inputs.exposure + 'x')":                        "a literal alias or an input of type class",
+		"platform.fact('clustername')":                                  "no well-known fact \"clustername\"",
+		"platform.fact('custom/')":                                      "no well-known fact \"custom/\"",
+		"platform.fact(inputs.host)":                                    "an argument is a literal string",
+		"cel.bind(f, 'clusterName', platform.fact(f))":                  "an argument is a literal string",
+		"platform.hasClass('storage.k8s.io/v1/StorageClass', '')":       "takes no alias \"\"",
 	} {
 		t.Run(expr, func(t *testing.T) {
 			_, err := ask(t, expr, stated, nil)
