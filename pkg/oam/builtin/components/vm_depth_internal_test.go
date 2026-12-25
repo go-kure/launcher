@@ -231,6 +231,20 @@ func TestVMKinds_KeepSetsAndMarks(t *testing.T) {
 				t.Errorf("%s %s: a set the CRD does not have: %s", kind, path, is[path])
 			}
 		}
+		sets := 0
+		for _, path := range crdSetPaths[kind] {
+			node, ok := schemaNode(published, path)
+			if !ok {
+				continue
+			}
+			sets++
+			if len(node.Enum) == 0 && (node.Items == nil || len(node.Items.Enum) == 0) {
+				t.Errorf("%s %s: the CRD has a set, and none is published", kind, path)
+			}
+		}
+		if sets == 0 {
+			t.Errorf("%s: the schema publishes no path the CRD has a set at", kind)
+		}
 		for path := range wasRequired {
 			if !isRequired[path] {
 				t.Errorf("%s %s: no longer required", kind, path)
