@@ -227,10 +227,11 @@ outside a set the CRD has, and the schema did not publish before (`logLevel`,
 `updateStrategy`), is refused by the schema check, where the build took it and only the API server
 refused it.
 
-Some values have no schema: `vpa`, `vm-alertmanager-config`'s `route.routes` and
-`receivers[].jira_configs[].custom_fields`, and `vm-auth`'s `httpRoute.extraRules` are any
-JSON value, and the object that holds each stays open. A claim template's `status` is not
-published, as on every kind.
+Some values have no schema below them. `vpa` is published as an open object.
+`vm-alertmanager-config`'s `route.routes` and `receivers[].jira_configs[].custom_fields`, and
+`vm-auth`'s `httpRoute.extraRules`, are not published, and the object that holds each stays open:
+`routes` and `extraRules` are lists whose entries are any JSON value, and `custom_fields` is an
+object whose values are. A claim template's `status` is not published, as on every kind.
 
 ### Workload types
 
