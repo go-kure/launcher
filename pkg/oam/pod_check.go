@@ -39,6 +39,16 @@ func RegisterPodCheck(check PodCheck) {
 	}
 }
 
+// FinishedPodCheck is a trait's config that reads the pods again once every
+// trait has written to them, for a rule about a pod as a whole: the trait's own
+// Generate sees only what the traits before it wrote. A transform calls it, each
+// time the application generates, on the config a trait put in place, with the
+// objects the application generated. A config that wraps such a config forwards
+// the method. It runs where a pod check is registered (RegisterPodCheck).
+type FinishedPodCheck interface {
+	CheckFinishedPods(objs []*client.Object) error
+}
+
 // podLayer is one trait that replaced the config of an application: the config
 // the trait was given, and the trait with the component it ran on.
 type podLayer struct {
@@ -98,7 +108,27 @@ func (l *podLayers) verify(app *stack.Application, final stack.ApplicationConfig
 	if l == nil || check == nil {
 		return nil
 	}
+	if err := l.checkFinished(final, objs); err != nil {
+		return err
+	}
 	return l.verifyWith(*check, app, final, baseline, objs)
+}
+
+// checkFinished asks each config a trait put in place about objs, where it is a
+// FinishedPodCheck.
+func (l *podLayers) checkFinished(final stack.ApplicationConfig, objs []*client.Object) error {
+	for i := range l.layers {
+		cfg := final
+		if i+1 < len(l.layers) {
+			cfg = l.layers[i+1].before
+		}
+		if c, ok := cfg.(FinishedPodCheck); ok {
+			if err := c.CheckFinishedPods(objs); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // verifyWith is verify with the check given.
