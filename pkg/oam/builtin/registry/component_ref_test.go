@@ -58,10 +58,6 @@ func builtinSchemaNodes(visit func(stringLeaf)) {
 	}
 }
 
-// ownComponent drops the wording that speaks of the component being written:
-// "the component name", "names of the component's layouts".
-var ownComponent = strings.NewReplacer("component name", "", "component's", "")
-
 // namesComponent reports whether the property key or the description of a string
 // says it names a component.
 func namesComponent(n stringLeaf) bool {
@@ -69,7 +65,23 @@ func namesComponent(n stringLeaf) bool {
 	case n.key == "component", n.key == "components", n.key == "dependsOn", strings.HasSuffix(n.key, "Component"):
 		return true
 	}
-	return componentRefWording.MatchString(ownComponent.Replace(n.schema.Description))
+	// "the component's" speaks of the component that is being written.
+	return componentRefWording.MatchString(strings.ReplaceAll(n.schema.Description, "component's", ""))
+}
+
+func TestComponentRef_Wording(t *testing.T) {
+	for description, want := range map[string]bool{
+		"Name of the component to place.":                      true,
+		"Name of a sibling component named in dependsOn.":      true,
+		"A component of the application, by name.":             true,
+		"Prefix of the names of the component's layouts.":      false,
+		"Name of the Service; defaults to the component name.": false,
+	} {
+		n := stringLeaf{key: "target", schema: oam.PropertySchema{Description: description}}
+		if got := namesComponent(n); got != want {
+			t.Errorf("namesComponent(%q) = %v, want %v", description, got, want)
+		}
+	}
 }
 
 // componentRefOtherNames holds the strings whose key says component and that
