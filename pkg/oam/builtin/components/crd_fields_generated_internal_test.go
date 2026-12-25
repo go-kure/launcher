@@ -765,7 +765,7 @@ var crdFieldOverrides = map[string]string{
 	mdbTypes + "TCPSocketAction.host":                                            "The host name to connect to; the pod's IP address when unset.",
 	mdbTypes + "TCPSocketAction.port":                                            "The port to connect to, as a number or the name of a container port.",
 	mdbTypes + "TopologySpreadConstraint.matchLabelKeys":                         "Keys of pod labels whose values, read from the new pod, narrow the pods counted.",
-	mdbTypes + "TopologySpreadConstraint.maxSkew":                                "How far the count of matching pods in a domain may exceed the lowest count of any domain.",
+	mdbTypes + "TopologySpreadConstraint.maxSkew":                                "How far the count of matching pods in a domain may exceed the lowest count of any eligible domain.",
 	mdbTypes + "TopologySpreadConstraint.minDomains":                             "With fewer eligible domains than this, the lowest count is taken as 0; only with DoNotSchedule.",
 	mdbTypes + "TopologySpreadConstraint.topologyKey":                            "The node label whose values are the domains the pods are spread over.",
 	mdbTypes + "TopologySpreadConstraint.whenUnsatisfiable":                      "What maxSkew does: DoNotSchedule bars a node that would exceed it, ScheduleAnyway only ranks nodes.",

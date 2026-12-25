@@ -3906,7 +3906,7 @@ var crdDescriptions = map[string]map[string]string{
 		"":                   "Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#topologyspreadconstraint-v1-core.",
 		"labelSelector":      "A label selector is a label query over a set of resources. The result of matchLabels and matchExpressions are ANDed. An empty label selector matches all objects. A null label selector matches no objects.",
 		"matchLabelKeys":     "Keys of pod labels whose values, read from the new pod, narrow the pods counted.",
-		"maxSkew":            "How far the count of matching pods in a domain may exceed the lowest count of any domain.",
+		"maxSkew":            "How far the count of matching pods in a domain may exceed the lowest count of any eligible domain.",
 		"minDomains":         "With fewer eligible domains than this, the lowest count is taken as 0; only with DoNotSchedule.",
 		"nodeAffinityPolicy": "NodeInclusionPolicy defines the type of node inclusion policy",
 		"nodeTaintsPolicy":   "NodeInclusionPolicy defines the type of node inclusion policy",
