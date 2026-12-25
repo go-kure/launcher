@@ -130,7 +130,8 @@ refused.
 
 A Go caller's typed slices, string-keyed maps and named string, bool and number kinds are
 read like a document's. A Go value no document holds (a pointer, a struct, `[]byte`,
-`json.Number`, a type with its own `MarshalJSON`) is refused by its path.
+`json.Number`, a type with its own `MarshalJSON` or `MarshalText`, on either receiver) is
+refused by its path, and so is a value that contains itself.
 
 ### What `networkpolicy`, `rbac`, `ingress` and `httproute` reach
 
