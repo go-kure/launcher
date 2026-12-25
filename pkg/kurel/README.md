@@ -198,8 +198,7 @@ A `domain` or a `fact` that the platform does not have fails the build, unless t
 `&&` pass over that failure where the other side decides the result. Every argument but the
 input of `domain` is a literal string. A class type, an alias or a well-known fact name that does not exist is refused
 when the package is compiled; a `custom/` name is taken as written, and an API is held to its form only, so a mistyped
-group answers false. The `expose` trait does not read classes yet (go-kure/launcher#2076): it attaches to what its
-capability or its own properties name, which can differ from the class that `domain` answers for.
+group answers false.
 
 A failed expression prints no value of an input and no content of a data file. Some refusals are not held to
 that (go-kure/launcher#2131). Asking a component without `forEach` for its outputs can fail in words that quote
