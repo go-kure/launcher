@@ -110,8 +110,9 @@ A part of a rule that is not read makes the route match more than was written, s
 go-kure/launcher#2146 `httproute` (and `expose` on a Gateway) checks each `rules[]` entry
 against the Gateway API `HTTPRouteRule` type. Refused, with the path (never the value):
 
-- a key the type does not have, a capitalised one (`Matches`) included, and a value of
-  another type (`rules[0].matches[0].path.value: expected string, got number`);
+- a key the type does not have, a capitalised one (`Matches`) included and whatever it
+  holds, and a value of another type
+  (`rules[0].matches[0].path.value: expected string, got number`);
 - `sessionPersistence` and a backend's `filters`, which the trait does not render;
 - a `group` other than `""`, a `kind` other than `Service` and a `namespace` other than
   the application's on a backend, mirror or external-auth reference;
@@ -124,8 +125,12 @@ rendered; they used to be dropped. `backendSelector` stays launcher's own backen
 The values of the rendered fields are not validated beyond their type.
 
 `ingress` checks each `rules[]` and `paths[]` entry the same way, and `parentRefs[]`
-takes `name` and `namespace` only. A Go caller's typed slices and maps are read like a
-document's; `hostnames` or `parentRefs` that are not a list are refused.
+takes `name` and `namespace` only. `hostnames` or `parentRefs` that are not a list are
+refused.
+
+A Go caller's typed slices, string-keyed maps and named string, bool and number kinds are
+read like a document's. A Go value no document holds (a pointer, a struct, `[]byte`,
+`json.Number`, a type with its own `MarshalJSON`) is refused by its path.
 
 ### What `networkpolicy`, `rbac`, `ingress` and `httproute` reach
 
@@ -1972,8 +1977,8 @@ Each remaining comma-ok assertion in these files is safe for one of three reason
   `certificate` `dnsNames`);
 - the value is filtered through `oam.IsNullValue` first (the `networkpolicy` trait
   parser via `nonNullObject`/`nonNullArray`, `trafficSources`, `backendSelector`), or
-  read as its JSON, where a typed nil is null (`httproute` `parentRefs`, `hostnames`
-  and `rules`, `ingress` `rules`);
+  read in the forms a document holds, where a typed nil is null (`httproute`
+  `parentRefs`, `hostnames` and `rules`, `ingress` `rules`);
 - a nil map is only read by key and a nil list only ranged, so both shapes parse the
   same (`certificate` `privateKey`, `external-secret` `target`, `expose` `rules[]`, and
   the optional string lists).
