@@ -1432,7 +1432,7 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     `vm-auth` publish the fields below the top level too (`withAPIDepth`), with descriptions, the
     CRD's fixed sets, and a required mark on each published field the build refuses left out. Where a CRD
     leaves an object open, the fields below it gain no fixed set (`TestVMKinds_KeepSetsAndMarks`).
-    What has no schema is listed in `testdata/full_depth_gaps.txt`.
+    `vpa` stays an open object; what else has no schema is listed in `testdata/full_depth_gaps.txt`.
   - The policy walks the decoded value: every `ResourceRequirements` (cpu and memory
     maxima), each container of `containers` and `initContainers` (image registry, privileged,
     capabilities, and a credential header in a probe or lifecycle hook where the policy forbids

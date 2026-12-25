@@ -224,10 +224,13 @@ declare their top-level properties and leave the structured ones open.
 Build output does not change. A required field left out was refused before and is now refused by
 the schema check. A value of the wrong type is refused by the schema check at any depth. A value
 outside a set the CRD has, and the schema did not publish before (`logLevel`,
-`updateStrategy`), is refused by the schema check, where the build took it and only the API server
-refused it.
+`logFormat`), is refused by the schema check, where the build took it and only the API server
+refused it. The sets published before, `updateStrategy` among them, keep their values, and the
+check now matches a key of an open object in any letter case, so a wrong value under
+`image.PullPolicy` is refused as one under `image.pullPolicy` is, where the build took it.
 
-Some values have no schema below them. `vpa` is published as an open object.
+Some values have no schema below them. `vpa` is published as an open object, although the CRDs
+declare its fields.
 `vm-alertmanager-config`'s `route.routes` and `receivers[].jira_configs[].custom_fields`, and
 `vm-auth`'s `httpRoute.extraRules`, are not published, and the object that holds each stays open:
 `routes` and `extraRules` are lists whose entries are any JSON value, and `custom_fields` is an
@@ -866,8 +869,9 @@ that parent is authored. A `null` there counts as left out and is refused too: a
 value may be unset leaves out an optional parent instead.
 
 The kinds published to full depth (the core Kubernetes, Gateway API, cert-manager, External
-Secrets, CloudNativePG, Flux, MariaDB, Cilium, MetalLB and Garage kinds, and the Prometheus
-operator kinds) require, under an optional parent too:
+Secrets, CloudNativePG, Flux, MariaDB, Cilium, MetalLB and Garage kinds, the Prometheus
+operator kinds, and those listed under [VictoriaMetrics kinds](#victoriametrics-kinds)) require,
+under an optional parent too:
 
 - every generated path and every field a kind's own check refuses (`gateway`
   `tls.backend.clientCertificateRef.name`), the `username` and `password` of a monitoring
@@ -882,7 +886,7 @@ operator kinds) require, under an optional parent too:
   a field a new version declares required needs a verdict.
 
 The other kinds carry the generated paths whose every ancestor is itself a generated path
-(`vm-alert` `datasource.url`).
+(`vl-agent` `remoteWrite[].url`).
 
 At the top level the schema reads a key by its exact spelling. Below it, a node derived from the
 API type reads a declared key in any letter case, as the build's decoder does, and holds its
