@@ -159,8 +159,8 @@ Secret holds no certificate yet, the hostname has no valid one until it is issue
 - Paths of two applications on one hostname are not checked against each other.
 - Certificates are compared by the managed TLS entry only: a written `tls` list, a component of kind `ingress` and the
   `certificate` trait are left out. Hostnames are compared as written, so a wildcard covers nothing.
-- The remedy in the report does not look at the hostnames a class accepts. Where the class of the Ingress it names does
-  not accept one of them, the build refuses the name, and the class needs it too.
+- The remedy in the report does not look at the hostnames a class accepts. Where the IngressClass of the component that
+  is to list them does not accept one, `expose` refuses it, and that class needs it too.
 - The sign-in line reads the Ingress annotations only, not a sign-in set in the controller's configuration.
 - A component with `stripPath` that does not know its prefix sends visitors to `/login` instead of `/api/login`.
 

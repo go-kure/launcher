@@ -46,8 +46,10 @@ type IngressCertificate struct {
 // CertificateSharer is implemented by a config that generates an Ingress with a
 // managed TLS entry. A config that wraps another one and is no ConfigWrapper
 // forwards both methods, or its Ingress keeps its certificate. A ConfigWrapper
-// is read through, so one whose Generate changes the Ingress's namespace or TLS
-// entries, or adds cert-manager annotations, implements both methods itself.
+// is read through, so one whose Generate changes the Ingress's TLS entries or
+// adds cert-manager annotations implements both methods itself. One that moves the
+// Ingress to another namespace returns false from ManagedCertificate, because the
+// namespace compared is the application's.
 type CertificateSharer interface {
 	// ManagedCertificate returns the entry, and false where the Ingress has none
 	// that asks an issuer of the platform.
