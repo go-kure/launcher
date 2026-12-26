@@ -114,8 +114,17 @@ func isFullHostName(name string) bool {
 		return false
 	}
 	// A browser reads a name that ends in a number as an IPv4 address ("127.1").
-	last := labels[len(labels)-1]
-	return last[0] < '0' || last[0] > '9'
+	return !isIPv4Number(labels[len(labels)-1])
+}
+
+// isIPv4Number says that a URL reads the lower-case label as a number of an
+// IPv4 address: digits, or "0x" and hexadecimal digits.
+func isIPv4Number(label string) bool {
+	digits := "0123456789"
+	if rest, hex := strings.CutPrefix(label, "0x"); hex {
+		label, digits = rest, "0123456789abcdef"
+	}
+	return strings.Trim(label, digits) == ""
 }
 
 // redirectFilter is the Gateway API filter that redirects to target, for good:
