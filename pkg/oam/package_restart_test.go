@@ -3,6 +3,7 @@ package oam
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"maps"
 	"slices"
 	"strings"
@@ -343,6 +344,34 @@ func TestSetRestartChecksums_KeepsWhatItHolds(t *testing.T) {
 	for _, want := range []string{"team: ops", "checksum/settings: " + restartConfigMapSum, "name: c"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("the output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// A stamped object keeps its numbers: an integer above int64 keeps its digits, and any other has
+// the type a caller of the objects reads it with.
+func TestSetRestartChecksums_Numbers(t *testing.T) {
+	d := restartUnstructured(t, "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: web}\nspec: {replicas: 2, template: {spec: {containers: [{name: c, envFrom: [{configMapRef: {name: settings}}]}]}}}\n")
+	spec := d.Object["spec"].(map[string]any)
+	spec["digits"] = json.Number("9223372036854775809")
+	spec["unsigned"] = uint64(18446744073709551615)
+	spec["ratio"] = 1.5
+	apps := restartApps(d, restartConfigMap("settings"))
+	mustRestart(t, apps)
+
+	stamped, ok := (*apps[0].Objects[0]).(*unstructured.Unstructured)
+	if !ok || stamped == d {
+		t.Fatalf("the entry is not a stamped copy: %T", *apps[0].Objects[0])
+	}
+	got := stamped.Object["spec"].(map[string]any)
+	for key, want := range map[string]any{
+		"replicas": int64(2),
+		"digits":   json.Number("9223372036854775809"),
+		"unsigned": json.Number("18446744073709551615"),
+		"ratio":    1.5,
+	} {
+		if got[key] != want {
+			t.Errorf("%s = %T %v, want %T %v", key, got[key], got[key], want, want)
 		}
 	}
 }

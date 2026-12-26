@@ -2463,7 +2463,7 @@ pods. kurel does this itself, where it can.
 
 | What the workload reads | Who knows the content | What the build does |
 |---|---|---|
-| A ConfigMap or Secret the same build generates (a `configmap` trait, a component, a data file) | kurel | Adds `checksum/<object name>: <sha256>` to the pod template of each Deployment, StatefulSet and DaemonSet that reads it. No author work. |
+| A ConfigMap or Secret the same build generates (a `configmap` trait, a component, a data file) | kurel | Adds `checksum/<object name>: <sha256>` to the pod template of each Deployment, StatefulSet and DaemonSet that reads it (a Secret the cluster fills excepted, below). No author work. |
 | A Secret of a `secret` trait (§7), created by the user or by the External Secrets operator | Nobody at build time | Where the profile has a `reloader` section, adds its `annotation` to each workload that reads the Secret, with the value its `value` field names (§5.1). Otherwise the build report says: "pods of shop-api do not restart when Secret shop-db changes". The `reloader` section is not built yet (§14), so today the report says it under every profile. |
 | Anything else (a ConfigMap made outside the package) | Nobody | Nothing; the author may write a `checksum/...` annotation with `sha256(...)` where the content is known. A Secret made outside the package is in the report where a workload of a kind below, a Job or CronJob excepted, reads it. |
 
