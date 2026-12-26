@@ -101,7 +101,7 @@ type referenceExternalSecret struct {
 }
 
 // referenceReport holds report lines. Only SecretsToCreate follows from objects; the conformance suite
-// compares the other two with the report of Build.
+// compares all three with the report of Build.
 type referenceReport struct {
 	SecretsToCreate map[string][]string `json:"secretsToCreate,omitempty"`
 	OmittedPolicies []string            `json:"omittedPolicies,omitempty"`
@@ -278,12 +278,17 @@ func (index referenceIndex) deployment(deployment *appsv1.Deployment, fallback s
 		container.Image = "init:" + container.Image
 		containers = append(containers, container)
 	}
-	for _, container := range containers {
+	for i, container := range containers {
 		facts.Images = append(facts.Images, container.Image)
+		// Kubernetes resolves a port name in the containers, then in the sidecars among the init
+		// containers, and never in a one-shot one.
+		running := i < len(spec.Containers) ||
+			(container.RestartPolicy != nil && *container.RestartPolicy == corev1.ContainerRestartPolicyAlways)
 		for _, port := range container.Ports {
 			facts.Ports = append(facts.Ports, port.ContainerPort)
 			// A name resolves for one protocol, and everything modelled here speaks TCP.
-			if port.Protocol == "" || port.Protocol == corev1.ProtocolTCP {
+			tcp := port.Protocol == "" || port.Protocol == corev1.ProtocolTCP
+			if _, taken := pod.named[port.Name]; running && tcp && !taken {
 				pod.named[port.Name] = port.ContainerPort
 			}
 		}

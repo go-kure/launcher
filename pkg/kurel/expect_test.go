@@ -143,6 +143,26 @@ func TestReferenceMutations(t *testing.T) {
 			},
 		},
 		{
+			// Kubernetes resolves a port name in the running containers and the sidecars only.
+			name: "a named target port only a one-shot init container declares for TCP", in: "hello-web-prod",
+			mutate: func(t *testing.T, objects []referenceObject) []referenceObject {
+				spec := &onlyObject[*appsv1.Deployment](t, objects).Spec.Template.Spec
+				port := &spec.Containers[0].Ports[0]
+				spec.InitContainers = []corev1.Container{{Name: "setup", Image: "setup:1", Ports: []corev1.ContainerPort{
+					{Name: port.Name, ContainerPort: port.ContainerPort},
+				}}}
+				port.Protocol = corev1.ProtocolUDP
+				onlyObject[*corev1.Service](t, objects).Spec.Ports[0].TargetPort = intstr.FromString(port.Name)
+				return objects
+			},
+			want: []string{
+				`network.app.8080: want [{"namespace":{"kubernetes.io/metadata.name":"gateway-system"},"pods":{"app.kubernetes.io/name":"envoy"}}], got []`,
+				`routes.0.backends: want ["app:8080"], got ["no pod behind port 8080"]`,
+				`services.0.ports.8080: want 8080, got 0`,
+				`workloads.app.images: want ["ghcr.io/example/hello:1.4.0"], got ["ghcr.io/example/hello:1.4.0","init:setup:1"]`,
+			},
+		},
+		{
 			// CNPG bootstraps with initdb where no method is set, so only the Secret is gone.
 			name: "an empty bootstrap", in: "notes-prod",
 			mutate: func(t *testing.T, objects []referenceObject) []referenceObject {

@@ -33,8 +33,8 @@ Egress is not modelled, so an egress rule is a difference, as is a kind the expe
 list. So are a route match that is not a path prefix, an Ingress TLS entry without a `secretName`,
 and a claim mounted read-only.
 
-The expectations also list omitted policies and unread inputs. No object shows them, so the
-conformance suite compares them with the report of the build.
+The expectations also list omitted policies and unread inputs, which no object shows. The
+conformance suite compares them, and the Secrets to create, with the report of the build.
 
 ## The Helm renders
 
