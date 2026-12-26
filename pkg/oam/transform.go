@@ -2296,6 +2296,14 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			// other trait reads them, so the values spare none its classes, and a
 			// trait that cannot do without a class takes it all the same.
 			literal := trait.Type == "secret" && resolved.literal != nil
+			if p, ok := handler.(PropertySchemaProvider); ok {
+				if err := refuseNullableTraitProperty(p.PropertySchema()); err != nil {
+					return nil, &TransformError{
+						Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
+						Cause:   err,
+					}
+				}
+			}
 			if p, ok := handler.(PropertySchemaProvider); ok && (required != "" || (!conditional && !literal)) {
 				var err error
 				owner := classOwner{component: entry.component.Name, trait: trait.Type}

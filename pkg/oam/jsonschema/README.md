@@ -98,7 +98,8 @@ On a property:
 | `x-launcher-of-optional` | `OfOptional`, on a `string` with `of`: the trait can do without the class. Unwritten on a profile that lists no class of the kind, the property stays out; a written name, and classes with no default, are held as without it |
 | `x-launcher-enabled-by-default` | `EnabledByDefault`: the object is a feature that its `enabled` property switches, and the value is the switch while nobody writes it |
 
-`Nullable` has no key of its own: a `type` the node has also lists `"null"`, and so does a class's `enum`.
+`Nullable` has no key of its own: a `type` the node has also lists `"null"`, and so does the alias `enum` of a
+class that declares no `Enum` of its own.
 The node is not refused a `null` where it is required or a list item, and a `null` written there counts as
 the key being set. The key groups of a `Nullable` object hold only where an object is written.
 

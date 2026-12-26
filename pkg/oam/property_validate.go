@@ -324,6 +324,18 @@ func checkNestedRequired(schema map[string]PropertySchema, groups keyGroups, pro
 	return nil
 }
 
+// refuseNullableTraitProperty refuses a trait schema that marks a top-level
+// property Nullable (go-kure/launcher#2069): the engine fills a trait's
+// properties there, and reads a written null as a key left out.
+func refuseNullableTraitProperty(schema map[string]PropertySchema) error {
+	for _, name := range slices.Sorted(maps.Keys(schema)) {
+		if schema[name].Nullable {
+			return propertyErrorf(PropertyErrorSchema, "properties."+name, "schema declares nullable on a trait's property, where a null is a key left out")
+		}
+	}
+	return nil
+}
+
 // checkTopLevelRequired reports the first Required key of schema that props leaves
 // out, in sorted order, an explicit null counted as absent as validateObjectProperties
 // counts it. It checks presence only.

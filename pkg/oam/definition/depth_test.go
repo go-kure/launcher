@@ -52,6 +52,7 @@ spec:
                   bag: {x-kubernetes-preserve-unknown-fields: true, additionalProperties: {type: string}}
                   ratio: {type: number, enum: [1]}
                   huge: {type: integer, enum: [9223372036854775808]}
+                  code: {type: integer, enum: ["A"]}
                   object: {type: object, properties: {plain: {type: integer}}}
                   text: {type: string}
                   nullable: {type: integer, nullable: true}
@@ -144,6 +145,8 @@ func TestDepth_OpenNodes(t *testing.T) {
 		{"a fraction under a number set", m{"nested": m{"ratio": 1.5}}, `{"nested":{"ratio":1.5},` + base + `}`},
 		{"an integer that rounds to a member past int64", m{"nested": m{"huge": int64(math.MaxInt64)}},
 			`{"nested":{"huge":9223372036854775807},` + base + `}`},
+		{"a number the CRD reads as a member of another type", m{"nested": m{"code": int64(65)}},
+			`{"nested":{"code":65},` + base + `}`},
 	} {
 		for _, emitted := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/emitted=%v", c.name, emitted), func(t *testing.T) {
