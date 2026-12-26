@@ -674,7 +674,8 @@ jobs:
       run: make deps
 
     # `components` is the one heavy package; `rest` is every other one, so a new package
-    # lands there by itself.
+    # lands there by itself. `go test` starts packages in the order listed: `rest` lists
+    # `model` first, a long one that would otherwise run alone at the end.
     - name: Run tests
       env:
         PART: ${{ matrix.part }}
@@ -682,10 +683,11 @@ jobs:
         set -euo pipefail
         mkdir -p coverage
         heavy=github.com/go-kure/launcher/pkg/oam/builtin/components
+        model=github.com/go-kure/launcher/pkg/oam/model
         go list ./... > "$RUNNER_TEMP/packages"
         case "$PART" in
           components) echo "$heavy" > "$RUNNER_TEMP/part" ;;
-          rest) grep -vxF "$heavy" "$RUNNER_TEMP/packages" > "$RUNNER_TEMP/part" ;;
+          rest) { echo "$model"; grep -vxF -e "$heavy" -e "$model" "$RUNNER_TEMP/packages"; } > "$RUNNER_TEMP/part" ;;
           *) echo "::error::unknown part $PART"; exit 1 ;;
         esac
         mapfile -t packages < "$RUNNER_TEMP/part"
