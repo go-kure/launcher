@@ -57,7 +57,7 @@ func (h *TopologySpreadHandler) PropertySchema() map[string]oam.PropertySchema {
 }
 
 // Apply wraps app.Config with a topologySpreadConfig decorator. A property is
-// refused by name: the schema is empty, and a key that silently did nothing
+// refused by name: `workload` is the only one, and a key that silently did nothing
 // would read as a knob the trait does not have.
 func (h *TopologySpreadHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *stack.Bundle) error {
 	var props map[string]any

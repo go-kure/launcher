@@ -751,8 +751,8 @@ pod (the `os` fields, a resize policy under `Never`, a lifecycle sleep against t
 `runAsNonRoot`) on the pod with the container added. The entry parsers also return the paths the build filled (a port
 protocol, the requests and the memory limit), for the trait to report. The
 parser assumes an entry already held to its schema: a trait gets that from `oam.ValidateTraitProperties`, which also
-covers a profile rendering merged into the entry (a `value` that is not a string, or a key beside a `valueFrom`
-selector, is refused there, not here; so is a merged entry that leaves a required or at-least-one key group of its
+covers an entry a Go caller or a lowering rule built (a `value` that is not a string, or a key beside a `valueFrom`
+selector, is refused there, not here; so is an entry that leaves a required or at-least-one key group of its
 trait unset).
 
 ### Referencing an existing claim (`pvc.claimName`)
@@ -1757,7 +1757,7 @@ emitted manifest, because the upstream type does not omit it). The `updateStrate
 `RollingUpdate`, `OnDelete` or `Recreate`; `Recreate` is alpha and needs the cluster's
 `StatefulSetRecreateStrategy` feature gate. The reshaped claim entry (`mountPath`, `size`, `storageClass`,
 `accessModes`, `devicePath`) is gone; the mount is a `volumeMounts` entry of a container, and
-the capability storage class fills only a claim template that authors no
+the default StorageClass class fills only a claim template that authors no
 `spec.storageClassName`. Until go-kure/launcher#361 kure's `CreateStatefulSet` wrote
 `podManagementPolicy: OrderedReady` into the object itself; the line left the emitted
 manifest then, and the effective policy is unchanged, since `OrderedReady` is the API

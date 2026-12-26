@@ -262,7 +262,7 @@ func TestAtLeastOne_SchemaErrors(t *testing.T) {
 		})
 	}
 
-	t.Run("before a missing Required key, after a merge too", func(t *testing.T) {
+	t.Run("before a missing Required key, in the nested required check too", func(t *testing.T) {
 		schema := object(AtLeastOneGroup{Keys: []string{"a"}})
 		p := map[string]any{"o": map[string]any{}}
 		want := `properties.o: schema declares at-least-one group 0 with 1 key(s); a group needs at least two`
@@ -277,7 +277,6 @@ func TestAtLeastOne_SchemaErrors(t *testing.T) {
 		wantError(t, validateAuthoredTopLevel(atLeastSchema(), top, map[string]any{}, "properties"), want)
 		wantError(t, checkNestedRequired(atLeastSchema(), top, map[string]any{}, "properties"), want)
 	})
-
 }
 
 // TestHandlerSchemas_AtLeastOne: top-level groups are published by position and type

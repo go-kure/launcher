@@ -45,8 +45,8 @@ func (traitEmittingComponentRule) LowerComponent(comp *Component, _ LoweringCont
 }
 
 // emitsRenderedTrait builds the reserved-sink component the rules below emit: it
-// carries a trait of type traitType whose reserved value comes from the capability
-// rendering, not from anything a user wrote. It is named "main", so a trait rule
+// carries a trait of type traitType whose reserved value the rule renders from
+// ruleNetworkPolicy, not from anything a user wrote. It is named "main", so a trait rule
 // that emits a "web" component next to it does not collide.
 func emitsRenderedTrait(traitType string, lctx LoweringContext) LoweringResult {
 	return LoweringResult{Components: []Component{{

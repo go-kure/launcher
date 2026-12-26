@@ -58,8 +58,8 @@ func (r renderingDocRule) LowerDocument(doc *Application, lctx LoweringContext) 
 	}}}, nil
 }
 
-// renderNetpol renders the reserved networkPolicy from the capability, as a fresh
-// map so a test may edit it without touching the capability.
+// renderNetpol renders the reserved networkPolicy from ruleNetworkPolicy, a fresh
+// map each time, so a test may edit it.
 func renderNetpol(comp *Component, _ *Application, lctx LoweringContext) error {
 	return comp.RenderReserved("networkPolicy", map[string]any{
 		"trafficSources": ruleNetworkPolicy()["trafficSources"],
@@ -108,7 +108,7 @@ func TestTransform_DocumentRuleRenderedReservedIsAccepted(t *testing.T) {
 }
 
 // TestTransform_EmptyDocumentRuleRenderedReservedIsAccepted: the same from a document
-// with no components at all — the rule's only input is the document and capabilities.
+// with no components at all — the rule's only input is the document.
 func TestTransform_EmptyDocumentRuleRenderedReservedIsAccepted(t *testing.T) {
 	tr, sink := capturingSinkTransformer()
 	tr.RegisterDocumentLowering(renderingDocRule{kind: "Rendering", typ: "reserved-sink", fill: renderNetpol})
@@ -155,7 +155,7 @@ var copiedSources = []struct {
 	{"another component's property", func(doc *Application) any { return doc.Spec.Components[0].Properties["networkPolicy"] }},
 }
 
-// sourcedApp carries an authored networkPolicy, differing from the capability's, in
+// sourcedApp carries an authored networkPolicy, differing from the rendered one, in
 // every place copiedSources reads.
 func sourcedApp(kind string) *Application {
 	authored := func() map[string]any { return map[string]any{"trafficSources": []any{}} }

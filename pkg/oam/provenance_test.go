@@ -175,7 +175,10 @@ func provScenarios() []provScenario {
 				Component{Name: "defaulted", Type: "web", Properties: map[string]any{},
 					Traits: []Trait{{Type: "claim", Properties: map[string]any{"size": "1Gi"}}}},
 				Component{Name: "aliased", Type: "web", Properties: map[string]any{},
-					Traits: []Trait{{Type: "claim", Properties: map[string]any{"volume": "fast"}}}})
+					Traits: []Trait{
+						{Type: "claim", Properties: map[string]any{"volume": "fast"}},
+						{Type: "claim", Properties: map[string]any{"size": "2Gi"}},
+					}})
 		}, classes: []ClusterClass{
 			{Name: "platform", Type: storageClassKind, Default: true},
 			{Name: "ssd", Type: storageClassKind, Serves: []string{"fast"}},

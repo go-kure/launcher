@@ -1078,8 +1078,8 @@ multi-word trait type, while the component's property stays `envFrom`.
 
 - **`env`** takes `name` (required) and `value` or `valueFrom`, with the sources `secretKeyRef`, `configMapKeyRef`,
   `fieldRef` and `resourceFieldRef`. Each trait holds its properties to its published schema in `Apply`
-  (`oam.ValidateTraitProperties`), also when a profile rendering supplies some of them, because the document
-  check never saw the rendering: a value of the wrong type, or a key the schema does not declare (such as `optional`
+  (`oam.ValidateTraitProperties`), also when a Go caller or a lowering rule built them, which the document
+  check never saw: a value of the wrong type, or a key the schema does not declare (such as `optional`
   beside `secretKeyRef`), is refused by name and never dropped or built as an empty variable, and a string type of
   its own is read as a string. `valueFrom.fileKeyRef` is refused at every Kubernetes version, because the trait
   would have to check the volume the file is read from; set it on the component. The entry is appended after the
@@ -1108,9 +1108,9 @@ The trait carries one entry of the component's own `volumes` property and adds i
 property names (go-kure/launcher#102; the target rules are in the section above): the volume once to the pod, and a
 mount of it in each container its `container` property names, init containers included. Several volumes are several
 traits. The entry is read by the component's own parser, so the keys of a source mean what they mean on a component,
-and a typo in a key is refused by name. Its properties are held to the trait's published schema in `Apply`, a profile
-rendering merged into them included (`oam.ValidateTraitProperties`); `mountPath` is required (checked in `Apply`, after
-the refusal of a claim), and may come from a rendering. A property written as null counts as absent. The schema is
+and a typo in a key is refused by name. Its properties are held to the trait's published schema in `Apply`
+(`oam.ValidateTraitProperties`); `mountPath` is required (checked in `Apply`, after
+the refusal of a claim). A property written as null counts as absent. The schema is
 the component's entry, so it declares the keys of every source and the fields below them.
 
 - **A volume is added once.** A name the pod already has is refused, whether a volume, a raw block device, a mount in the

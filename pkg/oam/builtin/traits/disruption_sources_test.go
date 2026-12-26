@@ -37,6 +37,9 @@ func TestDisruption_TypedNullIsAbsent(t *testing.T) {
 			if len(pdbs) != 1 || pdbs[0].Name != "app-pdb" {
 				t.Fatalf("%s: %#v: budgets = %v, want the one default app-pdb", key, null, pdbs)
 			}
+			if got := pdbs[0].Spec.UnhealthyPodEvictionPolicy; got != nil {
+				t.Errorf("%s: %#v: unhealthyPodEvictionPolicy = %q, want it left out", key, null, *got)
+			}
 		}
 	}
 }

@@ -179,10 +179,17 @@ func (featureTrait) ExclusiveProperties() []ExclusiveGroup {
 
 func (featureTrait) AtLeastOneProperties() []AtLeastOneGroup { return nil }
 
-// TestFeature_DefaultOnIsCounted: the check of what the author
-// wrote does not count a feature that only its default has on. The check a handler
-// runs on the properties it is given does.
+// TestFeature_DefaultOnIsCounted: a feature that only its default has on counts for
+// an exclusive group, in the check of what the author wrote and in the check a
+// handler runs on the properties it is given. Only a boolean switches it off.
 func TestFeature_DefaultOnIsCounted(t *testing.T) {
+	for _, value := range []any{"false", 0, nil} {
+		written := map[string]any{featureSwitch: value}
+		if on, byDefault := setsExclusive(featureOf(true), written); !on || !byDefault {
+			t.Errorf("enabled: %#v: on = %v, by default = %v, want the default left in force", value, on, byDefault)
+		}
+	}
+
 	tr := NewTransformer(nil, map[string]TraitHandler{"mail": featureTrait{}})
 	check := func(props map[string]any) (error, error) {
 		app := storeApp(Component{Name: "web", Type: "webservice", Traits: []Trait{{Type: "mail", Properties: props}}})

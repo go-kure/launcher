@@ -653,7 +653,9 @@ func TestTraitsTo_AnOuterTraitThatNeedsAClass(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Transform: %v", err)
 	}
-	boundClass(t, result)
+	if got := boundClass(t, result); got.Component != "orders-app" {
+		t.Errorf("the class was resolved on %q, want the target orders-app", got.Component)
+	}
 	_, err = transformModelApp(t, tr, comps(), nil)
 	requireError(t, err, oam.ErrMissingClass, "fast")
 }

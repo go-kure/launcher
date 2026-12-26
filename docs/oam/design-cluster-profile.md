@@ -17,13 +17,15 @@ A `ClusterProfile` describes one cluster: the APIs it serves, facts about it, an
 The platform team writes it once per cluster, and every application deployed to that cluster
 is built against it. An application says what it needs; the profile says what that is here.
 
-**A build reads `kubernetesVersion`, `featureGates` and every class of `classes`.**
+**A build reads `kubernetesVersion`, `featureGates`, every class of `classes`, and
+`metrics`.** `metrics.trafficFrom` is where a monitored component behind a NetworkPolicy is
+scraped from.
 `apis`, `classes`, `networkPolicies`, `metrics` and
 `facts` are checked whenever the profile is read, by `kurel build` too. Beyond that check, the library
 call `Transformer.CheckPackageObjects` reads `apis`, `classes` and `networkPolicies`,
 `Transformer.CanFill` reads `apis` and `classes`, `kurel.CheckValues` reads `facts`, the
 `platform.` functions of a package read `apis`, `classes` and `facts`, and a package transform takes
-`networkPolicies` from its caller; no command does any of these, and nothing acts on `metrics` yet.
+`networkPolicies` from its caller; no command does any of these.
 `gitopsEngine` leaves the format later, so build nothing new on it.
 `spec.capabilities` is not part of the format: a profile that writes it, empty included, is
 refused, and the refusal names `spec.classes`. The whole design is in
@@ -434,8 +436,9 @@ type TraitRequiredClass interface {
 
 It returns the class property these properties need a class for, or `""` where the trait takes
 none. The build fails where the profile has no class to give that property. Without the
-interface, every class property of a trait is resolved, and one with no class to take is left
-out.
+interface, every class property of a trait is resolved, and one of the type `class` with no
+class to take is left out. A string that declares `of` takes a class by its name instead: the
+build fails where there is none to take, unless the property is `ofOptional`.
 
 ---
 

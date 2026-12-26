@@ -33,8 +33,6 @@ type RenderInput struct {
 
 	// Profile is the parsed ClusterProfile.
 	Profile *oam.ClusterProfile
-	// ProfileSource names the profile in error text, as ApplicationSource does.
-	ProfileSource string
 
 	// ClusterID and Namespace are the TransformContext values; Namespace "" leaves
 	// the application's own.

@@ -155,9 +155,9 @@ func TestNestedKeyCase_WhichSpellingSetsTheKey(t *testing.T) {
 	if want := map[string]any{"o": map[string]any{"Name": "x"}}; !reflect.DeepEqual(props, want) {
 		t.Errorf("got %#v, want %#v", props, want)
 	}
-	merged := map[string]any{"o": map[string]any{"name": nil, "Name": "x"}}
-	if err := checkNestedRequired(nestedCaseSchema(), keyGroups{}, merged, "properties"); err != nil {
-		t.Errorf("after a merge: %v", err)
+	unnormalized := map[string]any{"o": map[string]any{"name": nil, "Name": "x"}}
+	if err := checkNestedRequired(nestedCaseSchema(), keyGroups{}, unnormalized, "properties"); err != nil {
+		t.Errorf("the nested required check: %v", err)
 	}
 	// A value under the declared spelling wins: "csi" is not required.
 	props = map[string]any{"o": map[string]any{"name": "x", "type": "emptyDir", "TYPE": "csi"}}
@@ -173,7 +173,7 @@ func TestNestedKeyCase_WhichSpellingSetsTheKey(t *testing.T) {
 }
 
 // The nested required check reads a key without regard to its case.
-func TestNestedKeyCase_RequiredAfterAMerge(t *testing.T) {
+func TestNestedKeyCase_NestedRequired(t *testing.T) {
 	schema := nestedCaseSchema()
 	if err := checkNestedRequired(schema, keyGroups{}, map[string]any{"o": map[string]any{"Name": "x"}}, "properties"); err != nil {
 		t.Errorf("refused: %v", err)

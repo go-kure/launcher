@@ -24,7 +24,7 @@ const nullMapValueNoCapabilityProfile = `apiVersion: launcher.gokure.dev/v1alpha
 kind: ClusterProfile
 metadata:
   name: test-cluster
-spec:
+spec: {}
 `
 
 // nullMapValueApp returns an Application whose one webservice component

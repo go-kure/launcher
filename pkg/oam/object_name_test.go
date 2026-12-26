@@ -120,7 +120,7 @@ func TestObjectName_LeavesTheAuthoredPropertiesAlone(t *testing.T) {
 	}
 }
 
-// fillingKind is a kind component's handler that also fills capability
+// fillingKind is a kind component's handler that also fills class
 // defaults: it records whether the properties it was handed to fill still held
 // `objectName`, and returns a copy with a key of its own.
 type fillingKind struct {

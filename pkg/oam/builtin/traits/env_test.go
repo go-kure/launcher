@@ -5,8 +5,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-kure/kure/pkg/stack"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/traits"
@@ -144,6 +147,60 @@ func TestEnvTrait_RefusesFileKeyRef(t *testing.T) {
 	})))
 	if err == nil || !strings.Contains(err.Error(), "fileKeyRef is not supported in a trait") {
 		t.Fatalf("error = %v, want the fileKeyRef refusal", err)
+	}
+}
+
+// Apply holds the properties a Go caller hands it to the trait's schema, which no
+// document check saw: a nested unknown key and a value of the wrong type are
+// refused, never dropped or built as an empty variable, and a named string type is
+// read as a string (go-kure/launcher#102).
+func TestEnvTraits_HoldAGoCallersPropertiesToTheSchema(t *testing.T) {
+	type namedString string
+	apply := func(handler oam.TraitHandler, props map[string]any) (*stack.Application, error) {
+		deployment := &appsv1.Deployment{
+			ObjectMeta: metav1.ObjectMeta{Name: "web"},
+			Spec:       appsv1.DeploymentSpec{Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "web"}}}}},
+		}
+		app := stack.NewApplication("web", "default", &stubObjectsConfig{objects: []client.Object{deployment}})
+		return app, handler.Apply(&oam.Trait{Type: "env", Properties: props}, app, newBundle())
+	}
+
+	for name, tc := range map[string]struct {
+		handler oam.TraitHandler
+		props   map[string]any
+		want    string
+	}{
+		"env, a key beside a selector": {
+			&traits.EnvHandler{},
+			map[string]any{"name": "MODE", "valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": "a", "key": "k"}, "optional": true}},
+			`properties.valueFrom: unsupported field "optional"`,
+		},
+		"env-from, a key of a selector": {
+			&traits.EnvFromHandler{},
+			map[string]any{"configMapRef": map[string]any{"name": "a", "optionall": true}},
+			`properties.configMapRef: unsupported field "optionall"`,
+		},
+		"a value that is no string":  {&traits.EnvHandler{}, map[string]any{"name": "MODE", "value": 42}, "properties.value: expected string"},
+		"a source that is no object": {&traits.EnvHandler{}, map[string]any{"name": "MODE", "valueFrom": 42}, "properties.valueFrom: expected object"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := apply(tc.handler, tc.props); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error = %v, want it to contain %q", err, tc.want)
+			}
+		})
+	}
+
+	app, err := apply(&traits.EnvHandler{}, map[string]any{"name": "MODE", "value": namedString("fast"), "container": "web"})
+	if err != nil {
+		t.Fatalf("a named string type: %v", err)
+	}
+	objects, err := app.Config.Generate(app)
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	got := (*objects[0]).(*appsv1.Deployment).Spec.Template.Spec.Containers[0].Env
+	if want := []corev1.EnvVar{{Name: "MODE", Value: "fast"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("env = %+v, want %+v", got, want)
 	}
 }
 
