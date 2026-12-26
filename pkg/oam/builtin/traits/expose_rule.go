@@ -125,6 +125,7 @@ func (ExposeRule) PropertySchema() map[string]oam.PropertySchema {
 		"hostnames":     {Type: oam.PropertyTypeArray, Description: "Hostnames: gateway routes, or an ingress shorthand that expands to one rule per host when rules is absent.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "A hostname to route."}},
 		"path":          {Type: oam.PropertyTypeString, Description: "A path prefix: the route takes the requests under it alone, on each of `hostnames`, which it needs. It starts with \"/\" and holds letters, digits, \".\", \"_\", \"-\" and \"/\"; \"/\" is the same as none. Not written beside `rules`."},
 		"redirectTo":    {Type: oam.PropertyTypeString, Description: "Sends visitors on: a path (starts with \"/\", needs `path`) or a full host name, which keeps the request's path. Nothing reaches the component. An IngressClass needs `controller: ingress-nginx`; there a host name takes no `path` and answers 302, not 301, and a path takes one host name. Needs `hostnames`; not written beside `rules`, `allowedGroups`, `servicePort` or `serviceName`."},
+		"stripPath":     {Type: oam.PropertyTypeBoolean, Description: "Cuts`path` off before a request reaches the component: with path /api, /api/users arrives as /users and /api as /. Needs `path`; not written beside `redirectTo`. Builds on a Gateway class; an IngressClass refuses it for now."},
 		"allowedGroups": {Type: oam.PropertyTypeArray, Description: "Groups allowed to sign in; turns on the sign-in of the class (an IngressClass with auth). Order is preserved.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "An allowed group."}},
 		"servicePort":   {Type: oam.PropertyTypeInteger, Description: "Service port to route to when the component does not expose one."},
 		"serviceName":   {Type: oam.PropertyTypeString, Description: "Service name to route to; requires servicePort to also be set."},
@@ -219,6 +220,10 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 	if err := checkClassRedirect(class, target, path, hosts, component); err != nil {
 		return oam.LoweringResult{}, err
 	}
+	strip := stripsPath(props)
+	if err := checkClassStripPath(class, strip, component); err != nil {
+		return oam.LoweringResult{}, err
+	}
 	for _, key := range exposeConsumedByRule {
 		delete(props, key)
 	}
@@ -245,6 +250,9 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 				rule := map[string]any{}
 				if path != "" {
 					rule["matches"] = []any{map[string]any{"path": map[string]any{"type": "PathPrefix", "value": path}}}
+				}
+				if strip {
+					rule["filters"] = []any{stripFilter()}
 				}
 				if target != "" {
 					rule["filters"] = []any{redirectFilter(target)}
@@ -566,6 +574,9 @@ func checkExposeValues(props map[string]any, component string) error {
 		if _, ok := value.(bool); !ok {
 			return refuse("httpsRedirect", "httpsRedirect must be true or false")
 		}
+	}
+	if err := checkStripPath(props, component); err != nil {
+		return err
 	}
 	return checkRedirectTo(props, component)
 }

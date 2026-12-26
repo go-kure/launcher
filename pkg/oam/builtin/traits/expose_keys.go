@@ -9,7 +9,7 @@ import (
 // exposeConsumedByRule are the properties the rule reads and takes off the trait
 // it emits, on either type of class. "hostnames" is consumed on an ingress only,
 // a route having the field.
-var exposeConsumedByRule = []string{"class", "classType", "httpsRedirect", "allowedGroups", "secretName", "path", "redirectTo"}
+var exposeConsumedByRule = []string{"class", "classType", "httpsRedirect", "allowedGroups", "secretName", "path", "redirectTo", "stripPath"}
 
 // exposeBuiltPlaces are, per emitted trait, the paths the rule builds from a key
 // itself. They are declared beside LowerTrait and held to what it emits by the
@@ -31,6 +31,7 @@ var exposeBuiltPlaces = map[string]map[string][]string{
 		"hostnames":  {"rules"},
 		"path":       {"rules"},
 		"redirectTo": {"rules", platformRedirectProperty, "networkPolicy.trafficSources"},
+		"stripPath":  {"rules"},
 	},
 }
 
