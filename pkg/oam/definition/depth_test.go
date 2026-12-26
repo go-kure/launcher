@@ -53,6 +53,7 @@ spec:
                   ratio: {type: number, enum: [1]}
                   huge: {type: integer, enum: [9223372036854775808]}
                   code: {type: integer, enum: ["A"]}
+                  either: {type: string, x-kubernetes-int-or-string: true, enum: ["A"]}
                   object: {type: object, properties: {plain: {type: integer}}}
                   text: {type: string}
                   nullable: {type: integer, nullable: true}
@@ -147,6 +148,8 @@ func TestDepth_OpenNodes(t *testing.T) {
 			`{"nested":{"huge":9223372036854775807},` + base + `}`},
 		{"a number the CRD reads as a member of another type", m{"nested": m{"code": int64(65)}},
 			`{"nested":{"code":65},` + base + `}`},
+		{"a number on a node that is int-or-string beside its type", m{"nested": m{"either": int64(65)}},
+			`{"nested":{"either":65},` + base + `}`},
 	} {
 		for _, emitted := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/emitted=%v", c.name, emitted), func(t *testing.T) {
