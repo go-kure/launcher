@@ -287,7 +287,10 @@ func TestRouteClaims_AsRead(t *testing.T) {
 		{"two routes on the default Gateways", routeApp(defaulted("web"), defaulted("api")),
 			[]string{"default Gateway", twice}},
 		{"two default backends", routeApp(catchAll("web"), catchAll("api")),
-			[]string{"default backend", `class "nginx"`, twice}},
+			[]string{"every hostname", `class "nginx"`, `path "/" (prefix)`, twice}},
+		{"a default backend and a rule of every hostname", routeApp(catchAll("web"), ingressObject("api",
+			"ingressClassName: nginx", "rules: [{http: {paths: [{path: /, pathType: Prefix, "+backend+"}]}}]")),
+			[]string{"every hostname", `path "/" (prefix)`, twice}},
 		{"an omitted ImplementationSpecific path is /", routeApp(specific("web", ""), specific("api", "path: /, ")),
 			[]string{`path "/" (ImplementationSpecific)`, twice}},
 		{"one class in the annotation", routeApp(

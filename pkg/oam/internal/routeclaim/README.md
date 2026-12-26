@@ -5,8 +5,9 @@ Says which addresses an Ingress or an HTTPRoute takes, so that the route configs
 `oam.Transformer.Transform` compares the claims and refuses an address that two route objects
 take (see [the traits README](../../builtin/traits/README.md#one-address-one-route)).
 
-- `Ingress` reads the `ingressClassName`, the rule hosts and each path with its type, and the
-  `defaultBackend` of an Ingress with no rule. An omitted path reads as `/`.
+- `Ingress` reads the `ingressClassName`, the rule hosts and each path with its type. An omitted
+  path reads as `/`, and the `defaultBackend` of an Ingress with no rule as the prefix `/` of
+  every host name.
 - `HTTPRoute` reads each parent reference, the default Gateways where `useDefaultGateways` asks
   for them, each host name and each match: path, method, headers and query parameters. Of two
   header entries whose names differ in case alone, the first counts.
