@@ -393,8 +393,10 @@ StatefulSet and DaemonSet for every ConfigMap and Secret of `apps` that the temp
 (and each of `declared`, the `secret` traits' Secrets, that `apps` does not write or that is not hashed), in `ReadsEachRun` the Jobs
 and CronJobs that read a ConfigMap or Secret (`docs/kurel/design.md` §8.4). It reads the objects Flux applies. It
 changes `apps`, so it runs after every check of them and before they are encoded: a typed workload gets the
-annotation on itself, and an unstructured entry, or a list, that gets one is replaced by the unstructured form
-it is written in. It matches references by name, so `apps` must be of one namespace. It refuses a template that already has a
+annotation on itself, and an unstructured entry, or a list, that gets one is replaced by an unstructured copy:
+only the maps and lists on the way to the annotation are new, and every other value is the one `apps` holds (a
+typed value on that way is replaced by the form it is written in). It matches references by name, so `apps` must
+be of one namespace. It refuses a template that already has a
 key it would write, or one where two objects need one key, and then changes nothing. It does not read a custom
 resource or a PodTemplate. `kurel.Build` calls it; `Transform` does not.
 

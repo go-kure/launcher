@@ -348,16 +348,21 @@ func TestSetRestartChecksums_KeepsWhatItHolds(t *testing.T) {
 	}
 }
 
-// A stamped object keeps its numbers: an integer above int64 keeps its digits, and any other has
-// the type a caller of the objects reads it with.
-func TestSetRestartChecksums_Numbers(t *testing.T) {
-	d := restartUnstructured(t, "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: web}\nspec: {replicas: 2, template: {spec: {containers: [{name: c, envFrom: [{configMapRef: {name: settings}}]}]}}}\n")
+// A stamped object holds the very values the application holds, and the
+// application's own maps are not written to.
+func TestSetRestartChecksums_KeepsValues(t *testing.T) {
+	d := restartUnstructured(t, restartReader)
 	spec := d.Object["spec"].(map[string]any)
-	spec["digits"] = json.Number("9223372036854775809")
-	spec["unsigned"] = uint64(18446744073709551615)
-	spec["ratio"] = 1.5
-	spec["large"] = 1e20
-	spec["exact"] = json.Number("9007199254740993e0")
+	values := map[string]any{
+		"replicas": int(2),
+		"digits":   json.Number("9223372036854775809"),
+		"unsigned": uint64(18446744073709551615),
+		"ratio":    1.5,
+		"large":    1e20,
+		"rounded":  json.Number("9223372036854776000"),
+		"huge":     json.Number("1e400"),
+	}
+	maps.Copy(spec, values)
 	apps := restartApps(d, restartConfigMap("settings"))
 	mustRestart(t, apps)
 
@@ -366,24 +371,42 @@ func TestSetRestartChecksums_Numbers(t *testing.T) {
 		t.Fatalf("the entry is not a stamped copy: %T", *apps[0].Objects[0])
 	}
 	got := stamped.Object["spec"].(map[string]any)
-	for key, want := range map[string]any{
-		"replicas": int64(2),
-		"digits":   json.Number("9223372036854775809"),
-		"unsigned": json.Number("18446744073709551615"),
-		"ratio":    1.5,
-		"large":    1e20,
-		"exact":    json.Number("9007199254740993e0"),
-	} {
+	for key, want := range values {
 		if got[key] != want {
 			t.Errorf("%s = %T %v, want %T %v", key, got[key], got[key], want, want)
 		}
 	}
+	if _, has := nested(d.Object, "spec", "template")["metadata"]; has {
+		t.Error("the application's own object was written to")
+	}
+}
 
-	// A number no float64 holds is refused here, without its digits.
-	spec["huge"] = json.Number("1e400")
-	_, err := SetRestartChecksums(restartApps(d, restartConfigMap("settings")), nil)
-	if err == nil || !strings.Contains(err.Error(), "cannot be encoded") || strings.Contains(err.Error(), "1e400") {
-		t.Errorf("an out-of-range number: %v", err)
+// Each member of a list, a nested list's too, gets its annotation, and the rest
+// of the list is what the application holds.
+func TestSetRestartChecksums_ListMembers(t *testing.T) {
+	one, two := restartUnstructured(t, restartReader), restartUnstructured(t, restartReader)
+	two.Object["metadata"].(map[string]any)["name"] = "api"
+	two.Object["spec"].(map[string]any)["replicas"] = int(2)
+	inner := map[string]any{"apiVersion": "v1", "kind": "List", "items": []any{two.Object}}
+	list := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "List", "items": []any{one.Object, inner}}}
+	apps := restartApps(list, restartConfigMap("settings"))
+	mustRestart(t, apps)
+
+	items := (*apps[0].Objects[0]).(*unstructured.Unstructured).Object["items"].([]any)
+	first := items[0].(map[string]any)
+	second := items[1].(map[string]any)["items"].([]any)[0].(map[string]any)
+	for _, member := range []map[string]any{first, second} {
+		if got := nested(member, "spec", "template", "metadata", "annotations")["checksum/settings"]; got != restartConfigMapSum {
+			t.Errorf("annotation = %v, want %v", got, restartConfigMapSum)
+		}
+	}
+	if got := second["spec"].(map[string]any)["replicas"]; got != int(2) {
+		t.Errorf("replicas = %T %v, want the int the application holds", got, got)
+	}
+	for _, own := range []*unstructured.Unstructured{one, two} {
+		if _, has := nested(own.Object, "spec", "template")["metadata"]; has {
+			t.Error("the application's own member was written to")
+		}
 	}
 }
 
@@ -416,17 +439,35 @@ func TestSetRestartChecksums_WithheldFirstOwner(t *testing.T) {
 	}
 }
 
-// A nil byte slice is written as null, which the cluster holds as no bytes.
-func TestSetRestartChecksums_NilBytes(t *testing.T) {
-	sum := func(value []byte) string {
-		secret := restartSecret("login")
-		secret.Data = map[string][]byte{"p": value}
-		d := restartDeployment("web", readingSpec(envFromSecret("login")))
-		mustRestart(t, restartApps(d, secret))
-		return d.Spec.Template.Annotations["checksum/login"]
+// A null is not an empty value: client-side apply removes a key set to null.
+func TestSetRestartChecksums_Null(t *testing.T) {
+	for kind, source := range map[string]corev1.EnvFromSource{"ConfigMap": envFromConfigMap("settings"), "Secret": envFromSecret("settings")} {
+		sum := func(value string) string {
+			held := restartUnstructured(t, "apiVersion: v1\nkind: "+kind+"\nmetadata: {name: settings}\ndata: {p: "+value+"}\n")
+			d := restartDeployment("web", readingSpec(source))
+			mustRestart(t, restartApps(d, held))
+			return d.Spec.Template.Annotations["checksum/settings"]
+		}
+		if empty, none := sum(`""`), sum("null"); empty == none {
+			t.Errorf("%s: an empty value and a null give the same checksum %q", kind, empty)
+		}
 	}
-	if empty, none := sum([]byte{}), sum(nil); empty != none {
-		t.Errorf("no bytes = %q, nil = %q", empty, none)
+}
+
+// The prefix of a key tells that a ConfigMap and a Secret share a name, so it is
+// withheld with either of the two.
+func TestSetRestartChecksums_WithheldSharedName(t *testing.T) {
+	d := restartDeployment("web", readingSpec(envFromConfigMap("db"), envFromSecret("db")))
+	d.Spec.Template.Annotations = map[string]string{"checksum/configmap.db": "written-by-hand"}
+	public := restartApps(d, restartConfigMap("db"))
+	withheld := restartApps(restartSecret("db"))
+	withheld[0].Name, withheld[0].sensitive = "vault", restartSensitive{}
+	_, err := SetRestartChecksums(append(public, withheld...), nil)
+	if err == nil {
+		t.Fatal("want the refusal of the authored key")
+	}
+	if strings.Contains(err.Error(), "db") {
+		t.Errorf("a withheld output's name is quoted: %v", err)
 	}
 }
 

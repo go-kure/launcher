@@ -2509,8 +2509,9 @@ text and its `binaryData` values are base64. A Secret's values are all base64 un
 value written either way gives one checksum. Every key counts, also one no container reads;
 metadata, `type` and `immutable` do not. Strings are escaped as Go's `encoding/json` does with HTML
 escaping off: `<`, `>` and `&` stand as themselves, U+2028 and U+2029 are written `\u2028` and
-`\u2029`. A null value is an empty one. So the value is the same in every build, and in every tool
-that writes these bytes.
+`\u2029`. A null value is written `null`, not as an empty one, so a value that changes between the two
+changes the checksum. So the value is the same in every build, and in every tool that writes these
+bytes.
 
 **What the hash shows.** The annotation is an unsalted SHA-256 of all the Secret's values. Whoever can
 read the workload can test guesses against it, also without the right to read Secrets. A value that can
