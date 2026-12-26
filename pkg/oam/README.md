@@ -293,6 +293,10 @@ See [Transform, extension and lowering](/site/content/api-reference/oam/transfor
 provide for the application: names, keys and where each is read from, never a value
 (go-kure/launcher#2078; see the guide above).
 
+A `dependency` or `placement` policy may name a component that lowering left only parts of; the
+name stands for every part, and `PolicyResult` holds the parts (go-kure/launcher#2080; see
+[the policies README](/pkg/oam/builtin/policies/README.md#a-component-lowered-into-parts)).
+
 `Transform` refuses an application two of whose route objects take one address
 (go-kure/launcher#2168; see
 [the traits README](/pkg/oam/builtin/traits/README.md#one-address-one-route) for what an address is). A

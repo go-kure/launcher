@@ -1653,7 +1653,12 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 	return entries, nil
 }
 
-// applyPolicies runs all registered policy handlers for the application's OAM policies.
+// applyPolicies runs all registered policy handlers for the application's OAM
+// policies.
+//
+// A policy may write the name of a component that lowering replaced by parts
+// (go-kure/launcher#2080). The handlers are told such a name beside the
+// components' own, and what they record under it is then recorded for the parts.
 func (t *Transformer) applyPolicies(app *Application, entries []componentEntry) (*PolicyResult, error) {
 	result := NewPolicyResult()
 	if len(app.Spec.Policies) == 0 {
@@ -1664,6 +1669,8 @@ func (t *Transformer) applyPolicies(app *Application, entries []componentEntry) 
 	for i, e := range entries {
 		componentNames[i] = e.component.Name
 	}
+	parts := loweredNames(entries)
+	componentNames = append(componentNames, slices.Sorted(maps.Keys(parts))...)
 
 	for _, p := range app.Spec.Policies {
 		handler := t.findPolicyHandler(p.Type)
@@ -1676,7 +1683,82 @@ func (t *Transformer) applyPolicies(app *Application, entries []componentEntry) 
 		}
 	}
 
+	if err := expandLoweredNames(result, parts); err != nil {
+		return nil, err
+	}
 	return result, nil
+}
+
+// loweredNames maps each authored component name that no component carries any
+// more to the components that came from it, the generated sources excepted. A
+// name some component still carries means that component alone.
+func loweredNames(entries []componentEntry) map[string][]string {
+	carried := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		carried[e.component.Name] = true
+	}
+	source := make([]bool, len(entries))
+	markGeneratedSources(entries, source)
+	parts := make(map[string][]string)
+	for i, e := range entries {
+		if written := authoredComponent(e.component); !carried[written] && !source[i] {
+			parts[written] = append(parts[written], e.component.Name)
+		}
+	}
+	return parts
+}
+
+// expandLoweredNames records for the parts what result holds under a lowered
+// name, so it names only components. An entry that involves no such name is left
+// as it is.
+func expandLoweredNames(result *PolicyResult, parts map[string][]string) error {
+	lowered := func(name string) bool { return parts[name] != nil }
+	named := func(name string) []string {
+		if lowered(name) {
+			return parts[name]
+		}
+		return []string{name}
+	}
+
+	for _, written := range slices.Sorted(maps.Keys(parts)) {
+		tier, placed := result.TierOverrides[written]
+		if !placed {
+			continue
+		}
+		delete(result.TierOverrides, written)
+		for _, part := range parts[written] {
+			if own, ok := result.TierOverrides[part]; ok && own != tier {
+				return &TransformError{Message: fmt.Sprintf(
+					"component %q is placed in tier %q, and %q, which it is a part of, in tier %q",
+					part, own, written, tier)}
+			}
+			result.TierOverrides[part] = tier
+		}
+	}
+
+	rewritten := maps.Clone(result.Dependencies)
+	maps.DeleteFunc(rewritten, func(component string, on []string) bool {
+		return !lowered(component) && !slices.ContainsFunc(on, lowered)
+	})
+	for component := range rewritten {
+		delete(result.Dependencies, component)
+	}
+	for _, component := range slices.Sorted(maps.Keys(rewritten)) {
+		for _, on := range rewritten[component] {
+			for _, from := range named(component) {
+				for _, to := range named(on) {
+					if from == to && component != on {
+						return &TransformError{Message: fmt.Sprintf(
+							"component %q cannot depend on %q: both name the part %q", component, on, from)}
+					}
+					if !slices.Contains(result.Dependencies[from], to) {
+						result.Dependencies[from] = append(result.Dependencies[from], to)
+					}
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // buildCluster builds the application's one bundle, named after the

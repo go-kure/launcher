@@ -29,11 +29,27 @@ Policy Kind, version is `builtin.ContractVersion` (`v1alpha1`), and
 | `dependency` | `PolicyResult.Dependencies` | `rules[]` (required, non-empty): `component` (required), `dependsOn[]` (required, non-empty) |
 | `placement` | `PolicyResult.TierOverrides` | `component` (required), `tier` (required: `infra`, `services` or `apps`) |
 
+### A component lowered into parts
+
+Both policies name components as the document writes them. A component a model such as
+`datastore` lowers leaves no component of its name, only its parts, and the written name
+then stands for every one of them (go-kure/launcher#2080). The `Transformer` resolves it: the
+handlers are told the name beside the components', and what they record under it is recorded
+for the parts, so `PolicyResult.Dependencies` and `PolicyResult.TierOverrides` hold part names.
+`PolicyResult.Extensions` is left as the handler wrote it.
+
+- A name some component still carries means that component alone: `postgresql` keeps the
+  written name on its Cluster.
+- A generated source is not a part a policy reaches: the application bundle holds it, ahead
+  of every group. A component whose parts are all generated sources stays unknown.
+- A component cannot depend on a part of itself.
+- A part placed by its own name in another tier than the whole is refused.
+
 ### `dependency`
 
 Orders components of the same application. Every component a rule names, on either
-side, must exist in the application; a component may not depend on itself; and the graph
-must be acyclic. Several `dependency` policies accumulate into one graph, and the cycle
+side, must exist in the application or be [lowered into parts](#a-component-lowered-into-parts);
+a component may not depend on itself; and the graph must be acyclic. Several `dependency` policies accumulate into one graph, and the cycle
 check runs over all of it, so a cycle split across two policies is still rejected. A
 rejected policy records none of its edges, so the graph holds only accepted policies. A
 cycle is reported as the walk that reached it, which starts from the alphabetically first
@@ -75,7 +91,8 @@ policies:
 ### `placement`
 
 Places a component in a tier, replacing the tier its `<domain>/tier` annotation names, if
-any. The tier must be one of `infra`, `services`, `apps`, and the component must exist. A
+any. The tier must be one of `infra`, `services`, `apps`, and the component must exist or be
+[lowered into parts](#a-component-lowered-into-parts). A
 second `placement` policy for the same component is an error if it names a different
 tier, rather than silently overriding the first; repeating the same tier is accepted.
 The published schema marks `component` as naming a component (`x-launcher-component-ref`,

@@ -304,7 +304,7 @@ ordered, not which objects it emits:
 
 | type | description |
 |---|---|
-| `dependency` | Orders components of this application: `rules[]` of `{component, dependsOn[]}`. Referenced components must exist; self-dependencies and cycles are rejected. A rule splits the application bundle into ordered groups, the levels of the declared order, each depending on the group before it; an edge against the tier order of `placement` is refused. A source shared by several `oci` components is emitted by the one that comes first, so it never waits on another component that needs it. |
+| `dependency` | Orders components of this application: `rules[]` of `{component, dependsOn[]}`. Referenced components must exist (a component a model lowers into parts is referred to by its written name, which stands for every part); self-dependencies and cycles are rejected. A rule splits the application bundle into ordered groups, the levels of the declared order, each depending on the group before it; an edge against the tier order of `placement` is refused. A source shared by several `oci` components is emitted by the one that comes first, so it never waits on another component that needs it. |
 | `placement` | Places a component in a tier: `component`, `tier` (`infra`, `services` or `apps`); a second placement of the same component in a different tier is an error. Tiers deploy in order (`infra`, `services`, `apps`). No component type has a default tier: a component nothing places is ordered after no tier, so a single placement orders nothing. |
 
 `app-dependency` (ordering one application after others) is not built in: `kurel build`
