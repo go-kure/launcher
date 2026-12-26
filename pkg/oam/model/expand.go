@@ -466,8 +466,8 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 			return tr.ComponentOutputsNamed(sc.Self.Application, c, n)
 		}
 	}
-	// A caller that stopped, from a callback of this expansion too, is asked for
-	// no further name or output.
+	// Once the caller stopped, from a callback of this expansion too, no further
+	// output query starts.
 	ask := func(comp *oam.Component) ([]oam.Output, error) {
 		if err := sc.stopped(); err != nil {
 			return nil, err

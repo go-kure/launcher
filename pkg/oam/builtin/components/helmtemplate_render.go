@@ -423,9 +423,11 @@ type chartRender struct {
 // src.Values, and neither render failure above is reported as it came: a
 // template error can quote the value it failed on, and a parse error the
 // rendered text around it. secretRenderFailure reports what can be said
-// without them. One failure is returned as it came, with or without them: a
+// without them. Two failures are returned as they came, with or without them: a
 // refusal by the render's own address or URL check (chartRefusal), which holds
-// a host and a class and nothing the chart wrote. A refusal of a contradicted scope override, which names the
+// a host and a class, and a render the caller stopped (stoppedRender), which
+// holds the context's error and at most a fixed sentence; neither holds anything
+// the chart wrote. A refusal of a contradicted scope override, which names the
 // object, and one by the checks each rendered object is held to
 // (checkRenderedObjects) are each withheld unless the render without them
 // (renderWithoutSecretValues) gets the same one.
@@ -441,8 +443,7 @@ func (r *chartRender) render(renderFn renderChartFunc, componentType, name strin
 		// So does a render the caller stopped: what renderChartGroups says of
 		// it holds nothing of the chart, and a second render would not run.
 		var refusal *chartRefusal
-		var stopped *stoppedRender
-		if len(src.SecretValues) > 0 && !errors.As(err, &refusal) && !errors.As(err, &stopped) {
+		if len(src.SecretValues) > 0 && !errors.As(err, &refusal) && !stoppedByCaller(src, err) {
 			return secretRenderFailure(renderFn, componentType, name, src)
 		}
 		return err
@@ -545,6 +546,16 @@ type stoppedRender struct{ cause error }
 
 func (e *stoppedRender) Error() string { return e.cause.Error() }
 func (e *stoppedRender) Unwrap() error { return e.cause }
+
+// stoppedByCaller tells whether err is a stoppedRender. With no context there is
+// none to find, and the lookup's allocation is not made.
+func stoppedByCaller(src chartSource, err error) bool {
+	if src.Cancellation == nil {
+		return false
+	}
+	var stopped *stoppedRender
+	return errors.As(err, &stopped)
+}
 
 // renderChartGroups renders src with values, by renderFn or, when it is nil,
 // helm.RenderChart, and parses the result into hook groups, with render's two
