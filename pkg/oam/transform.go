@@ -1620,8 +1620,10 @@ func (t *Transformer) applyPolicies(app *Application, entries []componentEntry) 
 // applications and one child bundle per group, each depending on the group
 // before it. A bundle's own applications are applied before its children: that
 // is what puts a generated source ahead of every consumer, and a consumer that
-// delivers the bundle keeps to it. Nothing here sets a delivery field of a
-// bundle: how it is delivered is the consumer's (go-kure/launcher#781).
+// delivers the bundle keeps to it. The application-scoped applications of the
+// groups are the root's own too, ahead of every group. Nothing here sets a
+// delivery field of a bundle: how it is delivered is the consumer's
+// (go-kure/launcher#781).
 func (t *Transformer) buildCluster(app *Application, order *componentOrder, ctx TransformContext) (*stack.Cluster, error) {
 	bundleName, err := ctx.names.resolveBundleName(NameRoleBundle, app.Metadata.Name)
 	if err != nil {
@@ -1652,6 +1654,19 @@ func (t *Transformer) buildCluster(app *Application, order *componentOrder, ctx 
 			group.DependsOn = append(group.DependsOn, root.Children[i-1])
 		}
 		root.Children = append(root.Children, group)
+	}
+	// An application-scoped object belongs to no group. A component of an earlier
+	// group may read what it makes, such as the Secret of an ExternalSecret, and
+	// in a later group it would never be applied: the earlier one does not become
+	// ready. It is one of the root's own applications.
+	applicationScope := func(a *stack.Application) bool { return isApplicationScoped(a.Config) }
+	for _, group := range root.Children {
+		for _, a := range group.Applications {
+			if applicationScope(a) {
+				root.Applications = append(root.Applications, a)
+			}
+		}
+		group.Applications = slices.DeleteFunc(group.Applications, applicationScope)
 	}
 	root.InitializeUmbrella()
 	if err := root.Validate(); err != nil {
