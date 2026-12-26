@@ -34,6 +34,11 @@ declarations order components:
   make a component it emits wait as another (`Component.WaitsAs`): it then follows what
   the `dependency` rules make that one follow.
 
+A policy names components as the document writes them. Where lowering left no component of
+a name, only its parts (a component model such as `datastore`), the name stands for every
+part (go-kure/launcher#2080; see
+[policies](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/builtin/policies)).
+
 An application is always one bundle, named after the Application. With nothing declared
 it is flat: the one bundle holds every component. Otherwise the components are split into
 ordered groups, the topological levels of the declared order: the first group holds every
