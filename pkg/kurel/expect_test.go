@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -102,6 +103,45 @@ func TestReferenceMutations(t *testing.T) {
 				return objects
 			},
 			want: []string{`routes.0.backends: want ["app:8080"], got ["no service port 9090"]`},
+		},
+		{
+			name: "a UDP Service port behind the route", in: "hello-web-prod",
+			mutate: func(t *testing.T, objects []referenceObject) []referenceObject {
+				onlyObject[*corev1.Service](t, objects).Spec.Ports[0].Protocol = corev1.ProtocolUDP
+				return objects
+			},
+			want: []string{
+				`routes.0.backends: want ["app:8080"], got ["no pod behind port 8080"]`,
+				`services.0.ports.8080: want 8080, got 0`,
+			},
+		},
+		{
+			name: "a backend with no weight", in: "hello-web-prod",
+			mutate: func(t *testing.T, objects []referenceObject) []referenceObject {
+				weight := int32(0)
+				onlyObject[*gatewayv1.HTTPRoute](t, objects).Spec.Rules[0].BackendRefs[0].Weight = &weight
+				return objects
+			},
+			want: []string{`routes.0.backends: want ["app:8080"], got ["app:8080","backend with weight 0"]`},
+		},
+		{
+			name: "another database", in: "notes-prod",
+			mutate: func(t *testing.T, objects []referenceObject) []referenceObject {
+				onlyObject[*cnpgv1.Cluster](t, objects).Spec.Bootstrap.InitDB.Database = "other"
+				return objects
+			},
+			want: []string{
+				`workloads.db.database: want "app", got "other"`,
+				`workloads.db.owner: want "app", got "other"`,
+			},
+		},
+		{
+			name: "another owner of the database", in: "notes-prod",
+			mutate: func(t *testing.T, objects []referenceObject) []referenceObject {
+				onlyObject[*cnpgv1.Cluster](t, objects).Spec.Bootstrap.InitDB.Owner = "other"
+				return objects
+			},
+			want: []string{`workloads.db.owner: want "app", got "other"`},
 		},
 		{
 			name: "missing env name", in: "notes-prod",
