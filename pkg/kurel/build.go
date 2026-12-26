@@ -37,7 +37,7 @@ type BuildResult struct {
 }
 
 // BuildReport says what a build decided, as data. No field is a copy of the
-// values given, but for the answer to a fact that a values file states. A field
+// values given, but for the answer to a fact that they state. A field
 // that the package writes from an input can include that input's value: a name,
 // a secret's description, a class alias, a warning that quotes a property. No
 // secret value is in it.
@@ -88,9 +88,10 @@ type SkippedComponent struct{ ID, When, ForEach string }
 // handlers and the shipped types, and no others; a caller with its own kinds
 // uses Expand and its own pipeline.
 //
-// The same input gives the same bytes, with one exception: where a ConfigMap or
-// a Secret has two or more keys with digit runs of 19 digits or more, the YAML
-// can write those keys in another order (go-kure/launcher#2131). Build reads no
+// The same input gives the same bytes, with one exception: where one mapping of
+// an object, such as the data of a ConfigMap or the annotations of a workload,
+// has two or more keys with digit runs of 19 digits or more, the YAML can write
+// those keys in another order (go-kure/launcher#2131). Build reads no
 // config file and fetches nothing. A model render has a wall-clock limit, and a
 // cronjob with a timeZone is checked against the host's time zone database:
 // either can fail a build on one host, neither changes the bytes of one that

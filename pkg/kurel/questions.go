@@ -24,7 +24,8 @@ type PlatformQuestion struct {
 	// Found says that the platform had an answer. Without one the expression took
 	// its own default.
 	Found bool
-	// Source is who states a fact that was found: the profile or a values file.
+	// Source is who states a fact that was found: the profile, a values file or
+	// the --set path.
 	Source string
 }
 
