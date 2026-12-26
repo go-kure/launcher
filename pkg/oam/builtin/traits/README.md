@@ -366,7 +366,8 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
   IngressClasses. The one that asks is:
   one with a written `secretName` or with `tls[]` entries beside the managed one; else one that
   is no canary; then the one with the most hostnames, then the one that takes `/`, then the
-  first component name. An Ingress with other cert-manager or `kubernetes.io/tls-acme`
+  first component name. An Ingress of another namespace names no Secret of this one. An
+  Ingress with other cert-manager or `kubernetes.io/tls-acme`
   annotations keeps its certificate, and nobody names its Secret. The order of the document
   plays no part.
 
@@ -379,11 +380,12 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
 
   A consumer's trait handler that calls `Generate` on the Ingress during the transform keeps
   what it generated then. A **running application** that shares for the first time switches the
-  other Ingresses to the Secret of the asking one, which already lists their hostnames. The
-  certificate moves to another Secret when a new Ingress that is no canary covers the same
-  hostnames with more of them, or with as many and sorts first, or when the asking one is
-  removed or changes its hostnames, issuer or annotations; until the new one is issued the
-  hostname has no valid certificate. A written `secretName` pins it. See
+  other Ingresses to the Secret of the asking one, which already lists their hostnames. An
+  Ingress switches to another Secret later when a new Ingress that is no canary covers the same
+  hostnames with more of them, or with as many and takes `/` or sorts first, or when the one it
+  shares from is removed, becomes a canary, changes its `secretName`, or no longer covers it.
+  Where that Secret holds no certificate yet, the hostname has no valid one until it is issued.
+  A written `secretName` pins it. See
   [the design](https://github.com/go-kure/launcher/blob/main/docs/oam/design-expose-paths.md).
   **The managed TLS entry** (go-kure/launcher#787). The rule does not write the managed entry
   into the emitted `ingress` trait's `tls[]`: it reaches that trait in the platform-reserved

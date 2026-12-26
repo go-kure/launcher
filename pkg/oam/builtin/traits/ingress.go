@@ -305,6 +305,7 @@ func (h *IngressHandler) Apply(trait *oam.Trait, app *stack.Application, bundle 
 			reportFill(&config.BuiltinDefaultLog, "ingress", managedTLSProperty+".secretName")
 		}
 		config.TLS = append(config.TLS, IngressTLS{Hosts: m.hosts, SecretName: name})
+		config.managedSecret = name
 	}
 	// The hook's answer names the Ingress alone: the sub-application keeps the
 	// authored name, else launcher's default (go-kure/launcher#787).
@@ -722,6 +723,8 @@ type IngressConfig struct {
 	// managedTLS is the managed TLS entry as parsed (managedTLSProperty), nil
 	// when there is none. Apply resolves its Secret's name and appends it to TLS.
 	managedTLS *managedTLS
+	// managedSecret is the Secret the managed entry of TLS names (managedEntry).
+	managedSecret string
 
 	// sources/ports are populated in parseProperties from the platform-reserved
 	// networkPolicy.trafficSources rendering; they drive auto-NetworkPolicy synthesis.
@@ -779,15 +782,25 @@ func (c *IngressConfig) RouteClaims() []oam.RouteClaim {
 	return routeclaim.Ingress(c.componentName, c.annotations(), spec)
 }
 
+// managedEntry is the index in TLS of the managed entry, or -1 where there is
+// none. TLS is exported, so a caller can have changed it since Apply.
+func (c *IngressConfig) managedEntry() int {
+	if c.managedTLS == nil {
+		return -1
+	}
+	return slices.IndexFunc(c.TLS, func(t IngressTLS) bool { return t.SecretName == c.managedSecret })
+}
+
 // ManagedCertificate implements oam.CertificateSharer: the managed TLS entry of
-// an Ingress that asks the platform's ClusterIssuer, which Apply appended last.
+// an Ingress that asks the platform's ClusterIssuer.
 func (c *IngressConfig) ManagedCertificate() (oam.IngressCertificate, bool) {
 	issuer := c.platformAnnotations[clusterIssuerAnnotation]
-	if c.managedTLS == nil || issuer == "" {
+	at := c.managedEntry()
+	if at < 0 || issuer == "" {
 		return oam.IngressCertificate{}, false
 	}
 	annotations := c.annotations()
-	entry := c.TLS[len(c.TLS)-1]
+	entry := c.TLS[at]
 	cert := oam.IngressCertificate{
 		Component:    c.componentName,
 		Ingress:      c.objectName,
@@ -818,7 +831,9 @@ func (c *IngressConfig) ManagedCertificate() (oam.IngressCertificate, bool) {
 func (c *IngressConfig) ShareCertificate(secretName string) {
 	delete(c.platformAnnotations, clusterIssuerAnnotation)
 	delete(c.Annotations, clusterIssuerAnnotation)
-	c.TLS[len(c.TLS)-1].SecretName = secretName
+	if at := c.managedEntry(); at >= 0 {
+		c.TLS[at].SecretName, c.managedSecret = secretName, secretName
+	}
 }
 
 // PlatformAnnotations returns the annotations the Ingress carries from the

@@ -26,11 +26,12 @@ const (
 
 func ingressClass(name string) string { return "class " + strconv.Quote(name) }
 
-// signInAnnotations are those by which ingress-nginx asks a request to sign in.
+// signInAnnotations are those by which ingress-nginx asks a request on the paths
+// of an Ingress to sign in. auth-tls-secret is left out: ingress-nginx asks for
+// the client certificate on the whole host name, so it leaves no path of it open.
 var signInAnnotations = []string{
 	"nginx.ingress.kubernetes.io/auth-url",
 	"nginx.ingress.kubernetes.io/auth-type",
-	"nginx.ingress.kubernetes.io/auth-tls-secret",
 }
 
 // IsCanary says that annotations mark an Ingress canary.

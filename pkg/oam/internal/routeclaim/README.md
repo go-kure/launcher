@@ -13,8 +13,9 @@ take (see [the traits README](../../builtin/traits/README.md#one-address-one-rou
   header entries whose names differ in case alone, the first counts.
 - `Annotate` reads an Ingress's claims as the annotations on it say: a canary has none, one
   with no `ingressClassName` takes the class of `kubernetes.io/ingress.class`, and one with an
-  `auth-url`, `auth-type` or `auth-tls-secret` annotation of ingress-nginx asks for a sign-in. It
-  leaves the claims of an HTTPRoute as they are.
+  `auth-url` or `auth-type` annotation of ingress-nginx asks for a sign-in (`auth-tls-secret`
+  applies to the whole host name, so it leaves no path of it open and is not one). It leaves the
+  claims of an HTTPRoute as they are.
 - `IsCanary` says whether annotations mark an Ingress canary, for `Annotate` and for the
   certificate the `ingress` trait manages.
 
