@@ -203,7 +203,7 @@ stays an empty string.
 | `spec.featureGates` | map of string to bool | Optional. Overrides, per gate, the state `spec.kubernetesVersion` implies, for a cluster that sets a gate other than the release default. A gate set `true` is on and a gate set `false` is off, at any version. A name outside the gate table (see "Target Kubernetes version" below) is refused with the known names, and the field needs `spec.kubernetesVersion`: a profile that sets one without the other is refused with `spec.featureGates needs spec.kubernetesVersion`. |
 | `spec.apis` | list of strings | Optional. The APIs a controller on the cluster acts on (above). |
 | `spec.classes` | list | Optional. The cluster's classes (above). |
-| `spec.metrics.trafficFrom` | list | Optional. Where the metrics collector connects from. Not read by a build yet. |
+| `spec.metrics.trafficFrom` | list | Optional. Where the metrics collector connects from. A build allows that traffic to a monitored component behind a NetworkPolicy. |
 | `spec.networkPolicies` | string | Optional. `unenforced`, or absent (above). `kurel build` checks it and leaves nothing out for it yet; the library's `CheckPackageObjects` reads it, and a package transform that is told it leaves the generated NetworkPolicies out. |
 | `spec.facts` | map | Optional. Well-known facts by name, others under `custom`. Not read by a build yet. |
 
@@ -336,7 +336,8 @@ block, which stays in that runtime only.
 
 ## 3. Class Resolution
 
-A trait or a component takes a platform value only from a class. A trait property that takes a
+The engine fills a property of a trait or a component from the profile only through a class. A
+trait property that takes a
 class holds an alias (`class: fast`) or a class name (`store: vault`), or is left unwritten. The
 engine resolves it against `spec.classes` before the handler runs, and the handler receives the
 class name. What an unwritten property and an unserved alias give depends on the class type: see
@@ -438,7 +439,8 @@ It returns the class property these properties need a class for, or `""` where t
 none. The build fails where the profile has no class to give that property. Without the
 interface, every class property of a trait is resolved, and one of the type `class` with no
 class to take is left out. A string that declares `of` takes a class by its name instead: the
-build fails where there is none to take, unless the property is `ofOptional`.
+build fails where there is none to take. An `ofOptional` property is left out only where it is
+unwritten, or null, and the profile lists no class of its types.
 
 ---
 

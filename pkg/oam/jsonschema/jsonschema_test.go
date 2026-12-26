@@ -70,8 +70,14 @@ func TestOpenTraitTakesAnyProperty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := compile(t, all.Traits["open"]).Validate(asRead(t, written)); err != nil {
+	open := compile(t, all.Traits["open"])
+	if err := open.Validate(asRead(t, written)); err != nil {
 		t.Errorf("schema refuses it: %v", err)
+	}
+	for _, other := range []any{"scope", []any{"a"}} {
+		if err := open.Validate(other); err == nil {
+			t.Errorf("schema takes %v, want an object only", other)
+		}
 	}
 }
 
