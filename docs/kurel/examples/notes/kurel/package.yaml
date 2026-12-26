@@ -136,7 +136,7 @@ spec:
         - type: secret@v1
           properties:
             name: db
-            description: Login for the database; username must be app
+            description: Login for the database; with the bundled PostgreSQL the username must be app
             keys:
               - key: username
                 env: DATABASE_USER

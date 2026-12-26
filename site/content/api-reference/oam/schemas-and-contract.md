@@ -768,7 +768,8 @@ objects name; and, each When its property is set, the ObjectStore
 `recovery.source.objectStoreName` names and the owner's Secret `recovery.secret.name`
 names. `docs/postgresql-backup-recovery.md` has that list with the
 reasons. Beside them, When `credentialsSecret set`, the Secret it names, with
-the keys `username` and `password`. cert-manager
+the keys `username` (the owner: `app`, or `bootstrap.initdb.owner`) and
+`password`. cert-manager
 is not on it: the plugin's install recommends it for its own TLS, which can be
 supplied otherwise. **Breaking library change**: `ContractMetadata` gained the
 field, so an unkeyed composite literal of it no longer compiles.

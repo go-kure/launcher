@@ -413,9 +413,9 @@ func (l LoweringContext) ResolveClass(path string, kinds []string, alias string)
 
 // ResolveClassProperty resolves the alias of a class property of the element's
 // own schema, for a lowering rule: the engine resolves none for a component. It
-// is ResolveClass that answers as the engine does for a trait also where the
-// profile lists no class of kinds: an alias with no stand-in is then an error,
-// and one that would fall back warns and is reported with no class.
+// differs from ResolveClass where the profile lists no class of kinds, and
+// answers as the engine does for a trait there too: an alias with no stand-in
+// is an error, and one that would fall back warns and is reported with no class.
 func (l LoweringContext) ResolveClassProperty(path string, kinds []string, alias string) (ClusterClass, bool, error) {
 	if !oneClassSet(kinds) {
 		return ClusterClass{}, false, errors.Errorf("a class is asked of types of one property set, not of %s", strings.Join(kinds, ", "))

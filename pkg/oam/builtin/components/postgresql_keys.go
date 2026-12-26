@@ -65,7 +65,7 @@ func (PostgresqlRule) LoweringKeys() map[string][]oam.LoweredKey {
 		"imageName":         cluster("imageName"),
 		"storageSize":       cluster("storage.size"),
 		"storage":           cluster("storage.storageClass"),
-		"credentialsSecret": cluster("bootstrap.initdb.secret"),
+		"credentialsSecret": cluster("bootstrap.initdb.secret.name"),
 		"replicas":          cluster("instances"),
 		"resources":         cluster("resources"),
 		"inheritedMetadata": cluster("inheritedMetadata"),

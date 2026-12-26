@@ -605,7 +605,7 @@ func postgresqlPrerequisites() []oam.ContractPrerequisite {
 		{Name: "the bucket, and the Secrets s3Credentials and endpointCA name", When: postgresqlBackupWhen},
 		{Name: "the ObjectStore recovery.source.objectStoreName names", When: "recovery.source.objectStoreName set"},
 		{Name: "the Secret recovery.secret.name names, with the owner's credentials", When: "recovery.secret.name set"},
-		{Name: "the Secret credentialsSecret names, with the keys username and password", When: "credentialsSecret set"},
+		{Name: "the Secret credentialsSecret names, with the keys username (the owner: app, or bootstrap.initdb.owner) and password", When: "credentialsSecret set"},
 	}
 }
 
