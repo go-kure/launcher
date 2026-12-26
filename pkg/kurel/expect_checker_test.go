@@ -282,7 +282,10 @@ func (index referenceIndex) deployment(deployment *appsv1.Deployment, fallback s
 		facts.Images = append(facts.Images, container.Image)
 		for _, port := range container.Ports {
 			facts.Ports = append(facts.Ports, port.ContainerPort)
-			pod.named[port.Name] = port.ContainerPort
+			// A name resolves for one protocol, and everything modelled here speaks TCP.
+			if port.Protocol == "" || port.Protocol == corev1.ProtocolTCP {
+				pod.named[port.Name] = port.ContainerPort
+			}
 		}
 		for _, env := range container.Env {
 			value := env.Value
@@ -331,17 +334,20 @@ func databasePod(cluster *cnpgv1.Cluster, fallback string) referencePod {
 		Storage: storageClass(cluster.Spec.StorageConfiguration.StorageClass, fallback) + " " +
 			cluster.Spec.StorageConfiguration.Size,
 	}
-	// CNPG's defaults: a database "app", owned by the role of the same name.
-	switch bootstrap := cluster.Spec.Bootstrap; {
-	case bootstrap == nil:
-		facts.Database, facts.Owner = "app", "app"
-	case bootstrap.InitDB == nil:
+	// CNPG's defaults: initdb where no other method is set, and a database "app" owned by the role of
+	// the same name, except after a monolithic import, which keeps the databases of its source.
+	bootstrap := cmp.Or(cluster.Spec.Bootstrap, &cnpgv1.BootstrapConfiguration{})
+	if bootstrap.Recovery != nil || bootstrap.PgBaseBackup != nil {
 		facts.Database = "not from initdb"
-	default:
-		facts.Database = cmp.Or(bootstrap.InitDB.Database, "app")
-		facts.Owner = cmp.Or(bootstrap.InitDB.Owner, facts.Database)
-		if bootstrap.InitDB.Secret != nil {
-			facts.Secrets = []string{bootstrap.InitDB.Secret.Name}
+	} else {
+		initDB := cmp.Or(bootstrap.InitDB, &cnpgv1.BootstrapInitDB{})
+		facts.Database = initDB.Database
+		if initDB.Import == nil || initDB.Import.Type != cnpgv1.MonolithSnapshotType {
+			facts.Database = cmp.Or(facts.Database, "app")
+		}
+		facts.Owner = cmp.Or(initDB.Owner, facts.Database)
+		if initDB.Secret != nil {
+			facts.Secrets = []string{initDB.Secret.Name}
 		}
 	}
 	pod := referencePod{labels: labels.Set{}, named: map[string]int32{}, facts: facts}

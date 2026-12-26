@@ -4,10 +4,12 @@ package kurel
 // testdata/conformance is one build of a package, with its expected output or refusal.
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -67,15 +69,16 @@ func runConformanceCase(t *testing.T, dir string) {
 		t.Fatalf("decode case.yaml: %v", err)
 	}
 
-	// build loads everything anew, so that the second run shares nothing with the first.
+	// build loads everything anew, so that the second run shares nothing with the first. A case that
+	// does not load is a broken case: only an error of Build is a refusal.
 	build := func() (*BuildResult, error) {
 		pkg, err := Load(context.Background(), os.DirFS(filepath.Join(dir, c.Package)))
 		if err != nil {
-			return nil, err
+			t.Fatalf("load %s: %v", c.Package, err)
 		}
 		profile, err := oam.ParseClusterProfile(read(c.Profile))
 		if err != nil {
-			return nil, err
+			t.Fatalf("parse %s: %v", c.Profile, err)
 		}
 		in := BuildInput{
 			Package: pkg, Name: c.Name, Namespace: c.Namespace,
@@ -86,44 +89,55 @@ func runConformanceCase(t *testing.T, dir string) {
 		}
 		return Build(context.Background(), in)
 	}
-	outcome := func() (string, string, *BuildResult) {
-		res, err := build()
-		if err != nil {
-			return "error.txt", err.Error() + "\n", nil
-		}
-		return "expected.yaml", string(res.YAML), res
-	}
-	file, got, res := outcome()
-	if againFile, again, _ := outcome(); againFile != file || again != got {
-		t.Fatalf("two builds differ:\n%s\n%s", got, again)
+	res, err := build()
+	again, againErr := build()
+	file, got := "expected.yaml", ""
+	switch {
+	case (err == nil) != (againErr == nil), err != nil && err.Error() != againErr.Error():
+		t.Fatalf("two builds differ: %v, then %v", err, againErr)
+	case err != nil:
+		file, got = "error.txt", err.Error()+"\n"
+	case !bytes.Equal(res.YAML, again.YAML), !reflect.DeepEqual(res.Report, again.Report):
+		t.Fatalf("two builds differ:\n%s%+v\nthen:\n%s%+v", res.YAML, res.Report, again.YAML, again.Report)
+	default:
+		got = string(res.YAML)
 	}
 
+	// The hand-written expectation comes before any write, so that a build that misses it is not
+	// recorded.
+	if c.Expect != "" {
+		if err != nil {
+			t.Fatalf("a case with an expectation was refused: %s", got)
+		}
+		checkExpectation(t, read(c.Expect), res)
+		if t.Failed() {
+			return
+		}
+	}
+
+	other := map[string]string{"expected.yaml": "error.txt", "error.txt": "expected.yaml"}[file]
+	if _, err := os.Stat(filepath.Join(dir, other)); err == nil {
+		t.Fatalf("the case holds %s, but the build gave:\n%s", other, got)
+	}
 	if os.Getenv("UPDATE_GOLDEN") == "1" {
 		if err := os.WriteFile(filepath.Join(dir, file), []byte(got), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"expected.yaml", "error.txt"} {
-		if _, err := os.Stat(filepath.Join(dir, name)); err == nil && name != file {
-			t.Fatalf("the case holds %s, but the build gave:\n%s", name, got)
-		}
-	}
 	if want := string(read(file)); got != want {
 		t.Errorf("%s differs (UPDATE_GOLDEN=1 rewrites it; review the diff):\n%s", file, got)
 	}
+}
 
-	if c.Expect == "" {
-		return
-	}
-	if res == nil {
-		t.Fatalf("a case with an expectation was refused: %s", got)
-	}
+// checkExpectation holds a build against an expect.yaml, by behaviour.
+func checkExpectation(t *testing.T, data []byte, res *BuildResult) {
+	t.Helper()
 	var want referenceExpectation
-	if err := yaml.UnmarshalStrict(read(c.Expect), &want); err != nil {
-		t.Fatalf("decode %s: %v", c.Expect, err)
+	if err := yaml.UnmarshalStrict(data, &want); err != nil {
+		t.Fatalf("decode the expectation: %v", err)
 	}
 	if differences := compareReference(t, want, decodeReference(t, res.YAML)); len(differences) != 0 {
-		t.Errorf("differences from %s:\n%s", c.Expect, strings.Join(differences, "\n"))
+		t.Errorf("differences from the expectation:\n%s", strings.Join(differences, "\n"))
 	}
 	// The two report lines no object shows.
 	var unread, omitted []string

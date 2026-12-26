@@ -100,8 +100,9 @@ renders a sensitive value (`SensitiveRenderer`) keeps the text alone.
 With `TransformContext.PackageName` set, objects also carry `app.kubernetes.io/name`, `instance`,
 `component`, `version` (from `AppVersion`) and `managed-by`, and pod templates the first three.
 These are plain labels: no selector names them and nothing is refused over them.
-`component` is the component's `Component.ID`, which the expansion of a package sets, and its name where
-there is no ID or no label value can hold it.
+`component` is the component's `Component.ID`, which the expansion of a package sets, shortened as any
+component label value is (`ComponentLabelValue`); it is the name, shortened the same way, where there is
+no ID or the shortened ID is no label value.
 
 A component config whose objects are the author's own (`manifests`, `helmtemplate`) implements
 `ObjectRenderer`, so that the `networkpolicy`, `rbac`, `ingress` and `httproute` traits can refuse a
