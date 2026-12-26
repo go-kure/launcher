@@ -18,6 +18,7 @@ import (
 
 	"sigs.k8s.io/yaml"
 
+	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
@@ -57,6 +58,40 @@ func TestConformance(t *testing.T) {
 	}
 }
 
+// decodeConformanceCase reads a case.yaml. An install has a namespace, and an expectation names its
+// Secrets in it, so a case without one is broken.
+func decodeConformanceCase(data []byte) (conformanceCase, error) {
+	var c conformanceCase
+	if err := yaml.UnmarshalStrict(data, &c); err != nil {
+		return c, errors.Wrap(err, "decode case.yaml")
+	}
+	if c.Namespace == "" {
+		return c, errors.New("case.yaml names no namespace")
+	}
+	return c, nil
+}
+
+func TestDecodeConformanceCase(t *testing.T) {
+	const rest = "package: p\nname: n\nprofile: cluster.yaml\n"
+	for _, tc := range []struct {
+		name, data, refusal string // refusal is "" where the case is read
+	}{
+		{name: "with a namespace", data: rest + "namespace: ns\n"},
+		{name: "no namespace", data: rest, refusal: "case.yaml names no namespace"},
+		{name: "an empty one", data: rest + "namespace: \"\"\n", refusal: "case.yaml names no namespace"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ""
+			if _, err := decodeConformanceCase([]byte(tc.data)); err != nil {
+				got = err.Error()
+			}
+			if got != tc.refusal {
+				t.Errorf("refusal %q, want %q", got, tc.refusal)
+			}
+		})
+	}
+}
+
 func runConformanceCase(t *testing.T, dir string) {
 	t.Helper()
 	read := func(name string) []byte {
@@ -66,9 +101,9 @@ func runConformanceCase(t *testing.T, dir string) {
 		}
 		return data
 	}
-	var c conformanceCase
-	if err := yaml.UnmarshalStrict(read("case.yaml"), &c); err != nil {
-		t.Fatalf("decode case.yaml: %v", err)
+	c, err := decodeConformanceCase(read("case.yaml"))
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	// build loads everything anew, so that the second run shares nothing with the first. A case that

@@ -22,6 +22,8 @@ spec:
   strategy: {}
   template:
     metadata:
+      annotations:
+        checksum/hello-web-config: db13db189ddbe60d721159e818a9267947bbbd2ff284aabc8100b033dbd1cc26
       labels:
         app.kubernetes.io/component: web
         app.kubernetes.io/instance: hello
