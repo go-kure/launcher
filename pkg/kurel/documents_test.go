@@ -87,7 +87,8 @@ func TestBuild_PackageModels(t *testing.T) {
 		"z/b.yaml":     ownModel("wording.example.org"),
 	})
 	res, err := buildOwn(t, pkg)
-	requireYAML(t, res, err, "greeting: wording.example.org")
+	// The objects of a model carry the id of the package's entry as their label.
+	requireYAML(t, res, err, "greeting: wording.example.org", "app.kubernetes.io/component: app\n")
 }
 
 func TestBuild_PackageTrait(t *testing.T) {
