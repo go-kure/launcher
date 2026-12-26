@@ -523,6 +523,9 @@ name them. A model of a shipped model's identity, or whose short name is a shipp
 refused, naming both files. The model's inputs are the schema of
 the component's properties. A model file is read as written: `kurel.yaml` parameters are
 not substituted in it.
+The order and refusals of model, trait and definition files are the same as those of the documents
+of a package in the library (`pkg/kurel/README.md`, "The package's own types"), which `build` does
+not load yet (go-kure/launcher#2081).
 
 Every `*.yaml` file in `models/` must be a model or a [trait document](#trait-documents). A bad model refuses the build with the
 library's reason and the file's path: an unknown field, another `kind`, a component type that

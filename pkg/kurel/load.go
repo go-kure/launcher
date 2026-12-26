@@ -386,7 +386,32 @@ func (l *loader) addDocument(name string, data []byte, index int, node *yaml.Nod
 		l.fail(name, line, "metadata.name is required and is a string that holds no space")
 		return
 	}
-	l.documents = append(l.documents, packageDocument{kind: kind, name: documentName, path: name, line: line, node: node})
+	l.documents = append(l.documents, packageDocument{kind: kind, name: documentName, path: name, line: line, node: node, source: documentSource(data, line)})
+}
+
+// documentSource returns the lines of the document of stream that holds line, the
+// other lines before it left empty, so that a line a later step names is the line
+// of the stream. A document marker at the start of a line always ends the document
+// before it: YAML allows none inside a document.
+func documentSource(stream []byte, line int) []byte {
+	lines := bytes.SplitAfter(stream, []byte("\n"))
+	first, end := 0, len(lines)
+	for i, l := range lines {
+		rest, marker := bytes.CutPrefix(l, []byte("---"))
+		if !marker {
+			rest, marker = bytes.CutPrefix(l, []byte("..."))
+		}
+		if !marker || len(rest) > 0 && !bytes.ContainsAny(rest[:1], " \t\r\n") {
+			continue
+		}
+		if i < line {
+			first = i
+		} else {
+			end = i
+			break
+		}
+	}
+	return append(bytes.Repeat([]byte("\n"), first), bytes.Join(lines[first:end], nil)...)
 }
 
 // finish assembles the package, unless ctx was cancelled meanwhile.

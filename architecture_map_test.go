@@ -150,23 +150,29 @@ func goDirs(t *testing.T) map[string]bool {
 const modulePath = "github.com/go-kure/launcher/"
 
 // TestKurelLibraryImportRule keeps pkg/kurel a library: it may import pkg/oam,
-// the built-in handlers under it and pkg/errors, and no file of it, test files
-// included, may import pkg/cmd, where the command line lives.
+// the built-in handlers under it, pkg/errors and pkg/internal/register, and no
+// file of it, test files included, may import pkg/cmd, where the command line
+// lives. pkg/internal/register is held to the same list, without pkg/kurel, so
+// that the library still reaches only the core through it.
 func TestKurelLibraryImportRule(t *testing.T) {
-	files, err := filepath.Glob("pkg/kurel/*.go")
-	if err != nil || len(files) == 0 {
-		t.Fatalf("no Go files found in pkg/kurel (err %v)", err)
-	}
-	for _, f := range files {
-		for _, imp := range moduleImports(t, f) {
-			if imp == "pkg/cmd" || strings.HasPrefix(imp, "pkg/cmd/") {
-				t.Errorf("%s imports %s: the library must not import the command line", f, imp)
-			}
-			if strings.HasSuffix(f, "_test.go") {
-				continue
-			}
-			if imp != "pkg/errors" && imp != "pkg/oam" && !strings.HasPrefix(imp, "pkg/oam/") {
-				t.Errorf("%s imports %s: the library may import pkg/oam, its built-ins and pkg/errors only", f, imp)
+	const register = "pkg/internal/register"
+	for _, dir := range []string{"pkg/kurel", register} {
+		files, err := filepath.Glob(dir + "/*.go")
+		if err != nil || len(files) == 0 {
+			t.Fatalf("no Go files found in %s (err %v)", dir, err)
+		}
+		for _, f := range files {
+			for _, imp := range moduleImports(t, f) {
+				if imp == "pkg/cmd" || strings.HasPrefix(imp, "pkg/cmd/") {
+					t.Errorf("%s imports %s: the library must not import the command line", f, imp)
+				}
+				if strings.HasSuffix(f, "_test.go") {
+					continue
+				}
+				core := imp == "pkg/errors" || imp == "pkg/oam" || strings.HasPrefix(imp, "pkg/oam/")
+				if !core && (dir == register || imp != register) {
+					t.Errorf("%s imports %s: %s may not import it", f, imp, dir)
+				}
 			}
 		}
 	}

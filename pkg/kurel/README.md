@@ -69,7 +69,8 @@ counts as it is written, so `1.5` and `1.50` differ. A date or a time is its tex
   and so is `annotations` on a component: the `metadata` trait gives a component its labels and annotations.
   The input declarations of the `Package` are held to their rules (see "Checking values", step 1), so a bad
   one, an image default included, fails the load; `Spec.Inputs` keeps them as written. A document of another kind
-  is checked for its group, kind, name and path annotation only. No expression is evaluated.
+  is checked for its group, kind, name and path annotation only; `Expand` reads the rest (see "The package's own
+  types"). No expression is evaluated.
 - Two documents of one kind and name are refused. The `launcher.gokure.dev/path` annotation of a document
   must be a path inside the package.
 - The entries of `spec.checks` have the shape of a model's (`model.Check`). The load keeps them as written;
@@ -155,8 +156,8 @@ exp, err := kurel.Expand(ctx, t, pkg, "shop", "apps", values, profile)
 The caller gives the Transformer, with its kinds registered and declared, and both names: the name a DNS-1123
 subdomain, the namespace a DNS-1123 label. In this order:
 
-1. The input declarations are checked, every expression is compiled and `spec.policies` is read, all before
-   the values. A policy is a `dependency` with a name of its own, a DNS-1123 subdomain, and `rules` that name
+1. The input declarations are checked, the package's own types are registered (below), every expression is
+   compiled and `spec.policies` is read, all before the values. A policy is a `dependency` with a name of its own, a DNS-1123 subdomain, and `rules` that name
    components by `id`. An expression reads `inputs.*`, `locals.*`, the loop variable, `self.name`
    (the application name), `self.namespace`, `self.package.name`, `self.package.version`, the outputs of
    another component without `forEach` (and, in a component's traits, its own), the data files of the
@@ -180,6 +181,24 @@ subdomain, the namespace a DNS-1123 label. In this order:
    rule, and the Transformer needs the `dependency` policy handler for a package with a read. A written rule
    that would reverse a read is refused, naming both. `Transform` orders what else the policies say, and
    refuses a cycle among them.
+
+**The package's own types.** A `ComponentDefinition` document declares a component type
+(`pkg/oam/definition/README.md`), a `Model` or `Trait` document one of the types of `pkg/oam/model/README.md`.
+`Expand`, `Images` and `Build` register them on the Transformer, the definitions first; a document registers
+after the documents it names, whatever file holds it, and documents that name each other in a cycle are refused.
+
+- The CRD of a definition is a data file of the package, on disk or in `spec.files`. `spec.schema.crd` is its
+  path from the package root, wherever the definition stands.
+- A component names such a type by its identity, `name@version`, as every type in a package: a definition's
+  is `<kind>.<group>@<version>` of what it emits, its kind in lower case.
+- A type with the identity of a built-in or of a shipped type is refused, and so is one with the name of a
+  shipped definition. A model whose short name is a built-in's is taken: the short name then names two
+  types, and a reference by it is refused as ambiguous.
+- The objects of such a type are checked as any other object of a package build.
+- Use a fresh Transformer for each package. A second call on one, for a package with such documents, is
+  refused; an error of such a package can leave the Transformer with some of its types.
+- The hints of a definition are warnings, at the name of its type.
+- `CheckValues` and `InputImages` register nothing, so they pass a package whose own document `Expand` refuses.
 
 **Peers of a `networkpolicy` trait.** A peer written `component: <id>` names an entry of `spec.components`, and
 `Expand` turns it into the names of the components the entry gave, one peer each; `Transform` then writes their
@@ -337,7 +356,8 @@ itself, and one an operator chooses on the cluster.
 ## What it must not do
 
 Read the host's files on its own (`Load` reads the file system it is given), or import `pkg/cmd`. `TestKurelLibraryImportRule` in `architecture_map_test.go` holds the rule: this package
-imports `pkg/oam`, the built-ins under it and `pkg/errors`.
+imports `pkg/oam`, the built-ins under it, `pkg/errors` and `pkg/internal/register`, which imports
+no more than the first three.
 
 ## Tests
 
