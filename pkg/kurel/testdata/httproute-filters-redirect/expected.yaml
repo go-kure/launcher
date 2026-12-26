@@ -1,4 +1,5 @@
 warning: component "shlink" trait "httproute": parentRefs names the Gateway, so host names are not checked
+warning: component "shlink" trait "httproute": parentRefs names the Gateway, so the trait adds no NetworkPolicy rule for its traffic
 apiVersion: apps/v1
 kind: Deployment
 metadata:

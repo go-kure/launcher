@@ -263,8 +263,9 @@ An authored `ingress` writes `class`, an alias the Cluster Profile's `classes` r
   refused) and where its traffic comes from (`trafficFrom`). Where it states neither, the build
   report says so.
 - An `httproute` may name its Gateway in `parentRefs` instead. It then takes no class: host
-  names are not checked, which the report says where `hostnames` are written, and the class adds
-  no NetworkPolicy rule. `class` beside `parentRefs` is refused, and a package build refuses
+  names are not checked, which the report says where `hostnames` are written, and no
+  NetworkPolicy rule is added for its traffic, which the report always says
+  (go-kure/launcher#2131). `class` beside `parentRefs` is refused, and a package build refuses
   `parentRefs`, which name a Gateway of one cluster.
 - An `ingress` or `httproute` capability binding, scoped or not, is refused. So are
   `ingressClassName`, `gatewayName` and `gatewayNamespace` (write `class`),
