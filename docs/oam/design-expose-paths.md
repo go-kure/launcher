@@ -10,7 +10,8 @@ An application says once which component answers which part of a hostname. It bu
 Gateway, whichever the Cluster Profile's class is. Before, a path had to be written in `rules`, in the words of one of
 the two.
 
-The example shows the whole design. Today `path` and `redirectTo` build; `stripPath` does not yet.
+The example shows the whole design. Today `path` and `redirectTo` build; `stripPath` builds on a Gateway class and not yet
+on an IngressClass.
 
     components:
       - name: web
@@ -129,7 +130,7 @@ alone, except step 1, which is two.
    **built**: it is accepted and checked. The sign-in and the HTTPS redirect following it: **not built.**
 3. `redirectTo`. **Built**: on a Gateway class the rule is written with an empty `backendRefs`, so no Service is filled
    in; on an ingress-nginx class as below.
-4. `stripPath`. **Not built.**
+4. `stripPath`. **Built** on a Gateway class. On an IngressClass: **not built**, so it stops the build.
 
 Then a consumer takes the new launcher release, and an example application moves from hand-written `rules` to the new fields.
 
