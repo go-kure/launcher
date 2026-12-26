@@ -1,0 +1,335 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  labels:
+    launcher.gokure.dev/application: own-kinds
+  name: own-kinds-source-00ac9f39e3
+  namespace: own-kinds
+spec:
+  interval: 1h0m0s
+  url: https://charts.example.com/stable
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  labels:
+    launcher.gokure.dev/application: own-kinds
+    launcher.gokure.dev/component: artifact
+    launcher.gokure.dev/part: artifact
+  name: artifact
+  namespace: own-kinds
+spec:
+  certSecretRef:
+    name: registry-ca
+  interval: 1h0m0s
+  provider: generic
+  proxySecretRef:
+    name: registry-proxy
+  ref:
+    tag: 1.2.3
+  secretRef:
+    name: registry-login
+  serviceAccountName: registry-puller
+  url: oci://registry.example.com/org/artifact
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  labels:
+    launcher.gokure.dev/application: own-kinds
+    launcher.gokure.dev/component: artifact
+    launcher.gokure.dev/part: artifact
+  name: artifact
+  namespace: own-kinds
+spec:
+  interval: 1h0m0s
+  path: ./
+  prune: true
+  sourceRef:
+    kind: OCIRepository
+    name: artifact
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  labels:
+    launcher.gokure.dev/application: own-kinds
+    launcher.gokure.dev/component: artifact-plain
+    launcher.gokure.dev/part: artifact-plain
+  name: artifact-plain
+  namespace: own-kinds
+spec:
+  interval: 1h0m0s
+  ref:
+    tag: 1.2.3
+  url: oci://registry.example.com/org/plain
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  labels:
+    launcher.gokure.dev/application: own-kinds
+    launcher.gokure.dev/component: artifact-plain
+    launcher.gokure.dev/part: artifact-plain
+  name: artifact-plain
+  namespace: own-kinds
+spec:
+  interval: 1h0m0s
+  path: ./
+  prune: true
+  sourceRef:
+    kind: OCIRepository
+    name: artifact-plain
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  labels:
+    launcher.gokure.dev/application: own-kinds
+    launcher.gokure.dev/component: cache
+    launcher.gokure.dev/part: cache
+  name: cache
+  namespace: own-kinds
+spec:
+  chart:
+    spec:
+      chart: redis
+      sourceRef:
+        kind: HelmRepository
+        name: own-kinds-source-00ac9f39e3
+      version: 18.6.1
+  interval: 1h0m0s
+  postRenderers:
+  - kustomize:
+      patches:
+      - patch: |
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: component-label
+          spec:
+            template:
+              metadata:
+                labels:
+                  launcher.gokure.dev/application: own-kinds
+                  launcher.gokure.dev/component: cache
+                  launcher.gokure.dev/part: cache
+        target:
+          group: apps
+          kind: Deployment
+          version: v1
+      - patch: |
+          apiVersion: apps/v1
+          kind: StatefulSet
+          metadata:
+            name: component-label
+          spec:
+            template:
+              metadata:
+                labels:
+                  launcher.gokure.dev/application: own-kinds
+                  launcher.gokure.dev/component: cache
+                  launcher.gokure.dev/part: cache
+        target:
+          group: apps
+          kind: StatefulSet
+          version: v1
+      - patch: |
+          apiVersion: apps/v1
+          kind: DaemonSet
+          metadata:
+            name: component-label
+          spec:
+            template:
+              metadata:
+                labels:
+                  launcher.gokure.dev/application: own-kinds
+                  launcher.gokure.dev/component: cache
+                  launcher.gokure.dev/part: cache
+        target:
+          group: apps
+          kind: DaemonSet
+          version: v1
+      - patch: |
+          apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: component-label
+          spec:
+            template:
+              metadata:
+                labels:
+                  launcher.gokure.dev/application: own-kinds
+                  launcher.gokure.dev/component: cache
+                  launcher.gokure.dev/part: cache
+        target:
+          group: batch
+          kind: Job
+          version: v1
+      - patch: |
+          apiVersion: batch/v1
+          kind: CronJob
+          metadata:
+            name: component-label
+          spec:
+            jobTemplate:
+              metadata:
+                labels:
+                  launcher.gokure.dev/application: own-kinds
+                  launcher.gokure.dev/component: cache
+                  launcher.gokure.dev/part: cache
+              spec:
+                template:
+                  metadata:
+                    labels:
+                      launcher.gokure.dev/application: own-kinds
+                      launcher.gokure.dev/component: cache
+                      launcher.gokure.dev/part: cache
+        target:
+          group: batch
+          kind: CronJob
+          version: v1
+      - patch: |
+          apiVersion: apps/v1
+          kind: ReplicaSet
+          metadata:
+            name: component-label
+          spec:
+            template:
+              metadata:
+                labels:
+                  launcher.gokure.dev/application: own-kinds
+                  launcher.gokure.dev/component: cache
+                  launcher.gokure.dev/part: cache
+        target:
+          group: apps
+          kind: ReplicaSet
+          version: v1
+      - patch: |
+          apiVersion: v1
+          kind: ReplicationController
+          metadata:
+            name: component-label
+          spec:
+            template:
+              metadata:
+                labels:
+                  launcher.gokure.dev/application: own-kinds
+                  launcher.gokure.dev/component: cache
+                  launcher.gokure.dev/part: cache
+        target:
+          group: ^$
+          kind: ReplicationController
+          version: v1
+      - patch: |
+          apiVersion: v1
+          kind: PodTemplate
+          metadata:
+            name: component-label
+          template:
+            metadata:
+              labels:
+                launcher.gokure.dev/application: own-kinds
+                launcher.gokure.dev/component: cache
+                launcher.gokure.dev/part: cache
+        target:
+          group: ^$
+          kind: PodTemplate
+          version: v1
+      - patch: |
+          apiVersion: v1
+          kind: Pod
+          metadata:
+            labels:
+              launcher.gokure.dev/application: own-kinds
+              launcher.gokure.dev/component: cache
+              launcher.gokure.dev/part: cache
+            name: component-label
+        target:
+          group: ^$
+          kind: Pod
+          version: v1
+  releaseName: cache
+  valuesFrom:
+  - kind: ConfigMap
+    name: cache-values
+    optional: true
+    valuesKey: redis.yaml
+  - kind: Secret
+    literal: true
+    name: cache-password
+    targetPath: auth.password
+    valuesKey: password
+  - kind: ConfigMap
+    name: cache-extra
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    example.com/note: kept
+  labels:
+    launcher.gokure.dev/application: own-kinds
+    launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
+    team: platform
+  name: web
+  namespace: own-kinds
+spec:
+  selector:
+    matchLabels:
+      launcher.gokure.dev/application: own-kinds
+      launcher.gokure.dev/component: web
+      launcher.gokure.dev/part: web
+  strategy: {}
+  template:
+    metadata:
+      labels:
+        launcher.gokure.dev/application: own-kinds
+        launcher.gokure.dev/component: web
+        launcher.gokure.dev/part: web
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - image: registry.example.com/org/web:1.2.3
+        name: web
+        resources: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  labels:
+    launcher.gokure.dev/application: own-kinds
+    launcher.gokure.dev/component: web-tls
+    launcher.gokure.dev/part: web-tls
+    team: platform
+  name: web-tls
+  namespace: own-kinds
+spec:
+  dnsNames:
+  - web.example.com
+  issuerRef:
+    kind: ClusterIssuer
+    name: letsencrypt
+  secretName: web-tls-tls
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata:
+  labels:
+    launcher.gokure.dev/application: own-kinds
+    launcher.gokure.dev/component: pooler
+    launcher.gokure.dev/part: pooler
+  name: pooler
+  namespace: own-kinds
+spec:
+  cluster:
+    name: database
+  pgbouncer: {}
+  template:
+    metadata:
+      labels:
+        team: platform
+      name: pooler-pod
+    spec:
+      containers: []
