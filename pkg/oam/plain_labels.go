@@ -37,9 +37,9 @@ type plainLabels struct {
 	ids map[string]string
 }
 
-// componentIDs is the ids of the components of app, by name, nil where none has
-// one: every transform asks, and only the components of a package's expansion
-// have ids.
+// componentIDs is the Component.ID of each component of app that has one, by
+// name, and nil where none has one, so that such an app costs no allocation. The
+// expansion of a package sets ID.
 func componentIDs(app *Application) map[string]string {
 	var ids map[string]string
 	for _, c := range app.Spec.Components {
