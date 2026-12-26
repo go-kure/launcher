@@ -140,6 +140,15 @@ func TestBuild_NameAndNamespace(t *testing.T) {
 
 	_, _, err = run(t, "build", dir, "-n", "team.prod")
 	requireError(t, err, `"team.prod"`, "DNS-1123 label")
+
+	// An empty value is a mistake of the caller, not a request for the default.
+	stdout, _, err = run(t, "build", dir, "-n", "")
+	requireError(t, err, "-n needs a namespace")
+	if stdout != "" {
+		t.Errorf("stdout of a refused build = %q", stdout)
+	}
+	_, _, err = run(t, "build", dir, "--name", "")
+	requireError(t, err, `name ""`)
 }
 
 // --set applies after the values files.

@@ -146,7 +146,7 @@ is protected.
 Add the component to the package that holds the source:
 
 ```yaml
-  - id: orders-restored
+  - id: orders_restored
     name: orders-restored
     type: postgresql@v1
     properties:

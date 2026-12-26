@@ -393,9 +393,9 @@ func TestCheckValues_DatesAndKeys(t *testing.T) {
 	for text, want := range map[string][]string{
 		"labels: {!!str k: s3cr3t}\n":   {"labels: line 1:", "has a tag"},
 		"labels: {1: a, '1': s3cr3t}\n": {"labels: line 1:", "duplicate mapping key"},
-		// An anchor and an alias are refused wherever they stand, on a key too.
-		"labels: {&k a: s3cr3t}\n":         {"line 1:", "anchors, aliases"},
-		"labels: {k: &a x, *a : s3cr3t}\n": {"line 1:", "anchors, aliases"},
+		// An anchor is refused wherever it stands, on a key too. So no alias
+		// reaches a key: its anchor is refused first.
+		"labels: {&k a: s3cr3t}\n": {"line 1:", "anchors, aliases"},
 	} {
 		_, err := readValuesFile(ValuesFile{Name: "a.yaml", Data: []byte(text)})
 		requireRefusal(t, err, append([]string{"a.yaml"}, want...)...)

@@ -159,6 +159,7 @@ jobs:
             - '**.md'
             - 'pkg/**'
             - 'cmd/**'
+            - 'internal/tools/renderapp/**'
             - 'scripts/**'
             - '.github/workflows/**'
             - '.github/actions/**'

@@ -11,7 +11,8 @@ import (
 )
 
 // printReport writes to w what a person has to know of a build that succeeded.
-// It takes no value of a secret: the report holds none.
+// The report holds no value of a Secret; a Secret's description is the package
+// author's text and is printed as the package words it.
 func printReport(w io.Writer, res *libkurel.BuildResult) {
 	report := res.Report
 	if report.NamespaceDefaulted {

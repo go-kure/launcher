@@ -157,6 +157,24 @@ expect "build: a build marker without a profile is refused" 1 "build-no-profile.
 sed 's/empty-profile.yaml/no-such-profile.yaml/' "$WORK/build-ok.md" >"$WORK/build-missing-profile.md"
 expect "build: a profile path that does not exist is refused" 1 "build-missing-profile.md:3: profile not found" build-missing-profile.md
 
+cat >"$WORK/build-package.md" <<'EOF'
+```yaml {check="build" profile="empty-profile.yaml"}
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: "Package" # the kind as an author may write it
+metadata:
+  name: hello.example.org
+  version: v1.0.0
+spec:
+  components:
+    - id: settings
+      type: configmap@v1
+      properties:
+        data:
+          greeting: hello
+```
+EOF
+expect "build: a package is built as a package, its kind quoted and commented" 0 "checked build=1" build-package.md
+
 # ── snippet and template modes ────────────────────────────────────────────────
 
 cat >"$WORK/snippet.md" <<'EOF'
@@ -399,7 +417,7 @@ cp "$REPO_ROOT/$QS" "$WORK/$QS"
 expect "quickstart: the real quickstart passes" 0 "" "$QS"
 
 # Re-introduce the go-kure/launcher#417 defect: `traits: []` as a sibling of `components:` inside
-# the marked Application fence. Assert the mutation landed, so a quickstart edit
+# the marked build fence. Assert the mutation landed, so a quickstart edit
 # that moves the fence cannot turn this case into a vacuous pass.
 awk '
   /^```yaml .*check="build"/ { infence = 1 }
