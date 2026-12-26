@@ -114,6 +114,10 @@ packages:
     readme: pkg/oam/internal/requiredfields/README.md
     mounted: false
     reason: "Internal required-field check shared by the kind components and the cilium-networkpolicy trait."
+  - path: pkg/oam/internal/routeclaim
+    readme: pkg/oam/internal/routeclaim/README.md
+    mounted: false
+    reason: "Internal address reading shared by the route traits and the route components."
   - path: pkg/cmd/shared
     readme: pkg/cmd/shared/README.md
     mounted: false
@@ -238,6 +242,7 @@ extra_mounts:
   - {source: docs/oam/options-policy-interface.md, target: concepts/oam-policy-interface.md, title: Policy Interface, weight: 60}
   - {source: docs/oam/design-lowering-engine.md, target: concepts/oam-lowering-engine.md, title: "Lowering Engine", weight: 65}
   - {source: docs/oam/design-operator-cr-components.md, target: concepts/oam-operator-cr-components.md, title: Operator CR Components, weight: 67}
+  - {source: docs/oam/design-expose-paths.md, target: concepts/oam-expose-paths.md, title: "Paths and Redirects on expose", weight: 71}
   - {source: docs/postgresql-backup-recovery.md, target: concepts/postgresql-backup-recovery.md, title: PostgreSQL Backup & Recovery, weight: 68}
   - {source: docs/oam/design-derived-defaults.md, target: concepts/oam-derived-defaults.md, title: Derived Defaults, weight: 69}
   - {source: docs/oam/options-package-composition.md, target: concepts/oam-package-composition.md, title: Package Composition, weight: 70}

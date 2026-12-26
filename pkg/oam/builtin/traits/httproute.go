@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/internal/routeclaim"
 	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
 
@@ -1295,6 +1296,61 @@ type BackendRef struct {
 	Weight *int32
 }
 
+// gateway is the parent reference as the route writes it.
+func (r ParentRef) gateway() gatewayv1.ParentReference {
+	pr := gatewayv1.ParentReference{Name: gatewayv1.ObjectName(r.Name)}
+	if r.Namespace != "" {
+		ns := gatewayv1.Namespace(r.Namespace)
+		pr.Namespace = &ns
+	}
+	return pr
+}
+
+// gateway is the match as the route writes it. The caller owns the result, so
+// what the config holds by pointer is copied.
+func (m HTTPRouteMatch) gateway() gatewayv1.HTTPRouteMatch {
+	out := gatewayv1.HTTPRouteMatch{}
+	if m.Path != nil {
+		pathType := toGatewayPathType(m.Path.Type)
+		value := m.Path.Value
+		out.Path = &gatewayv1.HTTPPathMatch{Type: &pathType, Value: &value}
+	}
+	for _, header := range m.Headers {
+		headerType := toGatewayHeaderType(header.Type)
+		out.Headers = append(out.Headers, gatewayv1.HTTPHeaderMatch{
+			Type:  &headerType,
+			Name:  gatewayv1.HTTPHeaderName(header.Name),
+			Value: header.Value,
+		})
+	}
+	carried := (&gatewayv1.HTTPRouteMatch{QueryParams: m.QueryParams, Method: m.Method}).DeepCopy()
+	out.QueryParams, out.Method = carried.QueryParams, carried.Method
+	return out
+}
+
+// RouteClaims implements oam.RouteClaimer: the addresses the HTTPRoute takes.
+func (c *HTTPRouteConfig) RouteClaims() []oam.RouteClaim {
+	spec := gatewayv1.HTTPRouteSpec{}
+	for _, ref := range c.ParentRefs {
+		spec.ParentRefs = append(spec.ParentRefs, ref.gateway())
+	}
+	for _, h := range c.Hostnames {
+		spec.Hostnames = append(spec.Hostnames, gatewayv1.Hostname(h))
+	}
+	for _, rule := range c.Rules {
+		var out gatewayv1.HTTPRouteRule
+		for _, match := range rule.Matches {
+			out.Matches = append(out.Matches, match.gateway())
+		}
+		spec.Rules = append(spec.Rules, out)
+	}
+	namespace := ""
+	if c.component != nil {
+		namespace = c.component.Namespace
+	}
+	return routeclaim.HTTPRoute(c.componentName, namespace, spec)
+}
+
 // Generate creates a Gateway API HTTPRoute resource.
 func (c *HTTPRouteConfig) Generate(app *stack.Application) ([]*client.Object, error) {
 	check := reachCheck{trait: "httproute", object: "HTTPRoute", component: c.componentName, namespace: app.Namespace}
@@ -1308,14 +1364,7 @@ func (c *HTTPRouteConfig) Generate(app *stack.Application) ([]*client.Object, er
 	route.Annotations = maps.Clone(c.Annotations)
 
 	for _, ref := range c.ParentRefs {
-		pr := gatewayv1.ParentReference{
-			Name: gatewayv1.ObjectName(ref.Name),
-		}
-		if ref.Namespace != "" {
-			ns := gatewayv1.Namespace(ref.Namespace)
-			pr.Namespace = &ns
-		}
-		kubernetes.AddHTTPRouteParentRef(route, pr)
+		kubernetes.AddHTTPRouteParentRef(route, ref.gateway())
 	}
 
 	for _, h := range c.Hostnames {
@@ -1328,30 +1377,7 @@ func (c *HTTPRouteConfig) Generate(app *stack.Application) ([]*client.Object, er
 		httpRule := gatewayv1.HTTPRouteRule{Name: copied.Name, Retry: copied.Retry}
 
 		for _, match := range rule.Matches {
-			httpMatch := gatewayv1.HTTPRouteMatch{}
-
-			if match.Path != nil {
-				pathType := toGatewayPathType(match.Path.Type)
-				value := match.Path.Value
-				httpMatch.Path = &gatewayv1.HTTPPathMatch{
-					Type:  &pathType,
-					Value: &value,
-				}
-			}
-
-			for _, header := range match.Headers {
-				headerType := toGatewayHeaderType(header.Type)
-				httpMatch.Headers = append(httpMatch.Headers, gatewayv1.HTTPHeaderMatch{
-					Type:  &headerType,
-					Name:  gatewayv1.HTTPHeaderName(header.Name),
-					Value: header.Value,
-				})
-			}
-
-			carried := (&gatewayv1.HTTPRouteMatch{QueryParams: match.QueryParams, Method: match.Method}).DeepCopy()
-			httpMatch.QueryParams, httpMatch.Method = carried.QueryParams, carried.Method
-
-			kubernetes.AddHTTPRouteRuleMatch(&httpRule, httpMatch)
+			kubernetes.AddHTTPRouteRuleMatch(&httpRule, match.gateway())
 		}
 
 		for _, br := range rule.BackendRefs {

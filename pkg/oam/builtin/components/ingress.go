@@ -7,6 +7,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/internal/routeclaim"
 )
 
 // IngressHandler handles OAM ingress components: the kind-named projection of
@@ -104,6 +105,11 @@ type IngressConfig struct {
 // restricts the component types it registers.
 func (c *IngressConfig) ApplyPolicy(oam.EnvironmentPolicy) error {
 	return nil
+}
+
+// RouteClaims implements oam.RouteClaimer: the addresses the Ingress takes.
+func (c *IngressConfig) RouteClaims() []oam.RouteClaim {
+	return routeclaim.Ingress(c.Name, c.Metadata.Annotations, c.Spec)
 }
 
 // Generate emits the Ingress: kure's identity-only constructor plus a deep

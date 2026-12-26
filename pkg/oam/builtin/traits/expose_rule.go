@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -109,7 +110,7 @@ var exposeDerivedNames = map[string]string{ //nolint:gosec // G101: sentences ab
 var exposeDerivedValues = map[string]string{
 	"serviceName": "The name of the component's Service, else the component name. An authored one needs servicePort beside it, so it is refused wherever servicePort is.",
 	"servicePort": "The first port of the component's Service. None is derived without a Service, from an ExternalName one, even with ports, or from a headless one with no port. An authored one is refused where the component exposes a port, or its Service is an ExternalName one or headless with no port.",
-	"rules":       "From hostnames: one rule per host on an ingress, one match-all rule on a gateway.",
+	"rules":       "From hostnames: one rule per host on an ingress, one match-all rule on a gateway. With `path`, each takes that path prefix only.",
 }
 
 // PropertySchema declares the expose trait's user-facing properties.
@@ -122,6 +123,7 @@ func (ExposeRule) PropertySchema() map[string]oam.PropertySchema {
 		"annotations":   {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Additional annotations to set on the generated resource."},
 		"rules":         {Type: oam.PropertyTypeArray, Description: "Routing rules, in the form of the class's type: an `ingress` rule (`host`, `paths`) on an IngressClass, an `httproute` rule (`name`, `matches`, `backendRefs`, `filters`, `timeouts`, `retry`) on a Gateway. A key of the other form is refused; `hostnames` alone builds on both.", Items: &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "A single rule of the form the class's type calls for."}},
 		"hostnames":     {Type: oam.PropertyTypeArray, Description: "Hostnames: gateway routes, or an ingress shorthand that expands to one rule per host when rules is absent.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "A hostname to route."}},
+		"path":          {Type: oam.PropertyTypeString, Description: "A path prefix: the route takes the requests under it alone, on each of `hostnames`, which it needs. It starts with \"/\" and holds letters, digits, \".\", \"_\", \"-\" and \"/\"; \"/\" is the same as none. Not written beside `rules`."},
 		"allowedGroups": {Type: oam.PropertyTypeArray, Description: "Groups allowed to sign in; turns on the sign-in of the class (an IngressClass with auth). Order is preserved.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "An allowed group."}},
 		"servicePort":   {Type: oam.PropertyTypeInteger, Description: "Service port to route to when the component does not expose one."},
 		"serviceName":   {Type: oam.PropertyTypeString, Description: "Service name to route to; requires servicePort to also be set."},
@@ -211,6 +213,7 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 	if !redirectWritten {
 		redirect = true
 	}
+	path := exposePath(props)
 	for _, key := range exposeConsumedByRule {
 		delete(props, key)
 	}
@@ -230,11 +233,15 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 			lctx.Warnf("the listener of the Gateway %q decides the redirect, so httpsRedirect says nothing", class.Name)
 		}
 		// hostnames shorthand: HTTPRouteHandler declares rules required, so one
-		// match-all rule stands for them. hostnames is kept, as a route matches
-		// its hostnames at the route level.
+		// rule stands for them, match-all where no path is written. hostnames is
+		// kept, as a route matches its hostnames at the route level.
 		if len(hostnameList(props)) > 0 {
 			if _, hasRules := props["rules"]; !hasRules {
-				props["rules"] = []any{map[string]any{}}
+				rule := map[string]any{}
+				if path != "" {
+					rule["matches"] = []any{map[string]any{"path": map[string]any{"type": "PathPrefix", "value": path}}}
+				}
+				props["rules"] = []any{rule}
 			}
 		}
 		emitted = oam.Trait{Type: "httproute", Properties: props}
@@ -242,7 +249,7 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 			return oam.LoweringResult{}, errors.Wrap(err, "expose trait")
 		}
 	} else {
-		built, err := exposeIngress(props, trait, class, hosts, groups, redirect, redirectWritten, component, lctx)
+		built, err := exposeIngress(props, path, trait, class, hosts, groups, redirect, redirectWritten, component, lctx)
 		if err != nil {
 			return oam.LoweringResult{}, err
 		}
@@ -266,20 +273,21 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 }
 
 // exposeIngress builds the ingress trait of an exposure on an IngressClass from
-// props, the authored properties without those the rule consumes. hosts are all
-// the host names written.
-func exposeIngress(props map[string]any, trait *oam.Trait, class oam.ClusterClass, hosts, groups []string,
+// props, the authored properties without those the rule consumes. path is the
+// path prefix written, "" for none, and hosts are all the host names written.
+func exposeIngress(props map[string]any, path string, trait *oam.Trait, class oam.ClusterClass, hosts, groups []string,
 	redirect, redirectWritten bool, component string, lctx oam.LoweringContext,
 ) (oam.Trait, error) {
 	refuse := func(field, message string) (oam.Trait, error) {
 		_, err := refuseExpose(component, field, message)
 		return oam.Trait{}, err
 	}
-	// hostnames shorthand: one rule per host (path "/" and the component service
-	// port are defaulted by IngressHandler). hostnames is no IngressHandler input.
+	// hostnames shorthand: one rule per host (path "/", where none is written,
+	// and the component service port are defaulted by IngressHandler). hostnames
+	// is no IngressHandler input.
 	if shorthand := hostnameList(props); len(shorthand) > 0 {
 		if _, hasRules := props["rules"]; !hasRules {
-			props["rules"] = expandHostnamesToIngressRules(shorthand)
+			props["rules"] = expandHostnamesToIngressRules(shorthand, path)
 		}
 	}
 	delete(props, "hostnames")
@@ -486,6 +494,23 @@ func checkExposeValues(props map[string]any, component string) error {
 			}
 		}
 	}
+	if value := props["path"]; !oam.IsNullValue(value) {
+		path, ok := value.(string)
+		if !ok {
+			return refuse("path", "path must be a string")
+		}
+		if why := refusedPath(path); why != "" {
+			return refuse("path", why)
+		}
+		if exposePath(props) != "" {
+			if !oam.IsNullValue(props["rules"]) {
+				return refuse("path", "path and rules are not written together: write the path in the rules, or leave `rules` out and name the hosts in `hostnames`")
+			}
+			if len(hostnameList(props)) == 0 {
+				return refuse("path", "path needs hostnames: the route takes that path of each of them")
+			}
+		}
+	}
 	// A list that is null or empty is refused where the groups are read.
 	if groups, ok := props["allowedGroups"].([]any); ok && slices.ContainsFunc(groups, func(g any) bool { return !named(g) }) {
 		return refuse("allowedGroups", "allowedGroups: every entry must be a group name")
@@ -627,17 +652,53 @@ func (a *exposeAnnotations) set(key, value, source string) error {
 }
 
 // expandHostnamesToIngressRules turns the hostnames shorthand into ingress rules,
-// one host per rule with a single empty path object. IngressHandler defaults the
-// path to "/" and the backend port to the component service port.
-func expandHostnamesToIngressRules(hostnames []string) []any {
+// one host per rule with a single path object: path as a prefix, or an empty
+// object for "". IngressHandler defaults the path to "/" and the backend port to
+// the component service port.
+func expandHostnamesToIngressRules(hostnames []string, path string) []any {
 	rules := make([]any, len(hostnames))
 	for i, h := range hostnames {
+		entry := map[string]any{}
+		if path != "" {
+			entry["path"], entry["pathType"] = path, "Prefix"
+		}
 		rules[i] = map[string]any{
 			"host":  h,
-			"paths": []any{map[string]any{}},
+			"paths": []any{entry},
 		}
 	}
 	return rules
+}
+
+// exposePathForm is what a `path` may hold: what ingress-nginx takes of an
+// Ingress path, all of which the Gateway API takes too.
+var exposePathForm = regexp.MustCompile(`^/[A-Za-z0-9._/-]*$`)
+
+// maxExposePath is the longest path the Gateway API takes.
+const maxExposePath = 1024
+
+// refusedPath returns why path is no path prefix, "" where it is one.
+func refusedPath(path string) string {
+	switch {
+	case len(path) > maxExposePath:
+		return fmt.Sprintf("path is %d characters long, and at most %d are taken", len(path), maxExposePath)
+	case !exposePathForm.MatchString(path):
+		return fmt.Sprintf("path %q: a path starts with \"/\" and holds letters, digits, \".\", \"_\", \"-\" and \"/\" only", path)
+	case strings.Contains(path, "//") || slices.ContainsFunc(strings.Split(path, "/"), func(s string) bool { return s == "." || s == ".." }):
+		return fmt.Sprintf("path %q: a path holds no \"//\", \".\" or \"..\" segment", path)
+	case path != "/" && strings.HasSuffix(path, "/"):
+		return fmt.Sprintf("path %q: a path prefix takes no \"/\" at its end; write %q", path, strings.TrimSuffix(path, "/"))
+	}
+	return ""
+}
+
+// exposePath returns the path prefix the trait is written with, "" for none:
+// "/" takes every request, as no `path` does.
+func exposePath(props map[string]any) string {
+	if path, _ := props["path"].(string); path != "/" {
+		return path
+	}
+	return ""
 }
 
 // boolProp reads a boolean property; ok is false when absent or not a bool.

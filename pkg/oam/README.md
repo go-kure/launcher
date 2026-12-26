@@ -294,6 +294,14 @@ See [Transform, extension and lowering](/site/content/api-reference/oam/transfor
 provide for the application: names, keys and where each is read from, never a value
 (go-kure/launcher#2078; see the guide above).
 
+`Transform` refuses an application two of whose route objects take one address
+(go-kure/launcher#2168; see
+[the traits README](builtin/traits/README.md#one-address-one-route) for what an address is). A
+config that generates a route implements `RouteClaimer` (`RouteClaims() []RouteClaim`), and
+`RouteClaimsOf` reads it through every `ConfigWrapper`. A config of a consumer's own that wraps
+another one without being a `ConfigWrapper` forwards it, or the route under it is not compared. A
+consumer's own route config that implements it is compared too.
+
 A library caller hands properties to `ComponentHandler.ToApplicationConfig`, `Transformer.Transform` and
 `Transformer.TransformWithPolicy`. It must not change memory it handed over, a pointee inside the properties
 included, until it has used the result. The `passthrough` component copies the maps, slices and arrays of its

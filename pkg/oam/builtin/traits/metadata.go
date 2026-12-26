@@ -19,6 +19,7 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin"
 	"github.com/go-kure/launcher/pkg/oam/builtin/components"
+	"github.com/go-kure/launcher/pkg/oam/internal/routeclaim"
 )
 
 // MetadataHandler handles OAM metadata traits (go-kure/launcher#1912): it stamps
@@ -206,6 +207,15 @@ func (c *metadataConfig) Generate(app *stack.Application) ([]*client.Object, err
 		p.tmpl.ObjectMeta = p.copy.ObjectMeta
 	}
 	return objects, nil
+}
+
+// RouteClaims forwards the inner route's addresses, and none where the trait
+// annotates it as a canary, which takes no address of its own.
+func (c *metadataConfig) RouteClaims() []oam.RouteClaim {
+	if routeclaim.IsCanary(c.object.Annotations) {
+		return nil
+	}
+	return c.decoratorBase.RouteClaims()
 }
 
 // PodTemplateLabels reports the labels the pod template carries once the trait

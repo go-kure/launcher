@@ -295,7 +295,42 @@ class; the type of the class decides between an `httproute` and an `ingress` tra
 IngressClass, an `httproute` rule (`name`, `matches`, `backendRefs`, `filters`, `timeouts`,
 `retry`) on a Gateway.
 A key of the other form is refused, so that no host or path is dropped. `hostnames` alone builds
-on both; a path that builds on both kinds cannot be written today.
+on both, and so does `hostnames` with `path`.
+
+- **`path`** (go-kure/launcher#2168) is a path prefix: the route takes the requests under it, on
+  each of `hostnames`, as a `Prefix` path of an Ingress or a `PathPrefix` match of an HTTPRoute.
+  It needs `hostnames` and is not written beside `rules`. It starts with `/` and holds letters,
+  digits, `.`, `_`, `-` and `/` only, at most 1024 characters, with no `//`, `.` or `..` segment
+  and no `/` at its end. `/` is the same as none. A component without `path` takes what no other
+  path of the hostname takes: the longest path wins on both kinds of class.
+
+      - name: web
+        traits:
+          - {type: expose, properties: {class: public, hostnames: [www.example.com]}}
+      - name: api
+        traits:
+          - {type: expose, properties: {class: public, hostnames: [www.example.com], path: /api}}
+
+### One address, one route
+
+`Transform` refuses an application two of whose route objects take one address, and names both
+components. An address is:
+
+- where the route attaches: an Ingress's `ingressClassName`, or a parent of an HTTPRoute (kind,
+  namespace, name, `sectionName` and `port`);
+- the host name as written (a wildcard is another host name; a route without one takes every
+  host name);
+- what the route matches: an Ingress path and its type, or an HTTPRoute path, method, headers and
+  query parameters. A `/` at the end of a prefix says nothing.
+
+This covers what `expose`, `ingress` and `httproute` emit and the `ingress` and `httproute`
+components. So two components that expose one hostname on one class each need their own `path`
+(before, such an application built, and the controller chose which component answered).
+
+Not compared: one route object that lists an address twice; an Ingress annotated
+`nginx.ingress.kubernetes.io/canary: "true"`, which takes an address beside another one on
+purpose; two parent references that reach one listener in two wordings (one naming
+`sectionName`, one not); and the routes of two applications.
 
 The class also says which host names it accepts (`hostnames`), where its traffic comes from
 (`trafficFrom`; without it the trait adds no NetworkPolicy rule for that traffic, and warns) and, on an

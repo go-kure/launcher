@@ -1,0 +1,162 @@
+# Design: paths and redirects on `expose`
+
+Status: accepted on 2026-12-25 and built in part: see "Build order" for each step. The routes were tested on two
+controllers, see "Test". What is built is described in the
+[traits README](../../pkg/oam/builtin/traits/README.md#the-expose-trait).
+
+## What an author gets
+
+An application says once which component answers which part of a hostname. It builds on an IngressClass and on a
+Gateway, whichever the Cluster Profile's class is. Before, a path had to be written in `rules`, in the words of one of
+the two.
+
+The example shows the whole design. Today `path` builds; `redirectTo` and `stripPath` do not yet.
+
+    components:
+      - name: web
+        traits:
+          - type: expose
+            properties:
+              class: public
+              hostnames: [www.example.com]
+          - type: expose
+            properties:
+              name: apex
+              class: public
+              hostnames: [example.com]
+              redirectTo: www.example.com       # example.com/x goes to www.example.com/x
+      - name: api
+        traits:
+          - type: expose
+            properties:
+              class: public
+              hostnames: [www.example.com]
+              path: /api
+              stripPath: true                   # api receives /users for /api/users
+
+## Decisions
+
+1. **Each component states its own `path`.** There is no field that names another component. Without `path`, the
+   component takes everything that no other path takes.
+2. **No field closes a path.** It was designed and tested, and it did not close the path fully; see "Not solved".
+3. **`redirectTo` sends visitors on.** A hostname keeps the rest of the address. A path sends everything below the old
+   path to that one page. Time limits are not part of this design.
+4. **`stripPath: true` cuts the path off** before the request reaches the component. Unwritten, it sees the full address.
+5. **The design is for Ingress and Gateway, never for one controller.** Where the Ingress standard has no word for a field,
+   launcher translates it for the controller that the Cluster Profile's class names. The first translation is for
+   ingress-nginx.
+6. **The short form of a consumer that has one route only does not get these fields.**
+
+## Rules
+
+- A path covers itself and everything below it: `/api` takes `/api/users`, never `/apix`. The longest path wins. There
+  are no patterns, headers or methods.
+- A class whose controller cannot do what is written stops the build. There is never half a route.
+- These stop the build, with the component and the field named:
+  - `rules` beside any of the three fields;
+  - `redirectTo` beside `stripPath` or `allowedGroups`;
+  - `stripPath` without `path`;
+  - one hostname, class and path claimed twice in the application.
+- One hostname on an IngressClass and on a Gateway is two addresses, which do not clash (go-kure/launcher#2170).
+- Where one component on a hostname asks for a sign-in and another does not, the build report says which path is open.
+- A redirect is permanent (301). One exception: a hostname redirect on ingress-nginx is temporary (302), because its permanent
+  redirect cannot keep the rest of the address.
+- The hostname in `redirectTo` is only a target, so it need not be one the class accepts.
+- An `expose` with `redirectTo` sends nothing to its component: it needs no Service or port and opens nothing in the network rules.
+
+## What launcher writes
+
+| Field | On a Gateway | On an Ingress |
+|---|---|---|
+| `path` | one HTTPRoute per `expose`, `PathPrefix` | standard: one Ingress per `expose`, `Prefix` |
+| `redirectTo` | the standard `RequestRedirect` filter | translated for the controller |
+| `stripPath` | the standard `URLRewrite` filter | translated for the controller |
+
+### The controller of an Ingress class
+
+An IngressClass class of the Cluster Profile gets one new field that names the program behind it:
+
+    - name: nginx-external
+      type: networking.k8s.io/v1/IngressClass
+      serves: [public]
+      controller: ingress-nginx
+
+The value names one exact controller, from a list that launcher owns. `ingress-nginx` is the Kubernetes project of that name
+and the only word now; any other is refused when the profile is loaded. A bare `nginx` is refused too: the NGINX Ingress
+Controller of F5 is another program with other settings. A controller joins the list with its own word, its translation and
+a test; Traefik documents that it can read the ingress-nginx settings, so its translation may be the same. The value is not
+the IngressClass object's `spec.controller`: that is free text, and a cluster that runs one controller twice gives each its
+own.
+
+`path` needs no controller. `redirectTo` and `stripPath` stop the build where the class names none; the
+message names the class and the field. Another controller is one more word with its translation, and applications do not
+change.
+
+The same field guards the sign-in. Today a class with `auth` on another controller than ingress-nginx leaves the application
+open, with no error. With the field, `allowedGroups` stops the build where the class names no controller. So a profile whose
+IngressClass has `auth` must name its controller. The HTTPS redirect is written for a known controller; otherwise the build report says that it was left out.
+
+### The ingress-nginx translation
+
+- `redirectTo` a path: the `permanent-redirect` annotation, on an Ingress of its own.
+- `redirectTo` a hostname: the `rewrite-target` annotation with the full new address, on an Ingress of its own. The
+  controller refuses a variable in `permanent-redirect`.
+- `stripPath`: the `rewrite-target` annotation.
+- `rewrite-target` makes ingress-nginx read every path of the hostname as a pattern, also those of other Ingresses. So one
+  `stripPath` or hostname redirect makes launcher write all paths of that hostname in the application as exact
+  patterns. It cannot see another application on the same hostname; the build report says so.
+
+## Build order
+
+The build started after go-kure/launcher#2076, which changes the same files. Each step is one pull request that is useful
+alone, except step 1, which is two.
+
+1. `path`, with one check over the whole application, on the finished routes: `expose` is lowered one trait at a time, and a
+   component model can add more. The check covers a path claimed twice, the sign-in report line, and
+   one certificate per hostname. **In part:** `path` and the check of a path claimed twice are built. The sign-in report
+   line and one certificate per hostname are not: until then, two components on one hostname of an IngressClass each
+   ask for a certificate of their own.
+2. The `controller` field of an IngressClass class, with the sign-in and the HTTPS redirect following it. **Not built.**
+3. `redirectTo`. A Gateway rule without a backend gets the component's Service filled in today, and the Gateway API refuses a
+   redirect beside a backend, so the build needs a way to say "no backend on purpose". **Not built.**
+4. `stripPath`. **Not built.**
+
+Then a consumer takes the new launcher release, and an example application moves from hand-written `rules` to the new fields.
+
+## To settle in the build
+
+- Step 1: which `expose` of a hostname asks for the certificate on an Ingress. Two requests for one hostname are known to
+  cause trouble with cert-manager.
+- Step 2: the name of the `controller` field.
+- Step 3: an Ingress path must name a Service even when it only redirects; which one launcher names.
+- Step 3: that a certificate can still be proven over HTTP (`/.well-known/acme-challenge/`) on a hostname that redirects.
+- Step 4: the ingress-nginx patterns ignore upper and lower case, so `/API` also matches there and not on a Gateway.
+
+## Not solved
+
+- Closing a path, such as `/admin`. A rule to a Service with nothing behind it closes the plain address, but other spellings
+  still reach the program (see "Test"), and some programs read those as `/admin`. A field that promises to close a path must
+  close all of them. Until a design does, an application opens only its public paths with `path`, or keeps its own `rules`.
+- Time limits per route.
+- Paths of two applications on one hostname are not checked against each other.
+- A component with `stripPath` that does not know its prefix sends visitors to `/login` instead of `/api/login`.
+
+## Test
+
+Run on 2026-12-25 on a throwaway cluster with ingress-nginx 1.15.1 (chart 4.15.1), with and without a default backend, and
+Cilium 1.20.5 with Gateway API 1.6.1. Traefik was not tested.
+
+| Case | ingress-nginx | Cilium Gateway |
+|---|---|---|
+| Two components on one hostname | works | works |
+| A rule that closes `/admin`: `/admin`, `/admin/users` | 503 | 503 |
+| the same rule: `/admin%2Fusers` | 503 | open; 503 with the extra pattern |
+| the same rule: `/x%2F..%2Fadmin` | 503 | open |
+| the same rule: `/Admin`, `/admin;x` | open | open |
+| Path redirect | 301 | 301 |
+| Hostname redirect that keeps the address | 302 with `rewrite-target`; `permanent-redirect` refused | 301 |
+| `stripPath` | works; `/API` matches too | works |
+| `stripPath` without patterns on the other paths | a closed `/admin` also closes `/administrator` | does not apply |
+| One path claimed by two routes | the second is refused | both accepted, and one component silently loses the path |
+
+"Open" means that the request reached the component with that address; what the program does with it is its own choice.

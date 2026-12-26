@@ -38,8 +38,10 @@ var kindTraitPairs = []struct {
 		typ: "httproute", identity: `HTTPRoute.gateway.networking.k8s.io "default/api-httproute"`,
 		trait: claimHTTPRouteTrait, object: "api-httproute",
 		traitOwner: `component "api" traits[0] "httproute" (role "httproute", its default)`,
+		// Its own host name: the trait's route takes every other one.
 		kind: `        parentRefs:
           - name: gw
+        hostnames: [edge.example.com]
         rules:
           - backendRefs:
               - name: api

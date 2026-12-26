@@ -57,7 +57,8 @@ type identityPortMapper interface {
 // N-deep wrap chain never hides an interface from a later trait or a post-build
 // phase.
 //
-// Fifteen interfaces are forwarded. The first twelve are exactly those type-asserted on
+// Sixteen interfaces are forwarded. The sixteenth, oam.RouteClaimer, is read by the
+// check that no address is claimed twice (oam/route_claims.go). The first twelve are exactly those type-asserted on
 // app.Config AFTER traits run; the thirteenth, envWriterReporter, is asserted by the Generate
 // of a later env or envFrom trait on the config it wraps, to name who wrote a variable
 // first (env.go), the fourteenth, oam.ObjectRenderer, by the Generate of the
@@ -85,7 +86,7 @@ type identityPortMapper interface {
 // so is its extension layout.LayoutIntentAugmenter, for the same reason.
 //
 // Every method is defined unconditionally, so an embedding decorator ALWAYS
-// satisfies all fifteen. Call sites must therefore test the returned VALUE, not the
+// satisfies all sixteen. Call sites must therefore test the returned VALUE, not the
 // interface's presence. Nine already do this correctly and must stay that way:
 // the metrics allowance reads WritesNetworkPolicy's answer,
 // resolveServiceName (ingress.go) checks for a non-empty name,
@@ -252,6 +253,12 @@ func (d decoratorBase) ComponentName() string {
 	return ""
 }
 
+// RouteClaims forwards the addresses of the route the inner config generates
+// (oam.RouteClaimer), or none when it generates no route. Without this forward,
+// a decorating trait on a route component (metadata) hides the route from the
+// check that no address is claimed twice.
+func (d decoratorBase) RouteClaims() []oam.RouteClaim { return oam.RouteClaimsOf(d.Inner) }
+
 // EnvWriters forwards the env variables the env traits wrapped inside this config
 // write (envWriterReporter), or none when the inner config carries no env trait. An env
 // trait adds its own entry on top of what this returns.
@@ -347,7 +354,7 @@ func checkStatefulSetClaimTemplate(obj client.Object, name, source, hint string)
 }
 
 // decoratedConfig is the method set every decoratorBase-embedding decorator
-// satisfies unconditionally: Generate, plus decoratorBase's fifteen forwards
+// satisfies unconditionally: Generate, plus decoratorBase's sixteen forwards
 // (Validate, SetFluxNamespace, FluxNamespaceReads, ServicePort,
 // BackendServiceName, ServicePortName, ServiceAccountName, RenderedObjects,
 // NonRWXClaim, ServiceRoutingTarget, PodTemplateLabels, IdentityTargetPorts,
@@ -356,7 +363,7 @@ func checkStatefulSetClaimTemplate(obj client.Object, name, source, hint string)
 // stack.ApplicationConfig — because embedding an interface-typed field
 // promotes only that interface's own declared method set, not the full
 // method set of the dynamic value stored in it: a field typed as plain
-// stack.ApplicationConfig would silently drop the fifteen decoratorBase forwards
+// stack.ApplicationConfig would silently drop the sixteen decoratorBase forwards
 // the moment wrapIfAugmenter actually wraps, reintroducing Task 1's bug for
 // every future component whose inner config implements LayoutAugmenter.
 type decoratedConfig interface {
@@ -376,6 +383,7 @@ type decoratedConfig interface {
 	oam.ComponentNamed
 	envWriterReporter
 	networkPolicyWriter
+	oam.RouteClaimer
 }
 
 // augmentingDecorator adds AugmentLayout to an outer decorator only when the

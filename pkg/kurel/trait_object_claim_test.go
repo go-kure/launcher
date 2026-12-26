@@ -43,6 +43,15 @@ const (
 `
 )
 
+// onHost returns the route trait on a host name of its own, so that two routes
+// of an application do not claim one address.
+func onHost(trait, host string) string {
+	if strings.Contains(trait, "- type: httproute") {
+		return trait + "            hostnames: [" + host + "]\n"
+	}
+	return strings.Replace(trait, "shop.example.com", host, 1)
+}
+
 // claimCiliumTrait is a cilium-networkpolicy trait, whose `name` is required.
 func claimCiliumTrait(name string) string {
 	return `        - type: cilium-networkpolicy
@@ -83,16 +92,16 @@ func TestTraitObjectClaim_TwoTraitsNameOneObject(t *testing.T) {
 	}{
 		{
 			name: "ingress",
-			web:  claimIngressTrait + "            name: api-ingress\n", api: claimIngressTrait,
-			off: claimIngressTrait,
+			web:  onHost(claimIngressTrait, "web.example.com") + "            name: api-ingress\n", api: claimIngressTrait,
+			off: onHost(claimIngressTrait, "web.example.com"),
 			want: `name collision: Ingress.networking.k8s.io "default/api-ingress" is named by ` +
 				`component "web" traits[0] "ingress" (role "ingress", set by name) and by ` +
 				`component "api" traits[0] "ingress" (role "ingress", its default); give one of them another name`,
 		},
 		{
 			name: "httproute",
-			web:  claimHTTPRouteTrait + "            name: api-httproute\n", api: claimHTTPRouteTrait,
-			off: claimHTTPRouteTrait,
+			web:  onHost(claimHTTPRouteTrait, "web.example.com") + "            name: api-httproute\n", api: claimHTTPRouteTrait,
+			off: onHost(claimHTTPRouteTrait, "web.example.com"),
 			want: `name collision: HTTPRoute.gateway.networking.k8s.io "default/api-httproute" is named by ` +
 				`component "web" traits[0] "httproute" (role "httproute", set by name) and by ` +
 				`component "api" traits[0] "httproute" (role "httproute", its default); give one of them another name`,
@@ -160,7 +169,7 @@ func TestTraitObjectClaim_SameTraitTwiceOnOneComponent(t *testing.T) {
 		t.Errorf("err = %v\nwant it to contain %q", err, want)
 	}
 	// A `name` sets them apart.
-	named := claimIngressTrait + "            name: web-internal\n"
+	named := onHost(claimIngressTrait, "internal.example.com") + "            name: web-internal\n"
 	if err := buildErr(t, claimWorkload("web", claimIngressTrait+named)); err != nil {
 		t.Errorf("a named second ingress trait: %v, want it accepted", err)
 	}
