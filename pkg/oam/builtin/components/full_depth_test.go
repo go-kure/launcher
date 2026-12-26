@@ -24,9 +24,36 @@ import (
 //
 // What is still open is listed in testdata/full_depth_gaps.txt, one line per
 // component type and topmost open path. The file only shrinks: an open path it
-// does not list fails, and so does a line that is no longer open.
+// does not list fails, and so does a line that is no longer open. A path that is
+// open for good is not a gap: fullDepthFree names it with its reason.
 
 const fullDepthGapFile = "testdata/full_depth_gaps.txt"
+
+// fullDepthFree are the paths published open for good, per "<component> <path>".
+var fullDepthFree = map[string]string{
+	"helm values":               freeHelmValues,
+	"helm secretValues":         freeHelmValues,
+	"helmtemplate values":       freeHelmValues,
+	"helmtemplate secretValues": freeHelmValues,
+	"passthrough object":        "one Kubernetes object of any kind, so no field is known in advance",
+
+	"helm endpoints[].selector.matchLabels":         freeSelectorLabels,
+	"helmrelease endpoints[].selector.matchLabels":  freeSelectorLabels,
+	"helmtemplate endpoints[].selector.matchLabels": freeSelectorLabels,
+
+	"hardened-cronjob jobTemplate.spec.scheduling.disruptionMode.all":     freeChoice,
+	"hardened-cronjob jobTemplate.spec.scheduling.disruptionMode.single":  freeChoice,
+	"hardened-cronjob jobTemplate.spec.scheduling.schedulingPolicy.basic": freeChoice,
+	"hardened-job scheduling.disruptionMode.all":                          freeChoice,
+	"hardened-job scheduling.disruptionMode.single":                       freeChoice,
+	"hardened-job scheduling.schedulingPolicy.basic":                      freeChoice,
+}
+
+const (
+	freeHelmValues     = "the keys of a Helm value tree are the chart's own"
+	freeSelectorLabels = "a null entry is refused, and a typed map drops it first, which would widen the selector"
+	freeChoice         = "a choice written as {}: it has no field"
+)
 
 // fullDepthOwnShape are the component types whose schema is launcher's own
 // although enumKindTypes names types for them: the schema alone holds them.
@@ -159,6 +186,7 @@ func TestComponentSchemas_FullDepth(t *testing.T) {
 
 	var open []string
 	usedLeftOut := map[string]bool{}
+	usedFree := map[string]bool{}
 	for _, kind := range slices.Sorted(maps.Keys(schemas)) {
 		p, ok := schemas[kind].(oam.PropertySchemaProvider)
 		if !ok {
@@ -227,7 +255,17 @@ func TestComponentSchemas_FullDepth(t *testing.T) {
 			usedLeftOut[kind+"."+path] = true
 		}
 		for _, path := range w.open {
-			open = append(open, kind+" "+path)
+			line := kind + " " + path
+			if _, free := fullDepthFree[line]; free {
+				usedFree[line] = true
+				continue
+			}
+			open = append(open, line)
+		}
+	}
+	for line := range fullDepthFree {
+		if !usedFree[line] {
+			t.Errorf("fullDepthFree names %q, which is not open", line)
 		}
 	}
 	for key := range fullDepthLeftOut {

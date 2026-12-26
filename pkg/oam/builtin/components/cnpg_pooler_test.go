@@ -55,6 +55,22 @@ func generateCnpgPooler(t *testing.T, c *components.CnpgPoolerConfig) *cnpgv1.Po
 	return pooler
 }
 
+// A Go caller may hand the template's name as any value that writes a string:
+// the schema check takes it, as the decode does.
+func TestCnpgPooler_TemplateNameGoValue(t *testing.T) {
+	name := "pooler-pod"
+	props := minimalPooler()
+	props["template"] = map[string]any{"metadata": map[string]any{"name": &name}}
+	app := &oam.Application{Spec: oam.ApplicationSpec{Components: []oam.Component{{Name: "db-pooler", Type: "cnpg-pooler", Properties: props}}}}
+	h := &components.CnpgPoolerHandler{}
+	if _, err := oam.NewTransformer(map[string]oam.ComponentHandler{"cnpg-pooler": h}, nil).ValidateAuthoredProperties(app); err != nil {
+		t.Fatalf("ValidateAuthoredProperties: %v", err)
+	}
+	if got := generateCnpgPooler(t, newCnpgPooler(t, props)).Spec.Template.ObjectMeta.Name; got != name {
+		t.Errorf("template name = %q, want %q", got, name)
+	}
+}
+
 func TestCnpgPoolerHandler_CanHandle(t *testing.T) {
 	h := &components.CnpgPoolerHandler{}
 	if !h.CanHandle("cnpg-pooler") {

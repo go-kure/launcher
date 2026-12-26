@@ -2,6 +2,7 @@ package components
 
 import (
 	"maps"
+	"reflect"
 	"slices"
 
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
@@ -155,9 +156,10 @@ func (h *CnpgPoolerHandler) declaredSchema() map[string]oam.PropertySchema {
 	template := obj("Pod template for the PgBouncer pods. Environment policy applies to it: host namespaces, hostPath volumes, privilege, capabilities, image registries and cpu/memory maxima.")
 	template.GatedPaths = podTemplateGatedPaths()
 	template.ValueGatedPaths = podTemplateValueGatedPaths()
-	// Its metadata takes labels and annotations, as cnpgv1.Metadata does, and
-	// its spec the pod's fields less the ones the Pooler's Deployment refuses.
+	// Its metadata takes name, labels and annotations, as cnpgv1.Metadata does,
+	// and its spec the pod's fields less the ones the Pooler's Deployment refuses.
 	template.Properties, template.GoValue = podTemplateFields("activeDeadlineSeconds"), true
+	template.Properties["metadata"].Properties["name"] = oam.PropertySchema{Type: oam.PropertyTypeString, GoValue: true, Description: apiFieldDoc(reflect.TypeFor[cnpgv1.Metadata](), "name")}
 	template = setEmptyEnums(template, "template", cnpgPoolerRefusedEmpty())
 	return oam.DeclareBounds(map[string]oam.PropertySchema{
 		"cluster":            required(obj("Required. Reference to the CloudNativePG Cluster the pooler serves: {name: <cluster>}. The name must differ from this pooler's own.")),

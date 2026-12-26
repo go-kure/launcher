@@ -64,7 +64,7 @@ func TestPodSchemas_CoverAPITypes(t *testing.T) {
 		published[tc.kind] = true
 		t.Run(tc.kind, func(t *testing.T) {
 			schema := handlers[tc.kind].(oam.PropertySchemaProvider).PropertySchema()
-			w := &apiWalk{t: t, leftOut: tc.leftOut, used: map[string]bool{}}
+			w := &apiWalk{t: t, leftOut: tc.leftOut, used: map[string]bool{}, namesPod: tc.kind == "cnpg-pooler"}
 			if tc.property == "" {
 				w.fields("", tc.typ, schema)
 			} else {
@@ -100,6 +100,8 @@ type apiWalk struct {
 	t       *testing.T
 	leftOut []string
 	used    map[string]bool
+	// namesPod: the template's metadata.name reaches the object.
+	namesPod bool
 }
 
 // node holds one published node to the API type it describes.
@@ -124,10 +126,15 @@ func (w *apiWalk) node(path string, typ reflect.Type, node oam.PropertySchema) {
 		w.typed(path, node, oam.PropertyTypeString)
 		return
 	case reflect.TypeFor[metav1.ObjectMeta]():
-		// Only the two maps an author writes are described; the rest stays open.
+		// Only the two maps an author writes are described, and the name a
+		// kind writes to its object; the rest stays open.
 		w.typed(path, node, oam.PropertyTypeObject)
-		if got := slices.Sorted(maps.Keys(node.Properties)); !slices.Equal(got, []string{"annotations", "labels"}) {
-			w.t.Errorf("%s: describes %v, want annotations and labels", path, got)
+		want := []string{"annotations", "labels"}
+		if w.namesPod && path == "template.metadata" {
+			want = append(want, "name")
+		}
+		if got := slices.Sorted(maps.Keys(node.Properties)); !slices.Equal(got, want) {
+			w.t.Errorf("%s: describes %v, want %v", path, got, want)
 		}
 		return
 	}

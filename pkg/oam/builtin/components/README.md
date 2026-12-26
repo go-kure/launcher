@@ -36,8 +36,13 @@ property they require the fields the kind's API requires, under an optional pare
 [Required fields the published schema carries](https://github.com/go-kure/launcher/blob/main/site/content/api-reference/oam-components/conventions.md#required-fields-the-published-schema-carries)).
 A value outside a fixed set is refused by the schema check. The fields a kind refuses
 are not declared. Only genuine escape-hatch fields (`passthrough.object`,
-`manifests`/`crd` inline content) and key→value maps whose keys are data (`nodeSelector`,
-`resources.requests`/`limits`) take any key by design. The `probes`, `lifecycle` and `volumes`
+`manifests`/`crd` inline content), the Helm `values` and `secretValues` trees, whose keys are
+the chart's (`secretValues` refuses a `global` below its top level), and key→value maps whose
+keys are data (`nodeSelector`, `resources.requests`/`limits`) are left open by design. `oci`'s three
+source references and each `helm` `valuesFrom` entry are published with the fields of the kind
+they are passed to (see
+[Launcher's own types](https://github.com/go-kure/launcher/blob/main/site/content/api-reference/oam-components/conventions.md#launchers-own-types)).
+The `probes`, `lifecycle` and `volumes`
 of `webservice`, `worker` and `role-deployment` declare every field a document may write below
 them; their objects stay open, and the parser refuses an unknown key (see
 [Workload types](https://github.com/go-kure/launcher/blob/main/site/content/api-reference/oam-components/conventions.md#workload-types)). The

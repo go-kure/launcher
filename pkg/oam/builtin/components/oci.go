@@ -142,7 +142,7 @@ func ociSourceSchema() map[string]oam.PropertySchema {
 		"name":       {Type: oam.PropertyTypeString, Description: "Name of the generated OCIRepository, in place of the component name (or of <document>-source-<digest> for a source several components share), used as written. The source is then generated on its own, apart from the Kustomization: it carries none of the component's annotations and traits. It must differ from every component name of the document; components that write the same name share the source only when their url, version, interval and registry access (secretRef, provider, insecure, certSecretRef, proxySecretRef, serviceAccountName) are the same. Not with objectName."},
 		"objectName": {Type: oam.PropertyTypeString, Description: "Name of the OCIRepository this component keeps to itself, in place of the component name, used as written. Unlike name, it leaves the source with the component: the source is deployed with the Kustomization and carries the component's annotations and its prune-protection and force-replace traits. A component that writes it keeps its own source, also when another component has the same source. Not with name."},
 	}
-	terminal := (&OCIRepositoryHandler{}).declaredSchema()
+	terminal := (&OCIRepositoryHandler{}).PropertySchema()
 	for _, key := range ociSourceAccessKeys {
 		schema := terminal[key]
 		schema.Description = "Passed as written to the generated " + schema.Description

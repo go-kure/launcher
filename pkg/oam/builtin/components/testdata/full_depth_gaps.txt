@@ -5,11 +5,6 @@
 # Flux and Flux Operator: descriptions come from the CRDs (go-kure/launcher#2069).
 # cert-manager, External Secrets, CloudNativePG, Prometheus operator: descriptions come from each operator's CRDs (go-kure/launcher#2069).
 # MariaDB, VictoriaMetrics, Cilium, MetalLB, Garage, VolSync: descriptions come from each operator's CRDs (go-kure/launcher#2069).
-# launcher's own component kinds: no API type to derive from; each needs its fields declared by hand (go-kure/launcher#2069).
-
-helmrelease endpoints[].selector.matchLabels
-
-cnpg-pooler template.metadata.name
 
 vl-cluster vlstorage.claimTemplates[].status
 vl-cluster vlstorage.storage.volumeClaimTemplate.status
@@ -40,36 +35,6 @@ vm-distributed zones[].remoteWrite
 vm-distributed zones[].vmagent
 vm-distributed zones[].vmcluster
 vm-distributed zones[].vmsingle
-
-hardened-cronjob annotations
-hardened-cronjob jobTemplate.spec.scheduling.disruptionMode.all
-hardened-cronjob jobTemplate.spec.scheduling.disruptionMode.single
-hardened-cronjob jobTemplate.spec.scheduling.schedulingPolicy.basic
-hardened-cronjob labels
-hardened-daemonset annotations
-hardened-daemonset labels
-hardened-deployment annotations
-hardened-deployment labels
-hardened-job annotations
-hardened-job labels
-hardened-job scheduling.disruptionMode.all
-hardened-job scheduling.disruptionMode.single
-hardened-job scheduling.schedulingPolicy.basic
-hardened-statefulset annotations
-hardened-statefulset labels
-helm endpoints[].selector.matchLabels
-helm secretValues
-helm values
-helm valuesFrom[]
-helmtemplate endpoints[].selector.matchLabels
-helmtemplate secretValues
-helmtemplate values
-oci source.certSecretRef
-oci source.proxySecretRef
-oci source.secretRef
-passthrough object
-tls-certificate annotations
-tls-certificate labels
 vl-agent claimTemplates[].status
 vl-agent storage.volumeClaimTemplate.status
 vm-anomaly claimTemplates[].status

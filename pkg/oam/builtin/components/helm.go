@@ -229,9 +229,8 @@ func (HelmRule) schema() map[string]oam.PropertySchema {
 		"driftDetection":      helmActionSchema("driftDetection", "HelmRelease spec.driftDetection. Refused under delivery: template."),
 		"install":             helmActionSchema("install", "HelmRelease spec.install: Helm install options. Refused under delivery: template."),
 		"upgrade":             helmActionSchema("upgrade", "HelmRelease spec.upgrade: Helm upgrade options. Refused under delivery: template."),
-		"valuesFrom": {Type: oam.PropertyTypeArray, Description: "HelmRelease spec.valuesFrom: ConfigMaps or Secrets supplying values. Refused under delivery: template.", Items: &oam.PropertySchema{
-			Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "One values reference (kind, name, valuesKey, targetPath, optional, literal). With literal: true the value at targetPath is set as one string, not parsed as Helm --set syntax; it has no effect without targetPath.",
-		}},
+		"valuesFrom": {Type: oam.PropertyTypeArray, Description: "HelmRelease spec.valuesFrom: ConfigMaps or Secrets supplying values. Refused under delivery: template.",
+			Items: helmValuesFromItem()},
 		oam.HookGroupNamePrefixProperty:     str(hookGroupNamePrefixDescription + " Under delivery: template only; refused under delivery: flux, where a HelmRelease installs the chart and no hook-group layout exists."),
 		oam.LayoutKustomizationNameProperty: str(layoutKustomizationNameDescription + " Under delivery: template only; refused under delivery: flux, where the HelmRelease is applied with the bundle and the component has no layout of its own."),
 		scopeOverridesKey:                   scopeOverridesSchema("Explicit scope entries for kinds the chart renders under delivery: template, taking precedence over kure's own guess (not over a kind the Kubernetes API itself scopes; contradicting a CRD the chart renders is an error). A rendered object of a kind stated Namespaced that carries no namespace gets the application namespace; one of a kind stated Cluster is left as rendered. Refused under delivery: flux, where Helm creates the objects in the cluster."),
@@ -239,6 +238,14 @@ func (HelmRule) schema() map[string]oam.PropertySchema {
 		// forwarded to the terminals, so the lowered output does not change.
 		chartEndpointsKey: chartEndpointsSchema(),
 	}, helmBounds()), helmDerivedNames, helmDerivedValues)
+}
+
+// helmValuesFromItem is one valuesFrom entry with the fields the helmrelease
+// kind publishes for it, since the entry is passed on to that kind.
+func helmValuesFromItem() *oam.PropertySchema {
+	item := *(&HelmReleaseHandler{}).PropertySchema()["valuesFrom"].Items
+	item.Description = "One values reference (kind, name, valuesKey, targetPath, optional, literal). With literal: true the value at targetPath is set as one string, not parsed as Helm --set syntax; it has no effect without targetPath."
+	return &item
 }
 
 // helmProperties is what the strict decode checks; helmOwnedKeys are split off

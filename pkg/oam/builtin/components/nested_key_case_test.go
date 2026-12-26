@@ -10,6 +10,7 @@ import (
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	barmanapi "github.com/cloudnative-pg/barman-cloud/pkg/api"
 	helmv2 "github.com/fluxcd/helm-controller/api/v2"
+	fluxmeta "github.com/fluxcd/pkg/apis/meta"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -118,11 +119,22 @@ var nestedKeyOtherTypes = map[string]reflect.Type{
 	"hardened-job":         reflect.TypeFor[batchv1.JobSpec](),
 	"hardened-statefulset": reflect.TypeFor[appsv1.StatefulSetSpec](),
 	"helm":                 reflect.TypeFor[helmv2.HelmReleaseSpec](),
+	"oci":                  reflect.TypeFor[ociDecodedProperties](),
 	"postgresql":           reflect.TypeFor[postgresqlDecodedProperties](),
 	"tls-certificate":      reflect.TypeFor[certv1.CertificateSpec](),
 	// The source objects of a volume are fields of corev1.Volume.
 	"webservice": reflect.TypeFor[corev1.PodSpec](),
 	"worker":     reflect.TypeFor[corev1.PodSpec](),
+}
+
+// ociDecodedProperties are the oci component's blocks whose keys the
+// ocirepository it lowers into decodes: its source's references.
+type ociDecodedProperties struct {
+	Source struct {
+		SecretRef      *fluxmeta.LocalObjectReference `json:"secretRef"`
+		CertSecretRef  *fluxmeta.LocalObjectReference `json:"certSecretRef"`
+		ProxySecretRef *fluxmeta.LocalObjectReference `json:"proxySecretRef"`
+	} `json:"source"`
 }
 
 // foldingNodes returns the paths under schema whose declared keys the document

@@ -191,14 +191,14 @@ func (r DerivedDefaultsRule) PropertySchema() map[string]oam.PropertySchema {
 		DerivedKind: oam.DerivedName,
 		Description: "The name of the object this component generates, in place of the component name, as on the kind " + r.t.kind + ".",
 	}
-	m[oam.ObjectLabelsProperty] = oam.PropertySchema{
+	m[oam.ObjectLabelsProperty] = withStringValues(oam.PropertySchema{
 		Type: oam.PropertyTypeObject, AdditionalProperties: true,
 		Description: "Labels for the object this component generates, as a map of strings, as on the kind " + r.t.kind + ". They go on the object's own metadata only.",
-	}
-	m[oam.ObjectAnnotationsProperty] = oam.PropertySchema{
+	})
+	m[oam.ObjectAnnotationsProperty] = withStringValues(oam.PropertySchema{
 		Type: oam.PropertyTypeObject, AdditionalProperties: true,
 		Description: "Annotations for the object this component generates, as a map of strings, as on the kind " + r.t.kind + ". They go on the object's own metadata only.",
-	}
+	})
 	return m
 }
 

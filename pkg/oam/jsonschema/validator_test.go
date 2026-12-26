@@ -259,12 +259,17 @@ var refusedAsWritten = map[string]struct {
 	withoutNulls bool
 	reason       string
 }{
-	everyKey + "main-db":     {withoutNulls: true, reason: everyKeyNulls},
-	everyKey + "restored-db": {withoutNulls: true, reason: everyKeyNulls},
+	everyKey + "main-db":        {withoutNulls: true, reason: everyKeyNulls},
+	everyKey + "restored-db":    {withoutNulls: true, reason: everyKeyNulls},
+	ownKinds + "artifact-plain": {withoutNulls: true, reason: everyKeyNulls},
+	ownKinds + "cache":          {withoutNulls: true, reason: everyKeyNulls},
+	ownKinds + "web":            {withoutNulls: true, reason: everyKeyNulls},
+	ownKinds + "web-tls":        {withoutNulls: true, reason: everyKeyNulls},
 }
 
 const (
 	everyKey      = "../../kurel/testdata/postgresql-every-key/app.yaml: component "
+	ownKinds      = "../../kurel/testdata/own-kinds-every-key/app.yaml: component "
 	everyKeyNulls = "writes null to pin that the build reads it as not written"
 )
 

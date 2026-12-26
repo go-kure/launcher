@@ -27,7 +27,8 @@ name of the HelmRelease object, see below), `scopeOverrides`,
 template` only, see below), and the HelmRelease keys `interval`, `releaseName`,
 `targetNamespace`, `driftDetection`, `install`, `upgrade`, `valuesFrom`. The
 schema declares the fields of `driftDetection`, `install` and `upgrade` as the
-`helmrelease` schema does, and requires none of them.
+`helmrelease` schema does, and requires none of them. Each `valuesFrom` entry
+declares the fields a `helmrelease`'s does, `kind` and `name` required.
 
 **`scopeOverrides`** states the scope of a kind the chart renders, for
 `delivery: template`: the list of `{apiVersion, kind, scope}` the `helmtemplate`
@@ -1578,6 +1579,9 @@ see below), the source's registry access `source.secretRef`, `source.provider`,
 `source.insecure`, `source.certSecretRef`, `source.proxySecretRef` and
 `source.serviceAccountName`, `version` (tag or `sha256:…`), `path`, `prune`,
 `interval`, `targetNamespace`, `wait`, `healthChecks`.
+
+The schema publishes each of the three references with the `name` it takes, as
+`ocirepository` does.
 
 `wait` and `healthChecks` are opt-in readiness settings for the delivery
 Kustomization. A document in which neither requests anything — `wait` absent or
