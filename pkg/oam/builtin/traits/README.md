@@ -448,8 +448,8 @@ The class also says which host names it accepts (`hostnames`), where its traffic
 (`trafficFrom`; without it the trait adds no NetworkPolicy rule for that traffic, and warns; a
 route with `redirectTo` has no such traffic) and, on an
 IngressClass, which sign-in it offers (`auth`) and which controller runs it (`controller`, only
-`ingress-nginx`: `auth`, `redirectTo` and `stripPath` need it, and the HTTPS redirect annotations
-are written only with it). The trait refuses these properties, each with
+`ingress-nginx`: `auth`, `redirectTo` and `stripPath` need it, and the trait writes the HTTPS
+redirect annotations only with it). The trait refuses these properties, each with
 where its value is stated: `controllerType`, `ingressClassName`, `gatewayName` and `gatewayNamespace`
 (write `class`); `certManagerClusterIssuer` (a ClusterIssuer class); `allowedHostnameWildcard`
 (`hostnames` on the class, `zones` on the ClusterIssuer); `authURL`, `authSigninURL` and
@@ -528,8 +528,9 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
   that a decoded document does not have, at any depth (a typed map or slice, a named string).
 - **`httpsRedirect`** (default `true`) writes `ssl-redirect` and `force-ssl-redirect` on an
   Ingress with TLS whose class states `controller: ingress-nginx`. Under a class with no
-  `controller` neither is written, also not for a written `true` or `false`: the class's
-  controller decides, and the build report says so for each route. ingress-nginx on its default
+  `controller` the trait writes neither, also not for a written `true` or `false`: the class's
+  controller decides, the build report says so for each route, and an annotation of either key
+  that you write is kept. ingress-nginx on its default
   settings still sends plain HTTP to HTTPS there; `httpsRedirect: false` does not reach it, and
   neither does the redirect where its ConfigMap sets `ssl-redirect: "false"`. On a Gateway the
   listener decides, and a written value draws a warning.

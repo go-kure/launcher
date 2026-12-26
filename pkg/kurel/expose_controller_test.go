@@ -45,7 +45,7 @@ func TestExposeController_SignInFromACaller(t *testing.T) {
 }
 
 const (
-	redirectLineNone = `the IngressClass "plain" names no controller, so no HTTPS redirect annotation is written and the controller decides; ` +
+	redirectLineNone = `the IngressClass "plain" names no controller, so launcher writes no HTTPS redirect annotation and the controller decides; ` +
 		"if the class runs ingress-nginx, state controller: ingress-nginx on it"
 	redirectLineTrue = `the IngressClass "plain" names no controller, so httpsRedirect: true is not written and the controller decides; ` +
 		"if the class runs ingress-nginx, state controller: ingress-nginx on it"
@@ -99,12 +99,13 @@ func TestExposeController_Redirect(t *testing.T) {
 
 	t.Run("an authored annotation is kept", func(t *testing.T) {
 		props := host + ", " + annotation("nginx.ingress.kubernetes.io/ssl-redirect", "false")
-		docs, _ := buildExpose(t, exposeTrait(props), plainIssued)
+		docs, report := buildExpose(t, exposeTrait(props), plainIssued)
 		_, annotations := ingressOf(t, docs)
 		wantAnnotations(t, annotations, map[string]string{
 			"cert-manager.io/cluster-issuer":           "letsencrypt",
 			"nginx.ingress.kubernetes.io/ssl-redirect": "false",
 		})
+		wantLines(t, report, redirectLineNone)
 	})
 }
 
