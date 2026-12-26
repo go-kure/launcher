@@ -907,6 +907,12 @@ rule on them is that a copy recording no host is a miss, as for a `url`. Kure ap
 copy (a manifest pinned by digest, the chart layer's digest, a chart that loads); any other answer, an
 error of the source included, is a miss and the chart is fetched.
 
+**Stopping a fetch** (go-kure/launcher#1559). `manifestConfig` and `HelmTemplateConfig` implement
+`oam.CancellationBound`. A `url` request ends when the context is done, and the contexts handed to
+the `oam.ContentSource` derive from it. A chart render stops between its steps and during an OCI
+pull; an HTTP repository download and the rendering of a template run to their end first. See
+[Stopping a transform](/site/content/api-reference/oam/pipeline.md#stopping-a-transform).
+
 **The address a fetch connects to** (go-kure/launcher#1994). The `url` of a `manifests` or `crd`
 component (`getURL`) and the chart of a `helm` component under template delivery or a `helmtemplate`
 component (`chartSource.renderOptions`) are fetched under a check that refuses a connection to a

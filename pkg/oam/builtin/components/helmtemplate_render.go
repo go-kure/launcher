@@ -2,6 +2,7 @@ package components
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -69,6 +70,9 @@ type chartSource struct {
 	ScopeOverrides map[schema.GroupVersionKind]manifest.ScopeResult
 	Content        oam.ContentSource
 	InternalHosts  []string
+	// Cancellation is the context the config was given (oam.CancellationBound);
+	// nil for none.
+	Cancellation context.Context
 }
 
 // renderOptions turns the release name and the namespace into kure render
@@ -92,10 +96,17 @@ type chartSource struct {
 // other authority, an archive an index names, a redirect or a registry hop, is the
 // server's, and it can carry what the server was sent, so that refusal reads
 // "chart fetch refused: <reason>".
+//
+// s.Cancellation, when set, stops the render as helm.WithContext does: between
+// its steps and during an OCI pull, not during an HTTP repository download or
+// the rendering of a template.
 func (s chartSource) renderOptions() []helm.RenderOption {
 	opts := []helm.RenderOption{
 		helm.WithAddressCheck(s.checkAddress),
 		helm.WithURLCheck(s.checkURL),
+	}
+	if s.Cancellation != nil {
+		opts = append(opts, helm.WithContext(s.Cancellation))
 	}
 	if s.ReleaseName != "" {
 		opts = append(opts, helm.WithReleaseName(s.ReleaseName))
@@ -539,6 +550,10 @@ func renderChartGroups(renderFn renderChartFunc, componentType, name string, src
 		var refusal *chartRefusal
 		if errors.As(err, &refusal) {
 			err = refusal
+		} else if src.Cancellation != nil && src.Cancellation.Err() != nil {
+			// The caller stopped the render: say so, and keep nothing of kure's
+			// text, which can hold what the server chose.
+			err = src.Cancellation.Err()
 		} else {
 			err = chartFetchFailure(err, src)
 		}

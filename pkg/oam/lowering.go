@@ -1,6 +1,7 @@
 package oam
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -470,6 +471,17 @@ func (l LoweringContext) ModelBuildTimeout() time.Duration {
 	return l.Namer.modelBuildTimeout
 }
 
+// Cancellation is the context that stops the transform or the lowering under way
+// (TransformContext.Cancellation), for a rule or a provider whose own work can
+// take long. It is never nil: context.Background where the caller gave none and
+// where no transform made the allocator.
+func (l LoweringContext) Cancellation() context.Context {
+	if l.Namer == nil || l.Namer.cancellation == nil {
+		return context.Background()
+	}
+	return l.Namer.cancellation
+}
+
 // HasNamingHook reports whether a name ResolveName or ResolveMemberName resolves
 // without an authored name may be the TransformContext.Naming hook's answer
 // rather than the default. A rule that reads another component of Document and
@@ -547,6 +559,9 @@ type NameAllocator struct {
 	// the query for the outputs of a component builds its own context but shares
 	// the run state of its parent.
 	modelBuildTimeout time.Duration
+	// cancellation is TransformContext.Cancellation on the allocator of a run,
+	// carried as modelBuildTimeout is: LoweringContext.Cancellation reads it.
+	cancellation context.Context
 	// runState is what a rule keeps for the whole run: LoweringContext.RunState.
 	runState map[any]any
 	// lowered holds the object names lowering rules resolved, in the order they
@@ -1403,6 +1418,7 @@ func (t *Transformer) runLowering(seed []loweringDoc, ctx TransformContext) ([]l
 	if namer == nil {
 		namer = NewNameAllocator()
 		namer.modelBuildTimeout = ctx.ModelBuildTimeout
+		namer.cancellation = ctx.Cancellation
 	}
 	var chain []LoweringStep
 	cur := seed
@@ -1411,6 +1427,9 @@ func (t *Transformer) runLowering(seed []loweringDoc, ctx TransformContext) ([]l
 	for round := 0; ; round++ {
 		if round >= MaxLoweringDepth {
 			return nil, &LoweringError{Origin: culprit, Chain: chain, Cause: ErrLoweringDepthExceeded}
+		}
+		if err := ctx.canceled(); err != nil {
+			return nil, err
 		}
 		// Every rule dispatched below this point belongs to this round — see the
 		// NameAllocator.round doc comment for why Reserve needs to know it.
@@ -1821,6 +1840,9 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 	var pendingPolicies []ApplicationPolicy
 
 	for i := range doc.Spec.Components {
+		if err := ctx.canceled(); err != nil {
+			return false, nil, err
+		}
 		comp := doc.Spec.Components[i]
 		// A component that was itself emitted by a round-N component/trait-position
 		// rule already carries its own stamped authored origin (set at the emission
@@ -2198,6 +2220,9 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 
 	newPolicies := make([]ApplicationPolicy, 0, len(doc.Spec.Policies))
 	for i := range doc.Spec.Policies {
+		if err := ctx.canceled(); err != nil {
+			return false, nil, err
+		}
 		pol := doc.Spec.Policies[i]
 		// Same fallback as compOrigin/traitOrigin above: a policy already stamped by an
 		// earlier round (emitted from a component/trait-position rule, then re-claimed

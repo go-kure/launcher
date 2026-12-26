@@ -2,6 +2,7 @@ package oam
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -31,6 +32,19 @@ func (ctx TransformContext) checkModelBuildTimeout() error {
 
 // TransformContext carries per-transform state passed to the pipeline.
 type TransformContext struct {
+	// Cancellation stops the transform or the lowering once it is done
+	// (go-kure/launcher#1559): the call returns no result and an error that
+	// matches the context's own under errors.Is. It is looked at between steps,
+	// between components and between lowering rounds, and it stops a fetch of a
+	// URL under way. A chart render stops between its steps and stops an OCI pull
+	// under way; an HTTP chart repository download and the rendering of a
+	// template run to their end first. So does a lowering rule, a handler or a
+	// hook of the caller's that reads no context: a rule reads it from
+	// LoweringContext.Cancellation, a config from CancellationBound. Nothing is
+	// left running afterwards. Nil, the default, is context.Background: nothing
+	// can stop the call.
+	Cancellation context.Context
+
 	ClusterID   string
 	TenantID    string
 	Environment string
@@ -278,6 +292,10 @@ type TransformContext struct {
 	// peers is what a trait that names a peer by component reads (peerSource),
 	// set once every component has its config. Internal only.
 	peers peerSource
+	// bound collects the configs this transform handed Cancellation to
+	// (bindCancellation), which it unbinds before it returns. Internal only: nil
+	// where the caller gave no context.
+	bound *[]CancellationBound
 }
 
 // subAppDecoration is one decorating trait of one component and the
@@ -828,6 +846,7 @@ func (t *Transformer) componentEndpoints(comp *Component, application string, na
 			}
 			namer.runState = parent.runState
 			namer.modelBuildTimeout = parent.modelBuildTimeout
+			namer.cancellation = parent.cancellation
 		}
 		eps, err = named.EndpointsNamed(comp, LoweringContext{Component: comp, Namer: namer, application: application, imageLevel: ImageLevelAny, sourceLevel: sourceLevel, selectors: scope})
 	} else if ep, ok := provider.(EndpointProvider); ok {
@@ -1011,8 +1030,35 @@ type transformHook struct {
 }
 
 // transform is the body of TransformWithPolicy. A nil hook is that method,
-// unchanged; a hook observes the transform where transformHook says.
+// unchanged; a hook observes the transform where transformHook says. Every entry
+// that transforms passes here, so this is where a done ctx.Cancellation is
+// looked at before and after the steps.
 func (t *Transformer) transform(app *Application, ctx TransformContext, hook *transformHook) (*stack.Cluster, *PolicyResult, error) {
+	if ctx.Cancellation == nil {
+		return t.transformSteps(app, ctx, hook)
+	}
+	if ctxErr := ctx.canceled(); ctxErr != nil {
+		return nil, nil, stoppedError("transform", ctxErr, nil)
+	}
+	var bound []CancellationBound
+	ctx.bound = &bound
+	// Deferred, so a panic unbinds too.
+	defer func() {
+		for _, b := range bound {
+			b.SetCancellation(context.Background())
+		}
+	}()
+	cluster, result, err := t.transformSteps(app, ctx, hook)
+	// Also after a success: a step may have swallowed the cancel, as a content
+	// source whose lookup fails reads as a miss.
+	if ctxErr := ctx.canceled(); ctxErr != nil {
+		return nil, nil, stoppedError("transform", ctxErr, err)
+	}
+	return cluster, result, err
+}
+
+// transformSteps is transform without the look at ctx.Cancellation around it.
+func (t *Transformer) transformSteps(app *Application, ctx TransformContext, hook *transformHook) (*stack.Cluster, *PolicyResult, error) {
 	// A lowering rule whose declared targets are not registered is refused here,
 	// whether or not this document uses it (Seal).
 	if err := t.Seal(); err != nil {
@@ -1126,6 +1172,7 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	ctx.nameClaims.hook = ctx.Naming
 	ctx.nameClaims.emit = ctx.EmitHook
 	ctx.nameClaims.modelBuildTimeout = ctx.ModelBuildTimeout
+	ctx.nameClaims.cancellation = ctx.Cancellation
 	docs, err := t.lower(app, ctx)
 	if err != nil {
 		return nil, nil, err
@@ -1199,6 +1246,9 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	}
 
 	// Phase 2: apply OAM policies (placement overrides, dependency graph).
+	if err := ctx.canceled(); err != nil {
+		return nil, nil, err
+	}
 	policyResult, err := t.applyPolicies(app, entries)
 	if err != nil {
 		return nil, nil, err
@@ -1258,6 +1308,9 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 		if hook.stop {
 			return cluster, policyResult, nil
 		}
+	}
+	if err := ctx.canceled(); err != nil {
+		return nil, nil, err
 	}
 	// Two route objects must not take one address (go-kure/launcher#2168).
 	if err := checkRouteClaims(cluster, componentMap); err != nil {
@@ -1330,6 +1383,9 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	// generates with its component (go-kure/launcher#788) and holds it to the
 	// consumer's reserved metadata keys (go-kure/launcher#790) and to the
 	// policy's object kinds (go-kure/launcher#922).
+	if err := ctx.canceled(); err != nil {
+		return nil, nil, err
+	}
 	if err := markComponentOwnership(cluster, order, *ctx.traitSubApps, scope, reservedKeys, objectKinds, ctx.TargetVersion, ctx.FeatureGates, ctx.podLayers); err != nil {
 		return nil, nil, err
 	}
@@ -1412,6 +1468,9 @@ func (ctx TransformContext) selectorScope(application string) selectorScope {
 func (t *Transformer) createApplications(app *Application, namespace string, ctx TransformContext) ([]componentEntry, error) {
 	entries := make([]componentEntry, 0, len(app.Spec.Components))
 	for i, component := range app.Spec.Components {
+		if err := ctx.canceled(); err != nil {
+			return nil, err
+		}
 		handler := t.findComponentHandler(component.Type)
 		if handler == nil {
 			return nil, &TransformError{Message: fmt.Sprintf("no handler for Component Kind %q (component %q%s)", component.Type, component.Name, emittedBy(component.origin))}
@@ -1514,6 +1573,8 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 		if err != nil {
 			return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
 		}
+		// Before anything below renders: ApplyPolicy of a chart does.
+		ctx.bindCancellation(config)
 
 		// Here, on the handler's own config: a trait decorator wraps it later.
 		if named, ok := config.(ApplicationNameSetter); ok {
@@ -1733,6 +1794,9 @@ func (t *Transformer) applyTraits(app *Application, entries []componentEntry, bu
 		origins = make(map[*stack.Application]subAppOrigin)
 	}
 	for _, e := range entries {
+		if err := ctx.canceled(); err != nil {
+			return err
+		}
 		subApps, err := t.applyEntryTraits(app, e, entries, bundle, ctx, origins)
 		if err != nil {
 			return err

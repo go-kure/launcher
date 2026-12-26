@@ -1,6 +1,7 @@
 package components
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -331,6 +332,10 @@ type HelmTemplateConfig struct {
 	// resolve to a non-public address. Empty means none.
 	internalHosts []string
 
+	// cancellation is the context the config was given (oam.CancellationBound),
+	// carried by every chartSource as internalHosts is; nil for none.
+	cancellation context.Context
+
 	// renderChart renders the chart. ToApplicationConfig sets helm.RenderChart,
 	// which a nil value also means; tests inject a stub.
 	renderChart renderChartFunc
@@ -376,8 +381,12 @@ func (c *HelmTemplateConfig) source() (chartSource, error) {
 			return chartSource{}, errors.Errorf("%s: the scope override for %s %s is neither Namespaced nor Cluster", helmTemplateType, gvk.GroupVersion().String(), gvk.Kind)
 		}
 	}
-	return chartSource{URL: c.SourceURL, Kind: kind, Chart: c.Chart, Version: c.Version, Values: c.Values, SecretValues: c.SecretValues, Namespace: c.Namespace, ReleaseName: releaseName, ScopeOverrides: c.ScopeOverrides, InternalHosts: c.internalHosts}, nil
+	return chartSource{URL: c.SourceURL, Kind: kind, Chart: c.Chart, Version: c.Version, Values: c.Values, SecretValues: c.SecretValues, Namespace: c.Namespace, ReleaseName: releaseName, ScopeOverrides: c.ScopeOverrides, InternalHosts: c.internalHosts, Cancellation: c.cancellation}, nil
 }
+
+// SetCancellation implements oam.CancellationBound: the chart is rendered under
+// ctx.
+func (c *HelmTemplateConfig) SetCancellation(ctx context.Context) { c.cancellation = ctx }
 
 // ensureRendered checks c and renders its chart, once: Generate and
 // AugmentLayout share the render (chartRender.render).

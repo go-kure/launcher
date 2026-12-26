@@ -40,6 +40,8 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 		"Naming":                   "travels on the run's NameAllocator (hook), which each site sets as Namer",
 		"EmitHook":                 "travels on the run's NameAllocator (emit), which each site sets as Namer",
 		"ModelBuildTimeout":        "travels on the run's NameAllocator (modelBuildTimeout), which each site sets as Namer",
+		"Cancellation":             "travels on the run's NameAllocator (cancellation), which each site sets as Namer",
+		"bound":                    "engine state of the generation step",
 		"PackageBuild":             "read by the transform after lowering; a rule lowers the same either way",
 		"NetworkPolicies":          "read by the transform after synthesis; a rule lowers the same either way",
 		"names":                    "engine state of the generation step",

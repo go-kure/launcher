@@ -73,6 +73,10 @@ func (c *Compiled) ManifestInlines(tr *oam.Transformer, sc Scope, naming func(oa
 	}
 	exp, err := c.expand(tr, sc, naming, componentName)
 	if err != nil {
+		// An evaluation sc.Ctx stopped reads as one past the deadline; say which it was.
+		if stopped := parent.Err(); stopped != nil {
+			return nil, errors.Wrap(stopped, "model: manifest inlines")
+		}
 		return nil, err
 	}
 	size, err := propertyBytes(exp.comps, exp.traits)

@@ -103,6 +103,18 @@ func (t *Transformer) LowerRaws(raws []json.RawMessage, ctx TransformContext) ([
 // input is claimed, the steps are nil; on error, they are nil and the
 // LoweringError's Chain carries the failing document's steps.
 func (t *Transformer) LowerRawsWithSteps(raws []json.RawMessage, ctx TransformContext) ([]json.RawMessage, []LoweringStep, error) {
+	if ctxErr := ctx.canceled(); ctxErr != nil {
+		return nil, nil, stoppedError("lowering", ctxErr, nil)
+	}
+	out, steps, err := t.lowerRaws(raws, ctx)
+	if ctxErr := ctx.canceled(); ctxErr != nil {
+		return nil, nil, stoppedError("lowering", ctxErr, err)
+	}
+	return out, steps, err
+}
+
+// lowerRaws is LowerRawsWithSteps without the look at ctx.Cancellation around it.
+func (t *Transformer) lowerRaws(raws []json.RawMessage, ctx TransformContext) ([]json.RawMessage, []LoweringStep, error) {
 	if err := ctx.checkModelBuildTimeout(); err != nil {
 		return nil, nil, err
 	}
@@ -122,6 +134,9 @@ func (t *Transformer) LowerRawsWithSteps(raws []json.RawMessage, ctx TransformCo
 	var preReserved []reservedIdentity
 	groups := t.rawClaimedGroups()
 	for i, raw := range raws {
+		if err := ctx.canceled(); err != nil {
+			return nil, nil, err
+		}
 		var env documentEnvelope
 		if err := yaml.Unmarshal(raw, &env); err != nil {
 			// Not this pass's error to report: the caller's own parser produces
@@ -294,6 +309,7 @@ func (t *Transformer) LowerRawsWithSteps(raws []json.RawMessage, ctx TransformCo
 func (t *Transformer) lowerRawRound(seed []loweringDoc, ctx TransformContext, preReserved []reservedIdentity) ([]loweringDoc, [][]LoweringStep, error) {
 	namer := NewNameAllocator()
 	namer.modelBuildTimeout = ctx.ModelBuildTimeout
+	namer.cancellation = ctx.Cancellation
 	for _, r := range preReserved {
 		if err := namer.Reserve(r.name, r.origin); err != nil {
 			return nil, nil, &LoweringError{Origin: r.origin, Cause: err}
@@ -305,6 +321,9 @@ func (t *Transformer) lowerRawRound(seed []loweringDoc, ctx TransformContext, pr
 	out := make([]loweringDoc, 0, len(seed))
 	chains := make([][]LoweringStep, len(seed))
 	for i, d := range seed {
+		if err := ctx.canceled(); err != nil {
+			return nil, nil, err
+		}
 		// Seeds are independent authored documents, so an error's Chain is this
 		// seed's own steps only — never an earlier seed's (D7).
 		emitted, steps, err := t.lowerRawOnce(d, ctx, namer, 0)

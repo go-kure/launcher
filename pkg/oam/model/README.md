@@ -825,6 +825,12 @@ inside a transform only: a query for the outputs of a model component made outsi
 (`ComponentOutputs`, `ComponentOutputsNamed`) renders under its own budget and keeps the default, because
 neither function takes a transform context. The other limits of a build are constants.
 
+A caller's context stops a comprehension too (go-kure/launcher#1559): `TransformContext.Cancellation`
+in a transform, the `ctx` of `Package.Expand` and `Scope.Ctx` of `ManifestInlines`. The call then
+fails with an error that matches that context's own under `errors.Is`, not with `ErrLimit`. The one
+query for endpoints a transform makes for a trait that names a peer by component renders under its
+own budget and is not stopped.
+
 The byte limit is a proxy and is named for what it measures: the size of the emitted properties.
 launcher puts no limit on the size of a build's rendered YAML: a `Transform` returns the cluster and not
 its YAML, so a caller that writes the output bounds it where it needs a bound. `kurel build` writes its

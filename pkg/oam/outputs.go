@@ -213,6 +213,7 @@ func outputsOf(p OutputProvider, comp *Component, application string, naming fun
 		}
 		namer.runState = parent.runState
 		namer.modelBuildTimeout = parent.modelBuildTimeout
+		namer.cancellation = parent.cancellation
 	}
 	decls, err := p.Outputs(comp, LoweringContext{Component: comp, Namer: namer, application: application, imageLevel: level, sourceLevel: sourceLevel, selectors: comp.selectors})
 	if err != nil {
