@@ -388,22 +388,41 @@ func TestVMDepth_RefusesNewSets(t *testing.T) {
 // an object, is refused as a value of another type, and that a null one builds
 // what leaving it out builds.
 func TestVMDepth_RefusesScalarVPA(t *testing.T) {
-	build := func(section map[string]any) (string, error) {
-		return buildWorkload("vm-cluster", map[string]any{"retentionPeriod": "30d", "vmstorage": section})
+	zoned := func(cluster, store string) func(map[string]any) map[string]any {
+		return func(section map[string]any) map[string]any {
+			part := map[string]any{"spec": map[string]any{store: section}}
+			return map[string]any{"zones": []any{map[string]any{"name": "a", cluster: part}}}
+		}
 	}
-	if _, err := build(map[string]any{"vpa": "auto"}); err == nil || !strings.Contains(err.Error(), "vmstorage.vpa") {
-		t.Errorf("err = %v, want vmstorage.vpa refused", err)
-	}
-	without, err := build(map[string]any{})
-	if err != nil {
-		t.Fatalf("build without vpa: %v", err)
-	}
-	null, err := build(map[string]any{"vpa": nil})
-	if err != nil {
-		t.Fatalf("build with a null vpa: %v", err)
-	}
-	if null != without {
-		t.Errorf("a null vpa builds:\n%s\nwant what leaving it out builds:\n%s", null, without)
+	for _, tc := range []struct {
+		kind, at string
+		props    func(section map[string]any) map[string]any
+	}{
+		{"vm-cluster", "vmstorage.vpa", func(section map[string]any) map[string]any {
+			return map[string]any{"retentionPeriod": "30d", "vmstorage": section}
+		}},
+		{"vm-distributed", "zones[0].vmcluster.spec.vmstorage.vpa", zoned("vmcluster", "vmstorage")},
+		{"vl-distributed", "zones[0].vlcluster.spec.vlstorage.vpa", zoned("vlcluster", "vlstorage")},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			build := func(section map[string]any) (string, error) {
+				return buildWorkload(tc.kind, tc.props(section))
+			}
+			if _, err := build(map[string]any{"vpa": "auto"}); err == nil || !strings.Contains(err.Error(), tc.at) {
+				t.Errorf("err = %v, want %s refused", err, tc.at)
+			}
+			without, err := build(map[string]any{})
+			if err != nil {
+				t.Fatalf("build without vpa: %v", err)
+			}
+			null, err := build(map[string]any{"vpa": nil})
+			if err != nil {
+				t.Fatalf("build with a null vpa: %v", err)
+			}
+			if null != without {
+				t.Errorf("a null vpa builds:\n%s\nwant what leaving it out builds:\n%s", null, without)
+			}
+		})
 	}
 }
 

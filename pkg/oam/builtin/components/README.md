@@ -1465,9 +1465,11 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     `vl-cluster`, `vl-distributed`, `vt-single`, `vt-agent` and `vt-cluster` publish the fields
     below the top level too (`withAPIDepth`), with descriptions, the CRD's fixed sets, and a
     required mark on each published field the build refuses left out. Where a CRD leaves an object
-    open, the fields below it gain no fixed set (`TestVMKinds_KeepSetsAndMarks`). `vpa` stays an
-    open object, in a pod section too; what else has no schema is named, with its reason, in
-    `fullDepthLeftOut` (`full_depth_test.go`).
+    open, the fields below it gain no fixed set (`TestVMKinds_KeepSetsAndMarks`), and a
+    distributed kind publishes none of its CRD's sets that it did not publish before (a zone's
+    `trafficMode` keeps its own), since the build takes other values. `vpa` stays an open object,
+    in a pod section too; what else has no schema is named, with its reason, in `fullDepthLeftOut`
+    (`full_depth_test.go`).
   - The policy walks the decoded value: every `ResourceRequirements` (cpu and memory
     maxima), each container of `containers` and `initContainers` (image registry, privileged,
     capabilities, and a credential header in a probe or lifecycle hook where the policy forbids

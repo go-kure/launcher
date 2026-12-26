@@ -141,11 +141,11 @@ var fullDepthLeftOut = map[string]string{
 	"resourcesetinputprovider.defaultValues": leftOutAnyJSON,
 
 	// The open values of the VictoriaMetrics kinds.
-	"vl-distributed.vmauth.spec.httpRoute.extraRules":                 leftOutAnyJSON,
-	"vm-alertmanager-config.receivers[].jira_configs[].custom_fields": leftOutAnyJSON,
-	"vm-alertmanager-config.route.routes":                             leftOutAnyJSON,
-	"vm-auth.httpRoute.extraRules":                                    leftOutAnyJSON,
-	"vm-distributed.vmauth.spec.httpRoute.extraRules":                 leftOutAnyJSON,
+	"vl-distributed.vmauth.spec.httpRoute.extraRules":                 leftOutAnyJSONEntries,
+	"vm-alertmanager-config.receivers[].jira_configs[].custom_fields": leftOutAnyJSONEntries,
+	"vm-alertmanager-config.route.routes":                             leftOutAnyJSONEntries,
+	"vm-auth.httpRoute.extraRules":                                    leftOutAnyJSONEntries,
+	"vm-distributed.vmauth.spec.httpRoute.extraRules":                 leftOutAnyJSONEntries,
 
 	// Published without a value type (apiUntypedMaps).
 	"fluxcd-kustomization.commonMetadata.annotations":            leftOutNullWritten,
@@ -186,14 +186,16 @@ var fullDepthLeftOut = map[string]string{
 }
 
 const (
-	leftOutNullEntry    = "a null entry must be refused, and a typed map drops it"
-	leftOutNullWritten  = "a null entry is written as \"\", and a typed map drops it"
-	leftOutTypeMeta     = "the kind writes apiVersion and kind"
-	leftOutMetadata     = "authored on the component, not in properties"
-	leftOutAnyJSON      = "any JSON value: a node of type object would refuse a scalar the API takes"
-	leftOutLabels       = "a label is an object or a short string, and a union holds no object member"
-	leftOutNodeSelector = "refused: a CiliumNetworkPolicy takes no node selector"
-	leftOutSecretUser   = "refused by the API server: the VolSync CRD does not declare it"
+	leftOutNullEntry   = "a null entry must be refused, and a typed map drops it"
+	leftOutNullWritten = "a null entry is written as \"\", and a typed map drops it"
+	leftOutTypeMeta    = "the kind writes apiVersion and kind"
+	leftOutMetadata    = "authored on the component, not in properties"
+	leftOutAnyJSON     = "any JSON value: a node of type object would refuse a scalar the API takes"
+	// The list or map itself could be published; an entry has no one type.
+	leftOutAnyJSONEntries = "its entries are any JSON value, which no one node type takes"
+	leftOutLabels         = "a label is an object or a short string, and a union holds no object member"
+	leftOutNodeSelector   = "refused: a CiliumNetworkPolicy takes no node selector"
+	leftOutSecretUser     = "refused by the API server: the VolSync CRD does not declare it"
 )
 
 // fullDepthPodLeftOut are the paths the pod templates leave out, per component.

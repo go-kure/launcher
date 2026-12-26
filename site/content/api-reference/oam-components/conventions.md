@@ -240,9 +240,10 @@ published there.
 full depth too, with descriptions and the fixed sets of the VictoriaMetrics operator's CRDs, and a
 required mark on each published field the build refuses left out, under an open object too.
 Some of those CRDs leave an object open: `affinity`, the `serviceScrapeSpec` of a kind that has
-one (`vt-agent` excepted), and the parts of a distributed kind's zone, of its `zoneCommon` and its
-`vmauth`. The fields below an open object are published with their types and gain no fixed set
-from this.
+one (`vt-agent` excepted), and, of a distributed kind, the database `spec` and the `remoteWrite` of
+a zone and of `zoneCommon`. The fields below an open object are published with their types and gain
+no fixed set from this. Nor do the agent and load balancer specs of a distributed kind, although its
+CRD declares sets there: the build takes another value.
 
 The schemas of `vm-distributed` and `vl-distributed` are large, over 4 MiB each as compact JSON,
 those of `vm-cluster`, `vl-cluster` and `vt-cluster` over 1 MiB, and `vm-estimator`'s is over
@@ -254,15 +255,16 @@ outside a set the CRD has, and the schema did not publish before (`logLevel`,
 `logFormat`), is refused by the schema check, where the build took it and only the API server
 refused it. The sets published before, `updateStrategy` among them, keep their values, and the
 check now matches a key of an open object in any letter case, so a wrong value under
-`image.PullPolicy` is refused as one under `image.pullPolicy` is, where the build took it.
+`image.PullPolicy` is refused as one under `image.pullPolicy` is, and so is one under a zone's
+`TrafficMode`, where the build took it.
 
 Some values have no schema below them. `vpa` is published as an open object, although the CRDs
 declare its fields, in a pod section of a cluster or distributed kind or of `vm-estimator` too.
 `vm-alertmanager-config`'s `route.routes` and `receivers[].jira_configs[].custom_fields`, and the
 `httpRoute.extraRules` of `vm-auth` and of a distributed kind's `vmauth.spec`, are not published,
 and the object that holds each stays open:
-`routes` and `extraRules` are lists whose entries are any JSON value, and `custom_fields` is an
-object whose values are. A claim template's `status` is not published, as on every kind.
+the entries of the lists `routes` and `extraRules`, and the values of `custom_fields`, have no one
+type. A claim template's `status` is not published, as on every kind.
 
 ### VolSync kinds
 
