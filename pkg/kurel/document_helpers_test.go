@@ -116,10 +116,12 @@ func renderDocument(path, profilePath string, models []string, lines io.Writer) 
 			_, _ = fmt.Fprintln(lines, "warning:", message)
 		},
 	})
-	if err != nil {
+	// Whatever Render hands back with an error reaches the caller, so that a
+	// case can tell that it handed back no manifests.
+	if result == nil {
 		return nil, err
 	}
-	return result.YAML, nil
+	return result.YAML, err
 }
 
 // yamlFiles is every *.yaml file of dir, in name order; none where dir does

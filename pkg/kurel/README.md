@@ -15,7 +15,7 @@ res, err := kurel.Render(t, kurel.RenderInput{
 // res.Applications, res.Objects, res.YAML
 ```
 
-`Render` takes a parsed `Application`; no command calls it. A package is built with `Build` (below,
+`Render` takes a parsed `Application`; no `kurel` command calls it. A package is built with `Build` (below,
 "Building a package"), which runs the same pipeline.
 
 `RenderInput.PackageName` and `PackageVersion` are the package an application was built from. With a name

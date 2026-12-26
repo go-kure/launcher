@@ -54,6 +54,12 @@ A build that fails writes nothing to stdout and leaves the file of -f as it was.
 func runBuild(cmd *cobra.Command, dir string, opts *buildOptions) error {
 	ctx := cmd.Context()
 
+	// An unset variable of a script gives an empty value, which would otherwise
+	// build for "default". The library refuses an empty name itself.
+	if cmd.Flags().Changed("namespace") && opts.namespace == "" {
+		return errors.New(`-n needs a namespace; leave the flag out for "default"`)
+	}
+
 	pkg, err := loadPackage(ctx, cmd.CommandPath(), dir)
 	if err != nil {
 		return err

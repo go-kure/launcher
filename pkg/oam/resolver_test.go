@@ -250,7 +250,8 @@ func TestResolveParameters_StructuredDefault(t *testing.T) {
 }
 
 // A time in an array or object parameter keeps its written offset, as a value and
-// as a key, whatever the zone of the process.
+// as a key, supplied or a default, in a block and in a flow mapping, whatever the
+// zone of the process.
 func TestResolveParameters_StructuredValueKeepsATimeAsWritten(t *testing.T) {
 	const written = "2026-03-28T00:00:00+01:00"
 	machine := time.Local
@@ -271,9 +272,16 @@ func TestResolveParameters_StructuredValueKeepsATimeAsWritten(t *testing.T) {
 					t.Fatalf("read %s: %v", value, err)
 				}
 				schema := []oam.ParameterDecl{{Name: "p", PropertySchema: oam.PropertySchema{Type: typ}}}
-				out := resolveOK(t, "x: ${p}\n", schema, map[string]any{"p": supplied})
-				if !strings.Contains(string(out), written) {
-					t.Errorf("%s, %s: the offset of %s is lost:\n%s", zone, typ, value, out)
+				withDefault := []oam.ParameterDecl{{Name: "p", PropertySchema: oam.PropertySchema{Type: typ, Default: supplied}}}
+				for _, tmpl := range []string{"x: ${p}\n", `x: {y: "${p}"}` + "\n"} {
+					for from, out := range map[string][]byte{
+						"supplied": resolveOK(t, tmpl, schema, map[string]any{"p": supplied}),
+						"default":  resolveOK(t, tmpl, withDefault, nil),
+					} {
+						if !strings.Contains(string(out), written) {
+							t.Errorf("%s, %s %s in %q: the offset of %s is lost:\n%s", zone, from, typ, tmpl, value, out)
+						}
+					}
 				}
 			}
 		}

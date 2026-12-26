@@ -77,10 +77,7 @@ source revision as this site.
 
 - Add traits (ingress, certificate, scaler) — see the [Trait Handlers](../api-reference/oam-traits/).
 - Explore component types — see the [Component Handlers](../api-reference/oam-components/).
-- Declare component ordering and tier placement with
-  application policies (dependency, placement) — see the
-  [Policy Handlers](../api-reference/oam-policies/). `kurel build` validates them, but its
-  manifest output does not show their effect: they shape the bundle tree a caller renders
-  into Flux resources.
+- Set the output order of components with a `dependency` policy — see the
+  [Policy Handlers](../api-reference/oam-policies/).
 - Inputs, `--values` and `--set` — see the full [kurel CLI reference](../api-reference/kurel-cli/).
 - Browse runnable [Examples](examples/).

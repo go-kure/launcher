@@ -221,7 +221,8 @@ for f in "${files[@]}"; do
           continue
         fi
         count[build]=$((count[build] + 1))
-        if grep -qE '^kind:[[:space:]]+Package[[:space:]]*$' "$body"; then
+        # The kind may be quoted or carry a comment.
+        if grep -qE "^kind:[[:space:]]+[\"']?Package[\"']?([[:space:]]+#.*)?[[:space:]]*\$" "$body"; then
           # A package is a directory: the fence is its one document.
           need_kurel
           mkdir -p "$out/$n.d"
