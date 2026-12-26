@@ -264,8 +264,9 @@ it, also where a CRD declares its fields, in a pod section of a cluster or distr
 `vm-alertmanager-config`'s `route.routes` and `receivers[].jira_configs[].custom_fields`, and the
 `httpRoute.extraRules` of `vm-auth` and of a distributed kind's `vmauth.spec`, are not published,
 and the object that holds each stays open:
-the build takes any JSON type as an entry of the lists `routes` and `extraRules`, and as a value of
-`custom_fields`. A claim template's `status` is not published, as on every kind.
+the build takes any JSON type but null as an entry of the lists `routes` and `extraRules`, and as a
+value of `custom_fields`. A null entry of those lists is refused, and a null value of
+`custom_fields` is dropped. A claim template's `status` is not published, as on every kind.
 
 ### VolSync kinds
 
