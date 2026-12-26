@@ -60,6 +60,7 @@ func (c *Compiled) ManifestInlines(tr *oam.Transformer, sc Scope, naming func(oa
 		return nil, errors.Wrap(err, "model: manifest inlines")
 	}
 	budget := newBuildBudget(timeout)
+	budget.caller = parent
 	ctx, cancel := context.WithTimeout(parent, max(budget.remaining(), time.Nanosecond))
 	defer cancel()
 	sc.Ctx, sc.budget, sc.ignoreWhen = ctx, budget, true

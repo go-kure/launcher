@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"encoding/json"
 	"sync"
 	"time"
@@ -49,6 +50,9 @@ type buildBudget struct {
 	bytes      int
 	deadline   time.Time
 	timeout    time.Duration
+	// caller is set by ManifestInlines, whose own context the LoweringContext of
+	// its output queries does not carry: a model such a query renders runs under it.
+	caller context.Context
 }
 
 type budgetKey struct{}

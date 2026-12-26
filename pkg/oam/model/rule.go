@@ -320,7 +320,11 @@ func (r *Rule) renderFor(name string, props map[string]any, self Self, lctx oam.
 	// the same budget. The context stops a long comprehension at the deadline of the build, or
 	// once the caller's context is done.
 	budget := lctx.RunState(budgetKey{}, func() any { return newBuildBudget(lctx.ModelBuildTimeout()) }).(*buildBudget)
-	ctx, cancel := context.WithTimeout(lctx.Cancellation(), max(budget.remaining(), time.Nanosecond))
+	caller := lctx.Cancellation()
+	if budget.caller != nil {
+		caller = budget.caller
+	}
+	ctx, cancel := context.WithTimeout(caller, max(budget.remaining(), time.Nanosecond))
 	defer cancel()
 	// The application is the name a Naming hook is asked in the build.
 	sc := Scope{Inputs: inputs, Self: self, Ctx: ctx, budget: budget, filled: record}
@@ -340,7 +344,7 @@ func (r *Rule) renderFor(name string, props map[string]any, self Self, lctx oam.
 	exp, err := c.expand(r.t, sc, lctx.NamingHook(), componentName)
 	if err != nil {
 		// An evaluation the caller stopped reads as one past the deadline; say which it was.
-		if stopped := lctx.Cancellation().Err(); stopped != nil {
+		if stopped := caller.Err(); stopped != nil {
 			return nil, nil, errors.Wrapf(stopped, "model: %s", r.m.Key())
 		}
 		if refused := failedCheck(err, name, lctx); refused != nil {

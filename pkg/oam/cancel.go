@@ -37,8 +37,9 @@ func (ctx TransformContext) bindCancellation(config any) {
 		return
 	}
 	if b, ok := config.(CancellationBound); ok {
-		b.SetCancellation(ctx.Cancellation)
+		// Recorded first, so a setter that panics is unbound too.
 		*ctx.bound = append(*ctx.bound, b)
+		b.SetCancellation(ctx.Cancellation)
 	}
 }
 
@@ -48,7 +49,8 @@ func (ctx TransformContext) bindCancellation(config any) {
 // where it says something else: an address a fetch refused is reported in place
 // of a timeout, and a person still has to read it.
 func stoppedError(what string, ctxErr, stepErr error) error {
-	if stepErr == nil || errors.Is(stepErr, ctxErr) {
+	// By text, not errors.Is: a step that wraps ctxErr may say what it was doing.
+	if stepErr == nil || stepErr.Error() == ctxErr.Error() {
 		return errors.Wrapf(ctxErr, "%s stopped", what)
 	}
 	return errors.Errorf("%s stopped: %w (%s)", what, ctxErr, stepErr.Error())

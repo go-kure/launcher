@@ -83,7 +83,12 @@ func TestCancellation_StopsAURLFetch(t *testing.T) {
 	defer cancel()
 	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		cancel()
-		<-r.Context().Done()
+		// Well under the client's own timeout, which would end the request too.
+		select {
+		case <-r.Context().Done():
+		case <-time.After(10 * time.Second):
+			t.Error("the request was not ended by the cancel")
+		}
 	}))
 	err := peerTransform(srv.URL, oam.TransformContext{Cancellation: ctx})
 	srv.Close()
