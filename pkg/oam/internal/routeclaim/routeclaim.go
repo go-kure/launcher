@@ -47,6 +47,8 @@ func Ingress(component string, annotations map[string]string, spec networkingv1.
 				path, kind = prefix(path), "prefix"
 			case networkingv1.PathTypeExact:
 				kind = "exact"
+			case networkingv1.PathTypeImplementationSpecific:
+				// The controller reads it, so it is compared as written.
 			}
 			claims = append(claims, oam.RouteClaim{
 				Component: component, Class: class, Host: rule.Host,
@@ -130,6 +132,8 @@ func match(m gatewayv1.HTTPRouteMatch) string {
 		value, kind = prefix(value), "prefix"
 	case gatewayv1.PathMatchExact:
 		kind = "exact"
+	case gatewayv1.PathMatchRegularExpression:
+		// A pattern is compared as written.
 	}
 	out := "path " + strconv.Quote(value) + " (" + kind + ")"
 	if m.Method != nil {
