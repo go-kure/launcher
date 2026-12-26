@@ -1,0 +1,41 @@
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: User
+metadata:
+  labels:
+    launcher.gokure.dev/application: shop
+    launcher.gokure.dev/component: app
+    launcher.gokure.dev/part: app
+  name: app
+  namespace: default
+spec:
+  cleanupPolicy: Delete
+  host: '%'
+  mariaDbRef:
+    name: mdb
+    namespace: db
+    waitForIt: true
+  maxUserConnections: 20
+  passwordSecretKeyRef:
+    key: password
+    name: app-password
+  requeueInterval: 1m
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Grant
+metadata:
+  labels:
+    launcher.gokure.dev/application: shop
+    launcher.gokure.dev/component: app-grant
+    launcher.gokure.dev/part: app-grant
+  name: app-grant
+  namespace: default
+spec:
+  database: shop
+  grantOption: true
+  mariaDbRef:
+    name: mdb
+  privileges:
+  - SELECT
+  - INSERT
+  table: '*'
+  username: app

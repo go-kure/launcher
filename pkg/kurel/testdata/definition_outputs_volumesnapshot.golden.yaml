@@ -1,0 +1,27 @@
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshot
+metadata:
+  labels:
+    launcher.gokure.dev/application: shop
+    launcher.gokure.dev/component: snap
+    launcher.gokure.dev/part: snap
+  name: snap
+  namespace: default
+spec:
+  source:
+    persistentVolumeClaimName: data
+  volumeSnapshotClassName: fast
+---
+apiVersion: snapshot.storage.k8s.io/v1
+deletionPolicy: Retain
+driver: csi.example
+kind: VolumeSnapshotClass
+metadata:
+  labels:
+    launcher.gokure.dev/application: shop
+    launcher.gokure.dev/component: class
+    launcher.gokure.dev/part: class
+  name: class
+parameters:
+  tier: fast
+  zone: a
