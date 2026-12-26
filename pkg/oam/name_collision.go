@@ -59,8 +59,8 @@ type NameCollisionMember struct {
 	// for a trait the author wrote, and for one lowered from it, the Trait Kind
 	// the author wrote. For a trait a lowering rule added it is the one it was
 	// applied as, or, for a name a lowering rule resolved, the one it was added
-	// as. Two traits of one component and Trait Kind are told apart in
-	// Description.
+	// as. A Trait Kind written as an identity reads as its name. Two traits of one
+	// component and Trait Kind are told apart in Description.
 	Trait string
 	// Role is the role the name was resolved under. It is empty for an object a
 	// trait names itself, under no role (Trait.ClaimObjectName).
