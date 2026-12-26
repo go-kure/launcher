@@ -53,7 +53,7 @@ func TestExpand_Platform(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Expand: %v", err)
 			}
-			want := []oam.Component{{Name: "shop-web", Type: "webservice@v1", Properties: map[string]any{
+			want := []oam.Component{{Name: "shop-web", Type: "webservice@v1", ID: "web", Properties: map[string]any{
 				"image": tc.image, "port": 8080,
 				"env": []any{
 					map[string]any{"name": "CLUSTER", "value": tc.cluster},

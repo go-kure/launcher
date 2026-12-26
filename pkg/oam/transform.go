@@ -1150,6 +1150,8 @@ func (t *Transformer) transformSteps(app *Application, ctx TransformContext, hoo
 	// against the wrong input — a policy control deciding on synthesized detail
 	// instead of the authored line it is meant to police.
 	authoredTraitTypes := collectTraitTypes(app)
+	// The plain component label names an authored component by its id.
+	authoredIDs := componentIDs(app)
 
 	// Deprecation is read from the authored document for the same reason: a
 	// component a lowering rule synthesizes was not written by anyone, so it never
@@ -1391,7 +1393,7 @@ func (t *Transformer) transformSteps(app *Application, ctx TransformContext, hoo
 		return nil, nil, err
 	}
 	if ctx.PackageName != "" {
-		labelPlainly(cluster, plainLabels{packageName: ctx.PackageName, version: ctx.AppVersion, application: app.Metadata.Name})
+		labelPlainly(cluster, plainLabels{packageName: ctx.PackageName, version: ctx.AppVersion, application: app.Metadata.Name, ids: authoredIDs})
 	}
 
 	policyResult.PlatformNeeds = t.platformNeeds(app, *ctx.traitNeeds)

@@ -122,13 +122,13 @@ func TestExpand(t *testing.T) {
 		Metadata:   oam.Metadata{Name: "shop", Namespace: "apps"},
 		Spec: oam.ApplicationSpec{
 			Components: []oam.Component{
-				{Name: "shop-store", Type: "webservice@v1", Properties: map[string]any{"image": "nginx:1.27", "port": 5432}},
-				{Name: "shop-web", Type: "webservice@v1", Properties: map[string]any{
+				{Name: "shop-store", Type: "webservice@v1", ID: "store", Properties: map[string]any{"image": "nginx:1.27", "port": 5432}},
+				{Name: "shop-web", Type: "webservice@v1", ID: "web", Properties: map[string]any{
 					"image": "nginx:1.27", "port": 8080, "replicas": int64(2),
 					"env": env("BUILD", "shop/apps/hello.example.org/v1.0.0"),
 				}},
-				{Name: "shop-mail", Type: "worker@v1", Properties: worker},
-				{Name: "shop-report", Type: "worker@v1", Properties: worker},
+				{Name: "shop-mail", Type: "worker@v1", ID: "worker", Properties: worker},
+				{Name: "shop-report", Type: "worker@v1", ID: "worker", Properties: worker},
 			},
 			Policies: []oam.ApplicationPolicy{{Name: "order", Type: "dependency", Properties: map[string]any{"rules": []any{
 				map[string]any{"component": "shop-web", "dependsOn": []any{"shop-store"}},

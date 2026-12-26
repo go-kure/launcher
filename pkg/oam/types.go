@@ -53,6 +53,10 @@ type Component struct {
 	// instead of rendered, and a path the rule did not fill is attributed as before.
 	// The map is read, never changed, after the rule returns.
 	Filled map[string]string `yaml:"-"`
+	// ID is set by the expansion of a package, never authored: the id of the
+	// entry that gave the component. The app.kubernetes.io/component label of a
+	// package build holds it, and the component's name where it is empty.
+	ID string `yaml:"-"`
 
 	origin *Origin
 	// ruleInput is what the component-position rule that emitted this component was
