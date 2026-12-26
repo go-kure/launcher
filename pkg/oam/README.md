@@ -296,7 +296,7 @@ provide for the application: names, keys and where each is read from, never a va
 
 `Transform` refuses an application two of whose route objects take one address
 (go-kure/launcher#2168; see
-[the traits README](builtin/traits/README.md#one-address-one-route) for what an address is). A
+[the traits README](/pkg/oam/builtin/traits/README.md#one-address-one-route) for what an address is). A
 config that generates a route implements `RouteClaimer` (`RouteClaims() []RouteClaim`), and
 `RouteClaimsOf` reads it through every `ConfigWrapper`. A config of a consumer's own that wraps
 another one without being a `ConfigWrapper` forwards it, or the route under it is not compared. A
