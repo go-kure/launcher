@@ -268,7 +268,7 @@ func asDeclared(schema map[string]PropertySchema, props map[string]any, folds bo
 	}
 	var miscased []string
 	for key, value := range props {
-		if name, ok := declaredName(schema, key, true); ok && name != key && !isNullValue(value) {
+		if name, ok := declaredName(schema, key, true); ok && name != key && isGiven(schema[name], value, true) {
 			miscased = append(miscased, key)
 		}
 	}
@@ -279,7 +279,7 @@ func asDeclared(schema map[string]PropertySchema, props map[string]any, folds bo
 	out := maps.Clone(props)
 	for _, key := range miscased {
 		name, _ := declaredName(schema, key, true)
-		if v, present := out[name]; !present || isNullValue(v) {
+		if v, present := out[name]; !isGiven(schema[name], v, present) {
 			out[name] = props[key]
 		}
 	}
@@ -601,8 +601,11 @@ func setsExclusive(field PropertySchema, v any, present bool) (on, byDefault boo
 // schema requires, so that the message says both ways out before the plain
 // "is required" does.
 func checkFeatureSwitch(field PropertySchema, obj map[string]any, path string) error {
-	if field.EnabledByDefault == nil || !field.Properties[featureSwitch].Required ||
-		!isNullValue(asDeclared(field.Properties, obj, foldsKeys(field))[featureSwitch]) {
+	if field.EnabledByDefault == nil || !field.Properties[featureSwitch].Required {
+		return nil
+	}
+	v, present := asDeclared(field.Properties, obj, foldsKeys(field))[featureSwitch]
+	if isGiven(field.Properties[featureSwitch], v, present) {
 		return nil
 	}
 	return propertyErrorf(PropertyErrorRequired, path, "%q is required: write enabled: true to use this group, or enabled: false to keep its settings while it is off", featureSwitch).withKey(featureSwitch)

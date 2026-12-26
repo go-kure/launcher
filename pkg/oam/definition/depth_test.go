@@ -2,6 +2,7 @@ package definition_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -39,9 +40,18 @@ spec:
               optional: {type: string}
               set: {type: string, nullable: true, enum: [a, b]}
               items: {type: array, items: {type: string, nullable: true}}
+              lists: {type: array, items: {type: array, items: {x-kubernetes-preserve-unknown-fields: true}}}
+              byName: {type: object, additionalProperties: {x-kubernetes-preserve-unknown-fields: true}}
               nested:
                 type: object
                 properties:
+                  any: {x-kubernetes-preserve-unknown-fields: true}
+                  anys: {type: array, items: {x-kubernetes-preserve-unknown-fields: true}}
+                  byKey: {type: object, additionalProperties: {x-kubernetes-preserve-unknown-fields: true}}
+                  bag: {x-kubernetes-preserve-unknown-fields: true, additionalProperties: {type: string}}
+                  ratio: {type: number, enum: [1]}
+                  object: {type: object, properties: {plain: {type: integer}}}
+                  text: {type: string}
                   nullable: {type: integer, nullable: true}
                   plain: {type: integer}
                   set: {type: string, nullable: true, enum: [a, null]}
@@ -110,6 +120,73 @@ func buildDepth(t *testing.T, h *definition.Handler, emitted bool, props map[str
 		t.Fatal(err)
 	}
 	return string(object.Spec), nil
+}
+
+// A node the CRD leaves without a type, and a set the CRD compares by conversion,
+// build what they built before the depth was published.
+func TestDepth_OpenNodes(t *testing.T) {
+	h := loadDepth(t)
+	type m = map[string]any
+	const base = `"required":"s","requiredNullable":"r"`
+	for _, c := range []struct {
+		name  string
+		props m
+		want  string
+	}{
+		{"null under no type", m{"nested": m{"any": nil}}, `{"nested":{"any":null},` + base + `}`},
+		{"null item under no type", m{"nested": m{"anys": []any{nil}}}, `{"nested":{"anys":[null]},` + base + `}`},
+		{"null item of an inner list under no type", m{"lists": []any{[]any{nil}}}, `{"lists":[[null]],` + base + `}`},
+		{"null map value under no type", m{"nested": m{"byKey": m{"k": nil}}}, `{"nested":{"byKey":{"k":null}},` + base + `}`},
+		{"null map value of the spec under no type", m{"byName": m{"k": nil}}, `{"byName":{"k":null},` + base + `}`},
+		{"map values beside no type", m{"nested": m{"bag": m{"k": "v"}}}, `{"nested":{"bag":{"k":"v"}},` + base + `}`},
+		{"a fraction under a number set", m{"nested": m{"ratio": 1.5}}, `{"nested":{"ratio":1.5},` + base + `}`},
+	} {
+		for _, emitted := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/emitted=%v", c.name, emitted), func(t *testing.T) {
+				props := m{"requiredNullable": "r", "required": "s"}
+				for key, value := range c.props {
+					props[key] = value
+				}
+				got, err := buildDepth(t, h, emitted, props)
+				if err != nil {
+					t.Fatalf("refused: %v", err)
+				}
+				if got != c.want {
+					t.Errorf("spec = %s, want %s", got, c.want)
+				}
+			})
+		}
+	}
+}
+
+// A lowering rule hands a definition kind decoded values: a Go value below the
+// top level of the spec is refused, as one at the top level is.
+func TestDepth_EmittedGoValues(t *testing.T) {
+	h := loadDepth(t)
+	type m = map[string]any
+	text := "s"
+	for _, c := range []struct {
+		name  string
+		value m
+		path  string
+	}{
+		{"a struct", m{"object": struct {
+			Plain int `json:"plain"`
+		}{1}}, "properties.nested.object"},
+		{"a pointer", m{"text": &text}, "properties.nested.text"},
+		{"a byte slice", m{"text": []byte("s")}, "properties.nested.text"},
+		{"an int-keyed map", m{"byKey": map[int]any{1: "a"}}, "properties.nested.byKey"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := buildDepth(t, h, true, m{"requiredNullable": "r", "required": "s", "nested": c.value})
+			if err == nil {
+				t.Fatalf("built %s", got)
+			}
+			if !strings.Contains(err.Error(), c.path) {
+				t.Errorf("error %q does not name %q", err, c.path)
+			}
+		})
+	}
 }
 
 func TestDepth_Nulls(t *testing.T) {
