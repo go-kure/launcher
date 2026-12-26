@@ -301,6 +301,14 @@ config that generates a route implements `RouteClaimer` (`RouteClaims() []RouteC
 another one without being a `ConfigWrapper` forwards it, or the route under it is not compared. A
 consumer's own route config that implements it is compared too.
 
+`Transform` then has the Ingresses of one host name ask for one certificate where one serves them
+(see [One certificate per hostname](/pkg/oam/builtin/traits/README.md#the-expose-trait)). A config
+that generates an Ingress with a managed TLS entry implements `CertificateSharer`
+(`ManagedCertificate`, `ShareCertificate`),
+read through every `ConfigWrapper`. What such a config generates can change until `Transform`
+returns, so a wrapper of a consumer's own generates after it, or forwards both methods and holds
+nothing it generated before.
+
 A library caller hands properties to `ComponentHandler.ToApplicationConfig`, `Transformer.Transform` and
 `Transformer.TransformWithPolicy`. It must not change memory it handed over, a pointee inside the properties
 included, until it has used the result. The `passthrough` component copies the maps, slices and arrays of its

@@ -14,5 +14,7 @@ take (see [the traits README](../../builtin/traits/README.md#one-address-one-rou
 - `Annotate` reads an Ingress's claims as the annotations on it say: a canary has none, and one
   with no `ingressClassName` takes the class of `kubernetes.io/ingress.class`. It leaves the claims
   of an HTTPRoute as they are.
+- `IsCanary` says whether annotations mark an Ingress canary, for `Annotate` and for the
+  certificate the `ingress` trait manages.
 
 A `/` at the end of a path prefix is dropped, as both APIs read it.

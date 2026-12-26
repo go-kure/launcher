@@ -359,7 +359,31 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
   author the TLS block on the expose trait (use the low-level `ingress` trait for full TLS
   control), but may write `secretName` to override the Secret's name; a `secretName` on a
   Gateway or without a signing class is a `ValidationError`. This lets a component carry several
-  expose Ingresses (distinct `name`), each naming its own certificate Secret.
+  expose Ingresses (distinct `name`), each with a certificate Secret of its own name.
+- **One certificate per hostname** (go-kure/launcher#2168). On an IngressClass, one Ingress
+  asks for the certificate of a hostname. Another with the same issuer, whose hostnames it all
+  lists, names its Secret and carries no `cert-manager.io/cluster-issuer`, also across two
+  IngressClasses. The one that asks is:
+  one with a written `secretName` or with `tls[]` entries beside the managed one; else one that
+  is no canary; then the one with the most hostnames, then the one that takes `/`, then the
+  first component name. An Ingress with other cert-manager or `kubernetes.io/tls-acme`
+  annotations keeps its certificate, and nobody names its Secret. The order of the document
+  plays no part.
+
+  | An application with | The build |
+  |---|---|
+  | one route per hostname, or routes on a Gateway | is unchanged, Secret names included |
+  | equal or contained hostnames on one issuer | one Ingress asks; the others lose the annotation and name its Secret, also one the `Naming` hook had named |
+  | hostnames that overlap in part, two issuers, two written names or own annotations | is unchanged, and the report says the hostname gets two certificates and what would make them one |
+
+  A consumer's trait handler that calls `Generate` on the Ingress during the transform keeps
+  what it generated then. A **running application** that shares for the first time switches the
+  other Ingresses to the Secret of the asking one, which already lists their hostnames. The
+  certificate moves to another Secret when a new Ingress that is no canary covers the same
+  hostnames with more of them, or with as many and sorts first, or when the asking one is
+  removed or changes its hostnames, issuer or annotations; until the new one is issued the
+  hostname has no valid certificate. A written `secretName` pins it. See
+  [the design](https://github.com/go-kure/launcher/blob/main/docs/oam/design-expose-paths.md).
   **The managed TLS entry** (go-kure/launcher#787). The rule does not write the managed entry
   into the emitted `ingress` trait's `tls[]`: it reaches that trait in the platform-reserved
   `managedTLS` property (`hosts`, and `secretName` when authored), which the trait adds after

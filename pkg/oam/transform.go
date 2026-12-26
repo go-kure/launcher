@@ -1263,6 +1263,13 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	if err := checkRouteClaims(cluster, componentMap); err != nil {
 		return nil, nil, err
 	}
+	// The Ingresses of one host name ask for one certificate where one can serve
+	// them.
+	for _, line := range shareCertificates(cluster, componentMap) {
+		if ctx.warn != nil {
+			ctx.warn(line)
+		}
+	}
 	scope := ctx.selectorScope(app.Metadata.Name)
 	// A peer key that names an emitted entry of one component and the authored name of another
 	// would give the peers to the wrong pods (go-kure/launcher#1829).
