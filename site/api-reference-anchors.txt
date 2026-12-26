@@ -38,8 +38,6 @@ api-reference/oam/ the-no-handler-error
 api-reference/oam/ policy-defaults--enforcement
 api-reference/oam/ refusal-classes
 api-reference/oam/ capability-system
-api-reference/oam/ capability-rendering-types-and-nulls
-api-reference/oam/ rendering-merge-authored-values-and-nulls
 api-reference/oam-components/ component-handlers
 api-reference/oam-components/ traits-a-lowering-rule-forwards
 api-reference/oam-components/ how-to-read-the-wrong-type-notes-below
