@@ -1,8 +1,8 @@
 # Design: paths and redirects on `expose`
 
 Status: accepted on 2026-12-25 and built in part: see "Build order" for each step. The routes were tested on two
-controllers, see "Test". What is built is described in the
-[traits README](../../pkg/oam/builtin/traits/README.md#the-expose-trait).
+controllers, see "Test". What is built is described under "The expose trait" in the README of the built-in trait
+handlers (`pkg/oam/builtin/traits`).
 
 ## What an author gets
 
