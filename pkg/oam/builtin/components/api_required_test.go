@@ -203,6 +203,7 @@ func TestRefusalNames(t *testing.T) {
 // for a nested required field the document leaves out: requiring one of those
 // would refuse a document that built a complete object.
 func TestAPIRequired_NoBuildFillsARequiredField(t *testing.T) {
+	t.Parallel()
 	handlers := registry.ComponentHandlers()
 	built, refused := 0, 0
 	for _, kind := range slices.Sorted(maps.Keys(enumKindTypes(t))) {

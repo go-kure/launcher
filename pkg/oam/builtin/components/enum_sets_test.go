@@ -361,6 +361,7 @@ func TestKindEnums_WalkReportsAMissingEnum(t *testing.T) {
 // An enum holds "" only where the handler accepts "" for the property, and every
 // such enum holds it: publishing a set refuses no document that built before.
 func TestKindEnums_EmptyStringMatchesTheHandler(t *testing.T) {
+	t.Parallel()
 	handlers := registry.ComponentHandlers()
 	stricter := map[string]bool{}
 	needed := map[string]bool{}

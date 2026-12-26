@@ -96,6 +96,7 @@ func withFieldAt(props map[string]any, path, key string, value any) map[string]a
 // builds. The empty string, which the build refuses at every place of the second
 // list, is refused by the schema too.
 func TestMariadbDepth_ServerNestedSets(t *testing.T) {
+	t.Parallel()
 	published := nestedSets("", (&components.MariadbHandler{}).PropertySchema())
 	if got, want := slices.Sorted(maps.Keys(published)), slices.Sorted(slices.Values(mariadbNestedSets)); !slices.Equal(got, want) {
 		t.Errorf("published nested sets:\n%v\nwant:\n%v", got, want)

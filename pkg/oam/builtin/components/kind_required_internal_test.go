@@ -1214,6 +1214,7 @@ func crdSpecDeclared(t *testing.T, crd *apiextensionsv1.CustomResourceDefinition
 // on the CRD: accepted (showExceptionAccepted) or pruned
 // (showExceptionPruned).
 func TestKindComponents_GeneratedRequiredBothWays(t *testing.T) {
+	t.Parallel()
 	for _, component := range slices.Sorted(maps.Keys(kindRequiredAPI)) {
 		t.Run(component, func(t *testing.T) {
 			k, ok := requiredWrittenKind(component)

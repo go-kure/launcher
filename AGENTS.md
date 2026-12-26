@@ -267,6 +267,8 @@ func TestResolve(t *testing.T) {
 
 A test that walks every kind and field states, in its pull request, the time it adds to
 `go test -race`: CI runs the whole suite that way, and such a walk grows with every kind.
+A slow test of that sort calls `t.Parallel` when it changes no package variable, itself or
+through a helper, so that the slow walks of a package share the runner's CPUs.
 
 ### Documentation
 
