@@ -14,24 +14,54 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-// canaryAnnotation marks, with the value "true", an Ingress that ingress-nginx
-// serves beside another one of the same address.
-const canaryAnnotation = "nginx.ingress.kubernetes.io/canary"
+const (
+	// canaryAnnotation marks, with a value that reads as true, an Ingress that
+	// ingress-nginx serves beside another one of the same address.
+	canaryAnnotation = "nginx.ingress.kubernetes.io/canary"
+	// classAnnotation names the class of an Ingress with no ingressClassName.
+	classAnnotation = "kubernetes.io/ingress.class"
+	// noClass is the class of an Ingress that names none.
+	noClass = "no class"
+)
 
-// IsCanary reports whether annotations mark a canary Ingress, which takes no
-// address of its own.
-func IsCanary(annotations map[string]string) bool { return annotations[canaryAnnotation] == "true" }
+func ingressClass(name string) string { return "class " + strconv.Quote(name) }
+
+// Annotate reads claims as annotations on the objects that hold them say: an
+// Ingress marked canary takes no address of its own, and one that states no
+// ingressClassName takes the class the annotation names. Neither annotation says
+// anything on an HTTPRoute.
+func Annotate(claims []oam.RouteClaim, annotations map[string]string) []oam.RouteClaim {
+	canary, _ := strconv.ParseBool(annotations[canaryAnnotation])
+	class := annotations[classAnnotation]
+	var out []oam.RouteClaim
+	for _, claim := range claims {
+		if claim.Ingress {
+			if canary {
+				continue
+			}
+			if class != "" && claim.Class == noClass {
+				claim.Class = ingressClass(class)
+			}
+		}
+		out = append(out, claim)
+	}
+	return out
+}
 
 // Ingress returns the claims of an Ingress with spec, annotated annotations.
 func Ingress(component string, annotations map[string]string, spec networkingv1.IngressSpec) []oam.RouteClaim {
-	if IsCanary(annotations) {
-		return nil
-	}
-	class := "no class"
+	class := noClass
 	if spec.IngressClassName != nil && *spec.IngressClassName != "" {
-		class = "class " + strconv.Quote(*spec.IngressClassName)
+		class = ingressClass(*spec.IngressClassName)
 	}
 	var claims []oam.RouteClaim
+	claim := func(host, match string) {
+		claims = append(claims, oam.RouteClaim{Component: component, Class: class, Ingress: true, Host: host, Match: match})
+	}
+	// An Ingress of no rule takes what no rule of its class takes.
+	if len(spec.Rules) == 0 && spec.DefaultBackend != nil {
+		claim("", "default backend")
+	}
 	for _, rule := range spec.Rules {
 		if rule.HTTP == nil {
 			continue
@@ -41,7 +71,8 @@ func Ingress(component string, annotations map[string]string, spec networkingv1.
 			if p.PathType != nil {
 				pathType = *p.PathType
 			}
-			path, kind := p.Path, string(pathType)
+			// An ImplementationSpecific path may be left out, and reads as "/".
+			path, kind := cmp.Or(p.Path, "/"), string(pathType)
 			switch pathType {
 			case networkingv1.PathTypePrefix:
 				path, kind = prefix(path), "prefix"
@@ -50,13 +81,10 @@ func Ingress(component string, annotations map[string]string, spec networkingv1.
 			case networkingv1.PathTypeImplementationSpecific:
 				// The controller reads it, so it is compared as written.
 			}
-			claims = append(claims, oam.RouteClaim{
-				Component: component, Class: class, Host: rule.Host,
-				Match: "path " + strconv.Quote(path) + " (" + kind + ")",
-			})
+			claim(rule.Host, "path "+strconv.Quote(path)+" ("+kind+")")
 		}
 	}
-	return claims
+	return Annotate(claims, annotations)
 }
 
 // HTTPRoute returns the claims of an HTTPRoute of namespace with spec: one for
@@ -74,9 +102,16 @@ func HTTPRoute(component, namespace string, spec gatewayv1.HTTPRouteSpec) []oam.
 	if len(rules) == 0 {
 		rules = []gatewayv1.HTTPRouteRule{{}}
 	}
-	var claims []oam.RouteClaim
+	var classes []string
 	for _, ref := range spec.ParentRefs {
-		class := parent(namespace, ref)
+		classes = append(classes, parent(namespace, ref))
+	}
+	// A route can also attach to the Gateways a cluster marks as its default.
+	if spec.UseDefaultGateways != "" && spec.UseDefaultGateways != gatewayv1.GatewayDefaultScopeNone {
+		classes = append(classes, "default Gateway")
+	}
+	var claims []oam.RouteClaim
+	for _, class := range classes {
 		for _, host := range hosts {
 			for _, rule := range rules {
 				matches := rule.Matches
@@ -140,14 +175,20 @@ func match(m gatewayv1.HTTPRouteMatch) string {
 		out += ", method " + string(*m.Method)
 	}
 	var conditions []string
+	named := map[string]bool{}
 	for _, h := range m.Headers {
+		// A header name reads in any case, and of two entries of one name the
+		// first counts.
+		name := strings.ToLower(string(h.Name))
+		if named[name] {
+			continue
+		}
+		named[name] = true
 		var headerType gatewayv1.HeaderMatchType
 		if h.Type != nil {
 			headerType = *h.Type
 		}
-		// A header name reads in any case.
-		conditions = append(conditions, "header "+strings.ToLower(string(h.Name))+
-			comparison(string(headerType))+strconv.Quote(h.Value))
+		conditions = append(conditions, "header "+name+comparison(string(headerType))+strconv.Quote(h.Value))
 	}
 	for _, q := range m.QueryParams {
 		var queryType gatewayv1.QueryParamMatchType

@@ -5,9 +5,13 @@ Says which addresses an Ingress or an HTTPRoute takes, so that the route configs
 `oam.Transformer.Transform` compares the claims and refuses an address that two route objects
 take (see [the traits README](../../builtin/traits/README.md#one-address-one-route)).
 
-- `Ingress` reads the `ingressClassName`, the rule hosts and each path with its type. An Ingress
-  annotated `nginx.ingress.kubernetes.io/canary: "true"` has no claim (`IsCanary`).
-- `HTTPRoute` reads each parent reference, host name and match: path, method, headers and query
-  parameters.
+- `Ingress` reads the `ingressClassName`, the rule hosts and each path with its type, and the
+  `defaultBackend` of an Ingress with no rule. An omitted path reads as `/`.
+- `HTTPRoute` reads each parent reference, the default Gateways where `useDefaultGateways` asks
+  for them, each host name and each match: path, method, headers and query parameters. Of two
+  header entries whose names differ in case alone, the first counts.
+- `Annotate` reads an Ingress's claims as the annotations on it say: a canary has none, and one
+  with no `ingressClassName` takes the class of `kubernetes.io/ingress.class`. It leaves the claims
+  of an HTTPRoute as they are.
 
 A `/` at the end of a path prefix is dropped, as both APIs read it.
