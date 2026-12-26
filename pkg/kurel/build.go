@@ -37,9 +37,9 @@ type BuildResult struct {
 }
 
 // BuildReport says what a build decided, as data. No field is a copy of the
-// values given. A field holds what the package writes it from, which can include
-// an input's value: names, a secret's description, a class alias, a warning that
-// quotes a property. No secret value is in it.
+// values given. A field that the package writes from an input holds that input's
+// value: a name, a secret's description, a class alias, a warning that quotes a
+// property. No secret value is in it.
 type BuildReport struct {
 	PackageName, PackageVersion string
 	// Profile is the name of the profile source.

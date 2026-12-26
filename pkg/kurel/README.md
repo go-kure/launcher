@@ -291,8 +291,8 @@ neither changes the bytes of one that passes. `ctx` stops a build as it stops `E
 the entries that gave none; the class each class property got; the API kinds of the objects; the Secrets or
 store keys to fill; the generated NetworkPolicies and peers left out; and the warnings. The platform questions
 are not in it yet. No field is a copy of the values given: `ValueSources` names the values files and the paths
-set. A field holds what the package writes it from, which can include an input's value: names, a secret's
-description, a class alias, a warning that quotes a property. No secret value is in it.
+set. A field that the package writes from an input holds that input's value: a name, a secret's description,
+a class alias, a warning that quotes a property. No secret value is in it.
 
 **Secrets in the output.** The YAML and the objects hold, in clear form, what the package or its values give a
 `secret` component or an s3-access `credentials.values`. A refusal of one of those quotes no value; another

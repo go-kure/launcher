@@ -158,18 +158,24 @@ func TestBuild_SecretValueNotInReportOrError(t *testing.T) {
 	in := buildInput(t, doc("stringData"))
 	in.Values = Values{Set: []string{"token=" + value}}
 	res := mustBuild(t, in)
-	if !bytes.Contains(res.YAML, []byte(base64.StdEncoding.EncodeToString([]byte(value)))) {
+	encoded := base64.StdEncoding.EncodeToString([]byte(value))
+	if got := objectNames(res); !slices.Equal(got, []string{"Secret/shop-login"}) ||
+		!bytes.Contains(res.YAML, []byte("  password: "+encoded+"\n")) {
 		t.Fatalf("the value did not reach the Secret:\n%s", res.YAML)
 	}
-	if report := fmt.Sprintf("%+v", res.Report); strings.Contains(report, value) {
+	if report := fmt.Sprintf("%+v", res.Report); strings.Contains(report, value) || strings.Contains(report, encoded) {
 		t.Errorf("the report holds the value: %s", report)
 	}
 
 	// data takes base64, so the same value is refused there.
 	in = buildInput(t, doc("data"))
 	in.Values = Values{Set: []string{"token=" + value}}
-	if _, err := Build(context.Background(), in); err == nil || strings.Contains(err.Error(), value) {
-		t.Errorf("err = %v, want a refusal that does not quote the value", err)
+	_, err := Build(context.Background(), in)
+	if err == nil || !strings.Contains(err.Error(), "data") || !strings.Contains(err.Error(), "base64") {
+		t.Fatalf("err = %v, want the refusal of a value of data that is not base64", err)
+	}
+	if strings.Contains(err.Error(), value) || strings.Contains(err.Error(), encoded) {
+		t.Errorf("the refusal quotes the value: %v", err)
 	}
 }
 
