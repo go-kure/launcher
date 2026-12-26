@@ -54,6 +54,10 @@ type manifestSource struct {
 	// every url is fetched.
 	content oam.ContentSource
 
+	// cancellation is the context the owning config was given
+	// (oam.CancellationBound); nil reads as context.Background.
+	cancellation context.Context
+
 	cached []client.Object // memoized resolve() result
 }
 
@@ -143,7 +147,11 @@ func (s *manifestSource) resolve() ([]client.Object, error) {
 		case s.inline != "":
 			data = []byte(s.inline)
 		case s.url != "":
-			data, err = fetchURL(s.url, s.allowedHosts, s.internalHosts, s.content, parsesAsManifests)
+			ctx := s.cancellation
+			if ctx == nil {
+				ctx = context.Background()
+			}
+			data, err = fetchURL(ctx, s.url, s.allowedHosts, s.internalHosts, s.content, parsesAsManifests)
 			if err != nil {
 				return nil, err
 			}
@@ -186,26 +194,28 @@ func parsesAsManifests(data []byte) bool {
 // fetch that succeeded, src is handed the body and every host the fetch went
 // to. An error of src never fails the call or changes what it returns; a
 // copy it serves is the caller's word for what the url holds. The url reaches src exactly as given.
-func fetchURL(rawURL string, allowedHosts, internalHosts []string, src oam.ContentSource, usable func([]byte) bool) ([]byte, error) {
+// ctx stops the request (see getURL), and the context src is handed derives from
+// it.
+func fetchURL(ctx context.Context, rawURL string, allowedHosts, internalHosts []string, src oam.ContentSource, usable func([]byte) bool) ([]byte, error) {
 	if err := checkURL(rawURL, allowedHosts); err != nil {
 		return nil, err
 	}
 	key := oam.ContentKey{Kind: "url", URL: rawURL}
 	if src != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
-		c, ok, err := src.Lookup(ctx, key)
+		lookup, cancel := context.WithTimeout(ctx, fetchTimeout)
+		c, ok, err := src.Lookup(lookup, key)
 		cancel()
 		if err == nil && ok && storedCopyUsable(c, allowedHosts, usable) {
 			return c.Data, nil
 		}
 	}
-	body, hosts, err := getURL(rawURL, allowedHosts, internalHosts)
+	body, hosts, err := getURL(ctx, rawURL, allowedHosts, internalHosts)
 	if err != nil {
 		return nil, err
 	}
 	if src != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
-		_ = src.Store(ctx, key, oam.Content{Data: body, Hosts: hosts})
+		store, cancel := context.WithTimeout(ctx, fetchTimeout)
+		_ = src.Store(store, key, oam.Content{Data: body, Hosts: hosts})
 		cancel()
 	}
 	return body, nil
@@ -252,7 +262,10 @@ func storedCopyUsable(c oam.Content, allowedHosts []string, usable func([]byte) 
 // refusal, ends as the timeout. A refusal of a redirect hop takes precedence over
 // a dial's, and a dial that recorded a refusal on one address can still be
 // waiting on the other when the request ends.
-func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []string, error) {
+//
+// A done ctx ends the request. The error then matches ctx's own, unless a
+// refusal was recorded, which is reported as it is.
+func getURL(ctx context.Context, rawURL string, allowedHosts, internalHosts []string) ([]byte, []string, error) {
 	shown := displayURL(rawURL)
 	var hosts []string
 	addHost := func(host string) {
@@ -304,7 +317,13 @@ func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []stri
 	// The client's transport is this fetch's own and no later fetch reuses it,
 	// so its idle connections close when this one is done.
 	defer httpClient.CloseIdleConnections()
-	resp, err := httpClient.Get(rawURL)
+	var resp *http.Response
+	// The request's own parse error would repeat the url, so it is reported as
+	// Get's is: by newFetchError.
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err == nil {
+		resp, err = httpClient.Do(req)
+	}
 	if err != nil {
 		if redirectRefusal != nil {
 			return nil, nil, errors.Errorf("manifest source: fetch %q: %w", shown, redirectRefusal)
@@ -316,6 +335,9 @@ func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []stri
 		if dialRefusal := refused(); dialRefusal != nil {
 			return nil, nil, errors.Errorf("manifest source: fetch %q: %w", shown, addressRefusal(dialRefusal, followed))
 		}
+		if stopped := ctx.Err(); stopped != nil {
+			return nil, nil, errors.Errorf("manifest source: fetch %q: %w", shown, stopped)
+		}
 		return nil, nil, newFetchError("manifest source: fetch "+strconv.Quote(shown), "request failed", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -324,6 +346,9 @@ func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []stri
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxManifestBytes+1))
 	if err != nil {
+		if stopped := ctx.Err(); stopped != nil {
+			return nil, nil, errors.Errorf("manifest source: read %q: %w", shown, stopped)
+		}
 		return nil, nil, newFetchError("manifest source: read "+strconv.Quote(shown), "response body could not be read", err)
 	}
 	if int64(len(body)) > maxManifestBytes {
@@ -446,12 +471,14 @@ var plainHost = regexp.MustCompile(`^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]
 // failed and the same class where there is one (chartFetchFailure). The class
 // is "timed out" for a timeout, with no system error even where one sits behind
 // it, and for another failed network operation the operation and its system
-// error where it has one. Its Error is that fixed text. Where failureOf names no
-// class the text holds the fixed sentence alone: a url fetch's ends in its
-// fallback sentence ("request failed", "response body could not be read"),
-// after the scheme and host it names or "(url without a host)", and a chart
-// fetch's is its step sentence. It is never the text of the error it was made
-// from.
+// error where it has one. A failed host lookup is "host lookup failed" with no
+// cause, although it is a failed network operation too. Its Error is that fixed
+// text. Where failureOf names no class the text holds the fixed sentence alone:
+// a url fetch's ends in its fallback sentence ("request failed", "response body
+// could not be read"), after the scheme and host it names or one of
+// displayURL's placeholders ("(url without a host)", "(url whose host is not
+// shown)"), and a chart fetch's is its step sentence. It is never the text of
+// the error it was made from.
 type fetchError struct {
 	msg   string
 	cause error
@@ -695,6 +722,10 @@ func enforceManifestPolicy(objs []client.Object, p oam.EnvironmentPolicy) error 
 	}
 	return nil
 }
+
+// SetCancellation implements oam.CancellationBound: a url source is fetched
+// under ctx.
+func (c *manifestConfig) SetCancellation(ctx context.Context) { c.src.cancellation = ctx }
 
 // Generate resolves the source (cached) and applies the per-type process hook.
 // The workload objects it yields are held, object by object, to the container

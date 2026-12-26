@@ -161,8 +161,13 @@ func (p *Package) Order() []ComponentOrder { return slices.Clone(p.compiled.orde
 // that states no name takes "<application>-<id>". It returns the components in
 // the order they were built and, for each, the id of the entry that gave it.
 // componentName is as for Compiled.Expand; its refusal is returned with the
-// entry's id. A refusal names the package.
+// entry's id. A refusal names the package. Once ctx is done the call fails with
+// an error that matches ctx's own, whatever the evaluation had found; a nil ctx
+// is context.Background.
 func (p *Package) Expand(ctx context.Context, tr *oam.Transformer, b PackageBuild, componentName func(string) (string, error)) ([]oam.Component, []string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	files, err := readFiles(p.reads, b.Files)
 	if err != nil {
 		return nil, nil, packageError(p.compiled.doc, err)
@@ -179,6 +184,9 @@ func (p *Package) Expand(ctx context.Context, tr *oam.Transformer, b PackageBuil
 		secrets:   b.Secrets,
 	}
 	exp, err := p.compiled.expand(tr, sc, nil, componentName)
+	if stopped := ctx.Err(); stopped != nil {
+		return nil, nil, packageError(p.compiled.doc, errors.Wrap(stopped, "expansion stopped"))
+	}
 	if err != nil {
 		return nil, nil, packageError(p.compiled.doc, err)
 	}

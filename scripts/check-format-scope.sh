@@ -205,6 +205,9 @@ LEFT_OUT_PATHS=(
   # What a ClusterProfile lacks for a trait type, for a program that asks (go-kure/launcher#2074):
   # it reads no document, and no build calls it.
   pkg/oam/canfill.go
+  # A caller's context that stops a transform (go-kure/launcher#1559): what it returns says the
+  # caller stopped, never that the document is wrong.
+  pkg/oam/cancel.go
   # The refusal is decided elsewhere (go-kure/launcher#1362, go-kure/launcher#1367).
   pkg/oam/policy_refusal.go
   pkg/oam/hook_group_name.go

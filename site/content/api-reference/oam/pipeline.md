@@ -656,3 +656,35 @@ application, which for a sibling group is the group. The result does not say whi
 a route came from. A consumer that has already transformed the document pays for a second
 transform; recording the result in `PolicyResult` is a deliberate later step.
 
+## Stopping a transform
+
+A caller stops a transform with a context in `TransformContext.Cancellation`
+(go-kure/launcher#1559). It holds for `Transform`, `TransformWithPolicy`,
+`TransformWithProvenance`, `RoutedBackends`, `LowerRaws` and `LowerRawsWithSteps`. Nil, the
+default, is `context.Background`: nothing can stop the call, and it builds what it built before.
+
+Once the context is done, the call returns no result and an error that matches the context's own
+(`context.Canceled` or `context.DeadlineExceeded`) under `errors.Is`. It is no refusal of the
+document: `errors.As` finds no `ViolationError`, `PolicyRefusal` or `TransformError` in it. Where
+the step under way reported something else, such as a refused address in place of a timeout, the
+message holds that text too. A call that has returned its result is not undone by a later cancel,
+and generating from that cluster is not stopped by it. Nothing is left running after the call.
+
+The context is looked at before the call starts, between lowering rounds, components and lowered
+policies, between one component's traits and the next one's, before the last steps, and after them.
+Inside one step:
+
+| Work | Stops? |
+|---|---|
+| The fetch of a `manifests` or `crd` `url` | Yes, the request ends. |
+| A comprehension in a configuration-defined model | Yes, between steps of the comprehension. |
+| A chart render (`helm` under template delivery, `helmtemplate`) | Between its steps, and during an OCI pull. |
+| The download from an HTTP chart repository | No. It runs to its end or its own time limit. |
+| The rendering of a chart's templates | No. |
+| A lowering rule, handler, hook or content source of the caller's | Only if it reads the context. |
+
+A lowering rule reads the context with `LoweringContext.Cancellation`. A config that fetches
+implements `oam.CancellationBound`: the transform hands it the context for the length of the call,
+so one config belongs to one transform. A `ContentSource` is handed contexts that derive from the
+caller's.
+

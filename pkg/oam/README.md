@@ -312,6 +312,11 @@ adds cert-manager annotations is not seen through: it implements both methods it
 the Ingress to another namespace returns false from `ManagedCertificate`, because the namespace
 compared is the application's.
 
+A caller stops a transform or a lowering with a context in `TransformContext.Cancellation`
+(go-kure/launcher#1559): the call returns no result and an error that matches the context's own.
+See [Stopping a transform](/site/content/api-reference/oam/pipeline.md#stopping-a-transform), which
+also names the work that cannot be interrupted.
+
 A library caller hands properties to `ComponentHandler.ToApplicationConfig`, `Transformer.Transform` and
 `Transformer.TransformWithPolicy`. It must not change memory it handed over, a pointee inside the properties
 included, until it has used the result. The `passthrough` component copies the maps, slices and arrays of its
@@ -419,7 +424,8 @@ and an authored component never reach the hook, and a nil hook asks nothing. The
 limits of the whole build (components, cost, emitted properties bytes and time) in `LoweringContext.RunState`,
 so that they belong to one transform. A caller sets the time limit of a build in
 `TransformContext.ModelBuildTimeout` (zero is the default of one second, a negative value is refused);
-the model rule reads it through `LoweringContext.ModelBuildTimeout`.
+the model rule reads it through `LoweringContext.ModelBuildTimeout`. A rule whose own work can take
+long reads the caller's context with `LoweringContext.Cancellation`, which is never nil.
 A component lowering rule seals the traits it writes by hand: their properties are final, and when the
 rule's input counted as checked (it declares a property schema, or its input was synthesized) they skip
 the platform-reserved refusal. A rule that implements `AuthoredTraitEmitter` and returns `true` from

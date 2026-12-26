@@ -268,6 +268,23 @@ tests specifically asserts a depth-limit failure prints all `MaxLoweringDepth` c
 steps, not just the last one (`TestLower_DepthLimit_PrintsFullChain`,
 `pkg/oam/lowering_negative_test.go`). No change to either default was needed.
 
+## Stopping a transform or a lowering
+
+The depth bound ends a lowering that would never settle. A caller that wants to end one earlier
+hands a context in `TransformContext.Cancellation` (go-kure/launcher#1559). The contract:
+
+- The call returns no result, and an error that matches the context's own under `errors.Is`. It is
+  never a `LoweringError`, a violation or a policy refusal; what the step under way reported stays
+  as text.
+- The engine looks at the context between rounds, and between the components, policies and raw
+  documents of a round. A rule's own work is not interrupted; a rule that can take long reads
+  `LoweringContext.Cancellation`.
+- The context is no input of the information closure (D5): a rule may not build from it. It only
+  says when to give up.
+
+The caller-facing text, with the work that cannot be interrupted, is "Stopping a transform" on the
+Pipeline page of the API reference (`site/content/api-reference/oam/pipeline.md`).
+
 ## Frictions
 
 Three were recorded as findings in the plan rather than designed around; two of the
