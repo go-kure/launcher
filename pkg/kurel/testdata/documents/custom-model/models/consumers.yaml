@@ -1,0 +1,25 @@
+# A model that names another model: one queue-consumer for each queue. Its file name
+# sorts first, and kurel still registers it after queue-consumer.yaml, the model it names.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Model
+metadata:
+  name: queue-consumers.example.org
+  version: v1
+spec:
+  inputs:
+    image: {type: string, required: true}
+    queues:
+      type: array
+      required: true
+      items: {type: string}
+  outputs: {}
+  components:
+    - id: consumer
+      name: "${ queue }"
+      type: queue-consumer.example.org@v1
+      forEach:
+        as: queue
+        in: "${ inputs.queues }"
+      properties:
+        image: "${inputs.image}"
+        queue: "${ queue }"

@@ -134,7 +134,7 @@ func TestRegistry_ADefinitionAfterTheModelIsRefused(t *testing.T) {
 	if err := model.NewRegistry(tr).Register(shadowModel(t, "batch-job.example.org")); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	h, err := definition.Load("../../../examples/custom-component/definitions/batchjob.yaml")
+	h, err := definition.Load("../../kurel/testdata/documents/custom-component/definitions/batchjob.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

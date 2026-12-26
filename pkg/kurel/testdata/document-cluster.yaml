@@ -1,0 +1,10 @@
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: test-cluster
+spec:
+  classes:
+    - name: nginx
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      serves: [public]

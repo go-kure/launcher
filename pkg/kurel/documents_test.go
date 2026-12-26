@@ -35,7 +35,7 @@ func naming(name, typ string) string {
 
 func exampleData(t *testing.T, path string) []byte {
 	t.Helper()
-	data, err := os.ReadFile("../../examples/" + path)
+	data, err := os.ReadFile("testdata/documents/" + path)
 	if err != nil {
 		t.Fatal(err)
 	}

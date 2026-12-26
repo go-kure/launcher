@@ -390,12 +390,15 @@ func TestCheckValues_DatesAndKeys(t *testing.T) {
 		t.Errorf("facts.custom.since = %q", since)
 	}
 
-	for text, want := range map[string]string{
-		"labels: {!!str k: s3cr3t}\n":   "has a tag",
-		"labels: {1: a, '1': s3cr3t}\n": "duplicate mapping key",
+	for text, want := range map[string][]string{
+		"labels: {!!str k: s3cr3t}\n":   {"labels: line 1:", "has a tag"},
+		"labels: {1: a, '1': s3cr3t}\n": {"labels: line 1:", "duplicate mapping key"},
+		// An anchor and an alias are refused wherever they stand, on a key too.
+		"labels: {&k a: s3cr3t}\n":         {"line 1:", "anchors, aliases"},
+		"labels: {k: &a x, *a : s3cr3t}\n": {"line 1:", "anchors, aliases"},
 	} {
 		_, err := readValuesFile(ValuesFile{Name: "a.yaml", Data: []byte(text)})
-		requireRefusal(t, err, "a.yaml", "labels: line 1:", want)
+		requireRefusal(t, err, append([]string{"a.yaml"}, want...)...)
 		if err != nil && strings.Contains(err.Error(), "s3cr3t") {
 			t.Errorf("the refusal prints a value: %v", err)
 		}

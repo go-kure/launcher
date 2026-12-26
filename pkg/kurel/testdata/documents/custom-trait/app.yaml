@@ -1,0 +1,17 @@
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: shop
+spec:
+  components:
+  - name: web
+    type: webservice
+    properties:
+      image: myregistry/shop:v1.0.0
+      port: 8080
+      replicas: 1
+    traits:
+    # The trait is written by its full identity, name@version. A short name is refused.
+    - type: stamp.example.org@v1
+      properties:
+        tier: frontend
