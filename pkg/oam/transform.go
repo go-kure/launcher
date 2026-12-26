@@ -1264,8 +1264,8 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 		return nil, nil, err
 	}
 	// The Ingresses of one host name ask for one certificate where one can serve
-	// them.
-	for _, line := range shareCertificates(cluster, componentMap) {
+	// them, and the report names a path left open beside a sign-in.
+	for _, line := range append(shareCertificates(cluster, componentMap), openPaths(cluster, componentMap)...) {
 		if ctx.warn != nil {
 			ctx.warn(line)
 		}

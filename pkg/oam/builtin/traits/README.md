@@ -375,6 +375,7 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
   | one route per hostname, or routes on a Gateway | is unchanged, Secret names included |
   | equal or contained hostnames on one issuer | one Ingress asks; the others lose the annotation and name its Secret, also one the `Naming` hook had named |
   | hostnames that overlap in part, two issuers, two written names or own annotations | is unchanged, and the report says the hostname gets two certificates and what would make them one |
+  | one hostname signed in on one component and open on another | is unchanged, and the report names the open paths |
 
   A consumer's trait handler that calls `Generate` on the Ingress during the transform keeps
   what it generated then. A **running application** that shares for the first time switches the

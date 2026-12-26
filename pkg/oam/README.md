@@ -302,9 +302,9 @@ another one without being a `ConfigWrapper` forwards it, or the route under it i
 consumer's own route config that implements it is compared too.
 
 `Transform` then has the Ingresses of one host name ask for one certificate where one serves them
-(see [One certificate per hostname](/pkg/oam/builtin/traits/README.md#the-expose-trait)). A config
-that generates an Ingress with a managed TLS entry implements `CertificateSharer`
-(`ManagedCertificate`, `ShareCertificate`),
+(see [One certificate per hostname](/pkg/oam/builtin/traits/README.md#the-expose-trait)), and reports
+a host name that is signed in on one path and open on another. A config that generates an Ingress
+with a managed TLS entry implements `CertificateSharer` (`ManagedCertificate`, `ShareCertificate`),
 read through every `ConfigWrapper`. What such a config generates can change until `Transform`
 returns, so a wrapper of a consumer's own generates after it, or forwards both methods and holds
 nothing it generated before.
