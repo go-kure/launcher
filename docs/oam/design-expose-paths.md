@@ -10,7 +10,8 @@ An application says once which component answers which part of a hostname. It bu
 Gateway, whichever the Cluster Profile's class is. Before, a path had to be written in `rules`, in the words of one of
 the two.
 
-The example shows the whole design. Today `path` builds; `redirectTo` and `stripPath` do not yet.
+The example shows the whole design. Today `path` builds, and `redirectTo` on a Gateway class; `redirectTo` on an
+IngressClass and `stripPath` do not yet.
 
     components:
       - name: web
@@ -54,7 +55,10 @@ The example shows the whole design. Today `path` builds; `redirectTo` and `strip
 - A class whose controller cannot do what is written stops the build. There is never half a route.
 - These stop the build, with the component and the field named:
   - `rules` beside any of the three fields;
-  - `redirectTo` beside `stripPath` or `allowedGroups`;
+  - `redirectTo` beside `stripPath`, `allowedGroups`, `servicePort` or `serviceName`, or without `hostnames`;
+  - a redirect to itself: a path at or below the redirected `path`, or a host name among `hostnames`;
+  - through the same class, a host name redirect into another host name redirect, or a path redirect into another path
+    redirect; a route that serves a longer path takes its requests, so it makes no chain;
   - `stripPath` without `path`;
   - one hostname, class and path claimed twice in the application.
 - One hostname on an IngressClass and on a Gateway is two addresses, which do not clash (go-kure/launcher#2170).
@@ -118,8 +122,8 @@ alone, except step 1, which is two.
    one certificate per hostname. **Built.**
 2. The `controller` field of an IngressClass class, with the sign-in and the HTTPS redirect following it. The field is
    **built**: it is accepted and checked, and changes no output. The sign-in and the redirect following it: **not built.**
-3. `redirectTo`. A Gateway rule without a backend gets the component's Service filled in today, and the Gateway API refuses a
-   redirect beside a backend, so the build needs a way to say "no backend on purpose". **Not built.**
+3. `redirectTo`. **Built on a Gateway class**: the rule is written with an empty `backendRefs`, so no Service is filled in.
+   An IngressClass refuses the field. **The IngressClass half is not built.**
 4. `stripPath`. **Not built.**
 
 Then a consumer takes the new launcher release, and an example application moves from hand-written `rules` to the new fields.
@@ -147,7 +151,6 @@ Secret holds no certificate yet, the hostname has no valid one until it is issue
 ## To settle in the build
 
 - Step 3: an Ingress path must name a Service even when it only redirects; which one launcher names.
-- Step 3: that a certificate can still be proven over HTTP (`/.well-known/acme-challenge/`) on a hostname that redirects.
 - Step 4: the ingress-nginx patterns ignore upper and lower case, so `/API` also matches there and not on a Gateway.
 
 ## Not solved
@@ -156,6 +159,9 @@ Secret holds no certificate yet, the hostname has no valid one until it is issue
   still reach the program (see "Test"), and some programs read those as `/admin`. A field that promises to close a path must
   close all of them. Until a design does, an application opens only its public paths with `path`, or keeps its own `rules`.
 - Time limits per route.
+- A redirect loop that runs through another application, another class, DNS, a controller setting or a redirect written
+  by hand, alternates a host name and a path redirect, or runs from a wildcard redirect to another redirect's target, is
+  not found.
 - Paths of two applications on one hostname are not checked against each other.
 - Certificates are compared by the managed TLS entry only: a written `tls` list, a component of kind `ingress` and the
   `certificate` trait are left out. Hostnames are compared as written, so a wildcard covers nothing.
@@ -181,5 +187,11 @@ Cilium 1.20.5 with Gateway API 1.6.1. Traefik was not tested.
 | `stripPath` | works; `/API` matches too | works |
 | `stripPath` without patterns on the other paths | a closed `/admin` also closes `/administrator` | does not apply |
 | One path claimed by two routes | the second is refused | both accepted, and one component silently loses the path |
+| Path redirect, query string | dropped | kept |
+| Redirect with nothing behind it | redirects, though the Service named does not exist | accepted with no backend, redirects |
+| `/.well-known/acme-challenge/` on a redirecting hostname, from a second route | reaches its backend over HTTP | reaches its backend over HTTP |
+| Port in the address redirected to | left out | written, `:80` or `:443` |
 
 "Open" means that the request reached the component with that address; what the program does with it is its own choice.
+The last four rows were measured on 2026-12-26 with the same two controllers. So a certificate can still be proven over
+HTTP on a hostname that redirects.

@@ -231,6 +231,9 @@ func exposeKeyVariants(trait string) map[string][]keyVariant {
 		"serviceName": same("serviceName", "other"),
 		"name":        same("name", "web"),
 		"path":        {{name: trait, base: hosted, value: "/api", moves: at("rules")}},
+		// A redirect takes the class's traffic source off the trait.
+		"redirectTo": {{name: trait, base: hosted, value: "www.example.org",
+			moves: at("rules", "platformRedirect", "networkPolicy.trafficSources")}},
 	}
 	if trait == "httproute" {
 		out["class"] = []keyVariant{{name: "the other gateway", base: hosted, value: "internal",
@@ -286,7 +289,7 @@ func TestLoweringKeys_ExposeKeyWithNoPlaceReachesNoTrait(t *testing.T) {
 		t.Fatal(`trait rule "expose" does not implement oam.LoweringKeyDeclarer`)
 	}
 	keys := d.LoweringKeys()
-	wantRefused := map[string][]string{"ingress": nil, "httproute": {"allowedGroups", "classType", "secretName"}}
+	wantRefused := map[string][]string{"ingress": {"redirectTo"}, "httproute": {"allowedGroups", "classType", "secretName"}}
 	for _, trait := range exposeRoutes {
 		base := map[string]any{"hostnames": []any{"a.example.org"}}
 		var refused []string

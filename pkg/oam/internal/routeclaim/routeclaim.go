@@ -136,7 +136,8 @@ func HTTPRoute(component, namespace string, spec gatewayv1.HTTPRouteSpec) []oam.
 					matches = []gatewayv1.HTTPRouteMatch{{}}
 				}
 				for _, m := range matches {
-					claims = append(claims, oam.RouteClaim{Component: component, Class: class, Host: host, Match: match(m)})
+					path, _ := pathOf(m)
+					claims = append(claims, oam.RouteClaim{Component: component, Class: class, Host: host, Match: match(m), Path: path})
 				}
 			}
 		}
@@ -166,9 +167,8 @@ func parent(namespace string, ref gatewayv1.ParentReference) string {
 	return out
 }
 
-// match says what of a request m takes, its headers and query parameters in one
-// order.
-func match(m gatewayv1.HTTPRouteMatch) string {
+// pathOf returns the path m takes and how it is compared.
+func pathOf(m gatewayv1.HTTPRouteMatch) (value, kind string) {
 	pathType, value := gatewayv1.PathMatchPathPrefix, "/"
 	if m.Path != nil {
 		if m.Path.Type != nil {
@@ -178,7 +178,7 @@ func match(m gatewayv1.HTTPRouteMatch) string {
 			value = *m.Path.Value
 		}
 	}
-	kind := string(pathType)
+	kind = string(pathType)
 	switch pathType {
 	case gatewayv1.PathMatchPathPrefix:
 		value, kind = prefix(value), "prefix"
@@ -187,7 +187,13 @@ func match(m gatewayv1.HTTPRouteMatch) string {
 	case gatewayv1.PathMatchRegularExpression:
 		// A pattern is compared as written.
 	}
-	out := pathMatch(value, kind)
+	return value, kind
+}
+
+// match says what of a request m takes, its headers and query parameters in one
+// order.
+func match(m gatewayv1.HTTPRouteMatch) string {
+	out := pathMatch(pathOf(m))
 	if m.Method != nil {
 		out += ", method " + string(*m.Method)
 	}

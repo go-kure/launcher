@@ -304,7 +304,9 @@ name stands for the parts, a generated source excepted, and `PolicyResult.Depend
 config that generates a route implements `RouteClaimer` (`RouteClaims() []RouteClaim`), and
 `RouteClaimsOf` reads it through every `ConfigWrapper`. A config of a consumer's own that wraps
 another one without being a `ConfigWrapper` forwards it, or the route under it is not compared. A
-consumer's own route config that implements it is compared too.
+consumer's own route config that implements it is compared too. A claim whose `RedirectTo` is set
+is one of a route that only redirects, and `Transform` refuses a redirect whose requests another
+redirect of its kind (host name or path) takes again through the same class.
 
 `Transform` then has the Ingresses of one host name ask for one certificate where one serves them
 (see [One certificate per hostname](/pkg/oam/builtin/traits/README.md#the-expose-trait)), and reports

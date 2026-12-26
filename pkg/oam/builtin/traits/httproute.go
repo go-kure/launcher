@@ -168,6 +168,10 @@ func (h *HTTPRouteHandler) PropertySchema() map[string]oam.PropertySchema {
 				"namespace": {Type: oam.PropertyTypeString, Description: "Namespace of the Gateway (defaults to gateway-system)."},
 			},
 		},
+		platformRedirectProperty: {
+			Type: oam.PropertyTypeString, PlatformReserved: true,
+			Description: "Platform-reserved: where a route that only redirects sends requests (expose redirectTo).",
+		},
 		"servicePort":   {Type: oam.PropertyTypeInteger, Description: "Service port to route to when the component does not expose one."},
 		"serviceName":   {Type: oam.PropertyTypeString, Description: "Service name to route to; requires servicePort to also be set."},
 		"name":          {Type: oam.PropertyTypeString, Description: "Overrides the sub-application name, allowing multiple httproute traits per component."},
@@ -183,6 +187,7 @@ func (h *HTTPRouteHandler) parseProperties(props map[string]any, app *stack.Appl
 	config := &HTTPRouteConfig{
 		componentName: app.Name,
 	}
+	config.redirectTo, _ = props[platformRedirectProperty].(string)
 
 	// Trait-level explicit backend — same semantics as ingress: servicePort first,
 	// then serviceName; both guarded against components with a known service port.
@@ -1079,6 +1084,10 @@ type HTTPRouteConfig struct {
 	Rules       []HTTPRouteRule
 	Annotations map[string]string
 
+	// redirectTo is where a route that only redirects sends requests, as an
+	// expose rule writes it; "" on every other route.
+	redirectTo string
+
 	// sources/ports are populated in parseProperties from the platform-reserved
 	// networkPolicy.trafficSources rendering; they drive auto-NetworkPolicy synthesis.
 	sources []netpol.TrafficSource
@@ -1355,7 +1364,11 @@ func (c *HTTPRouteConfig) RouteClaims() []oam.RouteClaim {
 	if c.component != nil {
 		namespace = c.component.Namespace
 	}
-	return routeclaim.HTTPRoute(c.componentName, namespace, spec)
+	claims := routeclaim.HTTPRoute(c.componentName, namespace, spec)
+	for i := range claims {
+		claims[i].RedirectTo = c.redirectTo
+	}
+	return claims
 }
 
 // Generate creates a Gateway API HTTPRoute resource.
