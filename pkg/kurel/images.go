@@ -47,6 +47,8 @@ func InputImages(ctx context.Context, pkg *Package, values Values, profile Profi
 // switched off and fails where Expand fails; it builds no objects. An image that a
 // component writes itself, one that is not read from an image input, is not
 // listed, and neither is one that a component of a model uses inside the model.
+// As Expand, it registers the types of pkg's own documents on t: give it a fresh
+// transformer for each package.
 func Images(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespace string, values Values, profile ProfileSource) ([]Image, error) {
 	got, err := expandPackage(ctx, t, pkg, name, namespace, values, profile)
 	if err != nil {

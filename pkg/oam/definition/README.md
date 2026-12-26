@@ -18,6 +18,10 @@ err = definition.Register(transformer, h)              // the Kind is now author
 file system, relative to the definition's directory. It runs every check `Load` runs. It is how the
 definitions embedded in the binary load (see [shipped definitions](https://github.com/go-kure/launcher/blob/main/pkg/oam/shipped/README.md)).
 
+`Parse(data, name, readCRD)` is `Load` for a document the caller has read: `readCRD` answers the path
+`spec.schema.crd` writes, so the caller says what it is relative to. It is how a definition of a kurel
+package loads, whose CRD is a data file of the package.
+
 A `Handler` does not change after the load, and `PropertySchema` returns a copy, so one handler may
 be registered on several transformers and used by them at once.
 

@@ -46,6 +46,13 @@ const unreadInput = "no expression of the package reads this input"
 // kinds the package may use, registered and declared as for a Transform; Expand
 // asks it for the outputs of a component and builds no objects.
 //
+// Expand registers on t the types that the Model, Trait and ComponentDefinition
+// documents of pkg declare, so give it a fresh transformer for each package. A
+// second call on the same one, for a package that has such documents, is refused
+// because the types are there already. An error of such a package can leave t
+// with some of them registered. The hints of a definition are among the
+// warnings, at the name of its type.
+//
 // The package's expressions are compiled before the values are read. Its locals
 // and checks then run, every failing check reported, and its components, each
 // after what it reads and otherwise in document order: a component that states no
@@ -119,6 +126,11 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 	// refuses them with.
 	if _, err := checkPackageInputs(pkg); err != nil {
 		return nil, err
+	}
+	// The package's own types, before anything reads the type of a component.
+	hints, err := registerDocuments(t, pkg)
+	if err != nil {
+		return nil, errors.Errorf("package %s: %w", pkg.Metadata.Name, err)
 	}
 	// A data file is text where its bytes are UTF-8, however it was written: two
 	// packages of one digest expand alike (docs/kurel/design.md §9 item 7).
@@ -201,10 +213,11 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 	if err != nil {
 		return nil, errors.Errorf("package %s: %w", pkg.Metadata.Name, err)
 	}
-	var warnings []Warning
+	warnings := hints
 	for _, path := range compiled.UnreadInputs() {
 		warnings = append(warnings, Warning{Path: path, Text: unreadInput})
 	}
+	slices.SortStableFunc(warnings, func(a, b Warning) int { return strings.Compare(a.Path, b.Path) })
 	return &expanded{ids: ids, inputs: resolved.inputs, warnings: warnings, omitted: omitted, questions: platform.list(), application: &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
 		Kind:       "Application",

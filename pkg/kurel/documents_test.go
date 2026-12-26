@@ -1,0 +1,264 @@
+package kurel
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+const ownHeader = "apiVersion: launcher.gokure.dev/v1alpha1\nkind: "
+
+// ownPackage is a Package document with the components given, each line of body
+// indented under spec.components.
+func ownPackage(body string) string {
+	return ownHeader + "Package\nmetadata: {name: shop.example.org, version: v1.0.0}\nspec:\n  components:\n" + body
+}
+
+// ownModel is a Model of one configmap whose entry greeting is the type name.
+func ownModel(name string) string {
+	return ownHeader + "Model\nmetadata: {name: " + name + ", version: v1}\nspec:\n  outputs: {}\n  components:\n" +
+		"    - id: settings\n      type: configmap@v1\n      properties:\n        data: {greeting: " + name + "}\n"
+}
+
+// naming is a Model of one component of the type given.
+func naming(name, typ string) string {
+	return ownHeader + "Model\nmetadata: {name: " + name + ", version: v1}\nspec:\n  outputs: {}\n  components:\n" +
+		"    - id: part\n      type: " + typ + "\n"
+}
+
+func exampleData(t *testing.T, path string) []byte {
+	t.Helper()
+	data, err := os.ReadFile("../../examples/" + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func loadFiles(t *testing.T, files map[string]string) *Package {
+	t.Helper()
+	fsys := fstest.MapFS{}
+	for name, content := range files {
+		fsys[name] = &fstest.MapFile{Data: []byte(content)}
+	}
+	pkg, err := Load(context.Background(), fsys)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	return pkg
+}
+
+func buildOwn(t *testing.T, pkg *Package, apis ...string) (*BuildResult, error) {
+	t.Helper()
+	in := BuildInput{Package: pkg, Name: "shop", Namespace: "shop"}
+	if len(apis) > 0 {
+		in.Profile = ProfileSource{Name: "p.yaml", Profile: packageProfile(t, "apis: ["+strings.Join(apis, ", ")+"]")}
+	}
+	return Build(context.Background(), in)
+}
+
+func requireYAML(t *testing.T, res *BuildResult, err error, want ...string) {
+	t.Helper()
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	for _, w := range want {
+		if !strings.Contains(string(res.YAML), w) {
+			t.Errorf("the output does not hold %q:\n%s", w, res.YAML)
+		}
+	}
+}
+
+const greeter = "    - id: app\n      type: greeter.example.org@v1\n"
+
+// A model of the package is a type of its components, whatever file holds it,
+// and registers after the model it names although it comes first by name.
+func TestBuild_PackageModels(t *testing.T) {
+	pkg := loadFiles(t, map[string]string{
+		"package.yaml": ownPackage(greeter),
+		"a.yaml":       naming("greeter.example.org", "wording.example.org@v1"),
+		"z/b.yaml":     ownModel("wording.example.org"),
+	})
+	res, err := buildOwn(t, pkg)
+	requireYAML(t, res, err, "greeting: wording.example.org")
+}
+
+func TestBuild_PackageTrait(t *testing.T) {
+	pkg := loadFiles(t, map[string]string{
+		"package.yaml": ownPackage("    - id: web\n      type: webservice@v1\n      properties: {image: \"registry.example.com/shop:v1.0.0\", port: 8080}\n" +
+			"      traits:\n        - type: stamp.example.org@v1\n          properties: {tier: frontend}\n"),
+		"stamp.yaml": string(exampleData(t, "custom-trait/models/stamp.yaml")),
+	})
+	res, err := buildOwn(t, pkg)
+	requireYAML(t, res, err, "tier: frontend")
+}
+
+const batchAPI = "example.gokure.dev/v1alpha1/BatchJob"
+
+const nightly = "    - id: nightly\n      type: batchjob.example.gokure.dev@v1alpha1\n      properties: {image: \"registry.example.com/reports:1.4.2\", mode: batch}\n"
+
+// definitionFiles is a package of the example definition, which stands in a
+// folder while its CRD path is from the package root.
+func definitionFiles(t *testing.T) map[string]string {
+	t.Helper()
+	return map[string]string{
+		"package.yaml":             ownPackage(nightly),
+		"definitions/batch.yaml":   string(exampleData(t, "custom-component/definitions/batchjob.yaml")),
+		"crds/batchjob.yaml":       string(exampleData(t, "custom-component/definitions/crds/batchjob.yaml")),
+		"definitions/crds/no.yaml": "a: b\n",
+	}
+}
+
+func TestBuild_PackageDefinition(t *testing.T) {
+	res, err := buildOwn(t, loadFiles(t, definitionFiles(t)), batchAPI)
+	requireYAML(t, res, err, "kind: BatchJob", "mode: batch")
+
+	// The object of a defined kind is checked as any other: here the profile
+	// does not serve its API.
+	_, err = buildOwn(t, loadFiles(t, definitionFiles(t)))
+	requireRefused(t, err, "does not serve", batchAPI)
+}
+
+// LoadDocuments has the files inline in spec.files, and answers the same.
+func TestBuild_PackageDefinitionFromDocuments(t *testing.T) {
+	crd := string(exampleData(t, "custom-component/definitions/crds/batchjob.yaml"))
+	indented := "      " + strings.ReplaceAll(strings.TrimSuffix(crd, "\n"), "\n", "\n      ") + "\n"
+	pkg, err := LoadDocuments(context.Background(), [][]byte{
+		[]byte(ownPackage(nightly) + "  files:\n    crds/batchjob.yaml: |\n" + indented),
+		exampleData(t, "custom-component/definitions/batchjob.yaml"),
+	})
+	if err != nil {
+		t.Fatalf("LoadDocuments: %v", err)
+	}
+	res, err := buildOwn(t, pkg, batchAPI)
+	requireYAML(t, res, err, "kind: BatchJob")
+
+	pkg, err = LoadDocuments(context.Background(), [][]byte{
+		[]byte(ownPackage(nightly)),
+		exampleData(t, "custom-component/definitions/batchjob.yaml"),
+	})
+	if err != nil {
+		t.Fatalf("LoadDocuments: %v", err)
+	}
+	_, err = buildOwn(t, pkg, batchAPI)
+	requireRefused(t, err, "documents[1] line", `spec.schema.crd "crds/batchjob.yaml" is no data file of the package`)
+}
+
+func TestBuild_PackageDefinitionHints(t *testing.T) {
+	files := definitionFiles(t)
+	crd := strings.Replace(files["crds/batchjob.yaml"], "              parallelism:\n", "              dbPassword:\n                type: string\n              parallelism:\n", 1)
+	sum := func(s string) string {
+		h := sha256.Sum256([]byte(s))
+		return hex.EncodeToString(h[:])
+	}
+	files["definitions/batch.yaml"] = strings.Replace(files["definitions/batch.yaml"], sum(files["crds/batchjob.yaml"]), sum(crd), 1)
+	files["crds/batchjob.yaml"] = crd
+	res, err := buildOwn(t, loadFiles(t, files), batchAPI)
+	requireYAML(t, res, err, "kind: BatchJob")
+	var got []string
+	for _, w := range res.Report.Warnings {
+		if w.Path == "batch-job" {
+			got = append(got, w.Text)
+		}
+	}
+	if len(got) != 1 || !strings.HasPrefix(got[0], "spec.dbPassword: ") {
+		t.Errorf("warnings of batch-job = %q, want the hint on spec.dbPassword", got)
+	}
+}
+
+// A packed document states where it goes back to, which no loader takes.
+func TestBuild_PackageDocumentWithPathAnnotation(t *testing.T) {
+	model := strings.Replace(ownModel("greeter.example.org"), "version: v1}", "version: v1, annotations: {launcher.gokure.dev/path: models/greeter.yaml}}", 1)
+	res, err := buildOwn(t, loadFiles(t, map[string]string{"package.yaml": ownPackage(greeter), "m.yaml": model}))
+	requireYAML(t, res, err, "greeting: greeter.example.org")
+}
+
+// A refusal of a document names it and the line of its file, also where the
+// document is not the first of its stream.
+func TestBuild_PackageDocumentRefusalNamesTheLine(t *testing.T) {
+	first := ownPackage(greeter)
+	bad := strings.Replace(ownModel("greeter.example.org"), "  outputs: {}\n", "  outputs: {}\n  colour: red\n", 1)
+	stream := first + "---\n" + bad
+	line := 1 + strings.Count(stream[:strings.Index(stream, "colour: red")], "\n")
+	_, err := buildOwn(t, loadFiles(t, map[string]string{"package.yaml": stream}))
+	requireRefused(t, err, "package shop.example.org", fmt.Sprintf(`document "package.yaml line %d"`, strings.Count(first, "\n")+2),
+		fmt.Sprintf("line %d: field colour not found", line))
+}
+
+func TestBuild_PackageDocumentRefusals(t *testing.T) {
+	batch := string(exampleData(t, "custom-component/definitions/batchjob.yaml"))
+	for name, tc := range map[string]struct {
+		files map[string]string
+		want  []string
+	}{
+		"a cycle": {
+			map[string]string{"a.yaml": naming("greeter.example.org", "wording.example.org@v1"), "b.yaml": naming("wording.example.org", "greeter.example.org@v1")},
+			[]string{"in a cycle", `"a.yaml line 1"`, `"b.yaml line 1"`},
+		},
+		"a model of a built-in type's identity": {
+			map[string]string{"a.yaml": ownModel("webservice.launcher.gokure.dev")},
+			[]string{`document "a.yaml line 1"`, "already"},
+		},
+		"a model of a shipped model's identity": {
+			map[string]string{"a.yaml": ownModel("workload.launcher.gokure.dev")},
+			[]string{`document "a.yaml line 1"`, "shipped"},
+		},
+		"a model of a shipped definition's name": {
+			map[string]string{"a.yaml": ownModel("mariadb-user.example.org")},
+			[]string{`document "a.yaml line 1"`, "mariadb-user", "shipped"},
+		},
+		"a definition of a built-in type's name": {
+			map[string]string{"d.yaml": strings.Replace(batch, "name: batch-job", "name: webservice", 1), "crds/batchjob.yaml": definitionFiles(t)["crds/batchjob.yaml"]},
+			[]string{`"d.yaml line 1"`, "webservice"},
+		},
+		"a definition of a shipped type's name": {
+			map[string]string{"d.yaml": strings.Replace(batch, "name: batch-job", "name: mariadb-user", 1), "crds/batchjob.yaml": definitionFiles(t)["crds/batchjob.yaml"]},
+			[]string{`"d.yaml line 1"`, "mariadb-user"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tc.files["package.yaml"] = ownPackage(greeter)
+			_, err := buildOwn(t, loadFiles(t, tc.files))
+			requireRefused(t, err, tc.want...)
+		})
+	}
+}
+
+// Expand registers the package's own types on the transformer it is given.
+func TestExpand_PackageDocumentsNeedAFreshTransformer(t *testing.T) {
+	pkg := loadFiles(t, map[string]string{"package.yaml": ownPackage(greeter), "m.yaml": ownModel("greeter.example.org")})
+	tr := NewBuiltinTransformer()
+	if _, err := Expand(context.Background(), tr, pkg, "shop", "shop", Values{}, ProfileSource{}); err != nil {
+		t.Fatalf("Expand: %v", err)
+	}
+	_, err := Expand(context.Background(), tr, pkg, "shop", "shop", Values{}, ProfileSource{})
+	requireRefused(t, err, `document "m.yaml line 1"`, "greeter")
+	if _, err := Images(context.Background(), NewBuiltinTransformer(), pkg, "shop", "shop", Values{}, ProfileSource{}); err != nil {
+		t.Fatalf("Images on a fresh transformer: %v", err)
+	}
+}
+
+// A model whose short name a built-in has is taken, as the registry takes it:
+// the short name then names two types and is refused where it is written.
+func TestBuild_PackageModelOfABuiltInShortName(t *testing.T) {
+	files := map[string]string{"m.yaml": ownModel("webservice.example.org")}
+	files["package.yaml"] = ownPackage("    - id: app\n      type: webservice@v1\n      properties: {image: \"registry.example.com/shop:v1.0.0\", port: 8080}\n")
+	_, err := buildOwn(t, loadFiles(t, files))
+	// The refusal names both types, so that the author sees what to write: the
+	// name, with the version already written.
+	requireRefused(t, err, "ambiguous", "claimed by webservice.example.org, webservice.launcher.gokure.dev", "use a qualified name")
+
+	// The built-in is reached by its identity, beside the model.
+	files["package.yaml"] = ownPackage("    - id: web\n      type: webservice.launcher.gokure.dev@v1\n      properties: {image: \"registry.example.com/shop:v1.0.0\", port: 8080}\n")
+	built, err := buildOwn(t, loadFiles(t, files))
+	requireYAML(t, built, err, "kind: Deployment")
+
+	files["package.yaml"] = ownPackage("    - id: app\n      type: webservice.example.org@v1\n")
+	res, err := buildOwn(t, loadFiles(t, files))
+	requireYAML(t, res, err, "greeting: webservice.example.org")
+}

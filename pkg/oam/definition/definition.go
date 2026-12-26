@@ -151,6 +151,15 @@ func LoadFS(fsys fs.FS, name string) (*Handler, error) {
 	return parse(data, name, fsCRD(fsys, path.Dir(name)))
 }
 
+// Parse is Load for a definition the caller has already read: data is the document, name
+// what an error calls it, and readCRD returns the bytes of the CRD at the path the document
+// writes, which is relative and does not climb out. It is how the definition of a kurel
+// package loads, whose CRD is a data file of the package. Every check of Load runs, the
+// pinned digest included.
+func Parse(data []byte, name string, readCRD func(path string) ([]byte, error)) (*Handler, error) {
+	return parse(data, name, readCRD)
+}
+
 // crdReader returns the bytes of the CRD file a definition names, a path relative to the
 // definition's directory.
 type crdReader func(rel string) ([]byte, error)
