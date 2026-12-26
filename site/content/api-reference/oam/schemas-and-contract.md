@@ -307,7 +307,8 @@ each entry of `dependsOn` of a `dependency` rule, `component` of a `placement` p
 generates carries no mark: `serviceName` and `backend` name a Service, which by default has the
 component's name. A field that names a component carries the mark, and its description says
 "name of a component" (or "of the component", "of a sibling component") or "a component of the
-application". Nothing reads the mark to accept or refuse a value. A kurel parameter
+application". The transform reads the mark on a policy handler's schema: only at a marked string
+may a policy name a component lowering left only parts of (go-kure/launcher#2080). A kurel parameter
 rejects the key, and a component model or a trait document may not set it to `true` on an input.
 
 ### Derived properties

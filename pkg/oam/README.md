@@ -294,7 +294,7 @@ provide for the application: names, keys and where each is read from, never a va
 (go-kure/launcher#2078; see the guide above).
 
 A `dependency` or `placement` policy may name a component that lowering left only parts of; the
-name stands for every part, and `PolicyResult` holds the parts (go-kure/launcher#2080; see
+name stands for the parts, and `PolicyResult` holds them (go-kure/launcher#2080; see
 [the policies README](/pkg/oam/builtin/policies/README.md#a-component-lowered-into-parts)).
 
 `Transform` refuses an application two of whose route objects take one address
@@ -532,7 +532,8 @@ name, or in a package its id in `spec.components`. A program that renames a comp
 the application's components, reads it and keeps no list of fields. A name of an object a component
 generates, a Service's for example, carries no mark. A field that names a component carries the mark, and its
 description says "name of a component" (or "of the component", "of a sibling component") or "a component of
-the application". Nothing reads it to accept or refuse a value. A kurel parameter refuses the key, and a
+the application". The transform reads it on a policy handler's schema: only at a marked string may a policy
+name a component lowering left only parts of (go-kure/launcher#2080). A kurel parameter refuses the key, and a
 model input refuses `componentRef: true` (go-kure/launcher#2167).
 
 `Derived` (published as `derived`) marks a property launcher computes from other input when it is left

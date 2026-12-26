@@ -167,7 +167,7 @@ func hoistableSource(c *Component) bool {
 
 // markGeneratedSources sets source[i] for each entry that is a generated source:
 // hoistable, not a sibling group, and named in a rule's order by some component.
-// The caller owns source, which keeps a transform from allocating it on the heap.
+// source has one element per entry, all false.
 func markGeneratedSources(entries []componentEntry, source []bool) {
 	after := make(map[string]bool)
 	for _, e := range entries {

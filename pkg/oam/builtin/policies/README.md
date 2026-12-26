@@ -33,17 +33,21 @@ Policy Kind, version is `builtin.ContractVersion` (`v1alpha1`), and
 
 Both policies name components as the document writes them. A component a model such as
 `datastore` lowers leaves no component of its name, only its parts, and the written name
-then stands for every one of them (go-kure/launcher#2080). The `Transformer` resolves it: the
-handlers are told the name beside the components', and what they record under it is recorded
-for the parts, so `PolicyResult.Dependencies` and `PolicyResult.TierOverrides` hold part names.
-`PolicyResult.Extensions` is left as the handler wrote it.
+then stands for them (go-kure/launcher#2080). The `Transformer` resolves it, for a handler
+whose `PropertySchema` marks where a property names a component (`ComponentRef`): where a
+policy holds such a name at a marked property, the handler is told it beside the components',
+and what is recorded under it is recorded for the parts, so `PolicyResult.Dependencies` and
+`PolicyResult.TierOverrides` hold part names. A handler that marks no property is told the
+components' names alone. `PolicyResult.Extensions` is left as the handler wrote it.
 
-- A name some component still carries means that component alone: `postgresql` keeps the
-  written name on its Cluster.
-- A generated source is not a part a policy reaches: the application bundle holds it, ahead
-  of every group. A component whose parts are all generated sources stays unknown.
+- A name some component still carries is resolved to no parts: it means that component, as
+  before.
+- The written name does not stand for a generated source, which the application bundle holds
+  ahead of every group. A component whose parts are all generated sources stays unknown.
 - A component cannot depend on a part of itself.
 - A part placed by its own name in another tier than the whole is refused.
+- A cycle that only closes through a part is refused naming the parts
+  (`components cannot be ordered: ...`).
 
 ### `dependency`
 
