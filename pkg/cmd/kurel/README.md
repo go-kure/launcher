@@ -54,9 +54,10 @@ How values and `--set` are read is in the library README,
 The report holds no value of a secret. A Secret's description is the package's text with its
 expressions expanded: where it holds a value that the build writes into a Secret, the line says that
 the description is left out. A value that the package changes first (encoded, cut, joined from parts)
-is not recognised. Only descriptions are checked: a package that puts a secret input into a name (a
-host, an object, a key, a remoteKey, a store setting) can show it on stderr. The manifests do hold
-the values that the package or the inputs give a `secret` component or an s3-access credential.
+is not recognised. Only descriptions are checked: a package that puts a secret input into a name or
+a path (a host, a path, an object, a key, a remoteKey, a store setting) can show it on stderr. The
+manifests do hold the values that the package or the inputs give a `secret` component or an
+s3-access credential.
 
 **A build that fails** exits with 1, writes nothing to stdout and leaves the file of `-f` as it was.
 Only a stdout that cannot be written, such as a full disk behind a redirect, can leave part of the

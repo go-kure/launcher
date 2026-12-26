@@ -163,7 +163,8 @@ func TestDocumentBuild_TwoKeysOfOneTextAreRefused(t *testing.T) {
 
 // A mapping key is written as plain or quoted text. Each reader of an authored document refuses an
 // alias, an anchor and a tag on a key, at the top of a mapping and below it: the application, a
-// model, and the text an expression reads with yaml.parse.
+// model, and the text an expression reads with yaml.parse. TestReadValuesFile_KeyNotWrittenAsText
+// holds the values file.
 func TestDocumentBuild_KeyNotWrittenAsTextIsRefused(t *testing.T) {
 	const (
 		asText = "write the key as plain or quoted text"
