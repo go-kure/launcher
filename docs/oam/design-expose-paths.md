@@ -58,7 +58,8 @@ The example shows the whole design. Today `path` builds; `redirectTo` and `strip
   - `stripPath` without `path`;
   - one hostname, class and path claimed twice in the application.
 - One hostname on an IngressClass and on a Gateway is two addresses, which do not clash (go-kure/launcher#2170).
-- Where one component on a hostname asks for a sign-in and another does not, the build report says which path is open.
+- Where one component on a hostname of an IngressClass asks for a sign-in and another does not, the build report says
+  which path is open. A sign-in is an `auth-url`, `auth-type` or `auth-tls-secret` annotation of ingress-nginx.
 - A redirect is permanent (301). One exception: a hostname redirect on ingress-nginx is temporary (302), because its permanent
   redirect cannot keep the rest of the address.
 - The hostname in `redirectTo` is only a target, so it need not be one the class accepts.
@@ -113,8 +114,7 @@ alone, except step 1, which is two.
 
 1. `path`, with one check over the whole application, on the finished routes: `expose` is lowered one trait at a time, and a
    component model can add more. The check covers a path claimed twice, the sign-in report line, and
-   one certificate per hostname. **In part:** `path`, the check of a path claimed twice and one certificate per hostname
-   are built. The sign-in report line is not.
+   one certificate per hostname. **Built.**
 2. The `controller` field of an IngressClass class, with the sign-in and the HTTPS redirect following it. **Not built.**
 3. `redirectTo`. A Gateway rule without a backend gets the component's Service filled in today, and the Gateway API refuses a
    redirect beside a backend, so the build needs a way to say "no backend on purpose". **Not built.**
@@ -157,6 +157,7 @@ the new one is issued. A written `secretName` pins it.
 - Paths of two applications on one hostname are not checked against each other.
 - Certificates are compared by the managed TLS entry only: a written `tls` list, a component of kind `ingress` and the
   `certificate` trait are left out. Hostnames are compared as written, so a wildcard covers nothing.
+- The sign-in line reads the Ingress annotations only, not a sign-in set in the controller's configuration.
 - A component with `stripPath` that does not know its prefix sends visitors to `/login` instead of `/api/login`.
 
 ## Test

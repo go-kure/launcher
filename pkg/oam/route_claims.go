@@ -1,7 +1,11 @@
 package oam
 
 import (
+	"cmp"
+	"maps"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/go-kure/kure/pkg/stack"
 
@@ -27,6 +31,10 @@ type RouteClaim struct {
 	// Match is what of a request the route takes: `path "/api" (prefix)`, with
 	// its method, headers and query parameters where it states them.
 	Match string
+	// Path is the path of an Ingress's claim, as Match names it.
+	Path string
+	// SignIn says that the Ingress of the claim asks for a sign-in.
+	SignIn bool
 }
 
 // RouteClaimer is implemented by a config that generates a route.
@@ -81,6 +89,59 @@ func checkRouteClaims(cluster *stack.Cluster, componentMap map[string]componentE
 	return refusal
 }
 
+// openPaths returns a line for each host name of an IngressClass on which one
+// route asks for a sign-in and a path is open without one.
+func openPaths(cluster *stack.Cluster, componentMap map[string]componentEntry) []string {
+	type address struct{ host, class string }
+	type open struct{ path, component string }
+	// Both maps stay nil, and nothing is allocated, where no route is an Ingress.
+	var signed map[address][]string
+	var unsigned map[address][]open
+	walkRoutes(cluster, func(app *stack.Application) {
+		for _, claim := range RouteClaimsOf(app.Config) {
+			if !claim.Ingress {
+				continue
+			}
+			if signed == nil {
+				signed, unsigned = map[address][]string{}, map[address][]open{}
+			}
+			at := address{claim.Host, claim.Class}
+			component := authoredName(componentMap, claim.Component)
+			if claim.SignIn {
+				signed[at] = append(signed[at], "component "+strconv.Quote(component))
+				continue
+			}
+			unsigned[at] = append(unsigned[at], open{claim.Path, component})
+		}
+	})
+	if len(signed) == 0 {
+		return nil
+	}
+	byAddress := func(a, b address) int { return cmp.Or(cmp.Compare(a.host, b.host), cmp.Compare(a.class, b.class)) }
+	var lines []string
+	for _, at := range slices.SortedFunc(maps.Keys(signed), byAddress) {
+		if len(unsigned[at]) == 0 {
+			continue
+		}
+		slices.SortFunc(unsigned[at], func(a, b open) int {
+			return cmp.Or(cmp.Compare(a.path, b.path), cmp.Compare(a.component, b.component))
+		})
+		var paths []string
+		for _, o := range slices.Compact(unsigned[at]) {
+			paths = append(paths, strconv.Quote(o.path)+" (component "+strconv.Quote(o.component)+")")
+		}
+		who := slices.Compact(slices.Sorted(slices.Values(signed[at])))
+		verb := " asks"
+		if len(who) > 1 {
+			verb = " ask"
+		}
+		lines = append(lines, hostText(at.host)+": "+strings.Join(who, " and ")+verb+
+			" for a sign-in; open without one: "+strings.Join(paths, ", "))
+	}
+	// Two classes can read alike.
+	return slices.Compact(lines)
+}
+
 // walkRoutes calls visit for every application of cluster that can hold a
 // route: those of each bundle, a sibling group's members in place of the group.
 func walkRoutes(cluster *stack.Cluster, visit func(*stack.Application)) {
@@ -106,14 +167,18 @@ func authoredName(componentMap map[string]componentEntry, component string) stri
 	return component
 }
 
+// hostText names a claim's host name in a refusal or a report line.
+func hostText(host string) string {
+	if host == "" {
+		return "every hostname"
+	}
+	return "hostname " + strconv.Quote(host)
+}
+
 // claimedTwice is the refusal of an address that the routes of first and second
 // both take.
 func claimedTwice(first, second string, claim RouteClaim) error {
-	host := "every hostname"
-	if claim.Host != "" {
-		host = "hostname " + strconv.Quote(claim.Host)
-	}
-	address := host + ", " + claim.Class + ", " + claim.Match
+	address := hostText(claim.Host) + ", " + claim.Class + ", " + claim.Match
 	if first == second {
 		return errors.Errorf("component %q: %s is claimed by two of its routes; give each its own path", first, address)
 	}

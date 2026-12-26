@@ -26,6 +26,13 @@ const (
 
 func ingressClass(name string) string { return "class " + strconv.Quote(name) }
 
+// signInAnnotations are those by which ingress-nginx asks a request to sign in.
+var signInAnnotations = []string{
+	"nginx.ingress.kubernetes.io/auth-url",
+	"nginx.ingress.kubernetes.io/auth-type",
+	"nginx.ingress.kubernetes.io/auth-tls-secret",
+}
+
 // IsCanary says that annotations mark an Ingress canary.
 func IsCanary(annotations map[string]string) bool {
 	canary, _ := strconv.ParseBool(annotations[canaryAnnotation])
@@ -33,11 +40,12 @@ func IsCanary(annotations map[string]string) bool {
 }
 
 // Annotate reads claims as annotations on the objects that hold them say: an
-// Ingress marked canary takes no address of its own, and one that states no
-// ingressClassName takes the class the annotation names. Neither annotation says
-// anything on an HTTPRoute.
+// Ingress marked canary takes no address of its own, one that states no
+// ingressClassName takes the class the annotation names, and one with a sign-in
+// annotation asks for a sign-in. None of them says anything on an HTTPRoute.
 func Annotate(claims []oam.RouteClaim, annotations map[string]string) []oam.RouteClaim {
 	canary := IsCanary(annotations)
+	signIn := slices.ContainsFunc(signInAnnotations, func(key string) bool { return annotations[key] != "" })
 	class := annotations[classAnnotation]
 	var out []oam.RouteClaim
 	for _, claim := range claims {
@@ -48,6 +56,7 @@ func Annotate(claims []oam.RouteClaim, annotations map[string]string) []oam.Rout
 			if class != "" && claim.Class == noClass {
 				claim.Class = ingressClass(class)
 			}
+			claim.SignIn = claim.SignIn || signIn
 		}
 		out = append(out, claim)
 	}
@@ -61,13 +70,13 @@ func Ingress(component string, annotations map[string]string, spec networkingv1.
 		class = ingressClass(*spec.IngressClassName)
 	}
 	var claims []oam.RouteClaim
-	claim := func(host, match string) {
-		claims = append(claims, oam.RouteClaim{Component: component, Class: class, Ingress: true, Host: host, Match: match})
+	claim := func(host, path, kind string) {
+		claims = append(claims, oam.RouteClaim{Component: component, Class: class, Ingress: true, Host: host, Match: pathMatch(path, kind), Path: path})
 	}
 	// The default backend of an Ingress of no rule takes what no rule of its
 	// class takes, which is what a "/" of no host name takes.
 	if len(spec.Rules) == 0 && spec.DefaultBackend != nil {
-		claim("", pathMatch("/", "prefix"))
+		claim("", "/", "prefix")
 	}
 	for _, rule := range spec.Rules {
 		if rule.HTTP == nil {
@@ -88,7 +97,7 @@ func Ingress(component string, annotations map[string]string, spec networkingv1.
 			case networkingv1.PathTypeImplementationSpecific:
 				// The controller reads it, so it is compared as written.
 			}
-			claim(rule.Host, pathMatch(path, kind))
+			claim(rule.Host, path, kind)
 		}
 	}
 	return Annotate(claims, annotations)
