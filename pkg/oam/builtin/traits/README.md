@@ -529,8 +529,8 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
 - **`httpsRedirect`** (default `true`) writes `ssl-redirect` and `force-ssl-redirect` on an
   Ingress with TLS whose class states `controller: ingress-nginx`. Under a class with no
   `controller` the trait writes neither, also not for a written `true` or `false`: the class's
-  controller decides, the build report says so for each route, and an annotation of either key
-  that you write is kept. ingress-nginx on its default
+  controller decides, the build report says so for each route whose Ingress has TLS, and an
+  annotation of either key that you write is kept. ingress-nginx on its default
   settings still sends plain HTTP to HTTPS there; `httpsRedirect: false` does not reach it, and
   neither does the redirect where its ConfigMap sets `ssl-redirect: "false"`. On a Gateway the
   listener decides, and a written value draws a warning.
