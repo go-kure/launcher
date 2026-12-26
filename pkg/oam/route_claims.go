@@ -40,6 +40,9 @@ type RouteClaim struct {
 	// request's path. "" for every other route, one with a redirect written in
 	// its rules or annotations included.
 	RedirectTo string
+	// TakesHost says that the route takes every path of Host through Class,
+	// whatever Match names, so no other route object may take one of them.
+	TakesHost bool
 }
 
 // RouteClaimer is implemented by a config that generates a route.
@@ -65,7 +68,8 @@ func RouteClaimsOf(cfg stack.ApplicationConfig) []RouteClaim {
 
 // checkRouteClaims refuses an application two of whose route objects take one
 // address: which of the two answers would be the controller's choice. One object
-// may list an address twice. It refuses a chain of redirects too.
+// may list an address twice. It refuses a route beside one that takes its whole
+// host name, and a chain of redirects, too.
 func checkRouteClaims(cluster *stack.Cluster, componentMap map[string]componentEntry) error {
 	// address is a claim without its component.
 	type address struct{ class, host, match string }
@@ -75,6 +79,8 @@ func checkRouteClaims(cluster *stack.Cluster, componentMap map[string]componentE
 	}
 	held := map[address]holder{}
 	var claims []RouteClaim
+	// routes holds, for each claim, the route object it is of.
+	var routes []*stack.Application
 	var refusal error
 	walkRoutes(cluster, func(route *stack.Application) {
 		for _, claim := range RouteClaimsOf(route.Config) {
@@ -85,6 +91,7 @@ func checkRouteClaims(cluster *stack.Cluster, componentMap map[string]componentE
 			named := claim
 			named.Component = component
 			claims = append(claims, named)
+			routes = append(routes, route)
 			at := address{claim.Class, claim.Host, claim.Match}
 			first, taken := held[at]
 			switch {
@@ -98,7 +105,34 @@ func checkRouteClaims(cluster *stack.Cluster, componentMap map[string]componentE
 	if refusal != nil {
 		return refusal
 	}
+	if err := besideWholeHost(claims, routes); err != nil {
+		return err
+	}
 	return redirectChain(claims)
+}
+
+// besideWholeHost refuses a route object beside another that takes its whole host
+// name through the same class: that one answers every path of it. routes holds
+// the route object of each claim; claims name their components as the document
+// does.
+func besideWholeHost(claims []RouteClaim, routes []*stack.Application) error {
+	for i, whole := range claims {
+		if !whole.TakesHost {
+			continue
+		}
+		for j, other := range claims {
+			if routes[j] == routes[i] || other.Class != whole.Class || other.Host != whole.Host {
+				continue
+			}
+			if whole.Component == other.Component {
+				return errors.Errorf("component %q: %s, %s, is redirected as a whole by one of its routes, so no other of them takes a path of it",
+					whole.Component, hostText(whole.Host), whole.Class)
+			}
+			return errors.Errorf("components %q and %q: %s, %s, is redirected as a whole, so no other route takes a path of it",
+				whole.Component, other.Component, hostText(whole.Host), whole.Class)
+		}
+	}
+	return nil
 }
 
 // redirectChain refuses a redirect whose request another redirect of its kind
@@ -158,8 +192,8 @@ func samplePaths(claims []RouteClaim, class, from, to string) []string {
 }
 
 // answering returns the claim of class and host that takes a request for path
-// and states nothing but a path: an exact one of that path, else the one of the
-// longest prefix.
+// and states nothing but a path: one that takes the whole host name, else an
+// exact one of that path, else the one of the longest prefix.
 func answering(claims []RouteClaim, class, host, path string) (RouteClaim, bool) {
 	var best RouteClaim
 	found := false
@@ -169,6 +203,8 @@ func answering(claims []RouteClaim, class, host, path string) (RouteClaim, bool)
 		}
 		// Match ends so only where it names no method, header or query parameter.
 		switch {
+		case c.TakesHost:
+			return c, true
 		case strings.HasSuffix(c.Match, " (exact)") && c.Path == path:
 			return c, true
 		case strings.HasSuffix(c.Match, " (prefix)") && takesPath(c.Path, path) && (!found || len(c.Path) > len(best.Path)):
@@ -198,7 +234,8 @@ func openPaths(cluster *stack.Cluster, componentMap map[string]componentEntry) [
 	var unsigned map[address][]open
 	walkRoutes(cluster, func(app *stack.Application) {
 		for _, claim := range RouteClaimsOf(app.Config) {
-			if !claim.Ingress {
+			// A redirect serves nothing, so it leaves no path open.
+			if !claim.Ingress || claim.RedirectTo != "" {
 				continue
 			}
 			if signed == nil {

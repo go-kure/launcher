@@ -306,13 +306,12 @@ on both, and so does `hostnames` with `path`.
         traits:
           - {type: expose, properties: {class: public, hostnames: [www.example.com], path: /api}}
 
-- **`redirectTo`** (go-kure/launcher#2168) sends visitors on instead of serving them, today on a
-  Gateway class only; an IngressClass refuses it. A full host name keeps the request's path, and
-  a value that starts with `/` sends everything under `path` to that one page, with the query
-  string kept (as measured on a Cilium Gateway). The route is a
-  `RequestRedirect` filter with status 301 and no scheme, so the request keeps its own, and it
-  has no backend: the component needs no Service or port, and nothing is opened in the network
-  rules. Here `example.com` goes to `www.example.com`:
+- **`redirectTo`** (go-kure/launcher#2168) sends visitors on instead of serving them. A full
+  host name keeps the request's path, and a value that starts with `/` sends everything under
+  `path` to that one page. Nothing reaches the component through such a route: it needs no
+  Service or port, and nothing is opened in the network rules. It builds on a Gateway class, and
+  on an IngressClass whose `controller` is `ingress-nginx`; another IngressClass refuses it. Here
+  `example.com` goes to `www.example.com`:
 
       - name: web
         traits:
@@ -331,7 +330,26 @@ on both, and so does `hostnames` with `path`.
   a chain it would shadow is refused all the same. A host name redirect followed by a path
   redirect is allowed. A loop
   through another application, another class, the DNS or a redirect written by hand (a
-  `RequestRedirect` filter in `rules`, an annotation) is not found.
+  `RequestRedirect` filter in `rules`, an annotation) is not found, and neither is one through a
+  redirect whose target only another redirect's wildcard hostname matches.
+
+  On a **Gateway** class the route is a `RequestRedirect` filter with status 301 and no scheme,
+  so the request keeps its own, and it has no backend. A path redirect keeps the query string
+  (as measured on a Cilium Gateway).
+
+  On an **ingress-nginx** class the trait writes one annotation on an Ingress of its own:
+
+  - A host name redirect takes the whole host name: `path` is not written, and no other route of
+    the application takes a path of it through the same class. The Ingress has the path `/(.*)`
+    and `rewrite-target` with the new address, so the status is 302, the path and query are kept,
+    and `%2F` in the address arrives as `/`. The address is `https://` with a managed certificate
+    and `httpsRedirect`, else it keeps the request's scheme. ingress-nginx then reads every path
+    of the host name as a pattern, those of other applications too, and the build report says so.
+  - A path redirect takes one host name, written in full. The annotation is
+    `permanent-redirect`: status 301, and the query string is **dropped**. The address is
+    `https://` with a managed certificate, else `http://`, also behind a proxy that ends TLS.
+  - An Ingress path must name a Service: the trait names the component's (its own name where it
+    has none) and its port, else 80, whether or not that Service exists.
 
 ### One address, one route
 
@@ -363,8 +381,8 @@ The class also says which host names it accepts (`hostnames`), where its traffic
 (`trafficFrom`; without it the trait adds no NetworkPolicy rule for that traffic, and warns; a
 route with `redirectTo` has no such traffic) and, on an
 IngressClass, which sign-in it offers (`auth`) and which controller runs it (`controller`, only
-`ingress-nginx`: checked, and nothing follows it yet; a later release needs it for the sign-in and
-the HTTPS redirect). The trait refuses these properties, each with
+`ingress-nginx`: `redirectTo` needs it; the sign-in and the HTTPS redirect do not follow it yet,
+and a later release needs it for them). The trait refuses these properties, each with
 where its value is stated: `controllerType`, `ingressClassName`, `gatewayName` and `gatewayNamespace`
 (write `class`); `certManagerClusterIssuer` (a ClusterIssuer class); `allowedHostnameWildcard`
 (`hostnames` on the class, `zones` on the ClusterIssuer); `authURL`, `authSigninURL` and

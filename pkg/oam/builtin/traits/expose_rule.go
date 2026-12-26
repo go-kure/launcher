@@ -124,7 +124,7 @@ func (ExposeRule) PropertySchema() map[string]oam.PropertySchema {
 		"rules":         {Type: oam.PropertyTypeArray, Description: "Routing rules, in the form of the class's type: an `ingress` rule (`host`, `paths`) on an IngressClass, an `httproute` rule (`name`, `matches`, `backendRefs`, `filters`, `timeouts`, `retry`) on a Gateway. A key of the other form is refused; `hostnames` alone builds on both.", Items: &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "A single rule of the form the class's type calls for."}},
 		"hostnames":     {Type: oam.PropertyTypeArray, Description: "Hostnames: gateway routes, or an ingress shorthand that expands to one rule per host when rules is absent.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "A hostname to route."}},
 		"path":          {Type: oam.PropertyTypeString, Description: "A path prefix: the route takes the requests under it alone, on each of `hostnames`, which it needs. It starts with \"/\" and holds letters, digits, \".\", \"_\", \"-\" and \"/\"; \"/\" is the same as none. Not written beside `rules`."},
-		"redirectTo":    {Type: oam.PropertyTypeString, Description: "Sends visitors on, on a Gateway class: a path (starts with \"/\", needs `path`) or a full host name, which keeps the request's path. The status is 301 and the route sends nothing to the component. Needs `hostnames`; not written beside `rules`, `allowedGroups`, `servicePort` or `serviceName`."},
+		"redirectTo":    {Type: oam.PropertyTypeString, Description: "Sends visitors on: a path (starts with \"/\", needs `path`) or a full host name, which keeps the request's path. Nothing reaches the component. An IngressClass needs `controller: ingress-nginx`; there a host name takes no `path` and answers 302, not 301, and a path takes one host name. Needs `hostnames`; not written beside `rules`, `allowedGroups`, `servicePort` or `serviceName`."},
 		"allowedGroups": {Type: oam.PropertyTypeArray, Description: "Groups allowed to sign in; turns on the sign-in of the class (an IngressClass with auth). Order is preserved.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "An allowed group."}},
 		"servicePort":   {Type: oam.PropertyTypeInteger, Description: "Service port to route to when the component does not expose one."},
 		"serviceName":   {Type: oam.PropertyTypeString, Description: "Service name to route to; requires servicePort to also be set."},
@@ -182,12 +182,6 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 		return oam.LoweringResult{}, err
 	}
 
-	target := redirectTarget(trait.Properties)
-	if target != "" && class.Type != gatewayClassType {
-		return refuseExpose(component, "redirectTo", fmt.Sprintf(
-			"redirectTo is built on a Gateway class only so far; the class %q is an IngressClass", class.Name))
-	}
-
 	var groups []string
 	if raw, written := trait.Properties["allowedGroups"]; written {
 		if groups = stringList(raw); len(groups) == 0 {
@@ -221,6 +215,10 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 		redirect = true
 	}
 	path := exposePath(props)
+	target := redirectTarget(trait.Properties)
+	if err := checkClassRedirect(class, target, path, hosts, component); err != nil {
+		return oam.LoweringResult{}, err
+	}
 	for _, key := range exposeConsumedByRule {
 		delete(props, key)
 	}
@@ -266,7 +264,7 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 			}
 		}
 	} else {
-		built, err := exposeIngress(props, path, trait, class, hosts, groups, redirect, redirectWritten, component, lctx)
+		built, err := exposeIngress(props, path, target, trait, class, hosts, groups, redirect, redirectWritten, component, lctx)
 		if err != nil {
 			return oam.LoweringResult{}, err
 		}
@@ -296,8 +294,9 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 
 // exposeIngress builds the ingress trait of an exposure on an IngressClass from
 // props, the authored properties without those the rule consumes. path is the
-// path prefix written, "" for none, and hosts are all the host names written.
-func exposeIngress(props map[string]any, path string, trait *oam.Trait, class oam.ClusterClass, hosts, groups []string,
+// path prefix written, "" for none, target the redirectTo, "" for none, and
+// hosts are all the host names written.
+func exposeIngress(props map[string]any, path, target string, trait *oam.Trait, class oam.ClusterClass, hosts, groups []string,
 	redirect, redirectWritten bool, component string, lctx oam.LoweringContext,
 ) (oam.Trait, error) {
 	refuse := func(field, message string) (oam.Trait, error) {
@@ -309,7 +308,11 @@ func exposeIngress(props map[string]any, path string, trait *oam.Trait, class oa
 	// is no IngressHandler input.
 	if shorthand := hostnameList(props); len(shorthand) > 0 {
 		if _, hasRules := props["rules"]; !hasRules {
-			props["rules"] = expandHostnamesToIngressRules(shorthand, path)
+			pathType := "Prefix"
+			if redirectsHost(target) {
+				path, pathType = wholeHostPath, "ImplementationSpecific"
+			}
+			props["rules"] = expandHostnamesToIngressRules(shorthand, path, pathType)
 		}
 	}
 	delete(props, "hostnames")
@@ -373,10 +376,27 @@ func exposeIngress(props map[string]any, path string, trait *oam.Trait, class oa
 			return oam.Trait{}, err
 		}
 	}
+	// A redirect has its hostnames, and no rules beside them (checkRedirectTo).
+	if target != "" {
+		if err := setRedirectAnnotation(platform, target, routed[0], managed != nil, redirect); err != nil {
+			return oam.Trait{}, err
+		}
+	}
+	if redirectsHost(target) {
+		for _, host := range routed {
+			lctx.Warnf("the IngressClass %q redirects host name %q with a pattern, which makes ingress-nginx read every path "+
+				"of that host name as a pattern, those of other applications too", class.Name, host)
+		}
+	}
 
 	emitted := oam.Trait{Type: "ingress", Properties: props}
 	if err := emitted.RenderReserved(platformClassProperty, map[string]any{"name": class.Name}); err != nil {
 		return oam.Trait{}, errors.Wrap(err, "expose trait")
+	}
+	if target != "" {
+		if err := emitted.RenderReserved(platformRedirectProperty, target); err != nil {
+			return oam.Trait{}, errors.Wrap(err, "expose trait")
+		}
 	}
 	if len(platform.written) > 0 {
 		// Recorded as rendered, so the ingress trait's D3 check accepts the
@@ -674,15 +694,15 @@ func (a *exposeAnnotations) set(key, value, source string) error {
 }
 
 // expandHostnamesToIngressRules turns the hostnames shorthand into ingress rules,
-// one host per rule with a single path object: path as a prefix, or an empty
-// object for "". IngressHandler defaults the path to "/" and the backend port to
-// the component service port.
-func expandHostnamesToIngressRules(hostnames []string, path string) []any {
+// one host per rule with a single path object: path, compared as pathType, or an
+// empty object for "". IngressHandler defaults the path to "/" and the backend
+// port to the component service port.
+func expandHostnamesToIngressRules(hostnames []string, path, pathType string) []any {
 	rules := make([]any, len(hostnames))
 	for i, h := range hostnames {
 		entry := map[string]any{}
 		if path != "" {
-			entry["path"], entry["pathType"] = path, "Prefix"
+			entry["path"], entry["pathType"] = path, pathType
 		}
 		rules[i] = map[string]any{
 			"host":  h,

@@ -24,6 +24,7 @@ var exposeBuiltPlaces = map[string]map[string][]string{
 		"path":          {"rules"},
 		"httpsRedirect": {platformAnnotationsProperty},
 		"allowedGroups": {platformAnnotationsProperty},
+		"redirectTo":    {"rules", platformRedirectProperty, platformAnnotationsProperty, "networkPolicy.trafficSources"},
 	},
 	"httproute": {
 		"class":      {platformClassProperty, "networkPolicy.trafficSources"},
