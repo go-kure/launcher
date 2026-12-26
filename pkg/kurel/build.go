@@ -67,6 +67,14 @@ type BuildReport struct {
 	APIs []string
 	// Secrets are the Secrets or store keys to fill.
 	Secrets []oam.RequiredSecret
+	// UnrestartedSecrets are the Secrets whose change restarts no pod of a
+	// workload that reads them, and every Secret of a `secret` trait
+	// (oam.RestartReport). A ConfigMap or Secret the build writes restarts its
+	// Deployments, StatefulSets and DaemonSets instead: each carries a
+	// `checksum/` annotation on its pod template.
+	UnrestartedSecrets []oam.UnrestartedSecret
+	// ReadsEachRun are the Jobs and CronJobs that read a ConfigMap or Secret.
+	ReadsEachRun []oam.WorkloadRef
 	// OmittedNetworkPolicies are the generated policies left out.
 	OmittedNetworkPolicies []oam.OmittedNetworkPolicy
 	// OmittedPeers says what the values took out of the NetworkPolicy rules
@@ -142,6 +150,11 @@ func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
 	if err := t.CheckPackageObjects(apps, namespace, profile); err != nil {
 		return nil, err
 	}
+	// It changes the objects, so it runs after the checks and before the encoding.
+	restart, err := oam.SetRestartChecksums(apps, result.Secrets)
+	if err != nil {
+		return nil, err
+	}
 	objects, yaml, err := encodeObjects(apps)
 	if err != nil {
 		return nil, err
@@ -168,6 +181,8 @@ func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
 		Questions:              got.questions,
 		APIs:                   apiKinds(objects),
 		Secrets:                result.Secrets,
+		UnrestartedSecrets:     restart.UnrestartedSecrets,
+		ReadsEachRun:           restart.ReadsEachRun,
 		OmittedNetworkPolicies: result.OmittedNetworkPolicies,
 		OmittedPeers:           got.omitted,
 		Warnings:               warnings,
