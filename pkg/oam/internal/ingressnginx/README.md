@@ -8,9 +8,9 @@ without regard to case, the longest first. `expose` `stripPath` needs that rewri
 - `Patterns.Write` writes one path so that it takes the requests it took as a plain path, case
   aside: a `Prefix` path `/x` as `/x(/|$)(.*)`, an `Exact` one as `/x(?:$)(?:$)`, one character
   longer so that it is tried first. `/` stays unless it is `Exact`. It refuses an
-  `ImplementationSpecific` path other than `/`, and two paths that differ in case alone.
-- `CheckAnnotations` refuses a `rewrite-target` or `use-regex` annotation written by hand, and
-  `affinity: cookie` without `session-cookie-path`.
+  `ImplementationSpecific` path other than `/` or `""`, and two paths that differ in case alone.
+- `CheckAnnotations` refuses a `rewrite-target` or `use-regex` annotation written by hand (other
+  than a copy of the platform's own), and `affinity: cookie` without `session-cookie-path`.
 - `CheckClassless` refuses, for an Ingress with no `ingressClassName`, every path but a `Prefix` `/`
   and an `ImplementationSpecific` `/` or `""`.
 - `RewriteTargetAnnotation` and `StripRewriteTarget` are what a stripping route writes.
