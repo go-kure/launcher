@@ -118,7 +118,7 @@ func TestExposeRedirect_Refusals(t *testing.T) {
 		{"not a string", host + "redirectTo: 7", "properties.redirectTo: expected string"},
 		{"path with a query", host + `path: /old, redirectTo: "/new?a=1"`, `redirectTo "/new?a=1": a path starts with "/"`},
 		{"two slashes", host + "path: /old, redirectTo: //www.example.com", `no "//", "." or ".." segment`},
-		{"beside rules", host + to + ", rules: [{}]", "redirectTo and rules are not written together"},
+		{"beside rules", host + to + ", rules: [{}]", "redirectTo and rules are not written together: write a RequestRedirect filter and `backendRefs: []`"},
 		{"beside groups", host + to + ", allowedGroups: [a]", "asks for no sign-in: leave allowedGroups out"},
 		{"beside servicePort", host + to + ", servicePort: 80", "leave servicePort out"},
 		{"beside serviceName", host + to + ", serviceName: web", "leave serviceName out"},
@@ -171,19 +171,19 @@ func TestExposeRedirect_Chains(t *testing.T) {
 	}{
 		{"two hosts",
 			routeApp(routeComponent("web", redirect("x", a, b)), routeComponent("api", redirect("y", b, c))),
-			`components "web" and "api": "web" redirects to "b.example.com", which is redirected again; write the final address`},
+			`components "web" and "api": "web" writes redirectTo "b.example.com", which is redirected again; write the final address`},
 		{"one component",
 			routeApp(routeComponent("web", redirect("x", a, b), redirect("y", b, c))),
-			`component "web": one of its routes redirects to "b.example.com", which another of them redirects again`},
+			`component "web": one of its routes writes redirectTo "b.example.com", which another of them redirects again`},
 		{"back and forth on a path",
 			routeApp(routeComponent("web", redirect("x", a, b)), routeComponent("api", redirect("y", b, a, "path: /x"))),
 			"which is redirected again"},
 		{"two paths",
 			routeApp(routeComponent("web", redirect("x", a, "/mid", "path: /old")), routeComponent("api", redirect("y", a, "/new", "path: /mid"))),
-			`"web" redirects to "/mid", which is redirected again`},
+			`"web" writes redirectTo "/mid", which is redirected again`},
 		{"a path below a redirected one",
 			routeApp(routeComponent("web", redirect("x", a, "/mid/x", "path: /old")), routeComponent("api", redirect("y", a, "/new", "path: /mid"))),
-			`"web" redirects to "/mid/x", which is redirected again`},
+			`"web" writes redirectTo "/mid/x", which is redirected again`},
 		{"beside the route of the same address",
 			routeApp(routeComponent("web", redirect("x", a, b)), routeComponent("api", exposeOf("hostnames: ["+a+"]"))),
 			"is claimed twice"},
@@ -196,6 +196,12 @@ func TestExposeRedirect_Chains(t *testing.T) {
 				routeComponent("web", redirect("x", a, "/mid/page", "path: /old"), redirect("y", a, "/new", "path: /mid")),
 				routeComponent("api", exposeOf("hostnames: ["+a+"], rules: [{matches: [{path: {type: PathPrefix, value: /mid/page}, headers: [{name: x, value: y}]}]}]"))),
 			"which another of them redirects again"},
+		{"an exact route serves the path and not those below it",
+			routeApp(
+				routeComponent("web", redirect("x", a, b, "path: /x")),
+				routeComponent("api", redirect("y", b, c),
+					exposeOf("hostnames: ["+b+"], rules: [{matches: [{path: {type: Exact, value: /x}}]}]"))),
+			"which is redirected again"},
 	}
 	for _, tc := range refused {
 		t.Run(tc.name, func(t *testing.T) {
@@ -223,6 +229,9 @@ func TestExposeRedirect_Chains(t *testing.T) {
 		{"a path served on the host sent to", routeApp(
 			routeComponent("web", redirect("x", a, b, "path: /x")),
 			routeComponent("api", redirect("y", b, c), exposeOf("hostnames: ["+b+"], path: /x")))},
+		{"a path served on the host that is redirected", routeApp(
+			routeComponent("web", redirect("x", a, b), exposeOf("hostnames: ["+a+"], path: /api")),
+			routeComponent("api", redirect("y", b, c, "path: /api")))},
 	}
 	for _, tc := range legal {
 		t.Run(tc.name, func(t *testing.T) {

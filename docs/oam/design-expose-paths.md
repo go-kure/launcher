@@ -58,7 +58,7 @@ IngressClass and `stripPath` do not yet.
   - `redirectTo` beside `stripPath`, `allowedGroups`, `servicePort` or `serviceName`, or without `hostnames`;
   - a redirect to itself: a path at or below the redirected `path`, or a host name among `hostnames`;
   - through the same class, a host name redirect into another host name redirect, or a path redirect into another path
-    redirect; a route that serves a longer path takes its requests, so it makes no chain;
+    redirect; a request that a route serves, on either host name, makes no chain;
   - `stripPath` without `path`;
   - one hostname, class and path claimed twice in the application.
 - One hostname on an IngressClass and on a Gateway is two addresses, which do not clash (go-kure/launcher#2170).
