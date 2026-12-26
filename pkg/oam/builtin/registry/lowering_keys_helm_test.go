@@ -129,7 +129,10 @@ func helmKeyVariants() map[string][]keyVariant {
 				moves: []reportedAt{traitAt("configmap", ""), releaseAt("valuesFrom")}},
 			rendered("values", values),
 		},
-		"valuesFrom": {forwarded("valuesFrom", []any{map[string]any{"kind": "Secret", "name": "extra"}})},
+		"valuesFrom": {forwarded("valuesFrom", []any{map[string]any{
+			"kind": "Secret", "name": "extra", "valuesKey": "values.yaml",
+			"targetPath": "replicas", "optional": true, "literal": true,
+		}})},
 		"secretValues": {
 			{name: "flux", base: flux, value: map[string]any{"password": "not-a-secret"},
 				moves: []reportedAt{traitAt("secret", ""), releaseAt("valuesFrom")}},

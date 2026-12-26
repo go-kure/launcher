@@ -116,8 +116,8 @@ with the keys it reads and no other
 ([Kinds: PostgreSQL](kinds-postgres.md#the-published-schema)).
 
 Two places are not published to the full depth. A `cnpg-objectstore` declares no
-`configuration.serverName`: it refuses a non-empty one, and an empty one is not emitted. A `cnpg-pooler` declares its `template` as before, as
-an open object, which names neither `template.metadata.name` nor the pod fields the kind refuses
+`configuration.serverName`: it refuses a non-empty one, and an empty one is not emitted. A `cnpg-pooler` declares its `template` as
+an open object, whose `metadata` names `name`, `labels` and `annotations`, and which names none of the pod fields the kind refuses
 (`template.spec.activeDeadlineSeconds`, `ephemeralContainers`, `overhead` and `priority`).
 
 Below a property, the required marks are those of the CRDs, with these exceptions:
@@ -129,6 +129,22 @@ Below a property, the required marks are those of the CRDs, with these exception
   `replicationSlots.synchronizeReplicas.enabled`.
 - Required by the CRD and not marked, on `cnpg-pooler`: `template.spec.containers`, which the
   Pooler takes as an empty list.
+
+### Launcher's own types
+
+The types that declare properties of their own publish a block they pass to a kind with that
+kind's fields: `oci`'s `source.secretRef`, `certSecretRef` and `proxySecretRef` as
+`ocirepository` has them, and each `helm` `valuesFrom` entry as `helmrelease` has it. The
+`labels` and `annotations` of `tls-certificate` and of the `hardened-*` types declare a string
+value. A build writes what it wrote before and refuses what it refused before; where the schema
+check now refuses first, the message is its own and names the path as authored. The exported
+JSON Schema refuses a `null` in these places, which the build reads as not written: for an
+optional field or a map entry, leave the key out.
+
+Some values stay open for good: the Helm value trees (`values`, `secretValues`), a
+`passthrough`'s `object`, the `matchLabels` of a chart endpoint's selector (the parser refuses a
+`null` entry, which a typed map would drop first, widening the selector), and a scheduling choice
+of `hardened-job` and `hardened-cronjob` written as `{}`.
 
 ### Flux kinds
 
