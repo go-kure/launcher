@@ -2081,7 +2081,7 @@ traits:
 user gives them in the values, under `secrets.<name>` (`pkg/kurel/README.md`).
 
 **The store's keys.** `keyPattern` on the store class fills `{namespace}`, `{name}` (the
-application) and `{secret}`. A pattern without `{secret}` is accepted, and then the secrets of an
+application) and `{secret}`; `oam.ClusterClass.RemoteKey` is that filling, and `kurel.Describe` uses it too. A pattern without `{secret}` is accepted, and then the secrets of an
 application that use one store and write no `remoteKey` read one store entry: two keys of one name
 get the same value unless `properties` sets them apart. **Every declared key needs its property in the store,
 a `required: false` one too**: an empty value is enough, and the pod then gets an empty variable or

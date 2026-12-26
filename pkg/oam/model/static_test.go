@@ -65,6 +65,7 @@ func TestPackage_Possible_Loop(t *testing.T) {
 		Name: "shop.example.org", Version: "v1.0.0",
 		Components: []model.Component{{
 			ID: "cm", Type: "configmap@v1",
+			Name:       "cm-${ n }",
 			ForEach:    &model.ForEach{As: "n", In: "${ ['a'] }"},
 			Properties: map[string]any{"data": map[string]any{"k": "${ n }"}},
 		}},
