@@ -452,7 +452,7 @@ which share the helper.
   Secret's.**
 
 - **`storage.class`** picks the StorageClass of the instances' volumes by an
-  alias of the Cluster Profile, as the `pvc` trait's `storageClass` does, and is
+  alias of the Cluster Profile, as the `pvc` trait's `class` does, and is
   written to `spec.storage.storageClass`; the build report lists it under
   `storage.class`. `storageSize` stays the size. An alias no class serves falls
   back to the default with a warning, or is refused where the alias has no
@@ -460,7 +460,7 @@ which share the helper.
   **Unwritten takes the profile's default StorageClass class, so a profile that
   has one now writes it on every `postgresql` Cluster, a running one included:**
   existing volumes stay where they are, new instances use the class, and moving
-  data is done by hand. A profile with no default writes none.
+  data is done by hand. Unwritten on a profile with no default writes no class.
 
 `externalClusters` keeps its `name` and `connectionParameters`, the source of
 `bootstrap.pg_basebackup`.

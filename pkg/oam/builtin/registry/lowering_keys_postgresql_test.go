@@ -54,7 +54,7 @@ func postgresqlKeyVariants() map[string][]keyVariant {
 		"storageSize": onCluster("storage.size", map[string]any{"storageSize": "1Gi"}, "2Gi"),
 		// A size in the base for the same reason.
 		"storage":           onCluster("storage.storageClass", map[string]any{"storageSize": "1Gi"}, map[string]any{"class": "fast"}),
-		"credentialsSecret": onCluster("bootstrap.initdb.secret", none, "app-login"),
+		"credentialsSecret": onCluster("bootstrap.initdb.secret.name", none, "app-login"),
 		"replicas":          onCluster("instances", none, 3),
 		"resources":         onCluster("resources", none, map[string]any{"requests": map[string]any{"cpu": "1"}, "limits": map[string]any{"cpu": "2"}}),
 		"inheritedMetadata": onCluster("inheritedMetadata", none, map[string]any{"labels": map[string]any{"team": "a"}, "annotations": map[string]any{"note": "a"}}),

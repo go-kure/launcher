@@ -2043,8 +2043,9 @@ environment variable.
   component's `metadata` trait content, so moving a declaration never changes the object.
   In a build ordered in groups the `ExternalSecret` is in no group: it is applied with the root,
   ahead of every group, because a component of an earlier group may read the Secret, as a database
-  does its login. So one that never becomes ready holds every group, and the store and its operator
-  must be in the cluster before the application is applied.
+  does its login. Under a consumer that waits for the root's objects to be ready, one that never
+  becomes ready holds every group, and the store and its operator must be in the cluster before the
+  application is applied.
 - **On a model component** the `secret` trait is an outer trait: it goes to the model's `traitsTo`
   target like any pod trait (§6.2). A `Model` or `Trait` does not carry a `secret` trait itself:
   the package decides which secrets exist, so a model stays usable in packages with other secret

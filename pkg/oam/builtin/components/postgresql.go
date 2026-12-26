@@ -1128,8 +1128,8 @@ type PostgresqlConfig struct {
 	// StorageClassAlias is storage.class as written, "" where none is: the
 	// lowering rule resolves it against the Cluster Profile.
 	StorageClassAlias string
-	// CredentialsSecret is the Secret with the owner's login, "" where the
-	// operator makes one.
+	// CredentialsSecret is the Secret with the owner's login as
+	// credentialsSecret names it, "" where the property is not written.
 	CredentialsSecret string
 
 	SynchronousMethod         string
