@@ -26,12 +26,18 @@ const (
 
 func ingressClass(name string) string { return "class " + strconv.Quote(name) }
 
+// IsCanary says that annotations mark an Ingress canary.
+func IsCanary(annotations map[string]string) bool {
+	canary, _ := strconv.ParseBool(annotations[canaryAnnotation])
+	return canary
+}
+
 // Annotate reads claims as annotations on the objects that hold them say: an
 // Ingress marked canary takes no address of its own, and one that states no
 // ingressClassName takes the class the annotation names. Neither annotation says
 // anything on an HTTPRoute.
 func Annotate(claims []oam.RouteClaim, annotations map[string]string) []oam.RouteClaim {
-	canary, _ := strconv.ParseBool(annotations[canaryAnnotation])
+	canary := IsCanary(annotations)
 	class := annotations[classAnnotation]
 	var out []oam.RouteClaim
 	for _, claim := range claims {

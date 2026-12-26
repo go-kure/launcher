@@ -6,6 +6,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/go-kure/kure/pkg/kubernetes"
 	"github.com/go-kure/kure/pkg/stack"
@@ -776,6 +777,48 @@ func (c *IngressConfig) RouteClaims() []oam.RouteClaim {
 		})
 	}
 	return routeclaim.Ingress(c.componentName, c.annotations(), spec)
+}
+
+// ManagedCertificate implements oam.CertificateSharer: the managed TLS entry of
+// an Ingress that asks the platform's ClusterIssuer, which Apply appended last.
+func (c *IngressConfig) ManagedCertificate() (oam.IngressCertificate, bool) {
+	issuer := c.platformAnnotations[clusterIssuerAnnotation]
+	if c.managedTLS == nil || issuer == "" {
+		return oam.IngressCertificate{}, false
+	}
+	annotations := c.annotations()
+	entry := c.TLS[len(c.TLS)-1]
+	cert := oam.IngressCertificate{
+		Component:    c.componentName,
+		Ingress:      c.objectName,
+		Issuer:       issuer,
+		SecretName:   entry.SecretName,
+		Hosts:        slices.Clone(entry.Hosts),
+		Written:      c.managedTLS.secretName != "",
+		OtherEntries: len(c.TLS) > 1,
+		Canary:       routeclaim.IsCanary(annotations),
+		Root: slices.ContainsFunc(c.Rules, func(r IngressRule) bool {
+			return slices.ContainsFunc(r.Paths, func(p IngressPath) bool {
+				return cmp.Or(p.Path, "/") == "/" && toPathType(p.PathType) != networkingv1.PathTypeExact
+			})
+		}),
+	}
+	for key := range annotations {
+		if key != clusterIssuerAnnotation && (strings.HasPrefix(key, "cert-manager.io/") ||
+			strings.HasPrefix(key, "acme.cert-manager.io/") || key == "kubernetes.io/tls-acme") {
+			cert.OwnAnnotations = true
+		}
+	}
+	return cert, true
+}
+
+// ShareCertificate implements oam.CertificateSharer: the managed entry names
+// secretName, and the Ingress loses the issuer annotation, the author's copy of
+// the platform's value too.
+func (c *IngressConfig) ShareCertificate(secretName string) {
+	delete(c.platformAnnotations, clusterIssuerAnnotation)
+	delete(c.Annotations, clusterIssuerAnnotation)
+	c.TLS[len(c.TLS)-1].SecretName = secretName
 }
 
 // PlatformAnnotations returns the annotations the Ingress carries from the

@@ -62,6 +62,28 @@ func checkRouteClaims(cluster *stack.Cluster, componentMap map[string]componentE
 	}
 	held := map[address]holder{}
 	var refusal error
+	walkRoutes(cluster, func(route *stack.Application) {
+		for _, claim := range RouteClaimsOf(route.Config) {
+			if refusal != nil {
+				return
+			}
+			component := authoredName(componentMap, claim.Component)
+			at := address{claim.Class, claim.Host, claim.Match}
+			first, taken := held[at]
+			switch {
+			case !taken:
+				held[at] = holder{route, component}
+			case first.route != route:
+				refusal = claimedTwice(first.component, component, claim)
+			}
+		}
+	})
+	return refusal
+}
+
+// walkRoutes calls visit for every application of cluster that can hold a
+// route: those of each bundle, a sibling group's members in place of the group.
+func walkRoutes(cluster *stack.Cluster, visit func(*stack.Application)) {
 	walkBundles(cluster.Node, func(bundle *stack.Bundle) {
 		for _, app := range bundle.Applications {
 			routes := []*stack.Application{app}
@@ -69,27 +91,19 @@ func checkRouteClaims(cluster *stack.Cluster, componentMap map[string]componentE
 				routes = group.members
 			}
 			for _, route := range routes {
-				for _, claim := range RouteClaimsOf(route.Config) {
-					if refusal != nil {
-						return
-					}
-					component := claim.Component
-					if entry, ok := componentMap[component]; ok {
-						component = authoredComponent(entry.component)
-					}
-					at := address{claim.Class, claim.Host, claim.Match}
-					first, taken := held[at]
-					switch {
-					case !taken:
-						held[at] = holder{route, component}
-					case first.route != route:
-						refusal = claimedTwice(first.component, component, claim)
-					}
-				}
+				visit(route)
 			}
 		}
 	})
-	return refusal
+}
+
+// authoredName is the name the document gives the component whose config calls
+// it component.
+func authoredName(componentMap map[string]componentEntry, component string) string {
+	if entry, ok := componentMap[component]; ok {
+		return authoredComponent(entry.component)
+	}
+	return component
 }
 
 // claimedTwice is the refusal of an address that the routes of first and second

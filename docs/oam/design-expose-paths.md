@@ -113,9 +113,8 @@ alone, except step 1, which is two.
 
 1. `path`, with one check over the whole application, on the finished routes: `expose` is lowered one trait at a time, and a
    component model can add more. The check covers a path claimed twice, the sign-in report line, and
-   one certificate per hostname. **In part:** `path` and the check of a path claimed twice are built. The sign-in report
-   line and one certificate per hostname are not: until then, two components on one hostname of an IngressClass each
-   ask for a certificate of their own.
+   one certificate per hostname. **In part:** `path`, the check of a path claimed twice and one certificate per hostname
+   are built. The sign-in report line is not.
 2. The `controller` field of an IngressClass class, with the sign-in and the HTTPS redirect following it. **Not built.**
 3. `redirectTo`. A Gateway rule without a backend gets the component's Service filled in today, and the Gateway API refuses a
    redirect beside a backend, so the build needs a way to say "no backend on purpose". **Not built.**
@@ -123,10 +122,27 @@ alone, except step 1, which is two.
 
 Then a consumer takes the new launcher release, and an example application moves from hand-written `rules` to the new fields.
 
+## One certificate per hostname
+
+On an IngressClass, one Ingress asks for the certificate of a hostname. Others with the same issuer, whose hostnames it
+all lists, name its Secret and ask for none, also across two IngressClasses. The one that asks is the one with a written `secretName` or with TLS entries
+beside the managed one; else one that is no canary, then the one with the most hostnames, then the one that takes `/`,
+then the first component name. A canary asks last, so that removing it moves no certificate. An Ingress with cert-manager
+annotations of its own keeps its certificate. Where a hostname still gets two certificates, the build report says so and
+says what would make them one.
+
+**A running application:** the asking Ingress keeps its Secret, and the others switch to that Secret, which already lists
+their hostnames. A gap remains only where the asking Ingress is new, gains a hostname in the same release, or never had
+its certificate issued. The old Certificate of an Ingress that stops asking stays, owned by that Ingress, until the
+Ingress is deleted.
+
+**A certificate moves later**, to another Secret, when a new Ingress that is no canary covers the same hostnames with
+more of them, or with as many and takes `/` or sorts first, or when the asking one is removed, becomes a canary, or
+changes its hostnames, issuer, `secretName` or cert-manager annotations. The hostname then has no valid certificate until
+the new one is issued. A written `secretName` pins it.
+
 ## To settle in the build
 
-- Step 1: which `expose` of a hostname asks for the certificate on an Ingress. Two requests for one hostname are known to
-  cause trouble with cert-manager.
 - Step 2: the name of the `controller` field.
 - Step 3: an Ingress path must name a Service even when it only redirects; which one launcher names.
 - Step 3: that a certificate can still be proven over HTTP (`/.well-known/acme-challenge/`) on a hostname that redirects.
@@ -139,6 +155,8 @@ Then a consumer takes the new launcher release, and an example application moves
   close all of them. Until a design does, an application opens only its public paths with `path`, or keeps its own `rules`.
 - Time limits per route.
 - Paths of two applications on one hostname are not checked against each other.
+- Certificates are compared by the managed TLS entry only: a written `tls` list, a component of kind `ingress` and the
+  `certificate` trait are left out. Hostnames are compared as written, so a wildcard covers nothing.
 - A component with `stripPath` that does not know its prefix sends visitors to `/login` instead of `/api/login`.
 
 ## Test

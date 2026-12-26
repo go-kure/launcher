@@ -19,6 +19,7 @@
 # The acceptance set (v1) is the code that decides which documents parse:
 #   pkg/oam/validate.go    type allowlists (components, traits, policies, parameters)
 #   pkg/oam/types.go       the app.yaml model
+#   pkg/oam/certificates.go                which Ingress asks for the certificate of a host name
 #   pkg/oam/parser.go      the parse entry point
 #   pkg/oam/authored.go    how every reader of an authored document reads its YAML
 #   pkg/oam/package.go     the kurel.yaml document type
@@ -126,6 +127,7 @@ SCOPE_TAIL_RE='^!?: '
 ACCEPT_PATHS=(
   pkg/oam/validate.go
   pkg/oam/types.go
+  pkg/oam/certificates.go
   pkg/oam/parser.go
   pkg/oam/authored.go
   pkg/oam/package.go
