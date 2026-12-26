@@ -58,9 +58,10 @@ func Ingress(component string, annotations map[string]string, spec networkingv1.
 	claim := func(host, match string) {
 		claims = append(claims, oam.RouteClaim{Component: component, Class: class, Ingress: true, Host: host, Match: match})
 	}
-	// An Ingress of no rule takes what no rule of its class takes.
+	// The default backend of an Ingress of no rule takes what no rule of its
+	// class takes, which is what a "/" of no host name takes.
 	if len(spec.Rules) == 0 && spec.DefaultBackend != nil {
-		claim("", "default backend")
+		claim("", pathMatch("/", "prefix"))
 	}
 	for _, rule := range spec.Rules {
 		if rule.HTTP == nil {
@@ -81,7 +82,7 @@ func Ingress(component string, annotations map[string]string, spec networkingv1.
 			case networkingv1.PathTypeImplementationSpecific:
 				// The controller reads it, so it is compared as written.
 			}
-			claim(rule.Host, "path "+strconv.Quote(path)+" ("+kind+")")
+			claim(rule.Host, pathMatch(path, kind))
 		}
 	}
 	return Annotate(claims, annotations)
@@ -170,7 +171,7 @@ func match(m gatewayv1.HTTPRouteMatch) string {
 	case gatewayv1.PathMatchRegularExpression:
 		// A pattern is compared as written.
 	}
-	out := "path " + strconv.Quote(value) + " (" + kind + ")"
+	out := pathMatch(value, kind)
 	if m.Method != nil {
 		out += ", method " + string(*m.Method)
 	}
@@ -202,6 +203,11 @@ func match(m gatewayv1.HTTPRouteMatch) string {
 		out += ", " + c
 	}
 	return out
+}
+
+// pathMatch names a path and how it is compared.
+func pathMatch(path, kind string) string {
+	return "path " + strconv.Quote(path) + " (" + kind + ")"
 }
 
 // comparison joins a name to its value: "=" where the value is compared as

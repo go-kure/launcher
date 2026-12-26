@@ -322,10 +322,10 @@ components. An address is:
   `sectionName` and `port`) and the default Gateways where `useDefaultGateways` asks for them;
 - the host name as written (a wildcard is another host name; a route without one takes every
   host name);
-- what the route matches: an Ingress path and its type (an omitted path is `/`), the
-  `defaultBackend` of an Ingress with no rule, or an HTTPRoute path, method, headers and query
-  parameters. A `/` at the end of a prefix says nothing. Of two header entries whose names differ
-  in case alone, the first counts.
+- what the route matches: an Ingress path and its type (an omitted path is `/`, and the
+  `defaultBackend` of an Ingress with no rule is the prefix `/` of every host name), or an
+  HTTPRoute path, method, headers and query parameters. A `/` at the end of a prefix says nothing.
+  Of two header entries whose names differ in case alone, the first counts.
 
 This covers what `expose`, `ingress` and `httproute` emit and the `ingress` and `httproute`
 components. So two components that expose one hostname on one class each need their own `path`
@@ -333,8 +333,10 @@ components. So two components that expose one hostname on one class each need th
 
 Not compared: one route object that lists an address twice; an Ingress annotated
 `nginx.ingress.kubernetes.io/canary` with a value that reads as true, which takes an address
-beside another one on purpose (the annotation says nothing on an HTTPRoute); two parent references that reach one listener in two wordings (one naming
-`sectionName`, one not); and the routes of two applications.
+beside another one on purpose (the annotation says nothing on an HTTPRoute); two parent
+references that reach one listener in two wordings (one naming `sectionName`, one not); a default
+Gateway and the same Gateway named as a parent, since which Gateway is a default is the cluster's
+to say; and the routes of two applications.
 
 The class also says which host names it accepts (`hostnames`), where its traffic comes from
 (`trafficFrom`; without it the trait adds no NetworkPolicy rule for that traffic, and warns) and, on an
