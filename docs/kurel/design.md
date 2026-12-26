@@ -2463,22 +2463,46 @@ pods. kurel does this itself, where it can.
 
 | What the workload reads | Who knows the content | What the build does |
 |---|---|---|
-| A ConfigMap or Secret the same build generates (a `configmap` trait, a component, a data file) | kurel | Adds `checksum/<object name>: <sha256>` to the pod template of every workload that mounts it or reads it through `envFrom` or `env.valueFrom`. No author work. |
-| A Secret of a `secret` trait (§7), created by the user or by the External Secrets operator | Nobody at build time | Where the profile has a `reloader` section, adds its `annotation` to each workload that reads the Secret, with the value its `value` field names (§5.1). Otherwise the build report says: "pods of shop-api do not restart when Secret shop-db changes". |
-| Anything else (a ConfigMap made outside the package) | Nobody | Nothing; the author may write a `checksum/...` annotation with `sha256(...)` where the content is known. |
+| A ConfigMap or Secret the same build generates (a `configmap` trait, a component, a data file) | kurel | Adds `checksum/<object name>: <sha256>` to the pod template of each Deployment, StatefulSet and DaemonSet that reads it. No author work. |
+| A Secret of a `secret` trait (§7), created by the user or by the External Secrets operator | Nobody at build time | Where the profile has a `reloader` section, adds its `annotation` to each workload that reads the Secret, with the value its `value` field names (§5.1). Otherwise the build report says: "pods of shop-api do not restart when Secret shop-db changes". The `reloader` section is not built yet (§14), so today the report says it under every profile. |
+| Anything else (a ConfigMap made outside the package) | Nobody | Nothing; the author may write a `checksum/...` annotation with `sha256(...)` where the content is known. A Secret made outside the package that a Deployment, StatefulSet or DaemonSet reads is in the report. |
+
+**What reads content.** `envFrom`, `env.valueFrom`, and `configMap`, `secret` and `projected`
+volumes, in containers and init containers, `optional` ones too. `imagePullSecrets` and a volume
+driver's secret reference are not content a pod reads. A workload written as it stands (a `manifests`
+or `passthrough` component) is read like any other.
 
 **Which workloads get it.** A Job's pod template cannot be changed after the Job is created, so a
 changed checksum would make the next apply fail:
 
 | Kind | `checksum/...` | Reloader annotation | Build report |
 |---|---|---|---|
-| Deployment, StatefulSet, DaemonSet | yes | yes | |
+| Deployment, StatefulSet, DaemonSet | yes | yes | Secrets the build does not write |
 | Job, CronJob | no | no | "each run reads the current content" |
-| Any other kind (an operator's object) | no | no | "Secrets whose change restarts nothing" |
+| Pod, ReplicaSet, ReplicationController | no | no | "Secrets whose change restarts nothing" |
+| Any other kind (an operator's object) | no | no | not read: of what it reads, only a `secret` trait's Secret is in the report |
 
-**The exact bytes.** The checksum is the SHA-256 of compact JSON with sorted keys, no spaces, UTF-8:
-`{"binaryData":{...},"data":{...}}`. An empty map is `{}`. `binaryData` values are the base64 text
-the object holds. So the value is the same in every build, and in every tool, with the same content.
+So a ConfigMap the build writes that only an operator's object or a bare Pod reads gets no line, and
+so does a Secret the build writes that only an operator's object reads.
+
+**The key.** `checksum/<object name>`; a name over 63 characters is shortened as every name kurel
+generates is. Where one pod template reads a ConfigMap and a Secret of one name, the keys are
+`checksum/configmap.<name>` and `checksum/secret.<name>`. A template that already has a key the
+build would write is refused: a value written by hand would not change with the content.
+
+**The exact bytes.** The checksum is the SHA-256, in lowercase hex, of compact JSON with sorted keys,
+no spaces, UTF-8: `{"binaryData":{...},"data":{...}}`. An empty map is `{}`. A ConfigMap's `data` is
+text and its `binaryData` values are base64. A Secret's values are all base64 under `data`, with
+`stringData` merged over `data` as the API server does, and its `binaryData` is `{}`. So a Secret
+value written either way gives one checksum. Every key counts, also one no container reads;
+metadata, `type` and `immutable` do not. Strings are escaped as Go's `encoding/json` does with HTML
+escaping off: `<`, `>` and `&` stand as themselves, U+2028 and U+2029 are written `\u2028` and
+`\u2029`. So the value is the same in every build, and in every tool that writes these bytes.
+
+**What the hash shows.** The annotation is an unsalted SHA-256 of the whole Secret. Whoever can read
+the workload can test guesses against it, also without the right to read Secrets. A value that can be
+guessed belongs in a `secret` trait: that Secret is filled outside the build and never hashed.
+
 An author never needs the functions of §8.1 for the common case; they are there for content kurel
 does not generate itself.
 
@@ -2726,8 +2750,8 @@ What a service can rely on:
    Secret or store key to fill, every Secret whose change restarts no pod, every preset path skipped,
    every synthesized NetworkPolicy written or omitted. `kurel describe` with values and a profile
    prints this report (§10), so the command and a service read the same answers. `Build`'s report
-   holds these today except the Secrets whose change restarts no pod (go-kure/launcher#2078) and
-   the preset paths (presets are not built); a written policy is in the objects.
+   holds these today except the preset paths (presets are not built); a written policy is in the
+   objects.
 
 **A library option, not part of the package format: a consumer's own API group.** The package
 format and the kurel command accept `launcher.gokure.dev` only. A service that uses launcher as a
@@ -2761,7 +2785,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 15 | Command | `kurel profile discover`, writing each class with its exact type and the TLS mode of each Gateway (§5.5). | new |
 | 16 | Library | The accepted API group as a parser parameter (§11). | `pkg/oam/validate.go` |
 | 17 | Model engine | Enable cel-go's Encoders, Math, Regex, Sets, Network and two-variable comprehensions at pinned versions, with optional types; launcher's own `sha256`, sorted `json.encode`, and `quantity` with `string(quantity)`; the stored function list updated; a twice-built byte comparison per function (§8.1). | `pkg/oam/model/celenv.go`, `testdata/celenv1-functions.txt` |
-| 18 | Build | The automatic `checksum/<name>` pod annotation for a ConfigMap or Secret the build generates, over the exact bytes of §8.4, on Deployments, StatefulSets and DaemonSets only; the `reloader` section for `secret` traits; the report lines for Jobs and for a Secret whose change restarts nothing (§8.4). | new; no checksum code in `pkg/oam` today |
+| 18 | Build | The automatic `checksum/<name>` pod annotation for a ConfigMap or Secret the build generates, over the exact bytes of §8.4, on Deployments, StatefulSets and DaemonSets only; the `reloader` section for `secret` traits; the report lines for Jobs and for a Secret whose change restarts nothing (§8.4). | built for `Build` (`pkg/oam/package_restart.go`), except the `reloader` section |
 | 19 | Docs | An "Expressions" page on the docs site, with the Helm comparison (§8.3). | only `pkg/oam/model/README.md` |
 | 20 | Traits | The `secret@v1` trait: one Secret per name, the equality rule for two declarations, per-key `env` and `file` delivery, an `ExternalSecret` through the existing `external-secret` code where the profile has a store, the printed list otherwise; the store chosen by the values or the profile default; the key order values, `keyPattern`, default; the printed "put ... at ... in store ..." line (§7). It replaces today's `secret` trait, which writes a Secret from values in the document. | partly: the trait is in `pkg/oam/builtin/traits/secret.go`, a package's values, reads and optional secrets in `pkg/kurel/secrets.go` and `pkg/oam/model/secrets.go`; the list as data is `PolicyResult.Secrets`; the printed list and lines are new |
 | 21 | Vocabulary | One table of aliases (API kinds, meaning, fallback) and well-known facts; `kurel validate` checks against it; the docs page "Vocabulary" is generated from it (§5.1). | new, suggested `pkg/oam/vocabulary.go` |

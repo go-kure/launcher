@@ -61,8 +61,8 @@ the files and flags, and `Build` in `pkg/kurel/build.go` (steps 2 to 5).
    engine), asks each component's handler for its kure objects, applies the policies and traits, and returns a
    kure `*stack.Cluster`.
 5. `oam.GenerateApplications` asks each application for its objects, `oam.CheckInDocumentCollisions` looks for
-   two of them with one identity, `Transformer.CheckPackageObjects` adds the refusals of a package build, and
-   the objects are encoded with kure's `pkg/io`.
+   two of them with one identity, `Transformer.CheckPackageObjects` adds the refusals of a package build,
+   `oam.SetRestartChecksums` writes the restart checksums, and the objects are encoded with kure's `pkg/io`.
 6. `runBuild` writes the YAML to stdout or to the `-f` file, and prints the report to stderr.
 
 `kurel validate` loads the package and runs the same build for every entry of `spec.examples`.
@@ -79,7 +79,8 @@ the files and flags, and `Build` in `pkg/kurel/build.go` (steps 2 to 5).
    objects across applications.
 6. A package build adds two refusals: `TransformContext.PackageBuild`, which `Transform` answers
    before any handler renders or fetches, and `Transformer.CheckPackageObjects` on the result of
-   step 5.
+   step 5. `kurel.Build` does both, then writes the restart checksums on the objects
+   (`oam.SetRestartChecksums`) before it encodes them.
 
 ## Rules the code keeps
 

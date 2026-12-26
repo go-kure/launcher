@@ -1,0 +1,305 @@
+package oam
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+
+	kureio "github.com/go-kure/kure/pkg/io"
+	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/yaml"
+)
+
+// The expected checksums are of these two texts, byte for byte: what
+// restartConfigMap and restartSecret hold.
+var (
+	restartConfigMapSum = sha256Hex(`{"binaryData":{"b":"AAE="},"data":{"a":"1","h":"<&>"}}`)
+	restartSecretSum    = sha256Hex(`{"binaryData":{},"data":{"p":"aHVudGVyMg=="}}`)
+)
+
+func sha256Hex(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
+}
+
+func restartApps(objects ...client.Object) []GeneratedApplication {
+	app := GeneratedApplication{Name: "web"}
+	for i := range objects {
+		app.Objects = append(app.Objects, &objects[i])
+	}
+	return []GeneratedApplication{app}
+}
+
+func restartConfigMap(name string) *corev1.ConfigMap {
+	return &corev1.ConfigMap{
+		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"},
+		ObjectMeta: metav1.ObjectMeta{Name: name},
+		Data:       map[string]string{"a": "1", "h": "<&>"},
+		BinaryData: map[string][]byte{"b": {0, 1}},
+	}
+}
+
+func restartSecret(name string) *corev1.Secret {
+	return &corev1.Secret{
+		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "Secret"},
+		ObjectMeta: metav1.ObjectMeta{Name: name},
+		Data:       map[string][]byte{"p": []byte("hunter2")},
+	}
+}
+
+func restartDeployment(name string, spec corev1.PodSpec) *appsv1.Deployment {
+	return &appsv1.Deployment{
+		TypeMeta:   metav1.TypeMeta{APIVersion: "apps/v1", Kind: "Deployment"},
+		ObjectMeta: metav1.ObjectMeta{Name: name},
+		Spec:       appsv1.DeploymentSpec{Template: corev1.PodTemplateSpec{Spec: spec}},
+	}
+}
+
+func envFromConfigMap(name string) corev1.EnvFromSource {
+	return corev1.EnvFromSource{ConfigMapRef: &corev1.ConfigMapEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: name}}}
+}
+
+func envFromSecret(name string) corev1.EnvFromSource {
+	return corev1.EnvFromSource{SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: name}}}
+}
+
+func readingSpec(sources ...corev1.EnvFromSource) corev1.PodSpec {
+	return corev1.PodSpec{Containers: []corev1.Container{{Name: "c", EnvFrom: sources}}}
+}
+
+func mustRestart(t *testing.T, apps []GeneratedApplication, declared ...RequiredSecret) RestartReport {
+	t.Helper()
+	report, err := SetRestartChecksums(apps, declared)
+	if err != nil {
+		t.Fatalf("SetRestartChecksums: %v", err)
+	}
+	return report
+}
+
+func TestSetRestartChecksums_Values(t *testing.T) {
+	d := restartDeployment("web", readingSpec(envFromConfigMap("settings"), envFromSecret("login")))
+	mustRestart(t, restartApps(d, restartConfigMap("settings"), restartSecret("login")))
+	want := map[string]string{"checksum/settings": restartConfigMapSum, "checksum/login": restartSecretSum}
+	if got := d.Spec.Template.Annotations; !maps.Equal(got, want) {
+		t.Errorf("annotations = %v, want %v", got, want)
+	}
+}
+
+// Every form that reads content counts, `optional` ones too; a reference that
+// only serves the kubelet or a volume driver does not.
+func TestSetRestartChecksums_References(t *testing.T) {
+	ref := func(name string) corev1.LocalObjectReference { return corev1.LocalObjectReference{Name: name} }
+	optional := true
+	spec := corev1.PodSpec{
+		InitContainers: []corev1.Container{{Name: "i", EnvFrom: []corev1.EnvFromSource{envFromConfigMap("init-cm")}}},
+		Containers: []corev1.Container{{
+			Name:    "c",
+			EnvFrom: []corev1.EnvFromSource{envFromConfigMap("envfrom-cm"), envFromSecret("envfrom-s")},
+			Env: []corev1.EnvVar{
+				{Name: "A", ValueFrom: &corev1.EnvVarSource{ConfigMapKeyRef: &corev1.ConfigMapKeySelector{LocalObjectReference: ref("env-cm"), Key: "a"}}},
+				{Name: "B", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: ref("env-s"), Key: "p", Optional: &optional}}},
+			},
+		}},
+		Volumes: []corev1.Volume{
+			{Name: "a", VolumeSource: corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{LocalObjectReference: ref("vol-cm")}}},
+			{Name: "b", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: "vol-s"}}},
+			{Name: "c", VolumeSource: corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{Sources: []corev1.VolumeProjection{
+				{ConfigMap: &corev1.ConfigMapProjection{LocalObjectReference: ref("proj-cm")}},
+				{Secret: &corev1.SecretProjection{LocalObjectReference: ref("proj-s")}},
+			}}}},
+			{Name: "d", VolumeSource: corev1.VolumeSource{CSI: &corev1.CSIVolumeSource{Driver: "d", NodePublishSecretRef: &corev1.LocalObjectReference{Name: "driver-s"}}}},
+		},
+		ImagePullSecrets: []corev1.LocalObjectReference{ref("pull-s")},
+	}
+	d := restartDeployment("web", spec)
+	objects := []client.Object{d}
+	for _, name := range []string{"init-cm", "envfrom-cm", "env-cm", "vol-cm", "proj-cm"} {
+		objects = append(objects, restartConfigMap(name))
+	}
+	for _, name := range []string{"envfrom-s", "env-s", "vol-s", "proj-s", "driver-s", "pull-s"} {
+		objects = append(objects, restartSecret(name))
+	}
+	report := mustRestart(t, restartApps(objects...))
+
+	want := []string{
+		"checksum/env-cm", "checksum/env-s", "checksum/envfrom-cm", "checksum/envfrom-s", "checksum/init-cm",
+		"checksum/proj-cm", "checksum/proj-s", "checksum/vol-cm", "checksum/vol-s",
+	}
+	if got := slices.Sorted(maps.Keys(d.Spec.Template.Annotations)); !slices.Equal(got, want) {
+		t.Errorf("annotations = %q, want %q", got, want)
+	}
+	if len(report.UnrestartedSecrets) != 0 || len(report.ReadsEachRun) != 0 {
+		t.Errorf("report = %+v, want it empty", report)
+	}
+}
+
+func TestSetRestartChecksums_Report(t *testing.T) {
+	spec := readingSpec(envFromSecret("db"), envFromConfigMap("settings"))
+	job := &batchv1.Job{TypeMeta: metav1.TypeMeta{APIVersion: "batch/v1", Kind: "Job"}, ObjectMeta: metav1.ObjectMeta{Name: "migrate"}}
+	job.Spec.Template.Spec = readingSpec(envFromSecret("db"), envFromSecret("job-only"), envFromConfigMap("settings"))
+	cron := &batchv1.CronJob{TypeMeta: metav1.TypeMeta{APIVersion: "batch/v1", Kind: "CronJob"}, ObjectMeta: metav1.ObjectMeta{Name: "nightly"}}
+	cron.Spec.JobTemplate.Spec.Template.Spec = readingSpec(envFromConfigMap("elsewhere"))
+	pod := &corev1.Pod{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Pod"}, ObjectMeta: metav1.ObjectMeta{Name: "one"}, Spec: readingSpec(envFromSecret("login"))}
+	d := restartDeployment("web", spec)
+	login := restartDeployment("auth", readingSpec(envFromSecret("login")))
+
+	report := mustRestart(t, restartApps(job, d, cron, pod, login, restartConfigMap("settings"), restartSecret("login")),
+		RequiredSecret{SecretName: "unread"}, RequiredSecret{SecretName: "db"})
+
+	want := []UnrestartedSecret{
+		{SecretName: "db", Workloads: []WorkloadRef{{"Deployment", "web"}, {"Job", "migrate"}}},
+		// The build writes login: the Deployment restarts, the Pod does not.
+		{SecretName: "login", Workloads: []WorkloadRef{{"Pod", "one"}}},
+		{SecretName: "unread"},
+	}
+	if !slices.EqualFunc(report.UnrestartedSecrets, want, func(a, b UnrestartedSecret) bool {
+		return a.SecretName == b.SecretName && slices.Equal(a.Workloads, b.Workloads)
+	}) {
+		t.Errorf("unrestarted = %+v, want %+v", report.UnrestartedSecrets, want)
+	}
+	if want := []WorkloadRef{{"CronJob", "nightly"}, {"Job", "migrate"}}; !slices.Equal(report.ReadsEachRun, want) {
+		t.Errorf("reads each run = %+v, want %+v", report.ReadsEachRun, want)
+	}
+	if job.Spec.Template.Annotations != nil || cron.Spec.JobTemplate.Spec.Template.Annotations != nil || pod.Annotations != nil {
+		t.Error("a Job, a CronJob or a Pod got an annotation")
+	}
+}
+
+func restartUnstructured(t *testing.T, text string) *unstructured.Unstructured {
+	t.Helper()
+	u := &unstructured.Unstructured{}
+	if err := yaml.Unmarshal([]byte(text), &u.Object); err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+// An object written as it stands is read like a typed one, and no value a typed
+// decoder would refuse stops the build.
+func TestSetRestartChecksums_Unstructured(t *testing.T) {
+	d := restartUnstructured(t, `
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web}
+spec:
+  replicas: "3"
+  template:
+    spec:
+      containers:
+        - name: c
+          env: [{name: N, value: 1}]
+          ports: [{containerPort: 8080}]
+          resources: {limits: {cpu: 1, memory: 1.5}}
+          readinessProbe: {httpGet: {port: 8080}}
+          envFrom: [{configMapRef: {name: settings}}, {secretRef: {name: login}}]
+`)
+	// Go numbers as a handler may leave them.
+	d.Object["spec"].(map[string]any)["revisionHistoryLimit"] = int(2)
+	secret := restartUnstructured(t, "apiVersion: v1\nkind: Secret\nmetadata: {name: login}\ndata: {p: b3RoZXI=}\nstringData: {p: hunter2}\n")
+	cm := restartUnstructured(t, "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: settings}\ndata: {h: '<&>', a: '1'}\nbinaryData: {b: AAE=}\n")
+	mustRestart(t, restartApps(d, cm, secret))
+
+	got, _, err := unstructured.NestedStringMap(d.Object, "spec", "template", "metadata", "annotations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"checksum/settings": restartConfigMapSum, "checksum/login": restartSecretSum}
+	if !maps.Equal(got, want) {
+		t.Errorf("annotations = %v, want %v", got, want)
+	}
+}
+
+// A list's members are what Flux applies.
+func TestSetRestartChecksums_ListMember(t *testing.T) {
+	list := restartUnstructured(t, `
+apiVersion: v1
+kind: List
+items:
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: web}
+    spec:
+      template:
+        spec:
+          containers: [{name: c, envFrom: [{configMapRef: {name: settings}}]}]
+`)
+	apps := restartApps(list, restartConfigMap("settings"))
+	mustRestart(t, apps)
+	out, err := kureio.EncodeObjectsToYAML(apps[0].Objects[:1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "checksum/settings: " + restartConfigMapSum; !strings.Contains(string(out), want) {
+		t.Errorf("the output lacks %q:\n%s", want, out)
+	}
+}
+
+func TestSetRestartChecksums_Keys(t *testing.T) {
+	long := "settings-of-a-component-with-a-name-that-is-longer-than-a-label-can-be"
+	d := restartDeployment("web", readingSpec(envFromConfigMap(long), envFromConfigMap("same"), envFromSecret("same")))
+	mustRestart(t, restartApps(d, restartConfigMap(long), restartConfigMap("same"), restartSecret("same")))
+	want := map[string]string{
+		"checksum/" + ShortenName(long, 63): restartConfigMapSum,
+		"checksum/configmap.same":           restartConfigMapSum,
+		"checksum/secret.same":              restartSecretSum,
+	}
+	if got := d.Spec.Template.Annotations; !maps.Equal(got, want) {
+		t.Errorf("annotations = %v, want %v", got, want)
+	}
+
+	d = restartDeployment("web", readingSpec(envFromConfigMap("configmap.same"), envFromConfigMap("same"), envFromSecret("same")))
+	_, err := SetRestartChecksums(restartApps(d, restartConfigMap("configmap.same"), restartConfigMap("same"), restartSecret("same")), nil)
+	if err == nil || !strings.Contains(err.Error(), `"checksum/configmap.same"`) {
+		t.Errorf("err = %v, want the refusal of two objects under one key", err)
+	}
+}
+
+// Two workloads that share one annotations map each get their own keys.
+func TestSetRestartChecksums_SharedAnnotations(t *testing.T) {
+	shared := map[string]string{"team": "a"}
+	one := restartDeployment("one", readingSpec(envFromConfigMap("first")))
+	two := restartDeployment("two", readingSpec(envFromConfigMap("second")))
+	one.Spec.Template.Annotations, two.Spec.Template.Annotations = shared, shared
+	mustRestart(t, restartApps(one, two, restartConfigMap("first"), restartConfigMap("second")))
+	if len(one.Spec.Template.Annotations) != 2 || len(two.Spec.Template.Annotations) != 2 || len(shared) != 1 {
+		t.Errorf("one = %v, two = %v, shared = %v", one.Spec.Template.Annotations, two.Spec.Template.Annotations, shared)
+	}
+}
+
+type restartSensitive struct{}
+
+func (restartSensitive) RenderWithoutSensitiveValues() ([]client.Object, bool) { return nil, true }
+
+// An author's own key is refused, and the refusal quotes no content.
+func TestSetRestartChecksums_AuthoredKey(t *testing.T) {
+	build := func() []GeneratedApplication {
+		d := restartDeployment("web", readingSpec(envFromSecret("login")))
+		d.Spec.Template.Annotations = map[string]string{"checksum/login": "written-by-hand", "checksum/other": "kept"}
+		return restartApps(d, restartSecret("login"))
+	}
+	_, err := SetRestartChecksums(build(), nil)
+	if err == nil || !strings.Contains(err.Error(), `component "web": Deployment "web"`) || !strings.Contains(err.Error(), `"checksum/login"`) {
+		t.Fatalf("err = %v, want the refusal naming the workload and the key", err)
+	}
+	if strings.Contains(err.Error(), "written-by-hand") || strings.Contains(err.Error(), "hunter2") {
+		t.Errorf("the refusal quotes content: %v", err)
+	}
+
+	apps := build()
+	apps[0].sensitive = restartSensitive{}
+	_, err = SetRestartChecksums(apps, nil)
+	if err == nil || !strings.Contains(err.Error(), "object 1 of its output") {
+		t.Fatalf("err = %v, want the object named by its position", err)
+	}
+	if strings.Contains(err.Error(), "login") {
+		t.Errorf("a withheld output's names are quoted: %v", err)
+	}
+}
