@@ -31,6 +31,7 @@ import (
 	barmanv1 "github.com/cloudnative-pg/plugin-barman-cloud/api/v1"
 	esv1 "github.com/external-secrets/external-secrets/apis/externalsecrets/v1"
 	vmv1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1"
+	vmv1alpha1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1alpha1"
 	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
@@ -182,6 +183,10 @@ func crdFieldRows() []crdFieldRow {
 		{component: "vl-cluster", typ: reflect.TypeFor[vmv1.VLClusterSpec](), sets: true},
 		{component: "vt-cluster", typ: reflect.TypeFor[vmv1.VTClusterSpec](), sets: true},
 		{component: "vm-estimator", typ: reflect.TypeFor[vmv1.VMEstimatorSpec](), sets: true},
+		// The CRD of a distributed kind leaves its zones' parts open, and the
+		// kind publishes no set below a part.
+		{component: "vm-distributed", typ: reflect.TypeFor[vmv1alpha1.VMDistributedSpec]()},
+		{component: "vl-distributed", typ: reflect.TypeFor[vmv1alpha1.VLDistributedSpec]()},
 		// The serviceScrapeSpec of those kinds, which their CRDs leave open, is
 		// described by the CRD of the scrape it makes.
 		{component: "vm-service-scrape", typ: reflect.TypeFor[vmv1beta1.VMServiceScrapeSpec](), file: vmServiceScrapeCRD},
@@ -795,6 +800,14 @@ const (
 	endpointScrapeTimeoutIs  = "scrapeTimeout defines the timeout after which Prometheus considers the scrape to be failed. If empty, Prometheus uses the smaller of the global scrape timeout and the target's scrape interval. The value cannot be greater than the scrape interval otherwise the operator will reject the resource."
 )
 
+// crdFieldBorrowed names, for a type that no CRD gives a text for, the type
+// whose fields of the same name state it: a zone's remote write is what the zone
+// sets on its agent's.
+var crdFieldBorrowed = map[string]string{
+	vmTypesPrefix + "api/v1alpha1.VLDistributedZoneRemoteWriteSpec": vmTypesPrefix + "api/v1.VLAgentRemoteWriteSpec",
+	vmTypesPrefix + "api/v1alpha1.VMDistributedZoneRemoteWriteSpec": vmTypesPrefix + "api/v1beta1.VMAgentRemoteWriteSpec",
+}
+
 // crdFieldCorrections are launcher's texts for a field whose CRD text misleads,
 // each with that text, so that a changed CRD is read again.
 var crdFieldCorrections = map[string]struct{ was, is string }{
@@ -1406,7 +1419,7 @@ func crdTables(t *testing.T) []byte {
 		}
 	}
 
-	used := map[string]bool{}
+	used, borrowed := map[string]bool{}, map[string]bool{}
 	var docs, sets strings.Builder
 	for _, key := range slices.Sorted(maps.Keys(reader.found)) {
 		var typeDocs, typeSets []string
@@ -1414,6 +1427,15 @@ func crdTables(t *testing.T) []byte {
 			reading := reader.found[key][name]
 			field := key + "." + name
 			doc, ok := oneReading(reading.docs)
+			if donor, has := crdFieldBorrowed[key]; has && len(reading.docs) == 0 {
+				borrowed[key] = true
+				if from := reader.found[donor][name]; from != nil {
+					doc, ok = oneReading(from.docs)
+					if c, has := crdFieldCorrections[donor+"."+name]; has {
+						doc = c.is
+					}
+				}
+			}
 			if c, has := crdFieldCorrections[field]; has {
 				used[field] = true
 				if doc != c.was {
@@ -1447,6 +1469,11 @@ func crdTables(t *testing.T) []byte {
 		fmt.Fprintf(&docs, "%q: {\n%s},\n", key, strings.Join(typeDocs, ""))
 		if len(typeSets) > 0 {
 			fmt.Fprintf(&sets, "%q: {\n%s},\n", key, strings.Join(typeSets, ""))
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(crdFieldBorrowed)) {
+		if !borrowed[key] {
+			t.Errorf("crdFieldBorrowed names %s, which has no field without a text", key)
 		}
 	}
 	for _, field := range slices.Sorted(maps.Keys(crdFieldOverrides)) {

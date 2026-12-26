@@ -296,6 +296,8 @@ func TestVMKinds_KeepSetsAndMarks(t *testing.T) {
 		"vl-cluster":             &VLClusterHandler{},
 		"vt-cluster":             &VTClusterHandler{},
 		"vm-estimator":           &VMEstimatorHandler{},
+		"vm-distributed":         &VMDistributedHandler{},
+		"vl-distributed":         &VLDistributedHandler{},
 	}
 	for kind, typ := range apiDepthKinds {
 		if _, ok := handlers[kind]; !ok && strings.HasPrefix(typ.PkgPath(), vmTypesPrefix) {

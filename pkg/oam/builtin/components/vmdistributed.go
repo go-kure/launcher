@@ -92,8 +92,14 @@ func vmDistributedNotes(auth string) map[string]string {
 	}
 }
 
-// PropertySchema declares every top-level VMDistributedSpec field by its json name.
+// PropertySchema declares every field of a VMDistributedSpec by its json name, to
+// the full depth.
 func (h *VMDistributedHandler) PropertySchema() map[string]oam.PropertySchema {
+	return vmDepthSchema("vm-distributed", h.declaredSchema)
+}
+
+// declaredSchema is what PropertySchema adds the fields of the API type to.
+func (h *VMDistributedHandler) declaredSchema() map[string]oam.PropertySchema {
 	return publishNestedRequired("vm-distributed", oam.DeclareBounds(
 		vmSchema("VMDistributed", reflect.TypeFor[vmv1alpha1.VMDistributedSpec](), vmDistributedNotes("a VMCluster or VMSingle (backendType), a VMAgent and the remote write")),
 		vmBounds(reflect.TypeFor[vmv1alpha1.VMDistributedSpec](), vmDistributedBoundsExtra)))

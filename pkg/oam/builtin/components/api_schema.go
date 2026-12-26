@@ -24,6 +24,7 @@ import (
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	vmv1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1"
+	vmv1alpha1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1alpha1"
 	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
@@ -427,10 +428,12 @@ var apiDepthKinds = map[string]reflect.Type{
 	"vt-agent":   reflect.TypeFor[vmv1.VTAgentSpec](),
 	"vm-anomaly": reflect.TypeFor[vmv1.VMAnomalySpec](),
 
-	"vm-cluster":   reflect.TypeFor[vmv1beta1.VMClusterSpec](),
-	"vl-cluster":   reflect.TypeFor[vmv1.VLClusterSpec](),
-	"vt-cluster":   reflect.TypeFor[vmv1.VTClusterSpec](),
-	"vm-estimator": reflect.TypeFor[vmv1.VMEstimatorSpec](),
+	"vm-cluster":     reflect.TypeFor[vmv1beta1.VMClusterSpec](),
+	"vl-cluster":     reflect.TypeFor[vmv1.VLClusterSpec](),
+	"vt-cluster":     reflect.TypeFor[vmv1.VTClusterSpec](),
+	"vm-estimator":   reflect.TypeFor[vmv1.VMEstimatorSpec](),
+	"vm-distributed": reflect.TypeFor[vmv1alpha1.VMDistributedSpec](),
+	"vl-distributed": reflect.TypeFor[vmv1alpha1.VLDistributedSpec](),
 
 	// The VolSync replication kinds.
 	"replicationdestination": reflect.TypeFor[volsyncv1alpha1.ReplicationDestinationSpec](),
