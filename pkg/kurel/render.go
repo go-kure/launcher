@@ -56,7 +56,8 @@ type RenderResult struct {
 
 // Render is the transitional entry point that the moved tests and the kurel
 // command share: it runs the build pipeline from the parsed documents to the
-// encoded manifests. A later Build may replace it.
+// encoded manifests. Build is the entry point for a package; it runs the same
+// pipeline as a package build (go-kure/launcher#2081 moves the command to it).
 //
 // t carries what the caller registered (NewBuiltinTransformer, then anything
 // shipped or loaded from the application's own definitions and models), and

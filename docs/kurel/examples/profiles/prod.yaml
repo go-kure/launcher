@@ -1,4 +1,4 @@
-# Kurel package format, design docs/kurel/design.md: launcher does not build this yet.
+# Kurel package format, design docs/kurel/design.md: the profile the example packages build against.
 # Platform file of a production cluster, using only first-release features (design section 14):
 # Gateway in mode gateway (no listenerSet), Cilium enforcing NetworkPolicies, CloudNativePG,
 # VictoriaMetrics, one secret store, three StorageClasses. Written once by the platform owner.

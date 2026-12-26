@@ -111,7 +111,8 @@ func TestExpand_ReadsOrderTheComponents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Expand: %v", err)
 	}
-	if want := []string{"shop-db", "shop-app"}; !reflect.DeepEqual(componentNames(t, got), want) {
+	// by id: the read orders the objects, through the policy below, not the list
+	if want := []string{"shop-app", "shop-db"}; !reflect.DeepEqual(componentNames(t, got), want) {
 		t.Errorf("components = %v, want %v", componentNames(t, got), want)
 	}
 	want := []oam.ApplicationPolicy{dependencyPolicy("reads", []any{"shop-app", "shop-db"})}

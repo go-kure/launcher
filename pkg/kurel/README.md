@@ -15,8 +15,8 @@ res, err := kurel.Render(t, kurel.RenderInput{
 // res.Applications, res.Objects, res.YAML
 ```
 
-`Render` is the transitional entry point that the moved tests and the command share, and a later `Build`
-may replace it.
+`Render` is the transitional entry point that the moved tests and the command share. A package is built
+with `Build` (below, "Building a package"), which runs the same pipeline.
 
 `RenderInput.PackageName` and `PackageVersion` are the package an application was built from
 (`kurel.yaml`'s metadata). With a name set, the objects carry the plain `app.kubernetes.io/*` labels;
@@ -165,7 +165,9 @@ subdomain, the namespace a DNS-1123 label. In this order:
    reads order the locals and the components (`pkg/oam/model/README.md`, "Reads and order in a package").
 2. The values are checked as `CheckValues` does.
 3. The locals that read no component, then `spec.checks`, each failing one reported on its own line, then
-   the other locals and the components, each after what it reads and otherwise in document order. A component
+   the other locals and the components, each after what it reads and otherwise in document order. The
+   Application lists the components by `id`, those of one `forEach` in the order of the list, wherever the
+   package writes them. A component
    whose `when` is false is left out. A component that states no name takes
    `<name>-<id>`; each name is a DNS-1123 subdomain that no other component has. The name of a component with
    `forEach` must read the loop variable, and not a variable of the same name that a comprehension or
@@ -255,6 +257,46 @@ next check, every 100 steps, so a service that expands packages it does not trus
 of a component without `forEach` is a model with outputs, `Expand` also renders that model to learn them, under
 the model build's own time limit and not under `ctx`.
 
+## Building a package
+
+`Build` turns a loaded package into objects, YAML and a report.
+
+```go
+res, err := kurel.Build(ctx, kurel.BuildInput{
+    Package: pkg,
+    Name:    "shop",
+    Values:  values,
+    Profile: kurel.ProfileSource{Name: "production.yaml", Profile: profile},
+    // Namespace "" is "default", Domain "" is kurel's label domain
+})
+// res.Objects, res.YAML, res.Report
+```
+
+It expands the package as `Expand` does, with every built-in handler and the shipped types registered, and runs
+the pipeline of `Render` as a package build: it refuses a `url` to fetch, the Helm kinds and Flux's Helm
+objects, a namespaced object of another namespace or of none, an API the profile does not serve, and the
+`<domain>/tier` annotation (`pkg/oam/README.md`, "Package build refusals"). An error gives no result. No
+command calls `Build` yet (go-kure/launcher#2081). A caller with kinds of its own uses `Expand` and its own
+pipeline.
+
+**Order.** The objects come in the order of `docs/kurel/design.md` §9 item 6: by dependency level, within a
+level by component `id`, wherever the package writes its components.
+
+**Same bytes.** The same input gives the same output. A model render has a wall-clock limit and a `cronjob`
+with a `timeZone` is checked against the host's time zone database: either can fail a build on one host,
+neither changes the bytes of one that passes. `ctx` stops a build as it stops `Expand` and as
+`oam.TransformContext.Cancellation` stops a transform.
+
+**The report** (`BuildReport`) holds the components built, in output order, and the entries that gave none; the
+class each class property got; the API kinds of the objects; the Secrets or store keys to fill; the generated
+NetworkPolicies and peers left out; and the warnings. The platform questions are not in it yet. No field holds
+the value of an input as given: `ValueSources` names the values files and the paths set. Names that derive from
+inputs are in it.
+
+**Secrets in the output.** The YAML and the objects hold, in clear form, what the package or its values give a
+`secret` component or an s3-access `credentials.values`. A refusal of one of those quotes no value; another
+refusal after the expansion can quote what a property holds (go-kure/launcher#2131).
+
 ## Listing images
 
 `InputImages` and `Images` list the container images a package uses, with the values and profile a caller
@@ -298,5 +340,5 @@ exit codes and output destinations stay in `pkg/cmd/kurel`. So do the tests of a
 (a `models/` or `definitions/` directory, an environment, the trait documents, the example directories): the
 directory is read by the command today. `load_test.go` tests `Load` and `LoadDocuments` on packages built in
 memory and on the two example packages under `docs/kurel/examples/`; `digest_test.go` tests the digest,
-`values_test.go` tests `CheckValues`, `engine_test.go` tests `Expand` and `image_list_test.go` tests
-`InputImages` and `Images`.
+`values_test.go` tests `CheckValues`, `engine_test.go` tests `Expand`, `build_test.go` tests `Build` and
+`image_list_test.go` tests `InputImages` and `Images`.
