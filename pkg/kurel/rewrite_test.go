@@ -8,6 +8,35 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// A document is written in one form, whatever its file writes: no comment and no
+// flow collection reaches a loader.
+func TestDocumentData_WritesOneForm(t *testing.T) {
+	const source = `# the document
+a: {b: c, # in a flow mapping
+  d: [e, f]}
+g: h # after a value
+# at the end of the document
+`
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(source), &doc); err != nil {
+		t.Fatal(err)
+	}
+	out, err := documentData(packageDocument{node: &doc})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `"a":
+    "b": "c"
+    "d":
+        - "e"
+        - "f"
+"g": "h"
+`
+	if string(out) != want {
+		t.Errorf("written as\n%s\nwant\n%s", out, want)
+	}
+}
+
 // A loader gets a document written again, so every string must come through,
 // whatever it holds and however its file writes it: as a value, as a list item
 // and as a key.
