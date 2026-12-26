@@ -294,7 +294,8 @@ provide for the application: names, keys and where each is read from, never a va
 (go-kure/launcher#2078; see the guide above).
 
 A `dependency` or `placement` policy may name a component that lowering left only parts of; the
-name stands for the parts, and `PolicyResult` holds them (go-kure/launcher#2080; see
+name stands for the parts, a generated source excepted, and `PolicyResult.Dependencies` and
+`PolicyResult.TierOverrides` hold them (go-kure/launcher#2080; see
 [the policies README](/pkg/oam/builtin/policies/README.md#a-component-lowered-into-parts)).
 
 `Transform` refuses an application two of whose route objects take one address
