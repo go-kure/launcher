@@ -154,6 +154,14 @@ func inputSchema(fields []string, inputs map[string]oam.PropertySchema) oam.Prop
 	return schema
 }
 
+// InputSchema is the declaration of the input at path, the input and then the
+// fields below it written with dots, as Possible and Question name one. A key of
+// an open map has the map's entry schema. It is the zero schema where nothing is
+// declared there.
+func (p *Package) InputSchema(path string) oam.PropertySchema {
+	return inputSchema(strings.Split(path, "."), p.inputs).Clone()
+}
+
 // Possible is what the expression at path can come to, as far as its shape says:
 // the literal strings, and the class inputs, with the fields below them, whose
 // value it can be. bounded is false, and both are empty, for a path that holds
