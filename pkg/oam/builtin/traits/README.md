@@ -448,8 +448,8 @@ The class also says which host names it accepts (`hostnames`), where its traffic
 (`trafficFrom`; without it the trait adds no NetworkPolicy rule for that traffic, and warns; a
 route with `redirectTo` has no such traffic) and, on an
 IngressClass, which sign-in it offers (`auth`) and which controller runs it (`controller`, only
-`ingress-nginx`: `redirectTo` needs it; the sign-in and the HTTPS redirect do not follow it yet,
-and a later release needs it for them). The trait refuses these properties, each with
+`ingress-nginx`: `auth`, `redirectTo` and `stripPath` need it, and the HTTPS redirect annotations
+are written only with it). The trait refuses these properties, each with
 where its value is stated: `controllerType`, `ingressClassName`, `gatewayName` and `gatewayNamespace`
 (write `class`); `certManagerClusterIssuer` (a ClusterIssuer class); `allowedHostnameWildcard`
 (`hostnames` on the class, `zones` on the ClusterIssuer); `authURL`, `authSigninURL` and
@@ -527,11 +527,18 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
   `hostnames` or `allowedGroups` is refused. So is, from a library caller, a value of any Go type
   that a decoded document does not have, at any depth (a typed map or slice, a named string).
 - **`httpsRedirect`** (default `true`) writes `ssl-redirect` and `force-ssl-redirect` on an
-  Ingress with TLS. On a Gateway the listener decides, and a written value draws a warning.
+  Ingress with TLS whose class states `controller: ingress-nginx`. Under a class with no
+  `controller` neither is written, also not for a written `true` or `false`: the class's
+  controller decides, and the build report says so for each route. ingress-nginx on its default
+  settings still sends plain HTTP to HTTPS there; `httpsRedirect: false` does not reach it, and
+  neither does the redirect where its ConfigMap sets `ssl-redirect: "false"`. On a Gateway the
+  listener decides, and a written value draws a warning.
 - **Sign-in** (`auth` on the class): writing `allowedGroups: [...]` emits the nginx `auth-url` /
   `auth-signin` / `auth-response-headers` annotations from the class's `auth.url`,
-  `auth.signinURL` and `auth.responseHeaders`. These annotations work with ingress-nginx only:
-  on another controller the application stays open. `allowedGroups` must be non-empty, and the
+  `auth.signinURL` and `auth.responseHeaders`. launcher writes a sign-in for ingress-nginx only,
+  so a class with `auth` and no `controller: ingress-nginx` is refused when the classes are
+  checked, at load and at every build; the word is believed, not checked against the cluster.
+  `allowedGroups` must be non-empty, and the
   class must state `auth` or the trait is rejected. The groups go to the sign-in as one
   comma-separated list, each name query-escaped except for `:` and `/`; a name that holds a
   comma is refused. A name that needs escaping gives the URL a `%` or a `+`, which
@@ -549,7 +556,8 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
   (`annotation nginx.ingress.kubernetes.io/ssl-redirect is platform-managed by the expose
   trait and cannot be overridden: the trait writes "true" from the httpsRedirect property;
   remove the annotation`). Where the rule does not write a key (no signing class, no
-  `allowedGroups`), an annotation of that key is an authored one and is left as written.
+  `allowedGroups`, no `controller` on the class for the two redirect keys), an annotation of that
+  key is an authored one and is left as written.
   `platformAnnotations` is not a property of `expose`: authored there it is a
   `ValidationError`, on either path.
   **Breaking for documents:** a raw `ssl-redirect`, `force-ssl-redirect`, `auth-url`,

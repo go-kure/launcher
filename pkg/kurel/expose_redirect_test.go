@@ -251,7 +251,7 @@ func TestExposeRedirect_SignInReport(t *testing.T) {
 	signed := routeComponent("web", exposeOf(host+", class: public, classType: ingress, path: /admin, allowedGroups: [a]"))
 	open := routeComponent("api", exposeOf(host+", class: public, classType: ingress"))
 	profile := strings.Replace(redirectProfile, "trafficFrom: [{namespace: ingress-nginx}]}",
-		"trafficFrom: [{namespace: ingress-nginx}],\n       auth: {url: \"https://auth.example.com/oauth2/auth\", signinURL: \"https://auth.example.com/oauth2/start\"}}", 1)
+		"trafficFrom: [{namespace: ingress-nginx}], controller: ingress-nginx,\n       auth: {url: \"https://auth.example.com/oauth2/auth\", signinURL: \"https://auth.example.com/oauth2/start\"}}", 1)
 	moved := routeComponent("old", redirect("moved", "app.example.com", "www.example.com", "path: /old"))
 
 	report := func(app string) string {

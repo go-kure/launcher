@@ -17,7 +17,7 @@ import (
 // (go-kure/launcher#2076).
 
 const (
-	nginxClass = `    - {name: nginx, type: networking.k8s.io/v1/IngressClass, default: true, serves: [public],
+	nginxClass = `    - {name: nginx, type: networking.k8s.io/v1/IngressClass, controller: ingress-nginx, default: true, serves: [public],
        hostnames: ["*.example.com"], trafficFrom: [{namespace: ingress-nginx}],
        auth: {url: "https://auth.example.com/oauth2/auth", signinURL: "https://auth.example.com/oauth2/start", responseHeaders: [X-User, X-Email]}}
 `
@@ -147,8 +147,8 @@ func TestExposeClass_Ingress(t *testing.T) {
 	}
 }
 
-// A class that names its controller gives the Ingress, with TLS and sign-in,
-// that the same class gave before the field existed (go-kure/launcher#2168).
+// An ingress-nginx class gives the Ingress, with TLS and sign-in, that it gave
+// before the field existed (go-kure/launcher#2168).
 func TestExposeClass_IngressController(t *testing.T) {
 	const want = `apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -184,9 +184,7 @@ spec:
     - app.example.com
     secretName: frontend-tls
 `
-	named := strings.Replace(nginxClass, "serves: [public],", "serves: [public], controller: ingress-nginx,", 1)
-	docs, warnings := buildExpose(t, exposeTrait("hostnames: [app.example.com], allowedGroups: [admins, devs]"),
-		classProfileHead+"  classes:\n"+named+officeGateway+issuers)
+	docs, warnings := buildExpose(t, exposeTrait("hostnames: [app.example.com], allowedGroups: [admins, devs]"), routeProfile)
 	got, err := yaml.Marshal(docOfKind(docs, "Ingress", ""))
 	if err != nil {
 		t.Fatal(err)

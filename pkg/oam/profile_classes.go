@@ -176,6 +176,12 @@ func validateClusterClasses(classes []ClusterClass) error {
 			return refuse("controller", "%q is not one launcher knows: write %q, or leave the key out",
 				c.Controller, IngressControllerNginx)
 		}
+		// Only ingress-nginx reads the sign-in annotations: under another
+		// controller the application would stay open.
+		if c.Auth != nil && c.Controller == "" {
+			return refuse("auth", "the class %q names no controller that launcher can sign in with; "+
+				"if it runs %s, state controller: %s, else leave auth out", c.Name, IngressControllerNginx, IngressControllerNginx)
+		}
 		if err := checkKeyPattern(c.KeyPattern); err != nil {
 			return refuse("keyPattern", "%v", err)
 		}
@@ -519,12 +525,12 @@ type ClusterClass struct {
 	// KeyPattern is how the keys of a ClusterSecretStore are named.
 	KeyPattern string `yaml:"keyPattern,omitempty" json:"keyPattern,omitempty"`
 	// Auth is the external sign-in of an IngressClass. It works only with the
-	// ingress-nginx controller: with another controller the application stays
-	// open.
+	// ingress-nginx controller, so it needs Controller.
 	Auth *ClusterAuth `yaml:"auth,omitempty" json:"auth,omitempty"`
 	// Controller names the program behind an IngressClass:
-	// IngressControllerNginx, or empty. The expose trait's redirectTo and stripPath
-	// need it.
+	// IngressControllerNginx, or empty. Auth and the expose trait's redirectTo and
+	// stripPath need it, and without it the trait writes no HTTPS redirect
+	// annotation.
 	Controller string `yaml:"controller,omitempty" json:"controller,omitempty"`
 	// CopyStorageClass is the name of the StorageClass, listed in the same
 	// profile, that a point-in-time copy takes beside this VolumeSnapshotClass.
@@ -533,7 +539,7 @@ type ClusterClass struct {
 
 // ClusterAuth is the external sign-in (nginx external auth) of an IngressClass
 // class. It works only with the ingress-nginx controller, which reads it from
-// annotations: with another controller the application stays open.
+// annotations, so the class states `controller: ingress-nginx`.
 type ClusterAuth struct {
 	// URL is the check the controller asks for every request, without a query.
 	URL string `yaml:"url" json:"url"`

@@ -24,7 +24,7 @@ func pairProfile(def string, swapped bool) string {
 		}
 		return "    - {name: " + name + ", " + rest + "}\n"
 	}
-	nginx := class("nginx", `type: networking.k8s.io/v1/IngressClass, serves: [public, internal], hostnames: ["*.web.example.com"], trafficFrom: [{namespace: ingress-nginx}]`)
+	nginx := class("nginx", `type: networking.k8s.io/v1/IngressClass, controller: ingress-nginx, serves: [public, internal], hostnames: ["*.web.example.com"],trafficFrom: [{namespace: ingress-nginx}]`)
 	edge := class("edge", `type: gateway.networking.k8s.io/v1/Gateway, namespace: infra, tls: gateway, serves: [public, internal], hostnames: ["*.edge.example.com"], trafficFrom: [{namespace: envoy}]`)
 	if swapped {
 		nginx, edge = edge, nginx

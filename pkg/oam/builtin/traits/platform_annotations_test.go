@@ -34,7 +34,7 @@ const (
 // from.
 func exposeClasses() []oam.ClusterClass {
 	return []oam.ClusterClass{
-		{Name: "nginx", Type: "networking.k8s.io/v1/IngressClass", Default: true, Serves: []string{"public"}, Auth: &oam.ClusterAuth{
+		{Name: "nginx", Type: "networking.k8s.io/v1/IngressClass", Controller: oam.IngressControllerNginx, Default: true, Serves: []string{"public"}, Auth: &oam.ClusterAuth{
 			URL:             "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/auth",
 			SigninURL:       "https://auth-proxy.example.net/oauth2/start",
 			ResponseHeaders: []string{"X-Auth-Request-User"},

@@ -205,10 +205,10 @@ func TestParseClusterProfile_Accepted(t *testing.T) {
 		"an IngressClass with a controller": "classes: [{name: a, type: " + icType + ", controller: ingress-nginx}]",
 		"an IngressClass with a domain":     "classes: [{name: a, type: " + icType + ", hostnames: ['*.example.com'], preferred: '*.example.com'}]",
 		"a listener with no hostname":       "classes: [{name: a, " + gwOK + ", hostnames: ['*']}]",
-		"an IngressClass with sign-in":      "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/oauth2/auth', signinURL: 'https://a.example.com/oauth2/start?rd=$escaped_request_uri', responseHeaders: [X-User, X-Email]}}]",
+		"an IngressClass with sign-in":      "classes: [{name: a, type: " + icType + ", controller: ingress-nginx, auth: {url: 'https://a.example.com/oauth2/auth', signinURL: 'https://a.example.com/oauth2/start?rd=$escaped_request_uri', responseHeaders: [X-User, X-Email]}}]",
 		// The controller fills its own variables, and the sign-in page may be
 		// on the application's host.
-		"an IngressClass with a variable":   "classes: [{name: a, type: " + icType + ", auth: {url: 'https://$host/oauth2/auth', signinURL: '/oauth2/start?rd=$escaped_request_uri', responseHeaders: [X_User]}}]",
+		"an IngressClass with a variable":   "classes: [{name: a, type: " + icType + ", controller: ingress-nginx, auth: {url: 'https://$host/oauth2/auth', signinURL: '/oauth2/start?rd=$escaped_request_uri', responseHeaders: [X_User]}}]",
 		"unenforced beside a wider entry":   "apis: [networking.k8s.io/v1]\nclasses: [{name: a, type: " + icType + "}]\nnetworkPolicies: unenforced",
 		"a custom fact":                     "facts: {clusterName: c, custom: {costCenter: cc-1}}",
 		"an empty string reads as left out": "networkPolicies: ''\nfacts: {region: '', custom: {a: ''}}",

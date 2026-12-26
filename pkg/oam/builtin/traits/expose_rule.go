@@ -119,7 +119,7 @@ func (ExposeRule) PropertySchema() map[string]oam.PropertySchema {
 	return oam.DeclareDerived(map[string]oam.PropertySchema{
 		"class":         {Type: oam.PropertyTypeClass, Of: []string{gatewayClassType, ingressClassType}, Description: "Where the route attaches. Unwritten takes the Cluster Profile's default Gateway or IngressClass class; with no default the build fails. Where a Gateway and an IngressClass both serve the alias, the default route class's type decides, unless `classType` names one."},
 		"classType":     {Type: oam.PropertyTypeString, Enum: []any{"ingress", "gateway"}, Description: "Takes `class` among the IngressClasses or the Gateways alone, so that where both serve an alias this exposure takes that type, whatever the default route class is. It names a type, never a class."},
-		"httpsRedirect": {Type: oam.PropertyTypeBoolean, Default: true, Description: "Whether an Ingress with TLS sends plain HTTP to HTTPS (nginx annotations). On a Gateway the listener decides."},
+		"httpsRedirect": {Type: oam.PropertyTypeBoolean, Default: true, Description: "Whether an Ingress with TLS sends plain HTTP to HTTPS. Written as annotations on an IngressClass with `controller: ingress-nginx`; another IngressClass gets none and its controller decides. On a Gateway the listener decides."},
 		"secretName":    {Type: oam.PropertyTypeString, Description: "Overrides the default name of the Secret of an Ingress that a ClusterIssuer signs for."},
 		"annotations":   {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Additional annotations to set on the generated resource."},
 		"rules":         {Type: oam.PropertyTypeArray, Description: "Routing rules, in the form of the class's type: an `ingress` rule (`host`, `paths`) on an IngressClass, an `httproute` rule (`name`, `matches`, `backendRefs`, `filters`, `timeouts`, `retry`) on a Gateway. A key of the other form is refused; `hostnames` alone builds on both.", Items: &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "A single rule of the form the class's type calls for."}},
@@ -127,7 +127,7 @@ func (ExposeRule) PropertySchema() map[string]oam.PropertySchema {
 		"path":          {Type: oam.PropertyTypeString, Description: "A path prefix: the route takes the requests under it alone, on each of `hostnames`, which it needs. It starts with \"/\" and holds letters, digits, \".\", \"_\", \"-\" and \"/\"; \"/\" is the same as none. Not written beside `rules`."},
 		"redirectTo":    {Type: oam.PropertyTypeString, Description: "Sends visitors on: a path (starts with \"/\", needs `path`) or a full host name, which keeps the request's path. Nothing reaches the component. An IngressClass needs `controller: ingress-nginx`; there a host name takes no `path` and answers 302, not 301, and a path takes one host name. Needs `hostnames`; not written beside `rules`, `allowedGroups`, `servicePort` or `serviceName`."},
 		"stripPath":     {Type: oam.PropertyTypeBoolean, Description: "Set to true, it cuts `path` off before a request reaches the component (/api/users arrives as /users); it then needs `path`, and no `redirectTo` or `rules`. It builds on a Gateway class and on an IngressClass with `controller: ingress-nginx`, where every path of the hostname is then a pattern, without regard to case, in other applications' routes too."},
-		"allowedGroups": {Type: oam.PropertyTypeArray, Description: "Groups allowed to sign in; turns on the sign-in of the class (an IngressClass with auth). Order is preserved.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "An allowed group."}},
+		"allowedGroups": {Type: oam.PropertyTypeArray, Description: "Groups allowed to sign in; turns on the sign-in of the class (an IngressClass with `auth`, which needs `controller: ingress-nginx`). Order is preserved.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "An allowed group."}},
 		"servicePort":   {Type: oam.PropertyTypeInteger, Description: "Service port to route to when the component does not expose one."},
 		"serviceName":   {Type: oam.PropertyTypeString, Description: "Service name to route to; requires servicePort to also be set."},
 		"name":          {Type: oam.PropertyTypeString, Description: "Tells apart several expose traits of one component: the Ingress or HTTPRoute is <component>-<name>."},
@@ -371,14 +371,20 @@ func exposeIngress(props map[string]any, path, target string, trait *oam.Trait, 
 	default:
 		lctx.Warnf("no ClusterIssuer class signs for this route, so the Ingress serves plain HTTP")
 	}
-	if managed != nil {
+	switch {
+	case managed == nil:
+		if redirectWritten {
+			lctx.Warnf("the Ingress has no TLS, so httpsRedirect says nothing")
+		}
+	case class.Controller != oam.IngressControllerNginx:
+		lctx.Warnf("the IngressClass %q names no controller, so %s; if the class runs %s, state controller: %s on it",
+			class.Name, redirectNotWritten(redirect, redirectWritten), oam.IngressControllerNginx, oam.IngressControllerNginx)
+	default:
 		for _, key := range []string{sslRedirectAnnotation, forceSSLRedirectAnnotation} {
 			if err := platform.set(key, strconv.FormatBool(redirect), "the httpsRedirect property"); err != nil {
 				return oam.Trait{}, err
 			}
 		}
-	} else if redirectWritten {
-		lctx.Warnf("the Ingress has no TLS, so httpsRedirect says nothing")
 	}
 	if len(groups) > 0 {
 		if err := setAuthAnnotations(class.Auth, groups, platform); err != nil {
@@ -779,6 +785,18 @@ func boolProp(props map[string]any, key string) (val, ok bool) {
 // url.QueryEscape escapes and a query holds as written. A "%" of the name itself
 // is "%25" by then, so it is not read as one of these.
 var keptInQuery = strings.NewReplacer("%3A", ":", "%2F", "/")
+
+// redirectNotWritten says what becomes of httpsRedirect on an Ingress with TLS
+// under a class that names no controller.
+func redirectNotWritten(redirect, written bool) string {
+	switch {
+	case !written:
+		return "no HTTPS redirect annotation is written and the controller decides"
+	case redirect:
+		return "httpsRedirect: true is not written and the controller decides"
+	}
+	return "httpsRedirect: false is not written and the controller may still send plain HTTP to HTTPS (ingress-nginx does by default)"
+}
 
 // setAuthAnnotations writes the nginx external-auth annotations of a route that
 // allows groups, from the class's sign-in. The typed values are authoritative: a
