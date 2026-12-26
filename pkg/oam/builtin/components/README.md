@@ -27,7 +27,7 @@ Cloud, Flux, Cilium, MetalLB, Garage operator and Prometheus operator types say 
 about their fields, so their descriptions, and the sets launcher does not state itself, are
 generated from their CRDs (`zz_generated_crd_fields.go`).
 A derived schema is built once per process, and each `PropertySchema()` call returns its own copy,
-so a caller may change what it receives.
+so a caller may change what it receives (the copy is `oam.PropertySchema.Clone`).
 A refused `secret` key is written in the refusal only where it reads as a name (ASCII
 letters, digits, `.`, `-`, `_`; at most 253 characters), in the kind and in the `secret` trait
 (`ValidateSecretKey`, go-kure/launcher#2080).

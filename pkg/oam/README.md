@@ -36,8 +36,11 @@ kinds a class may have, and `RouteClassTypes()` those of them that route hosts.
 An IngressClass and a Gateway may both serve one alias: a lookup over both types takes the one of
 the default class's type. A `TraitLoweringRule` whose trait has a property that picks the type, as
 `classType` of `expose` does, implements `ClassTypeNarrower`. `ClassFor` reads no trait property,
-so a program that asks it for the class of an `expose` reads `classType` itself and passes that one
-kind.
+so a program that asks it for the class of an `expose` takes the kinds from
+`Transformer.TraitClassTypes`, which answers for a trait's property as its lowering rule does.
+`ClusterClass.RemoteKey(namespace, application, secret)` is the store key of a secret for which none
+is written: the class's `keyPattern` filled in, else `<application>/<secret>`.
+`PropertySchema.Clone` copies a schema with everything below it.
 
 A `VolumeSnapshotClass` class may name the StorageClass of a backup's copy (`copyStorageClass`). A
 trait that takes such a class by name or default, declares `storageClassName` and writes none gets

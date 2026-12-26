@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -34,6 +35,8 @@ spec:
     legacy:
       type: object
       enabledByDefault: false
+      properties:
+        note: {type: string, default: old}
   exclusive:
     - keys: [search, legacy]
   locals:
@@ -262,6 +265,19 @@ func TestDescribe_ClassType(t *testing.T) {
 	d := describeDocs(t, map[string]string{"package.yaml": doc}, DescribeInput{})
 	if got := classUse(t, d, "web expose@v1 class"); !slices.Equal(got.Kinds, []string{ingressKind}) {
 		t.Errorf("kinds = %v", got.Kinds)
+	}
+}
+
+// A class read from a key of an open map is bounded by the map's entry schema.
+func TestDescribe_ClassInMap(t *testing.T) {
+	doc := strings.Replace(secretPkgHead, "  components:\n",
+		"  inputs:\n    disks:\n      type: object\n      additionalPropertiesSchema: {type: class, of: ["+storageKind+"]}\n"+
+			"  components:\n", 1) +
+		"    - {id: data, type: pvc, properties: {size: 1Gi, storageClass: '${ inputs.disks.data }'}}\n"
+	d := describeDocs(t, map[string]string{"package.yaml": doc}, DescribeInput{})
+	got := classUse(t, d, "data  storageClass")
+	if !got.Bounded || !got.MayBeUnset || len(got.Aliases) == 0 {
+		t.Errorf("use = %+v", got)
 	}
 }
 

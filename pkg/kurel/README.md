@@ -341,6 +341,39 @@ listed.
 `secret` component or an s3-access `credentials.values`. A refusal of one of those quotes no value; another
 refusal after the expansion can quote what a property holds (go-kure/launcher#2131).
 
+## Describing a package
+
+`Describe` says what a loaded package can do. It takes no values and runs no expression.
+
+```go
+d, err := kurel.Describe(ctx, kurel.DescribeInput{
+    Package: pkg,
+    Name:    "shop", // "" is written {name}
+    Profile: kurel.ProfileSource{Name: "production.yaml", Profile: profile},
+    // Namespace "" is written {namespace}
+})
+```
+
+It returns the inputs as declared, with each feature's default state, and the exclusive groups; the images of
+the image inputs that have a default; the class inputs and class properties with the aliases each can come to;
+the entries and traits under a `when` or a `forEach`; the secrets with their keys, Secret names and store
+keys; the platform questions; the documents of the package and their files; and the warnings. It uses the
+built-in handlers and the shipped types, and it refuses a package whose own documents, secrets or expressions
+`Expand` refuses.
+
+- **Without a profile** no class is chosen and no question answered. This differs from `Build`, to which no
+  profile is the empty one.
+- **With a profile**, each alias has the class it gets, or why a build refuses it, the class's host names, and
+  for an `expose` trait on an Ingress the zones of the ClusterIssuer that signs for it. Each question has its
+  answer, or why there is none. A secret has the default store and the key in it.
+- **A class property** is listed where a component or trait writes it, and where its type declares it in an
+  object that is there. An expression is bounded in the three shapes of `model.Package.Possible`; any other is
+  given with `Bounded` false and every alias the property takes. A property that an expression narrows, such as
+  a computed `classType`, takes every type it can.
+- **Not listed:** a class named by a plain string property, the class properties and images that a `Model`, a
+  `Trait` or a built-in uses inside itself, and anything of the policies and examples.
+- A package that `Describe` accepts can still fail to build: a condition is not judged and a value not checked.
+
 ## Listing images
 
 `InputImages` and `Images` list the container images a package uses, with the values and profile a caller
@@ -385,8 +418,8 @@ exit codes and output destinations stay in `pkg/cmd/kurel`. So do the tests of a
 (a `models/` or `definitions/` directory, an environment, the trait documents, the example directories): the
 directory is read by the command today. `load_test.go` tests `Load` and `LoadDocuments` on packages built in
 memory and on the two example packages under `docs/kurel/examples/`; `digest_test.go` tests the digest,
-`values_test.go` tests `CheckValues`, `engine_test.go` tests `Expand`, `build_test.go` tests `Build` and
-`image_list_test.go` tests `InputImages` and `Images`.
+`values_test.go` tests `CheckValues`, `engine_test.go` tests `Expand`, `build_test.go` tests `Build`,
+`describe_test.go` tests `Describe` and `image_list_test.go` tests `InputImages` and `Images`.
 
 `conformance_test.go` is the conformance suite of `Build`. Each directory of `testdata/conformance` is one build: a
 `case.yaml` names the package, the install name and namespace, the profile and the values files, with paths
