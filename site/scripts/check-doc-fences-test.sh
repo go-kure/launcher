@@ -175,6 +175,9 @@ spec:
 EOF
 expect "build: a package is built as a package, its kind quoted and commented" 0 "checked build=1" build-package.md
 
+sed 's/^kind: "Package"/"kind": Package/' "$WORK/build-package.md" >"$WORK/build-package-key.md"
+expect "build: a package is built as a package, its kind key quoted" 0 "checked build=1" build-package-key.md
+
 # ── snippet and template modes ────────────────────────────────────────────────
 
 cat >"$WORK/snippet.md" <<'EOF'

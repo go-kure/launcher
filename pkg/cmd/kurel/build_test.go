@@ -165,6 +165,13 @@ func TestBuild_ValuesAndSet(t *testing.T) {
 		t.Fatalf("build: %v", err)
 	}
 	requireHolds(t, stdout, "image: registry.example/web:v2", "replicas: 3")
+
+	// --set alone gives a text as it gives a number.
+	stdout, _, err = run(t, "build", dir, "--set", "image=registry.example/web:v3", "--set", "replicas=2")
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	requireHolds(t, stdout, "image: registry.example/web:v3", "replicas: 2")
 }
 
 // -f writes what stdout would carry, to a file that only its owner reads where
@@ -282,6 +289,10 @@ func TestBuild_OutputFileRefused(t *testing.T) {
 			}
 		})
 	}
+
+	// The long form with nothing after "=" is an empty path too.
+	_, _, err := run(t, "build", pkg, "--output-file=")
+	requireError(t, err, "--output-file (-f) needs a file path")
 
 	if got := readFile(t, filepath.Join(pkg, "package.yaml")); got != shopPackage {
 		t.Error("the package document was changed")
