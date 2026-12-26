@@ -85,7 +85,8 @@ func CheckClassless(path, pathType string) error {
 	case pathType == "Prefix" && strings.TrimRight(path, "/") == "":
 	case pathType == implementationSpecific && (path == "" || path == "/"):
 	default:
-		// The API server refuses the field beside a class annotation of another value.
+		// The API server refuses to create an Ingress with the field and a class
+		// annotation of another value.
 		return errors.New("an Ingress with no ingressClassName may be read there too: set ingressClassName, " +
 			"and remove a kubernetes.io/ingress.class annotation")
 	}

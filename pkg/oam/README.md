@@ -331,7 +331,7 @@ Ingresses of that class and host name written as patterns too, and reports the h
 an Ingress implements `PathPatternRoute`: `StrippedHosts` says where it strips, and `RewritePaths`
 takes the `PathWriter` it applies in `Generate`, after calling it once at once for its refusal. It
 is read through every `ConfigWrapper`. A route config that does not implement it builds as before,
-and is refused where it claims a path other than a prefix `/` of such a host name. A canary claims none, so
+and is refused where it claims, on such a host name, a path other than a `/` that is not exact. A canary claims none, so
 a config of a canary has to implement it.
 
 A caller stops a transform or a lowering with a context in `TransformContext.Cancellation`
