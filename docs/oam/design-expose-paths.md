@@ -130,7 +130,7 @@ alone, except step 1, which is two.
    **built**: it is accepted and checked. The sign-in and the HTTPS redirect following it: **not built.**
 3. `redirectTo`. **Built**: on a Gateway class the rule is written with an empty `backendRefs`, so no Service is filled
    in; on an ingress-nginx class as below.
-4. `stripPath`. **Built** on a Gateway class. On an IngressClass: **not built**, so it stops the build.
+4. `stripPath`. **Built** on a Gateway class. On an IngressClass: **not built**, so `stripPath: true` stops the build.
 
 Then a consumer takes the new launcher release, and an example application moves from hand-written `rules` to the new fields.
 

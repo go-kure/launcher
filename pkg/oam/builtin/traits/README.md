@@ -308,7 +308,7 @@ on both, and so does `hostnames` with `path`.
 
 - **`stripPath: true`** (go-kure/launcher#2168) cuts `path` off before a request reaches the
   component: with `path: /api`, the component receives `/users` for `/api/users` and `/` for
-  `/api`. It needs `path` and is not written beside `redirectTo`. On a **Gateway** class the
+  `/api`. It needs `path` and is not written beside `redirectTo` or `rules`. On a **Gateway** class the
   route's rule gets a `URLRewrite` filter with `ReplacePrefixMatch: /`, which changes the path
   and not the query string. An **IngressClass** class refuses it for now, whatever `controller`
   it names. A component that does not know its prefix links to `/login` where the visitor needs
