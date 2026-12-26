@@ -11,12 +11,12 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	utiljson "k8s.io/apimachinery/pkg/util/json"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
@@ -25,7 +25,8 @@ import (
 // Restart on change (go-kure/launcher#2078, docs/kurel/design.md §8.4): the pod
 // template of a Deployment, StatefulSet or DaemonSet that reads a ConfigMap or
 // Secret of the same build carries a checksum of its content, so a changed
-// value changes the template and the pods restart. The caller is the package
+// value changes the template and the pods restart. A service account token
+// Secret is the exception: the cluster fills it. The caller is the package
 // build's Build.
 //
 // An object is read from the JSON it is written as, so a typed object and one
@@ -92,13 +93,14 @@ func (o restartObject) where(withheld bool) string {
 
 // SetRestartChecksums writes a `checksum/<name>` annotation on the pod template
 // of each Deployment, StatefulSet and DaemonSet of apps for every ConfigMap and
-// Secret of apps that the template reads, and reports what a change does not
-// restart. declared are the Secrets of the `secret` traits.
+// Secret of apps that the template reads, a service account token Secret
+// excepted, and reports what a change does not restart. declared are the Secrets
+// of the `secret` traits.
 //
 // It changes apps, so it runs after every check of them and before they are
 // encoded: a typed workload gets the annotation on itself, and an entry written
-// as it stands, or a list, is replaced by the unstructured form it is written
-// in. References are matched by name: the caller has held apps to one namespace
+// as it stands, or a list, that gets one is replaced by the unstructured form it
+// is written in. References are matched by name: the caller has held apps to one namespace
 // (CheckPackageObjects). It refuses a template that already holds an annotation
 // it would write, and a template where two objects need one key, and then
 // changes nothing; no refusal quotes what an object holds.
@@ -223,7 +225,7 @@ func restartObjects(apps []GeneratedApplication) ([]restartObject, error) {
 			var written map[string]any
 			data, err := json.Marshal(root)
 			if err == nil {
-				err = utiljson.Unmarshal(data, &written)
+				written, err = decodeWritten(data)
 			}
 			if err != nil {
 				o := restartObject{object: root, kind: root.GetObjectKind().GroupVersionKind().Kind, position: positions[component]}
@@ -247,6 +249,44 @@ func restartObjects(apps []GeneratedApplication) ([]restartObject, error) {
 		}
 	}
 	return out, nil
+}
+
+// decodeWritten decodes the JSON an object is written as. Numbers are int64 or
+// float64, as the object's callers read them, except an integer above int64,
+// which a float64 would round: that one keeps its digits.
+func decodeWritten(data []byte) (map[string]any, error) {
+	var written map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if err := decoder.Decode(&written); err != nil {
+		return nil, errors.Wrap(err, "decoding the object")
+	}
+	typeNumbers(written)
+	return written, nil
+}
+
+// typeNumbers replaces each number literal in v as decodeWritten says.
+func typeNumbers(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		for key, value := range t {
+			t[key] = typeNumbers(value)
+		}
+	case []any:
+		for i, value := range t {
+			t[i] = typeNumbers(value)
+		}
+	case json.Number:
+		if i, err := t.Int64(); err == nil {
+			return i
+		}
+		if strings.ContainsAny(t.String(), ".eE") {
+			if f, err := t.Float64(); err == nil {
+				return f
+			}
+		}
+	}
+	return v
 }
 
 // podSpecPath returns where an object of the kind holds its pod spec, nil for a

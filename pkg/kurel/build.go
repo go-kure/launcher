@@ -69,9 +69,11 @@ type BuildReport struct {
 	Secrets []oam.RequiredSecret
 	// UnrestartedSecrets are the Secrets whose change restarts no pod of a
 	// workload that reads them, and every `secret` trait's Secret that the build
-	// does not write (oam.RestartReport). A ConfigMap or Secret the build writes
-	// restarts its Deployments, StatefulSets and DaemonSets instead: each
-	// carries a `checksum/` annotation on its pod template.
+	// does not write (oam.RestartReport). A ConfigMap or Secret the build writes,
+	// a service account token Secret excepted, restarts its Deployments,
+	// StatefulSets and DaemonSets instead: each carries a `checksum/` annotation
+	// on its pod template. An `OnDelete` one gets it and keeps its pods, so its
+	// Secrets are listed too.
 	UnrestartedSecrets []oam.UnrestartedSecret
 	// ReadsEachRun are the Jobs and CronJobs that read a ConfigMap or Secret.
 	ReadsEachRun []oam.WorkloadRef
