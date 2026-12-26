@@ -10,8 +10,7 @@ An application says once which component answers which part of a hostname. It bu
 Gateway, whichever the Cluster Profile's class is. Before, a path had to be written in `rules`, in the words of one of
 the two.
 
-The example shows the whole design. Today `path` builds, and `redirectTo` on a Gateway class; `redirectTo` on an
-IngressClass and `stripPath` do not yet.
+The example shows the whole design. Today `path` and `redirectTo` build; `stripPath` does not yet.
 
     components:
       - name: web
@@ -61,7 +60,9 @@ IngressClass and `stripPath` do not yet.
     redirect; a request that a route serves, on either host name, makes no chain (a route that matches by regular
     expression is not counted: its precedence is the controller's);
   - `stripPath` without `path`;
-  - one hostname, class and path claimed twice in the application.
+  - one hostname, class and path claimed twice in the application;
+  - on ingress-nginx, where the translation asks for more: a host name redirect with a `path`, or with another route of
+    the application on its hostname and class; a path redirect with two hostnames or a wildcard hostname.
 - One hostname on an IngressClass and on a Gateway is two addresses, which do not clash (go-kure/launcher#2170).
 - Where one component on a hostname of an IngressClass asks for a sign-in and another does not, the build report says
   which path is open. A sign-in is an `auth-url` or `auth-type` annotation of ingress-nginx. A client certificate
@@ -105,13 +106,16 @@ IngressClass has `auth` must name its controller. The HTTPS redirect is then wri
 
 ### The ingress-nginx translation
 
-- `redirectTo` a path: the `permanent-redirect` annotation, on an Ingress of its own.
-- `redirectTo` a hostname: the `rewrite-target` annotation with the full new address, on an Ingress of its own. The
-  controller refuses a variable in `permanent-redirect`.
+- `redirectTo` a path: the `permanent-redirect` annotation, on an Ingress of its own. It names one hostname in full.
+- `redirectTo` a hostname: the `rewrite-target` annotation with the full new address, on an Ingress of its own with the
+  path `/(.*)`. The controller refuses a variable in `permanent-redirect`. It takes the whole hostname.
+- An Ingress path must name a Service: the component's (its own name where it has none) and its port, else 80, whether
+  or not it exists.
 - `stripPath`: the `rewrite-target` annotation.
-- `rewrite-target` makes ingress-nginx read every path of the hostname as a pattern, also those of other Ingresses. So one
-  `stripPath` or hostname redirect makes launcher write all paths of that hostname in the application as exact
-  patterns. It cannot see another application on the same hostname; the build report says so.
+- `rewrite-target` makes ingress-nginx read every path of the hostname as a pattern, also those of other Ingresses. A
+  hostname redirect takes the whole hostname in the application, so nothing of it is read differently there. One
+  `stripPath` makes launcher write all paths of that hostname in the application as exact patterns. It cannot see
+  another application on the same hostname; the build report says so.
 
 ## Build order
 
@@ -122,9 +126,9 @@ alone, except step 1, which is two.
    component model can add more. The check covers a path claimed twice, the sign-in report line, and
    one certificate per hostname. **Built.**
 2. The `controller` field of an IngressClass class, with the sign-in and the HTTPS redirect following it. The field is
-   **built**: it is accepted and checked, and changes no output. The sign-in and the redirect following it: **not built.**
-3. `redirectTo`. **Built on a Gateway class**: the rule is written with an empty `backendRefs`, so no Service is filled in.
-   An IngressClass refuses the field. **The IngressClass half is not built.**
+   **built**: it is accepted and checked. The sign-in and the HTTPS redirect following it: **not built.**
+3. `redirectTo`. **Built**: on a Gateway class the rule is written with an empty `backendRefs`, so no Service is filled
+   in; on an ingress-nginx class as below.
 4. `stripPath`. **Not built.**
 
 Then a consumer takes the new launcher release, and an example application moves from hand-written `rules` to the new fields.
@@ -151,7 +155,6 @@ Secret holds no certificate yet, the hostname has no valid one until it is issue
 
 ## To settle in the build
 
-- Step 3: an Ingress path must name a Service even when it only redirects; which one launcher names.
 - Step 4: the ingress-nginx patterns ignore upper and lower case, so `/API` also matches there and not on a Gateway.
 
 ## Not solved
@@ -161,8 +164,9 @@ Secret holds no certificate yet, the hostname has no valid one until it is issue
   close all of them. Until a design does, an application opens only its public paths with `path`, or keeps its own `rules`.
 - Time limits per route.
 - A redirect loop that runs through another application, another class, DNS, a controller setting or a redirect written
-  by hand, alternates a host name and a path redirect, or runs from a wildcard redirect to another redirect's target, is
-  not found.
+  by hand, alternates a host name and a path redirect, or runs through a redirect whose target only another redirect's
+  wildcard hostname matches, is not found.
+- A path redirect behind a proxy that ends TLS, on an ingress-nginx class with no managed certificate, sends to `http://`.
 - Paths of two applications on one hostname are not checked against each other.
 - Certificates are compared by the managed TLS entry only: a written `tls` list, a component of kind `ingress` and the
   `certificate` trait are left out. Hostnames are compared as written, so a wildcard covers nothing.

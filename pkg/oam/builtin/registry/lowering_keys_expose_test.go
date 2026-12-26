@@ -72,7 +72,7 @@ func exposeClasses(trait string) []oam.ClusterClass {
 	}
 	const ingressClass = "networking.k8s.io/v1/IngressClass"
 	return []oam.ClusterClass{
-		{Type: ingressClass, Name: "nginx", Serves: []string{"public"}, Default: true, TrafficFrom: from("edge"), Auth: &oam.ClusterAuth{
+		{Type: ingressClass, Name: "nginx", Controller: oam.IngressControllerNginx, Serves: []string{"public"}, Default: true, TrafficFrom: from("edge"), Auth: &oam.ClusterAuth{
 			URL:             "https://auth.example.org/oauth2/auth",
 			SigninURL:       "https://auth.example.org/signin",
 			ResponseHeaders: []string{"X-User"},
@@ -235,6 +235,10 @@ func exposeKeyVariants(trait string) map[string][]keyVariant {
 		"redirectTo": {{name: trait, base: hosted, value: "www.example.org",
 			moves: at("rules", "platformRedirect", "networkPolicy.trafficSources")}},
 	}
+	if trait == "ingress" {
+		// On an Ingress the redirect is an annotation.
+		out["redirectTo"][0].moves = at("rules", "platformRedirect", "platformAnnotations", "networkPolicy.trafficSources")
+	}
 	if trait == "httproute" {
 		out["class"] = []keyVariant{{name: "the other gateway", base: hosted, value: "internal",
 			moves: at("platformClass", "networkPolicy.trafficSources")}}
@@ -289,7 +293,7 @@ func TestLoweringKeys_ExposeKeyWithNoPlaceReachesNoTrait(t *testing.T) {
 		t.Fatal(`trait rule "expose" does not implement oam.LoweringKeyDeclarer`)
 	}
 	keys := d.LoweringKeys()
-	wantRefused := map[string][]string{"ingress": {"redirectTo"}, "httproute": {"allowedGroups", "classType", "secretName"}}
+	wantRefused := map[string][]string{"httproute": {"allowedGroups", "classType", "secretName"}}
 	for _, trait := range exposeRoutes {
 		base := map[string]any{"hostnames": []any{"a.example.org"}}
 		var refused []string

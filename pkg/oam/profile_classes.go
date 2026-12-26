@@ -523,7 +523,7 @@ type ClusterClass struct {
 	// open.
 	Auth *ClusterAuth `yaml:"auth,omitempty" json:"auth,omitempty"`
 	// Controller names the program behind an IngressClass:
-	// IngressControllerNginx, or empty. It is checked, and no rule reads it yet.
+	// IngressControllerNginx, or empty. The expose trait's redirectTo needs it.
 	Controller string `yaml:"controller,omitempty" json:"controller,omitempty"`
 	// CopyStorageClass is the name of the StorageClass, listed in the same
 	// profile, that a point-in-time copy takes beside this VolumeSnapshotClass.

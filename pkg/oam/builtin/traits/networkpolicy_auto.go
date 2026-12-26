@@ -196,6 +196,9 @@ func ingressPathService(config *IngressConfig, path IngressPath) string {
 // Paths routing anywhere else are external and skipped. Numeric Port and named
 // PortName are both collected; duplicates are de-duplicated.
 func collectIngressPorts(config *IngressConfig, selfServiceName string) []intstr.IntOrString {
+	if config.redirectTo != "" {
+		return nil // nothing reaches the backend
+	}
 	seen := map[string]intstr.IntOrString{}
 	for _, rule := range config.Rules {
 		for _, path := range rule.Paths {
@@ -237,6 +240,9 @@ func collectHTTPRoutePorts(config *HTTPRouteConfig, selfServiceName string) []in
 // the component's own (go-kure/launcher#399). Returns an error when one Service name is given two different non-nil
 // selectors — a Service has a single selector, so that is an authoring conflict.
 func collectIngressBackendTargets(config *IngressConfig, selfServiceName string) ([]netpol.BackendTarget, error) {
+	if config.redirectTo != "" {
+		return nil, nil // nothing reaches the backend
+	}
 	var g backendTargetGroups
 	for _, rule := range config.Rules {
 		for _, path := range rule.Paths {

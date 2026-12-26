@@ -222,6 +222,10 @@ func (h *IngressHandler) PropertySchema() map[string]oam.PropertySchema {
 				"name": {Type: oam.PropertyTypeString, Required: true, Description: "Name of the IngressClass."},
 			},
 		},
+		platformRedirectProperty: {
+			Type: oam.PropertyTypeString, PlatformReserved: true,
+			Description: "Platform-reserved: where an Ingress that only redirects sends requests (expose redirectTo).",
+		},
 		"servicePort":   {Type: oam.PropertyTypeInteger, Description: "Service port to route to when the component does not expose one (e.g. a Helm chart)."},
 		"serviceName":   {Type: oam.PropertyTypeString, Description: "Service name to route to; requires servicePort to also be set."},
 		"name":          {Type: oam.PropertyTypeString, Description: "Overrides the sub-application name, allowing multiple ingress traits per component."},
@@ -409,6 +413,12 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 	config := &IngressConfig{
 		componentName: app.Name,
 		ServiceName:   resolveServiceName(app),
+	}
+	// Nothing reaches the backend of an Ingress that only redirects, so the
+	// component need have no Service: the path still has to name one.
+	config.redirectTo, _ = props[platformRedirectProperty].(string)
+	if config.redirectTo != "" && defaultPort <= 0 {
+		defaultPort = redirectBackendPort
 	}
 
 	// Trait-level explicit backend — allows routing traits on component types that do not
@@ -611,7 +621,7 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 			// Implicit backend: empty name OR explicit name that resolves to the component's
 			// own service — both are subject to the same port constraints.
 			if p.ServiceName == "" || p.ServiceName == config.ServiceName {
-				if !traitPortProvided {
+				if !traitPortProvided && config.redirectTo == "" {
 					if err := checkImplicitBackend(app, fmt.Sprintf("rules[%d].paths[%d]", i, j)); err != nil {
 						return nil, err
 					}
@@ -725,6 +735,9 @@ type IngressConfig struct {
 	managedTLS *managedTLS
 	// managedSecret is the Secret the managed entry of TLS names (managedEntry).
 	managedSecret string
+	// redirectTo is where an Ingress that only redirects sends requests, as an
+	// expose rule wrote it (platformRedirectProperty); "" for every other.
+	redirectTo string
 
 	// sources/ports are populated in parseProperties from the platform-reserved
 	// networkPolicy.trafficSources rendering; they drive auto-NetworkPolicy synthesis.
@@ -779,7 +792,12 @@ func (c *IngressConfig) RouteClaims() []oam.RouteClaim {
 			IngressRuleValue: networkingv1.IngressRuleValue{HTTP: &networkingv1.HTTPIngressRuleValue{Paths: paths}},
 		})
 	}
-	return routeclaim.Ingress(c.componentName, c.annotations(), spec)
+	claims := routeclaim.Ingress(c.componentName, c.annotations(), spec)
+	for i := range claims {
+		claims[i].RedirectTo = c.redirectTo
+		claims[i].TakesHost = redirectsHost(c.redirectTo)
+	}
+	return claims
 }
 
 // managedEntry is the index in TLS of the managed entry, or -1 where there is
@@ -887,10 +905,13 @@ type IngressTLS struct {
 
 // Generate creates a Kubernetes Ingress resource.
 func (c *IngressConfig) Generate(app *stack.Application) ([]*client.Object, error) {
+	// A redirect sends nothing to its backend, so no Service need be there.
 	var backends []string
-	for _, rule := range c.Rules {
-		for _, p := range rule.Paths {
-			backends = append(backends, cmp.Or(p.ServiceName, c.ServiceName))
+	if c.redirectTo == "" {
+		for _, rule := range c.Rules {
+			for _, p := range rule.Paths {
+				backends = append(backends, cmp.Or(p.ServiceName, c.ServiceName))
+			}
 		}
 	}
 	check := reachCheck{trait: "ingress", object: "Ingress", component: c.componentName, namespace: app.Namespace}
