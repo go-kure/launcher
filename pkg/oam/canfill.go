@@ -60,7 +60,7 @@ func (t *Transformer) CanFill(traitType string, profile ClusterProfileSpec) ([]F
 
 	var gaps []FillGap
 	if p, ok := registered.(PropertySchemaProvider); ok {
-		schema := p.PropertySchema()
+		schema := BuildSchema(p)
 		for _, key := range slices.Sorted(maps.Keys(schema)) {
 			s := schema[key]
 			if err := CheckNamedClassSchema(s); err != nil {

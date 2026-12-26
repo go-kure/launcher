@@ -131,12 +131,12 @@ func derivedInputs(t *Trait, c *Compiled, tr *oam.Transformer) map[string]oam.Pr
 func typeSchema(tr *oam.Transformer, typ string) map[string]oam.PropertySchema {
 	if h, ok := tr.ComponentHandlerFor(typ); ok {
 		if p, ok := h.(oam.PropertySchemaProvider); ok {
-			return p.PropertySchema()
+			return oam.BuildSchema(p)
 		}
 	}
 	if r, ok := tr.ComponentLoweringRuleFor(typ); ok {
 		if p, ok := r.(oam.PropertySchemaProvider); ok {
-			return p.PropertySchema()
+			return oam.BuildSchema(p)
 		}
 	}
 	return nil

@@ -106,7 +106,7 @@ func (t *Transformer) policySchemaOf(typ string) map[string]PropertySchema {
 
 func schemaOf(handler any) map[string]PropertySchema {
 	if p, ok := handler.(PropertySchemaProvider); ok {
-		return p.PropertySchema()
+		return BuildSchema(p)
 	}
 	return nil
 }

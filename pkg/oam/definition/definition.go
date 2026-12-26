@@ -95,6 +95,9 @@ type marker struct {
 	Class string `yaml:"class"`
 }
 
+// The build reads less of a definition's schema than a form is given.
+var _ oam.BuildSchemaProvider = (*Handler)(nil)
+
 // Handler is the component handler of one loaded definition. Nothing changes it after the
 // load, so one handler may be registered on several transformers and used by them at once.
 type Handler struct {
@@ -689,22 +692,43 @@ func ownFields(root *apiext.JSONSchemaProps) apiext.JSONSchemaProps {
 	return out
 }
 
+// topLevelProperties is the schema the build reads: the top level of the CRD's
+// spec, its nested shape left open and checked in full by the CRD validator. A
+// property of no declared type (the CRD leaves it to
+// x-kubernetes-preserve-unknown-fields) accepts any value.
+func topLevelProperties(spec apiext.JSONSchemaProps) map[string]oam.PropertySchema {
+	out := make(map[string]oam.PropertySchema, len(spec.Properties))
+	for name, p := range spec.Properties {
+		field := oam.PropertySchema{Description: p.Description, Required: slices.Contains(spec.Required, name)}
+		switch {
+		case p.XIntOrString:
+			field.Types = []oam.PropertyType{oam.PropertyTypeString, oam.PropertyTypeInteger}
+		case p.Type == "object":
+			field.Type, field.AdditionalProperties = oam.PropertyTypeObject, true
+		default:
+			field.Type = oam.PropertyType(p.Type)
+		}
+		out[name] = field
+	}
+	return out
+}
+
 // depth says where a node is below the spec. It decides how the node's null is
 // published, where the node states no type (nodeSchema).
 type depth int
 
 const (
 	// atProperty is a property of the spec, and atItem an item of one that is a
-	// list. The property check read their nulls before it looked deeper.
+	// list. The build reads a null there itself.
 	atProperty depth = iota
 	atItem
-	// deeper is every other node: a null there was the CRD validator's to answer.
+	// deeper is every other node: a null there is the CRD validator's to answer.
 	deeper
 )
 
 // declaredProperties publishes the properties node declares, each to its full depth
-// (go-kure/launcher#2069), all from the CRD: the property check answers from them
-// before the CRD validator, which stays the check of the whole object.
+// (go-kure/launcher#2069), all from the CRD. It is for a form: the build reads
+// topLevelProperties.
 func declaredProperties(node apiext.JSONSchemaProps, at depth) map[string]oam.PropertySchema {
 	out := make(map[string]oam.PropertySchema, len(node.Properties))
 	for name, p := range node.Properties {
@@ -716,10 +740,10 @@ func declaredProperties(node apiext.JSONSchemaProps, at depth) map[string]oam.Pr
 }
 
 // nodeSchema publishes one node. An object is published open, declared fields or
-// not, so that pruning answers a field the CRD does not declare. A node of no
-// declared type (x-kubernetes-preserve-unknown-fields) accepts any value, and a
-// null too where it is deeper than a property and its list items. Map values are
-// published for an object, the only node the property check reads them on.
+// not: the build prunes a field the CRD does not declare and refuses it in its own
+// words. A node of no declared type (x-kubernetes-preserve-unknown-fields)
+// accepts any value, and a null too where it is deeper than a property and its
+// list items. Map values are published for an object alone.
 func nodeSchema(p apiext.JSONSchemaProps, at depth) oam.PropertySchema {
 	untyped := p.Type == "" && !p.XIntOrString
 	s := oam.PropertySchema{Description: p.Description, Nullable: p.Nullable || untyped && at == deeper}
@@ -789,11 +813,19 @@ func (h *Handler) DeclaredKindScope() (schema.GroupKind, apiextv1.ResourceScope)
 func (h *Handler) CanHandle(componentType string) bool { return componentType == h.typeName }
 
 // PropertySchema is the published schema of the CRD's spec, or of the object's own
-// fields for a CRD with no spec. Each call builds it anew, so it is the caller's to
-// change: the handler may be shared (see Handler). The classes sit on the top-level
-// property that holds a path: a consumer reads them there, whatever the node below.
+// fields for a CRD with no spec, to full depth. Each call builds it anew, so it is
+// the caller's to change: the handler may be shared (see Handler). The classes sit
+// on the top-level property that holds a path: a consumer reads them there,
+// whatever the node below.
 func (h *Handler) PropertySchema() map[string]oam.PropertySchema {
 	return oam.DeclareBounds(declaredProperties(h.spec, atProperty), h.bounds)
+}
+
+// BuildPropertySchema (oam.BuildSchemaProvider) is the schema the build judges
+// and rewrites a component's properties by: PropertySchema's top level alone.
+// Each call builds it anew.
+func (h *Handler) BuildPropertySchema() map[string]oam.PropertySchema {
+	return oam.DeclareBounds(topLevelProperties(h.spec), h.bounds)
 }
 
 // object is the custom resource the component authors: its properties as the spec, or, for a

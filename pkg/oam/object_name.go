@@ -126,7 +126,7 @@ func withObjectName(component Component, handler ComponentHandler, namespace, fl
 		// that declares a schema without it is told why it is refused; one that
 		// declares it, or no schema at all, reads it itself.
 		if p, declares := handler.(PropertySchemaProvider); present && declares {
-			if _, own := p.PropertySchema()[ObjectNameProperty]; !own {
+			if _, own := BuildSchema(p)[ObjectNameProperty]; !own {
 				return component, errors.Errorf("%s is not supported on Component Kind %q: it names the one object of a kind component, and this Component Kind generates no single object named after the component",
 					ObjectNameProperty, component.Type)
 			}

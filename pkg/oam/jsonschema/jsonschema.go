@@ -201,28 +201,11 @@ func convert(s oam.PropertySchema) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	switch {
-	case len(rules) == 0:
-	case s.Nullable:
-		// A rule about keys holds of a null, which has none, and could refuse it.
-		out["if"] = map[string]any{"type": "object"}
-		out["then"] = map[string]any{"allOf": rules}
-	default:
+	if len(rules) > 0 {
 		out["allOf"] = rules
 	}
 	writeFacts(out, s)
 	return out, nil
-}
-
-// allowNull adds "null" to the types a node states; one that states none accepts
-// it already.
-func allowNull(out map[string]any) {
-	switch types := out["type"].(type) {
-	case string:
-		out["type"] = []any{types, "null"}
-	case []any:
-		out["type"] = append(types, "null")
-	}
 }
 
 // writeClass writes a class property as the string it is in a document: one of
@@ -234,12 +217,7 @@ func writeClass(out map[string]any, s oam.PropertySchema) error {
 		return err
 	}
 	out["type"] = string(oam.PropertyTypeString)
-	members := list(aliases)
-	if s.Nullable {
-		// allowNull adds the type; the set has to hold the null too.
-		members = append(members, nil)
-	}
-	out["enum"] = members
+	out["enum"] = list(aliases)
 	return nil
 }
 
@@ -371,10 +349,7 @@ func rules(s oam.PropertySchema) ([]any, error) {
 	for _, group := range s.AtLeastOne {
 		alternatives := []any{}
 		for _, key := range group.Keys {
-			empty := []any{map[string]any{"type": "array", "maxItems": 0}}
-			if !s.Properties[key].Nullable {
-				empty = append([]any{map[string]any{"type": "null"}}, empty...)
-			}
+			empty := []any{map[string]any{"type": "null"}, map[string]any{"type": "array", "maxItems": 0}}
 			alternatives = append(alternatives, requires(key, map[string]any{"not": map[string]any{"anyOf": empty}}))
 		}
 		if len(alternatives) > 0 {
@@ -386,7 +361,7 @@ func rules(s oam.PropertySchema) ([]any, error) {
 		if when == nil {
 			continue
 		}
-		condition := set(when.Key, s.Properties[when.Key])
+		condition := set(when.Key)
 		if when.Equals != nil {
 			value, err := plain(when.Equals)
 			if err != nil {
@@ -398,19 +373,15 @@ func rules(s oam.PropertySchema) ([]any, error) {
 				if err != nil {
 					return nil, errors.Wrapf(err, "property %q: default", when.Key)
 				}
-				// A key nobody wrote holds its default, and so does one written null
-				// unless it is Nullable, so where that is the value the rule names,
-				// only another written value turns it off.
+				// A key nobody wrote holds its default, and so does one written null,
+				// so where that is the value the rule names, only another written
+				// value turns it off.
 				if fallback == value {
-					members := []any{value, nil}
-					if s.Properties[when.Key].Nullable {
-						members = []any{value}
-					}
-					condition = map[string]any{"properties": map[string]any{when.Key: map[string]any{"enum": members}}}
+					condition = map[string]any{"properties": map[string]any{when.Key: map[string]any{"enum": []any{value, nil}}}}
 				}
 			}
 		}
-		out = append(out, map[string]any{"if": condition, "then": set(key, s.Properties[key])})
+		out = append(out, map[string]any{"if": condition, "then": set(key)})
 	}
 	return out, nil
 }
@@ -422,7 +393,7 @@ func exclusive(group oam.ExclusiveGroup, properties map[string]oam.PropertySchem
 	counts := func(key string) map[string]any {
 		onByDefault := properties[key].EnabledByDefault
 		if onByDefault == nil {
-			return set(key, properties[key])
+			return set(key)
 		}
 		switched := func(to bool) map[string]any {
 			return requires(key, map[string]any{
@@ -462,15 +433,21 @@ func requires(key string, schema map[string]any) map[string]any {
 	return map[string]any{"required": []any{key}, "properties": map[string]any{key: schema}}
 }
 
-// set holds where key is written, and not null unless field is Nullable.
-func set(key string, field oam.PropertySchema) map[string]any {
-	if field.Nullable {
-		return map[string]any{"required": []any{key}}
-	}
-	return requires(key, notNull())
-}
+// set holds where key is written and is not null.
+func set(key string) map[string]any { return requires(key, notNull()) }
 
 func notNull() map[string]any { return map[string]any{"not": map[string]any{"type": "null"}} }
+
+// allowNull adds "null" to the types a node states; one that states none takes it
+// unless refuseNull says otherwise.
+func allowNull(out map[string]any) {
+	switch types := out["type"].(type) {
+	case string:
+		out["type"] = []any{types, "null"}
+	case []any:
+		out["type"] = append(types, "null")
+	}
+}
 
 // refuseNull refuses null where s states no type that would, unless s is Nullable.
 func refuseNull(out map[string]any, s oam.PropertySchema) {
