@@ -56,8 +56,8 @@ func checkRedirectTo(props map[string]any, component string) error {
 	}
 
 	if !oam.IsNullValue(props["rules"]) {
-		return refuse("redirectTo and rules are not written together: write a RequestRedirect filter in the rules, " +
-			"or leave `rules` out and name the hosts in `hostnames`")
+		return refuse("redirectTo and rules are not written together: write a RequestRedirect filter and " +
+			"`backendRefs: []` in the rules, or leave `rules` out and name the hosts in `hostnames`")
 	}
 	if !oam.IsNullValue(props["allowedGroups"]) {
 		return refuse("a route that only redirects asks for no sign-in: leave allowedGroups out")

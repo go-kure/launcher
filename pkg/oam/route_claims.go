@@ -114,10 +114,10 @@ func redirectChain(claims []RouteClaim) error {
 		switch {
 		case !chained:
 		case first.Component == next.Component:
-			return errors.Errorf("component %q: one of its routes redirects to %q, which another of them redirects again; write the final address",
+			return errors.Errorf("component %q: one of its routes writes redirectTo %q, which another of them redirects again; write the final address",
 				first.Component, first.RedirectTo)
 		default:
-			return errors.Errorf("components %q and %q: %q redirects to %q, which is redirected again; write the final address",
+			return errors.Errorf("components %q and %q: %q writes redirectTo %q, which is redirected again; write the final address",
 				first.Component, next.Component, first.Component, first.RedirectTo)
 		}
 	}
@@ -125,30 +125,36 @@ func redirectChain(claims []RouteClaim) error {
 }
 
 // redirectedAgain returns the redirect that takes a request first has
-// redirected, among those of its kind. A path redirect sends it to one path of
-// its own host name. A host name redirect keeps the request's path, so it sends
-// it to that path, and those under it, of the target host name.
+// redirected, among those of its kind. A path redirect sends every request to
+// one path of its own host name. A host name redirect keeps the request's path,
+// so each path that first answers is looked up on the target host name.
 func redirectedAgain(first RouteClaim, claims []RouteClaim) (RouteClaim, bool) {
-	toPath := strings.HasPrefix(first.RedirectTo, "/")
-	host, path := first.RedirectTo, first.Path
-	if toPath {
-		host, path = first.Host, first.RedirectTo
+	if strings.HasPrefix(first.RedirectTo, "/") {
+		next, ok := answering(claims, first.Class, first.Host, first.RedirectTo)
+		return next, ok && strings.HasPrefix(next.RedirectTo, "/")
 	}
-	sameKind := func(c RouteClaim) bool {
-		return c.RedirectTo != "" && strings.HasPrefix(c.RedirectTo, "/") == toPath
-	}
-	if next, ok := answering(claims, first.Class, host, path); ok && sameKind(next) {
-		return next, true
-	}
-	if toPath {
-		return RouteClaim{}, false
-	}
-	for _, next := range claims {
-		if next.Class == first.Class && next.Host == host && next.Path != path && takesPath(path, next.Path) && sameKind(next) {
+	for _, path := range samplePaths(claims, first.Class, first.Host, first.RedirectTo) {
+		if here, ok := answering(claims, first.Class, first.Host, path); !ok || here.Match != first.Match {
+			continue
+		}
+		next, ok := answering(claims, first.Class, first.RedirectTo, path)
+		if ok && next.RedirectTo != "" && !strings.HasPrefix(next.RedirectTo, "/") {
 			return next, true
 		}
 	}
 	return RouteClaim{}, false
+}
+
+// samplePaths returns paths that meet every way the claims of class on two host
+// names can answer: each claim's path, and one below it that no claim names.
+func samplePaths(claims []RouteClaim, class, from, to string) []string {
+	var paths []string
+	for _, c := range claims {
+		if c.Class == class && (c.Host == from || c.Host == to) {
+			paths = append(paths, c.Path, strings.TrimSuffix(c.Path, "/")+"/\x00")
+		}
+	}
+	return paths
 }
 
 // answering returns the claim of class and host that takes a request for path
@@ -172,9 +178,11 @@ func answering(claims []RouteClaim, class, host, path string) (RouteClaim, bool)
 	return best, found
 }
 
-// takesPath says that the path prefix prefix takes path.
+// takesPath says that the path prefix prefix takes path. A trailing "/" of a
+// prefix says nothing.
 func takesPath(prefix, path string) bool {
-	return prefix == "/" || path == prefix || strings.HasPrefix(path, prefix+"/")
+	prefix = strings.TrimSuffix(prefix, "/")
+	return path == prefix || strings.HasPrefix(path, prefix+"/")
 }
 
 // openPaths returns a line for each host name of an IngressClass on which the
