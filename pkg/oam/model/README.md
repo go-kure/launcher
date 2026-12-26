@@ -9,7 +9,8 @@ The [terms page](https://github.com/go-kure/launcher/blob/main/docs/terms.md) de
 Model and Trait Model.
 A user can add a Component Kind without writing Go. `kurel build` loads models from a
 package's `models/` directory and from `--model` files (see the
-[kurel CLI reference](https://pkg.go.dev/github.com/go-kure/launcher/pkg/cmd/kurel)). Loading
+[kurel CLI reference](https://pkg.go.dev/github.com/go-kure/launcher/pkg/cmd/kurel)); the library
+(`pkg/kurel`) registers the `Model` and `Trait` documents of a package it builds. Loading
 models there relies on the evaluation budget: every call that copies a value pays for it,
 including `format`, `sort` and `reverse`. The budget bounds the work of an evaluation, and not
 the memory it allocates in total (see "What the budgets bound").
