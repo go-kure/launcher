@@ -356,6 +356,8 @@ func TestSetRestartChecksums_Numbers(t *testing.T) {
 	spec["digits"] = json.Number("9223372036854775809")
 	spec["unsigned"] = uint64(18446744073709551615)
 	spec["ratio"] = 1.5
+	spec["large"] = 1e20
+	spec["exact"] = json.Number("9007199254740993e0")
 	apps := restartApps(d, restartConfigMap("settings"))
 	mustRestart(t, apps)
 
@@ -369,10 +371,19 @@ func TestSetRestartChecksums_Numbers(t *testing.T) {
 		"digits":   json.Number("9223372036854775809"),
 		"unsigned": json.Number("18446744073709551615"),
 		"ratio":    1.5,
+		"large":    1e20,
+		"exact":    json.Number("9007199254740993e0"),
 	} {
 		if got[key] != want {
 			t.Errorf("%s = %T %v, want %T %v", key, got[key], got[key], want, want)
 		}
+	}
+
+	// A number no float64 holds is refused here, without its digits.
+	spec["huge"] = json.Number("1e400")
+	_, err := SetRestartChecksums(restartApps(d, restartConfigMap("settings")), nil)
+	if err == nil || !strings.Contains(err.Error(), "cannot be encoded") || strings.Contains(err.Error(), "1e400") {
+		t.Errorf("an out-of-range number: %v", err)
 	}
 }
 
