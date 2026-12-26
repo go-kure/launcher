@@ -124,6 +124,7 @@ func (ExposeRule) PropertySchema() map[string]oam.PropertySchema {
 		"rules":         {Type: oam.PropertyTypeArray, Description: "Routing rules, in the form of the class's type: an `ingress` rule (`host`, `paths`) on an IngressClass, an `httproute` rule (`name`, `matches`, `backendRefs`, `filters`, `timeouts`, `retry`) on a Gateway. A key of the other form is refused; `hostnames` alone builds on both.", Items: &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "A single rule of the form the class's type calls for."}},
 		"hostnames":     {Type: oam.PropertyTypeArray, Description: "Hostnames: gateway routes, or an ingress shorthand that expands to one rule per host when rules is absent.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "A hostname to route."}},
 		"path":          {Type: oam.PropertyTypeString, Description: "A path prefix: the route takes the requests under it alone, on each of `hostnames`, which it needs. It starts with \"/\" and holds letters, digits, \".\", \"_\", \"-\" and \"/\"; \"/\" is the same as none. Not written beside `rules`."},
+		"redirectTo":    {Type: oam.PropertyTypeString, Description: "Sends visitors on, on a Gateway class: a path (starts with \"/\", needs `path`) or a full host name, which keeps the request's path. The status is 301 and the route sends nothing to the component. Needs `hostnames`; not written beside `rules`, `allowedGroups`, `servicePort` or `serviceName`."},
 		"allowedGroups": {Type: oam.PropertyTypeArray, Description: "Groups allowed to sign in; turns on the sign-in of the class (an IngressClass with auth). Order is preserved.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "An allowed group."}},
 		"servicePort":   {Type: oam.PropertyTypeInteger, Description: "Service port to route to when the component does not expose one."},
 		"serviceName":   {Type: oam.PropertyTypeString, Description: "Service name to route to; requires servicePort to also be set."},
@@ -144,7 +145,7 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 	// rule writes may arrive under those keys. "tls" and "parentRefs" are among
 	// them: the rule manages the TLS entry of an Ingress and the parent of a
 	// route, and one a caller writes would be lost.
-	for _, reserved := range []string{platformAnnotationsProperty, managedTLSProperty, platformClassProperty, "tls", "parentRefs"} {
+	for _, reserved := range []string{platformAnnotationsProperty, managedTLSProperty, platformClassProperty, platformRedirectProperty, "tls", "parentRefs"} {
 		if _, authored := trait.Properties[reserved]; authored {
 			return refuseExpose(component, reserved, reserved+" is not a property of the expose trait: the trait writes it on the route itself")
 		}
@@ -179,6 +180,12 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 
 	if err := checkRuleKeys(trait.Properties, class, component); err != nil {
 		return oam.LoweringResult{}, err
+	}
+
+	target := redirectTarget(trait.Properties)
+	if target != "" && class.Type != gatewayClassType {
+		return refuseExpose(component, "redirectTo", fmt.Sprintf(
+			"redirectTo is built on a Gateway class only so far; the class %q is an IngressClass", class.Name))
 	}
 
 	var groups []string
@@ -241,12 +248,22 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 				if path != "" {
 					rule["matches"] = []any{map[string]any{"path": map[string]any{"type": "PathPrefix", "value": path}}}
 				}
+				if target != "" {
+					rule["filters"] = []any{redirectFilter(target)}
+					// Written empty, so that no Service is filled in.
+					rule["backendRefs"] = []any{}
+				}
 				props["rules"] = []any{rule}
 			}
 		}
 		emitted = oam.Trait{Type: "httproute", Properties: props}
 		if err := emitted.RenderReserved(platformClassProperty, synthesizeParentRef(class.Name, class.Namespace)); err != nil {
 			return oam.LoweringResult{}, errors.Wrap(err, "expose trait")
+		}
+		if target != "" {
+			if err := emitted.RenderReserved(platformRedirectProperty, target); err != nil {
+				return oam.LoweringResult{}, errors.Wrap(err, "expose trait")
+			}
 		}
 	} else {
 		built, err := exposeIngress(props, path, trait, class, hosts, groups, redirect, redirectWritten, component, lctx)
@@ -264,10 +281,15 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 		emitted.SetObjectName(whole)
 	}
 
-	if len(class.TrafficFrom) == 0 {
+	switch {
+	case target != "":
+		// Nothing reaches the component through a route that only redirects.
+	case len(class.TrafficFrom) == 0:
 		lctx.Warnf("the class %q states no trafficFrom, so the trait adds no NetworkPolicy rule for its traffic", class.Name)
-	} else if err := emitted.RenderReserved("networkPolicy", map[string]any{"trafficSources": trafficSources(class.TrafficFrom)}); err != nil {
-		return oam.LoweringResult{}, errors.Wrap(err, "expose trait")
+	default:
+		if err := emitted.RenderReserved("networkPolicy", map[string]any{"trafficSources": trafficSources(class.TrafficFrom)}); err != nil {
+			return oam.LoweringResult{}, errors.Wrap(err, "expose trait")
+		}
 	}
 	return oam.LoweringResult{Traits: []oam.Trait{emitted}}, nil
 }
@@ -499,7 +521,7 @@ func checkExposeValues(props map[string]any, component string) error {
 		if !ok {
 			return refuse("path", "path must be a string")
 		}
-		if why := refusedPath(path); why != "" {
+		if why := refusedPath("path", path); why != "" {
 			return refuse("path", why)
 		}
 		if exposePath(props) != "" {
@@ -525,7 +547,7 @@ func checkExposeValues(props map[string]any, component string) error {
 			return refuse("httpsRedirect", "httpsRedirect must be true or false")
 		}
 	}
-	return nil
+	return checkRedirectTo(props, component)
 }
 
 // undecodedValue returns the first value at or under path, in sorted order, whose
@@ -677,17 +699,18 @@ var exposePathForm = regexp.MustCompile(`^/[A-Za-z0-9._/-]*$`)
 // maxExposePath is the longest path the Gateway API takes.
 const maxExposePath = 1024
 
-// refusedPath returns why path is no path prefix, "" where it is one.
-func refusedPath(path string) string {
+// refusedPath returns why path, the value of property, is no path prefix, ""
+// where it is one.
+func refusedPath(property, path string) string {
 	switch {
 	case len(path) > maxExposePath:
-		return fmt.Sprintf("path is %d characters long, and at most %d are taken", len(path), maxExposePath)
+		return fmt.Sprintf("%s is %d characters long, and at most %d are taken", property, len(path), maxExposePath)
 	case !exposePathForm.MatchString(path):
-		return fmt.Sprintf("path %q: a path starts with \"/\" and holds letters, digits, \".\", \"_\", \"-\" and \"/\" only", path)
+		return fmt.Sprintf("%s %q: a path starts with \"/\" and holds letters, digits, \".\", \"_\", \"-\" and \"/\" only", property, path)
 	case strings.Contains(path, "//") || slices.ContainsFunc(strings.Split(path, "/"), func(s string) bool { return s == "." || s == ".." }):
-		return fmt.Sprintf("path %q: a path holds no \"//\", \".\" or \"..\" segment", path)
+		return fmt.Sprintf("%s %q: a path holds no \"//\", \".\" or \"..\" segment", property, path)
 	case path != "/" && strings.HasSuffix(path, "/"):
-		return fmt.Sprintf("path %q: a path prefix takes no \"/\" at its end; write %q", path, strings.TrimSuffix(path, "/"))
+		return fmt.Sprintf("%s %q: a path prefix takes no \"/\" at its end; write %q", property, path, strings.TrimSuffix(path, "/"))
 	}
 	return ""
 }

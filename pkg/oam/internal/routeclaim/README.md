@@ -10,7 +10,8 @@ take (see [the traits README](../../builtin/traits/README.md#one-address-one-rou
   every host name.
 - `HTTPRoute` reads each parent reference, the default Gateways where `useDefaultGateways` asks
   for them, each host name and each match: path, method, headers and query parameters. Of two
-  header entries whose names differ in case alone, the first counts.
+  header entries whose names differ in case alone, the first counts. Each claim carries its path
+  beside the text that names the match, as an Ingress's does.
 - `Annotate` reads an Ingress's claims as the annotations on it say: a canary has none, one
   with no `ingressClassName` takes the class of `kubernetes.io/ingress.class`, and one with an
   `auth-url` or `auth-type` annotation of ingress-nginx asks for a sign-in (`auth-tls-secret`

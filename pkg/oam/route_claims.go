@@ -31,10 +31,15 @@ type RouteClaim struct {
 	// Match is what of a request the route takes: `path "/api" (prefix)`, with
 	// its method, headers and query parameters where it states them.
 	Match string
-	// Path is the path of an Ingress's claim, as Match names it.
+	// Path is the path of the claim, as Match names it.
 	Path string
 	// SignIn says that the Ingress of the claim asks for a sign-in.
 	SignIn bool
+	// RedirectTo is where a route that only redirects sends the requests of the
+	// claim: a path, which starts with "/", or a host name, which keeps the
+	// request's path. "" for every other route, one with a redirect written in
+	// its rules or annotations included.
+	RedirectTo string
 }
 
 // RouteClaimer is implemented by a config that generates a route.
@@ -60,7 +65,7 @@ func RouteClaimsOf(cfg stack.ApplicationConfig) []RouteClaim {
 
 // checkRouteClaims refuses an application two of whose route objects take one
 // address: which of the two answers would be the controller's choice. One object
-// may list an address twice.
+// may list an address twice. It refuses a chain of redirects too.
 func checkRouteClaims(cluster *stack.Cluster, componentMap map[string]componentEntry) error {
 	// address is a claim without its component.
 	type address struct{ class, host, match string }
@@ -69,6 +74,7 @@ func checkRouteClaims(cluster *stack.Cluster, componentMap map[string]componentE
 		component string
 	}
 	held := map[address]holder{}
+	var claims []RouteClaim
 	var refusal error
 	walkRoutes(cluster, func(route *stack.Application) {
 		for _, claim := range RouteClaimsOf(route.Config) {
@@ -76,6 +82,9 @@ func checkRouteClaims(cluster *stack.Cluster, componentMap map[string]componentE
 				return
 			}
 			component := authoredName(componentMap, claim.Component)
+			named := claim
+			named.Component = component
+			claims = append(claims, named)
 			at := address{claim.Class, claim.Host, claim.Match}
 			first, taken := held[at]
 			switch {
@@ -86,7 +95,86 @@ func checkRouteClaims(cluster *stack.Cluster, componentMap map[string]componentE
 			}
 		}
 	})
-	return refusal
+	if refusal != nil {
+		return refusal
+	}
+	return redirectChain(claims)
+}
+
+// redirectChain refuses a redirect whose request another redirect of its kind
+// takes again, through the same class: the request can be sent to the final
+// address at once, and such a chain can close into a loop. claims name their
+// components as the document does.
+func redirectChain(claims []RouteClaim) error {
+	for _, first := range claims {
+		if first.RedirectTo == "" {
+			continue
+		}
+		next, chained := redirectedAgain(first, claims)
+		switch {
+		case !chained:
+		case first.Component == next.Component:
+			return errors.Errorf("component %q: one of its routes redirects to %q, which another of them redirects again; write the final address",
+				first.Component, first.RedirectTo)
+		default:
+			return errors.Errorf("components %q and %q: %q redirects to %q, which is redirected again; write the final address",
+				first.Component, next.Component, first.Component, first.RedirectTo)
+		}
+	}
+	return nil
+}
+
+// redirectedAgain returns the redirect that takes a request first has
+// redirected, among those of its kind. A path redirect sends it to one path of
+// its own host name. A host name redirect keeps the request's path, so it sends
+// it to that path, and those under it, of the target host name.
+func redirectedAgain(first RouteClaim, claims []RouteClaim) (RouteClaim, bool) {
+	toPath := strings.HasPrefix(first.RedirectTo, "/")
+	host, path := first.RedirectTo, first.Path
+	if toPath {
+		host, path = first.Host, first.RedirectTo
+	}
+	sameKind := func(c RouteClaim) bool {
+		return c.RedirectTo != "" && strings.HasPrefix(c.RedirectTo, "/") == toPath
+	}
+	if next, ok := answering(claims, first.Class, host, path); ok && sameKind(next) {
+		return next, true
+	}
+	if toPath {
+		return RouteClaim{}, false
+	}
+	for _, next := range claims {
+		if next.Class == first.Class && next.Host == host && next.Path != path && takesPath(path, next.Path) && sameKind(next) {
+			return next, true
+		}
+	}
+	return RouteClaim{}, false
+}
+
+// answering returns the claim of class and host that takes a request for path
+// and states nothing but a path: an exact one of that path, else the one of the
+// longest prefix.
+func answering(claims []RouteClaim, class, host, path string) (RouteClaim, bool) {
+	var best RouteClaim
+	found := false
+	for _, c := range claims {
+		if c.Class != class || c.Host != host {
+			continue
+		}
+		// Match ends so only where it names no method, header or query parameter.
+		switch {
+		case strings.HasSuffix(c.Match, " (exact)") && c.Path == path:
+			return c, true
+		case strings.HasSuffix(c.Match, " (prefix)") && takesPath(c.Path, path) && (!found || len(c.Path) > len(best.Path)):
+			best, found = c, true
+		}
+	}
+	return best, found
+}
+
+// takesPath says that the path prefix prefix takes path.
+func takesPath(prefix, path string) bool {
+	return prefix == "/" || path == prefix || strings.HasPrefix(path, prefix+"/")
 }
 
 // openPaths returns a line for each host name of an IngressClass on which the

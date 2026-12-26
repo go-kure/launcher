@@ -306,6 +306,30 @@ on both, and so does `hostnames` with `path`.
         traits:
           - {type: expose, properties: {class: public, hostnames: [www.example.com], path: /api}}
 
+- **`redirectTo`** (go-kure/launcher#2168) sends visitors on instead of serving them, today on a
+  Gateway class only; an IngressClass refuses it. A full host name keeps the request's path, and
+  a value that starts with `/` sends everything under `path` to that one page, with the query
+  string kept (as measured on a Cilium Gateway). The route is a
+  `RequestRedirect` filter with status 301 and no scheme, so the request keeps its own, and it
+  has no backend: the component needs no Service or port, and nothing is opened in the network
+  rules. Here `example.com` goes to `www.example.com`:
+
+      - name: web
+        traits:
+          - {type: expose, properties: {class: public, hostnames: [www.example.com]}}
+          - {type: expose, properties: {name: apex, class: public, hostnames: [example.com], redirectTo: www.example.com}}
+
+  The field needs `hostnames` and is not written beside `rules`, `allowedGroups`, `servicePort`
+  or `serviceName`. The target host name is not held to the class. A path follows the rules of
+  `path`, but may end in one `/`. Refused as a redirect to itself: a path at or below `path`, any
+  path where `path` is left out, and a host name that is one of `hostnames` or under a wildcard
+  among them. Also refused, through the same class, is a host name redirect whose requests another
+  host name redirect of the application takes again, and likewise a path redirect into another
+  path redirect: write the final address. A route that serves a longer path takes its requests,
+  so it makes no chain. A host name redirect followed by a path redirect is allowed. A loop
+  through another application, another class, the DNS or a redirect written by hand (a
+  `RequestRedirect` filter in `rules`, an annotation) is not found.
+
 ### One address, one route
 
 `Transform` refuses an application two of whose route objects take one address, and names both
@@ -333,7 +357,8 @@ Gateway and the same Gateway named as a parent, since which Gateway is a default
 to say; and the routes of two applications.
 
 The class also says which host names it accepts (`hostnames`), where its traffic comes from
-(`trafficFrom`; without it the trait adds no NetworkPolicy rule for that traffic, and warns) and, on an
+(`trafficFrom`; without it the trait adds no NetworkPolicy rule for that traffic, and warns; a
+route with `redirectTo` has no such traffic) and, on an
 IngressClass, which sign-in it offers (`auth`) and which controller runs it (`controller`, only
 `ingress-nginx`: checked, and nothing follows it yet; a later release needs it for the sign-in and
 the HTTPS redirect). The trait refuses these properties, each with
