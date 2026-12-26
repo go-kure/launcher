@@ -1,7 +1,6 @@
 package oam
 
 import (
-	"cmp"
 	"strings"
 
 	"github.com/go-kure/kure/pkg/stack"
@@ -62,7 +61,9 @@ func (p plainLabels) of(component string) (object, pod map[string]string) {
 	put(pod, plainLabelName, ComponentLabelValue(p.packageName))
 	put(pod, plainLabelInstance, ComponentLabelValue(p.application))
 	if component != "" {
-		put(pod, plainLabelComponent, ComponentLabelValue(cmp.Or(p.ids[component], component)))
+		// The name first: the id replaces it only where a label value can hold it.
+		put(pod, plainLabelComponent, ComponentLabelValue(component))
+		put(pod, plainLabelComponent, ComponentLabelValue(p.ids[component]))
 	}
 	object = map[string]string{plainLabelManagedBy: plainLabelManager}
 	for key, value := range pod {

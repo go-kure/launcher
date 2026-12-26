@@ -270,7 +270,13 @@ func (e *platformAsk) answer(p Platform, vals []ref.Val) ref.Val {
 		// Where no route class serves the alias, the class is missing; one that
 		// serves it and has no domain lacks a setting instead.
 		alias := arg(0)
-		serves := func(kind string) bool { return p != nil && p.HasClass(kind, alias) }
+		// The lookup only picks the error: a Platform that records what the
+		// expressions ask is asked past its record.
+		quiet := p
+		if recorder, ok := p.(interface{ Unrecorded() Platform }); ok {
+			quiet = recorder.Unrecorded()
+		}
+		serves := func(kind string) bool { return quiet != nil && quiet.HasClass(kind, alias) }
 		if alias != "" && !slices.ContainsFunc(oam.RouteClassTypes(), serves) {
 			err = oam.NewMissingClassError(oam.RouteClassTypes(), alias, err)
 		}
