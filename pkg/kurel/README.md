@@ -282,10 +282,11 @@ pipeline.
 **Order.** The objects come in the order of `docs/kurel/design.md` §9 item 6: by dependency level, within a
 level by component `id`, wherever the package writes its components.
 
-**Same bytes.** The same input gives the same output. A model render has a wall-clock limit and a `cronjob`
-with a `timeZone` is checked against the host's time zone database: either can fail a build on one host,
-neither changes the bytes of one that passes. `ctx` stops a build as it stops `Expand` and as
-`oam.TransformContext.Cancellation` stops a transform.
+**Same bytes.** The same input gives the same output, with one exception: where a ConfigMap or a Secret has two
+or more keys with digit runs of 19 digits or more, the YAML can write those keys in another order on another
+build (go-kure/launcher#2131). A model render has a wall-clock limit and a `cronjob` with a `timeZone` is checked
+against the host's time zone database: either can fail a build on one host, neither changes the bytes of one that
+passes. `ctx` stops a build as it stops `Expand` and as `oam.TransformContext.Cancellation` stops a transform.
 
 **The report** (`BuildReport`) holds the components built, by `id`, those of one `forEach` in list order, and
 the entries that gave none; the class each class property got; the API kinds of the objects; the Secrets or
