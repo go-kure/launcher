@@ -63,6 +63,13 @@ func (r PostgresqlRule) LowerComponent(comp *oam.Component, lctx oam.LoweringCon
 	if err != nil {
 		return oam.LoweringResult{}, err
 	}
+	class, ok, err := lctx.ResolveClassProperty("storage.class", []string{postgresqlStorageClassKind}, c.StorageClassAlias)
+	if err != nil {
+		return oam.LoweringResult{}, err
+	}
+	if ok {
+		spec.StorageConfiguration.StorageClass = &class.Name
+	}
 	clusterProps, err := specProperties(spec)
 	if err != nil {
 		return oam.LoweringResult{}, err
@@ -658,10 +665,13 @@ func (c *PostgresqlConfig) clusterSpecAt(level oam.ImageReferenceLevel) (cnpgv1.
 		spec.Bootstrap = &cnpgv1.BootstrapConfiguration{
 			PgBaseBackup: &cnpgv1.BootstrapPgBaseBackup{Source: c.BootstrapPgBasebackupSource},
 		}
-	case c.BootstrapInitdbDatabase != "":
-		spec.Bootstrap = &cnpgv1.BootstrapConfiguration{
-			InitDB: &cnpgv1.BootstrapInitDB{Database: c.BootstrapInitdbDatabase, Owner: c.BootstrapInitdbOwner},
+	case c.BootstrapInitdbDatabase != "" || c.CredentialsSecret != "":
+		// The operator defaults a database and owner left empty here.
+		initdb := &cnpgv1.BootstrapInitDB{Database: c.BootstrapInitdbDatabase, Owner: c.BootstrapInitdbOwner}
+		if c.CredentialsSecret != "" {
+			initdb.Secret = &cnpgv1.LocalObjectReference{Name: c.CredentialsSecret}
 		}
+		spec.Bootstrap = &cnpgv1.BootstrapConfiguration{InitDB: initdb}
 	}
 
 	for _, ec := range c.ExternalClusters {

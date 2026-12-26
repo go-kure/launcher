@@ -96,6 +96,7 @@ func TestNewBuiltinTransformer_PublishesPostgresqlPrerequisites(t *testing.T) {
 		{Name: "the bucket, and the Secrets s3Credentials and endpointCA name", When: backup},
 		{Name: "the ObjectStore recovery.source.objectStoreName names", When: "recovery.source.objectStoreName set"},
 		{Name: "the Secret recovery.secret.name names, with the owner's credentials", When: "recovery.secret.name set"},
+		{Name: "the Secret credentialsSecret names, with the keys username and password", When: "credentialsSecret set"},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf(`HandlerContracts().Components["postgresql"].Prerequisites =

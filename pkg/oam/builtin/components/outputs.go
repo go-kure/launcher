@@ -46,9 +46,10 @@ const cnpgRWServiceSuffix = "-rw"
 //     LowerComponent names it from too.
 //   - "app_secret": the Secret CloudNativePG generates for the application
 //     user, <cluster>-app. It is declared when the operator generates it, and
-//     not when recovery.secret.name is set: the operator then uses that Secret
-//     and generates none. It is not in the built application, so it is derived
-//     from the Cluster's name, which the build holds.
+//     not when credentialsSecret or recovery.secret.name is set: the operator
+//     then uses that Secret and generates none. It is not in the built
+//     application, so it is derived from the Cluster's name, which the build
+//     holds.
 //   - "rw_service": the read-write Service the operator creates,
 //     <cluster>-rw. It is always declared, because the component offers no
 //     setting that disables the default Services. Like the Secret it is not
@@ -69,7 +70,7 @@ func (r PostgresqlRule) Outputs(comp *oam.Component, lctx oam.LoweringContext) (
 		Key: outputKeyCluster, Role: oam.NameRolePostgresqlCluster, Kind: clusterKind,
 		Default: comp.Name, Name: cluster.ObjectName(),
 	}}
-	if c.Recovery == nil || c.Recovery.Secret == "" {
+	if c.CredentialsSecret == "" && (c.Recovery == nil || c.Recovery.Secret == "") {
 		decls = append(decls, oam.OutputDecl{
 			Key: outputKeyAppSecret, Kind: schema.GroupKind{Kind: "Secret"}, From: outputKeyCluster,
 			Derive: func(clusterName string) string { return clusterName + cnpgAppSecretSuffix },

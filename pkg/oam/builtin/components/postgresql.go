@@ -260,6 +260,14 @@ func postgresqlSchema() map[string]oam.PropertySchema {
 		"poolerName":  {Type: oam.PropertyTypeString, Description: "Name of the generated Pooler, used as written (default: the component name followed by -pooler); a DNS-1123 label, since CloudNativePG names the Pooler's Service after it (one starting with a digit needs RelaxedServiceNameValidation on the cluster, the default from Kubernetes 1.36). Only with pooler.enabled: true."},
 		"bootstrap":   schemaPostgresqlBootstrap(),
 		"recovery":    schemaPostgresqlRecovery(),
+		"storage": {
+			Type:        oam.PropertyTypeObject,
+			Description: "Where the instances' volumes are; their size is storageSize.",
+			Properties: map[string]oam.PropertySchema{
+				"class": {Type: oam.PropertyTypeClass, Of: []string{postgresqlStorageClassKind}, Description: "Which StorageClass the volumes use, as an alias of the Cluster Profile. Unwritten takes the profile's default StorageClass class, on a running Cluster too: new instances use it and existing volumes stay where they are."},
+			},
+		},
+		"credentialsSecret": {Type: oam.PropertyTypeString, Description: "Name of a Secret in the namespace with the login the database is created with: keys username and password, username equal to the owner (app, or bootstrap.initdb.owner). A changed password is applied at a later reconcile. Set on a Cluster that exists, it changes the owner's password. Not with recovery or bootstrap.pg_basebackup."},
 	}
 	schemaPostgresqlBlocks(schema)
 	// The name of the Cluster (go-kure/launcher#787); the ObjectStore's is
@@ -527,6 +535,33 @@ func (PostgresqlRule) parseAt(component *oam.Component, level oam.ImageReference
 		return nil, errors.New("poolerName: names the Pooler, and pooler.enabled is not true; remove it, or enable the pooler")
 	}
 
+	storage, present, err := parseObjectField(props, "storage", "storage")
+	if err != nil {
+		return nil, err
+	}
+	if present {
+		if err := rejectUnknownKeys(storage, postgresqlStorageKeys, "storage"); err != nil {
+			return nil, err
+		}
+		class, written, err := parseRawStringField(storage, "class", "storage.class")
+		if err != nil {
+			return nil, err
+		}
+		if written && class == "" {
+			return nil, errors.New(`storage.class: "" is no alias; omit it to take the default StorageClass`)
+		}
+		config.StorageClassAlias = class
+	}
+
+	secret, written, err := parseRawStringField(props, "credentialsSecret", "credentialsSecret")
+	if err != nil {
+		return nil, err
+	}
+	if written && secret == "" {
+		return nil, errors.New("credentialsSecret: must not be empty; omit it to let the operator make the login")
+	}
+	config.CredentialsSecret = secret
+
 	bootstrap, present, err := parseObjectField(props, "bootstrap", "bootstrap")
 	if err != nil {
 		return nil, err
@@ -583,6 +618,15 @@ func (PostgresqlRule) parseAt(component *oam.Component, level oam.ImageReference
 		}
 		if config.BootstrapPgBasebackupSource != "" {
 			return nil, errors.New("bootstrap.initdb: not with bootstrap.pg_basebackup (each bootstraps the Cluster); remove one of them")
+		}
+	}
+
+	if config.CredentialsSecret != "" {
+		if config.Recovery != nil {
+			return nil, errors.New("credentialsSecret: not with recovery, which creates no database of its own; name the owner's Secret in recovery.secret.name")
+		}
+		if config.BootstrapPgBasebackupSource != "" {
+			return nil, errors.New("credentialsSecret: not with bootstrap.pg_basebackup, which copies the users of the source; remove one of them")
 		}
 	}
 
@@ -1081,6 +1125,13 @@ type PostgresqlConfig struct {
 	BootstrapInitdbOwner    string
 	ExternalClusters        []ExternalCluster
 
+	// StorageClassAlias is storage.class as written, "" where none is: the
+	// lowering rule resolves it against the Cluster Profile.
+	StorageClassAlias string
+	// CredentialsSecret is the Secret with the owner's login, "" where the
+	// operator makes one.
+	CredentialsSecret string
+
 	SynchronousMethod         string
 	SynchronousNumber         int32
 	SynchronousDataDurability string
@@ -1162,14 +1213,19 @@ var postgresqlBootstrapKeys = []string{"initdb", "pg_basebackup"}
 const postgresqlBarmanObjectStoreRemoved = "removed (in-tree Barman Cloud, gone in CloudNativePG 1.31); use recovery.source"
 
 // postgresqlInitdbKeys are the keys read under bootstrap.initdb. CloudNativePG's
-// BootstrapInitDB has many more (secret, encoding, postInitSQL, import, …); each
-// stays refused until it is modelled, never dropped.
+// BootstrapInitDB has many more (encoding, postInitSQL, import, …); each stays
+// refused until it is modelled, never dropped. Its secret is written from
+// credentialsSecret.
 var postgresqlInitdbKeys = []string{"database", "owner"}
+
+// postgresqlStorageClassKind is the class type storage.class takes an alias of.
+const postgresqlStorageClassKind = "storage.k8s.io/v1/StorageClass"
 
 // The keys each of the other blocks reads. Any other key is refused, never
 // dropped (go-kure/launcher#2069); TestPostgresqlSchema_DeclaresReadKeys holds
 // the published schema to these lists.
 var (
+	postgresqlStorageKeys           = []string{"class"}
 	postgresqlMonitoringKeys        = []string{"enabled", "customQueries"}
 	postgresqlCustomQueryKeys       = []string{"name", "key"}
 	postgresqlPoolerKeys            = []string{"enabled", "instances", "type", "poolMode", "parameters", "image"}

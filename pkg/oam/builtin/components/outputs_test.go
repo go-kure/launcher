@@ -160,6 +160,23 @@ func TestBuiltinOutputs_PostgresqlRecoverySecretDropsAppSecret(t *testing.T) {
 	}
 }
 
+// With credentialsSecret the operator generates no <cluster>-app either
+// (go-kure/launcher#2079).
+func TestBuiltinOutputs_PostgresqlCredentialsSecretDropsAppSecret(t *testing.T) {
+	comp := &oam.Component{Name: "db", Type: "postgresql", Properties: map[string]any{"credentialsSecret": "creds"}}
+	got, err := outputsTransformer().ComponentOutputs(comp)
+	if err != nil {
+		t.Fatalf("ComponentOutputs: %v", err)
+	}
+	m := outputsByKey(t, got)
+	if _, has := m["app_secret"]; has {
+		t.Errorf("app_secret is declared although credentialsSecret names the Secret: %v", got)
+	}
+	if m["rw_service"].Name != "db-rw" {
+		t.Errorf("rw_service = %v, want the Service db-rw", m["rw_service"])
+	}
+}
+
 // A declaration that fails to parse is the lowering's error, not an empty list.
 func TestBuiltinOutputs_PostgresqlRefusesWhatTheLoweringRefuses(t *testing.T) {
 	tr := outputsTransformer()

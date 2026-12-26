@@ -331,6 +331,10 @@
     "derived": "The component name.",
     "derivedKind": "name"
   },
+  "credentialsSecret": {
+    "type": "string",
+    "description": "Name of a Secret in the namespace with the login the database is created with: keys username and password, username equal to the owner (app, or bootstrap.initdb.owner). A changed password is applied at a later reconcile. Set on a Cluster that exists, it changes the owner's password. Not with recovery or bootstrap.pg_basebackup."
+  },
   "databases": {
     "type": "array",
     "description": "Databases created and reconciled within the cluster.",
@@ -1016,6 +1020,19 @@
           }
         },
         "additionalProperties": true
+      }
+    }
+  },
+  "storage": {
+    "type": "object",
+    "description": "Where the instances' volumes are; their size is storageSize.",
+    "properties": {
+      "class": {
+        "type": "class",
+        "description": "Which StorageClass the volumes use, as an alias of the Cluster Profile. Unwritten takes the profile's default StorageClass class, on a running Cluster too: new instances use it and existing volumes stay where they are.",
+        "of": [
+          "storage.k8s.io/v1/StorageClass"
+        ]
       }
     }
   },

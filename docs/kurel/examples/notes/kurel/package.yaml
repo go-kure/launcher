@@ -107,8 +107,8 @@ spec:
         replicas: "${ inputs.database.instances }"
         storageSize: "${ inputs.database.size }"
         storage:
-          class: fast                 # new in this design (6.3)
-        credentialsSecret: "${ secrets.db.name }"    # not a property of the type yet (design section 13)
+          class: fast
+        credentialsSecret: "${ secrets.db.name }"
 
     - id: app
       type: webservice@v1
@@ -136,7 +136,7 @@ spec:
         - type: secret@v1
           properties:
             name: db
-            description: Login for the database
+            description: Login for the database; username must be app
             keys:
               - key: username
                 env: DATABASE_USER

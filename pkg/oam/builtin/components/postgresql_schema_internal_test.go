@@ -32,6 +32,7 @@ func TestPostgresqlSchema_DeclaresReadKeys(t *testing.T) {
 		path []string
 		keys []string
 	}{
+		{[]string{"storage"}, postgresqlStorageKeys},
 		{[]string{"monitoring"}, postgresqlMonitoringKeys},
 		{[]string{"monitoring", "customQueries"}, postgresqlCustomQueryKeys},
 		{[]string{"pooler"}, postgresqlPoolerKeys},

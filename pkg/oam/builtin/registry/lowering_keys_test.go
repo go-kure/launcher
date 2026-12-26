@@ -298,12 +298,14 @@ func (lt loweredType) leaves(t *testing.T, typ string, props map[string]any) (ma
 	return loweredLeaves(t, typ, lt.build(props))
 }
 
-// lowerContext is the context a rule is handed to lower one document.
+// lowerContext is the context a rule is handed to lower one document. Its
+// profile lists one StorageClass, serving fast and not the default, so a sample
+// can ask for it.
 func lowerContext() oam.LoweringContext {
 	return oam.LoweringContext{
 		Namer:  oam.NewNameAllocator(),
 		Origin: oam.Origin{Document: "doc", DocumentKind: "Application", Namespace: "default"},
-	}
+	}.WithClasses([]oam.ClusterClass{{Name: "local-nvme", Type: "storage.k8s.io/v1/StorageClass", Serves: []string{"fast"}}})
 }
 
 // loweredTypes holds a loweredType for every rule that publishes a key map.
