@@ -13,8 +13,8 @@ func stripsPath(props map[string]any) bool {
 	return strip
 }
 
-// checkStripPath refuses a stripPath that is no boolean, one beside redirectTo,
-// and one with no path to cut off.
+// checkStripPath refuses a stripPath that is no boolean and, where it is true,
+// rules or a redirectTo beside it and a trait with no path to cut off.
 func checkStripPath(props map[string]any, component string) error {
 	value := props["stripPath"]
 	if oam.IsNullValue(value) {
@@ -29,6 +29,10 @@ func checkStripPath(props map[string]any, component string) error {
 	}
 	if !stripsPath(props) {
 		return nil
+	}
+	if !oam.IsNullValue(props["rules"]) {
+		return refuse("stripPath and rules are not written together: on a Gateway class write a URLRewrite filter " +
+			"in the rules, or leave `rules` out, write `path` and name the hosts in `hostnames`")
 	}
 	if !oam.IsNullValue(props["redirectTo"]) {
 		return refuse("stripPath and redirectTo cannot both be set: a redirect sends no request to the component")

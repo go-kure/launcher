@@ -82,11 +82,15 @@ func TestExposeStrip_Refusals(t *testing.T) {
 	const set = "stripPath cuts path off the request: set path"
 	const redirect = "stripPath and redirectTo cannot both be set: a redirect sends no request to the component"
 	const ingress = "stripPath is not built for an IngressClass yet: choose a Gateway class, or leave stripPath out"
+	const rules = "stripPath and rules are not written together: on a Gateway class write a URLRewrite filter in the rules, " +
+		"or leave `rules` out, write `path` and name the hosts in `hostnames`"
 	cases := []struct{ name, profile, props, want string }{
 		{"without path", redirectProfile, host + "stripPath: true", set},
 		{"the root is no path", redirectProfile, host + "path: /, stripPath: true", set},
-		{"rules and no path", redirectProfile, "stripPath: true, rules: [{}]", set},
+		// The three states an author passes through while following the messages.
+		{"rules and no path", redirectProfile, "stripPath: true, rules: [{}]", rules},
 		{"rules and path", redirectProfile, host + "path: /api, stripPath: true, rules: [{}]", "path and rules are not written together"},
+		{"the path moved into the rules", redirectProfile, host + "stripPath: true, rules: [{matches: [{path: {type: PathPrefix, value: /api}}]}]", rules},
 		{"beside redirectTo", redirectProfile, host + "path: /api, stripPath: true, redirectTo: /new", redirect},
 		{"beside redirectTo and no path", redirectProfile, host + "stripPath: true, redirectTo: www.example.com", redirect},
 		{"not a boolean", redirectProfile, host + `path: /api, stripPath: "yes"`, "properties.stripPath: expected boolean"},
