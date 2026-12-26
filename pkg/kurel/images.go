@@ -18,7 +18,7 @@ type Image struct {
 	// Inputs are the image inputs that give it, sorted.
 	Inputs []string
 	// Models are the entries of spec.components whose type chooses it, by id,
-	// each entry and type once.
+	// each pair of entry and type once.
 	Models []ModelUse
 }
 

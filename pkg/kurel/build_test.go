@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"sigs.k8s.io/yaml"
+
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
@@ -159,8 +161,13 @@ func TestBuild_SecretValueNotInReportOrError(t *testing.T) {
 	in.Values = Values{Set: []string{"token=" + value}}
 	res := mustBuild(t, in)
 	encoded := base64.StdEncoding.EncodeToString([]byte(value))
-	if got := objectNames(res); !slices.Equal(got, []string{"Secret/shop-login"}) ||
-		!bytes.Contains(res.YAML, []byte("  password: "+encoded+"\n")) {
+	var written struct {
+		Data map[string][]byte `json:"data"`
+	}
+	if err := yaml.Unmarshal(res.YAML, &written); err != nil {
+		t.Fatalf("the output: %v", err)
+	}
+	if got := objectNames(res); !slices.Equal(got, []string{"Secret/shop-login"}) || string(written.Data["password"]) != value {
 		t.Fatalf("the value did not reach the Secret:\n%s", res.YAML)
 	}
 	if report := fmt.Sprintf("%+v", res.Report); strings.Contains(report, value) || strings.Contains(report, encoded) {
@@ -171,7 +178,7 @@ func TestBuild_SecretValueNotInReportOrError(t *testing.T) {
 	in = buildInput(t, doc("data"))
 	in.Values = Values{Set: []string{"token=" + value}}
 	_, err := Build(context.Background(), in)
-	if err == nil || !strings.Contains(err.Error(), "data") || !strings.Contains(err.Error(), "base64") {
+	if err == nil || !strings.Contains(err.Error(), "data.password: invalid base64") {
 		t.Fatalf("err = %v, want the refusal of a value of data that is not base64", err)
 	}
 	if strings.Contains(err.Error(), value) || strings.Contains(err.Error(), encoded) {
