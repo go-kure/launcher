@@ -127,14 +127,13 @@ IngressClass has `auth` must name its controller. The HTTPS redirect is then wri
   `rewrite-target` or `use-regex` annotation written by hand (other than a copy of one the platform writes);
   `affinity: cookie` without `session-cookie-path` written in the same place; two paths that differ in case and would
   take each other's requests; a path redirect whose target, without regard to case, is redirected again; an Ingress
-  with no `ingressClassName` that has a path other than a `Prefix` `/` or an `ImplementationSpecific` `/` or empty one;
-  and a route launcher cannot write the paths of, on a path other than a `Prefix` `/`. The two annotation stops read an
-  Ingress that names the class.
+  with no `ingressClassName` that has a path other than a root one (a `Prefix` of `/` characters alone, or an
+  `ImplementationSpecific` `/` or empty path); and a route launcher cannot write the paths of, on a path other than a
+  `/` that is not `Exact`. The two annotation stops read an Ingress that names the class.
 - `stripPath` on a canary stops the build: the canary is handed requests as the route it shadows rewrites them.
-- A canary that sends to the same Service and port as the route that strips its path can take that route away, and the
-  other paths of the hostname written as patterns then stop answering, unless another rewrite on the hostname is still
-  there. Launcher does not stop such a build; give the canary a Service of its own. Read in the controller's source
-  (v1.15.1), not measured.
+- A canary that sends to the same Service and port as the route that strips its path can take that route away, and with
+  its rewrite gone the other paths of the hostname written as patterns can stop answering. Launcher does not stop such a
+  build; give the canary a Service of its own. Read in the controller's source (v1.15.1), not measured.
 
 ## Build order
 
