@@ -1657,8 +1657,10 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 // policies.
 //
 // A policy may write the name of a component that lowering replaced by parts
-// (go-kure/launcher#2080). The handlers are told such a name beside the
-// components' own, and what they record under it is then recorded for the parts.
+// (go-kure/launcher#2080). A handler is told such a name beside the components'
+// own where its policy holds it at a property the handler's schema marks as
+// naming a component, and what is recorded under it is then recorded for the
+// parts.
 func (t *Transformer) applyPolicies(app *Application, entries []componentEntry) (*PolicyResult, error) {
 	result := NewPolicyResult()
 	if len(app.Spec.Policies) == 0 {
@@ -1670,7 +1672,7 @@ func (t *Transformer) applyPolicies(app *Application, entries []componentEntry) 
 		componentNames[i] = e.component.Name
 	}
 	parts := loweredNames(entries)
-	componentNames = append(componentNames, slices.Sorted(maps.Keys(parts))...)
+	told := make(map[string][]string) // the lowered names a handler was told
 
 	for _, p := range app.Spec.Policies {
 		handler := t.findPolicyHandler(p.Type)
@@ -1678,12 +1680,19 @@ func (t *Transformer) applyPolicies(app *Application, entries []componentEntry) 
 			where := fmt.Sprintf("policy %q%s", p.Name, emittedBy(p.origin))
 			return nil, &TransformError{Message: noHandlerMessage("policy", p.Type, where, deliveryPolicyTypes)}
 		}
-		if err := handler.Apply(&p, componentNames, result); err != nil {
+		names := componentNames
+		if s, ok := handler.(PropertySchemaProvider); ok && len(parts) > 0 {
+			for _, name := range writtenNames(s.PropertySchema(), p.Properties, parts) {
+				names = append(slices.Clip(names), name)
+				told[name] = parts[name]
+			}
+		}
+		if err := handler.Apply(&p, names, result); err != nil {
 			return nil, &TransformError{Message: fmt.Sprintf("policy %q", p.Name), Cause: err}
 		}
 	}
 
-	if err := expandLoweredNames(result, parts); err != nil {
+	if err := expandLoweredNames(result, told); err != nil {
 		return nil, err
 	}
 	return result, nil
@@ -1706,6 +1715,37 @@ func loweredNames(entries []componentEntry) map[string][]string {
 		}
 	}
 	return parts
+}
+
+// writtenNames returns, sorted, the names of parts that properties holds where
+// schema marks a string as naming a component (PropertySchema.ComponentRef).
+func writtenNames(schema map[string]PropertySchema, properties map[string]any, parts map[string][]string) []string {
+	found := make(map[string]bool)
+	var walk func(PropertySchema, any)
+	walk = func(s PropertySchema, value any) {
+		switch v := value.(type) {
+		case string:
+			if s.ComponentRef && parts[v] != nil {
+				found[v] = true
+			}
+		case []any:
+			if s.Items != nil {
+				for _, item := range v {
+					walk(*s.Items, item)
+				}
+			}
+		case map[string]any:
+			for key, field := range v {
+				if declared, ok := s.Properties[key]; ok {
+					walk(declared, field)
+				} else if s.AdditionalPropertiesSchema != nil {
+					walk(*s.AdditionalPropertiesSchema, field)
+				}
+			}
+		}
+	}
+	walk(PropertySchema{Properties: schema}, properties)
+	return slices.Sorted(maps.Keys(found))
 }
 
 // expandLoweredNames records for the parts what result holds under a lowered
@@ -1744,18 +1784,21 @@ func expandLoweredNames(result *PolicyResult, parts map[string][]string) error {
 		delete(result.Dependencies, component)
 	}
 	for _, component := range slices.Sorted(maps.Keys(rewritten)) {
-		for _, on := range rewritten[component] {
-			for _, from := range named(component) {
+		for _, from := range named(component) {
+			// Clipped: the lists a handler records may share their memory.
+			waits := slices.Clip(result.Dependencies[from])
+			for _, on := range rewritten[component] {
 				for _, to := range named(on) {
 					if from == to && component != on {
 						return &TransformError{Message: fmt.Sprintf(
 							"component %q cannot depend on %q: both name the part %q", component, on, from)}
 					}
-					if !slices.Contains(result.Dependencies[from], to) {
-						result.Dependencies[from] = append(result.Dependencies[from], to)
+					if !slices.Contains(waits, to) {
+						waits = append(waits, to)
 					}
 				}
 			}
+			result.Dependencies[from] = waits
 		}
 	}
 	return nil

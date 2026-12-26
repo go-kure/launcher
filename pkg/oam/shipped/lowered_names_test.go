@@ -75,19 +75,113 @@ func (r sourceRule) LowerComponent(comp *oam.Component, lctx oam.LoweringContext
 }
 
 // deliveryPolicy stands for a caller's own policy handler: it records an effect
-// under the component name its document writes.
+// under the component name its document writes. It declares no schema.
 type deliveryPolicy struct{}
 
-func (deliveryPolicy) CanHandle(policyType string) bool { return policyType == "delivery" }
+func (deliveryPolicy) CanHandle(policyType string) bool {
+	return policyType == "delivery" || policyType == "unmarked-delivery"
+}
 
 func (deliveryPolicy) Apply(policy *oam.ApplicationPolicy, components []string, result *oam.PolicyResult) error {
 	of, _ := policy.Properties["of"].(string)
+	if byKey, ok := policy.Properties["ofByKey"].(map[string]any); ok {
+		of, _ = byKey["main"].(string)
+	}
 	if !slices.Contains(components, of) {
 		return errors.Errorf("references unknown component %q", of)
 	}
 	result.TierOverrides[of] = oam.TierInfra
 	result.Dependencies[of] = []string{"api"}
 	return nil
+}
+
+// markedDelivery is that handler with a schema that says which of its strings
+// name a component.
+type markedDelivery struct{ deliveryPolicy }
+
+func (markedDelivery) PropertySchema() map[string]oam.PropertySchema {
+	name := oam.PropertySchema{Type: oam.PropertyTypeString, ComponentRef: true}
+	return map[string]oam.PropertySchema{
+		"of":      name,
+		"ofByKey": {Type: oam.PropertyTypeObject, AdditionalPropertiesSchema: &name},
+	}
+}
+
+// everyPolicy acts on every name it is told: each waits on the component its
+// "on" property names.
+type everyPolicy struct{}
+
+func (everyPolicy) CanHandle(policyType string) bool { return policyType == "every" }
+
+func (everyPolicy) PropertySchema() map[string]oam.PropertySchema {
+	return map[string]oam.PropertySchema{
+		"on":   {Type: oam.PropertyTypeString, ComponentRef: true},
+		"note": {Type: oam.PropertyTypeString},
+	}
+}
+
+func (everyPolicy) Apply(policy *oam.ApplicationPolicy, components []string, result *oam.PolicyResult) error {
+	on, _ := policy.Properties["on"].(string)
+	for _, name := range components {
+		if name != on {
+			result.Dependencies[name] = []string{on}
+		}
+	}
+	result.Extensions["example.org/names"] = slices.Clone(components)
+	return nil
+}
+
+// sharedPolicy records lists that share their memory, and an empty one.
+type sharedPolicy struct{}
+
+func (sharedPolicy) CanHandle(policyType string) bool { return policyType == "shared" }
+
+func (sharedPolicy) PropertySchema() map[string]oam.PropertySchema {
+	name := oam.PropertySchema{Type: oam.PropertyTypeString, ComponentRef: true}
+	return map[string]oam.PropertySchema{"of": name, "idle": name}
+}
+
+func (sharedPolicy) Apply(policy *oam.ApplicationPolicy, _ []string, result *oam.PolicyResult) error {
+	list := []string{"db", "cache"}
+	result.Dependencies["web"] = list
+	result.Dependencies["orders-client"] = list[:1]
+	result.Dependencies[policy.Properties["of"].(string)] = []string{"api"}
+	result.Dependencies[policy.Properties["idle"].(string)] = []string{}
+	return nil
+}
+
+func TestExpansionKeepsWhatAHandlerRecorded(t *testing.T) {
+	comps := []oam.Component{store("orders"), store("jobs"), web("web"), web("db"), web("cache"), web("api")}
+	_, result, err := transformNamed(t, comps,
+		[]oam.ApplicationPolicy{{Name: "shared", Type: "shared", Properties: map[string]any{"of": "orders", "idle": "jobs"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := each(storeParts("orders"), "api")
+	deps["orders-client"] = []string{"db", "api"}
+	deps["web"] = []string{"db", "cache"}
+	maps.Copy(deps, each(storeParts("jobs")))
+	if !maps.EqualFunc(result.Dependencies, deps, slices.Equal) {
+		t.Errorf("Dependencies = %v, want %v", result.Dependencies, deps)
+	}
+}
+
+// A handler is told the name of a lowered component only where its schema marks
+// a property that holds it: a string that merely equals the name adds nothing.
+func TestPolicyHandlerIsToldOnlyMarkedNames(t *testing.T) {
+	_, result, err := transformNamed(t, []oam.Component{store("orders"), web("api")},
+		[]oam.ApplicationPolicy{{Name: "every", Type: "every", Properties: map[string]any{"on": "orders-client", "note": "orders"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := append(storeParts("orders"), "api")
+	if got := result.Extensions["example.org/names"]; !slices.Equal(got.([]string), want) {
+		t.Errorf("the handler was told %v, want %v", got, want)
+	}
+	deps := each([]string{"orders-headless", "orders-store", "api"}, "orders-client")
+	if !maps.EqualFunc(result.Dependencies, deps, slices.Equal) {
+		t.Errorf("Dependencies = %v, want %v", result.Dependencies, deps)
+	}
 }
 
 func transformNamed(t *testing.T, comps []oam.Component, policies []oam.ApplicationPolicy) (*stack.Cluster, *oam.PolicyResult, error) {
@@ -98,7 +192,10 @@ func transformNamed(t *testing.T, comps []oam.Component, policies []oam.Applicat
 	}
 	tr.RegisterComponentLowering(sourceRule{typeName: "charts"})
 	tr.RegisterComponentLowering(sourceRule{typeName: "feed", consumed: true})
-	tr.RegisterPolicy("delivery", deliveryPolicy{})
+	tr.RegisterPolicy("delivery", markedDelivery{})
+	tr.RegisterPolicy("unmarked-delivery", deliveryPolicy{})
+	tr.RegisterPolicy("every", everyPolicy{})
+	tr.RegisterPolicy("shared", sharedPolicy{})
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion, Kind: "Application",
 		Metadata: oam.Metadata{Name: "shop", Namespace: "demo"},
@@ -222,6 +319,19 @@ func TestPolicyNamesALoweredComponent(t *testing.T) {
 			tiers:    tiers(oam.TierInfra, orders...),
 			groups:   [][]string{{"api"}, orders},
 		},
+		{
+			name: "a name marked as a map value is one too", comps: shop,
+			policies: []oam.ApplicationPolicy{{Name: "deliver", Type: "delivery", Properties: map[string]any{"ofByKey": map[string]any{"main": "orders"}}}},
+			deps:     each(orders, "api"),
+			tiers:    tiers(oam.TierInfra, orders...),
+			groups:   [][]string{{"api"}, orders},
+		},
+		{
+			name: "a name the author repeats on a part stays as written", comps: shop,
+			policies: []oam.ApplicationPolicy{dependsOn("orders-client", "api", "api"), dependsOn("orders", "api")},
+			deps:     map[string][]string{"orders-headless": {"api"}, "orders-client": {"api", "api"}, "orders-store": {"api"}},
+			groups:   [][]string{{"api"}, orders},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cluster, result, err := transformNamed(t, tc.comps, tc.policies)
@@ -285,6 +395,11 @@ func TestPolicyNamingALoweredComponentRefusals(t *testing.T) {
 		{
 			"a part the model left out", []oam.ApplicationPolicy{dependsOn("orders-config", "api")},
 			`references unknown component "orders-config"`,
+		},
+		{
+			"a handler that marks no property",
+			[]oam.ApplicationPolicy{{Name: "deliver", Type: "unmarked-delivery", Properties: map[string]any{"of": "orders"}}},
+			`references unknown component "orders"`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

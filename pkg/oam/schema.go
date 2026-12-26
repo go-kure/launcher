@@ -276,11 +276,13 @@ type PropertySchema struct {
 	// built-in field worded so to the mark, and each mark to the refusal of an
 	// absent name.
 	//
-	// It is a published fact, not a rule: nothing reads it to accept or refuse a
-	// value. Only meaningful for handler properties: the flat call site rejects the
-	// key at decode time (flatschema.go's key allow-sets leave it out), and an
-	// input of a model or of a `kind: Trait` document may not mark itself with it
-	// (pkg/oam/model).
+	// The transform reads it on a policy handler's schema: the handler is told the
+	// name of a component lowering left only parts of where a marked string holds
+	// it, and on a handler that marks none such a name is unknown
+	// (go-kure/launcher#2080). Only meaningful for handler properties: the flat
+	// call site rejects the key at decode time (flatschema.go's key allow-sets
+	// leave it out), and an input of a model or of a `kind: Trait` document may not
+	// mark itself with it (pkg/oam/model).
 	//
 	// A consumer that predates ComponentRef ignores it; the field is additive for it.
 	ComponentRef bool `json:"componentRef,omitempty" yaml:"componentRef,omitempty"`

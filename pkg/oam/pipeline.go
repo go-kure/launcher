@@ -7,6 +7,11 @@ import (
 
 // PolicyHandler dispatches a single OAM policy document during pipeline execution.
 //
+// components holds the components' names and, for a handler whose
+// PropertySchema marks a property ComponentRef, the name of a component lowering
+// left only parts of where the policy holds it there. What the result records
+// under such a name is recorded for the parts.
+//
 // The transform returns an error from Apply as `policy "<name>": <error>`, so a
 // handler says what is wrong and does not name the policy itself.
 type PolicyHandler interface {
