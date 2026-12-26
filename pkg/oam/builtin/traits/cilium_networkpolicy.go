@@ -25,14 +25,6 @@ func (h *CiliumNetworkPolicyHandler) CanHandle(traitType string) bool {
 	return traitType == "cilium-networkpolicy"
 }
 
-// ValidateAndApplyDefaults rejects any rendering key for this no-rendering trait.
-func (h *CiliumNetworkPolicyHandler) ValidateAndApplyDefaults(rendering map[string]any) (map[string]any, error) {
-	if _, err := builtin.DecodeStrict[builtin.CiliumNetworkPolicyRendering](rendering); err != nil {
-		return nil, errors.Wrap(err, "cilium-networkpolicy rendering")
-	}
-	return rendering, nil
-}
-
 // PropertySchema declares the cilium-networkpolicy trait's user-facing properties.
 // endpointSelector/egress/ingress carry opaque Cilium api.Rule shapes, so they are
 // kept open (AdditionalProperties on the objects / array items).

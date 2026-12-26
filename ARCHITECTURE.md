@@ -31,7 +31,7 @@ Every directory under `pkg/` and `cmd/` that holds Go source has one row. A test
 | `pkg/oam/shipped` | The definitions and models that launcher ships in the binary (embedded, with their pinned CRDs): register them on a `Transformer`, and refuse an application's type that names one. `kurel build` loads them before an application's own. | Hold the loaders (they are `pkg/oam/definition` and `pkg/oam/model`); replace a shipped type. | [README](pkg/oam/shipped/README.md) |
 | `pkg/oam/jsonschema` | Writes the property schemas and type facts of a `Transformer`'s registered types as JSON Schema 2020-12; `Share` holds a finished schema's equal parts once, under `$defs`. | Decide what a document may hold: the validator is in `pkg/oam`. | [README](pkg/oam/jsonschema/README.md) |
 | `pkg/oam/netpol` | Shared NetworkPolicy types. They live outside `pkg/oam` so that the engine and the routing traits can both import them without a cycle. | | [README](pkg/oam/netpol/README.md) |
-| `pkg/oam/builtin` | Schema types for the built-in capabilities, and strict decoding of their properties. | | [README](pkg/oam/builtin/README.md) |
+| `pkg/oam/builtin` | Decoding helpers the built-in handlers use, and the built-ins' contract version. | | [README](pkg/oam/builtin/README.md) |
 | `pkg/oam/builtin/components` | The handlers of the built-in terminal component types, each building kure objects, and the lowering rules for `webservice`, `worker`, `helm`, `postgresql` and `oci`, which rewrite those types into terminal ones (the registry lists the two sets apart). One more rule, `DerivedDefaultsRule`, builds six higher-level types (`tls-certificate` and the `hardened-*` workloads) from a table of default rows over one kind each. | | [README](pkg/oam/builtin/components/README.md) |
 | `pkg/oam/builtin/traits` | One handler per built-in trait, plus one lowering rule (`expose`). | | [README](pkg/oam/builtin/traits/README.md) |
 | `pkg/oam/builtin/policies` | Handlers for the `dependency` and `placement` policies. | Build resources. Carry delivery policies (those are for a consumer to register). | [README](pkg/oam/builtin/policies/README.md) |
@@ -55,8 +55,8 @@ files and flags, and `Render` in `pkg/kurel/render.go`, which takes the parsed d
    before the document is decoded as an application.
 2. `kurel.NewBuiltinTransformer` (`pkg/kurel`) makes an `oam.Transformer` and registers every built-in from
    `pkg/oam/builtin/registry`.
-3. `oam.ParseWithExtraTypes` parses the application. `oam.ParseClusterProfile` and
-   `Transformer.EvaluateProfile` read the cluster profile.
+3. `oam.ParseWithExtraTypes` parses the application. `oam.ParseClusterProfile` reads the
+   cluster profile.
 4. `Transformer.ValidateAuthoredPropertiesForTargetWithGates` checks each authored property against the
    schema its handler declares and returns a normalised copy.
 5. `Transformer.Transform` rewrites higher-level kinds into base ones (the lowering engine), asks each
@@ -95,7 +95,7 @@ files and flags, and `Render` in `pkg/kurel/render.go`, which takes the parsed d
 | Launcher imports kure, and kure does not import launcher. | Review only. Go allows module requirement cycles, so the module graph does not enforce it, and the kure side is in another repository. |
 | Launcher never newly leads kure on a direct dependency both use. | `site/scripts/check-kure-dep-sync.sh` (`make check-kure-dep-sync`, CI `validate`). |
 | The set of built-in handlers is pinned: adding, removing or changing one is a visible test change. | `TestBuiltinRegistries_TypesUnchanged` in `pkg/kurel/builtin_registries_test.go`. |
-| Every built-in handler declares a property schema. A handler a consumer registers may omit one, and the properties only that handler owns are then not checked (the engine's own checks, such as a trait's `scope`, still run). | `TestNewBuiltinTransformer_HandlerSchemaParity` in `pkg/kurel/builtin_test.go`. The check itself is `ValidateAuthoredPropertiesForTargetWithGates`. |
+| Every built-in handler declares a property schema. A handler a consumer registers may omit one, and the properties only that handler owns are then not checked. | `TestNewBuiltinTransformer_HandlerSchemaParity` in `pkg/kurel/builtin_test.go`. The check itself is `ValidateAuthoredPropertiesForTargetWithGates`. |
 | A lowering rule is pure: no clock, environment, file, network or randomness. | `forbidigo` in `.golangci.yml`, scoped to the built-in components and traits and the `lowering*.go` files; the runtime tests `TestLoweringPurity_*` in `pkg/kurel/lowering_purity_test.go`. |
 | `pkg/oam/internal` is imported only from below `pkg/oam`, and `pkg/oam` never imports the built-in handlers (they import it). | The Go compiler (the `internal` rule and the import cycle rule). |
 | Every built-in or shipped type and every `kurel` command belongs to a function in `docs/functions.yaml`, or stands under its `internal`. | `TestEveryTypeAndCommandBelongsToAFunction` and `TestFunctionSurfacesAreCurrent` in `pkg/cmd/kurel/functions_doc_test.go`. |
@@ -120,7 +120,7 @@ files and flags, and `Render` in `pkg/kurel/render.go`, which takes the parsed d
   `pkg/oam/parser.go`), `Package` (`kurel.yaml`, `pkg/oam/package.go`; the new form of the same kind, which
   `kurel.Load` reads and no command yet does, is `pkg/kurel/package.go`), `ClusterProfile`
   (`pkg/oam/profile.go`, its served APIs and classes in `pkg/oam/profile_classes.go`), `EnvironmentSet` (`environments.yaml`, `pkg/cmd/kurel/environment.go`),
-  `CapabilityDefinition` (`pkg/oam/capability.go`), `ComponentDefinition` (`pkg/oam/definition`,
+  `ComponentDefinition` (`pkg/oam/definition`,
   loaded by `kurel build` from `definitions/`), and `Model` (`pkg/oam/model`; `kurel build` loads
   it through `pkg/cmd/kurel/models.go`). The binary also ships definitions and models of its own
   (`pkg/oam/shipped`), registered before an application's.

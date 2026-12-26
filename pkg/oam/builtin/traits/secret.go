@@ -17,7 +17,6 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
-	"github.com/go-kure/launcher/pkg/oam/builtin"
 	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 )
 
@@ -107,14 +106,6 @@ func (h *SecretHandler) PropertySchema() map[string]oam.PropertySchema {
 	}
 	maps.Copy(props, targetProperties(true))
 	return props
-}
-
-// ValidateAndApplyDefaults rejects any rendering key for this no-rendering trait.
-func (h *SecretHandler) ValidateAndApplyDefaults(rendering map[string]any) (map[string]any, error) {
-	if _, err := builtin.DecodeStrict[builtin.SecretRendering](rendering); err != nil {
-		return nil, errors.Wrap(err, "secret rendering")
-	}
-	return rendering, nil
 }
 
 // secretSource is one secret of an application: what defines it, and where its

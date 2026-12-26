@@ -39,8 +39,7 @@ type FillGap struct {
 //
 // An empty answer covers those alone. A need with a When, which only one use of
 // the type has, is not checked: today that is the built-in `expose`, which a
-// profile without the Gateway API answers with nothing. Neither is a capability
-// binding the type requires (ContractMetadata.RequiredCapabilityKeys).
+// profile without the Gateway API answers with nothing.
 //
 // The gaps come by class property and then by need, in a fixed order. A name
 // that resolves to no registered trait type is an error, and so is a top-level

@@ -57,11 +57,10 @@ import (
 // caller that invokes Transform without it gets only the handlers' own reads,
 // which do not type-check every property.
 //
-// checkCapabilityValueType (capability.go) is NOT this: it validates a
-// ClusterProfile capability rendering against the FLAT schema subset those call
-// sites accept (string/integer/boolean, no enum/nested/items — see flatschema.go).
+// A kurel parameter supports only a flat subset of the vocabulary
+// (flatschema.go).
 // This file covers the full handler vocabulary. The two are kept apart on purpose:
-// merging them would either widen what the flat call sites accept or lose their
+// merging them would either widen what the flat call site accepts or lose its
 // call-site-specific messages. It is also outside the null contract above, by the
 // scope sentence rather than by the vocabulary split: it reads a PRESENT null as a
 // type error ("expected string, got <nil>") where the contract would read it as
@@ -128,18 +127,18 @@ func validateObjectProperties(schema map[string]PropertySchema, groups keyGroups
 		// interface value is non-nil even though the data it holds is, and that
 		// value still serializes to JSON `null` — so isNullValue is needed here too.
 		if v, present := set[key]; !present || isNullValue(v) {
-			return requiredError(path, key, "")
+			return requiredError(path, key)
 		}
 	}
-	if err := checkExclusive(groups.exclusive, schema, set, true, path, ""); err != nil {
+	if err := checkExclusive(groups.exclusive, schema, set, true, path); err != nil {
 		return err
 	}
-	if err := checkAtLeastOne(groups.atLeastOne, schema, set, path, ""); err != nil {
+	if err := checkAtLeastOne(groups.atLeastOne, schema, set, path); err != nil {
 		return err
 	}
 	// After the groups, as checkNestedRequired orders them: a document that sets both
 	// members of a group is told that before it is told a conditional key is missing.
-	if err := checkRequiredWhen(schema, set, path, ""); err != nil {
+	if err := checkRequiredWhen(schema, set, path); err != nil {
 		return err
 	}
 	for _, key := range slices.Sorted(maps.Keys(props)) {
@@ -282,29 +281,24 @@ func asDeclared(schema map[string]PropertySchema, props map[string]any, folds bo
 // under a declared object field, at any depth, the objects of an array whose Items
 // declare them included.
 //
-// It is the after-merge half of Required (go-kure/launcher#765 for the nested keys,
-// go-kure/launcher#1463 for the top level). Authored validation of a trait a
-// capability binds clears Required (relaxObjectRequired), because the rendering
-// merged in later may supply a key the author left out; applyTraits and the
-// lowering fixpoint then call this on the merged properties. It checks presence
-// only: a value's shape is validation's business, so a value of the wrong type is
-// passed over here.
-//
-// capability is the matched binding's key, "" when none matched; it only words the
-// error.
+// It is what applyTraits and the lowering fixpoint hold a trait's properties to
+// (go-kure/launcher#765 for the nested keys, go-kure/launcher#1463 for the top
+// level), for a caller that runs no authored validation. It checks presence only:
+// a value's shape is validation's business, so a value of the wrong type is passed
+// over here.
 //
 // groups are the top level's, of which only the exclusive ones are enforced, and
-// only to at most one: the rendering may set a top-level key the author also set.
+// only to at most one.
 // Their Required is not checked and neither are the at-least-one groups, which are
 // held to their shape alone; a nested object's groups are checked in full.
-func checkNestedRequired(schema map[string]PropertySchema, groups keyGroups, props map[string]any, path, capability string) error {
+func checkNestedRequired(schema map[string]PropertySchema, groups keyGroups, props map[string]any, path string) error {
 	if err := checkGroups(groups, schema, path); err != nil {
 		return err
 	}
-	if err := checkExclusive(groups.exclusive, schema, props, false, path, capability); err != nil {
+	if err := checkExclusive(groups.exclusive, schema, props, false, path); err != nil {
 		return err
 	}
-	if err := checkTopLevelRequired(schema, props, path, capability); err != nil {
+	if err := checkTopLevelRequired(schema, props, path); err != nil {
 		return err
 	}
 	for _, key := range slices.Sorted(maps.Keys(schema)) {
@@ -312,7 +306,7 @@ func checkNestedRequired(schema map[string]PropertySchema, groups keyGroups, pro
 		if !present || isNullValue(v) {
 			continue
 		}
-		if err := checkRequiredIn(schema[key], v, path+"."+key, capability); err != nil {
+		if err := checkRequiredIn(schema[key], v, path+"."+key); err != nil {
 			return err
 		}
 	}
@@ -321,25 +315,24 @@ func checkNestedRequired(schema map[string]PropertySchema, groups keyGroups, pro
 
 // checkTopLevelRequired reports the first Required key of schema that props leaves
 // out, in sorted order, an explicit null counted as absent as validateObjectProperties
-// counts it. It checks presence only. capability is the matched binding's key, ""
-// when none matched, and only words the error.
-func checkTopLevelRequired(schema map[string]PropertySchema, props map[string]any, path, capability string) error {
+// counts it. It checks presence only.
+func checkTopLevelRequired(schema map[string]PropertySchema, props map[string]any, path string) error {
 	for _, key := range slices.Sorted(maps.Keys(schema)) {
 		if !schema[key].Required {
 			continue
 		}
 		if v, present := props[key]; !present || isNullValue(v) {
-			return requiredError(path, key, capability)
+			return requiredError(path, key)
 		}
 	}
-	return checkRequiredWhen(schema, props, path, capability)
+	return checkRequiredWhen(schema, props, path)
 }
 
 // checkRequiredWhen reports the first property of schema whose RequiredWhen holds
 // and that props leaves out (absent, or a null as isNullValue reads it), in sorted
 // order. It is read wherever Required is, after it, and follows Required wherever
 // that one is relaxed. The rules are checked for shape first, in checkExclusiveGroups.
-func checkRequiredWhen(schema map[string]PropertySchema, props map[string]any, path, capability string) error {
+func checkRequiredWhen(schema map[string]PropertySchema, props map[string]any, path string) error {
 	for _, key := range slices.Sorted(maps.Keys(schema)) {
 		rule := schema[key].RequiredWhen
 		if rule == nil {
@@ -351,7 +344,7 @@ func checkRequiredWhen(schema map[string]PropertySchema, props map[string]any, p
 		if !requiredWhenHolds(rule, schema, props) {
 			continue
 		}
-		return requiredWhenError(path, key, rule, capability)
+		return requiredWhenError(path, key, rule)
 	}
 	return nil
 }
@@ -381,8 +374,8 @@ func requiredWhenHolds(rule *RequiredWhen, schema map[string]PropertySchema, pro
 }
 
 // requiredWhenError is the refusal of a property its RequiredWhen requires and the
-// document leaves out, worded as requiredError is for a capability.
-func requiredWhenError(path, key string, rule *RequiredWhen, capability string) error {
+// document leaves out, worded as requiredError is.
+func requiredWhenError(path, key string, rule *RequiredWhen) error {
 	var cond string
 	switch want := rule.Equals.(type) {
 	case nil:
@@ -393,10 +386,6 @@ func requiredWhenError(path, key string, rule *RequiredWhen, capability string) 
 		cond = fmt.Sprintf("%q is %v", rule.Key, want)
 	}
 	e := propertyErrorf(PropertyErrorRequired, path, "%q is required when %s", key, cond).withKey(key)
-	if capability != "" {
-		e.msg = fmt.Sprintf("%s; neither the trait nor capability %q's rendering sets it", e.msg, capability)
-		return withCapability(capability, e)
-	}
 	return e
 }
 
@@ -460,26 +449,15 @@ func quoteScalar(v any) string {
 	return fmt.Sprint(v)
 }
 
-// requiredError is the refusal of a missing Required key: the plain wording, or the
-// wording that names the capability whose rendering did not supply it either.
-func requiredError(path, key, capability string) error {
-	return underCapability(propertyErrorf(PropertyErrorRequired, path, "%q is required", key).withKey(key), capability)
-}
-
-// underCapability words e for a key checkNestedRequired found missing under
-// capability, and returns it as it is outside it, where capability is "".
-func underCapability(e *PropertyError, capability string) error {
-	if capability != "" {
-		e.msg = fmt.Sprintf("%s; neither the trait nor capability %q's rendering sets it", e.msg, capability)
-		return withCapability(capability, e)
-	}
-	return e
+// requiredError is the refusal of a missing Required key.
+func requiredError(path, key string) error {
+	return propertyErrorf(PropertyErrorRequired, path, "%q is required", key).withKey(key)
 }
 
 // checkRequiredIn is checkNestedRequired for one present value: an object's
 // malformed groups, then its own Required keys, as validateObjectProperties orders
 // them, then its fields; an array's elements in order.
-func checkRequiredIn(field PropertySchema, value any, path, capability string) error {
+func checkRequiredIn(field PropertySchema, value any, path string) error {
 	switch field.Type {
 	case PropertyTypeObject:
 		obj, ok := asObjectValue(value)
@@ -492,7 +470,7 @@ func checkRequiredIn(field PropertySchema, value any, path, capability string) e
 		if len(field.Properties) > 0 {
 			obj = asDeclared(field.Properties, obj, foldsKeys(field))
 			// Before the Required keys, so that a missing switch says what to write.
-			if err := checkFeatureSwitch(field, obj, path, capability); err != nil {
+			if err := checkFeatureSwitch(field, obj, path); err != nil {
 				return err
 			}
 			for _, key := range slices.Sorted(maps.Keys(field.Properties)) {
@@ -500,20 +478,20 @@ func checkRequiredIn(field PropertySchema, value any, path, capability string) e
 					continue
 				}
 				if v, present := obj[key]; !present || isNullValue(v) {
-					return requiredError(path, key, capability)
+					return requiredError(path, key)
 				}
 			}
-			if err := checkExclusive(field.Exclusive, field.Properties, obj, true, path, capability); err != nil {
+			if err := checkExclusive(field.Exclusive, field.Properties, obj, true, path); err != nil {
 				return err
 			}
-			if err := checkAtLeastOne(field.AtLeastOne, field.Properties, obj, path, capability); err != nil {
+			if err := checkAtLeastOne(field.AtLeastOne, field.Properties, obj, path); err != nil {
 				return err
 			}
-			if err := checkNestedRequired(field.Properties, keyGroups{}, obj, path, capability); err != nil {
+			if err := checkNestedRequired(field.Properties, keyGroups{}, obj, path); err != nil {
 				return err
 			}
 		}
-		return checkOpenValuesRequired(field, obj, path, capability)
+		return checkOpenValuesRequired(field, obj, path)
 	case PropertyTypeArray:
 		items, ok := asArrayValue(value)
 		if !ok || field.Items == nil {
@@ -523,7 +501,7 @@ func checkRequiredIn(field PropertySchema, value any, path, capability string) e
 			if isNullValue(item) {
 				continue
 			}
-			if err := checkRequiredIn(*field.Items, item, fmt.Sprintf("%s[%d]", path, i), capability); err != nil {
+			if err := checkRequiredIn(*field.Items, item, fmt.Sprintf("%s[%d]", path, i)); err != nil {
 				return err
 			}
 		}
@@ -537,7 +515,7 @@ func checkRequiredIn(field PropertySchema, value any, path, capability string) e
 // checkOpenValuesRequired is checkRequiredIn for the keys an object leaves open and
 // types with AdditionalPropertiesSchema: each present, non-null one is held to that
 // schema, in sorted order. A declared key has its own schema and is not read here.
-func checkOpenValuesRequired(field PropertySchema, obj map[string]any, path, capability string) error {
+func checkOpenValuesRequired(field PropertySchema, obj map[string]any, path string) error {
 	if field.AdditionalPropertiesSchema == nil {
 		return nil
 	}
@@ -545,31 +523,22 @@ func checkOpenValuesRequired(field PropertySchema, obj map[string]any, path, cap
 		if _, declared := field.Properties[key]; declared || isNullValue(obj[key]) {
 			continue
 		}
-		if err := checkRequiredIn(*field.AdditionalPropertiesSchema, obj[key], path+"."+key, capability); err != nil {
+		if err := checkRequiredIn(*field.AdditionalPropertiesSchema, obj[key], path+"."+key); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// boundCapability is the capability argument of checkNestedRequired: the matched
-// key, or "" when no binding matched.
-func boundCapability(matched bool, key string) string {
-	if !matched {
-		return ""
-	}
-	return key
-}
-
 // checkExclusive holds props to groups, the exclusive groups of the object schema
 // declares: at most one key of a group set, and, with required, at least one of a
 // Required group. A key is set when Required would count it present: present and not
 // a null as isNullValue reads it. required is false where Required is not enforced
-// either: an authored document's top level, and a top level after a capability merge.
+// either: an authored document's top level, and the top level checkNestedRequired
+// reads.
 //
 // The groups are checked first, since it is the schema that is wrong when they fail.
-// capability is checkNestedRequired's, "" outside it; it only words the error.
-func checkExclusive(groups []ExclusiveGroup, schema map[string]PropertySchema, props map[string]any, required bool, path, capability string) error {
+func checkExclusive(groups []ExclusiveGroup, schema map[string]PropertySchema, props map[string]any, required bool, path string) error {
 	if err := checkExclusiveGroups(groups, schema, path); err != nil {
 		return err
 	}
@@ -589,16 +558,10 @@ func checkExclusive(groups []ExclusiveGroup, schema map[string]PropertySchema, p
 			}
 		}
 		if len(set) > 1 {
-			if capability == "" {
-				return propertyErrorf(PropertyErrorExclusive, path, "%s are mutually exclusive%s", quotedKeys(set), unwritten)
-			}
-			return withCapability(capability, propertyErrorf(PropertyErrorExclusive, path, "%s are mutually exclusive; the trait merged with capability %q's rendering sets them together", quotedKeys(set), capability))
+			return propertyErrorf(PropertyErrorExclusive, path, "%s are mutually exclusive%s", quotedKeys(set), unwritten)
 		}
 		if len(set) == 0 && required && group.Required {
-			if capability == "" {
-				return propertyErrorf(PropertyErrorExclusive, path, "exactly one of %s is required", quotedKeys(group.Keys))
-			}
-			return withCapability(capability, propertyErrorf(PropertyErrorExclusive, path, "exactly one of %s is required; neither the trait nor capability %q's rendering sets one", quotedKeys(group.Keys), capability))
+			return propertyErrorf(PropertyErrorExclusive, path, "exactly one of %s is required", quotedKeys(group.Keys))
 		}
 	}
 	return nil
@@ -625,13 +588,13 @@ func setsExclusive(field PropertySchema, v any) (on, byDefault bool) {
 
 // checkFeatureSwitch refuses a feature that is written without the switch its
 // schema requires, so that the message says both ways out before the plain
-// "is required" does. capability is checkNestedRequired's, "" outside it.
-func checkFeatureSwitch(field PropertySchema, obj map[string]any, path, capability string) error {
+// "is required" does.
+func checkFeatureSwitch(field PropertySchema, obj map[string]any, path string) error {
 	if field.EnabledByDefault == nil || !field.Properties[featureSwitch].Required ||
 		!isNullValue(asDeclared(field.Properties, obj, foldsKeys(field))[featureSwitch]) {
 		return nil
 	}
-	return underCapability(propertyErrorf(PropertyErrorRequired, path, "%q is required: write enabled: true to use this group, or enabled: false to keep its settings while it is off", featureSwitch).withKey(featureSwitch), capability)
+	return propertyErrorf(PropertyErrorRequired, path, "%q is required: write enabled: true to use this group, or enabled: false to keep its settings while it is off", featureSwitch).withKey(featureSwitch)
 }
 
 // CheckFeatureSwitches refuses, in sorted order, a feature of schema that props
@@ -653,7 +616,7 @@ func CheckFeatureSwitches(schema map[string]PropertySchema, props map[string]any
 		if !ok {
 			return propertyErrorf(PropertyErrorType, at, "expected object, got %T", props[name])
 		}
-		if err := checkFeatureSwitch(field, obj, at, ""); err != nil {
+		if err := checkFeatureSwitch(field, obj, at); err != nil {
 			return err
 		}
 		// A build reads anything but a boolean as off, whatever the default says.
@@ -698,8 +661,7 @@ func checkFeatureRules(schema map[string]PropertySchema, path string) error {
 // called only where ExclusiveGroup.Required is enforced.
 //
 // The groups are checked first, since it is the schema that is wrong when they fail.
-// capability is checkNestedRequired's, "" outside it; it only words the error.
-func checkAtLeastOne(groups []AtLeastOneGroup, schema map[string]PropertySchema, props map[string]any, path, capability string) error {
+func checkAtLeastOne(groups []AtLeastOneGroup, schema map[string]PropertySchema, props map[string]any, path string) error {
 	if err := checkAtLeastOneGroups(groups, schema, path); err != nil {
 		return err
 	}
@@ -710,10 +672,7 @@ func checkAtLeastOne(groups []AtLeastOneGroup, schema map[string]PropertySchema,
 		}) {
 			continue
 		}
-		if capability == "" {
-			return propertyErrorf(PropertyErrorAtLeastOne, path, "at least one of %s is required", quotedKeys(group.Keys))
-		}
-		return withCapability(capability, propertyErrorf(PropertyErrorAtLeastOne, path, "at least one of %s is required; neither the trait nor capability %q's rendering sets one", quotedKeys(group.Keys), capability))
+		return propertyErrorf(PropertyErrorAtLeastOne, path, "at least one of %s is required", quotedKeys(group.Keys))
 	}
 	return nil
 }
@@ -799,9 +758,8 @@ func checkExclusiveGroups(groups []ExclusiveGroup, schema map[string]PropertySch
 
 // checkObjectGroups reports a malformed group of the top level, groups, or of any
 // node the schema declares under it, through object fields and array Items alike: a
-// capability rendering may supply a value there that validation of what the author
-// wrote never visits, and relaxObjectRequired clears the Required that makes a group
-// malformed. It reads schema as declared, so a caller that relaxes, fills or merges
+// default or a class may supply a value there that validation of what the author
+// wrote never visits. It reads schema as declared, so a caller that relaxes, fills or merges
 // runs it first: a malformed group is refused, whatever the values, before the keys
 // it names are checked.
 func checkObjectGroups(schema map[string]PropertySchema, groups keyGroups, path string) error {
@@ -1107,7 +1065,7 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (_ any
 			}
 			return value, propertyErrorf(PropertyErrorType, path, "expected object, got %T", value)
 		}
-		if err := checkFeatureSwitch(schema, obj, path, ""); err != nil {
+		if err := checkFeatureSwitch(schema, obj, path); err != nil {
 			return value, err
 		}
 		// Run unconditionally, even when schema.Properties is nil: a nil map has no
@@ -1338,10 +1296,9 @@ func joinPropertyTypes(types []PropertyType) string {
 }
 
 // enforcePlatformReserved rejects an AUTHORED value for any property the schema marks
-// PropertySchema.PlatformReserved (D3). Callers run it on a props map before capability
-// rendering is merged into it (before resolveCapability), so what it sees is exactly
-// what a user wrote: a value the platform itself supplies through capability rendering
-// arrives afterwards and is never visible here.
+// PropertySchema.PlatformReserved (D3). Callers run it on a props map before a
+// class is filled into it, so what it sees is what a user wrote, or what a rule
+// wrote and did not record.
 //
 // Presence, not value, is the violation — including a key authored with an explicit
 // null. This is deliberately the inverse of the Required rule above, where null counts
@@ -1365,7 +1322,7 @@ func joinPropertyTypes(types []PropertyType) string {
 // holding the value recorded at its own path is the rule's output, not authored, and
 // is passed over; any other value in it, copied from anywhere or changed since, is
 // refused as before. The trait surface works the same way: an unsealed trait is
-// checked at the start of every round and before its capability merge, a sealed one
+// checked at the start of every round and again before it is applied, a sealed one
 // only when a rule whose input was not checked emitted it (Trait.synthesized false),
 // and then first by enforceEmittedTraitReservations as it is emitted
 // (go-kure/launcher#626). No built-in component schema
@@ -1427,7 +1384,7 @@ func enforceReservedObject(schema map[string]PropertySchema, valueSchema *Proper
 				continue
 			}
 			pe := propertyErrorf(PropertyErrorPlatformReserved, path,
-				"%q is platform-reserved and may only be set via ClusterProfile capability rendering: %v", key, ErrPlatformReserved).withKey(key)
+				"%q is platform-reserved and may not be authored: %v", key, ErrPlatformReserved).withKey(key)
 			pe.cause = ErrPlatformReserved
 			return pe
 		}
@@ -2298,7 +2255,7 @@ func (t *Transformer) validateEmittedTrait(trait *Trait) error {
 // merge them (go-kure/launcher#765, go-kure/launcher#1463), here at emission as well
 // as in applyTraits and the lowering fixpoint: a later rule that consumes the trait
 // leaves those two with nothing to check.
-func (t *Transformer) validateEmittedAuthoredTrait(trait *Trait, capabilities map[string]CapabilityBinding) error {
+func (t *Transformer) validateEmittedAuthoredTrait(trait *Trait) error {
 	path := fmt.Sprintf("emitted trait %q: properties", trait.Type)
 	// The registered name, as validateEmittedTrait looks the handler up. A copy of the
 	// properties, as validateEmittedAgainst takes: validation normalizes in place, and
@@ -2306,7 +2263,7 @@ func (t *Transformer) validateEmittedAuthoredTrait(trait *Trait, capabilities ma
 	probe := *trait
 	probe.Type = emittedKey(t.traitTypes, t.isTraitKey, trait.Type)
 	probe.Properties = copyPropertyMap(trait.Properties)
-	if err := t.validateAuthoredTraitAt(&probe, capabilities, path); err != nil {
+	if err := t.validateAuthoredTraitAt(&probe, path); err != nil {
 		return err
 	}
 	trait.Properties = probe.Properties
@@ -2450,18 +2407,16 @@ func copyPropertyValue(v reflect.Value, seen map[propertyCopyKey]reflect.Value) 
 // not yet determined which of comp.Traits are freshly built versus forwarded
 // unchanged from an authored component (sealNestedTraitsInDocument, called
 // immediately after this in lowerDocumentOnce, is what tells the two apart). A
-// forwarded trait has not gone through capability rendering yet and is not meant to
-// look complete against its handler's full PropertySchema — validating it here,
-// before forwarding is known, rejected a capability-aware trait whose
-// capability-supplied required property was still pending, with a spurious "is
-// required" error. For a DocumentLoweringRule, trait validation instead happens in
+// forwarded trait is not yet meant to look complete against its handler's full
+// PropertySchema: validating it here, before forwarding is known, could reject one
+// with a spurious "is required" error. For a DocumentLoweringRule, trait validation instead happens in
 // the forwarding-aware pass lowerDocumentOnce runs immediately after this:
 // sealNestedTraits (via sealNestedTraitsInDocument) calls validateEmittedTrait on
 // every trait it does NOT skip as forwarded, so a freshly built trait is still
 // validated — just after forwarding is known, not before. For a
 // RawDocumentLoweringRule (lowerRawOnce) there is no such pass: every trait it writes
 // is authored input: the caller's ValidateAuthoredProperties checks its shape, and
-// its later Transform merges capability rendering and enforces platform-reserved keys.
+// its later Transform enforces platform-reserved keys.
 //
 // Its components are authored input, not members a component or trait rule
 // emitted, so a kind component's `objectName` is checked and kept, not refused

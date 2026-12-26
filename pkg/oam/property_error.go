@@ -31,7 +31,7 @@ const (
 	// PropertyErrorSchema is a defect in the handler's own schema, not in the document.
 	PropertyErrorSchema PropertyErrorKind = "schema"
 	// PropertyErrorPlatformReserved is an authored value for a property the platform
-	// reserves for ClusterProfile capability rendering (go-kure/launcher#1469). It
+	// supplies and no author writes (go-kure/launcher#1469). It
 	// wraps ErrPlatformReserved, so errors.Is finds that too.
 	PropertyErrorPlatformReserved PropertyErrorKind = "platform-reserved"
 )

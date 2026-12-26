@@ -35,18 +35,6 @@ import (
 //     an unknown type is rejected separately, by validate()'s type allowlists before
 //     this runs and by validateSettled once the lowering fixpoint has settled.
 //
-//   - A custom Trait Kind supplied through --capability-def is passed over for the
-//     same reason and is worth naming explicitly: a CapabilityDefinition declares
-//     that the Kind EXISTS, not what properties it accepts. There is no
-//     PropertySchemaProvider behind it, so its handler-owned properties stay
-//     unchecked. Closing that needs CapabilityDefinition to carry a property schema
-//     of its own, which is a document-format change and not this check's business.
-//     When such a trait is served by a registered handler or lowering rule that
-//     declares no schema, the engine-owned keys (engineTraitProperties) are still
-//     checked: they are not the handler's to declare — see
-//     validateAuthoredTraitAgainst. A Kind with no registered handler or rule is
-//     passed over entirely, per the first bullet.
-//
 //   - A policy is checked against the schema of the PolicyHandler registered for
 //     its Kind, or of the PolicyLoweringRule claiming it — the same lookup
 //     validateEmittedPolicy uses. The built-in policy handlers kurel registers
@@ -61,14 +49,9 @@ import (
 // each component's own properties before its traits, then policies in document
 // order), so a document with several problems always reports the same one.
 //
-// It knows no ClusterProfile, so it enforces nested Required on every trait as
-// written: a required key missing from a nested object the author wrote is refused
-// here even when a capability rendering would supply it. An optional object the
-// author leaves out entirely is not checked, and a Required one is refused as a
-// missing key, as at the top level. ValidateAuthoredPropertiesWithCapabilities is the profile-aware
-// variant: the rendering merges into nested objects (mergeRenderedProperties,
-// go-kure/launcher#750), and the variant accepts a partial nested override that
-// relies on it for a required sibling.
+// It knows no ClusterProfile: a required key the author leaves out is refused,
+// top level and nested. An optional object the author leaves out entirely is not
+// checked.
 //
 // It returns the document it validated: a copy of app whose property trees carry
 // what validation settled on (a nested null stripped, a named scalar or a typed
@@ -78,22 +61,7 @@ import (
 // document that has been through the strip (go-kure/launcher#635, go-kure/launcher#1282). On an
 // error the document is nil, and app is as it was authored.
 func (t *Transformer) ValidateAuthoredProperties(app *Application) (*Application, error) {
-	return t.ValidateAuthoredPropertiesWithCapabilities(app, nil)
-}
-
-// ValidateAuthoredPropertiesWithCapabilities is ValidateAuthoredProperties for a
-// document built against capabilities, the evaluated ClusterProfile's bindings
-// (EvaluateProfile). A trait a binding matches, by the lookup resolveCapability makes
-// on the properties once validated, is checked for nested Required on its properties
-// as the rendering merges into them, not as written: the rendering may supply a
-// required key the author left out (go-kure/launcher#765). Every other check is
-// ValidateAuthoredProperties', and a trait no binding matches is refused for the
-// same nested key, though with several problems the nested Required one may be
-// reported after the others. Transform makes the same after-merge check itself, so
-// a nested key neither side supplies is refused there too. Like
-// ValidateAuthoredProperties it returns the validated copy and never edits app.
-func (t *Transformer) ValidateAuthoredPropertiesWithCapabilities(app *Application, capabilities map[string]CapabilityBinding) (*Application, error) {
-	own, _, err := t.validateAuthoredCopy(app, capabilities)
+	own, _, err := t.validateAuthoredCopy(app)
 	return own, err
 }
 
@@ -102,7 +70,7 @@ func (t *Transformer) ValidateAuthoredPropertiesWithCapabilities(app *Applicatio
 // validation writes into the resolved form lands in the copy, whose Type fields
 // stay as authored. app is not edited. A nil app is nil, nil, nil. On an error the
 // copy is not returned.
-func (t *Transformer) validateAuthoredCopy(app *Application, capabilities map[string]CapabilityBinding) (own, resolved *Application, err error) {
+func (t *Transformer) validateAuthoredCopy(app *Application) (own, resolved *Application, err error) {
 	if app == nil {
 		return nil, nil, nil
 	}
@@ -111,7 +79,7 @@ func (t *Transformer) validateAuthoredCopy(app *Application, capabilities map[st
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := t.validateResolvedAuthored(resolved, capabilities); err != nil {
+	if err := t.validateResolvedAuthored(resolved); err != nil {
 		return nil, nil, err
 	}
 	return own, resolved, nil
@@ -160,10 +128,10 @@ func (t *Transformer) resolveAuthoredTypes(app *Application) (*Application, erro
 	return resolved, nil
 }
 
-// validateResolvedAuthored is the body ValidateAuthoredPropertiesWithCapabilities
-// and ValidateAuthoredPropertiesForTarget share, on an app resolveAuthoredTypes
+// validateResolvedAuthored is the body ValidateAuthoredProperties and
+// ValidateAuthoredPropertiesForTarget share, on an app resolveAuthoredTypes
 // has already resolved.
-func (t *Transformer) validateResolvedAuthored(app *Application, capabilities map[string]CapabilityBinding) error {
+func (t *Transformer) validateResolvedAuthored(app *Application) error {
 	if err := t.enforceDocumentReservations(app); err != nil {
 		return err
 	}
@@ -173,7 +141,7 @@ func (t *Transformer) validateResolvedAuthored(app *Application, capabilities ma
 			return err
 		}
 		for j := range comp.Traits {
-			if err := t.validateAuthoredTrait(comp.Name, &comp.Traits[j], capabilities); err != nil {
+			if err := t.validateAuthoredTrait(comp.Name, &comp.Traits[j]); err != nil {
 				return err
 			}
 		}
@@ -248,8 +216,7 @@ func (t *Transformer) enforceDocumentReservations(app *Application) error {
 // validateAuthoredPolicy is validateAuthoredComponent for the policy position, with
 // validateEmittedPolicy's lookup: the registered PolicyHandler first, then a
 // PolicyLoweringRule claiming the type. Top-level Required is enforced as written,
-// as for a component (see validateAuthoredProperties): a policy has no capability
-// merge that could supply a key.
+// as for a component (see validateAuthoredProperties).
 func (t *Transformer) validateAuthoredPolicy(pol *ApplicationPolicy) error {
 	path := fmt.Sprintf("policy %q (type %q): properties", pol.Name, pol.Type)
 	return locate(t.validateAuthoredPolicyAt(pol, path), path, PropertyError{Position: "policy", Policy: pol.Name})
@@ -295,33 +262,7 @@ func validateAuthoredComponentAgainst(handler ComponentHandler, props map[string
 	if !ok {
 		return nil
 	}
-	schema := withObjectProperties(handler, p.PropertySchema())
-	if d, ok := handler.(ComponentCapabilityDefaults); ok {
-		// The capability fills these keys when the author leaves them out, so their
-		// absence is not refused here (ComponentCapabilityDefaults).
-		_, keys := d.CapabilityDefaults()
-		// The schema as declared is checked before relaxation clears a RequiredWhen
-		// that may be the malformed one, as the trait path does.
-		if err := checkObjectGroups(schema, topGroups(handler), path); err != nil {
-			return err
-		}
-		schema = withoutRequired(schema, keys)
-	}
-	return validateAuthoredTopLevel(schema, topGroups(handler), props, path)
-}
-
-// withoutRequired returns schema with Required cleared on keys. schema is never
-// mutated, as in withEngineTraitProperties.
-func withoutRequired(schema map[string]PropertySchema, keys []string) map[string]PropertySchema {
-	out := maps.Clone(schema)
-	for _, key := range keys {
-		if field, ok := out[key]; ok {
-			field.Required = false
-			field.RequiredWhen = nil
-			out[key] = field
-		}
-	}
-	return out
+	return validateAuthoredTopLevel(withObjectProperties(handler, p.PropertySchema()), topGroups(handler), props, path)
 }
 
 // unsupportedFieldHinter is implemented by a component handler, a component
@@ -394,23 +335,12 @@ func withUnsupportedFieldHint(handler any, err error) error {
 // validateAuthoredTrait is validateAuthoredComponent for the trait position. The
 // component name is carried into the path because a trait has no name of its own and
 // the same Trait Kind may appear on several components.
-//
-// It differs from the component position in one way: the engine itself reads a
-// property off every authored trait, whatever the handler declares — see
-// engineTraitProperties.
-//
-// Given capabilities, a trait whose handler declares a schema is checked against it
-// with Required cleared, top level and nested (relaxObjectRequired), and then for
-// Required on the properties merged as resolveCapability merges them
-// (checkNestedRequired), so a required key the rendering supplies is not refused
-// (go-kure/launcher#765, go-kure/launcher#1463). A trait no binding matches is
-// checked on its properties as written.
-func (t *Transformer) validateAuthoredTrait(componentName string, trait *Trait, capabilities map[string]CapabilityBinding) error {
+func (t *Transformer) validateAuthoredTrait(componentName string, trait *Trait) error {
 	path := fmt.Sprintf("component %q: trait %q: properties", componentName, trait.Type)
-	return locate(t.validateAuthoredTraitAt(trait, capabilities, path), path, PropertyError{Position: "trait", Component: componentName, Trait: trait.Type})
+	return locate(t.validateAuthoredTraitAt(trait, path), path, PropertyError{Position: "trait", Component: componentName, Trait: trait.Type})
 }
 
-func (t *Transformer) validateAuthoredTraitAt(trait *Trait, capabilities map[string]CapabilityBinding, path string) error {
+func (t *Transformer) validateAuthoredTraitAt(trait *Trait, path string) error {
 	var handler any
 	if h, ok := t.traitHandlers[trait.Type]; ok {
 		handler = h
@@ -419,143 +349,7 @@ func (t *Transformer) validateAuthoredTraitAt(trait *Trait, capabilities map[str
 	} else {
 		return nil
 	}
-	p, declares := handler.(PropertySchemaProvider)
-	if !declares || len(capabilities) == 0 {
-		return withUnsupportedFieldHint(handler, validateAuthoredTraitAgainst(handler, trait.Properties, path))
-	}
-	schema := withEngineTraitProperties(p.PropertySchema())
-	groups := topGroups(handler)
-	// The groups are held to the schema as declared, before relaxation clears the
-	// Required that makes a group malformed, and before a value the rendering would
-	// otherwise be checked first on.
-	if err := checkObjectGroups(schema, groups, path); err != nil {
-		return withUnsupportedFieldHint(handler, err)
-	}
-	if err := validateAuthoredTopLevel(relaxObjectRequired(schema), groups, trait.Properties, path); err != nil {
-		return withUnsupportedFieldHint(handler, err)
-	}
-	// Looked up only after validation, which normalizes what the author wrote: a scope
-	// of a named string type matches its binding here, as it does in Transform.
-	merged, matchedKey, _ := resolveCapability(*trait, capabilities, nil)
-	return checkNestedRequired(schema, groups, merged.Properties, path, matchedKey)
-}
-
-// relaxObjectRequired returns schema with Required cleared at the top level, on
-// every field of an object reached from it through object fields alone, the objects a
-// capability rendering merges into, and on that object's exclusive groups; its
-// at-least-one groups are dropped. The rendering may supply a group's key too.
-// Everything under an array's Items keeps its flags and groups: a list is authored
-// whole, never merged into, so a required key of one of its
-// elements is genuinely missing when the author leaves it out. The value schema of an
-// open object (AdditionalPropertiesSchema) is relaxed like a declared object field:
-// the rendering merges into the object a key of the open object holds, as it merges
-// into a declared one. schema is never mutated, as in withEngineTraitProperties.
-func relaxObjectRequired(schema map[string]PropertySchema) map[string]PropertySchema {
-	out := make(map[string]PropertySchema, len(schema))
-	for key, field := range schema {
-		out[key] = relaxFieldRequired(field)
-	}
-	return out
-}
-
-// relaxFieldRequired is relaxObjectRequired for one field, returned as a copy.
-func relaxFieldRequired(field PropertySchema) PropertySchema {
-	field.Required = false
-	// A RequiredWhen is Required under a condition, so the rendering that may supply
-	// the property relaxes it too. The pointer is dropped on this copy only.
-	field.RequiredWhen = nil
-	if field.Type != PropertyTypeObject {
-		return field
-	}
-	if len(field.Properties) > 0 {
-		field.Properties = relaxObjectRequired(field.Properties)
-		// Nor does a feature that only its default has on count for a group yet: the
-		// rendering may switch it off. The check of the merged properties counts it.
-		// The switch's default goes with the mark, which it must agree with
-		// (checkFeatureRules).
-		if field.EnabledByDefault != nil {
-			off := false
-			field.EnabledByDefault = &off
-			if held, declared := field.Properties[featureSwitch]; declared {
-				held.Default = nil
-				field.Properties[featureSwitch] = held
-			}
-		}
-		field.Exclusive = slices.Clone(field.Exclusive)
-		for i := range field.Exclusive {
-			field.Exclusive[i].Required = false
-		}
-		field.AtLeastOne = nil
-	}
-	if field.AdditionalPropertiesSchema != nil {
-		relaxed := relaxFieldRequired(*field.AdditionalPropertiesSchema)
-		field.AdditionalPropertiesSchema = &relaxed
-	}
-	return field
-}
-
-// engineTraitProperties are properties the TRANSFORM ENGINE reads off an authored
-// trait directly, independently of the trait's handler. They are legal on every
-// trait, so the authored check has to accept them even though most handlers do not
-// declare them — otherwise this check rejects documents that build correctly today.
-//
-// `scope` selects which ClusterProfile capability binding the trait resolves
-// against: buildCapabilityKey (transform.go) builds "<type>.<scope>" for EVERY Trait
-// Kind, falling back to the bare type key, and both resolveCapability call sites
-// (applyTraits, and the lowering fixpoint) go through it. Two handlers — ingress
-// and httproute — happen to declare `scope` in their own schema, but for an
-// unrelated reason: they use it to disambiguate sub-application names. That
-// coincidence is why the gap was invisible until the authored path was checked at
-// all. Authoring `scope` on any other trait worked before this file existed, so
-// this check accepts it everywhere; a trait that reads no binding (`pvc`,
-// `certificate`, `expose`) refuses it itself, with what to write instead.
-//
-// The declared type is deliberately string, matching what buildCapabilityKey
-// requires and what those two handlers already declare in their own schemas. What
-// this adds is enforcement of that declaration on the AUTHORED path. A non-string
-// `scope` written on an `ingress` or `httproute` trait was silently ignored before —
-// both read it with a comma-ok assertion, so a `scope: 3` built clean and resolved
-// the unscoped binding — which is precisely the class of silent drop this check
-// exists to eliminate.
-//
-// Measured by grepping every non-test file of pkg/oam ITSELF — the engine, not
-// pkg/oam/builtin/..., whose `Properties["…"]` hits are handlers reading properties
-// they declare — for any string-literal index into a property map. transform.go:986
-// is the only one. Add to this map rather than special-casing a call site if that
-// ever changes.
-var engineTraitProperties = map[string]PropertySchema{
-	"scope": {
-		Type:        PropertyTypeString,
-		Description: "Selects the scoped ClusterProfile capability binding \"<traitType>.<scope>\", falling back to the unscoped binding when no scoped one is declared.",
-	},
-}
-
-// IsEngineTraitProperty reports whether key is one of engineTraitProperties: a
-// property the transform engine reads off every trait itself, legal on every trait
-// whatever its handler declares. A handler that refuses keys it does not read must
-// let these through — the engine consumes them before Apply (buildCapabilityKey),
-// so refusing one there would reject a document the authored check accepted.
-func IsEngineTraitProperty(key string) bool {
-	_, ok := engineTraitProperties[key]
-	return ok
-}
-
-// validateAuthoredTraitAgainst is validateAuthoredAgainst with engineTraitProperties
-// folded into the handler's schema.
-//
-// Engine-owned keys are checked whether or not the handler declares a schema
-// (go-kure/launcher#426). They are not the handler's to declare, so a handler that
-// implements no PropertySchemaProvider cannot opt them out of their type: without
-// this, a trait registered through RegisterTrait or RegisterTraitLowering with no
-// schema accepted `scope: 3`, which buildCapabilityKey then ignored, resolving the
-// unscoped capability binding with no diagnostic. The handler's own keys stay
-// unchecked in that case — there is nothing to check them against.
-func validateAuthoredTraitAgainst(handler any, props map[string]any, path string) error {
-	p, ok := handler.(PropertySchemaProvider)
-	if !ok {
-		return validateEngineTraitProperties(props, path)
-	}
-	return validateAuthoredTopLevel(withEngineTraitProperties(p.PropertySchema()), topGroups(handler), props, path)
+	return withUnsupportedFieldHint(handler, validateAuthoredAgainst(handler, trait.Properties, path))
 }
 
 // ValidateTraitProperties holds props to the schema handler publishes for a trait, as the
@@ -564,23 +358,21 @@ func validateAuthoredTraitAgainst(handler any, props map[string]any, path string
 // changed.
 //
 // A trait handler that parses an entry of its own calls it in Apply, on the properties it is
-// given. Those are the document's properties merged with the profile's rendering
-// (resolveCapability), and the document check ran on the document alone, so a key the
-// rendering added beside a selector would otherwise reach the parser unchecked and be dropped
-// by it (go-kure/launcher#102). A handler that declares no schema is checked for the engine's
-// own keys only, as in a document. Required is enforced, since the merge is already done, and
-// so are the top level's key groups in full: a Required exclusive group and an at-least-one group.
+// given. Those are the document's properties with what the transform filled into them, which
+// the document check never saw (go-kure/launcher#102). A handler that declares no schema
+// accepts anything, as in a document. Required is enforced, and so are the top level's key
+// groups in full: a Required exclusive group and an at-least-one group.
 func ValidateTraitProperties(handler TraitHandler, props map[string]any) (map[string]any, error) {
 	out := copyPropertyMap(props)
-	if err := validateAuthoredTraitAgainst(handler, out, "properties"); err != nil {
+	if err := validateAuthoredAgainst(handler, out, "properties"); err != nil {
 		return nil, err
 	}
 	if p, ok := handler.(PropertySchemaProvider); ok {
-		schema, groups := withEngineTraitProperties(p.PropertySchema()), topGroups(handler)
-		if err := checkExclusive(groups.exclusive, schema, out, true, "properties", ""); err != nil {
+		schema, groups := p.PropertySchema(), topGroups(handler)
+		if err := checkExclusive(groups.exclusive, schema, out, true, "properties"); err != nil {
 			return nil, err
 		}
-		if err := checkAtLeastOne(groups.atLeastOne, schema, out, "properties", ""); err != nil {
+		if err := checkAtLeastOne(groups.atLeastOne, schema, out, "properties"); err != nil {
 			return nil, err
 		}
 	}
@@ -605,7 +397,7 @@ func ValidateInputValues(schema map[string]PropertySchema, groups []ExclusiveGro
 	out := copyPropertyMap(values)
 	err := validateAuthoredTopLevel(schema, keyGroups{exclusive: groups}, out, prefix)
 	if err == nil {
-		err = checkExclusive(groups, schema, out, true, prefix, "")
+		err = checkExclusive(groups, schema, out, true, prefix)
 	}
 	if err != nil {
 		withoutValue(err)
@@ -617,54 +409,6 @@ func ValidateInputValues(schema map[string]PropertySchema, groups []ExclusiveGro
 		}
 	}
 	return out, nil
-}
-
-// validateEngineTraitProperties checks only the engineTraitProperties keys present
-// in props, for a trait whose handler declares no schema. Any other key is left
-// alone. Values are written back exactly as validateAuthoredProperties writes them
-// back, and in the same sorted order, so a document with several problems always
-// reports the same one.
-func validateEngineTraitProperties(props map[string]any, path string) error {
-	for _, key := range slices.Sorted(maps.Keys(engineTraitProperties)) {
-		value, present := props[key]
-		if !present {
-			continue
-		}
-		normalized, err := validatePropertyValue(engineTraitProperties[key], value, path+"."+key)
-		if err != nil {
-			return err
-		}
-		props[key] = normalized
-	}
-	return nil
-}
-
-// withEngineTraitProperties returns schema plus any engine-read property it does not
-// already declare. The handler's own declaration wins when both describe a key, so a
-// handler that documents `scope` for its own purposes (ingress, httproute)
-// keeps its own description and constraints.
-//
-// The handler's map is never mutated — PropertySchema() may return a shared or cached
-// map, and writing into it would leak this addition into HandlerSchemas() and every
-// other consumer.
-func withEngineTraitProperties(schema map[string]PropertySchema) map[string]PropertySchema {
-	undeclared := 0
-	for key := range engineTraitProperties {
-		if _, declared := schema[key]; !declared {
-			undeclared++
-		}
-	}
-	if undeclared == 0 {
-		return schema
-	}
-	out := make(map[string]PropertySchema, len(schema)+undeclared)
-	maps.Copy(out, schema)
-	for key, field := range engineTraitProperties {
-		if _, declared := out[key]; !declared {
-			out[key] = field
-		}
-	}
-	return out
 }
 
 // validateAuthoredAgainst validates props against handler's schema, if handler
@@ -684,19 +428,9 @@ func validateAuthoredAgainst(handler any, props map[string]any, path string) err
 // then reports the first declared Required key the document omits, at the top level
 // and nested (go-kure/launcher#1463). A null counts as absent.
 //
-// Required is enforced as written, with one exception: a trait a capability binding
-// matches. ClusterProfile capability rendering merges into a trait's properties later
-// (applyTraits → resolveCapability), at the top level and into nested objects
-// (mergeRenderedProperties, go-kure/launcher#750), so a required property the
-// platform supplies is legitimately absent from what the user wrote. For such a trait
-// validateAuthoredTrait passes a schema with Required cleared (relaxObjectRequired)
-// and checks the merged properties instead (checkNestedRequired, go-kure/launcher#765
-// for nested keys and go-kure/launcher#1463 for the top level), as applyTraits and
-// the lowering fixpoint do after their own merge. A component key a
-// ComponentCapabilityDefaults handler lists is left to the capability the same way
-// (validateAuthoredComponentAgainst). A key an author leaves out of a component or a
-// policy is refused here, naming the key, before a handler could refuse it with its
-// own message at transform time.
+// Required is enforced as written. A key an author leaves out is refused here,
+// naming the key, before a handler could refuse it with its own message at
+// transform time.
 //
 // At the top level the undeclared-key half is checked first, so a misspelt key is
 // reported with the allowed list before the key it should have been is reported
@@ -721,8 +455,8 @@ func validateAuthoredProperties(schema map[string]PropertySchema, props map[stri
 // or array props leaves out included, is reported first, as the schema's error
 // (checkObjectGroups); then every key is checked, then Required
 // (checkTopLevelRequired); the exclusive groups are held to at most one last. Their
-// Required is not enforced and neither are the at-least-one groups: "at least one"
-// is a rule of the whole document that the capability merge may complete.
+// Required is not enforced and neither are the at-least-one groups, which the
+// handler holds its properties to.
 func validateAuthoredTopLevel(schema map[string]PropertySchema, groups keyGroups, props map[string]any, path string) error {
 	if err := checkObjectGroups(schema, groups, path); err != nil {
 		return err
@@ -738,8 +472,8 @@ func validateAuthoredTopLevel(schema map[string]PropertySchema, groups keyGroups
 		}
 		props[key] = normalized
 	}
-	if err := checkTopLevelRequired(schema, props, path, ""); err != nil {
+	if err := checkTopLevelRequired(schema, props, path); err != nil {
 		return err
 	}
-	return checkExclusive(groups.exclusive, schema, props, false, path, "")
+	return checkExclusive(groups.exclusive, schema, props, false, path)
 }

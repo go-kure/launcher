@@ -79,8 +79,8 @@ func (r *Rule) ContractMetadata() oam.ContractMetadata {
 func (r *Rule) ExclusiveProperties() []oam.ExclusiveGroup { return r.m.Spec.Exclusive }
 
 // EmitsAuthoredTraits (oam.AuthoredTraitEmitter) reports that the traits a model writes on
-// its spec.components entries are authored in kind: the engine resolves their capability, refuses a missing
-// binding and a platform-reserved value, and records the consumed capability, as it does for
+// its spec.components entries are authored in kind: the engine resolves their class, refuses a missing
+// one and a platform-reserved value, and records the consumed class, as it does for
 // a trait written in a document.
 func (*Rule) EmitsAuthoredTraits() bool { return true }
 
@@ -256,7 +256,7 @@ func (r *Rule) needNamer(lctx oam.LoweringContext) error {
 // from the component the document names, so set it to that component's labels. A caller of
 // (*Compiled).ManifestInlines takes the scope of a model from here: a Scope built by hand is not
 // filled, so a read of a declared field that the component did not write fails there. It validates
-// nothing and merges no capability binding, and properties is not changed. properties holds what a
+// nothing and resolves no class, and properties is not changed. properties holds what a
 // decoded document holds, map[string]any and []any: a typed Go map or slice is not filled below.
 func ModelScope(m *Model, properties map[string]any, component, application string) Scope {
 	inputs, record := scopeInputs(m.Spec.Inputs, properties)

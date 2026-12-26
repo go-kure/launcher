@@ -29,13 +29,6 @@ func (ctx TransformContext) checkModelBuildTimeout() error {
 	return nil
 }
 
-// ValidateAndApplyDefaults is implemented by built-in TraitHandlers that accept
-// rendering keys from ClusterProfile. Called at ClusterProfile evaluation time,
-// before any Application is processed. See design-capability-schema.md §2.2.
-type ValidateAndApplyDefaults interface {
-	ValidateAndApplyDefaults(rendering map[string]any) (map[string]any, error)
-}
-
 // TransformContext carries per-transform state passed to the pipeline.
 type TransformContext struct {
 	ClusterID   string
@@ -59,17 +52,16 @@ type TransformContext struct {
 	// delivery and does not refuse.
 	GroupsWaitForFluxObjects bool
 	Policy                   EnvironmentPolicy
-	Capabilities             map[string]CapabilityBinding
 	// Classes is the ClusterProfile's spec.classes, which a class property and
 	// every claim without a class resolve against (go-kure/launcher#2074). The
 	// transform holds it to the rules ParseClusterProfile does. Non-authorable
-	// platform input, like Capabilities.
+	// platform input.
 	Classes []ClusterClass
 	// Metrics is the ClusterProfile's spec.metrics: where the cluster's metrics
 	// collector connects from. A component a monitoring trait scrapes, whose
 	// pods a NetworkPolicy of the build selects for ingress, gets
 	// <component>-allow-metrics from it; with PackageBuild and no source that
-	// case is refused. Non-authorable platform input, like Capabilities.
+	// case is refused. Non-authorable platform input.
 	Metrics *ClusterMetrics
 	// PackageBuild asks for what a package build refuses before anything is
 	// generated or fetched (PackageBuildRefuser, and the tier annotation). Its
@@ -106,8 +98,8 @@ type TransformContext struct {
 	// Non-authorable platform input, like TargetVersion.
 	FeatureGates map[string]bool
 	// EgressPeers carries downstream-supplied, graph-derived egress destinations keyed
-	// by OAM component name. Non-authorable: never sourced from OAM YAML or
-	// capability rendering, and never merged into trait properties. nil on the
+	// by OAM component name. Non-authorable: never sourced from OAM YAML, and
+	// never merged into trait properties. nil on the
 	// kurel path, where egress synthesis is a no-op. A component a lowering rule
 	// emitted under other names (the components a model emits) takes the peers of its emitted
 	// name, else those of its authored component, and each gets its own policy
@@ -232,18 +224,9 @@ type TransformContext struct {
 	// resolved and one resolved after lowering are held against each other.
 	// Internal only: nil on a caller-constructed ctx; TransformWithPolicy sets it.
 	nameClaims *NameAllocator
-	// consumedCapabilities accumulates keys traits actually resolved against
-	// Capabilities (go-kure/launcher#290) — populated by resolveCapability's call sites,
-	// and by LoweringContext.Capability for a key a lowering rule reads
-	// (go-kure/launcher#686) — read back into PolicyResult.ConsumedCapabilities at the
-	// end of TransformWithPolicy.
-	// Internal only: nil on a caller-constructed ctx; TransformWithPolicy inits it.
-	// Reference type, so every by-value ctx copy through the pipeline shares one
-	// map — same sharing pattern Capabilities/EgressPeers already rely on.
-	consumedCapabilities map[string]struct{}
 	// imageLevel is ImageReferenceLevelOf(Policy), set once by TransformWithPolicy
 	// and copied into every LoweringContext the engine builds from it
-	// (loweringContext), as Capabilities is (go-kure/launcher#1644). Internal only:
+	// (loweringContext), as the policy levels are (go-kure/launcher#1644). Internal only:
 	// empty on a caller-constructed ctx, which reads as the default level.
 	imageLevel ImageReferenceLevel
 	// sourceLevel is SourceReferenceLevelOf(Policy), set beside imageLevel and
@@ -263,7 +246,7 @@ type TransformContext struct {
 	// subAppDecorations accumulates, per component, each decorating trait
 	// (SubApplicationDecorator) and the trait sub-applications it covers, recorded by
 	// applyEntryTraits and applied by decorateSubApplications as the last step of
-	// TransformWithPolicy. Internal only, initialized like consumedCapabilities; a
+	// TransformWithPolicy. Internal only, initialized by TransformWithPolicy; a
 	// pointer so every by-value ctx copy appends to one slice.
 	subAppDecorations *[]subAppDecoration
 	// traitSubApps accumulates each application a trait ran on (a sibling
@@ -353,9 +336,9 @@ func noHandlerMessage(position, typ, where string, delivery map[string]bool) str
 // Transform/TransformWithPolicy (added in go-kure/launcher#53) execute the pipeline.
 // Internal storage uses maps keyed by typeName for O(1) dispatch.
 //
-// Handlers registered via RegisterTrait are treated as custom for
-// CapabilityDefinition purposes. Use RegisterBuiltinTrait for launcher's own
-// built-in handlers; built-in types are never checked against CapabilityDefinition files.
+// Use RegisterBuiltinTrait for launcher's own built-in handlers, and
+// RegisterTrait for a caller's: a lowering rule of either sort is told apart by
+// that.
 type Transformer struct {
 	componentHandlers map[string]ComponentHandler
 	traitHandlers     map[string]TraitHandler
@@ -363,10 +346,9 @@ type Transformer struct {
 	builtinTraitTypes map[string]bool
 	// builtinComponentRuleTypes holds the types of launcher's own component-position
 	// lowering rules (RegisterBuiltinComponentLowering). The traits such a rule writes
-	// are launcher's opinions, so the capability check does not judge them.
+	// are launcher's opinions, so the environment policy's capability lists do not
+	// judge them.
 	builtinComponentRuleTypes map[string]bool
-	capabilityDefs            map[string]*CapabilityDefinition
-	strictCapabilities        bool
 	warnHandler               func(string)
 
 	// Lowering rule registries (lowering.go). Kept separate from the dispatchable
@@ -402,12 +384,10 @@ type Transformer struct {
 
 // NewTransformer creates a Transformer pre-loaded with component and trait handlers.
 // Inputs are maps keyed by typeName — the same key used by Register* and find* methods.
-// Each entry is routed through RegisterComponent/RegisterTrait so the startup assertion
-// (design-capability-schema.md §2.5) applies to pre-loaded handlers too.
-// Panics if any trait handler implements CapabilityAware but not ValidateAndApplyDefaults.
-// Nil maps are treated as empty.
-// Handlers registered through this constructor are treated as custom for
-// CapabilityDefinition purposes; use RegisterBuiltinTrait for launcher built-ins.
+// Each entry is routed through RegisterComponent/RegisterTrait, so their startup
+// assertions apply to pre-loaded handlers too. Nil maps are treated as empty.
+// Handlers registered through this constructor are a caller's own; use
+// RegisterBuiltinTrait for launcher built-ins.
 func NewTransformer(componentHandlers map[string]ComponentHandler, traitHandlers map[string]TraitHandler) *Transformer {
 	t := &Transformer{
 		componentHandlers:         make(map[string]ComponentHandler),
@@ -478,9 +458,7 @@ func (t *Transformer) RegisterAuthoredComponent(typeName string, h ComponentHand
 }
 
 // RegisterTrait registers a trait handler under the given type name.
-// Panics if typeName is already registered, if h.CanHandle(typeName) returns false,
-// or if h implements CapabilityAware but not ValidateAndApplyDefaults.
-// See design-capability-schema.md §2.5.
+// Panics if typeName is already registered or if h.CanHandle(typeName) returns false.
 func (t *Transformer) RegisterTrait(typeName string, h TraitHandler) {
 	if _, exists := t.traitHandlers[typeName]; exists {
 		panic("oam: trait handler already registered for Trait Kind " + typeName)
@@ -490,11 +468,6 @@ func (t *Transformer) RegisterTrait(typeName string, h TraitHandler) {
 	}
 	if !h.CanHandle(typeName) {
 		panic("oam: trait handler does not claim Trait Kind " + typeName)
-	}
-	if _, ok := h.(CapabilityAware); ok {
-		if _, ok := h.(ValidateAndApplyDefaults); !ok {
-			panic("oam: trait handler for Trait Kind " + typeName + " implements CapabilityAware but not ValidateAndApplyDefaults")
-		}
 	}
 	t.traitHandlers[typeName] = h
 }
@@ -728,135 +701,19 @@ func (t *Transformer) RegisterPolicy(typeName string, h PolicyHandler) {
 	t.policyHandlers[typeName] = h
 }
 
-// RegisterBuiltinTrait is like RegisterTrait but marks the type as built-in.
-// Built-in types are never checked against CapabilityDefinition files.
+// RegisterBuiltinTrait is like RegisterTrait but marks the type as built-in,
+// which tells a built-in lowering rule's output from a caller's.
 func (t *Transformer) RegisterBuiltinTrait(typeName string, h TraitHandler) {
 	t.RegisterTrait(typeName, h)
 	t.builtinTraitTypes[typeName] = true
 }
 
-// SetCapabilityDefs replaces the set of loaded CapabilityDefinition schemas.
-// Typically populated from LoadCapabilityDefinitions before calling EvaluateProfile.
-func (t *Transformer) SetCapabilityDefs(defs map[string]*CapabilityDefinition) {
-	t.capabilityDefs = defs
-}
-
-// SetStrictCapabilities controls whether a missing CapabilityDefinition for a custom
-// trait is a hard error (true) or a warning (false, default).
-func (t *Transformer) SetStrictCapabilities(strict bool) {
-	t.strictCapabilities = strict
-}
-
-// SetWarningHandler sets the callback invoked when a non-fatal warning is emitted: a
-// capability warning, or an authored component or trait whose type is deprecated
-// (ContractMetadata.Deprecated). If nil, warnings are silently dropped.
+// SetWarningHandler sets the callback invoked when a non-fatal warning is emitted:
+// one a handler or lowering rule raises, or an authored component or trait whose
+// type is deprecated (ContractMetadata.Deprecated). If nil, warnings are silently
+// dropped.
 func (t *Transformer) SetWarningHandler(h func(string)) {
 	t.warnHandler = h
-}
-
-// EvaluateProfile validates and applies defaults to all capability renderings in
-// the ClusterProfile. A rendering is checked by whichever of these applies to the
-// type of its key:
-//
-//   - a registered trait handler or trait lowering rule that implements
-//     ValidateAndApplyDefaults: the rendering map is passed through its VAD method;
-//   - a CapabilityDefinition for a type that is not built in: its schema is applied
-//     first, so that VAD of a handler or rule sees the schema's defaults, and alone
-//     for a type that has a definition and neither a handler nor a rule (a
-//     definition-only type), whose rendering is refused when it breaks the schema.
-//
-// A rendering of a type with none of these passes through unchecked;
-// CapabilityValidated reports which types are checked. Returns a new ClusterProfile
-// with updated renderings, or a TransformError wrapping the first validation
-// failure.
-//
-// Capability keys follow the "<type>" or "<type>.<scope>" convention. EvaluateProfile
-// must be called before Transform so that malformed profile renderings are caught at
-// load time rather than silently propagated into the pipeline.
-func (t *Transformer) EvaluateProfile(profile *ClusterProfile) (*ClusterProfile, error) {
-	return t.evaluateProfile(profile, false)
-}
-
-// evaluateProfile is EvaluateProfile; with stamp set, each returned binding also
-// carries the per-leaf origin EvaluateProfileWithProvenance documents. A leaf-to-value
-// snapshot is taken before each defaulting step, because a handler rewrites the
-// rendering it is handed in place; none is taken with stamp unset.
-func (t *Transformer) evaluateProfile(profile *ClusterProfile, stamp bool) (*ClusterProfile, error) {
-	if profile == nil {
-		return nil, nil
-	}
-	// Refused here with the text Transform refuses it with, so that a profile
-	// does not evaluate and then fail every transform.
-	if err := checkNoClassCapability(profile.Spec.Capabilities, t.isOwnTraitBinding); err != nil {
-		return nil, err
-	}
-	if len(profile.Spec.Capabilities) == 0 {
-		return profile, nil
-	}
-	evaluated := make(map[string]CapabilityBinding, len(profile.Spec.Capabilities))
-	for key, binding := range profile.Spec.Capabilities {
-		typeName, _, _ := strings.Cut(key, ".")
-		var steps defaultSteps
-		if stamp {
-			steps.profile = indexOf(binding.Rendering)
-			steps.schema = steps.profile
-		}
-		vad, def := t.capabilityValidators(typeName)
-		rendering := binding.Rendering
-		// The definition schema goes first, so that VAD sees the schema's defaults.
-		if def != nil {
-			var err error
-			rendering, err = applyDefinitionSchema(rendering, def)
-			if err != nil {
-				return nil, withCapability(key, &TransformError{
-					Message: fmt.Sprintf("capability %q definition schema", key),
-					Cause:   err,
-				})
-			}
-			if stamp {
-				steps.schema = indexOf(rendering)
-			}
-		}
-		if vad != nil {
-			var err error
-			rendering, err = vad.ValidateAndApplyDefaults(rendering)
-			if err != nil {
-				return nil, withCapability(key, &TransformError{Message: fmt.Sprintf("capability %q", key), Cause: err})
-			}
-		}
-		evaluated[key] = steps.binding(rendering, stamp)
-	}
-	result := *profile
-	result.Spec = profile.Spec           // copy all fields (future-proof: new fields survive automatically)
-	result.Spec.Capabilities = evaluated // overwrite only the evaluated capabilities
-	return &result, nil
-}
-
-// capabilityValidators resolves how EvaluateProfile checks a rendering of capability
-// type typeName, and is the only place that decides it; CapabilityValidated reads the
-// same answer.
-//
-// vad is the ValidateAndApplyDefaults of the trait handler registered for the type, or
-// else of the trait lowering rule (a rule never reaches applyTraits, so EvaluateProfile
-// is the only place its VAD runs). It is nil when neither is registered or the one
-// registered does not implement it.
-//
-// def is the CapabilityDefinition a caller loaded for the type, nil when there is none.
-// A built-in type never gets one, whichever registry claims it, handler or lowering rule
-// (t.builtinTraitTypes gates both identically): a definition that shares a built-in
-// type's name is not applied to that type's rendering.
-//
-// With both nil, EvaluateProfile passes the rendering through unchecked.
-func (t *Transformer) capabilityValidators(typeName string) (vad ValidateAndApplyDefaults, def *CapabilityDefinition) {
-	if h, ok := t.traitHandlers[typeName]; ok {
-		vad, _ = h.(ValidateAndApplyDefaults)
-	} else if rule, ok := t.traitLoweringRules[typeName]; ok {
-		vad, _ = rule.(ValidateAndApplyDefaults)
-	}
-	if !t.builtinTraitTypes[typeName] {
-		def = t.capabilityDefs[typeName]
-	}
-	return vad, def
 }
 
 // ComponentEndpoints returns the endpoints declared for comp.Type by its
@@ -1174,7 +1031,6 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	}
 	ctx.imageLevel = ImageReferenceLevelOf(ctx.Policy)
 	ctx.sourceLevel = SourceReferenceLevelOf(ctx.Policy)
-	ctx.consumedCapabilities = make(map[string]struct{})
 	// One allocation for the lists. The needs list allocates its own backing
 	// only when a TraitPlatformNeeds handler answers with a need, and the
 	// secrets list only when a trait adds one.
@@ -1229,17 +1085,6 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 		return nil, nil, err
 	}
 	if err := ctx.checkModelBuildTimeout(); err != nil {
-		return nil, nil, err
-	}
-	// Every binding's rendering is checked once here, used or not: both merge sites
-	// copy it keeping Go types and have no way to refuse a value they cannot copy.
-	if err := checkCapabilityRenderings(ctx.Capabilities); err != nil {
-		return nil, nil, err
-	}
-	// A claim's StorageClass and a certificate's issuer come from the classes. A
-	// `pvc` or `certificate` binding would be read by nothing, so it is refused
-	// rather than passed over.
-	if err := checkNoClassCapability(ctx.Capabilities, t.isOwnTraitBinding); err != nil {
 		return nil, nil, err
 	}
 	// The check builds its sets before it looks at a class, so a transform with
@@ -1485,14 +1330,6 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 		labelPlainly(cluster, plainLabels{packageName: ctx.PackageName, version: ctx.AppVersion, application: app.Metadata.Name})
 	}
 
-	if len(ctx.consumedCapabilities) > 0 {
-		keys := make([]string, 0, len(ctx.consumedCapabilities))
-		for k := range ctx.consumedCapabilities {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		policyResult.ConsumedCapabilities = keys
-	}
 	policyResult.PlatformNeeds = t.platformNeeds(app, *ctx.traitNeeds)
 	if len(*ctx.classResolutions) > 0 {
 		policyResult.Classes = *ctx.classResolutions
@@ -1578,7 +1415,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 		// applyTraits/lowerDocumentBody. A component a lowering rule synthesized
 		// (Component.synthesized) is exempt, as a synthesized trait is in applyTraits:
 		// its properties are the rule's own output, which may carry a reserved value the
-		// rule rendered from LoweringContext.Capability. A rule's output is marked
+		// rule took from a class. A rule's output is marked
 		// synthesized only when its input was already checked before that rule ran: a
 		// component rule that declares a schema or receives a synthesized component,
 		// or a trait rule that receives a synthesized trait or declares a schema and
@@ -1593,7 +1430,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 			}
 		}
 
-		// Before any of the handler's own code runs on the properties, a capability
+		// Before any of the handler's own code runs on the properties, a class
 		// filler included: the handler reads the object's name off the component and
 		// never sees the property.
 		named, err := withObjectName(component, handler, namespace, ctx.FluxNamespace, ctx.names)
@@ -1651,23 +1488,10 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 			}
 		}
 
-		// After D3, which checks only what was authored: the capability defaults a
-		// ComponentCapabilityDefaults handler names fill the keys left unauthored.
-		if d, ok := handler.(ComponentCapabilityDefaults); ok && !component.synthesized {
-			filled, err := t.applyComponentCapabilityDefaults(d, component.Properties, ctx, rec)
-			if err != nil {
-				return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
-			}
-			component.Properties = filled
-		}
-		if f, ok := handler.(ComponentCapabilityFiller); ok {
-			// A claim a rule built takes the default class as an authored one does.
-			// It reads no binding: its properties are the rule's own output.
-			fillCtx := ctx
-			if component.synthesized {
-				fillCtx.Capabilities = nil
-			}
-			filled, err := fillComponentCapabilities(f, component.Properties, component.Name, fillCtx, rec)
+		// After D3, which checks only what was authored. A claim a rule built takes
+		// the default class as an authored one does.
+		if f, ok := handler.(ComponentClassFiller); ok {
+			filled, err := fillComponentClasses(f, component.Properties, component.Name, ctx, rec)
 			if err != nil {
 				return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
 			}
@@ -1864,9 +1688,9 @@ func (t *Transformer) buildBundle(app *Application, name string, entries []compo
 }
 
 // applyTraits applies all traits for the given component entries to the bundle.
-// Capability rendering values are merged into trait properties before dispatch;
-// OAM inline values take precedence. Policy enforcement is applied to configs
-// added by each trait.
+// Class values are filled into trait properties before dispatch; OAM inline
+// values take precedence. Policy enforcement is applied to configs added by each
+// trait.
 //
 // The bundle's applications are then ordered component by component: each
 // entry's application followed by the sub-applications its traits created, in
@@ -2166,7 +1990,7 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				return nil, &TransformError{Message: noHandlerMessage("trait", trait.Type, where, deliveryTraitTypes)}
 			}
 			// The handler's key groups are held to the schema as declared before
-			// anything below reads the trait's values or merges a rendering into them.
+			// anything below reads the trait's values or fills a class into them.
 			if p, ok := handler.(PropertySchemaProvider); ok {
 				if err := checkObjectGroups(p.PropertySchema(), topGroups(p), "properties"); err != nil {
 					return nil, &TransformError{
@@ -2175,17 +1999,12 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 					}
 				}
 			}
-			// A sealed trait was emitted by a lowering rule, which already merged
-			// capability rendering into it (D5) before the fixpoint settled (a trait
-			// a component rule wrote by hand is sealed likewise, unless that rule
-			// implements AuthoredTraitEmitter, which leaves it authored) — the
-			// information-closure rule does not allow a second, different-key merge
-			// here (a fifth input). So every capability-processing step below is
-			// skipped entirely for a sealed trait; the trait's Properties are final.
-			// Sealing does not exempt it from D3: only a synthesized one is exempt.
+			// A sealed trait was emitted by a lowering rule, which decided its
+			// properties (a trait a component rule wrote by hand is sealed likewise,
+			// unless that rule implements AuthoredTraitEmitter, which leaves it
+			// authored): the trait's Properties are final. Sealing does not exempt it
+			// from D3: only a synthesized one is exempt.
 			resolved := trait
-			matched := false
-			matchedKey := ""
 			var rec *ownerRecorder
 			if ctx.provenance != nil {
 				memberType := ""
@@ -2194,9 +2013,9 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				}
 				rec = ctx.provenance.forOwner(propOwner{component: entry.component.Name, member: memberType, trait: trait.Type, index: step.first + position})
 				if trait.sealed {
-					// A lowering rule emitted the trait and merged any capability
-					// rendering into it itself; its properties are the rule's output,
-					// each leaf copied from what the rule was handed or rendered by it.
+					// A lowering rule emitted the trait; its properties are the rule's
+					// output, each leaf copied from what the rule was handed or
+					// rendered by it.
 					rule := ""
 					if trait.origin != nil {
 						rule = trait.origin.Rule
@@ -2205,36 +2024,10 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				}
 			}
 			if !trait.sealed {
-				resolved, matchedKey, matched = resolveCapability(trait, ctx.Capabilities, rec)
-
-				if aware, ok := handler.(CapabilityAware); ok && aware.CapabilityRequired() && !matched {
-					key := buildCapabilityKey(trait)
-					return nil, withCapability(key, &TransformError{
-						Message: fmt.Sprintf("component %q trait %q: capability %q not found in ClusterProfile",
-							entry.component.Name, trait.Type, key),
-						Cause: ErrMissingCapability,
-					})
-				}
-
-				// For custom (non-built-in) traits whose capability rendering resolved in the
-				// profile, warn or error when no CapabilityDefinition was loaded for the type.
-				if !t.builtinTraitTypes[trait.Type] && matched {
-					if _, hasDef := t.capabilityDefs[trait.Type]; !hasDef {
-						msg := fmt.Sprintf("no CapabilityDefinition found for custom trait %q", trait.Type)
-						if t.strictCapabilities {
-							return nil, &TransformError{Message: msg}
-						}
-						if t.warnHandler != nil {
-							t.warnHandler(msg)
-						}
-					}
-				}
-
+				rec.authored(trait.Properties)
 				// D3: an authored value for a platform-reserved property is rejected
-				// before capability rendering is merged in. Checked against trait.Properties
-				// (the pre-merge original) — resolveCapability's merged rendering must stay
-				// invisible to this check, and cannot make an authored value exempt: only
-				// a value the trait itself recorded (Trait.RenderReserved) is.
+				// before a class is filled in. Only a value the trait itself recorded
+				// (Trait.RenderReserved) is exempt.
 				if p, ok := handler.(PropertySchemaProvider); ok {
 					if err := enforcePlatformReserved(p.PropertySchema(), trait.Properties, trait.rendered, "properties", PropertyError{Position: "trait", Component: entry.component.Name, Trait: trait.Type}); err != nil {
 						return nil, &TransformError{
@@ -2242,19 +2035,13 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 							Cause:   err,
 						}
 					}
-					// Nested Required is checked on the merged properties, where a
-					// rendering may have supplied a required key the author left out
-					// (go-kure/launcher#765). It runs whether or not a binding matched.
-					if err := checkNestedRequired(p.PropertySchema(), topGroups(p), resolved.Properties, "properties", boundCapability(matched, matchedKey)); err != nil {
+					// Nested Required (go-kure/launcher#765).
+					if err := checkNestedRequired(p.PropertySchema(), topGroups(p), resolved.Properties, "properties"); err != nil {
 						return nil, &TransformError{
 							Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
 							Cause:   err,
 						}
 					}
-				}
-
-				if matched && ctx.consumedCapabilities != nil {
-					ctx.consumedCapabilities[matchedKey] = struct{}{}
 				}
 			} else if p, ok := handler.(PropertySchemaProvider); ok && !trait.synthesized {
 				// D3 on a sealed trait no checked rule emitted (Trait.synthesized): a
@@ -2499,164 +2286,6 @@ func decorateSubApplications(decorations []subAppDecoration) error {
 
 // --- Helpers ---
 
-// resolveCapability merges capability rendering into trait properties (rendering as
-// defaults, OAM inline values win), recursively into nested objects
-// (mergeRenderedProperties, go-kure/launcher#750). An authored null, typed nil
-// included, is absent (the null contract, isNullValue), so it does not displace a
-// rendering value for its key (go-kure/launcher#742). Tries the scoped key, falls back to the bare
-// type key. Returns (trait, "", false) on no match; otherwise (possibly merged
-// trait, matched key, true) — a match with empty Rendering still counts as consumed.
-// The rendering is copied with its Go types kept (copyRendering), which relies on
-// TransformWithPolicy having checked it (checkCapabilityRenderings).
-//
-// rec is the trait's entry in the provenance report, nil when none is wanted. With a
-// match that has a rendering it holds every leaf of the merged properties by source;
-// with no match, or a match with no rendering, every leaf is authored.
-func resolveCapability(trait Trait, capabilities map[string]CapabilityBinding, rec *ownerRecorder) (Trait, string, bool) {
-	if len(capabilities) == 0 {
-		rec.authored(trait.Properties)
-		return trait, "", false
-	}
-	key := buildCapabilityKey(trait)
-	cap, ok := capabilities[key]
-	matchedKey := key
-	if !ok {
-		cap, ok = capabilities[trait.Type]
-		matchedKey = trait.Type
-	}
-	if !ok {
-		rec.authored(trait.Properties)
-		return trait, "", false
-	}
-	if len(cap.Rendering) == 0 {
-		rec.authored(trait.Properties)
-		return trait, matchedKey, true
-	}
-
-	result := trait
-	rendered := copyRendering(cap.Rendering)
-	rec.bind(matchedKey, cap.detail)
-	rec.seedCapability(rendered)
-	result.Properties = mergeRenderedProperties(rendered, trait.Properties, rec, "")
-	return result, matchedKey, true
-}
-
-// mergeRenderedProperties merges authored over rendered key by key, recursing where
-// both hold an object (map[string]any), so an authored nested key overrides only
-// that key and the rendering's sibling keys are kept (go-kure/launcher#750). An
-// authored null, typed nil included (isNullValue), over a rendered key is absent at
-// any depth and keeps the rendered value; under a key the rendering lacks it is left
-// as authored. Any other authored value, a list included, replaces the rendered one
-// whole, as does an object over a rendered null (a typed nil map included) or over a
-// rendered object of another Go type (map[string]string). rendered must be the
-// caller's own copy: its top level is written into and returned, and each nested
-// object is cloned before it is written into. authored is never mutated.
-//
-// rec, seeded with the rendering's leaves by the caller (nil for none), is brought in
-// line with each step: an authored value that replaces records its leaves as
-// authored, a skipped null records nothing, and a recursion closes on its object.
-// path is the address of rendered within the trait's properties, built only when rec
-// is set.
-func mergeRenderedProperties(rendered, authored map[string]any, rec *ownerRecorder, path string) map[string]any {
-	for k, v := range authored {
-		r, has := rendered[k]
-		if has && isNullValue(v) {
-			continue
-		}
-		kp := ""
-		if rec != nil {
-			kp = joinPath(path, k)
-		}
-		if rm, ok := r.(map[string]any); ok && rm != nil {
-			if am, ok := v.(map[string]any); ok {
-				// Cloned before it is written into: copyRendering keeps an object the
-				// rendering shares between two keys shared, and an override of one
-				// must not reach the other.
-				merged := mergeRenderedProperties(maps.Clone(rm), am, rec, kp)
-				rendered[k] = merged
-				rec.recursed(kp, merged)
-				continue
-			}
-		}
-		rendered[k] = v
-		rec.replace(kp, v, Source{Kind: SourceAuthored})
-	}
-	return rendered
-}
-
-// applyComponentCapabilityDefaults returns props with each key d lists that props
-// leaves unauthored (absent, or a null as isNullValue reads it) taken from the rendering of the
-// capability d names: the component counterpart of resolveCapability's "rendering
-// as defaults, inline wins", restricted to the listed keys. The key is recorded as
-// consumed when the profile binds it, whether or not a value was copied, as a trait's
-// matched key is. props is never mutated: a copy is returned when a value is filled,
-// and the filled values are deep copies that keep their Go types, so no component
-// shares a value with the profile and an integer stays an integer. A filled value
-// that is not a property value (checkRenderedValue) is an error, never shared
-// instead; TransformWithPolicy refuses one before this runs (checkCapabilityRenderings).
-// The schema's key groups are checked for shape first (checkObjectGroups),
-// each filled value is then validated against the component's schema
-// (validateCapabilityFill), and the merged properties against its top-level
-// exclusive groups.
-func (t *Transformer) applyComponentCapabilityDefaults(d ComponentCapabilityDefaults, props map[string]any, ctx TransformContext, rec *ownerRecorder) (map[string]any, error) {
-	key, keys := d.CapabilityDefaults()
-	binding, ok := ctx.Capabilities[key]
-	if !ok {
-		return props, nil
-	}
-	if ctx.consumedCapabilities != nil {
-		ctx.consumedCapabilities[key] = struct{}{}
-	}
-	fill := map[string]any{}
-	for _, k := range keys {
-		if v, authored := props[k]; authored && !isNullValue(v) {
-			continue
-		}
-		if v, has := binding.Rendering[k]; has && !isNullValue(v) {
-			fill[k] = v
-		}
-	}
-	if len(fill) == 0 {
-		return props, nil
-	}
-	// A malformed group is the schema's error, reported before any the filled
-	// values have.
-	p, declares := d.(PropertySchemaProvider)
-	if declares {
-		if err := checkObjectGroups(p.PropertySchema(), topGroups(d), "properties"); err != nil {
-			return nil, withCapability(key, errors.Wrapf(err, "capability %q defaults", key))
-		}
-	}
-	for _, k := range slices.Sorted(maps.Keys(fill)) {
-		if err := checkRenderedValue(fill[k], map[propertyCopyKey]bool{}); err != nil {
-			return nil, withCapability(key, errors.Wrapf(err, "capability %q defaults: rendering key %q", key, k))
-		}
-	}
-	copied := copyRendering(fill)
-	if err := t.validateCapabilityFill(d, key, copied); err != nil {
-		return nil, err
-	}
-	out := maps.Clone(props)
-	if out == nil {
-		out = make(map[string]any, len(fill))
-	}
-	maps.Copy(out, copied)
-	// A filled key may join an authored key of the same exclusive group. The
-	// merged properties are held to the bound the authored ones were held to:
-	// at most one.
-	if declares {
-		if err := checkExclusive(exclusiveProperties(d), p.PropertySchema(), out, false, "properties", ""); err != nil {
-			return nil, withCapability(key, errors.Wrapf(err, "capability %q defaults", key))
-		}
-	}
-	if rec != nil {
-		for k, v := range copied {
-			rec.replaceCapability(joinPath("", k), v, key, binding.detail)
-		}
-	}
-	return out, nil
-}
-
 // documentProperties returns props as a parsed document would hold them. A rule
 // may build a property of typed Go values (an API struct, a typed slice), which a
 // decode reads through its JSON; a filler reads maps and lists only and would
@@ -2727,24 +2356,19 @@ func documentValue(v any) (any, bool) {
 	return out, true
 }
 
-// fillComponentCapabilities runs a component's nested capability filler. With the
-// report on, the filler gets a call-local consumed set, so the keys it read are
-// told apart from every other step's in the transform-wide set, and the report
-// takes the leaves the call added or changed as capability values. The engine
-// does not see which read produced which value, so the Ref names the one key read,
-// or the sorted keys joined by ",".
-func fillComponentCapabilities(f ComponentCapabilityFiller, props map[string]any, component string, ctx TransformContext, rec *ownerRecorder) (map[string]any, error) {
+// fillComponentClasses runs a component's nested class filler. With the report
+// on, the report takes the leaves the call added or changed as values of a
+// default class.
+func fillComponentClasses(f ComponentClassFiller, props map[string]any, component string, ctx TransformContext, rec *ownerRecorder) (map[string]any, error) {
 	var classes []ClassResolution
 	lctx := ctx.loweringContext()
 	lctx.defaulted = &classes
 	props = documentProperties(props)
 	var before propIndex
-	reads := map[string]struct{}{}
 	if rec != nil {
 		before = indexOf(props)
-		lctx.consumed = reads
 	}
-	filled, err := f.FillCapabilityDefaults(props, lctx)
+	filled, err := f.FillClassDefaults(props, lctx)
 	if err != nil {
 		return nil, err
 	}
@@ -2757,109 +2381,8 @@ func fillComponentCapabilities(f ComponentCapabilityFiller, props map[string]any
 	if rec == nil {
 		return filled, nil
 	}
-	if ctx.consumedCapabilities != nil {
-		maps.Copy(ctx.consumedCapabilities, reads)
-	}
-	// A filler that read no capability and took a default class filled from
-	// the classes.
-	source := Source{Kind: SourceCapability, Ref: strings.Join(slices.Sorted(maps.Keys(reads)), ",")}
-	if len(reads) == 0 && len(classes) > 0 {
-		source = Source{Kind: SourceClass, Detail: string(ClassDefaulted)}
-	}
-	rec.nestedFill(before, filled, source)
+	rec.nestedFill(before, filled, Source{Kind: SourceClass, Detail: string(ClassDefaulted)})
 	return filled, nil
-}
-
-// CapabilityValidated reports whether EvaluateProfile validates a rendering of
-// capability type typeName: the trait handler registered for it, else the trait
-// lowering rule, implements ValidateAndApplyDefaults, or the type is not built in
-// and has a CapabilityDefinition, whose schema EvaluateProfile applies, alone for
-// a type with neither a handler nor a rule. With no handler, rule, or applicable
-// definition, EvaluateProfile passes the binding through unchecked.
-func (t *Transformer) CapabilityValidated(typeName string) bool {
-	vad, def := t.capabilityValidators(typeName)
-	return vad != nil || def != nil
-}
-
-// validateCapabilityFill checks the values applyComponentCapabilityDefaults is about
-// to fill against the component's own PropertySchema, and writes back each value
-// as validation normalized it, as authored validation does (go-kure/launcher#751).
-// EvaluateProfile validates a binding through the trait handler or trait lowering
-// rule of its type, or the CapabilityDefinition of a type that is not built in. Their
-// schema can differ from the component's, so the component's schema decides. A
-// component that declares no schema relies on that check alone, and the fill is
-// refused when nothing validates the rendering (CapabilityValidated,
-// go-kure/launcher#772).
-func (t *Transformer) validateCapabilityFill(d ComponentCapabilityDefaults, key string, fill map[string]any) error {
-	p, ok := d.(PropertySchemaProvider)
-	if !ok {
-		typeName, _, _ := strings.Cut(key, ".")
-		if t.CapabilityValidated(typeName) {
-			return nil
-		}
-		return withCapability(key, errors.Errorf("capability %q defaults: nothing validates rendering keys %q: the component handler declares no PropertySchema, and no trait handler or trait lowering rule for Trait Kind %q validates the rendering (none implements ValidateAndApplyDefaults, and no CapabilityDefinition applies to it); implement PropertySchemaProvider on the component handler, or ValidateAndApplyDefaults on the trait",
-			key, slices.Sorted(maps.Keys(fill)), typeName))
-	}
-	schema := p.PropertySchema()
-	for _, k := range slices.Sorted(maps.Keys(fill)) {
-		field, declared := schema[k]
-		if !declared {
-			return withCapability(key, errors.Errorf("capability %q defaults: rendering key %q is not a property the component declares (allowed: %s)", key, k, declaredFields(schema)))
-		}
-		normalized, err := validatePropertyValue(field, fill[k], "properties."+k)
-		if err != nil {
-			return withCapability(key, errors.Wrapf(err, "capability %q defaults", key))
-		}
-		fill[k] = normalized
-	}
-	return nil
-}
-
-// checkCapabilityRenderings refuses a capability binding whose rendering holds a value
-// that is not a property value (checkRenderedValue): a null below the top level,
-// NaN or ±Inf, or a Go type other than a string, boolean, number, list or
-// string-keyed object. Both merge sites (resolveCapability and
-// applyComponentCapabilityDefaults) copy a rendering with copyRendering, which keeps
-// Go types but cannot copy such a value, so the check runs once, for every binding,
-// before anything is built (go-kure/launcher#756). A null top-level value is not
-// refused: it reads as absent (isNullValue).
-func checkCapabilityRenderings(capabilities map[string]CapabilityBinding) error {
-	for _, key := range slices.Sorted(maps.Keys(capabilities)) {
-		rendering := capabilities[key].Rendering
-		for _, k := range slices.Sorted(maps.Keys(rendering)) {
-			if isNullValue(rendering[k]) {
-				continue
-			}
-			if err := checkRenderedValue(rendering[k], map[propertyCopyKey]bool{}); err != nil {
-				return withCapability(key, errors.Wrapf(err, "capability %q rendering key %q", key, k))
-			}
-		}
-	}
-	return nil
-}
-
-// copyRendering returns a deep copy of a rendering checkCapabilityRenderings
-// accepted, keeping each value's Go type (copyRenderedValue): an int stays an int,
-// and an int64 above 2^53 keeps its value. A nil value is kept as nil.
-func copyRendering(rendering map[string]any) map[string]any {
-	out := make(map[string]any, len(rendering))
-	for k, v := range rendering {
-		if v == nil {
-			out[k] = nil
-			continue
-		}
-		out[k] = copyRenderedValue(v)
-	}
-	return out
-}
-
-// buildCapabilityKey returns "<type>.<scope>" when the trait carries a non-empty
-// scope property, or "<type>" otherwise. Resolution falls back to the bare type key.
-func buildCapabilityKey(trait Trait) string {
-	if scope, ok := trait.Properties["scope"].(string); ok && scope != "" {
-		return trait.Type + "." + scope
-	}
-	return trait.Type
 }
 
 // postProcessFluxNamespace walks every bundle's own applications and calls
@@ -3107,11 +2630,11 @@ func (t *Transformer) checkCapabilityEntries(policy EnvironmentPolicy) error {
 				if names := t.traitTypes.identityOnlyClaimants(entry); len(names) > 0 {
 					err = t.traitTypes.identityRequiredFor(entry, names)
 				} else if !t.capabilityEntryReadsAsAKey(entry) && capabilityEntryVersionIsValid(entry) {
-					return withCapability(entry, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("%s capability entry is ambiguous: %v", list.name, err)))
+					return NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("%s capability entry is ambiguous: %v", list.name, err))
 				}
 			}
 			if errors.Is(err, ErrTypeIdentityRequired) {
-				return withCapability(entry, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("%s capability entry names an identity-only Trait Kind: %v", list.name, err)))
+				return NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("%s capability entry names an identity-only Trait Kind: %v", list.name, err))
 			}
 		}
 	}
@@ -3149,7 +2672,7 @@ func (t *Transformer) enforceCapabilityConstraints(traitTypes []string, policy E
 		}
 		for _, typ := range traitTypes {
 			if forbiddenSet[t.capabilityKey(typ)] {
-				return withCapability(typ, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("capability %q is forbidden by environment policy", typ)))
+				return NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("capability %q is forbidden by environment policy", typ))
 			}
 		}
 	}
@@ -3161,14 +2684,14 @@ func (t *Transformer) enforceCapabilityConstraints(traitTypes []string, policy E
 		}
 		for _, typ := range traitTypes {
 			if !allowedSet[t.capabilityKey(typ)] {
-				return withCapability(typ, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("capability %q is not in the allowed list", typ)))
+				return NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("capability %q is not in the allowed list", typ))
 			}
 		}
 	}
 
 	for _, r := range required {
 		if !used[t.capabilityKey(r)] {
-			return withCapability(r, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("required capability %q is missing", r)))
+			return NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("required capability %q is missing", r))
 		}
 	}
 

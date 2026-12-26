@@ -9,7 +9,6 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
-	"github.com/go-kure/launcher/pkg/oam/builtin"
 	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 )
 
@@ -34,14 +33,6 @@ func (h *ConfigMapHandler) PropertySchema() map[string]oam.PropertySchema {
 	schema["mountPath"] = oam.PropertySchema{Type: oam.PropertyTypeString, Description: "Path at which the ConfigMap is mounted as a volume; when set, the named containers of the named workloads get the volume mount. workload and container say where; they apply only with mountPath, never to the ConfigMap itself."}
 	maps.Copy(schema, targetProperties(true))
 	return schema
-}
-
-// ValidateAndApplyDefaults rejects any rendering key for this no-rendering trait.
-func (h *ConfigMapHandler) ValidateAndApplyDefaults(rendering map[string]any) (map[string]any, error) {
-	if _, err := builtin.DecodeStrict[builtin.ConfigmapRendering](rendering); err != nil {
-		return nil, errors.Wrap(err, "configmap rendering")
-	}
-	return rendering, nil
 }
 
 // Apply creates a ConfigMap resource and optionally wraps the component's config

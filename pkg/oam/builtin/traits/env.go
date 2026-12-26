@@ -124,9 +124,8 @@ type entryTraitHandler interface {
 }
 
 // readEntryTrait reads the target of a trait that carries one entry, and the entry: the
-// properties that are not the target fields. A key that is neither a property of the trait
-// nor engine-owned (oam.IsEngineTraitProperty) is refused by name, so a typo is not read as
-// an entry with the field left out.
+// properties that are not the target fields. A key that is no property of the trait is
+// refused by name, so a typo is not read as an entry with the field left out.
 //
 // The properties are then held to the handler's schema (oam.ValidateTraitProperties) and
 // read from its normalised copy. They are the document's merged with a profile rendering,
@@ -139,7 +138,7 @@ type entryTraitHandler interface {
 func readEntryTrait(name string, handler entryTraitHandler, trait *oam.Trait, takesContainer bool) (targetSpec, map[string]any, error) {
 	known := handler.PropertySchema()
 	for _, key := range slices.Sorted(maps.Keys(trait.Properties)) {
-		if _, ok := known[key]; !ok && !oam.IsEngineTraitProperty(key) {
+		if _, ok := known[key]; !ok {
 			return targetSpec{}, nil, errors.Errorf("%s: unknown property %q", name, key)
 		}
 	}
@@ -153,7 +152,7 @@ func readEntryTrait(name string, handler entryTraitHandler, trait *oam.Trait, ta
 	}
 	entry := make(map[string]any, len(props))
 	for key, value := range props {
-		if key != "workload" && key != "container" && !oam.IsEngineTraitProperty(key) {
+		if key != "workload" && key != "container" {
 			entry[key] = value
 		}
 	}

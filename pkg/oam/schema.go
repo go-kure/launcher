@@ -24,15 +24,14 @@ const (
 // PropertySchema is the single constrained schema vocabulary describing one
 // declared property across launcher: handler properties (via the
 // PropertySchemaProvider interface, handler.go), kurel package parameters
-// (ParameterDecl, package.go), and capability rendering properties
-// (CapabilityRenderingSchema, types.go). Launcher-origin handlers expose it so
+// (ParameterDecl, package.go). Launcher-origin handlers expose it so
 // the downstream runtime can validate a component/trait's user-facing properties before invoking
 // the handler.
 //
 // The rich fields (Enum, Properties, Items, AdditionalProperties,
 // AdditionalPropertiesSchema) express nested
 // and constrained schemas. They are only meaningful for handler properties: the
-// two flat call sites (kurel parameters, capability rendering) reject them at
+// flat call site (kurel parameters) rejects them at
 // decode time so unifying the type does not silently widen accepted behavior
 // (see rejectUnsupportedSchemaKeys and flatschema.go).
 //
@@ -63,7 +62,7 @@ type PropertySchema struct {
 	// Type stays empty on a union leaf, deliberately: a consumer that predates Types
 	// reads an empty Type as "no declared type" and keeps accepting every member,
 	// so the field is additive for it. Like Enum/Properties/Items, Types is only
-	// meaningful for handler properties — the two flat call sites reject the key
+	// meaningful for handler properties — the flat call site rejects the key
 	// at decode time (flatschema.go's key allow-sets).
 	Types []PropertyType `json:"types,omitempty" yaml:"types,omitempty"`
 	// Description is human-facing prose for the property, surfaced in generated
@@ -106,8 +105,8 @@ type PropertySchema struct {
 	// other key this one. A null under such a key is stripped, as a declared optional
 	// key's null is, and the value that remains is validated. Meaningful only on a
 	// Type==object node: elsewhere it is a schema error, as Exclusive is. Like
-	// Enum/Properties/Items, only meaningful for handler properties — the two flat call
-	// sites reject the key at decode time (flatschema.go's key allow-sets).
+	// Enum/Properties/Items, only meaningful for handler properties — the flat call site
+	// rejects the key at decode time (flatschema.go's key allow-sets).
 	//
 	// A consumer that predates it ignores the key and reads the node as it read it before
 	// the field existed: the keys AdditionalProperties allows, and no more. A handler
@@ -115,13 +114,11 @@ type PropertySchema struct {
 	// accepting any value; one that sets only this field is closed for it.
 	AdditionalPropertiesSchema *PropertySchema `json:"additionalPropertiesSchema,omitempty" yaml:"additionalPropertiesSchema,omitempty"`
 	// PlatformReserved marks a property as platform-supplied only (D3): its value
-	// may arrive solely via ClusterProfile capability rendering, never authored
-	// inline. enforcePlatformReserved (property_validate.go) rejects an authored
-	// value before capability rendering is merged in. Meaningful only for handler
+	// is never authored inline. enforcePlatformReserved (property_validate.go)
+	// rejects an authored value. Meaningful only for handler
 	// properties, like Enum/Properties/Items/AdditionalProperties above — the two
-	// flat call sites (kurel parameters, capability rendering) reject it at decode
-	// time (flatschema.go's key allow-sets), since a rendering schema describing what
-	// the platform may set cannot itself be platform-reserved.
+	// flat call site (kurel parameters) rejects it at decode time (flatschema.go's
+	// key allow-set).
 	//
 	// Reservation belongs to each SCHEMA DECLARATION, never to a shared schema
 	// fragment: a fragment shared by several handler schemas takes reservation as an
@@ -137,7 +134,7 @@ type PropertySchema struct {
 	// node; a handler's top-level keys take their groups from
 	// ExclusivePropertiesProvider, since the top level is a map with no node of its
 	// own. Like Enum/Properties/Items, Exclusive is only meaningful for handler
-	// properties — the two flat call sites reject the key at decode time
+	// properties — the flat call site rejects the key at decode time
 	// (flatschema.go's key allow-sets).
 	//
 	// A consumer that predates Exclusive reads each key as the optional key it is
@@ -152,7 +149,7 @@ type PropertySchema struct {
 	// of", where every key may be set together (go-kure/launcher#1770). Meaningful
 	// only on a Type==object node; a handler's top-level keys take their groups from
 	// AtLeastOnePropertiesProvider. Like Exclusive, only meaningful for handler
-	// properties: the two flat call sites reject the key at decode time
+	// properties: the flat call site rejects the key at decode time
 	// (flatschema.go's key allow-sets leave it out).
 	//
 	// A consumer that predates AtLeastOne reads each key as the optional key it is
@@ -168,8 +165,8 @@ type PropertySchema struct {
 	// (go-kure/launcher#1183), unless the profile's spec.featureGates sets the gate on
 	// (go-kure/launcher#1231); a gate set off there refuses it at any version. With no
 	// target version nothing is checked. Like
-	// PlatformReserved, only meaningful for handler properties: the two flat call
-	// sites reject the key at decode time (flatschema.go's key allow-sets).
+	// PlatformReserved, only meaningful for handler properties: the flat call site
+	// rejects the key at decode time (flatschema.go's key allow-sets).
 	//
 	// A consumer that predates Gate ignores it and accepts the value, as it did
 	// before the field existed; the field is additive for it.
@@ -184,8 +181,8 @@ type PropertySchema struct {
 	// of the lifecycle table in featuregates.go, with Gate's meaning. Only the gate
 	// check reads it: property validation does not, so what a document is accepted
 	// as, and the text of its other refusals, are the same with or without it. Like
-	// Gate, only meaningful for handler properties: the two flat call sites reject
-	// the key at decode time (flatschema.go's key allow-sets).
+	// Gate, only meaningful for handler properties: the flat call site rejects the
+	// key at decode time (flatschema.go's key allow-sets).
 	//
 	// A consumer that predates GatedPaths ignores it and accepts the value, as it did
 	// before the field existed; the field is additive for it.
@@ -201,8 +198,8 @@ type PropertySchema struct {
 	// the target, as ValueGates refuses it. The value match is exact. Any other value of
 	// the field, a null and a value that is not a string are accepted. Like GatedPaths,
 	// only the gate check reads it, so what a document is accepted as is the same with or
-	// without it, and it is only meaningful for handler properties: the two flat call
-	// sites reject the key at decode time (flatschema.go's key allow-sets leave it out).
+	// without it, and it is only meaningful for handler properties: the flat call site
+	// rejects the key at decode time (flatschema.go's key allow-sets leave it out).
 	//
 	// A consumer that predates ValueGatedPaths ignores it and accepts the value, as it did
 	// before the field existed; the field is additive for it.
@@ -218,7 +215,7 @@ type PropertySchema struct {
 	// gate pass reports only an unknown gate, and only when an authored value
 	// reaches that key, and never checks a key against Enum.
 	// Meaningful on a Type==string node with an Enum, and only for handler
-	// properties: the two flat call sites reject the key at decode time, as they do
+	// properties: the flat call site rejects the key at decode time, as they do
 	// Gate (flatschema.go's key allow-sets leave it out).
 	//
 	// A consumer that predates ValueGates ignores it and accepts the value, as it
@@ -256,7 +253,7 @@ type PropertySchema struct {
 	//
 	// Like PlatformReserved, it belongs to each schema declaration and never to a
 	// shared schema fragment (DeclareBounds), and it is only meaningful for
-	// handler properties: the two flat call sites reject the key at decode time
+	// handler properties: the flat call site rejects the key at decode time
 	// (flatschema.go's key allow-sets leave it out), and an input of a model or of a
 	// `kind: Trait` document may not declare it (pkg/oam/model). The schema a trait
 	// document publishes does carry classes on an input, derived and not declared:
@@ -280,8 +277,8 @@ type PropertySchema struct {
 	// absent name.
 	//
 	// It is a published fact, not a rule: nothing reads it to accept or refuse a
-	// value. Only meaningful for handler properties: the two flat call sites reject
-	// the key at decode time (flatschema.go's key allow-sets leave it out), and an
+	// value. Only meaningful for handler properties: the flat call site rejects the
+	// key at decode time (flatschema.go's key allow-sets leave it out), and an
 	// input of a model or of a `kind: Trait` document may not mark itself with it
 	// (pkg/oam/model).
 	//
@@ -294,12 +291,12 @@ type PropertySchema struct {
 	// authored, and the authored value wins; where authoring it needs something
 	// beside it, the sentence says so, and some handlers read an empty string as
 	// left out. A property with a constant Default,
-	// and one filled by a ClusterProfile capability or by the policy, carries no
+	// and one filled from the Cluster Profile or by the policy, carries no
 	// mark.
 	//
 	// It is a published fact, not a rule: nothing reads it to accept or refuse a
 	// value. A built-in type declares it only where a test shows the value. Only
-	// meaningful for handler properties: the two flat call sites reject the key at
+	// meaningful for handler properties: the flat call site rejects the key at
 	// decode time (flatschema.go's key allow-sets leave it out), and an input of a
 	// model or of a `kind: Trait` document may not declare it (pkg/oam/model).
 	//
@@ -311,7 +308,7 @@ type PropertySchema struct {
 	// object (or the prefix of such names); DerivedValue for everything else, a reference to an object included,
 	// even where the text is a name. A
 	// property that names a created object in one mode and refers to an existing
-	// one in another carries DerivedName. The flat call sites and a model input reject
+	// one in another carries DerivedName. The flat call site and a model input reject
 	// it as they reject Derived.
 	DerivedKind DerivedKind `json:"derivedKind,omitempty" yaml:"derivedKind,omitempty"`
 	// GoValue marks a node whose handler decodes it into a Kubernetes API type
@@ -369,9 +366,8 @@ type RequiredWhen struct {
 // when the Required check would count it present — not absent and not a null.
 //
 // Required follows PropertySchema.Required wherever that one is relaxed: it is not
-// enforced on an authored document's top level, and a capability-bound trait's
-// nested groups are checked on the properties merged with the capability rendering.
-// At most one is enforced at every level.
+// enforced on an authored document's top level. At most one is enforced at every
+// level.
 type ExclusiveGroup struct {
 	// Keys are the group's keys, at least two.
 	Keys []string `json:"keys" yaml:"keys"`
@@ -387,9 +383,7 @@ type ExclusiveGroup struct {
 // string set their key.
 //
 // The group is enforced where ExclusiveGroup.Required is: not on an authored
-// document's top level, nor on a top level after a capability merge, while a
-// capability-bound trait's nested groups are checked on the properties merged with
-// the capability rendering. Emitted properties are held to it at every level, except
+// document's top level. Emitted properties are held to it at every level, except
 // the top level of a trait a rule writes under AuthoredTraitEmitter, which is checked
 // as an authored trait is.
 type AtLeastOneGroup struct {

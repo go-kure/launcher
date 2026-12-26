@@ -21,8 +21,8 @@ import (
 const platformClassProperty = "platformClass"
 
 // The properties the routing traits no longer have, each with where its value is
-// stated now. `scope` is read off every trait by the engine, so the schema cannot
-// refuse it and the handler does.
+// stated now. The handler refuses each, so that a caller who applies the trait
+// without the document check is told too.
 var (
 	ingressRemoved = map[string]string{
 		"ingressClassName":        exposeClassHint,

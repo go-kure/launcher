@@ -175,9 +175,7 @@ func (h *MonitoringHandler) parseProperties(props map[string]any, app *stack.App
 		switch key {
 		case "port", "path", "interval", "rules", "scrapeName", "ruleName":
 		default:
-			if !oam.IsEngineTraitProperty(key) {
-				return nil, errors.Errorf("monitoring: unknown property %q; the trait takes port, path, interval, rules, scrapeName and ruleName", key)
-			}
+			return nil, errors.Errorf("monitoring: unknown property %q; the trait takes port, path, interval, rules, scrapeName and ruleName", key)
 		}
 	}
 	config := &MonitoringConfig{componentName: app.Name}

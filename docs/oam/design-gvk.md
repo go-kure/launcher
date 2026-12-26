@@ -17,7 +17,7 @@ options-policy-interface.md*
 
 Launcher defines its own native application model under `launcher.gokure.dev/v1alpha1`.
 The model is inspired by OAM concepts — applications, components, traits, and
-capability-driven rendering — but launcher does not claim native API compatibility with
+platform-driven rendering — but launcher does not claim native API compatibility with
 `core.oam.dev/v1beta1`. Standard OAM import/export compatibility may be supported later
 through a translation layer.
 
@@ -32,15 +32,13 @@ All launcher-native input files share a single API group and version:
 | `app.yaml` | `launcher.gokure.dev/v1alpha1` | `Application` |
 | `kurel.yaml` | `launcher.gokure.dev/v1alpha1` | `Package` |
 | `cluster.yaml` | `launcher.gokure.dev/v1alpha1` | `ClusterProfile` |
-| any `*.yaml` a library caller passes to `LoadCapabilityDefinitions` | `launcher.gokure.dev/v1alpha1` | `CapabilityDefinition` |
 | any `*.yaml` under a package's `models/` directory, or passed via `--model` | `launcher.gokure.dev/v1alpha1` | `Model` |
 | `environments.yaml` next to `app.yaml`, or passed via `--environments` | `launcher.gokure.dev/v1alpha1` | `EnvironmentSet` |
 
 These documents form one coherent API family. They are not split across groups or
 versions because they belong to the same ownership and lifecycle domain:
 `Application` is what to run, `Package` is how it is packaged, `ClusterProfile` is how
-the target platform resolves capabilities for it, `CapabilityDefinition` declares the
-rendering schema for a custom (non-builtin) trait type, `Model` defines a component type
+the target platform states what it provides, `Model` defines a component type
 as data ([Component Models](https://github.com/go-kure/launcher/blob/main/pkg/oam/model/README.md)),
 and `EnvironmentSet` names the
 profile+values pairs `kurel build --environment` selects between. `EnvironmentSet` is a
@@ -267,7 +265,7 @@ the component level, or a stray `spec.traits`, fails there.
 are each `map[string]any`, so YAML strictness stops at the envelope and any key at all decodes
 successfully. Those maps are instead checked against the handler's own declared
 `PropertySchema` by `Transformer.ValidateAuthoredPropertiesForTargetWithGates`, which the build
-calls after parsing and evaluating the profile (`pkg/kurel/render.go`). For a policy, the handler is the `PolicyHandler`
+calls after parsing the profile (`pkg/kurel/render.go`). For a policy, the handler is the `PolicyHandler`
 registered for its Kind, or the `PolicyLoweringRule` claiming it; the built-in handlers
 `kurel build` registers (`dependency` and `placement`, in
 `pkg/oam/builtin/policies`) each declare one. A Policy Kind with nothing registered for it is
@@ -300,36 +298,12 @@ document whose integer- or boolean-typed property is supplied by a parameter.
 
 ### One carve-out
 
-**Trait types declared by a `CapabilityDefinition`.** A definition a library caller installs
-(`SetCapabilityDefs`) declares that a trait type *exists*; it does not declare what properties
-that type accepts. With no `PropertySchemaProvider` behind it, such a trait's handler-owned properties
-are left unchecked rather than rejected wholesale. When the trait is served by a registered handler
-or lowering rule that declares no schema, the engine-owned `scope` (below) is still type-checked:
-that key is not the handler's to declare, so a handler that declares no schema cannot opt it out
-of being a string. A trait type with no registered handler or lowering rule at all is not
-checked here; it has nothing to apply it and fails later in the build.
-
-### `scope` is declared by the engine, not by a handler
-
-Not a carve-out — a property whose schema lives somewhere other than a handler. `scope` selects
-which `ClusterProfile` capability binding a trait resolves against: `buildCapabilityKey`
-(`pkg/oam/transform.go`) builds the key `"<traitType>.<scope>"` for **every** trait type,
-falling back to the unscoped `"<traitType>"` when no scoped binding is declared. It is therefore
-legal on any trait, including the many whose handlers declare no such property — a `pvc` trait
-selecting a fast storage class is the worked example, and it built correctly long before the
-authored path was checked at all.
-
-`ingress` and `httproute` also declare `scope` in their own schemas, but for an
-unrelated purpose (disambiguating sub-application names); that coincidence is why this was
-invisible until authored properties were checked. The authored check merges
-`engineTraitProperties` (`pkg/oam/property_validate_authored.go`) into the trait's schema, with
-the handler's own declaration winning when both describe the key, and without mutating what
-`PropertySchema()` returned — so `HandlerSchemas` continues to advertise only what each handler
-actually declares. The engine type-asserts `scope` to `string`, so the check declares it a string
-and rejects any other non-null type rather than letting it be silently ignored. An explicit
-`scope: null` stays accepted, like any absent optional property (`isNullValue` short-circuits
-ahead of the type switch, `pkg/oam/property_validate.go`), and resolves against the unscoped
-binding exactly as omitting the key does.
+**Trait types a library caller only declares.** A type allowed at parse with
+`ParseWithExtraTraitTypes` *exists*, and nothing says what properties it accepts, so its
+properties are left unchecked rather than rejected wholesale. So are those of a trait served by a
+registered handler or lowering rule that declares no schema. A trait type with no registered
+handler or lowering rule at all is not checked here; it has nothing to apply it and fails later in
+the build.
 
 ### Required fields are checked at every level
 
@@ -340,31 +314,16 @@ At the top level, unknown keys are reported first, so a misspelt key shows the a
 before the key it should have been is reported missing. Inside a nested object, a missing
 required key is reported before an unknown key.
 
-Two cases are not refused at authoring time, because the platform may supply the key:
-
-- A trait that a capability binding matches. Capability rendering merges into the trait's
-  properties after parsing (`applyTraits` → `resolveCapability`, `pkg/oam/transform.go`), at the
-  top level and into nested objects (go-kure/launcher#750). For such a trait `Required` is
-  checked on the merged properties instead: by `ValidateAuthoredPropertiesWithCapabilities`, and
-  by `Transform` at both merge sites (go-kure/launcher#765 for nested keys). A key neither the
-  trait nor the rendering sets is refused, and the message names the capability.
-- A component key that the handler lists in `ComponentCapabilityDefaults`. The capability fills
-  it, so its absence is accepted.
-
-A required key inside an array element is checked as written, because a rendering never merges
-into a list.
-
 A group that asks for a key to be set (an `ExclusiveGroup` with `Required`, an `AtLeastOneGroup`) is
-checked on an authored document's nested objects; for a bound trait, on the merged properties. A
-handler's top-level group of either sort is not enforced on an authored document or after a
-capability merge, so a handler that needs it there refuses it itself.
+checked on an authored document's nested objects. A handler's top-level group of either sort is not
+enforced on an authored document, so a handler that needs it there refuses it itself.
 
 ---
 
 ## Document-Format Lifecycle
 
 `launcher.gokure.dev/v1alpha1` names a document *format* for `app.yaml`, `kurel.yaml`,
-`cluster.yaml`, any `CapabilityDefinition` document, and an `EnvironmentSet` document. This section states what stays true
+`cluster.yaml`, and an `EnvironmentSet` document. This section states what stays true
 while that string is unchanged, and what must change it, from launcher's first stable GA
 release on ("When these rules apply" below) — binding on launcher itself, and
 relied on by any consumer that pins the version string, including a dialect that declares

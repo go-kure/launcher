@@ -2,7 +2,6 @@ package oam
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -10,29 +9,19 @@ import (
 	"github.com/go-kure/launcher/pkg/errors"
 )
 
-// The two flat call sites (kurel parameters, capability rendering properties)
-// share the PropertySchema vocabulary but support only its flat subset. Since
-// PropertySchema is now YAML-decodable, its rich fields (enum/properties/items/
-// additionalProperties) would decode silently at these sites — where strict
-// KnownFields(true) parsing previously rejected them as unknown. A custom
-// UnmarshalYAML bypasses the parent decoder's KnownFields, so these allow-sets
-// restore that strictness by key presence (not by decoded value, which cannot
+// A kurel parameter shares the PropertySchema vocabulary but supports only its
+// flat subset. Since PropertySchema is YAML-decodable, its rich fields
+// (enum/properties/items/additionalProperties) would decode silently there, where
+// strict KnownFields(true) parsing would reject them as unknown. A custom
+// UnmarshalYAML bypasses the parent decoder's KnownFields, so this allow-set
+// restores that strictness by key presence (not by decoded value, which cannot
 // distinguish an omitted field from a zero value like `additionalProperties: false`).
-var (
-	kurelParamKeys = map[string]struct{}{
-		"name": {}, "type": {}, "required": {}, "default": {}, "description": {},
-	}
-	capabilityPropKeys = map[string]struct{}{
-		"type": {}, "required": {}, "default": {}, "description": {},
-	}
-	renderingKeys = map[string]struct{}{
-		"properties": {},
-	}
-)
+var kurelParamKeys = map[string]struct{}{
+	"name": {}, "type": {}, "required": {}, "default": {}, "description": {},
+}
 
 // allowedFields renders an allow-set as a sorted, comma-joined list for error
-// messages, so each call site names its own accepted keys (e.g. "properties" at
-// the rendering level vs. the flat vocabulary at the property level).
+// messages.
 func allowedFields(allowed map[string]struct{}) string {
 	keys := make([]string, 0, len(allowed))
 	for k := range allowed {
@@ -109,59 +98,5 @@ func (p *ParameterDecl) UnmarshalYAML(node *yaml.Node) error {
 	}
 	p.Name = y.Name
 	p.PropertySchema = y.PropertySchema
-	return nil
-}
-
-// UnmarshalYAML decodes a capability rendering schema, validating both levels: the
-// rendering mapping accepts only `properties`, and each property accepts only the
-// flat vocabulary. Absent/empty/null rendering and `properties: null` yield an
-// empty schema; a null property value (`foo: null`) is retained as an empty
-// PropertySchema so the property stays known to applyDefinitionSchema.
-func (r *CapabilityRenderingSchema) UnmarshalYAML(node *yaml.Node) error {
-	r.Properties = nil // reset so decoding into a reused value is correct
-	node = resolveAlias(node)
-	if isYAMLNull(node) {
-		return nil
-	}
-	if err := rejectUnsupportedSchemaKeys(node, renderingKeys, "rendering"); err != nil {
-		return err
-	}
-
-	var propsNode *yaml.Node
-	for i := 0; i+1 < len(node.Content); i += 2 {
-		if node.Content[i].Value == "properties" {
-			propsNode = node.Content[i+1]
-			break
-		}
-	}
-	propsNode = resolveAlias(propsNode)
-	if propsNode == nil || isYAMLNull(propsNode) {
-		return nil
-	}
-	if propsNode.Kind != yaml.MappingNode {
-		return errors.Errorf("rendering.properties must be a mapping")
-	}
-
-	props := make(map[string]PropertySchema, len(propsNode.Content)/2)
-	for i := 0; i+1 < len(propsNode.Content); i += 2 {
-		keyNode := propsNode.Content[i]
-		if keyNode.Kind != yaml.ScalarNode {
-			return errors.Errorf("rendering.properties keys must be scalars")
-		}
-		name := keyNode.Value
-		valNode := resolveAlias(propsNode.Content[i+1])
-		ctx := "rendering property " + strconv.Quote(name)
-		if err := rejectUnsupportedSchemaKeys(valNode, capabilityPropKeys, ctx); err != nil {
-			return err
-		}
-		var ps PropertySchema
-		if !isYAMLNull(valNode) {
-			if err := valNode.Decode(&ps); err != nil {
-				return err
-			}
-		}
-		props[name] = ps
-	}
-	r.Properties = props
 	return nil
 }

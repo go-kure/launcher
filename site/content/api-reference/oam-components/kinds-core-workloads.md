@@ -2495,7 +2495,7 @@ fetch checks every redirect hop, so a stored copy is checked on every host), and
 as manifests; otherwise the url is fetched, and a fetch that succeeds is handed to the source
 with the hosts it went to. An error of the source never changes the result; a copy it serves
 is the caller's word for what the url holds, and the component checks it as it checks a fetched body. See
-[Policy defaults and capability system](/site/content/api-reference/oam/policy-and-capability.md#policy-defaults--enforcement).
+[Policy defaults and classes](/site/content/api-reference/oam/policy-and-capability.md#policy-defaults--enforcement).
 
 ### Example
 

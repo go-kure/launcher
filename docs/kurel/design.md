@@ -1247,11 +1247,7 @@ the `pvc`, `certificate` and `expose` traits take `class`, and the engine resolv
 (`pkg/oam/class.go`). The `external-secret` trait names a ClusterSecretStore class by its own name,
 as `store`, or takes the default one. A `Model` or `Trait`
 document may declare a class input and pass it to `class`, and passes a store name to `store`
-through a `string` input (`pkg/oam/model`). Elsewhere the profile
-entry is still selected by key name: the engine reads a trait property named `scope` on any
-trait (`pkg/oam/transform.go`, `buildCapabilityKey`), no built-in trait declares it
-and `pvc`, `certificate`, `external-secret`, `expose`, `ingress`, `httproute` and `volsync` refuse it, and a missing entry silently gets the default one (`pkg/oam/transform.go`,
-`resolveCapability`).
+through a `string` input (`pkg/oam/model`).
 
 **Exposure and TLS: two modes per Gateway class.** An Ingress holds its host names and the name of
 its TLS Secret in the application's namespace. With Gateway API, the platform team runs a Gateway,
@@ -1524,9 +1520,8 @@ facts are part of the vocabulary:
 - **Policy is not a fact.** `spec.policy` (§5.6) comes only from the platform file; the values can
   never override it.
 
-**Not in this format**, although today's profile has them: `gitopsEngine`, which only validation
-reads (`pkg/oam/validate.go`); `capabilities`, which `classes` replaces; and the class group words
-`pvc`, `expose`, `certificate` and `external-secret`.
+**Not in this format**, although today's profile has it: `gitopsEngine`, which only validation
+reads (`pkg/oam/validate.go`).
 
 ### 5.2 One profile, usable by a platform service as it is
 
@@ -2728,8 +2723,8 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 3 | Model engine | Features: the group key `enabledByDefault`, the reserved field `enabled`, the implied `requiredWhen` on the group's required fields, the guard check for reads of those fields, `exclusive` counting enabled features. | built (go-kure/launcher#2072), `pkg/oam/model/feature.go`, `guard.go` |
 | 4 | Model engine | `spec.checks` in `Model`, `Trait` and `Package`. | new |
 | 5 | Models | `spec.traitsTo`; forward outer traits; object-wide traits to every component of any model. A code comment at the routing site names the routing table per trait kind as the planned extension (§6.2). | built (go-kure/launcher#2058), `pkg/oam/model/traits.go` |
-| 6 | Profile | Add `apis` (three precisions) and `facts` (well-known, and `custom`); replace `capabilities` by `classes`, a list of entries with `name`, full `type`, `serves`, `default` and the type's settings (`namespace`, `tls`, `hostnames` on a Gateway; `zones` on an issuer; `keyPattern` on a store); a class's type counts as a served API; the `reloader` section; the `metrics` section with `trafficFrom`; remove `gitopsEngine`. | `pkg/oam/profile.go` |
-| 7 | Traits, schema | The schema type `class` with `of`, on trait properties, model properties and package inputs. Each built-in trait declares its class property this way; `scope` and the `CapabilityDefaults` key lists go. Aliases from the vocabulary per API kind; the fallback table; an alias outside the list is a load error. Alias `shared` sets ReadWriteMany unless `accessModes` is written. The `pvc` trait gains `mountPath` and mounts its claim, as `configmap` does. `postgresql` gains `storage.class`. | the class properties of the built-in traits are built (go-kure/launcher#2076), `pkg/oam/class.go`; `pkg/oam/transform.go`, `pkg/oam/builtin/components/persistentvolumeclaim.go`; the `pvc` trait's mount is in `pkg/oam/builtin/traits/pvc_mount.go` |
+| 6 | Profile | Add `apis` (three precisions) and `facts` (well-known, and `custom`); replace `capabilities` by `classes`, a list of entries with `name`, full `type`, `serves`, `default` and the type's settings (`namespace`, `tls`, `hostnames` on a Gateway; `zones` on an issuer; `keyPattern` on a store); a class's type counts as a served API; the `reloader` section; the `metrics` section with `trafficFrom`; remove `gitopsEngine`. | partly: `apis`, `facts`, `classes` and `metrics` are built and `capabilities` is gone; `gitopsEngine` is still accepted (`pkg/oam/profile.go`, `profile_classes.go`) |
+| 7 | Traits, schema | The schema type `class` with `of`, on trait properties, model properties and package inputs. Each built-in trait declares its class property this way; `scope` and the `CapabilityDefaults` key lists go. Aliases from the vocabulary per API kind; the fallback table; an alias outside the list is a load error. Alias `shared` sets ReadWriteMany unless `accessModes` is written. The `pvc` trait gains `mountPath` and mounts its claim, as `configmap` does. `postgresql` gains `storage.class`. | the class properties of the built-in traits are built (go-kure/launcher#2076), and `scope` and the key lists are gone, `pkg/oam/class.go`; `pkg/oam/transform.go`, `pkg/oam/builtin/components/persistentvolumeclaim.go`; the `pvc` trait's mount is in `pkg/oam/builtin/traits/pvc_mount.go` |
 | 8 | Build | Check final objects against `apis` and the class types; one namespace; refuse fetches, the Helm kinds and Flux's Helm objects in a package build; check each route host against the Gateway class's `hostnames` or the issuer class's `zones`, by TLS mode. | partly: the checks a package build will call are in `pkg/oam/package_build.go`; no command runs them, and the route host check is new |
 | 9 | Package | The new `Package` document; the any-layout loader; the `platform.hasAPI`, `platform.hasClass` (API kind and alias), `platform.domain` and `platform.fact` functions with literal arguments; `files` (text and base64, inline and on disk), `examples` (with profile, name and namespace), `self.*`; preset groups selected by the value `presets`, with the no-overlap check, and presets that fill only enabled features; the `secrets` value with `store`, `secretName`, `remoteKey` and `properties`; the `facts` value, which may add a fact the profile does not state and is refused for a fact the profile states, with the source of each fact in the report. | `pkg/oam/package.go` |
 | 10 | Library | `Load` (with the digest, row 25), `LoadDocuments`, `Describe`, `Expand`, `Build`, the report, the conformance suite; the fill check. `kurel describe` consumes `Describe` and the report. | `pkg/kurel/render.go` |

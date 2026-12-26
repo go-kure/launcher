@@ -50,7 +50,7 @@ func (h *SecretHandler) applyLiteral(trait *oam.Trait, app *stack.Application, b
 	// Nothing else is read beside the values, so a property a rule set as well
 	// would be lost without a word.
 	for _, key := range slices.Sorted(maps.Keys(trait.Properties)) {
-		if key == "name" || (key == "keys" && declaresNoKey(trait.Properties[key])) || oam.IsEngineTraitProperty(key) {
+		if key == "name" || (key == "keys" && declaresNoKey(trait.Properties[key])) {
 			continue
 		}
 		return errors.Errorf("secret trait %q: a trait given literal values takes no property %q", name, key)

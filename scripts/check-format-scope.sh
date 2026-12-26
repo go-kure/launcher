@@ -19,7 +19,6 @@
 # The acceptance set (v1) is the code that decides which documents parse:
 #   pkg/oam/validate.go    type allowlists (components, traits, policies, parameters)
 #   pkg/oam/types.go       the app.yaml model
-#   pkg/oam/capability.go  capability declarations
 #   pkg/oam/parser.go      the parse entry point
 #   pkg/oam/authored.go    how every reader of an authored document reads its YAML
 #   pkg/oam/package.go     the kurel.yaml document type
@@ -39,7 +38,7 @@
 #   pkg/oam/component_label_vm.go          the VictoriaMetrics operator kinds' rows of that check
 #   pkg/oam/lowering_raw.go                the raw lowering path a downstream lowering consumer runs;
 #                                          kurel's app.yaml path does not
-#   pkg/oam/transform.go                   the transform: unknown types, missing capabilities, defaults
+#   pkg/oam/transform.go                   the transform: unknown types, missing classes, defaults
 #   pkg/oam/pod_check.go                   the pod check after each trait: which trait-written pods are refused
 #   pkg/oam/resolver.go                    the kurel.yaml parameters and the --values/--set values
 #   pkg/oam/typeid.go                      the name@version grammar and type-reference lookup
@@ -51,7 +50,7 @@
 #   pkg/oam/object_metadata.go             the authored labels and annotations properties
 #   pkg/oam/object_name.go                 the authored objectName property
 #   pkg/oam/part_selector.go               a selector that has two parts with pods to choose from
-#   pkg/oam/flatschema.go                  the parameter and capability-rendering schema documents
+#   pkg/oam/flatschema.go                  the parameter schema documents
 #   pkg/oam/featuregates.go                spec.kubernetesVersion and the feature-gate lookup
 #   pkg/oam/service_name_gate.go           a Service name that starts with a digit
 #   pkg/oam/ordering.go                    ordering tiers, dependencies and cycles
@@ -127,7 +126,6 @@ SCOPE_TAIL_RE='^!?: '
 ACCEPT_PATHS=(
   pkg/oam/validate.go
   pkg/oam/types.go
-  pkg/oam/capability.go
   pkg/oam/parser.go
   pkg/oam/authored.go
   pkg/oam/package.go

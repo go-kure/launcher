@@ -69,23 +69,18 @@ func Render(t *oam.Transformer, in RenderInput) (*RenderResult, error) {
 	}
 	t.SetWarningHandler(warn)
 
-	evaluatedProfile, err := t.EvaluateProfile(in.Profile)
-	if err != nil {
-		return nil, errors.Wrapf(err, "evaluating profile %q", in.ProfileSource)
-	}
+	profile := in.Profile.Spec
 
 	// Strictness stops at the envelope without this: ParseWithExtraTypes decodes with
 	// KnownFields(true), but every Properties field is map[string]any, so a component
 	// or trait property no handler declares was accepted and silently dropped
 	// (go-kure/launcher#408).
 	//
-	// It runs HERE, and the order is load-bearing twice over. It follows
+	// It runs HERE, and the order is load-bearing. It follows
 	// ResolveParameters: a package-mode document authors `${...}` placeholders
 	// that are still bare strings until parameters are substituted, so checking before
 	// that point would fail an integer- or boolean-typed property on the placeholder's
-	// own type. And it follows EvaluateProfile: a trait a capability binding matches is
-	// checked for nested Required on the properties the rendering merges into, so the
-	// evaluated bindings must exist (go-kure/launcher#765).
+	// own type.
 	//
 	// The profile's kubernetesVersion, when it states one, makes the same pass refuse
 	// an authored field whose Kubernetes feature gate is off by default at that release
@@ -93,32 +88,31 @@ func Render(t *oam.Transformer, in RenderInput) (*RenderResult, error) {
 	// a gate off that the release would enable (go-kure/launcher#1231). A profile
 	// without a version is judged as before.
 	var target *oam.KubernetesVersion
-	if v, ok := evaluatedProfile.Spec.TargetVersion(); ok {
+	if v, ok := profile.TargetVersion(); ok {
 		target = &v
 	}
 	//
 	// The validator returns the document it validated, with the nested nulls stripped
 	// and the values normalized, and leaves the input alone: Transform takes that copy, since
 	// it does not strip or normalize authored properties itself (go-kure/launcher#1282).
-	validated, err := t.ValidateAuthoredPropertiesForTargetWithGates(in.Application, evaluatedProfile.Spec.Capabilities, target, evaluatedProfile.Spec.FeatureGates)
+	validated, err := t.ValidateAuthoredPropertiesForTargetWithGates(in.Application, target, profile.FeatureGates)
 	if err != nil {
 		return nil, errors.Wrapf(err, "validating application file %q", in.ApplicationSource)
 	}
 
 	ctx := oam.TransformContext{
-		ClusterID:    in.ClusterID,
-		Namespace:    in.Namespace,
-		Capabilities: evaluatedProfile.Spec.Capabilities,
-		Classes:      evaluatedProfile.Spec.Classes,
-		Metrics:      evaluatedProfile.Spec.Metrics,
-		Domain:       kurelDomain,
-		PackageName:  in.PackageName,
-		AppVersion:   in.PackageVersion,
+		ClusterID:   in.ClusterID,
+		Namespace:   in.Namespace,
+		Classes:     profile.Classes,
+		Metrics:     profile.Metrics,
+		Domain:      kurelDomain,
+		PackageName: in.PackageName,
+		AppVersion:  in.PackageVersion,
 		// The same release the gate pass judged the authored properties by: the
 		// objects generated from them are held to it too (go-kure/launcher#1230).
 		TargetVersion: target,
 		// The profile's spec.featureGates ride with it (go-kure/launcher#1231).
-		FeatureGates: evaluatedProfile.Spec.FeatureGates,
+		FeatureGates: profile.FeatureGates,
 	}
 
 	cluster, err := t.Transform(validated, ctx)

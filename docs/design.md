@@ -120,7 +120,7 @@ OAM YAML input (app.yaml + cluster.yaml)
          ▼
 ┌───────────────────┐
 │  Handler Registry  │  ComponentHandler + TraitHandler per OAM type
-│  + Transformer    │  TransformContext carries ClusterID, Namespace, Policy, Capabilities
+│  + Transformer    │  TransformContext carries ClusterID, Namespace, Policy, Classes
 └────────┬──────────┘
          │ ApplicationConfig per component
          ▼
@@ -223,7 +223,7 @@ Launcher defines its own OAM types under `launcher.gokure.dev/v1alpha1`. These a
 |------|-----------|---------|
 | `Application` | `launcher.gokure.dev/v1alpha1` | Bundle of components + traits to deploy |
 | `Package` | `launcher.gokure.dev/v1alpha1` | Kurel package metadata and parameter schema |
-| `ClusterProfile` | `launcher.gokure.dev/v1alpha1` | Platform trait implementation map + capability list |
+| `ClusterProfile` | `launcher.gokure.dev/v1alpha1` | What the platform states about a cluster: served APIs, facts and classes |
 
 Launcher does **not** use `core.oam.dev/v1beta1`. That API group belongs to KubeVela's CRD-based runtime. Launcher is a compile-time tool with its own types.
 
@@ -239,7 +239,7 @@ PR go-kure/launcher#58 closed issues go-kure/launcher#36 (package spec), go-kure
 |---|---|---|
 | API group and version | `launcher.gokure.dev/v1alpha1` for all native docs | `design-gvk.md` |
 | Parser strictness | Strict — unknown fields are a build error | `design-gvk.md` |
-| ClusterProfile format | A capability binding in `cluster.yaml` carries `rendering` only; no `parameters` | `design-cluster-profile.md` |
+| ClusterProfile format | `cluster.yaml` states `apis`, `facts` and `classes`; nothing else in it gives a trait or component a platform value | `design-cluster-profile.md` |
 | Parameter syntax | **Option A** — `${var}` placeholders; typed schema in `kurel.yaml` | `options-param-syntax.md` |
 | Policy interface | **Option A** — typed accessor interface (23 methods) | `options-policy-interface.md` |
 | Package composition | **Deferred to Phase 2** — no optional sections in Phase 1 | `options-package-composition.md` |
@@ -248,7 +248,6 @@ PR go-kure/launcher#58 closed issues go-kure/launcher#36 (package spec), go-kure
 
 | Concern | Decision | Document |
 |---|---|---|
-| Capability rendering schema | Typed Go struct per handler + reflection-derived JSON Schema; `ValidateAndApplyDefaults` interface; custom `CapabilityDefinition` document kind deferred to Phase 2/3 | `design-capability-schema.md` |
 | `pkg/patch` disposition | **Keep** as a supported, standalone library for post-generation resource modification (JSONPath ops, TOML/YAML patch dialects, strategic-merge patch, conflict detection). Deliberately not part of the `kurel build` pipeline — that pipeline is closed through explicit registration (parameters plus registered component, trait, and lowering-rule handlers), not universally typed. Designated implementation for interactive patch mode (go-kure/launcher#18); not a conditional-composition mechanism (go-kure/launcher#39 does not depend on it) | `pkg/patch/README.md` |
 | Type-name reservation | Covenant: a type name in use by a dialect extending launcher's model is reserved; launcher takes it only by upstreaming the feature with the same semantics; every version of a name (`name@v2`; the `<family>.v<N>` spelling is retired) is reserved with it; enforcement is review discipline, not CI | `design-gvk.md` |
 | Document-format lifecycle | Before the first stable GA release, no stability promise: fixes, features and removals may change or newly reject documents under `launcher.gokure.dev/v1alpha1`, signalled by a `format` changelog entry; from that release on, additive-only under one long-lived string (same test: existing docs stay valid and compile the same), and a breaking change moves the apiVersion; no in-document format counter | `design-gvk.md` |
@@ -323,11 +322,11 @@ type EnvironmentPolicy interface {
 
 **Phase 1: OAM Core** (go-kure/launcher#31)
 - `pkg/oam`: types, parser, validator (go-kure/launcher#43)
-- `pkg/oam`: handler interfaces (ComponentHandler, TraitHandler, CapabilityAware) (go-kure/launcher#44)
-- `pkg/oam`: ClusterProfile and CapabilityBinding types (go-kure/launcher#45)
+- `pkg/oam`: handler interfaces (ComponentHandler, TraitHandler) (go-kure/launcher#44)
+- `pkg/oam`: ClusterProfile types (go-kure/launcher#45)
 - `pkg/oam`: EnvironmentPolicy interface, Enforceable interface, NoopPolicy (go-kure/launcher#46)
 - `pkg/oam`: OAM runtime skeleton (Transformer, handler registry, TransformContext) (go-kure/launcher#47)
-- `pkg/oam`: transform pipeline (capability wiring, policy application) (go-kure/launcher#53)
+- `pkg/oam`: transform pipeline (class resolution, policy application) (go-kure/launcher#53)
 - Fixture parity and regression coverage (go-kure/launcher#54)
 
 **Phase 1b / Vertical Slice (complete): First end-to-end kurel build** (go-kure/launcher#56)

@@ -17,9 +17,6 @@ type SourceKind string
 const (
 	// SourceAuthored is a value in the properties the caller passed.
 	SourceAuthored SourceKind = "authored"
-	// SourceCapability is a value a ClusterProfile capability binding supplied;
-	// Source.Ref is the binding's key.
-	SourceCapability SourceKind = "capability"
 	// SourceCopied is a value of an element a lowering rule emitted that the rule
 	// received and passed on at the same path: the value its input held there.
 	// Source.Ref is the rule's identity (Origin.Rule), Source.From the kind the value
@@ -38,8 +35,7 @@ const (
 	// one: a default a handler or a step after the policy chose, as opposed to one the
 	// environment policy supplied (SourcePolicy). Source.Ref names the fill, for
 	// example "postgresql.enablePDB". The path is the one the author would have
-	// written, so it is not in the properties the handler received. It is not the
-	// "handler-default" Detail, which says a trait handler filled a capability rendering.
+	// written, so it is not in the properties the handler received.
 	SourceBuiltin SourceKind = "builtin"
 	// SourceClass is a value taken from a class of the Cluster Profile: the name
 	// of a class, or what an alias implies (accessModes under `shared`).
@@ -52,44 +48,26 @@ const (
 type Source struct {
 	Kind SourceKind `json:"kind" yaml:"kind"`
 	// Ref names the lowering rule of a SourceCopied or SourceRendered value, the
-	// capability key that supplied a SourceCapability value, and the EnvironmentPolicy accessor
-	// that supplied a SourcePolicy value, and the fill that produced a SourceBuiltin
-	// value. For a
-	// value a component's nested filler supplied it is the capability the filler
-	// read, or the sorted keys joined by "," when it read several: the engine does
-	// not see which read produced which value.
+	// EnvironmentPolicy accessor that supplied a SourcePolicy value, the fill that
+	// produced a SourceBuiltin value, and the alias of a SourceClass value.
 	Ref string `json:"ref,omitempty" yaml:"ref,omitempty"`
 	// From says, for a SourceCopied value, which kind the value had in the rule's
-	// input: SourceAuthored, SourceCapability or SourceRendered (a value an earlier
+	// input: SourceAuthored, SourceClass or SourceRendered (a value an earlier
 	// rule built). A value copied through several rules carries the kind it had when
 	// it first entered them. Empty for every other kind, SourcePolicy and
 	// SourceBuiltin included.
 	From SourceKind `json:"from,omitempty" yaml:"from,omitempty"`
-	// Detail says, for a SourceCapability value whose profile went through
-	// EvaluateProfileWithProvenance, which step of the profile evaluation supplied
-	// it: "profile" (the profile document), "schema-default" (a CapabilityDefinition
-	// default) or "handler-default" (the trait handler's or lowering rule's
-	// ValidateAndApplyDefaults). A SourceCopied value whose From is SourceCapability
-	// keeps the Detail it had. For a SourcePolicy value it is "capped-to-limit" when
-	// the value is the author's limit, which the policy's request default would have
-	// exceeded, and empty otherwise. Empty means not determined, never "profile": it is
-	// empty for a profile evaluated with EvaluateProfile, for a binding built by
-	// hand, for a value a component's nested filler supplied, and for every kind
-	// but SourceCapability, the SourceCopied values taken from one, and SourcePolicy;
-	// a SourceBuiltin value has none.
+	// Detail is the ClassHow of a SourceClass value, and a SourceCopied value taken
+	// from one keeps it. For a SourcePolicy value it is "capped-to-limit" when the
+	// value is the author's limit, which the policy's request default would have
+	// exceeded, and empty otherwise. It is empty for every other kind.
 	Detail string `json:"detail,omitempty" yaml:"detail,omitempty"`
 }
 
-// The Source.Detail values.
-const (
-	detailProfile        = "profile"
-	detailSchemaDefault  = "schema-default"
-	detailHandlerDefault = "handler-default"
-	// DetailCappedToLimit is the Detail of a SourcePolicy value that is the author's
-	// limit: the policy's request default was above it (a request above its limit is
-	// refused by the API server), so the request was fixed at the limit.
-	DetailCappedToLimit = "capped-to-limit"
-)
+// DetailCappedToLimit is the Detail of a SourcePolicy value that is the author's
+// limit: the policy's request default was above it (a request above its limit is
+// refused by the API server), so the request was fixed at the limit.
+const DetailCappedToLimit = "capped-to-limit"
 
 // PropertySource is the source of one leaf property of a component or a trait.
 type PropertySource struct {
@@ -150,54 +128,6 @@ func (t *Transformer) TransformWithProvenance(app *Application, ctx TransformCon
 		return nil, nil, nil, err
 	}
 	return cluster, result, rec.report(app.Metadata.Name), nil
-}
-
-// EvaluateProfileWithProvenance is EvaluateProfile plus, on each returned
-// CapabilityBinding, the origin of every leaf of its rendering: the profile
-// document, a CapabilityDefinition default or a handler default. TransformWithProvenance
-// reads it and reports it as Source.Detail. The profile and the renderings it returns
-// are exactly those EvaluateProfile returns; the origin is an unexported field that
-// serialization ignores. A profile evaluated by EvaluateProfile, or a binding built by
-// hand, yields an empty Detail.
-func (t *Transformer) EvaluateProfileWithProvenance(profile *ClusterProfile) (*ClusterProfile, error) {
-	return t.evaluateProfile(profile, true)
-}
-
-// defaultSteps holds snapshots of one rendering: as the profile gave it and as the
-// schema-defaults step left it. A handler rewrites the rendering it is handed in
-// place, so both are taken before the next step runs, never kept as references.
-type defaultSteps struct {
-	profile propIndex
-	schema  propIndex
-}
-
-// binding returns the evaluated binding for final, with its leaf origins when stamp.
-func (s defaultSteps) binding(final map[string]any, stamp bool) CapabilityBinding {
-	b := CapabilityBinding{Rendering: final}
-	if stamp {
-		b.detail = s.detail(final)
-	}
-	return b
-}
-
-// detail names, for each leaf of final, the step that supplied it. A leaf the schema
-// step left as it found it is the profile's, a leaf that step added or changed is the
-// schema's; a leaf the handler step added or changed is the handler's. A handler can
-// rewrite a leaf the profile gave (an empty value it replaces with its own),
-// so presence alone does not decide.
-func (s defaultSteps) detail(final map[string]any) map[string]string {
-	out := map[string]string{}
-	eachLeaf("", final, func(path string, v any) {
-		switch {
-		case !s.schema.holds(path, v):
-			out[path] = detailHandlerDefault
-		case s.profile.holds(path, v):
-			out[path] = detailProfile
-		default:
-			out[path] = detailSchemaDefault
-		}
-	})
-	return out
 }
 
 // propIndex is a snapshot of one property map for comparing it with what a later step
@@ -744,25 +674,6 @@ func (r *provenanceRecorder) report(application string) *Provenance {
 // path, which allocates.
 type ownerRecorder struct {
 	entries map[string]Source
-	// ref is the capability key the rendering being merged came from, and detail
-	// the origin of its leaves by path (nil when its profile was not evaluated with
-	// provenance).
-	ref    string
-	detail map[string]string
-}
-
-// bind sets the capability key later capability entries name, and the origin of the
-// bound rendering's leaves.
-func (r *ownerRecorder) bind(ref string, detail map[string]string) {
-	if r != nil {
-		r.ref = ref
-		r.detail = detail
-	}
-}
-
-// capability is the source of the value at path that the bound rendering supplied.
-func (r *ownerRecorder) capability(path string) Source {
-	return Source{Kind: SourceCapability, Ref: r.ref, Detail: stampFor(r.detail, path)}
 }
 
 // authored records every leaf of props as authored.
@@ -886,49 +797,6 @@ func nearestSource(sources map[string]Source, path string) (Source, bool) {
 	return agreed, have
 }
 
-// seedCapability records every leaf of a rendering, before its merge with the
-// authored properties decides which survive. The merge visits authored keys only,
-// so a rendering key the author never mentions has no event of its own.
-func (r *ownerRecorder) seedCapability(rendering map[string]any) {
-	if r == nil {
-		return
-	}
-	eachLeaf("", rendering, func(path string, _ any) {
-		r.entries[path] = r.capability(path)
-	})
-}
-
-// replaceCapability is replace for a value copied from the rendering of capability
-// ref at the same path: each leaf carries its own origin from detail, because an
-// object can hold leaves of different origins.
-func (r *ownerRecorder) replaceCapability(path string, v any, ref string, detail map[string]string) {
-	if r == nil {
-		return
-	}
-	r.dropUnder(path)
-	eachLeaf(path, v, func(p string, _ any) {
-		r.entries[p] = Source{Kind: SourceCapability, Ref: ref, Detail: stampFor(detail, p)}
-	})
-}
-
-// stampFor returns the origin recorded for the leaf at path. When the component's
-// schema check expanded a typed collection the profile stamped as one leaf (a
-// map[string]string at class becomes class.tier), the descendant has no stamp of its
-// own and takes the one on its nearest stamped ancestor. No stamp stays empty: not
-// determined.
-func stampFor(detail map[string]string, path string) string {
-	if d, ok := detail[path]; ok {
-		return d
-	}
-	best := ""
-	for q := range detail {
-		if q != "" && len(q) > len(best) && pathWithin(path, q) {
-			best = q
-		}
-	}
-	return detail[best]
-}
-
 // policy records a default the config's ApplyPolicy applied at path: the value is
 // the policy's, and the properties do not hold it. The site decided that the
 // author left it out, so it replaces whatever is recorded at path. Two writers of
@@ -1031,20 +899,6 @@ func (r *ownerRecorder) replace(path string, v any, src Source) {
 	})
 }
 
-// recursed closes the recursive branch of a merge at path: res is the merged
-// object, am the authored one. An empty object is its own leaf, so a seeded
-// rendering leaf at path stands only while res is still empty; an empty res can
-// only be the authored object (and the rendering's) over nothing.
-func (r *ownerRecorder) recursed(path string, res map[string]any) {
-	if r == nil {
-		return
-	}
-	delete(r.entries, path)
-	if len(res) == 0 {
-		r.entries[path] = Source{Kind: SourceAuthored}
-	}
-}
-
 // dropUnder deletes every entry at or under path.
 func (r *ownerRecorder) dropUnder(path string) {
 	for p := range r.entries {
@@ -1056,8 +910,8 @@ func (r *ownerRecorder) dropUnder(path string) {
 
 // nestedFill attributes what a component's nested filler changed. before is the
 // snapshot of the properties it was handed, after the properties it returned; reads is
-// the set of capability keys it read during the call. A leaf that is new or holds a
-// different value is a capability leaf, a leaf that is gone has no entry. A leaf that
+// src is the source a changed leaf takes. A leaf that is new or holds a
+// different value takes src, a leaf that is gone has no entry. A leaf that
 // holds the value it had keeps its source, also when the filler handed the value back in
 // another shape: a collection it returned in pieces or whole takes the source of the
 // entry its value was recorded under (the collection's own, or all its elements' when

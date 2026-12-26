@@ -60,7 +60,7 @@ Reference.
 
 Every built-in component handler and component lowering rule implements
 `oam.ContractDescriber` (go-kure/launcher#789): family is the component type, version is
-`builtin.ContractVersion` (`v1alpha1`), no capability key is required and none is deprecated.
+`builtin.ContractVersion` (`v1alpha1`) and none is deprecated.
 Only `postgresql` declares `Prerequisites`: what its `backup` and `recovery` need in the
 cluster (see its entry under "Per-type highlights"). It is also the only one that declares
 `Readiness` (go-kure/launcher#1144), one entry for each kind it lowers into, each signal read
@@ -245,7 +245,7 @@ null names none. The walk and the guard read a value as the kind's decode reads 
 to: a Go caller's named map type is walked as a map, and a named string type holding `""` names none. A filled path is reported as `builtin` in the provenance report, with the reference
 `<type>.<path>`, and a value the author wrote as `copied` from `authored`, with the rule as its reference. The rule
 returns `true` from `EmitsAuthoredComponents` (`oam.AuthoredComponentEmitter`), so the engine treats the kind
-component it emits as the kind's own authored component: the kind's capability fill (a StatefulSet claim
+component it emits as the kind's own authored component: the kind's class fill (a StatefulSet claim
 template takes the Cluster Profile's default storage class) and its authored checks run as they do on the kind. The table, generated from the rows
 (`DerivedDefaultsTable`, held equal to this text by a test):
 

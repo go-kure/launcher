@@ -1,5 +1,5 @@
 ---
-title: "Policy defaults and capability system"
+title: "Policy defaults and classes"
 weight: 7
 ---
 
@@ -519,41 +519,15 @@ one) and some for the type as a whole (a
 type not named above, declare no bound yet: that says nothing about whether the policy holds
 them.
 
-## Capability system
+## Classes of the Cluster Profile
 
-A trait handler or trait lowering rule may be capability-aware (`CapabilityAware`): it says
-whether the `ClusterProfile` must bind its type, and the build fails without a binding it must
-have. No built-in trait requires one. The `ClusterProfile` provides the platform inputs, and
-`CapabilityDefinition` rendering schemas validate the bindings of custom capabilities
-(`SetStrictCapabilities(true)` turns warnings into errors).
-
-`Transformer.CapabilityValidated(typeName)` reports whether `EvaluateProfile`
-validates a capability rendering of that type. It returns true when a registered
-trait handler or trait lowering rule implements `ValidateAndApplyDefaults`, or
-when a non-built-in type has a `CapabilityDefinition` whose schema is applied.
-With none of those validators, `EvaluateProfile` passes the binding through
-unchecked. A `pvc`, `certificate`, `external-secret`, `expose`, `ingress`, `httproute` or
-`volsync` binding, scoped or not, is
-refused instead, by `EvaluateProfile` and by `Transform`: those traits take their class from the
-profile's `classes`.
-
-**Pre-GA behavior change**: `EvaluateProfile` now also checks a binding whose type has
-a `CapabilityDefinition` but no trait handler and no trait lowering rule. The schema
-applies its defaults and refuses a rendering that breaks it. Before, such a binding
-passed through unchecked. Built-in types stay exempt.
-
-**The key of a refused capability.** A refusal that names a capability in its text is
-wrapped in an `*oam.CapabilityError`, which `errors.As` finds in the error that
-`Transform`, `TransformWithPolicy`, `EvaluateProfile` and
-`ValidateAuthoredPropertiesWithCapabilities` return. Its `Capability` field is the key the text
-names, so a caller that adds context reads the field and never the message. The key is a
-`ClusterProfile` key, `<type>` or `<type>.<scope>`. Three refusals carry the Trait Kind instead,
-because they cannot see which binding matched: those by the policy's
-`ForbiddenCapabilities`, `AllowedCapabilities` and `RequiredCapabilities` lists (class
-`RefusalTraitCapability`). The error's `Error()` is the text
-the refusal had, and `errors.Is` and `errors.As` still reach what it wraps: a `*PropertyError`, a
-`*PolicyRefusal` under its `*ViolationError`, a `*TransformError` and `ErrMissingCapability`.
-**Breaking** only for a caller that compared the returned error with `==` or by type assertion.
+A `ClusterProfile` states what the cluster serves (`apis`), its `facts` and its `classes`, and
+nothing else in it gives a trait or a component a platform value. A profile that writes
+`capabilities`, an empty map included, is refused by `ParseClusterProfile`. A trait takes a
+class through a class property (see
+[Transform, extension and lowering](transform-and-lowering.md#transform--extension)), a
+component takes a default class through `ComponentClassFiller`, and a lowering rule reads one
+from its `LoweringContext`. Each choice is listed in `PolicyResult.Classes`.
 
 **A class the Cluster Profile does not give.** Such a refusal is an `*oam.MissingClassError`, and
 `errors.Is(err, oam.ErrMissingClass)` tells it from every other build failure. `Kinds` holds the
@@ -579,103 +553,6 @@ the text the refusal had before, and `errors.As` still finds the `*PropertyError
 class. The engine's class properties and `LoweringContext.ResolveClass` mark their refusals; a rule
 or handler that refuses on its own uses `oam.NewMissingClassError`. A handler reads the alias a
 trait wrote with `Trait.ClassAlias`.
-
-### Capability rendering: types and nulls
-
-A `CapabilityDefinition` rendering property uses the **flat** vocabulary —
-`string`, `integer`, `boolean`, or **no type at all**, which accepts any value.
-`LoadCapabilityDefinitions` rejects anything else at load time, and the value check
-rejects it too, so a definition built in Go and installed with
-`Transformer.SetCapabilityDefs` — which bypasses the loader — cannot silently accept
-every value for a property by declaring a type outside that set.
-
-An explicit `null` on this surface is **absence**, matching the contract the handler
-surface follows, rather than failing as a type error; the null key does not survive
-into the validated rendering. What happens next depends on `required` and `default`,
-checked in that order — `required` always wins, even over a declared default:
-
-- **required** — reported as required-and-missing. A declared default does not
-  rescue it; requiredness is checked first.
-- **optional, with a non-null default** — the declared default is substituted.
-- **optional, with no default** (or `default:` with no value, which likewise
-  declares **no default**, not a null one) — the key stays absent.
-
-This holds for a typed nil as well as an authored one, which matters precisely
-because `SetCapabilityDefs` takes Go-built definitions.
-
-A **declared default is type-checked against its own declared type**, on the same
-footing as a value the document supplies. Without that, a property was validated
-when the *document* supplied the value and unvalidated when the *schema* did — so a
-Go-built definition declaring `integer` with a `"three"` default injected that string
-into the rendering, past the check that exists to keep it out. Files were never
-exposed to this (`LoadCapabilityDefinitions` checks defaults at load); `SetCapabilityDefs`
-was, being the same bypass the type check above guards. A property declaring **no
-type** still accepts any default, unchanged.
-
-### Rendering merge: authored values and nulls
-
-A trait's matched capability rendering is merged under its properties: an authored
-value replaces the rendered one at that key, and keys the trait does not author keep
-the platform value. Where both hold an object, the merge recurses:
-authoring `resources: {limits: {cpu: 2}}` over a rendered
-`resources: {limits: {cpu: 1, memory: 1Gi}}` gives `{cpu: 2, memory: 1Gi}`, and an
-authored `{}` keeps the rendered object. A list, a value of another kind, and a
-rendered object built in Go with another type (`map[string]string`) are replaced
-whole. An authored `null` is absence here too, at any depth, so a `null` over a key
-the rendering supplies takes the platform value. A `null` under a key the rendering
-lacks is left as authored. **Pre-GA output changes**: the authored `null` used to
-replace the rendered value, so the handler saw the key unset;
-an authored object used to replace the rendered object whole, dropping its sibling
-keys. This holds for every unsealed trait with a rendering, on both the
-dispatch path and an unsealed trait lowering rule's input.
-
-Authored validation checks nested `Required` on the merged properties too
-(`ValidateAuthoredPropertiesWithCapabilities`), so a partial
-override that omits a required nested key the rendering supplies is accepted. The
-profile-less `ValidateAuthoredProperties` still refuses it.
-
-A component handler that implements `ComponentCapabilityDefaults` (see [Transform &
-extension](transform-and-lowering.md#transform--extension)) gets the same precedence for the properties it lists, and only those.
-Each value it fills is then validated against the component's own `PropertySchema`:
-a value the trait handler's schema accepted can still be
-refused here, with an error naming the component, the capability and the property
-(`component "data": capability "store" defaults: properties.tier: expected
-string, got int`). A component with no schema relies on the trait side, and its
-fill is refused when the component has no schema and no trait handler or trait
-lowering rule for the capability's type validates the rendering, meaning it
-implements `ValidateAndApplyDefaults`, or the type is not built in and has a
-`CapabilityDefinition` applied. A type with no handler, no rule
-and no applicable `CapabilityDefinition`, whose binding `EvaluateProfile` never checks,
-is refused there too. The
-error names the component, the capability and the rendering keys. **Pre-GA input
-change**: a fill that used to reach a component unvalidated is now refused when
-nothing validates it, and a value the component's schema does not accept is refused.
-No built-in component implements `ComponentCapabilityDefaults`.
-
-Both merges copy the rendering value they hand out, keeping its Go type: a `3` the
-profile decoded as `int` reaches the handler as `int`, and an `int64` above 2^53 keeps
-its exact value. The copy used to be a JSON round trip, which
-turned every number into `float64`. A `ComponentCapabilityDefaults` fill is then
-normalized by the component's schema check like any validated property: a
-`map[string]string` under an object property reaches the handler as
-`map[string]any`, and a `uint32` or named integer under an integer property as
-`int`. The profile's own value is left as it was. A rendering value therefore obeys
-the same rule as a value a lowering rule writes with `RenderReserved`: a string, boolean, finite
-number, list or string-keyed object, nested to any depth. `TransformWithPolicy`
-checks every binding in `TransformContext.Capabilities` before building anything,
-whether or not a document uses it, and refuses the transform with an error naming
-the capability key and the top-level rendering key
-(`capability "volsync" rendering key "limits": …`). A `null` top-level value is not
-refused: it reads as absent. **Pre-GA input change**: these renderings built before
-and are now refused:
-
-- a `null` below the top level (`limits: {cpu: null}`), which the round trip kept;
-- `NaN` or `±Inf` (YAML `.nan`, `.inf`, `-.inf`), on which the round trip failed and
-  the trait merge then handed out the profile's own value;
-- in a Go-built `TransformContext.Capabilities`, any other Go type (a struct, a
-  pointer, a channel, a function, a map whose keys are not strings): the round trip
-  converted a struct or pointer to its JSON form, and failed on a channel or
-  function, which the trait merge then handed out uncopied.
 
 This is a large internal builder surface; the tables on this page and in [Transform, extension and lowering](transform-and-lowering.md#transform--extension) cover the entry points.
 See [pkg.go.dev](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam) for the full

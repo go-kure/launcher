@@ -25,8 +25,8 @@ without one, none.
 ## What it does
 
 `Render`, in order: sets the warning handler on the transformer;
-evaluates the profile; checks the authored properties against the schema each handler declares
-(`ValidateAuthoredPropertiesForTargetWithGates`); transforms with the profile's capabilities, `classes`
+checks the authored properties against the schema each handler declares
+(`ValidateAuthoredPropertiesForTargetWithGates`); transforms with the profile's `classes`
 (go-kure/launcher#2074) and `metrics`, from which a component with `monitoring` behind a NetworkPolicy gets
 `<component>-allow-metrics` (go-kure/launcher#2077); refuses a layout augmenter a handler cannot
 honour; generates the applications; checks them for two objects with one identity; warns for forced volumes;

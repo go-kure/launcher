@@ -6,14 +6,14 @@ const clusterIssuerAnnotation = "cert-manager.io/cluster-issuer"
 
 // sslRedirectAnnotation / forceSSLRedirectAnnotation are the nginx-ingress
 // annotations the expose trait writes from its sslRedirect / forceSslRedirect
-// properties (platform default via capability rendering, override-able inline).
+// properties (platform default from the class, override-able inline).
 const (
 	sslRedirectAnnotation      = "nginx.ingress.kubernetes.io/ssl-redirect"
 	forceSSLRedirectAnnotation = "nginx.ingress.kubernetes.io/force-ssl-redirect"
 )
 
 // nginx external-auth (oauth2-proxy) annotations the expose trait writes from its
-// allowedGroups / authSigninURL properties plus the capability auth-url / auth-response-headers.
+// allowedGroups / authSigninURL properties plus the class's auth-url / auth-response-headers.
 const (
 	authURLAnnotation             = "nginx.ingress.kubernetes.io/auth-url"
 	authSigninAnnotation          = "nginx.ingress.kubernetes.io/auth-signin"

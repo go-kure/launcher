@@ -21,7 +21,7 @@ A consumer passes its own `*oam.Transformer`. The probes bring their own policie
 | `Probe`, `Fill` | One document, and one fill it shows: path, source in each state, and the value an author can write for it. |
 | `ProbePolicy()`, `NoPolicy()` | The two policy states. |
 | `Run(tr, components, policy)` | Validate, transform with provenance, generate: the report and the marshalled objects. |
-| `RunWith(tr, components, policy, caps, classes...)` | `Run` with the capability bindings and the Cluster Profile classes the transform runs with. A probe states its own in `Probe.Capabilities` and `Probe.Classes`, which the checks pass. |
+| `RunWith(tr, components, policy, classes...)` | `Run` with the Cluster Profile classes the transform runs with. A probe states its own in `Probe.Classes`, which the checks pass. |
 | `CheckDeclaredDefaults` | Check A. |
 | `CheckReportedFillsAreReal` | Check B. |
 | `CheckProbePolicyCoversEveryDefault` | Check E. |
@@ -75,8 +75,8 @@ document with no policy runs one replica, where the topology-spread trait it swi
 no constraints and the report holds no entry; the document with the policy runs two and
 holds it), and `provider` and, without a policy default, `replicas` on `postgresql`.
 
-The trait probes put one trait on a raw deployment, with the capability bindings
-(`Probe.Capabilities`) and Cluster Profile classes (`Probe.Classes`) the transform runs with, and name the fills the report holds under the trait
+The trait probes put one trait on a raw deployment, with the Cluster Profile classes
+(`Probe.Classes`) the transform runs with, and name the fills the report holds under the trait
 (`Fill.Trait`): `certificate`, `external-secret`, `volsync`, `scaler`, `networkpolicy`,
 `ingress`, `httproute` (also on the profile's default Gateway class), `pvc` (also a
 document that mounts the claim, where the report names `strategy.type` too, a field of the

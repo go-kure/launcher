@@ -10,6 +10,10 @@ all eight answers, and "Work items" splits the build into issue-sized steps. The
 `site/content/api-reference/oam/trait-documents.md`. The sections below keep the words they were written in, so a
 sentence that says what "would" be, or what exists "today", describes the code at `eba942e77`.
 
+Capability bindings and the `CapabilityDefinition` document, which section 7 and "What exists today" describe,
+have since been removed: a Cluster Profile gives a trait a platform value only through a class
+(go-kure/launcher#2074).
+
 The questions read the code at launcher commit `9a69243d8`. The answers and the work items read it at `eba942e77`.
 A cite names a file and the function or text to find, never a line, because lines move.
 
@@ -455,7 +459,7 @@ components and asks for built-in traits, `metadata` included, so it can stamp la
 It reads the name, the application and the selector labels of the carrier as lowered. It publishes the `boundedBy`
 that launcher derives for an input that is the whole value of one property of a part, and no other. It is named by a
 declared identity, `<name>.<domain>@<version>`, which every document writes in full: a short name is refused. It takes
-a capability binding through its inputs, with no new field. The policy's forbid, allow and require lists judge the
+a class through a class input. The policy's forbid, allow and require lists judge the
 built-in traits it writes as they judge a model's part traits, and a `name@version` entry in those lists is read in
 canonical form. The limits of the policy stay where they are, on the objects the trait adds.
 

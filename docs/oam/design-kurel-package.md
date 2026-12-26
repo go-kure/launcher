@@ -269,7 +269,7 @@ runtime:
 | `ingress` | no | Kubernetes Ingress |
 | `httproute` | no | Gateway API HTTPRoute |
 | `certificate` | no — the ClusterIssuer comes from the profile's `classes`, by `class` | cert-manager Certificate |
-| `external-secret` | no — the store is a ClusterSecretStore of the profile's `classes`: `store` by name, else the default one; a binding is refused | ExternalSecrets ExternalSecret |
+| `external-secret` | no — the store is a ClusterSecretStore of the profile's `classes`: `store` by name, else the default one | ExternalSecrets ExternalSecret |
 | `networkpolicy` | no | Kubernetes NetworkPolicy |
 | `cilium-networkpolicy` | no | CiliumNetworkPolicy |
 | `rbac` | no | Role/RoleBinding (or ClusterRole/ClusterRoleBinding) bound to the ServiceAccount the pods run as: the authored `serviceAccountName`, or the account a `webservice`/`worker` generates; refused on a pod kind with no `serviceAccountName` (go-kure/launcher#702) |
@@ -282,8 +282,8 @@ runtime:
 | `volume` | no | Launcher-native: one entry of the component's `volumes`, the volume added once to each named workload's pod and a mount of it in each named container (go-kure/launcher#102). A volume name the pod already has, or a mount path a named container already uses, is refused; `pvc` and `image` are refused by name, and a `hostPath` volume follows the environment policy |
 | `sidecar` | no | Launcher-native: one entry of the component's `sidecars`, added as a container to the pod of each workload its `workload` property names (go-kure/launcher#102). It takes no `container`. A container name, a port name or a volume mode that clashes with the pod is refused, as are `unlimited` limits and `fileKeyRef`; a Job or CronJob refuses a regular sidecar, which would keep it from completing. The environment policy holds the container, its image reference level and a cpu limit where the policy defaults one |
 | `init-container` | no | Launcher-native: one entry of the component's `initContainers`, added as an init container to the pod of each workload its `workload` property names (go-kure/launcher#102). With `restartPolicy: Always` it is a native sidecar, which Kubernetes stops when the main containers finish (on by default since Kubernetes 1.29), so it is the form a Job takes. Otherwise it is the `sidecar` trait's twin |
-| `topology-spread` | no | Launcher-native (not ported from the downstream runtime): stamps launcher's default topology spread constraints — the `webservice`/`worker` `topologySpread` opinion — onto the component's Deployment from its post-policy replica count, or from the matching `scaler`'s `minReplicas` under a `scaler`. Takes no properties and no capability rendering. |
-| `force-replace` | no | Launcher-native (not ported from the downstream runtime): opt-in; sets the `ForceReplace` delivery intent on the component's applications, its trait sub-applications included (go-kure/launcher#782). kure's Flux workflow turns it into `kustomize.toolkit.fluxcd.io/force: enabled` on their objects, so Flux deletes and recreates an object whose update fails on an immutable field (a Job's pod template). Replacing a Job re-runs it. Takes no properties and no capability rendering. |
+| `topology-spread` | no | Launcher-native (not ported from the downstream runtime): stamps launcher's default topology spread constraints — the `webservice`/`worker` `topologySpread` opinion — onto the component's Deployment from its post-policy replica count, or from the matching `scaler`'s `minReplicas` under a `scaler`. Takes no properties. |
+| `force-replace` | no | Launcher-native (not ported from the downstream runtime): opt-in; sets the `ForceReplace` delivery intent on the component's applications, its trait sub-applications included (go-kure/launcher#782). kure's Flux workflow turns it into `kustomize.toolkit.fluxcd.io/force: enabled` on their objects, so Flux deletes and recreates an object whose update fails on an immutable field (a Job's pod template). Replacing a Job re-runs it. Takes no properties. |
 | `scaler` | no | HPA + optional PDB; admitted on `webservice`, `worker`, `deployment` (the HPA scales a Deployment) and `statefulset` (it scales a StatefulSet, built without `spec.replicas`) |
 | `prune-protection` | no | Sets the `PruneProtection` delivery intent on the component's applications, its trait sub-applications included (go-kure/launcher#782). kure's Flux workflow turns it into `kustomize.toolkit.fluxcd.io/prune: disabled` on their objects, so Flux never garbage-collects them. Takes no properties. |
 
@@ -349,8 +349,8 @@ Describes what this specific deployment needs: image, replica count, domain name
 This is a per-deployment input, supplied by the application team at build time.
 
 The two sets are merged at different stages:
-- Platform profile rendering is merged into trait properties before handler invocation
-  (capability resolution, see ClusterProfile design)
+- The platform profile's classes are resolved into trait properties before handler invocation
+  (class resolution, see ClusterProfile design)
 - Application values are merged into component and trait properties
   (`${var}` placeholder substitution — see §6)
 
@@ -367,7 +367,7 @@ The two sets are merged at different stages:
 │  kurel build                                                    │
 │  1. Resolve application values into OAM Application             │
 │  2. Load ClusterProfile (platform profile)                         │
-│  3. For each trait: merge capability rendering into properties     │
+│  3. For each trait: resolve its classes against the profile        │
 │  4. Dispatch to component and trait handlers                    │
 │  5. Output: static Kubernetes manifests                         │
 └─────────────────────┬───────────────────────────────────────────┘
@@ -392,8 +392,7 @@ is parsed or dispatched to handlers. For the full design rationale see
 Each parameter has a name, type, required flag, optional default, and optional description.
 
 > **Schema vocabulary.** Internally a parameter is `ParameterDecl` = `name` plus the
-> shared `PropertySchema` vocabulary (the same type used by handler properties and capability
-> rendering). Parameters remain an *ordered list* — a default may reference only earlier
+> shared `PropertySchema` vocabulary (the same type used by handler properties). Parameters remain an *ordered list* — a default may reference only earlier
 > parameters — and are restricted to the flat subset: the rich `PropertySchema` fields (`enum`,
 > nested `properties`, `items`, `additionalProperties`, `additionalPropertiesSchema`) are rejected at decode time. Unifying the
 > type does not change the accepted wire format.

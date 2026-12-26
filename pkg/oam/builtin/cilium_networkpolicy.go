@@ -8,10 +8,6 @@ import (
 	ciliumapi "github.com/cilium/cilium/pkg/policy/api"
 )
 
-// CiliumNetworkPolicyRendering holds no rendering keys; ValidateAndApplyDefaults rejects
-// any key the operator accidentally provides (design-capability-schema.md §2.4).
-type CiliumNetworkPolicyRendering struct{}
-
 // ciliumLabelShape is what ciliumlabels.Label's UnmarshalJSON reads the object
 // form of a label into. The short form is a string and holds no key.
 type ciliumLabelShape struct {

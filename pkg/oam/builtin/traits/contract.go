@@ -9,8 +9,7 @@ import (
 // This file holds the contract metadata of every built-in trait handler and
 // lowering rule (oam.ContractDescriber), and the types each rule lowers into
 // (oam.LoweringTargetDeclarer). The scheme is builtin.ContractVersion's: the
-// family is the type name, and a type whose CapabilityRequired is true lists
-// its own capability key.
+// family is the type name.
 //
 // A trait that emits a custom resource declares the API group it needs the
 // platform to serve, as its PlatformNeeds, with the rule of the component kinds
@@ -24,10 +23,9 @@ import (
 // what it adds to be declared and the declaration to be the union of the traits
 // it lowers into (go-kure/launcher#2036).
 
-// contract is the metadata of the built-in trait type typ. capabilityKeys are
-// the ClusterProfile capability keys the type cannot do without.
-func contract(typ string, capabilityKeys ...string) oam.ContractMetadata {
-	return oam.ContractMetadata{Family: typ, Version: builtin.ContractVersion, RequiredCapabilityKeys: capabilityKeys}
+// contract is the metadata of the built-in trait type typ.
+func contract(typ string) oam.ContractMetadata {
+	return oam.ContractMetadata{Family: typ, Version: builtin.ContractVersion}
 }
 
 // needing is meta declaring the one API group its objects belong to, and every
@@ -165,8 +163,7 @@ func (h *InitContainerHandler) ContractMetadata() oam.ContractMetadata {
 }
 
 // ContractMetadata implements oam.ContractDescriber. `expose` takes a class of
-// the Cluster Profile, which chooses between the two targets, and no capability.
-// Like a component rule, it declares the superset of what it may lower into: the
+// the Cluster Profile, which chooses between the two targets. Like a component rule, it declares the superset of what it may lower into: the
 // Gateway API group of the "httproute" target, which only a Gateway class emits
 // (the "ingress" target is of a base group). A build reports the need of the
 // trait it lowered into, so an expose that lowered into an ingress adds no need

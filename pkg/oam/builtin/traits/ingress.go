@@ -129,8 +129,7 @@ func (h *IngressHandler) CanHandle(traitType string) bool {
 
 // platformAnnotationsProperty is the ingress trait's property for the
 // annotations the platform sets on the Ingress: the ones the expose rule
-// derives from its capability rendering and typed properties, or a capability
-// rendering of the ingress trait itself. It is platform-reserved, so an author
+// derives from its class and typed properties. It is platform-reserved, so an author
 // cannot write it, and that is what lets the check of the consumer's reserved
 // metadata keys tell these annotations from authored ones
 // (IngressConfig.PlatformAnnotations, go-kure/launcher#790).
@@ -138,8 +137,7 @@ const platformAnnotationsProperty = "platformAnnotations"
 
 // managedTLSProperty is the ingress trait's property for the TLS entry the
 // platform manages: the hosts, and the Secret name the expose trait's author
-// wrote, if any. The expose rule writes it, or a capability rendering of the
-// ingress trait does; it is platform-reserved, so an author cannot write it.
+// wrote, if any. The expose rule writes it; it is platform-reserved, so an author cannot write it.
 // Apply resolves the Secret's name (NameRoleTLSSecret) and adds the entry after
 // the authored tls entries, which are used as written.
 const managedTLSProperty = "managedTLS"
@@ -318,8 +316,8 @@ func (h *IngressHandler) Apply(trait *oam.Trait, app *stack.Application, bundle 
 	return nil
 }
 
-// platformAnnotationsOf reads the platformAnnotations property. A capability
-// rendering is the consumer's Go value and reaches the handler as it was
+// platformAnnotationsOf reads the platformAnnotations property. A lowering rule
+// hands over its own Go value, which reaches the handler as it was
 // written, so the object may be any string-keyed map (a map[string]string as
 // well as the map[string]any a decoder gives) and a value any string type. The
 // first key in sorted order whose value is no string is the one refused.
@@ -340,8 +338,8 @@ func platformAnnotationsOf(raw any) (map[string]string, error) {
 }
 
 // stringKeyedObject reads the object value of a platform-reserved property:
-// any string-keyed map, since a capability rendering reaches the handler as
-// the consumer's Go value was written.
+// any string-keyed map, since a lowering rule's Go value reaches the handler as
+// it was written.
 func stringKeyedObject(property string, raw any) (map[string]any, error) {
 	object := reflect.ValueOf(raw)
 	if object.Kind() != reflect.Map || object.Type().Key().Kind() != reflect.String {
@@ -464,8 +462,8 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 	// Generate. Its value is authoritative: an authored annotation of the same
 	// key holding another value is refused, never overridden silently. The
 	// expose rule refuses the same before it emits the trait, naming the
-	// property it writes the value from; this covers a rendering of the ingress
-	// capability. An authored null states no value, as it does for the expose
+	// property it writes the value from; this covers another lowering rule that
+	// emits the trait. An authored null states no value, as it does for the expose
 	// rule: it is absent from the authored annotations above, and the
 	// platform's is written.
 	if raw, ok := props[platformAnnotationsProperty]; ok && !oam.IsNullValue(raw) {
@@ -679,7 +677,7 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 		config.managedTLS = managed
 	}
 
-	// Platform-reserved auto-NetworkPolicy inputs (populated by capability rendering).
+	// Platform-reserved auto-NetworkPolicy inputs (taken from the class).
 	sources, err := parseTrafficSources(props, app.Name, "ingress")
 	if err != nil {
 		return nil, err

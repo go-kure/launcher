@@ -20,24 +20,20 @@ this applies to both dispatchable handlers and lowering rules.
 Every built-in trait handler also implements `oam.PropertySchemaProvider`
 (`PropertySchema()`), declaring a constrained schema for its user-facing properties so
 the downstream runtime can validate them before invocation. This includes the platform-reserved keys a
-handler reads from merged properties (e.g. `networkPolicy`, `platformClass`,
+handler reads (e.g. `networkPolicy`, `platformClass`,
 the `ingress` trait's `platformAnnotations`). Some deeply nested or K8s-adjacent shapes are kept shallow/open
 (`additionalProperties`) rather than modeled field-by-field, but strictness-sensitive traits are
 **closed**: the `rbac` rule object
 enumerates its fields and sets `additionalProperties: false` (unknown keys rejected), matching the
 downstream single-owner adoption of these builtins. `prune-protection` and
-`force-replace` accept no properties of their own and so declare an empty schema (the
-engine-owned `scope` is still accepted, as on every trait but `pvc`, `certificate`,
-`external-secret`, `expose`, `ingress`, `httproute` and `volsync`, which refuse it); any other
+`force-replace` accept no properties of their own and so declare an empty schema; any
 authored key is a build error. `topology-spread` declares `workload` alone (go-kure/launcher#2023). Every property (including nested object fields and
 array item schemas at every depth) carries a `Description`, surfaced in the downstream runtime's generated Handler
 API Reference.
 
 Every built-in trait handler, and the `expose` rule, implements `oam.ContractDescriber`
 (go-kure/launcher#789): family is the Trait Kind, version is `builtin.ContractVersion`
-(`v1alpha1`), and `RequiredCapabilityKeys` is the Trait Kind for one whose
-`CapabilityRequired` returns `true`, and empty otherwise; no built-in trait requires a
-capability binding. The
+(`v1alpha1`). The
 `expose` rule also implements `oam.LoweringTargetDeclarer`: it lowers into the `ingress` and
 `httproute` traits, so `Transformer.Seal`, which every transform runs first, refuses a
 registry that holds `ExposeRule` without both, with `registry incomplete: lowering rule
@@ -89,11 +85,10 @@ Profile's [classes](/site/content/api-reference/oam/transform-and-lowering.md) r
 - Where that leaves no issuer, the build fails.
 
 A refusal of `certificate`, `external-secret`, `expose` or `secret` for a class the profile does not
-give is an [`*oam.MissingClassError`](/site/content/api-reference/oam/policy-and-capability.md#capability-system)
+give is an [`*oam.MissingClassError`](/site/content/api-reference/oam/policy-and-capability.md#classes-of-the-cluster-profile)
 (go-kure/launcher#2139).
 
-`issuerRef` and `scope` are refused, and so is a `certificate` or `certificate.<scope>` capability
-binding. For a namespaced `Issuer`, or an issuer named by its real name, write a `certificate`
+`issuerRef` and `scope` are refused. For a namespaced `Issuer`, or an issuer named by its real name, write a `certificate`
 component.
 
 The Certificate and the Secret cert-manager writes are both named `<component>-<name>`, from
@@ -191,9 +186,9 @@ author's to decide.
 | `volume` | (modifies the pods and containers it names) | One entry of the component's `volumes`: `name`, `type` and `mountPath` (all required), the keys of the source (`emptyDir`, `configMap` and `secret` flat or in the object of the same name; `hostPath` flat, as `path`; `csi`, `downwardAPI`, `ephemeral` and `projected` in the object of the same name), and the mount keys (`readOnly`, `subPath`, `subPathExpr`, `mountPropagation`, `recursiveReadOnly`), read by the component's own parser. `workload` and `container` choose where it goes. The volume is added once to each named workload's pod and mounted in each named container. `pvc` and `image` are refused by name: see [The volume trait](#the-volume-trait) (go-kure/launcher#102). |
 | `sidecar` | (adds a container to the pods it names) | One entry of the component's `sidecars`: `name` and `image` (required), and the container's other keys (`command`, `args`, `env`, `envFrom`, `resources`, `securityContext`, `workingDir`, `volumeMounts`, `volumeDevices`, `ports`, `probes`, `lifecycle` and the shared container fields), read and built by the component's own code. `workload` chooses the pods; there is no `container`. A Job or CronJob refuses it. See [The sidecar and init-container traits](#the-sidecar-and-init-container-traits) (go-kure/launcher#102). |
 | `init-container` | (adds an init container to the pods it names) | One entry of the component's `initContainers`, as `sidecar`, with `restartPolicy` and `restartPolicyRules`. With `restartPolicy: Always` it is a native sidecar, the only form that takes `ports`, `probes` and `lifecycle`. Every kind of workload takes it. See [The sidecar and init-container traits](#the-sidecar-and-init-container-traits) (go-kure/launcher#102). |
-| `topology-spread` | (modifies the Deployment's PodSpec) | `workload` (`Deployment/<name>`, or a list), the only property; an authored engine-owned `scope` is accepted; a capability rendering carries no keys. Stamps launcher's default topology spread constraints — the ones `webservice` and `worker` apply from `topologySpread` — onto the typed Deployment `workload` names, or the component's only workload (one a launcher kind builds, or one decoded from a `manifests` source or a `helmtemplate` chart render); a component that builds several workloads needs `workload`, and naming another kind is refused, see [Target fields](#target-fields-workload-and-container). The count is read from its post-policy `spec.replicas`, or from the `minReplicas` of the `scaler` that scales the Deployment, wherever in the bundle that `scaler` sits (a launcher-built Deployment under a `scaler` has no `spec.replicas`; an adopted one keeps its own, which is then ignored): none at 1 replica, a hostname spread from 2, a zone spread added from 3. Refuses a Deployment that already carries constraints or whose selector is not `matchLabels` alone, and a component with no typed Deployment (a `pod` component, for one: the trait is Deployment-only); a Deployment passed through as raw, unstructured output (`passthrough`) is not inspected (see below). |
+| `topology-spread` | (modifies the Deployment's PodSpec) | `workload` (`Deployment/<name>`, or a list), the only property. Stamps launcher's default topology spread constraints — the ones `webservice` and `worker` apply from `topologySpread` — onto the typed Deployment `workload` names, or the component's only workload (one a launcher kind builds, or one decoded from a `manifests` source or a `helmtemplate` chart render); a component that builds several workloads needs `workload`, and naming another kind is refused, see [Target fields](#target-fields-workload-and-container). The count is read from its post-policy `spec.replicas`, or from the `minReplicas` of the `scaler` that scales the Deployment, wherever in the bundle that `scaler` sits (a launcher-built Deployment under a `scaler` has no `spec.replicas`; an adopted one keeps its own, which is then ignored): none at 1 replica, a hostname spread from 2, a zone spread added from 3. Refuses a Deployment that already carries constraints or whose selector is not `matchLabels` alone, and a component with no typed Deployment (a `pod` component, for one: the trait is Deployment-only); a Deployment passed through as raw, unstructured output (`passthrough`) is not inspected (see below). |
 | `scaler` | HorizontalPodAutoscaler (+ optional PDB) | `minReplicas`, `maxReplicas` (both optional; policy defaults `scalerMinReplicas`/`scalerMaxReplicas`, each reported to the provenance report as a `policy` entry at `minReplicas`/`maxReplicas`; policy cap `maxReplicas`), `cpuUtilization`, `memoryUtilization`, `enablePDB`, `hpaName` and `pdbName` (optional; the objects' names, default `<component>-hpa` and `<component>-pdb`; `pdbName` without `enablePDB: true` names no object and is refused; a `null` value of `minReplicas`, `maxReplicas`, `cpuUtilization` or `memoryUtilization` reads as the key left out, so a model can write `${ inputs.x }` for a property whose input is not set, go-kure/launcher#1759). Admitted on `webservice`, `worker`, `deployment` and `statefulset` only; the HPA's `scaleTargetRef` takes its kind from the component's settled type (`Deployment`, or `StatefulSet` for a `statefulset`). On a `webservice` or `worker` with a non-RWX claim (the claims that cap the component at one replica, see the components README's "Non-RWX volumes"), an effective `maxReplicas` above 1 fails the build, naming the trait and the claim: the HPA would otherwise scale the Deployment past the one pod the claim allows. The raw `deployment` has no `pvc` volume type and reports no claim for its own volumes; a single-pod claim that the `pvc` trait's `mountPath` mounts into it is held to the same limit. A `statefulset` has no such check: its `volumeClaimTemplates` give one claim per pod, and a claim shared through `template.spec.volumes` stays as unguarded under a `scaler` as it is under authored replicas. The HPA owns the replica count, so the Deployment or StatefulSet it scales is built without `spec.replicas`, and a component that authors `replicas` beside a `scaler` is refused (go-kure/launcher#1179); see the components README's "Replicas under a `scaler`". |
-| `metadata` | (modifies the metadata of the component's objects and of its pod templates) | `labels` and `annotations` (maps of strings) go on the metadata of every object the component generates, typed or unstructured; `podMetadata` (`labels` and `annotations`) goes on the pod template of the typed workload `workload` names, or of the component's only workload (a component that builds several needs `workload`, which reaches `podMetadata` only: `labels` and `annotations` still go on every object; see [Target fields](#target-fields-workload-and-container)), and applies to the members that run pods. An authored engine-owned `scope` is accepted; a capability rendering carries no keys. The same rules the kind components' `labels`, `annotations` and `podMetadata` follow, written once: see "The metadata trait" below (go-kure/launcher#1912). |
+| `metadata` | (modifies the metadata of the component's objects and of its pod templates) | `labels` and `annotations` (maps of strings) go on the metadata of every object the component generates, typed or unstructured; `podMetadata` (`labels` and `annotations`) goes on the pod template of the typed workload `workload` names, or of the component's only workload (a component that builds several needs `workload`, which reaches `podMetadata` only: `labels` and `annotations` still go on every object; see [Target fields](#target-fields-workload-and-container)), and applies to the members that run pods. The same rules the kind components' `labels`, `annotations` and `podMetadata` follow, written once: see "The metadata trait" below (go-kure/launcher#1912). |
 | `disruption` | PodDisruptionBudget | `minAvailable` or `maxUnavailable` (exactly one, required, no default; a whole number from 0 or a percentage string from `"0%"` to `"100%"`), `unhealthyPodEvictionPolicy` (optional; `IfHealthyBudget` or `AlwaysAllow`), `pdbName` (optional; the object's name, default `<component>-pdb`). Any other key is refused. Admitted on `webservice`, `worker`, `deployment` and `statefulset` only. Selects the component's pods by the selector labels. Refused beside a `scaler` with `enablePDB: true` on the same component: see "The disruption trait" below (go-kure/launcher#1266). |
 | `monitoring` | VMServiceScrape (a component with a Service) or VMPodScrape (one without), and a VMRule when `rules` is given | `port` (a name or a number from 1 to 65535; default on a component with a Service: its first Service port, by name, else by the pod port behind it (UDP or SCTP: the Service port's number); required without one), `path` (starts with `/`), `interval`, `rules[]` (groups of `name`, optional `interval` and `rules[]` of `alert` or `record`, `expr`, `for`, `labels`, `annotations`), `scrapeName` and `ruleName` (optional; default `<component>` and `<component>-rules`). Any other key is refused. Admitted on `webservice`, `worker`, `service` and `role-deployment`. Selects the component's Service or pods by the selector labels. VictoriaMetrics operator kinds only: see "The monitoring trait" below (go-kure/launcher#1736). |
 
@@ -267,8 +262,7 @@ An authored `ingress` writes `class`, an alias the Cluster Profile's `classes` r
   NetworkPolicy rule is added for its traffic, which the report always says
   (go-kure/launcher#2131). `class` beside `parentRefs` is refused, and a package build refuses
   `parentRefs`, which name a Gateway of one cluster.
-- An `ingress` or `httproute` capability binding, scoped or not, is refused. So are
-  `ingressClassName`, `gatewayName` and `gatewayNamespace` (write `class`),
+- Both traits refuse `ingressClassName`, `gatewayName` and `gatewayNamespace` (write `class`),
   `allowedHostnameWildcard` (`hostnames` on the class) and `scope` (write `name`).
 - Neither trait signs a user in or gets a certificate by itself: that is `expose`, or what the
   trait's own `annotations` and `tls[]` say.
@@ -340,9 +334,8 @@ to say; and the routes of two applications.
 
 The class also says which host names it accepts (`hostnames`), where its traffic comes from
 (`trafficFrom`; without it the trait adds no NetworkPolicy rule for that traffic, and warns) and, on an
-IngressClass, which sign-in it offers (`auth`). An `expose` or `expose.<scope>` capability
-binding is refused. So are the properties the binding used to take, each with where its value
-is stated now: `controllerType`, `ingressClassName`, `gatewayName` and `gatewayNamespace`
+IngressClass, which sign-in it offers (`auth`). The trait refuses these properties, each with
+where its value is stated: `controllerType`, `ingressClassName`, `gatewayName` and `gatewayNamespace`
 (write `class`); `certManagerClusterIssuer` (a ClusterIssuer class); `allowedHostnameWildcard`
 (`hostnames` on the class, `zones` on the ClusterIssuer); `authURL`, `authSigninURL` and
 `authResponseHeaders` (`auth` on the IngressClass); `sslRedirect` and `forceSslRedirect`
@@ -429,14 +422,14 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
 
 ## The external-secret trait
 
-The Cluster Profile, not a capability binding, lists the stores an application may name:
+The Cluster Profile lists the stores an application may name:
 
 - **external-secret** → `store`: the name of a `ClusterSecretStore` class of the profile
   (`external-secrets.io/v1/ClusterSecretStore` under `spec.classes`), or nothing for the default
   one. A name the profile does not list, or no default where `store` is left out, is a build error.
   The ExternalSecret's `secretStoreRef.kind` is always `ClusterSecretStore`. `secretStoreRef`,
   `provider` and `scope` are refused: for a namespaced SecretStore, or a store the profile does not
-  list, write an `externalsecret` component. An `external-secret` capability binding is refused too.
+  list, write an `externalsecret` component.
 
   `data[]` entries derive by absence: a bare `- secretKey: FOO` defaults
   `remoteRef.key` to `"<namespace>/<secretName>"` and `remoteRef.property` to
@@ -946,15 +939,16 @@ attaches the one it is checking.
 
 ## Extending
 
-Custom traits implement `oam.TraitHandler` (`CanHandle` + `Apply`), optionally
-`CapabilityAware` + `ValidateAndApplyDefaults` for capability validation. A trait that
+Custom traits implement `oam.TraitHandler` (`CanHandle` + `Apply`). One that takes a class
+of the Cluster Profile declares a `class` property, and implements `TraitRequiredClass` where it
+cannot do without one. A trait that
 needs to expand into one or more OTHER traits (or components/policies) before any
 handler runs — rather than building a resource itself — implements
 `oam.TraitLoweringRule` (`TraitType` + `LowerTrait`) instead, registered via
 `RegisterTraitLowering`; `expose` (`expose_rule.go`, above) is the built-in example.
 See the [OAM model](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam)'s Lowering
 section for the full mechanism (registration, the fixpoint, and
-`PropertySchemaProvider`/`CapabilityAware` enforcement). Work a lowering rule must
+`PropertySchemaProvider` enforcement). Work a lowering rule must
 do after the environment policy, which no author should write, is not a trait: the
 rule attaches a post-policy step to the component it emits
 (`oam.Component.AfterPolicy`, in the same Lowering section).
@@ -1336,17 +1330,9 @@ paragraph above): the policy default does not reach the Deployment, and the
 HPA's live replica count is never read. A policy default of 3 with a
 `minReplicas` of 1 gives no constraints.
 
-The trait is strict in five ways, each an error at build time:
+The trait is strict in four ways, each an error at build time:
 
-- **One property, `workload`.** Any other key under the trait is refused by name, whether
-  authored or merged in from a `ClusterProfile` capability rendering. The
-  exception is the engine-owned keys every trait accepts when authored — today
-  `scope`, which selects the `topology-spread.<scope>` capability binding: they
-  are read by the transform engine, not by the trait, and are let through.
-- **No rendering.** A `topology-spread` capability in the `ClusterProfile`
-  carries no rendering: any key there, `scope` included, fails profile
-  evaluation, naming the key and the capability. A rendered `scope` is merged
-  in after the engine chose the binding, so it could select nothing.
+- **One property, `workload`.** Any other key under the trait is refused by name.
 - **No merging.** A Deployment that already has `topologySpreadConstraints` is
   refused rather than merged, whatever put them there: `template.spec.topologySpreadConstraints`
   on a `deployment`, or the `topologySpread` default of `webservice`/`worker` at 2
@@ -1408,7 +1394,7 @@ traits:
   voluntary eviction.
 - **Strict properties.** `unhealthyPodEvictionPolicy` (`IfHealthyBudget` or
   `AlwaysAllow`) and `pdbName` are the only others. An unknown key is refused by
-  name; the engine-owned keys pass.
+  name.
 - **The selector** is the component's application, component and part labels
   (`Trait.PartSelectorLabels`), which the component handlers put on the pod
   template, so it matches a Deployment, a StatefulSet and the Deployment a
@@ -1587,7 +1573,7 @@ spec:
 - `storageClassName`, the trait's and `restore`'s, and `restore.volumeSnapshotClassName` are plain
   strings: none is checked against the profile.
 
-A `volsync` or `volsync.<scope>` capability binding is refused, and so is a written `scope`.
+A written `scope` is refused.
 
 ## The volsync trait's restore
 

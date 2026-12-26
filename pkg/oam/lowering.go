@@ -339,7 +339,7 @@ func validatePositionResult(pos Position, result LoweringResult) error {
 
 // LoweringContext carries exactly the D5 input set beyond the element itself (passed
 // separately to each LowerXxx method) and the rule's own code: (2) the enclosing
-// authored context, (3) ClusterProfile capabilities. A rule must not read anything
+// authored context, (3) the Cluster Profile's classes. A rule must not read anything
 // else — package state, the filesystem, the clock — that would violate the
 // information-closure rule.
 type LoweringContext struct {
@@ -351,10 +351,6 @@ type LoweringContext struct {
 	Document *Application
 	// Component is the enclosing component; nil at document and policy position.
 	Component *Component
-	// capabilities is TransformContext.Capabilities (post-EvaluateProfile). A rule
-	// reads it only through Capability, so every key it reads is recorded
-	// (go-kure/launcher#686).
-	capabilities map[string]CapabilityBinding
 	// classes is TransformContext.Classes, read through DefaultStorageClass and
 	// ResolveClass.
 	classes []ClusterClass
@@ -372,11 +368,8 @@ type LoweringContext struct {
 	// warn is the Transformer's warning handler, read through Warnf.
 	warn func(string)
 	// defaulted, where not nil, collects each default class a component's
-	// capability filler took.
+	// class filler took.
 	defaulted *[]ClassResolution
-	// consumed is TransformContext.consumedCapabilities, the set Capability records a
-	// read key into. nil where nothing collects them (LowerRaws, a test driver).
-	consumed map[string]struct{}
 	// Origin is the authored location of the element being lowered.
 	Origin Origin
 	// Namer allocates deterministic collision-free names (D2). Never nil when the
@@ -393,7 +386,7 @@ type LoweringContext struct {
 	application string
 	// imageLevel is the level the policy holds an image reference to, set once from
 	// the Transformer's policy and copied into every context the engine builds, as
-	// capabilities is (TransformContext.loweringContext). Read it through ImageLevel;
+	// classes are (TransformContext.loweringContext). Read it through ImageLevel;
 	// empty is the default level.
 	imageLevel ImageReferenceLevel
 	// sourceLevel is the level the policy holds the reference of an OCI source
@@ -423,10 +416,10 @@ func (l *LoweringContext) forComponent(comp *Component) {
 //
 // The outputs query (outputsOf) and the endpoints query (componentEndpoints) build
 // their own contexts from a level and not from a transform context, on purpose: they
-// are reachable without one, and they carry no capabilities. A field a query also
+// are reachable without one, and they carry no classes. A field a query also
 // needs must be carried there too.
 func (ctx TransformContext) loweringContext() LoweringContext {
-	return LoweringContext{capabilities: ctx.Capabilities, classes: ctx.Classes, resolutions: ctx.classResolutions, warn: ctx.warn, consumed: ctx.consumedCapabilities, imageLevel: ctx.imageLevel, sourceLevel: ctx.sourceLevel, reserved: ctx.reservedKeys, selectors: selectorScope{domain: ctx.Domain}}
+	return LoweringContext{classes: ctx.Classes, resolutions: ctx.classResolutions, warn: ctx.warn, imageLevel: ctx.imageLevel, sourceLevel: ctx.sourceLevel, reserved: ctx.reservedKeys, selectors: selectorScope{domain: ctx.Domain}}
 }
 
 // SourceLevel is the level the reference of an OCI source component is held to
@@ -466,24 +459,6 @@ func (l LoweringContext) WithImageLevel(level ImageReferenceLevel) LoweringConte
 	return l
 }
 
-// Capability returns the ClusterProfile capability bound to key (post-EvaluateProfile)
-// and whether the profile has one. It is the only way a rule reads a capability: a key
-// it finds is recorded as consumed, so TransformWithPolicy lists it in
-// PolicyResult.ConsumedCapabilities exactly as it lists a key a trait resolves against.
-// A key the profile does not bind is not recorded. The binding is the profile's own
-// value, read-only like the rest of the context: a rule must not mutate its Rendering.
-//
-// A read from a RawDocumentLoweringRule is not recorded. LowerRaws returns no
-// PolicyResult, and the raw rule's output re-enters Transform as authored input, where
-// the capabilities its traits resolve against are recorded.
-func (l LoweringContext) Capability(key string) (CapabilityBinding, bool) {
-	binding, ok := l.capabilities[key]
-	if ok && l.consumed != nil {
-		l.consumed[key] = struct{}{}
-	}
-	return binding, ok
-}
-
 // ModelBuildTimeout is the time limit of the build the caller set on
 // TransformContext.ModelBuildTimeout (go-kure/launcher#1663): the model engine
 // reads it for the budget of its renders. Zero means the engine's own default,
@@ -517,17 +492,9 @@ func (l LoweringContext) NamingHook() func(NameRequest) (string, bool) {
 	return l.Namer.hook
 }
 
-// WithCapabilities returns a copy of l whose Capability reads look up m. It is for a
-// test driver that calls a rule directly; the engine wires the context it hands a rule
-// itself. The copy records nothing: a read through it is counted nowhere.
-func (l LoweringContext) WithCapabilities(m map[string]CapabilityBinding) LoweringContext {
-	l.capabilities = m
-	l.consumed = nil
-	return l
-}
-
 // WithClasses returns a copy of l whose DefaultStorageClass and ResolveClass read
-// classes, for a test driver as WithCapabilities is. What the copy reads of the
+// classes, for a test driver that calls a rule directly; the engine wires the
+// context it hands a rule itself. What the copy reads of the
 // classes is neither recorded nor reported, and its Warnf writes nothing.
 func (l LoweringContext) WithClasses(classes []ClusterClass) LoweringContext {
 	l.classes = classes
@@ -547,7 +514,7 @@ func (l LoweringContext) WithClasses(classes []ClusterClass) LoweringContext {
 type NameAllocator struct {
 	taken map[string]nameClaim
 	// emittedTraitTypes collects the Trait Kind of every trait a component-position
-	// rule wrote itself onto a part it emitted, so the capability check judges the
+	// rule wrote itself onto a part it emitted, so the trait restriction check judges the
 	// output as well as the input. Made on the first write: a run whose rules emit
 	// no trait of their own allocates nothing for it.
 	emittedTraitTypes map[string]struct{}
@@ -604,7 +571,7 @@ type nameClaim struct {
 }
 
 // recordEmittedTrait notes the Trait Kind of a trait a component-position rule wrote
-// onto a part it emitted. The capability check reads the set once lowering is done.
+// onto a part it emitted. The trait restriction check reads the set once lowering is done.
 func (a *NameAllocator) recordEmittedTrait(typ string) {
 	if a.emittedTraitTypes == nil {
 		a.emittedTraitTypes = make(map[string]struct{})
@@ -801,7 +768,7 @@ func generatedName(base, suffix string) (string, error) {
 //
 // Every component and trait the rule builds is checked as authored, since nothing
 // checks the whole document it reads. A PlatformReserved value it renders from
-// LoweringContext.Capability is written with Component.RenderReserved or
+// the Cluster Profile is written with Component.RenderReserved or
 // Trait.RenderReserved, which records it as the rule's output; written any other way,
 // it is refused.
 type DocumentLoweringRule interface {
@@ -822,9 +789,9 @@ type DocumentLoweringRule interface {
 // caller's parse and Transform then treat that output exactly as if a person had
 // authored it. Emit the Application a person would write — for example an expose
 // trait with only its hostnames — and let Transform run the in-transform rules
-// against the ClusterProfile. A rule that copies capability rendering
-// into what it emits is writing platform-reserved values into authored input, and
-// Transform rejects them with ErrPlatformReserved.
+// against the ClusterProfile. A rule that writes a platform-reserved value into
+// what it emits is writing it into authored input, and Transform rejects it with
+// ErrPlatformReserved.
 //
 // This interface deliberately does NOT embed DocumentLoweringRule. The two
 // LowerDocument signatures differ, and Go forbids two methods of the same name on one
@@ -867,16 +834,15 @@ type ComponentLoweringRule interface {
 
 // AuthoredTraitEmitter is an optional interface for a ComponentLoweringRule whose
 // hand-written traits are authored in kind: the rule states a trait the way an
-// author would, and the capability binding, the missing-binding refusal, the
-// platform-reserved refusal and the consumption record still have to happen for it.
-// A model's component rule is one. Without it the engine seals every trait a rule
-// whose input counted as checked writes, which skips all four. A trait a rule
-// forwards from its input is not affected either way.
+// author would, and the platform-reserved refusal still has to happen for it. A
+// model's component rule is one. Without it the engine seals every trait a rule
+// whose input counted as checked writes, which skips that refusal; the class
+// properties are resolved either way. A trait a rule forwards from its input is not
+// affected.
 //
 // A TraitLoweringRule may implement it too. It then adds the platform-reserved
-// refusal alone, on the traits it emits: they stay sealed, so they take no
-// capability binding, no missing-binding refusal and no consumption record. A
-// trait document's rule is one.
+// refusal alone, on the traits it emits: they stay sealed. A trait document's
+// rule is one.
 type AuthoredTraitEmitter interface {
 	EmitsAuthoredTraits() bool
 }
@@ -887,7 +853,7 @@ type AuthoredTraitEmitter interface {
 // because what it builds names that class. A trait document's rule is a reader:
 // it hands its inputs to the traits it emits, on its parts or as carrier traits,
 // which resolve the alias themselves and would refuse a class name. A property
-// that neither the document nor a capability rendering sets stays unwritten for
+// that the document does not set stays unwritten for
 // it, so the emitted trait takes the default class and reports the one
 // resolution. Such a rule's schema declares no string with `of`: nothing would
 // resolve it, so it is refused.
@@ -910,12 +876,12 @@ type ClassTypeNarrower interface {
 // the rule fills itself, and nothing rendered from the platform: the composite Component Kinds
 // over a base one (go-kure/launcher#1631) are the case. Such a component is not marked
 // synthesized, so what the engine does for the authored component of its Component Kind applies
-// to it as it does to the plain kind: the handler's capability defaults and capability
-// fill, and the authored property checks, the platform-reserved refusal included, which
-// also runs on the emitted components before emission validation strips a null.
-// Without it the output of a rule that declares
-// a schema is synthesized, and the engine skips all three, as it must for a rule that
-// renders values of its own.
+// to it as it does to the plain kind: the authored property checks, the
+// platform-reserved refusal included, which also runs on the emitted components before
+// emission validation strips a null. Without it the output of a rule that declares
+// a schema is synthesized, and the engine skips those checks, as it must for a rule that
+// renders values of its own. The handler's class fill (ComponentClassFiller) runs either
+// way.
 type AuthoredComponentEmitter interface {
 	EmitsAuthoredComponents() bool
 }
@@ -1271,27 +1237,17 @@ func (t *Transformer) RegisterComponentLowering(r ComponentLoweringRule) {
 // built-in component-position lowering rules (worker, webservice, helm, postgresql,
 // oci). The traits such a rule writes onto its parts (topology-spread, pvc,
 // configmap, secret) are launcher's own opinions, which a policy author neither
-// wrote nor can predict, so the capability check does not judge them. A rule
+// wrote nor can predict, so the trait restriction check does not judge them. A rule
 // registered through RegisterComponentLowering is an embedder's or a model's, and
-// the traits it writes are judged by the capability check. A model's rule also
-// implements AuthoredTraitEmitter, so those traits take the capability steps too.
+// the traits it writes are judged by that check. A model's rule also implements
+// AuthoredTraitEmitter, so those traits are held to what an authored trait is.
 func (t *Transformer) RegisterBuiltinComponentLowering(r ComponentLoweringRule) {
 	t.RegisterComponentLowering(r)
 	t.builtinComponentRuleTypes[r.ComponentType()] = true
 }
 
 // RegisterTraitLowering registers a trait-position lowering rule. Same duplicate/
-// dispatchable-collision guard as RegisterComponentLowering, plus the same
-// CapabilityAware⇒ValidateAndApplyDefaults guard RegisterTrait enforces for a
-// dispatchable TraitHandler: EvaluateProfile's trait-lowering-rule fallback
-// (transform.go) needs ValidateAndApplyDefaults to validate/default a
-// capability-rendered binding before use, and silently accepts it unvalidated and
-// undefaulted otherwise (transform.go's rule-registry fallback, "evaluated[key] =
-// binding" with no defaulting/validation). Without this check here, a future
-// TraitLoweringRule could implement CapabilityAware without ValidateAndApplyDefaults
-// and skip validation with no registration-time signal — exactly the class of bug
-// design-lowering-engine.md's "friction #2" records as fixed for one rule, but not
-// closed structurally on this general registration path until now.
+// dispatchable-collision guard as RegisterComponentLowering.
 func (t *Transformer) RegisterTraitLowering(r TraitLoweringRule) {
 	typeName := r.TraitType()
 	if typeName == "" {
@@ -1303,21 +1259,13 @@ func (t *Transformer) RegisterTraitLowering(r TraitLoweringRule) {
 	if _, exists := t.traitHandlers[typeName]; exists {
 		panic("oam: Trait Kind " + typeName + " is already a dispatchable trait handler; a lowerable Kind must not also be terminal")
 	}
-	if _, ok := r.(CapabilityAware); ok {
-		if _, ok := r.(ValidateAndApplyDefaults); !ok {
-			panic("oam: trait lowering rule for Trait Kind " + typeName + " implements CapabilityAware but not ValidateAndApplyDefaults")
-		}
-	}
 	t.traitLoweringRules[typeName] = r
 }
 
 // RegisterBuiltinTraitLowering is RegisterTraitLowering for launcher's own built-in
 // trait-position lowering rules (e.g. "expose"). It marks typeName in the same
-// builtinTraitTypes set RegisterBuiltinTrait uses, so EvaluateProfile's
-// traitLoweringRules branch exempts it from CapabilityDefinition schema application
-// exactly like a built-in TraitHandler is exempt — a caller loading a
-// CapabilityDefinition that happens to share a built-in lowering rule's type name
-// (e.g. "expose") must not have it silently applied to that rule's rendering.
+// builtinTraitTypes set RegisterBuiltinTrait uses, so what the rule writes is
+// launcher's own opinion to the trait restriction check.
 func (t *Transformer) RegisterBuiltinTraitLowering(r TraitLoweringRule) {
 	t.RegisterTraitLowering(r)
 	t.builtinTraitTypes[r.TraitType()] = true
@@ -1535,26 +1483,17 @@ func (t *Transformer) runLowering(seed []loweringDoc, ctx TransformContext) ([]l
 // The check runs against an empty LowerableTypes, so a document kind, Component Kind or
 // Trait Kind that only a lowering rule claims, still present after the fixpoint settles,
 // is a non-terminating rule's leftover and is refused. What is terminal is accepted
-// through the custom sets built below: the Trait Kinds from --capability-def and those
+// through the custom sets built below: the Trait Kinds
 // of every registered TraitHandler, and the Component and Policy Kinds of every
-// registered ComponentHandler and PolicyHandler. A registered handler counts whether or
-// not a CapabilityDefinition matches it.
-//
+// registered ComponentHandler and PolicyHandler.
 // allowedAPIVersion is the one API group besides SupportedAPIVersion doc may settle
 // under (loweringDoc.apiVersion). runLowering serves only the in-transform path, whose
 // seed carries none, so it is "" there; LowerRaws applies the same group rule to what
 // a raw rule emits through checkLoweredAPIVersion directly.
 func (t *Transformer) validateSettled(doc *Application, allowedAPIVersion string) (elemRef, error) {
-	customTraitTypes := make(map[string]bool, len(t.capabilityDefs)+len(t.traitHandlers))
-	for name := range t.capabilityDefs {
-		customTraitTypes[name] = true
-	}
-	// A registered TraitHandler (transform.go) is a terminal type whether or not a
-	// CapabilityDefinition was loaded for it — e.g. one accepted via
-	// ParseWithExtraTypes/ParseWithExtraTraitTypes with no matching definition file.
-	// Building this allowlist from t.capabilityDefs alone would reject such a trait
-	// purely because some OTHER lowering rule is registered on the same Transformer
-	// (that is what routes execution through validateSettled at all — hasLoweringRules).
+	customTraitTypes := make(map[string]bool, len(t.traitHandlers))
+	// A registered TraitHandler (transform.go) is a terminal type — e.g. one accepted
+	// via ParseWithExtraTypes/ParseWithExtraTraitTypes.
 	for name := range t.traitHandlers {
 		customTraitTypes[name] = true
 	}
@@ -2002,11 +1941,11 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				if err := t.validateEmittedComponent(&result.Components[j]); err != nil {
 					return false, steps, atOrigin(err, compOrigin)
 				}
-				if err := t.sealEmittedNestedTraits(&result.Components[j], compOrigin, originalTraits, inputChecked, authoredTraits, ctx.Capabilities); err != nil {
+				if err := t.sealEmittedNestedTraits(&result.Components[j], compOrigin, originalTraits, inputChecked, authoredTraits); err != nil {
 					return false, steps, atOrigin(err, compOrigin)
 				}
 				// A trait a non-builtin rule wrote itself is part of the output the
-				// capability check judges, under the registered name the policy lists use
+				// trait restriction check judges, under the registered name the policy lists use
 				// (a declared identity resolves to it); one it forwarded is an authored
 				// type already judged, and a builtin rule's own traits are launcher's opinions.
 				for k := range result.Components[j].Traits {
@@ -2058,15 +1997,11 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				newTraits = append(newTraits, trait)
 				continue
 			}
-			// A sealed trait was emitted by an earlier lowering round, which already
-			// merged capability rendering into it (D5) before the fixpoint settled —
-			// the information-closure rule does not allow a second, different-key
-			// merge here (a fifth input), mirroring applyTraits' identical guard
-			// (transform.go). Every capability-processing step below is skipped
-			// entirely for a sealed trait; its Properties are final.
+			// A sealed trait was emitted by an earlier lowering round: its Properties
+			// are final, as in applyTraits (transform.go).
 			p, declaresSchema := rule.(PropertySchemaProvider)
 			// The rule's key groups are held to the schema as declared before
-			// anything below reads the trait's values or merges a rendering into them,
+			// anything below reads the trait's values or fills a class into them,
 			// as applyTraits holds a handler's (transform.go).
 			if declaresSchema {
 				if err := checkObjectGroups(p.PropertySchema(), topGroups(p), "properties"); err != nil {
@@ -2074,67 +2009,27 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				}
 			}
 			resolvedTrait := trait
-			matched := false
-			matchedKey := ""
 			// The source of each leaf the rule is handed, kept only for a report.
 			var inputSources *ownerRecorder
 			if ctx.provenance != nil {
 				inputSources = &ownerRecorder{entries: map[string]Source{}}
 			}
 			if !trait.sealed {
-				// Capability rendering is merged in before the rule runs (D5 input 3),
-				// the same merge applyTraits performs for a dispatchable handler — so a
-				// TraitLoweringRule sees the identical "rendering as defaults, inline
-				// wins" view a TraitHandler would.
-				resolvedTrait, matchedKey, matched = resolveCapability(trait, ctx.Capabilities, inputSources)
-
-				// CapabilityAware is engine-enforced here exactly as applyTraits
-				// enforces it for a dispatchable TraitHandler: a lowering rule that
-				// needs a ClusterProfile capability and finds none fails with
-				// ErrMissingCapability, since the rule itself never runs through
-				// applyTraits.
-				if aware, ok := rule.(CapabilityAware); ok && aware.CapabilityRequired() && !matched {
-					key := buildCapabilityKey(trait)
-					return false, steps, atOrigin(withCapability(key, errors.Wrapf(ErrMissingCapability, "capability %q not found in ClusterProfile", key)), traitOrigin)
-				}
-				// For a custom (non-built-in) Trait Kind whose capability rendering
-				// resolved in the profile, warn or (under SetStrictCapabilities) error
-				// when no CapabilityDefinition was loaded for the Kind — the same check
-				// applyTraits performs for a dispatchable TraitHandler (transform.go). A
-				// TraitLoweringRule never runs through applyTraits, so without this it
-				// silently bypasses strict mode entirely for a lowering-rule-consumed
-				// capability (round-7 Codex finding, lowering.go).
-				if !t.builtinTraitTypes[trait.Type] && matched {
-					if _, hasDef := t.capabilityDefs[trait.Type]; !hasDef {
-						msg := fmt.Sprintf("no CapabilityDefinition found for custom trait %q", trait.Type)
-						if t.strictCapabilities {
-							return false, steps, atOrigin(errors.New(msg), traitOrigin)
-						}
-						if t.warnHandler != nil {
-							t.warnHandler(msg)
-						}
-					}
-				}
-				// D3: reject an authored value for a platform-reserved property before
-				// capability rendering is merged in. applyTraits (transform.go, for a
-				// dispatchable handler) and createApplications (transform.go, for a
-				// component handler) perform the same check at their own merge points,
-				// alongside honoring Trait.synthesized in applyTraits. Checked against
-				// trait.Properties (the pre-merge original), not resolvedTrait, with only
-				// the trait's own record (Trait.RenderReserved) exempt.
+				inputSources.authored(trait.Properties)
+				// D3: reject an authored value for a platform-reserved property.
+				// applyTraits (transform.go, for a dispatchable handler) and
+				// createApplications (transform.go, for a component handler) perform
+				// the same check at their own points, alongside honoring
+				// Trait.synthesized in applyTraits. Only the trait's own record
+				// (Trait.RenderReserved) is exempt.
 				if declaresSchema {
 					if err := enforcePlatformReserved(p.PropertySchema(), trait.Properties, trait.rendered, "properties", PropertyError{Position: "trait", Component: comp.Name, Trait: trait.Type}); err != nil {
 						return false, steps, atOrigin(err, traitOrigin)
 					}
-					// Nested Required on the merged properties, as applyTraits checks it
-					// (go-kure/launcher#765).
-					if err := checkNestedRequired(p.PropertySchema(), topGroups(p), resolvedTrait.Properties, "properties", boundCapability(matched, matchedKey)); err != nil {
+					// Nested Required, as applyTraits checks it (go-kure/launcher#765).
+					if err := checkNestedRequired(p.PropertySchema(), topGroups(p), trait.Properties, "properties"); err != nil {
 						return false, steps, atOrigin(err, traitOrigin)
 					}
-				}
-
-				if matched && ctx.consumedCapabilities != nil {
-					ctx.consumedCapabilities[matchedKey] = struct{}{}
 				}
 			} else if declaresSchema && !trait.synthesized {
 				// D3 on a sealed trait no checked rule emitted (Trait.synthesized): a
@@ -2244,7 +2139,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				if err := t.validateEmittedComponent(&result.Components[j]); err != nil {
 					return false, steps, atOrigin(err, traitOrigin)
 				}
-				if err := t.sealEmittedNestedTraits(&result.Components[j], traitOrigin, nil, inputChecked, false, nil); err != nil {
+				if err := t.sealEmittedNestedTraits(&result.Components[j], traitOrigin, nil, inputChecked, false); err != nil {
 					return false, steps, atOrigin(err, traitOrigin)
 				}
 				t.recordRuleTraits(namer, trait.Type, result.Components[j].Traits)
@@ -2325,7 +2220,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 	return changed, steps, nil
 }
 
-// recordRuleTraits notes, for the capability check, each trait the trait-position rule for
+// recordRuleTraits notes, for the trait restriction check, each trait the trait-position rule for
 // the type claimed wrote, directly or on a part it emitted, under the registered name the
 // policy lists use. A built-in rule's own output is launcher's opinion, so it is not
 // recorded: expose is judged as expose, not as the ingress it becomes. A rule never writes
@@ -2350,10 +2245,9 @@ func (t *Transformer) recordRuleTraits(namer *NameAllocator, claimed string, tra
 // one. If the Trait Kind of that nested trait has no registered TraitLoweringRule (most cases:
 // it is a terminal, dispatchable-only Kind), it flows unprocessed straight through to
 // the settled document and then to applyTraits (transform.go), which — with sealed
-// left false — merges capability rendering into it exactly as it would for an
-// authored trait: a rendering the emitting rule already accounted for once, an
-// unwanted "fifth input" (D5), or an ErrMissingCapability failure for a capability
-// the settled document was never authored to require. Sealing here does not stop the
+// left false — treats it exactly as an authored trait: a class the emitting rule
+// already resolved would be looked up again, and a class name is no alias. Sealing
+// here does not stop the
 // trait from being picked up by a registered TraitLoweringRule next round —
 // lowerDocumentBody's own trait branch dispatches on trait.Type regardless of
 // trait.sealed, exactly as it already does for a trait sealed at trait-position (the
@@ -2365,10 +2259,9 @@ func (t *Transformer) recordRuleTraits(namer *NameAllocator, claimed string, tra
 // traits by returning them unchanged — e.g. `Traits: comp.Traits`, or
 // `append([]Trait{synthesized}, comp.Traits...)` — is not synthesizing anything for
 // them: those traits were never touched by the rule and must undergo the SAME
-// capability processing any other authored trait gets, either via a registered
+// processing any other authored trait gets, either via a registered
 // TraitLoweringRule next round or via applyTraits at settle time. Sealing them
-// anyway would (per the reasoning above) skip that processing entirely, silently
-// dropping capability rendering for a forwarded CapabilityAware trait.
+// anyway would (per the reasoning above) skip that processing entirely.
 // A trait isForwardedTrait finds in forwarded is left untouched here — no origin
 // stamp, no seal, no emitted-trait validation — exactly as if it still belonged to a
 // component no rule had ever claimed.
@@ -2382,10 +2275,9 @@ func (t *Transformer) recordRuleTraits(namer *NameAllocator, claimed string, tra
 //
 // authored (AuthoredTraitEmitter) keeps the traits the rule wrote unsealed and
 // unsynthesized: they get their origin and the emission check, then travel as authored
-// traits through the capability merge, the missing-binding refusal, D3 and the
-// consumption record.
-func (t *Transformer) sealEmittedNestedTraits(comp *Component, parentOrigin Origin, forwarded []Trait, synthesized, authored bool, caps map[string]CapabilityBinding) error {
-	return t.markNestedTraits(comp, parentOrigin, !authored, synthesized, caps, func(trait *Trait) bool {
+// traits through D3 and the class resolution.
+func (t *Transformer) sealEmittedNestedTraits(comp *Component, parentOrigin Origin, forwarded []Trait, synthesized, authored bool) error {
+	return t.markNestedTraits(comp, parentOrigin, !authored, synthesized, func(trait *Trait) bool {
 		i := forwardedIndex(trait, forwarded)
 		if i < 0 {
 			return false
@@ -2443,13 +2335,13 @@ func (t *Transformer) sealNestedTraitsInDocument(comp *Component, parentOrigin O
 // comment (above) describes. Each one's Trait.synthesized is set to synthesized,
 // which also resets a by-value copy of a synthesized trait that the rule changed.
 func (t *Transformer) sealNestedTraits(comp *Component, parentOrigin Origin, synthesized bool, isForwarded func(*Trait) bool) error {
-	return t.markNestedTraits(comp, parentOrigin, true, synthesized, nil, isForwarded)
+	return t.markNestedTraits(comp, parentOrigin, true, synthesized, isForwarded)
 }
 
 // markNestedTraits is sealNestedTraits' body. With seal false the traits keep their
 // authored standing: sealed and synthesized are both cleared, so a by-value copy of
 // an earlier rule's sealed trait that this rule rewrote does not keep its seal.
-func (t *Transformer) markNestedTraits(comp *Component, parentOrigin Origin, seal, synthesized bool, caps map[string]CapabilityBinding, isForwarded func(*Trait) bool) error {
+func (t *Transformer) markNestedTraits(comp *Component, parentOrigin Origin, seal, synthesized bool, isForwarded func(*Trait) bool) error {
 	for k := range comp.Traits {
 		trait := &comp.Traits[k]
 		// The forwarding mark (forwardableTraits) stays until the caller has
@@ -2470,8 +2362,8 @@ func (t *Transformer) markNestedTraits(comp *Component, parentOrigin Origin, sea
 		validate := t.validateEmittedTrait
 		if !seal {
 			// A trait that goes on as an authored one is held to what an authored
-			// trait is held to, under the profile's bindings.
-			validate = func(trait *Trait) error { return t.validateEmittedAuthoredTrait(trait, caps) }
+			// trait is held to.
+			validate = t.validateEmittedAuthoredTrait
 		}
 		if err := validate(trait); err != nil {
 			return err

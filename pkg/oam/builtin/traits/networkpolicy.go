@@ -22,7 +22,6 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
-	"github.com/go-kure/launcher/pkg/oam/builtin"
 )
 
 // NetworkPolicyHandler handles OAM networkpolicy traits.
@@ -31,14 +30,6 @@ type NetworkPolicyHandler struct{}
 // CanHandle returns true for networkpolicy trait type.
 func (h *NetworkPolicyHandler) CanHandle(traitType string) bool {
 	return traitType == "networkpolicy"
-}
-
-// ValidateAndApplyDefaults rejects any rendering key for this no-rendering trait.
-func (h *NetworkPolicyHandler) ValidateAndApplyDefaults(rendering map[string]any) (map[string]any, error) {
-	if _, err := builtin.DecodeStrict[builtin.NetworkPolicyRendering](rendering); err != nil {
-		return nil, errors.Wrap(err, "networkpolicy rendering")
-	}
-	return rendering, nil
 }
 
 // networkPolicyDerivedNames holds the derived marks of the trait's properties.

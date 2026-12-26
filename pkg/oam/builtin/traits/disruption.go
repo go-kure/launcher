@@ -99,9 +99,7 @@ func (h *DisruptionHandler) parseProperties(props map[string]any, app *stack.App
 		switch key {
 		case "minAvailable", "maxUnavailable", "unhealthyPodEvictionPolicy", "pdbName":
 		default:
-			if !oam.IsEngineTraitProperty(key) {
-				return nil, errors.Errorf("disruption: unknown property %q; the trait takes minAvailable or maxUnavailable, unhealthyPodEvictionPolicy and pdbName", key)
-			}
+			return nil, errors.Errorf("disruption: unknown property %q; the trait takes minAvailable or maxUnavailable, unhealthyPodEvictionPolicy and pdbName", key)
 		}
 	}
 	config := &DisruptionConfig{componentName: app.Name}

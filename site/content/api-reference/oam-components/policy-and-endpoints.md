@@ -403,4 +403,4 @@ Service, so neither is in the built application and no object of the build holds
 `-ro` and `-r` Services and the Services of a connection pooler are not declared. The build still re-applies the
 derivation to the held cluster name and fails if the output was answered another name. The
 inline object store of `recovery.source` is not declared. A claim's name is resolved without the Cluster Profile's classes, which
-choose its storage class and no name, so the query records no consumed capability key.
+choose its storage class and no name.

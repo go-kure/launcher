@@ -364,7 +364,7 @@ func (t Trait) StorageClassName() (string, bool) {
 }
 
 // DefaultStorageClass returns the name of the cluster's default StorageClass
-// class. A component's capability filler reads it for a claim that names no
+// class. A component's class filler reads it for a claim that names no
 // class, with path the property the name goes to.
 func (l LoweringContext) DefaultStorageClass(path string) (string, bool) {
 	c, ok := defaultClass(l.classes, []string{storageClassKind})
@@ -393,7 +393,7 @@ func (l LoweringContext) TraitClass(property string) (ClusterClass, bool) {
 // class serves is an error (an ErrMissingClass), and a default that stands in is
 // said in a warning.
 // path is what the report names as the place the class went to. It is for a
-// lowering rule; a ComponentCapabilityFiller uses DefaultStorageClass.
+// lowering rule; a ComponentClassFiller uses DefaultStorageClass.
 //
 // It is false, with no error and nothing reported, where the profile lists no
 // class of kinds at all, also for an alias with no stand-in: the rule decides
@@ -436,8 +436,7 @@ func (l LoweringContext) ResolveClass(path string, kinds []string, alias string)
 }
 
 // TraitAlias returns the alias written in a class property of the trait a
-// TraitLoweringRule is lowering, by the document or by a capability rendering:
-// the property itself holds the class's name by then. It is "" where neither
+// TraitLoweringRule is lowering: the property itself holds the class's name by then. It is "" where neither
 // wrote one, and always for a ClassAliasReader whose ReadsClassAliases is true,
 // whose property the engine leaves as written.
 func (l LoweringContext) TraitAlias(property string) string {
@@ -482,49 +481,6 @@ func noClassToTake(property string, schema PropertySchema) error {
 	return NewMissingClassError(schema.Of, "", errors.Errorf(
 		"no %s class to take: give the Cluster Profile a default %s class under spec.classes, or write a `%s` (%s) that one of its classes serves",
 		kindNames(schema.Of), strings.Join(schema.Of, " or "), property, strings.Join(aliases, " or ")))
-}
-
-// checkNoClassCapability refuses a `pvc`, `certificate`, `external-secret`,
-// `expose`, `ingress`, `httproute` or `volsync` binding, also a scoped one: the
-// trait takes its class from the classes, so nothing would read it. Of several
-// bindings it names the first in key order.
-func checkNoClassCapability(capabilities map[string]CapabilityBinding, ownTrait func(key string) bool) error {
-	first, instead := "", ""
-	for key := range capabilities {
-		// A caller's own trait whose qualified name starts with one of these
-		// types keeps its binding.
-		if ownTrait(key) {
-			continue
-		}
-		say := ""
-		switch typ, _, _ := strings.Cut(key, "."); typ {
-		case "pvc":
-			say = "state the cluster's StorageClasses under spec.classes"
-		case "certificate":
-			say = "state the cluster's ClusterIssuers under spec.classes, as entries of type cert-manager.io/v1/ClusterIssuer"
-		case "external-secret":
-			say = "state the cluster's ClusterSecretStores under spec.classes, as entries of type external-secrets.io/v1/ClusterSecretStore, and write refreshInterval on the trait"
-		case "expose":
-			say = "state the cluster's IngressClasses and Gateways under spec.classes, as entries of type " +
-				"networking.k8s.io/v1/IngressClass or gateway.networking.k8s.io/v1/Gateway, and its ClusterIssuers as entries of type cert-manager.io/v1/ClusterIssuer"
-		case "ingress":
-			say = "state the cluster's IngressClasses under spec.classes, as entries of type networking.k8s.io/v1/IngressClass"
-		case "httproute":
-			say = "state the cluster's Gateways under spec.classes, as entries of type gateway.networking.k8s.io/v1/Gateway"
-		case "volsync":
-			say = "state the cluster's VolumeSnapshotClasses under spec.classes, as entries of type " + volumeSnapshotKind +
-				", with copyStorageClass where the copy needs its own StorageClass"
-		default:
-			continue
-		}
-		if first == "" || key < first {
-			first, instead = key, say
-		}
-	}
-	if first == "" {
-		return nil
-	}
-	return withCapability(first, errors.Errorf("ClusterProfile capability %q is not read: %s", first, instead))
 }
 
 // CheckClassAliases holds every class value inside value to its aliases, at any

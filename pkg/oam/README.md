@@ -15,8 +15,7 @@ consumer-owned group via `RawDocumentAPIVersioner` (see [Lowering](/site/content
 |------|------|---------|
 | `Application` | `Application` | The app: `components[]` (each with `type` + `properties`) and `traits[]`. |
 | `Package` | `Package` | A package's `kurel.yaml` descriptor: the declarations of its build-time parameters (`ParameterDecl`). The application is the separate `app.yaml`. |
-| `ClusterProfile` | `ClusterProfile` | Platform choices (trait implementations, capabilities) supplied at build time, and the cluster's Kubernetes release and per-gate feature-gate overrides (`spec.kubernetesVersion`, `spec.featureGates`; a library caller passes the overrides to `ValidateAuthoredPropertiesForTargetWithGates` and `TransformContext.FeatureGates`, see [Property schemas and contract metadata](/site/content/api-reference/oam/schemas-and-contract.md)). It can also state what the cluster serves (`apis`, `classes`, `metrics`, `networkPolicies`, `facts`), which `ParseClusterProfile` checks; a transform resolves every class, the [package build refusals](#package-build-refusals) read `apis`, `classes` and `networkPolicies`, the `platform.` functions of a package read `apis`, `classes` and `facts`, and a transform writes `<component>-allow-metrics` from `metrics` (`TransformContext.Metrics`; see [The monitoring trait](/pkg/oam/builtin/traits/README.md#the-monitoring-trait)); `ClusterProfileSpec.ServesAPI` answers for one `group/version/Kind`, and `Transformer.CanFill` says what a profile lacks for a trait type. A lowering rule reads a class through `LoweringContext.TraitClass` or `ResolveClass` and reports with `Warnf`; `ClusterClass.AcceptsHost` and `ProvesHost` match a host name against a class's `hostnames` or `zones`, and an IngressClass class may state a sign-in (`auth`), which `expose` writes on the Ingress when `allowedGroups` asks for it. |
-| `CapabilityDefinition` | `CapabilityDefinition` | Declares the schema of a capability's rendering: the keys a `ClusterProfile` binding for it may hold. |
+| `ClusterProfile` | `ClusterProfile` | What the cluster is and offers, supplied at build time: its Kubernetes release and per-gate feature-gate overrides (`spec.kubernetesVersion`, `spec.featureGates`; a library caller passes the overrides to `ValidateAuthoredPropertiesForTargetWithGates` and `TransformContext.FeatureGates`, see [Property schemas and contract metadata](/site/content/api-reference/oam/schemas-and-contract.md)). It also states what the cluster serves (`apis`, `classes`, `metrics`, `networkPolicies`, `facts`), which `ParseClusterProfile` checks; a transform resolves every class, the [package build refusals](#package-build-refusals) read `apis`, `classes` and `networkPolicies`, the `platform.` functions of a package read `apis`, `classes` and `facts`, and a transform writes `<component>-allow-metrics` from `metrics` (`TransformContext.Metrics`; see [The monitoring trait](/pkg/oam/builtin/traits/README.md#the-monitoring-trait)); `ClusterProfileSpec.ServesAPI` answers for one `group/version/Kind`, and `Transformer.CanFill` says what a profile lacks for a trait type. A lowering rule reads a class through `LoweringContext.TraitClass` or `ResolveClass` and reports with `Warnf`; `ClusterClass.AcceptsHost` and `ProvesHost` match a host name against a class's `hostnames` or `zones`, and an IngressClass class may state a sign-in (`auth`), which `expose` writes on the Ingress when `allowedGroups` asks for it. |
 
 ## Vocabulary
 
@@ -55,7 +54,7 @@ The rest of this page is split into parts. Each part holds the full text of its 
 - [Parsing and type identity](/site/content/api-reference/oam/parsing-and-types.md): The parser, the Component Kind allowlist and how a type name resolves.
 - [Transform, extension and lowering](/site/content/api-reference/oam/transform-and-lowering.md): The transform step, how to register builtins and the lowering rules.
 - [Property schemas and contract metadata](/site/content/api-reference/oam/schemas-and-contract.md): Property schemas, what an explicit null means and the contract metadata.
-- [Policy defaults and capability system](/site/content/api-reference/oam/policy-and-capability.md): Policy defaults, refusal classes and how a capability renders.
+- [Policy defaults and classes](/site/content/api-reference/oam/policy-and-capability.md): Policy defaults, refusal classes and the classes of the Cluster Profile.
 - [Fill report](/site/content/api-reference/oam/fill-report.md): Where a consumer reads who supplies a value the author leaves out, and which policy refusal an authored value can cause.
 
 The headings below stay so that a link to an old section still lands here. Each one links to the part that holds the text. Some also keep the opening lines of the section.
@@ -229,7 +228,7 @@ See [Names and overrides](/site/content/api-reference/oam/names-and-overrides.md
 See [Parsing and type identity](/site/content/api-reference/oam/parsing-and-types.md#parsing).
 
 Every reader of an authored document reads it the same way: the `Parse` functions,
-`ParseClusterProfile`, `LoadCapabilityDefinitions`, `model.Load`, `model.LoadTrait`, the component
+`ParseClusterProfile`, `model.Load`, `model.LoadTrait`, the component
 definitions and the files of `kurel`. An unquoted date or time, such as `2026-01-01`, is its text,
 as a value and as a map key. A map key that is a number or a boolean is its text as written, so
 `0x10` stays `0x10`. Number and boolean values keep their type.
@@ -400,7 +399,7 @@ a `ModelEmit`: the model key, `ComponentID` (the `id` of the entry of `spec.comp
 the model wrote it, the name the build gave, the properties and the traits the model emitted the
 component with. Those are in the order of the entry, each a `Trait`
 with only its type, as the model wrote it, and its evaluated properties. A trait whose `when` is
-false is not among them, and the capability merge and trait lowering have not run on them. A trait
+false is not among them, and class resolution and trait lowering have not run on them. A trait
 forwarded from the model's own component is not among them either: it is on the component the
 consumer authored. Every map,
 slice and array in the properties and the traits is copied. A pointer or a struct in them is not
@@ -410,22 +409,21 @@ limits of the whole build (components, cost, emitted properties bytes and time) 
 so that they belong to one transform. A caller sets the time limit of a build in
 `TransformContext.ModelBuildTimeout` (zero is the default of one second, a negative value is refused);
 the model rule reads it through `LoweringContext.ModelBuildTimeout`.
-A component lowering rule seals the traits it writes by hand: they skip the capability merge, the
-missing-binding refusal and the consumption record, and, when the rule's input counted as checked
-(it declares a property schema, or its input was synthesized), the platform-reserved refusal too.
-A rule that implements `AuthoredTraitEmitter` and returns `true` from `EmitsAuthoredTraits()` is the
-exception. The model rule does, because its traits are written in the model, as an author writes a
-trait in `app.yaml`, so its hand-written traits take every one of those steps like an authored trait
-(see [Component Models](/pkg/oam/model/README.md)).
-A trait lowering rule that implements it gets the platform-reserved refusal alone, on the traits it
-emits: they stay sealed. A trait document's rule does.
+A component lowering rule seals the traits it writes by hand: their properties are final, and when the
+rule's input counted as checked (it declares a property schema, or its input was synthesized) they skip
+the platform-reserved refusal. A rule that implements `AuthoredTraitEmitter` and returns `true` from
+`EmitsAuthoredTraits()` is the exception. The model rule does, because its traits are written in the
+model, as an author writes a trait in `app.yaml`, so its hand-written traits are refused a reserved
+value like an authored trait (see [Component Models](/pkg/oam/model/README.md)). A trait lowering rule
+that implements it gets the same refusal on the traits it emits: they stay sealed. A trait document's
+rule does.
 A component lowering rule whose output counts as checked marks the components it emits `synthesized`, and
-the engine then skips the capability defaults, the capability fill and the authored property checks of the
-emitted type. A rule that implements `AuthoredComponentEmitter` and returns `true` from
+the engine then skips the authored property checks of the emitted type, the platform-reserved refusal
+included. A rule that implements `AuthoredComponentEmitter` and returns `true` from
 `EmitsAuthoredComponents()` is the exception: its components carry the author's own values, with at most
 the defaults the rule fills itself (the derived-defaults types of
-[`pkg/oam/builtin/components`](/pkg/oam/builtin/components/README.md)), so they stay authored and the
-type's own handler does for them what it does for the plain kind.
+[`pkg/oam/builtin/components`](/pkg/oam/builtin/components/README.md)), so they stay authored and are
+checked as the plain kind is. Class resolution and the class filler run on all of these alike.
 `Transformer.CheckComponentTypes` is a dry run of `DeclareComponentTypes`. It checks that
 the declaration is valid and declares nothing. It does not need the handler or rule to be
 registered yet, and `DeclareComponentTypes` does. A component model registers its rule
@@ -439,8 +437,7 @@ Full text: [Transform, extension and lowering](/site/content/api-reference/oam/t
 
 Handlers may implement `PropertySchemaProvider` (`PropertySchema() map[string]PropertySchema`)
 to declare a constrained schema for their user-facing properties. `PropertySchema` is launcher's
-single schema vocabulary — the same type also backs `kurel.yaml` parameters (`ParameterDecl`) and
-`CapabilityDefinition` rendering properties. It has `Type` (string/integer/boolean/number/array/object),
+single schema vocabulary — the same type also backs `kurel.yaml` parameters (`ParameterDecl`). It has `Type` (string/integer/boolean/number/array/object),
 `Types`, `Description`, `Required`, `Default`, `Enum`, nested `Properties`, `Items`, `AdditionalProperties`
 (default false; escape-hatch fields set it true), `AdditionalPropertiesSchema`, `Exclusive` (at most or
 exactly one of a group of keys), `AtLeastOne` (at least one of a group of keys, an empty array not
@@ -449,9 +446,8 @@ counted), `RequiredWhen`
 default for that comparison; see "Property schemas" in the API reference) and `EnabledByDefault`
 (below). The rich fields
 (`Types`, `Enum`, `Properties`, `Items`, `AdditionalProperties`, `AdditionalPropertiesSchema`, `Exclusive`, `AtLeastOne`, `RequiredWhen`, `EnabledByDefault`) are
-meaningful only for handler properties: the two flat call sites (kurel
-parameters, capability rendering) reject them at decode time, so unifying the type does not widen
-their accepted behavior.
+meaningful only for handler properties: kurel parameters reject them at decode time, so unifying the
+type does not widen what a parameter accepts.
 
 `EnabledByDefault` (published as `enabledByDefault`) makes an object property a feature: a group of
 settings that its boolean property `enabled` switches, with the field's value while `enabled` is not
@@ -503,7 +499,7 @@ can cause under the environment policy, and never the limit. Nothing reads it to
 a value. A handler states its bounds with `DeclareBounds`, over fragments it may share with other
 schemas. A property declares a class when a value at it alone can cause it: the properties that name a
 chart (`source.url`, `chart`, `version` of `helmtemplate`) declare none of the classes of the objects it
-renders, which sit on its `values` and `secretValues`. The two flat call sites and a model input refuse
+renders, which sit on its `values` and `secretValues`. A kurel parameter and a model input refuse
 the key (go-kure/launcher#1580). A `kind: Trait` document refuses it too, and the schema the trait
 publishes carries the classes of the property that an input is the whole value of, derived at
 registration (go-kure/launcher#1922). A component definition declares the classes of the `podSpecs` and
@@ -515,14 +511,14 @@ name, or in a package its id in `spec.components`. A program that renames a comp
 the application's components, reads it and keeps no list of fields. A name of an object a component
 generates, a Service's for example, carries no mark. A field that names a component carries the mark, and its
 description says "name of a component" (or "of the component", "of a sibling component") or "a component of
-the application". Nothing reads it to accept or refuse a value. The two flat call sites refuse the key, and a
+the application". Nothing reads it to accept or refuse a value. A kurel parameter refuses the key, and a
 model input refuses `componentRef: true` (go-kure/launcher#2167).
 
 `Derived` (published as `derived`) marks a property launcher computes from other input when it is left
 out, and says how in one sentence; `DerivedKind` (published as `derivedKind`) says whether it is the
 `name` of an object created for the component or any other computed `value`. A marked property can
 still be authored, and the authored value wins. Nothing reads either to accept or refuse a value. A
-handler states its marks with `DeclareDerived`. The two flat call sites and a model input refuse both
+handler states its marks with `DeclareDerived`. A kurel parameter and a model input refuse both
 keys (go-kure/launcher#1956).
 
 Full text: [Property schemas and contract metadata](/site/content/api-reference/oam/schemas-and-contract.md#property-schemas).
@@ -530,9 +526,9 @@ Full text: [Property schemas and contract metadata](/site/content/api-reference/
 `ValidateTraitProperties(handler, props)` holds a trait's properties to the schema its handler publishes, as the
 document check does, and returns the normalised copy (a string type of its own becomes a string, a null is absent, an
 undeclared key is refused by name); `props` is never changed. A trait handler that parses an entry of its own calls it
-in `Apply`: the properties it gets there are the document's merged with a profile rendering, which the document check
-never saw (go-kure/launcher#102). Because the merge is done, it holds the handler's top-level key groups in full: a
-required exclusive group and an at-least-one group, which the document check leaves to the merge. The `env`,
+in `Apply`: the properties it gets there are the document's with what the transform filled into them, which the
+document check never saw (go-kure/launcher#102). It holds the handler's top-level key groups in full: a
+required exclusive group and an at-least-one group, which the document check leaves to the handler. The `env`,
 `env-from`, `volume`, `sidecar` and `init-container` traits use it.
 
 `ValidateInputValues(schema, groups, values)` does the same for the values a user gives a package: `values` against
@@ -568,7 +564,7 @@ See [Property schemas and contract metadata](/site/content/api-reference/oam/sch
 
 ## Policy defaults & enforcement
 
-See [Policy defaults and capability system](/site/content/api-reference/oam/policy-and-capability.md#policy-defaults--enforcement).
+See [Policy defaults and classes](/site/content/api-reference/oam/policy-and-capability.md#policy-defaults--enforcement).
 
 An `EnvironmentPolicy` can also carry the caller's source of bytes for a manifest `url` and for the chart of a
 `helmtemplate` component through the optional `ContentSourcePolicy` (`ContentSourceOf` asks for it):
@@ -597,7 +593,7 @@ in [Transform and lowering](/site/content/api-reference/oam/transform-and-loweri
 
 ### Refusal classes
 
-See [Policy defaults and capability system](/site/content/api-reference/oam/policy-and-capability.md#refusal-classes).
+See [Policy defaults and classes](/site/content/api-reference/oam/policy-and-capability.md#refusal-classes).
 Which properties of the built-in types declare a class is under
 [Declared bounds](/site/content/api-reference/oam/policy-and-capability.md#declared-bounds).
 
@@ -612,9 +608,7 @@ case) of a probe's or a lifecycle hook's `httpGet`, which the kubelet sends from
 (go-kure/launcher#1860); which containers are held is in
 [`pkg/oam/builtin/components`](/pkg/oam/builtin/components/README.md#policy-refusal-classes).
 
-## Capability system
-
-See [Policy defaults and capability system](/site/content/api-reference/oam/policy-and-capability.md#capability-system).
+## Policy Trait Kind lists
 
 The `AllowedCapabilities`, `ForbiddenCapabilities` and `RequiredCapabilities` lists of an `EnvironmentPolicy`
 judge the Trait Kinds an author wrote. They also judge the traits that a component rule writes onto
@@ -637,31 +631,31 @@ policy error naming the identity to write. An entry that is ambiguous between de
 (a short name two Kinds share, a qualified name with several versions) is refused as a policy
 error naming each candidate, because it would match nothing.
 
-A refusal that names a capability in its text is an `*oam.CapabilityError`, which `errors.As`
-finds: its `Capability` field is the key the text names (a `ClusterProfile` key, or for the three
-policy capability lists the Trait Kind they name), so a consumer never reads the message to learn
-it. The three refusals of the policy's capability lists cannot see the matched binding, and
-they carry the Trait Kind. The text is unchanged, and `errors.Is` and `errors.As` still reach the `*PropertyError`,
-`*PolicyRefusal`, `*TransformError` or `ErrMissingCapability` inside
-(go-kure/launcher#1687; details under
-[Capability system](/site/content/api-reference/oam/policy-and-capability.md#capability-system)).
+## Capability system
+
+Removed (go-kure/launcher#2074): a Cluster Profile gives a platform value only through a class,
+see [Classes of the Cluster Profile](#classes-of-the-cluster-profile).
+
+### Capability rendering: types and nulls
+
+Removed with the capability system.
+
+### Rendering merge: authored values and nulls
+
+Removed with the capability system.
+
+## Classes of the Cluster Profile
+
+See [Policy defaults and classes](/site/content/api-reference/oam/policy-and-capability.md#classes-of-the-cluster-profile).
 
 A refusal for a class the Cluster Profile does not give is an `*oam.MissingClassError`, which
 `errors.Is(err, oam.ErrMissingClass)` matches: `Kinds` are the class types asked for, `Name` the
 alias or class name, and its text is the refusal's own. A rule or handler marks its own with
 `NewMissingClassError`, and a handler reads the alias a trait wrote with `Trait.ClassAlias`
 (go-kure/launcher#2139; details under
-[Capability system](/site/content/api-reference/oam/policy-and-capability.md#capability-system)).
+[Classes of the Cluster Profile](/site/content/api-reference/oam/policy-and-capability.md#classes-of-the-cluster-profile)).
 
 A trait handler that cannot work without a class implements `TraitRequiredClass`:
 `RequiredClass(properties)` names the class property it needs from these properties, or `""`. The
 engine then refuses a profile with no class to take, naming the property. `Trait.Warnf` adds a
 build warning under the component and the trait (go-kure/launcher#2076).
-
-### Capability rendering: types and nulls
-
-See [Policy defaults and capability system](/site/content/api-reference/oam/policy-and-capability.md#capability-rendering-types-and-nulls).
-
-### Rendering merge: authored values and nulls
-
-See [Policy defaults and capability system](/site/content/api-reference/oam/policy-and-capability.md#rendering-merge-authored-values-and-nulls).

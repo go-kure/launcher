@@ -35,6 +35,16 @@ const volumeSnapshotClassType = "snapshot.storage.k8s.io/v1/VolumeSnapshotClass"
 // restoreCopyMethodReason is why `restore` has no copyMethod.
 const restoreCopyMethodReason = "always a Snapshot because VolSync's volume populator fills a claim only from a VolumeSnapshot; write a replicationdestination component for any other copy method"
 
+const volsyncScopeHint = "the volsync trait takes its classes from the Cluster Profile: write `volumeSnapshotClassName` to take another snapshot class"
+
+// UnsupportedFieldHint points a written scope at `volumeSnapshotClassName`.
+func (h *VolSyncHandler) UnsupportedFieldHint(key string) string {
+	if key == "scope" {
+		return volsyncScopeHint
+	}
+	return ""
+}
+
 // NestedUnsupportedFieldHint gives the document check the reason restore has no
 // copyMethod, which it would otherwise refuse as an undeclared key with no reason.
 func (h *VolSyncHandler) NestedUnsupportedFieldHint(parents []string, key string) string {
@@ -174,10 +184,10 @@ func (h *VolSyncHandler) Apply(trait *oam.Trait, app *stack.Application, bundle 
 }
 
 func (h *VolSyncHandler) parseProperties(props map[string]any, app *stack.Application) (*VolsyncConfig, error) {
-	// `scope` only picks a capability binding, and this trait takes none: a
-	// caller's own trait named `volsync.<scope>` would otherwise fill this one.
+	// `scope` is no property of the trait. The document check refuses it with the
+	// same hint; this refusal is for a trait a Go caller built.
 	if _, written := props["scope"]; written {
-		return nil, errors.New("scope: the volsync trait takes its classes from the Cluster Profile: write `volumeSnapshotClassName` to take another snapshot class")
+		return nil, errors.New("scope: " + volsyncScopeHint)
 	}
 	sourcePVC, ok := props["sourcePVC"].(string)
 	if !ok || sourcePVC == "" {

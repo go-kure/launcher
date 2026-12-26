@@ -18,11 +18,10 @@ Extend the system by implementing:
 | `ComponentHandler` | `CanHandle(type)` + `ToApplicationConfig(...)` — see [components](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/builtin/components). |
 | `TraitHandler` | `CanHandle(type)` + `Apply(...)` — see [traits](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/builtin/traits). `Apply` mutates the application it is given and may append sub-applications to the bundle. It must not replace, remove or rename a component's application there, its own or any other component's of the bundle, including one whose traits already ran: the transform fails, naming the trait and the component, because NetworkPolicy synthesis finds a component's application by its name and then its pointer, and a replaced, removed or renamed one would silently get no policy. Nor may it rename a sibling group member's application: the member would generate its objects under a name the group does not carry, so the transform fails, naming the trait, the group and the member's type. |
 | `PolicyHandler` | `CanHandle(type)` + `Apply(policy, components, result)` — validates one `spec.policies` entry and records its effect (tier overrides, dependency edges), or its own data under `PolicyResult.Extensions`, on the shared `PolicyResult`; see [policies](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/builtin/policies). A Policy Kind that no lowering rule rewrites and no handler is registered for fails the transform. The transform returns an error from `Apply` as `policy "<name>": <error>`, so a handler says what is wrong and does not name the policy itself. |
-| `CapabilityAware` | Mark a handler as requiring a `ClusterProfile` capability. |
-| `ComponentCapabilityDefaults` | `CapabilityDefaults() (key string, properties []string)` — on a `ComponentHandler` whose properties take defaults from a `ClusterProfile` capability. Before `ToApplicationConfig`, the engine fills each listed property the component leaves unauthored (absent or `null`) from that binding's rendering; an authored value, `""` included, wins. It reads only the listed keys, never the rest of the rendering, and records the key in `ConsumedCapabilities` when the profile binds it. A component a lowering rule synthesized is skipped, as a sealed trait is. Each filled value is validated against the component's own `PropertySchema`, which must declare every listed key: the trait side's schema may differ. A handler that declares no schema relies on `EvaluateProfile`, which validates the binding only through the trait handler or trait lowering rule of the key's type. Its fill is refused unless that handler or rule validates the rendering: it implements `ValidateAndApplyDefaults`, or the type is not built in and has a `CapabilityDefinition`, whose schema `EvaluateProfile` applies. No built-in handler implements it. |
-| `ComponentCapabilityFiller` | `FillCapabilityDefaults(props map[string]any, lctx LoweringContext) (map[string]any, error)` — on a `ComponentHandler` whose platform defaults `ComponentCapabilityDefaults` cannot supply: a value below the top level of its properties, or a claim's default StorageClass class. The engine calls it right after `ComponentCapabilityDefaults`, on every component, one a lowering rule synthesized included, and passes the result to `ToApplicationConfig`; an error fails the component. On a kind component `props` no longer holds `objectName`, which the engine took out, and a typed Go value a lowering rule built is there as the maps and lists of its JSON. It must not mutate `props`. It reads a binding only through `lctx.Capability`, which records the key in `ConsumedCapabilities` and finds none for a synthesized component, and a default class only through `lctx.DefaultStorageClass`, which the result reports. The handler validates the values it fills; the engine's schema check covers only `ComponentCapabilityDefaults` keys. Implemented by `persistentvolumeclaim` (`storageClassName`) and `statefulset` (the `spec.storageClassName` of each `volumeClaimTemplates` entry), each for a value left unwritten. |
+| `ComponentClassFiller` | `FillClassDefaults(props map[string]any, lctx LoweringContext) (map[string]any, error)` — on a `ComponentHandler` that takes a default class of the Cluster Profile into its properties: a claim's default StorageClass class. The engine calls it before `ToApplicationConfig`, on every component, one a lowering rule synthesized included, and passes the result on; an error fails the component. On a kind component `props` no longer holds `objectName`, which the engine took out, and a typed Go value a lowering rule built is there as the maps and lists of its JSON. It must not mutate `props`. It reads a default class only through `lctx.DefaultStorageClass`, which the result reports. Implemented by `persistentvolumeclaim` (`storageClassName`) and `statefulset` (the `spec.storageClassName` of each `volumeClaimTemplates` entry), each for a value left unwritten. |
+| `TraitRequiredClass` | `RequiredClass(properties map[string]any) string` — on a `TraitHandler` that takes a class only for some traits and cannot do without it then: the class property these properties need one for, or `""` where the trait takes none. The engine refuses a profile with no class to take. |
 | `PropertySchemaProvider` | Declare a `PropertySchema` for the handler's user-facing properties (see [Property schemas](schemas-and-contract.md#property-schemas)). |
-| `ContractDescriber` | Declare `ContractMetadata` — contract family, version, required capability keys, prerequisites, platform needs, readiness, deprecation info (see [Contract metadata](schemas-and-contract.md#contract-metadata)). Every built-in handler and lowering rule implements it. |
+| `ContractDescriber` | Declare `ContractMetadata` — contract family, version, prerequisites, platform needs, readiness, deprecation info (see [Contract metadata](schemas-and-contract.md#contract-metadata)). Every built-in handler and lowering rule implements it. |
 | `ComponentPlatformNeeds` | `PlatformNeedsFor(component *Component) []PlatformNeed` — on a `ComponentHandler` whose platform needs depend on the component's properties. `PolicyResult.PlatformNeeds` uses its answer for each component in place of the static `ContractMetadata.PlatformNeeds`. Implemented by `cnpg-cluster`, which reports `barmancloud.cnpg.io` when its properties enable the Barman Cloud plugin. |
 | `TraitPlatformNeeds` | `PlatformNeedsForTrait(trait Trait) []PlatformNeed` — the same for a `TraitHandler`, asked for each applied trait, its classes resolved. Implemented by the `secret` trait, which reports `external-secrets.io` only where it writes an `ExternalSecret`. |
 | `FinishedPodCheck` | `CheckFinishedPods(objs []*client.Object) error` — on the config a trait puts in place of another (a decorator), for a rule about a pod as a whole. Each time such an application generates, the engine calls it with the generated objects, to which every trait has written. It runs where a pod check is registered (`RegisterPodCheck`), which the built-in traits do. Implemented by the `secret` trait, which refuses a mount below a file it mounts, and another mount at that file's path in another spelling, in the containers it wrote to; it knows them by the workload objects it wrote into, which later traits write to as well. |
@@ -58,22 +57,6 @@ consumer that delivers the application; a consumer that delivers through Flux re
 own handler` (`no handler for Trait Kind "fluxcd-patches" (on component "<name>"): …` for
 the two traits).
 
-`PolicyResult.ConsumedCapabilities` is the sorted, deduped set of capability keys this
-app's traits actually resolved against `ctx.Capabilities` during the transform — a real
-`ClusterProfile` match, not every syntactically possible key a trait could name — plus
-every bound key a `ComponentCapabilityDefaults` handler takes defaults from,
-and every key a component, trait, document or policy lowering rule reads through
-`LoweringContext.Capability`, as a `ComponentCapabilityFiller`
-handler does. A read by a
-`RawDocumentLoweringRule` under `LowerRaws` is not among them: `LowerRaws` returns no
-`PolicyResult`, and the capabilities the rewritten document's traits resolve against are
-recorded when `TransformWithPolicy` runs on it. Populated
-only by `TransformWithPolicy` (nil on the plain `Transform` path, which discards
-`PolicyResult` entirely); a downstream consumer that needs this signal must call
-`TransformWithPolicy`. It replaces a downstream consumer's own interim, purely syntactic
-candidate-key derivation with the authoritative one launcher's own resolution already
-computes internally.
-
 `TransformContext.Classes` is the Cluster Profile's `spec.classes`, which the transform
 holds to the rules the profile parser does. A trait property of the schema type `class`
 (`PropertySchema.Of` names its API kinds) holds an alias of the
@@ -96,7 +79,7 @@ some properties adds its need only then, and a rule's own declaration is not in 
 handler that implements `ComponentPlatformNeeds` answers for each component by its
 properties, in place of its static list, and a trait handler that implements
 `TraitPlatformNeeds` answers for each trait it is applied to. It
-is a report like `ConsumedCapabilities`: nothing is enforced, the `ClusterProfile` is not
+is a report: nothing is enforced, the `ClusterProfile` is not
 consulted, and it is populated only by `TransformWithPolicy`, nil when nothing declared a
 need and not produced under `LowerRaws`. It reads the components of the lowered
 document and the traits left on them: a component a trait lowering rule emits is among
@@ -113,12 +96,11 @@ are empty and the Secret has to be created. An entry holds no value. A Secret th
 (`secretValues`), and what an `external-secret` trait or an ExternalSecret component reads, are
 not in it. It is populated by `TransformWithPolicy` and nil when nothing declares a secret.
 
-A lowering rule reads a capability only through `lctx.Capability(key)`, which returns
-the binding and whether the profile has one, and records a key it finds. The
-`LoweringContext.Capabilities` map field is gone. A downstream rule author migrates
-`lctx.Capabilities[k]` to `binding, ok := lctx.Capability(k)`. A test driver that calls
-a rule directly, and used to set the field, uses
-`lctx.WithCapabilities(m)` instead; its reads are recorded nowhere.
+A lowering rule reads a class through its `LoweringContext`: `TraitClass(property)` for the
+class the engine resolved for a class property of the trait it lowers, `ResolveClass(path,
+kinds, alias)` for a class no property names, and `DefaultStorageClass(path)`; `Warnf` adds a
+line to the build report. A test driver that calls a rule directly gives it the classes with
+`lctx.WithClasses(classes)`; its reads are recorded nowhere.
 
 **Property provenance.** `Transformer.TransformWithProvenance(app, ctx)` returns the same
 `*stack.Cluster` and `*PolicyResult` as `TransformWithPolicy`, plus a `*Provenance`: for
@@ -130,16 +112,15 @@ properties), the leaf `Path` and a `Source`. A `Source` has a `Kind`:
 | Kind | Meaning |
 |------|---------|
 | `authored` | The value is in the properties the caller passed. |
-| `capability` | A `ClusterProfile` binding supplied it. `Ref` is the binding's key: the scoped key or the bare type key that matched, the key `ComponentCapabilityDefaults` names for a top-level fill, or, for a value a `ComponentCapabilityFiller` wrote below the top level, the capability the filler read (the sorted keys joined by `,` when it read several). |
-| `class` | A class of the `ClusterProfile` supplied it: the name of a class, or `accessModes` under the `shared` alias. `Ref` is the alias, empty where none was written; `Detail` is `serves`, `fallback`, `default` or `named`. |
-| `copied` | A lowering rule emitted the element (a component whose origin names a rule, whether or not it counts as synthesized, or a sealed trait), and the value is one the rule's input held at the same path. `Ref` is the rule's identity, such as `component/<type>`. `From` is the kind the value had in that input: `authored`, `capability` (its `Detail` is kept) or `rendered` (an earlier rule's). A rule that hands a value on unchanged reports where it came from, not that the rule touched it. A collection the rule hands back in another Go type (a `[]any` as a `[]string`) is copied when every item had the same source, and rendered when they differ. An integer of a kind that emission validation turns into an `int` (`int8`, `int16`, every unsigned kind, a named integer type) is compared by value, not by Go type: an `int16(3)` the rule copied into a target whose schema declares an integer is still copied after that change, and a rule that changes the number reports rendered. A named string, boolean or float type, and a named unsigned integer above `math.MaxInt`, is compared as the predeclared type of its kind, which a string, boolean or number schema writes for it. A named `int32` or `int64` is the same value as the `int` an integer schema gives it and as the `int32` or `int64` a number schema keeps, in either width and at any depth in a list or object: a rule that hands a named `int32` on as an `int64`, or the reverse, reports copied under either schema. A plain `int`, `int32` or `int64` is left as it is, and so is an unnamed unsigned integer above `math.MaxInt`, which an integer schema refuses. A rule that changes the number, or its kind (an integer to a float), still reports rendered, and so does a change of width between plain integers, which keep their width. Provenance assumes a 64-bit `int`: on a 32-bit build a named `int64` outside the range of `int` is not folded and reports rendered. Launcher builds for amd64 and arm64 only. |
+| `class` | A class of the `ClusterProfile` supplied it: the name of a class, or `accessModes` under the `shared` alias. `Ref` is the alias, empty where none was written; `Detail` is `serves`, `fallback`, `default`, `named` or `copyStorageClass`. |
+| `copied` | A lowering rule emitted the element (a component whose origin names a rule, whether or not it counts as synthesized, or a sealed trait), and the value is one the rule's input held at the same path. `Ref` is the rule's identity, such as `component/<type>`. `From` is the kind the value had in that input: `authored`, `class` (its `Detail` is kept) or `rendered` (an earlier rule's). A rule that hands a value on unchanged reports where it came from, not that the rule touched it. A collection the rule hands back in another Go type (a `[]any` as a `[]string`) is copied when every item had the same source, and rendered when they differ. An integer of a kind that emission validation turns into an `int` (`int8`, `int16`, every unsigned kind, a named integer type) is compared by value, not by Go type: an `int16(3)` the rule copied into a target whose schema declares an integer is still copied after that change, and a rule that changes the number reports rendered. A named string, boolean or float type, and a named unsigned integer above `math.MaxInt`, is compared as the predeclared type of its kind, which a string, boolean or number schema writes for it. A named `int32` or `int64` is the same value as the `int` an integer schema gives it and as the `int32` or `int64` a number schema keeps, in either width and at any depth in a list or object: a rule that hands a named `int32` on as an `int64`, or the reverse, reports copied under either schema. A plain `int`, `int32` or `int64` is left as it is, and so is an unnamed unsigned integer above `math.MaxInt`, which an integer schema refuses. A rule that changes the number, or its kind (an integer to a float), still reports rendered, and so does a change of width between plain integers, which keep their width. Provenance assumes a 64-bit `int`: on a 32-bit build a named `int64` outside the range of `int` is not folded and reports rendered. Launcher builds for amd64 and arm64 only. |
 | `builtin` | launcher's own code supplied the value, in a step after the policy decided or in the handler's own parse, because nothing else held one (not an `EnvironmentPolicy` accessor, not a value the author wrote). `Ref` is the fill, such as `postgresql.enablePDB`; `From` and `Detail` are empty. |
-| `rendered` | The same elements, and the value is any other: one the rule added, changed or moved to another path. `Ref` is the rule's identity. This is what `lowered` reported before, for the part of the output the rule made. A capability fill on a rule-emitted component no rule synthesized stays `capability`. |
+| `rendered` | The same elements, and the value is any other: one the rule added, changed or moved to another path. `Ref` is the rule's identity. This is what `lowered` reported before, for the part of the output the rule made. |
 | `policy` | The `EnvironmentPolicy` supplied the value, as a default the author left out. `Ref` is the `EnvironmentPolicy` accessor that supplied it, such as `DefaultCPURequest`; `From` is empty. `Detail` is `capped-to-limit` for a default request the engine lowered to the authored limit (the `DefaultCPURequest` and `DefaultMemoryRequest` accessors), empty otherwise. |
 
 `lowered` is gone: a consumer that read `Source.Kind == "lowered"` reads `copied` or `rendered` now. A rule's input is what the engine handed it, as the next paragraph describes. The input is kept only while a report is wanted; `Transform` and `TransformWithPolicy` keep and compute nothing for it.
 
-A component rule is handed the component's properties as they stand: a capability fill of a component happens after lowering, so a missing property is not populated from the profile yet. An unsealed trait rule is handed the trait's properties merged over its capability rendering, in this order of precedence: an authored value wins over the profile, which wins over a schema default, which wins over a handler default (the last three are the capability rendering). A sealed trait (one an earlier rule emitted) is handed its properties as they stand: no capability rendering is merged at this step, and its properties are final. A lowering rule then returns its own properties, and what it returns replaces that input: it can keep a value (`copied`), change or move one, or add one the input lacks (`rendered`). A policy default is reported as `policy`. It is applied to the typed config after the handler built it, so the properties do not hold it: the entry addresses the path the author would have written (`replicas`, `resources.requests.cpu`, `storage.size`, `size`, `minReplicas`), which is a path the properties do not contain. A config reports its defaults through the optional `PolicyDefaultReporter` interface, which the engine reads right after `ApplyPolicy`, for a component and for a trait. A policy default is reported only when it fills the value: an authored value, an `unlimited` limit and the replicas of a deployment a scaler trait owns have no `policy` entry. A policy default fills a value only when the value was not present in the properties the handler received. That holds for `replicas`, which counts a value left by the author, by a lowering rule or by a capability fill as explicit, so a rule-added `replicas` beats the policy default. A config type that applies a policy default and does not implement `PolicyDefaultReporter` leaves it unreported. A value launcher's own code fills after the policy decided is reported as `builtin`: the steps a lowering rule attached (`Component.AfterPolicy`) run after `ApplyPolicy`, and the config they fill reports through the optional `BuiltinDefaultReporter` interface (embed `BuiltinDefaultLog`), which the engine reads once after all those steps ran on a component, and after the policy ran on each sub-application a trait adds, and, for a trait that wraps its component's config (`topology-spread`, a `pvc` mount), on that config once every trait of the document has applied. The postgresql Cluster reports `enablePDB`, always, and `storage.size` when no storage spelling is set after the policy. A size the author wrote is `rendered` (the postgresql rule moves `storageSize` to `storage.size`) and a size the policy supplied is `policy`; neither has a `builtin` entry. The kinds that keep the reshaped form (`webservice` and `worker`, through the `role-deployment` they lower to) report what they fill when they generate their object: the cpu and memory requests and the mirrored memory limit of each container, and the token automount they switch off. They embed no log: the config answers from its own state when it is read, so a value the author wrote or the policy filled is never among them. The same kinds also report what their own parse filled (the list is in [policy defaults](../oam-components/policy-and-endpoints.md)). The raw `deployment`, `daemonset`, `statefulset`, `job` and `cronjob` fill no default and report no `policy` or `builtin` entry; the storage class a `statefulset` claim template takes from the profile's classes is reported as `class`. A `webservice` or `worker` with a non-RWX claim and no authored `strategy` reports `strategy.type`: the `Recreate` strategy is decided at generation, by a predicate the report shares with the generator. A path is reported by one source only, the one whose value stands: a config reports no `builtin` entry at a path where it reported a `policy` default. Both logs replace by path, so a later report of a path wins.
+A component rule is handed the component's properties as they stand: a default class is filled after lowering, so a missing property is not populated from the profile yet. A trait rule is handed the trait's properties with each class property holding the name of its class (a rule that is a `ClassAliasReader` receives the alias as written). The properties of a sealed trait (one an earlier rule emitted) are otherwise final. A lowering rule then returns its own properties, and what it returns replaces that input: it can keep a value (`copied`), change or move one, or add one the input lacks (`rendered`). A policy default is reported as `policy`. It is applied to the typed config after the handler built it, so the properties do not hold it: the entry addresses the path the author would have written (`replicas`, `resources.requests.cpu`, `storage.size`, `size`, `minReplicas`), which is a path the properties do not contain. A config reports its defaults through the optional `PolicyDefaultReporter` interface, which the engine reads right after `ApplyPolicy`, for a component and for a trait. A policy default is reported only when it fills the value: an authored value, an `unlimited` limit and the replicas of a deployment a scaler trait owns have no `policy` entry. A policy default fills a value only when the value was not present in the properties the handler received. That holds for `replicas`, which counts a value left by the author or by a lowering rule as explicit, so a rule-added `replicas` beats the policy default. A config type that applies a policy default and does not implement `PolicyDefaultReporter` leaves it unreported. A value launcher's own code fills after the policy decided is reported as `builtin`: the steps a lowering rule attached (`Component.AfterPolicy`) run after `ApplyPolicy`, and the config they fill reports through the optional `BuiltinDefaultReporter` interface (embed `BuiltinDefaultLog`), which the engine reads once after all those steps ran on a component, and after the policy ran on each sub-application a trait adds, and, for a trait that wraps its component's config (`topology-spread`, a `pvc` mount), on that config once every trait of the document has applied. The postgresql Cluster reports `enablePDB`, always, and `storage.size` when no storage spelling is set after the policy. A size the author wrote is `rendered` (the postgresql rule moves `storageSize` to `storage.size`) and a size the policy supplied is `policy`; neither has a `builtin` entry. The kinds that keep the reshaped form (`webservice` and `worker`, through the `role-deployment` they lower to) report what they fill when they generate their object: the cpu and memory requests and the mirrored memory limit of each container, and the token automount they switch off. They embed no log: the config answers from its own state when it is read, so a value the author wrote or the policy filled is never among them. The same kinds also report what their own parse filled (the list is in [policy defaults](../oam-components/policy-and-endpoints.md)). The raw `deployment`, `daemonset`, `statefulset`, `job` and `cronjob` fill no default and report no `policy` or `builtin` entry; the storage class a `statefulset` claim template takes from the profile's classes is reported as `class`. A `webservice` or `worker` with a non-RWX claim and no authored `strategy` reports `strategy.type`: the `Recreate` strategy is decided at generation, by a predicate the report shares with the generator. A path is reported by one source only, the one whose value stands: a config reports no `builtin` entry at a path where it reported a `policy` default. Both logs replace by path, so a later report of a path wins.
 
 Thirteen traits report the values their handler fills, as `builtin` entries under the trait, at the path the author would have written and with the ref `<trait>.<path>` (`certificate.duration`):
 
@@ -161,7 +142,7 @@ Thirteen traits report the values their handler fills, as `builtin` entries unde
 
 For a value in the last column, `builtin` means that launcher computes it, from the component or from another property: the value differs per component, and the entry says who supplied it, not what it is. An object name is reported only where launcher's default stood. A name the consumer's `Naming` hook gave is not reported, also when the hook answers with the default word for word: the report has no source kind for the hook, so the path has no entry.
 
-A fill is reported exactly where the handler's value stands: the key is left out, or holds a value the handler replaces with its own (a null or an empty string, where the parser reads one as unset and does not refuse it; the entry then replaces the one at that path). A value a capability rendered is in the properties the handler is handed, so where the handler keeps it, it stays `capability`, and one the handler replaces in the way just described is `builtin`. A path the policy filled (`minReplicas` and `maxReplicas` of `scaler`, `size` of `pvc`) is `policy`.
+A fill is reported exactly where the handler's value stands: the key is left out, or holds a value the handler replaces with its own (a null or an empty string, where the parser reads one as unset and does not refuse it; the entry then replaces the one at that path). A value a class supplied is in the properties the handler is handed, so where the handler keeps it, it stays `class`, and one the handler replaces in the way just described is `builtin`. A path the policy filled (`minReplicas` and `maxReplicas` of `scaler`, `size` of `pvc`) is `policy`.
 
 The report does not name every value a trait supplies. Not reported:
 
@@ -174,48 +155,14 @@ The report does not name every value a trait supplies. Not reported:
 
 A lowered Component Kind has no entry of its own in the report: its rule replaces it by members, and the entries are theirs. `webservice`, `worker`, `oci`, `helm` and `postgresql` declare where each of their keys lands (`LoweringKeyDeclarer`, [Lowering keys](schemas-and-contract.md#lowering-keys)).
 
-A `capability` source also has a `Detail` when the profile went through
-`Transformer.EvaluateProfileWithProvenance`, which returns what `EvaluateProfile` returns
-plus, on each binding, the step that supplied each leaf of its rendering (an unexported
-field, so serialization ignores it):
-
-| Detail | Meaning |
-|--------|---------|
-| `profile` | The value is in the profile document. A binding no handler, rule or applicable `CapabilityDefinition` claims is all `profile`. |
-| `schema-default` | A `CapabilityDefinition` default for a key the profile left out or set to null. |
-| `handler-default` | The trait handler's or lowering rule's `ValidateAndApplyDefaults` added the leaf or changed its value. |
-
-An empty `Detail` means not determined, never `profile`: it is empty for a profile
-evaluated with `EvaluateProfile`, for a binding built by hand, for a leaf a
-`ComponentCapabilityFiller` wrote (the engine cannot map the filler's destination to a
-rendering path), and for the other kinds. A top-level fill of an object carries each
-leaf's own `Detail`, since one object can hold leaves of different origins. A leaf a step
-removes is not reported. A value a step hands back unchanged keeps its source and `Detail`
-whatever Go shape the step gave it (a `map[string]string` returned as a `map[string]any`,
-a list returned typed); only a value the step added or changed takes the step's.
-One limit: values that a Go caller or handler builds in shapes YAML or JSON cannot express
-(a NaN, a map with non-string keys, a func or chan field, a collection re-typed from the
-one it was given) may report a less specific source, such as a missing `Detail` or a
-filler's capability key in place of the original one. A pointer, and the exported fields of
-a struct, are copied for the comparison, so a handler that changes what a pointer points
-to in place is seen, and a copy of a pointer of a defined type (`type P *int`) keeps that
-type, so a step that hands back a plain pointer to an equal value has changed the value.
-An unexported field, a func and a chan are compared as they are, so a
-change made in place to what an unexported field holds reads as having left it unchanged.
-
 `Path` is dot-separated object keys, `[i]` for a list element, and `["key"]` (a quoted
 string) for a key that is empty or holds `.`, `[` or `]`: `tls.enabled`,
 `volumeClaimTemplates[0].spec.storageClassName`. An empty object or an empty list is its own leaf
 and a null is none. Entries are sorted by component, member, trait, trait index and path,
 so two calls on the same input report the same bytes.
 
-The report follows the merge rule exactly (the rendering is the default, an authored value
-wins, a null over a rendered key is skipped, two objects merge key by key, anything else
-replaces whole), so it names the winner and never a source that was shadowed. A
-`ComponentCapabilityFiller` is attributed by comparing the properties before and after the
-call: a leaf it added or changed is `capability`. The filler is handed a call-local
-consumed set for that, merged into `ConsumedCapabilities` afterwards, so the result of
-`TransformWithPolicy` is unchanged.
+A `ComponentClassFiller` is attributed by comparing the properties before and after the
+call: a leaf it added or changed is `class`.
 
 `Transform` and `TransformWithPolicy` build no report, carry no recorder and read no
 source of one. The configs they build still record the defaults they apply, as
@@ -269,8 +216,8 @@ the Transformer does not hold, so a consumer that dropped one does not call it: 
 `DeclareComponentTypes`, `DeclareTraitTypes` and `DeclarePolicyTypes` the maps that
 `ComponentTypeIDs()`, `TraitTypeIDs()` and `PolicyTypeIDs()` return, with the same entries
 deleted. Built-in traits and trait lowering rules go
-through `RegisterBuiltinTrait` and `RegisterBuiltinTraitLowering`, which exempt them from a
-`CapabilityDefinition` of the same type. A consumer that replaces a lowered type (such as
+through `RegisterBuiltinTrait` and `RegisterBuiltinTraitLowering`, which exempt them from the
+policy's Trait Kind lists. A consumer that replaces a lowered type (such as
 `webservice`) with a handler of its own deletes it from `ComponentLoweringRules()` first:
 `RegisterComponentLowering` panics on a type that is already a handler. The maps hold no
 handler for the delivery policies and traits above; a consumer that delivers registers its
@@ -292,16 +239,15 @@ that performs that expansion, reachable from two entry points:
 | Entry point | Reachable rules | Use when |
 |---|---|---|
 | `(*Transformer).lower`, invoked from `Transform`/`TransformWithPolicy` | `DocumentLoweringRule`, `ComponentLoweringRule`, `TraitLoweringRule`, `PolicyLoweringRule` | The authored document's field set already fits `ApplicationSpec` (`Components`/`Policies`, nothing else), so `ParseWithExtraTypes` can decode it before the transform lowers it away. |
-| `(*Transformer).LowerRaws` — standalone, called by the caller BEFORE its own parse fan-out | `RawDocumentLoweringRule` only, for round 0 only. Nothing it emits is sealed; every other rule runs later, in `Transform`. | The authored document is a whole document kind of its own, carrying fields that don't fit `ApplicationSpec`, so it can never survive a strict `ParseWithExtraTypes` decode. `LowerRaws(raws []json.RawMessage, ctx TransformContext) ([]json.RawMessage, error)` rewrites only the inputs whose `(apiVersion, kind)` pair a registered `RawDocumentLoweringRule` claims — `SupportedAPIVersion` unless the rule implements the optional `RawDocumentAPIVersioner` hook (`RawDocumentAPIVersion() string` — a plain `APIVersion()` accessor does not opt a rule in), which a consumer that owns its own API group uses so its documents are claimed rather than silently passed through (everything else passes through byte-identical) — decoding each claimed input via that rule's own `DecodeDocument` and running its `LowerDocument` once. The emitted `Application` bytes then re-enter the caller's parse and `Transform` exactly as if authored: the in-transform rules run there, under that call's `MaxLoweringDepth` budget, and ClusterProfile capability rendering is merged there. Before claiming a document, `LowerRaws` validates its `metadata.name` (required, DNS-1123 subdomain) and `metadata.namespace` (DNS-1123 label, if set) itself — the in-transform path gets the same check from `ParseWithExtraTypes`, which a raw-entered document never goes through. |
+| `(*Transformer).LowerRaws` — standalone, called by the caller BEFORE its own parse fan-out | `RawDocumentLoweringRule` only, for round 0 only. Nothing it emits is sealed; every other rule runs later, in `Transform`. | The authored document is a whole document kind of its own, carrying fields that don't fit `ApplicationSpec`, so it can never survive a strict `ParseWithExtraTypes` decode. `LowerRaws(raws []json.RawMessage, ctx TransformContext) ([]json.RawMessage, error)` rewrites only the inputs whose `(apiVersion, kind)` pair a registered `RawDocumentLoweringRule` claims — `SupportedAPIVersion` unless the rule implements the optional `RawDocumentAPIVersioner` hook (`RawDocumentAPIVersion() string` — a plain `APIVersion()` accessor does not opt a rule in), which a consumer that owns its own API group uses so its documents are claimed rather than silently passed through (everything else passes through byte-identical) — decoding each claimed input via that rule's own `DecodeDocument` and running its `LowerDocument` once. The emitted `Application` bytes then re-enter the caller's parse and `Transform` exactly as if authored: the in-transform rules run there, under that call's `MaxLoweringDepth` budget, and the Cluster Profile's classes are resolved there. Before claiming a document, `LowerRaws` validates its `metadata.name` (required, DNS-1123 subdomain) and `metadata.namespace` (DNS-1123 label, if set) itself — the in-transform path gets the same check from `ParseWithExtraTypes`, which a raw-entered document never goes through. |
 
 **Raw-rule contract: a raw rule rewrites authored input; it does not lower.** Emit what a
 person would author — for example an `expose` trait carrying only its `hostnames` — and
-let `Transform` run the in-transform rules and merge capability rendering. A raw rule
+let `Transform` run the in-transform rules and resolve the classes. A raw rule
 that writes a `PlatformReserved` field (such as `platformClass`)
 into what it emits is writing platform-reserved values into authored input, and
 `Transform` rejects them with `ErrPlatformReserved`. `ctx TransformContext` is still
-passed to the raw rule, but `LowerRaws` no longer needs an evaluated `ClusterProfile`
-itself, since no `CapabilityAware` in-transform rule runs inside it. Besides metadata,
+passed to the raw rule; `LowerRaws` itself reads no `ClusterProfile`. Besides metadata,
 `LowerRaws` checks duplicates and generated-name collisions across the call (pass-through
 identities included), rule arity, component and policy schemas of each emitted document,
 and that each emitted document's apiVersion is `SupportedAPIVersion` or the group its
@@ -564,7 +510,7 @@ kinds in the property's `of`. A rule that passes a StorageClass name on to a tra
 
 A rule that implements `oam.ClassAliasReader` and answers true receives the alias instead, as it
 is written. The alias is still checked against the aliases of the property, and a property that
-neither the document nor a capability rendering sets stays unwritten. The schema of such a rule
+the document does not set stays unwritten. The schema of such a rule
 declares no `string` property with `of`, which names a class by its own name: nothing would resolve
 it, so it is refused. A `string` with `of` takes exactly one class type
 (`oam.CheckNamedClassSchema`), and a written name that two classes of that type carry, as two
@@ -605,9 +551,8 @@ that no class serves is an error, and a default that stands in is a warning. It 
 error and nothing reported, where the profile lists no class of `kinds` at all.
 `PolicyResult.Classes` lists what it resolved.
 
-`LoweringContext.TraitAlias(property)` is the alias written in a class property, by the document
-or by a capability rendering; the property holds the class's name by then. It is `""` where
-neither wrote one, and for a `ClassAliasReader` whose `ReadsClassAliases` is true. Outside a build, `oam.ClassFor(classes, kinds, alias)` answers which class
+`LoweringContext.TraitAlias(property)` is the alias written in a class property; the property
+holds the class's name by then. It is `""` where none is written, and for a `ClassAliasReader` whose `ReadsClassAliases` is true. Outside a build, `oam.ClassFor(classes, kinds, alias)` answers which class
 a build gives a class property of `kinds` that holds `alias` (`""` for an unwritten one), for a
 program that holds the classes of a profile. It returns the class and how it was chosen; the
 class is the zero value where the profile has none to give.
@@ -753,10 +698,9 @@ it always names the immediate producer rather than the first rule in a multi-hop
 chain. `""` means the element was never itself the direct output of a lowering rule
 (authored as-is, or carried through untouched).
 
-A trait a rule builds is sealed: its properties are final, and no
-`ClusterProfile` capability rendering is merged into it later. A trait a
+A trait a rule builds is sealed: its properties are final. A trait a
 `ComponentLoweringRule` or `DocumentLoweringRule` merely forwards stays an ordinary
-authored trait (unsealed, still capability-processed). Forwarding covers returning
+authored trait (unsealed). Forwarding covers returning
 `comp.Traits` itself and returning unchanged copies of its elements inside a new
 slice, for example to add one trait of its own next to the authored ones or, in a
 document rule, to rebuild a component around the authored traits; a copy whose type
@@ -770,8 +714,8 @@ rule still must not mutate them.
 
 Sealing says nothing about whether the trait's content was checked. A component or
 trait a rule emits is synthesized when its properties are the rule's own output from
-checked input, so a `PlatformReserved` value the rule rendered from
-`LoweringContext.Capability` is accepted rather than rejected as authored. That
+checked input, so a `PlatformReserved` value the rule took from a
+class is accepted rather than rejected as authored. That
 holds only when the rule's input was checked before it ran: a
 `ComponentLoweringRule` that declares a schema (`PropertySchemaProvider`) or whose
 input component is itself synthesized, or a `TraitLoweringRule` that declares a
@@ -779,7 +723,7 @@ schema over an unsealed trait or whose input trait is itself synthesized. A trai
 nested in an emitted component gets the same classification as that component. A
 `DocumentLoweringRule`'s output is never synthesized: the rule
 sees trait and policy properties and metadata too, which nothing checks before it
-runs. Such a rule writes a reserved value it renders from `LoweringContext.Capability`
+runs. Such a rule writes a reserved value it takes from a class
 with `Component.RenderReserved(path, value)`, or `Trait.RenderReserved(path, value)`
 for a trait it builds, which writes a deep copy of `value` at the dot-separated
 object-key `path` in `Properties` (`"networkPolicy"`,
@@ -807,8 +751,8 @@ string-keyed maps, or a collection that contains itself. The record follows the 
 through copies and later lowering rounds; a rule that rebuilds a component from its
 fields, or a document that is serialized and parsed again (what `LowerRaws` returns),
 leaves it behind. A trait works the same way against its own type's schema; its
-record covers the trait's own properties, checked before `applyTraits` merges a
-capability rendering in, so that merge exempts nothing. Output of any other rule whose
+record covers the trait's own properties, checked before `applyTraits` fills a
+class in. Output of any other rule whose
 input was not checked stays authored too (`RenderReserved` works there the same way)
 and is checked like anything a user wrote, so a schema-less rule cannot pass an
 authored reserved value through. Its components and traits — those it emits at trait position and those
@@ -825,7 +769,7 @@ synthesized is checked as it stands: as it is emitted, and again before a
 `TraitLoweringRule` that declares a schema runs over it and when its handler applies
 it. A schema-less rule that copies an authored reserved value into a trait it emits,
 or writes one there any way other than `Trait.RenderReserved`, is therefore rejected;
-a value it renders from capabilities with `Trait.RenderReserved` is accepted while the
+a value it takes from a class and writes with `Trait.RenderReserved` is accepted while the
 key still holds it. A
 sealed trait that passes that check is still not checked input for what the rule
 emits: its schema covers the trait's own reserved keys, not those of the components
@@ -908,12 +852,11 @@ others adopt. The engine has no other sharing mechanism: the `SourceDeduplicatab
 interface and the pass that let the first config of a shared source key emit it were
 removed.
 
-A trait-position rule that implements `CapabilityAware` is enforced by the engine
-exactly as `applyTraits` enforces it for a dispatchable `TraitHandler`: missing the
-required `ClusterProfile` capability fails with `ErrMissingCapability`. A rule that
-also implements `PropertySchemaProvider` has an authored value for one of its
-platform-reserved properties rejected before capability rendering is merged into the
-trait it receives. Independently of that — every lowering rule, whether or not it
+A trait-position rule has the class properties its schema declares resolved as
+`applyTraits` resolves those of a dispatchable `TraitHandler` (a `ClassAliasReader` receives
+the alias instead). A rule that implements `PropertySchemaProvider` has an authored value for
+one of its platform-reserved properties rejected before it sees the trait. Independently of
+that — every lowering rule, whether or not it
 declares its own schema — has each element it emits (component, trait, or policy)
 validated against the TARGET handler's declared schema before the emitted element is
 accepted into the next round (see [Property schemas](schemas-and-contract.md#property-schemas)).

@@ -92,7 +92,6 @@ kind: ClusterProfile
 metadata:
   name: production
 spec:
-  capabilities: {}
 ```
 
 ```sh

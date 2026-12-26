@@ -271,11 +271,11 @@ registered on the transformer first, so a model's type is among them. See the
 [OAM model](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam)'s
 Parsing and Lowering sections for the general mechanism.
 
-Once the application is parsed and the profile evaluated, `build` calls
-`ValidateAuthoredPropertiesForTargetWithGates` with the evaluated bindings and the profile's
+Once the application and the profile are parsed, `build` calls
+`ValidateAuthoredPropertiesForTargetWithGates` with the profile's
 `spec.kubernetesVersion` and `spec.featureGates`, so a component or trait property that neither its handler or
-lowering rule declares nor the engine reads itself (`scope` on a trait; `objectName`,
-`labels` and `annotations` on a component whose type declares an object) is a build
+lowering rule declares nor the engine reads itself (`objectName`, `labels` and
+`annotations` on a component whose type declares an object) is a build
 error naming the field and the allowed set, rather than being silently dropped
 (go-kure/launcher#408). A type that declares no schema keeps its own properties
 unchecked. With a version set, a property whose Kubernetes feature gate
@@ -530,7 +530,7 @@ no model file declares and nothing registered holds, a type that is already decl
 even as the same file through both places, is refused as already registered. A missing
 `--model` file is an error, and so is a `models` that is not a directory. A `Model`
 placed in `definitions/` is not loaded: that directory is read for
-`ComponentDefinition` and `CapabilityDefinition` files only.
+`ComponentDefinition` files only.
 
 `build` evaluates the CEL expressions a model holds, under the library's cost, time and
 size limits (see [Component Models](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/model)).

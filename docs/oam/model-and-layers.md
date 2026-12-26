@@ -13,8 +13,7 @@ its own under its own `apiVersion`; this page does not cover it (see the `pkg/oa
 | Kind | Who writes it | What it holds |
 |---|---|---|
 | `Application` | The application author | `components[]`, each with a `type` and `properties`, and `traits[]` that decorate them. |
-| `ClusterProfile` | The platform operator | The choices a cluster makes: the classes it offers (such as its IngressClasses), and for each capability (such as `scaler`), how it is rendered. |
-| `CapabilityDefinition` | Whoever defines a capability | The schema of a capability's rendering: the keys a `ClusterProfile` binding for it may hold. |
+| `ClusterProfile` | The platform operator | What a cluster provides: the APIs it serves, facts about it, and the classes it offers (such as its IngressClasses). |
 | `Package` | A package author | The `kurel.yaml` descriptor: the declarations of the package's build-time parameters. It sits next to the `Application` file (`app.yaml`) in a package directory and holds no template. |
 
 A **component** is a thing to run or provide, such as a `webservice`, a `worker` or a
@@ -44,13 +43,11 @@ says "the application bundle", it means the kure side.
 
 The transform runs in four steps.
 
-1. **Parse and evaluate.** launcher parses the `Application` and the `ClusterProfile`, then
-   evaluates the profile's capability choices.
+1. **Parse.** launcher parses the `Application` and the `ClusterProfile`.
 2. **Validate.** launcher checks the authored properties of each component and trait against
-   the schema its handler or lowering rule declares, plus the properties the engine reads
-   itself (`scope` on a trait; `objectName`, `labels` and `annotations` on a component whose
-   type declares an object). It rejects a property that none of them lists. A type that
-   declares no schema keeps its own properties unchecked; a trait's `scope` is still checked.
+   the schema its handler or lowering rule declares, plus `objectName`, `labels` and
+   `annotations` on a component whose type declares an object. It rejects a property that none
+   of them lists. A type that declares no schema keeps its own properties unchecked.
 3. **Lower.** *Lowering rules* expand a high-level type into the lower-level types that have
    a handler. A `webservice` lowers into a `role-deployment` and a `service`; a `worker` into a
    `role-deployment`; `postgresql` into the CloudNativePG kinds; an `expose` trait into an

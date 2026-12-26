@@ -12,21 +12,20 @@ import (
 	"github.com/go-kure/launcher/pkg/errors"
 )
 
-// ValidateAuthoredPropertiesForTarget is ValidateAuthoredPropertiesWithCapabilities
-// for a document built for a cluster at target, the evaluated ClusterProfile's
-// spec.kubernetesVersion (ClusterProfileSpec.TargetVersion). Everything the
-// capability variant checks is checked first and reported first; then each authored
+// ValidateAuthoredPropertiesForTarget is ValidateAuthoredProperties for a document built for a cluster at target, the evaluated ClusterProfile's
+// spec.kubernetesVersion (ClusterProfileSpec.TargetVersion). Everything
+// ValidateAuthoredProperties checks is checked first and reported first; then each authored
 // value whose schema names a Gate (PropertySchema.Gate) that is off by default at
 // target is refused, with the property's path, the gate, the release where it turns
 // on and the target (go-kure/launcher#1183). It reads no spec.featureGates: a caller
 // whose profile sets gates calls ValidateAuthoredPropertiesForTargetWithGates.
 //
-// A nil target is an unknown version: no gate is consulted, and the result is the
-// capability variant's, so a document built without a version is judged as it was
+// A nil target is an unknown version: no gate is consulted, and the result is
+// ValidateAuthoredProperties', so a document built without a version is judged as it was
 // before the version existed. The gate pass reads the document and changes nothing.
 // Like ValidateAuthoredProperties it returns the validated copy and never edits app.
-func (t *Transformer) ValidateAuthoredPropertiesForTarget(app *Application, capabilities map[string]CapabilityBinding, target *KubernetesVersion) (*Application, error) {
-	return t.ValidateAuthoredPropertiesForTargetWithGates(app, capabilities, target, nil)
+func (t *Transformer) ValidateAuthoredPropertiesForTarget(app *Application, target *KubernetesVersion) (*Application, error) {
+	return t.ValidateAuthoredPropertiesForTargetWithGates(app, target, nil)
 }
 
 // ValidateAuthoredPropertiesForTargetWithGates is ValidateAuthoredPropertiesForTarget
@@ -34,10 +33,10 @@ func (t *Transformer) ValidateAuthoredPropertiesForTarget(app *Application, capa
 // A gate named in gates is on or off as it says, whatever release target implies;
 // every other gate follows the release. nil or empty gates make this the plain
 // variant, and a nil target still consults nothing, overrides or not.
-func (t *Transformer) ValidateAuthoredPropertiesForTargetWithGates(app *Application, capabilities map[string]CapabilityBinding, target *KubernetesVersion, gates map[string]bool) (*Application, error) {
+func (t *Transformer) ValidateAuthoredPropertiesForTargetWithGates(app *Application, target *KubernetesVersion, gates map[string]bool) (*Application, error) {
 	// The gate pass below looks schemas up by plain type name, so it reads the
 	// resolved document too (a declared type identity becomes its plain name).
-	own, resolved, err := t.validateAuthoredCopy(app, capabilities)
+	own, resolved, err := t.validateAuthoredCopy(app)
 	if err != nil || own == nil {
 		return nil, err
 	}

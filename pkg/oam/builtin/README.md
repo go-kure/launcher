@@ -1,11 +1,10 @@
-# OAM Built-in Rendering Schemas
+# OAM Built-in Decoding Helpers
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/go-kure/launcher/pkg/oam/builtin.svg)](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/builtin)
 
-Package `builtin` holds the rendering-schema types shared by the built-in capability
-handlers (e.g. `NetworkPolicyRendering`, `ConfigmapRendering`, `SecretRendering`, `TopologySpreadRendering`,
-`MetadataRendering`) and the `DecodeStrict[T]` helper used by handlers to decode capability
-properties.
+Package `builtin` holds the decoding helpers the built-in handlers share, among them
+`DecodeStrict[T]` and `DecodeStrictJSON[T]`, which decode a property map into a type and
+refuse a key it does not declare.
 
 `DecodeStrict` decodes through yaml.v3, which keys on yaml tags and otherwise on the lowercased
 Go field name, so it suits launcher's own schema types only. An external API type that carries
@@ -136,20 +135,17 @@ is listed as excluded with the reason `added in <module> <version>, not offered 
 kind refuses it (`<path>: not offered yet: added in <module> <version>`), so a bump adds no
 behaviour; publishing one is go-kure/launcher#2044.
 
-A claim's StorageClass, and the snapshot and copy classes of `volsync`, are no capability: they
-come from the profile's `classes`. Neither `volsync` nor `expose` has a rendering type.
-
 `ContractVersion` (`v1alpha1`) is the contract version every built-in handler and lowering
 rule declares in its `oam.ContractMetadata` (go-kure/launcher#789). The family is the type
 name the built-in is registered under, so the version alone is shared; a built-in rule's
 identity reads `component/webservice@v1alpha1`. See Contract metadata in
 [`pkg/oam`](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam) for the scheme.
 
-These are internal schema types used by [`builtin/components`](components) and
+These are internal helpers used by [`builtin/components`](components) and
 [`builtin/traits`](traits); they are not a user-facing API. The sibling
 [`builtin/policies`](policies) package holds the built-in application policy handlers
 (`dependency`, `placement`); it declares its property
-schemas directly and uses none of these rendering types. See
+schemas directly. See
 [pkg.go.dev](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/builtin) for the
 full exported surface. Full reference deferred (see go-kure/launcher#145 PR-B). The
 package comment in `doc.go` gives the one-paragraph summary that page opens with.

@@ -86,7 +86,7 @@ func (h *IngressHandler) ToApplicationConfig(component *oam.Component, namespace
 //
 // It reports no traffic source and no backend target, so the NetworkPolicy
 // synthesis allows nothing for it: those are the `ingress` trait's, which
-// receives them from capability rendering.
+// takes them from its class.
 type IngressConfig struct {
 	Name string
 	// ObjectName names the Ingress (oam.Component.ObjectName); empty when it is

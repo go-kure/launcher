@@ -28,7 +28,7 @@ func (h *PVCHandler) CanHandle(traitType string) bool {
 }
 
 // classInsteadHint says what the trait takes where a claim's StorageClass name,
-// or a capability scope, is written on it.
+// or a `scope`, is written on it.
 const classInsteadHint = "the pvc trait names no StorageClass: write `class` (fast, bulk or shared), which the Cluster Profile's classes resolve"
 
 // UnsupportedFieldHint points a written storageClassName at `class`, and else

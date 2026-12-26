@@ -11,7 +11,6 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
-	"github.com/go-kure/launcher/pkg/oam/builtin"
 	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 )
 
@@ -27,8 +26,7 @@ import (
 // and one that names a workload that is not a Deployment is refused. It makes
 // that opinion available on a kind that carries none of its own (`deployment`),
 // so a document or a lowering rule can ask for it explicitly. `workload` is the
-// trait's only property; the engine-owned ones every trait accepts (`scope`) are
-// let through.
+// trait's only property.
 //
 // Without a matching scaler, the replica count is read from the generated
 // Deployment's spec.replicas, so it is the count after the environment policy
@@ -58,37 +56,16 @@ func (h *TopologySpreadHandler) PropertySchema() map[string]oam.PropertySchema {
 	return targetPropertiesFor(false, "The Deployment to spread, as Deployment/<name>, or a list of them. May be left out when the component builds exactly one workload. The trait writes Deployments only: naming another kind is refused.")
 }
 
-// ValidateAndApplyDefaults rejects any key in a ClusterProfile capability
-// rendering for this no-rendering trait, at profile evaluation. It is the only
-// place a rendered engine-owned key (`scope`) can be told apart from an
-// authored one: the rendering is merged into the trait's properties before
-// Apply, after the engine already chose the "<type>.<scope>" binding, so a
-// rendered `scope` selects nothing and would otherwise build silently.
-func (h *TopologySpreadHandler) ValidateAndApplyDefaults(rendering map[string]any) (map[string]any, error) {
-	if _, err := builtin.DecodeStrict[builtin.TopologySpreadRendering](rendering); err != nil {
-		return nil, errors.Wrap(err, "topology-spread rendering")
-	}
-	return rendering, nil
-}
-
 // Apply wraps app.Config with a topologySpreadConfig decorator. A property is
 // refused by name: the schema is empty, and a key that silently did nothing
-// would read as a knob the trait does not have. That covers a key merged in
-// from a ClusterProfile capability rendering as well as an authored one.
-//
-// The engine-owned keys (oam.IsEngineTraitProperty — today `scope`, which
-// selects the "<type>.<scope>" capability binding) are not the trait's: they
-// are legal on every authored trait and the engine has already consumed them
-// by the time Apply runs, so they are let through. Apply cannot tell an
-// authored `scope` from one merged in from a rendering; a rendered one is
-// refused earlier, by ValidateAndApplyDefaults at profile evaluation.
+// would read as a knob the trait does not have.
 func (h *TopologySpreadHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *stack.Bundle) error {
 	var props map[string]any
 	if trait != nil {
 		props = trait.Properties
 		// Sorted, so a trait with several keys always names the same one.
 		for _, key := range slices.Sorted(maps.Keys(props)) {
-			if key != "workload" && !oam.IsEngineTraitProperty(key) {
+			if key != "workload" {
 				return errors.Errorf("topology-spread: unknown property %q; the trait takes workload only", key)
 			}
 		}
