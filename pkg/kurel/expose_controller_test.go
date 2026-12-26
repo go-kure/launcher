@@ -72,8 +72,8 @@ func wantLines(t *testing.T, report string, want ...string) {
 	}
 }
 
-// An Ingress with TLS under a class with no controller gets no redirect
-// annotation, and one line of the report for each route says so.
+// Under a class with no controller launcher writes no redirect annotation on an
+// Ingress with TLS, and one line of the report for each route says so.
 func TestExposeController_Redirect(t *testing.T) {
 	const host = "hostnames: [app.example.com]"
 	issued := map[string]string{"cert-manager.io/cluster-issuer": "letsencrypt"}
