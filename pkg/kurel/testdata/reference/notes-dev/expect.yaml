@@ -30,6 +30,8 @@ workloads:
     ports: [5432]
     storage: local-path 5Gi
     secrets: [notes-db]
+    database: app
+    owner: app
 services:
   - selects: [app]
     ports: {"8080": 8080}

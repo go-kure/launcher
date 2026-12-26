@@ -8,6 +8,7 @@ package kurel
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -59,6 +60,8 @@ type referenceWorkload struct {
 	Secrets               []string          `json:"secrets,omitempty"`
 	ConfigMaps            []string          `json:"configMaps,omitempty"`
 	MissingServiceAccount string            `json:"missingServiceAccount,omitempty"`
+	Database              string            `json:"database,omitempty"`
+	Owner                 string            `json:"owner,omitempty"`
 }
 
 type referenceService struct {
@@ -328,8 +331,18 @@ func databasePod(cluster *cnpgv1.Cluster, fallback string) referencePod {
 		Storage: storageClass(cluster.Spec.StorageConfiguration.StorageClass, fallback) + " " +
 			cluster.Spec.StorageConfiguration.Size,
 	}
-	if bootstrap := cluster.Spec.Bootstrap; bootstrap != nil && bootstrap.InitDB != nil && bootstrap.InitDB.Secret != nil {
-		facts.Secrets = []string{bootstrap.InitDB.Secret.Name}
+	// CNPG's defaults: a database "app", owned by the role of the same name.
+	switch bootstrap := cluster.Spec.Bootstrap; {
+	case bootstrap == nil:
+		facts.Database, facts.Owner = "app", "app"
+	case bootstrap.InitDB == nil:
+		facts.Database = "not from initdb"
+	default:
+		facts.Database = cmp.Or(bootstrap.InitDB.Database, "app")
+		facts.Owner = cmp.Or(bootstrap.InitDB.Owner, facts.Database)
+		if bootstrap.InitDB.Secret != nil {
+			facts.Secrets = []string{bootstrap.InitDB.Secret.Name}
+		}
 	}
 	pod := referencePod{labels: labels.Set{}, named: map[string]int32{}, facts: facts}
 	if inherited := cluster.Spec.InheritedMetadata; inherited != nil {
@@ -374,8 +387,14 @@ func (index referenceIndex) behind(name string, wanted intstr.IntOrString, pods 
 	if !ok {
 		return "no such service", 0
 	}
+	notTCP := false
 	for _, port := range service.Spec.Ports {
 		if (wanted.Type == intstr.Int && port.Port != wanted.IntVal) || (wanted.Type == intstr.String && port.Name != wanted.StrVal) {
+			continue
+		}
+		// A route and a scrape speak TCP, which a port of another protocol does not carry.
+		if port.Protocol != "" && port.Protocol != corev1.ProtocolTCP {
+			notTCP = true
 			continue
 		}
 		var keys []string
@@ -389,6 +408,9 @@ func (index referenceIndex) behind(name string, wanted intstr.IntOrString, pods 
 			return "no pod behind port " + strconv.Itoa(int(port.Port)), 0
 		}
 		return strings.Join(keys, "+"), number
+	}
+	if notTCP {
+		return "no pod behind port " + wanted.String(), 0
 	}
 	return "no service port " + wanted.String(), 0
 }
@@ -430,6 +452,9 @@ func (index referenceIndex) httpRoute(route *gatewayv1.HTTPRoute, pods []referen
 			}
 			facts.Backends = append(facts.Backends,
 				index.backend(string(backend.Name), intstr.FromInt32(port), strings.Join(paths, ","), pods))
+			if backend.Weight != nil && *backend.Weight == 0 {
+				facts.Backends = append(facts.Backends, "backend with weight 0")
+			}
 		}
 		if len(rule.Filters) > 0 {
 			facts.Backends = append(facts.Backends, "filtered")
