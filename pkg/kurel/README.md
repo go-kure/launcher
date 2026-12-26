@@ -313,9 +313,20 @@ A model render has a wall-clock limit and a `cronjob` with a `timeZone` is check
 database: either can fail a build on one host, neither changes the bytes of one that passes. `ctx` stops a
 build as it stops `Expand` and as `oam.TransformContext.Cancellation` stops a transform.
 
+**Restart on change.** A Deployment, StatefulSet or DaemonSet that reads a ConfigMap or Secret of the same
+build gets `checksum/<object name>` on its pod template (`docs/kurel/design.md` §8.4), so a changed value
+restarts its pods (not under `OnDelete`, and not while a rollout is paused or partitioned). A
+`kubernetes.io/service-account-token` Secret is the exception: the cluster fills it, so it is not hashed. The annotation is an
+unsalted SHA-256 of all the values the object holds under `data` and `binaryData`, a Secret's `stringData` taking
+the place of `data` under one key: whoever can read the workload can test guesses at a Secret's values against it. A value that can be guessed belongs in a `secret` trait, with no component of the package writing that
+Secret: it is then filled outside the build and never hashed.
+
 **The report** (`BuildReport`) holds the components built, by `id`, those of one `forEach` in list order, and
 the entries that gave none; the class each class property got; the API kinds of the objects; the Secrets or
-store keys to fill; the generated NetworkPolicies and peers left out; and the warnings. No field is a copy of the
+store keys to fill; in `UnrestartedSecrets` each Secret whose change restarts no pod of a workload that reads it,
+with those workloads, and every `secret` trait's Secret that the build does not write or does not hash; in `ReadsEachRun` the Jobs and CronJobs that read a
+ConfigMap or Secret, which read the current content at each run; the generated
+NetworkPolicies and peers left out; and the warnings. No field is a copy of the
 values given, but for the answer to a fact that a values file or a `--set` path states: `ValueSources` names the
 values files and the paths set. A field that the package writes from an input can include that input's value: a name, a secret's
 description, a class alias, a warning that quotes a property. No value of a secret is in it: a fact is listed as
@@ -379,8 +390,8 @@ memory and on the two example packages under `docs/kurel/examples/`; `digest_tes
 
 `conformance_test.go` is the conformance suite of `Build`. Each directory of `testdata/conformance` is one build: a
 `case.yaml` names the package, the install name and namespace, the profile and the values files, with paths
-relative to that directory, and `expected.yaml` or `error.txt` holds the output or the refusal. A new case is a new
-directory, and `UPDATE_GOLDEN=1 go test ./pkg/kurel -run TestConformance` writes its result for review. Every case
+relative to that directory, and `expected.yaml` or `error.txt` holds the output or the refusal. A `case.yaml` without
+a namespace fails the test. A new case is a new directory, and `UPDATE_GOLDEN=1 go test ./pkg/kurel -run TestConformance` writes its result for review. Every case
 is built twice, with a default HTTP transport that refuses each request. A case with `expect` also has to meet a
 hand-written expectation of `testdata/reference` by behaviour, so an output that misses it cannot be recorded as a
 pass. The four cases build the two example packages on the two example profiles.

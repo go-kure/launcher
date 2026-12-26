@@ -231,6 +231,9 @@ LEFT_OUT_PATHS=(
   # Refusals only the Go API asks for, until the package build's Build reads a package
   # (go-kure/launcher#2080).
   pkg/oam/package_build.go
+  # The restart checksums of a package build (go-kure/launcher#2078): it works on the generated
+  # objects, so an app.yaml build never reaches it.
+  pkg/oam/package_restart.go
   # What Go code alone reads or sets on a trait, such as the helm rule's literal values
   # (go-kure/launcher#2078): it reads no document and refuses none.
   pkg/oam/trait_secret.go
