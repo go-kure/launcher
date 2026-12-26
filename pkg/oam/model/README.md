@@ -827,7 +827,8 @@ neither function takes a transform context. The other limits of a build are cons
 
 A caller's context stops a comprehension too (go-kure/launcher#1559): `TransformContext.Cancellation`
 in a transform, the `ctx` of `Package.Expand` and `Scope.Ctx` of `ManifestInlines`. The call then
-fails with an error that matches that context's own under `errors.Is`, not with `ErrLimit`. So does a
+fails with an error that matches that context's own under `errors.Is`, not with `ErrLimit`. It is also
+looked at before each component an entry builds. So does a
 model asked for outputs or endpoints inside one of those calls, but for the outputs a package entry
 asks for in `Package.Expand`: that model renders under its own budget, and the expansion fails once it
 returns. Compiling a model and one function call of an expression are not interrupted.

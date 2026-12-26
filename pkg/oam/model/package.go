@@ -181,6 +181,7 @@ func (p *Package) Expand(ctx context.Context, tr *oam.Transformer, b PackageBuil
 		Inputs:    inputs,
 		Self:      Self{Name: b.Name, Application: b.Name},
 		Ctx:       ctx,
+		caller:    ctx,
 		filled:    record,
 		namespace: b.Namespace,
 		platform:  b.Platform,

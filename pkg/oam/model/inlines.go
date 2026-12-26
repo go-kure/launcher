@@ -63,7 +63,7 @@ func (c *Compiled) ManifestInlines(tr *oam.Transformer, sc Scope, naming func(oa
 	budget.caller = parent
 	ctx, cancel := context.WithTimeout(parent, max(budget.remaining(), time.Nanosecond))
 	defer cancel()
-	sc.Ctx, sc.budget, sc.ignoreWhen = ctx, budget, true
+	sc.Ctx, sc.caller, sc.budget, sc.ignoreWhen = ctx, parent, budget, true
 	// The outputs of an entry are asked as an emit asks them, about a member the model emits, from a
 	// run that holds this call's budget. The call judges nothing, so it holds no image reference to
 	// a level: the level only refuses, and never changes a name.
@@ -87,8 +87,9 @@ func (c *Compiled) ManifestInlines(tr *oam.Transformer, sc Scope, naming func(oa
 	if err == nil {
 		err = budget.checkDeadline()
 	}
-	if err == nil {
-		err = parent.Err()
+	// A caller that stopped is told so, whatever limit was met beside it.
+	if stopped := parent.Err(); stopped != nil {
+		err = stopped
 	}
 	if err != nil {
 		return nil, errors.Wrap(err, "model: manifest inlines")

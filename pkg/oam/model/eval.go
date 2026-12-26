@@ -86,6 +86,10 @@ type Scope struct {
 	// direct Eval or Expand has none.
 	budget *buildBudget
 
+	// caller is the context of the caller, which unlike Ctx holds no deadline of
+	// the build. An expansion looks at it before each component; nil is none.
+	caller context.Context
+
 	// filled records the keys of Inputs, and of the locals taken from them, that hold a filled
 	// null. A result that is written into a property leaves them out.
 	filled *filled

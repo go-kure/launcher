@@ -668,7 +668,9 @@ own (`context.Canceled` or `context.DeadlineExceeded`) under `errors.Is`. It is 
 document: `errors.As` finds no `ViolationError`, `PolicyRefusal` or `TransformError` in it. Where
 the step under way reported something else, such as a refused address in place of a timeout, the
 message holds that text too. A call that has returned its result is not undone by a later cancel,
-and generating from that cluster is not stopped by it. Nothing is left running after the call.
+and generating from that cluster is not stopped by it. Nothing is left working for the call: a
+connection `net/http` was still opening for a stopped fetch is told to stop, and its goroutine may end
+shortly after the call returns.
 
 The context is looked at before the call starts, between lowering rounds, components and lowered
 policies, between one component's traits and the next one's, before the last steps, and after them.
@@ -680,7 +682,7 @@ A context that is done only after that last look does not fail the call. Inside 
 | A comprehension in a configuration-defined model | Yes, between steps of the comprehension. |
 | Compiling a model, or one function call of its expressions | No. |
 | A chart render (`helm` under template delivery, `helmtemplate`) | Between its steps, and during an OCI pull. |
-| The download from an HTTP chart repository | No. It runs to its end or its own time limit. |
+| The download from an HTTP chart repository, also of an OCI archive its index names | No. It runs to its end or its own time limit. |
 | The rendering of a chart's templates | No. |
 | A lowering rule, handler, hook or content source of the caller's | Only if it reads the context. |
 

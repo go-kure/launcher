@@ -551,9 +551,16 @@ func renderChartGroups(renderFn renderChartFunc, componentType, name string, src
 		if errors.As(err, &refusal) {
 			err = refusal
 		} else if src.Cancellation != nil && src.Cancellation.Err() != nil {
-			// The caller stopped the render: say so, and keep nothing of kure's
-			// text, which can hold what the server chose.
-			err = src.Cancellation.Err()
+			// The caller stopped the render: say so. The fixed sentence of a
+			// fetch that failed stays; kure's own text, which can hold what the
+			// server chose, does not.
+			var failed *fetchError
+			stopped := src.Cancellation.Err()
+			if errors.As(chartFetchFailure(err, src), &failed) {
+				err = errors.Errorf("%w (%s)", stopped, failed.Error())
+			} else {
+				err = stopped
+			}
 		} else {
 			err = chartFetchFailure(err, src)
 		}

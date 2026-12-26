@@ -364,15 +364,33 @@ func TestCancellation_PeerEndpointQuery(t *testing.T) {
 func TestCancellation_Binding(t *testing.T) {
 	refuse := func() error { return errors.New("refused") }
 	panicking := func() error { panic("boom") }
-	for name, policy := range map[string]func() error{"success": nil, "refusal": refuse, "panic": panicking} {
+	for name, c := range map[string]struct {
+		policy func() error
+		ends   string // how the transform ends, as outcome words it
+	}{
+		"success": {nil, "returned"},
+		"refusal": {refuse, "refused"},
+		"panic":   {panicking, "panicked with boom"},
+	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			cfg := &boundConfig{policy: policy}
-			func() {
-				defer func() { _ = recover() }()
-				_, _ = cancelTransformer(&cancelComponentHandler{config: cfg}).Transform(stepApp("step", "a"), TransformContext{Cancellation: ctx})
+			cfg := &boundConfig{policy: c.policy}
+			outcome := func() (outcome string) {
+				defer func() {
+					if r := recover(); r != nil {
+						outcome = "panicked with " + r.(string)
+					}
+				}()
+				_, err := cancelTransformer(&cancelComponentHandler{config: cfg}).Transform(stepApp("step", "a"), TransformContext{Cancellation: ctx})
+				if err != nil {
+					return err.Error()
+				}
+				return "returned"
 			}()
+			if !strings.Contains(outcome, c.ends) {
+				t.Errorf("the transform ended %q, want %q", outcome, c.ends)
+			}
 			if len(cfg.handed) != 2 || cfg.handed[0] != ctx || cfg.handed[1] != context.Background() {
 				t.Errorf("handed %v, want the caller's context then context.Background", cfg.handed)
 			}
