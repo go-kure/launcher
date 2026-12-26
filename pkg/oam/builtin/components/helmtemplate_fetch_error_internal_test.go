@@ -17,6 +17,26 @@ import (
 // version kure's pullChild wrap names.
 var ociChartSource = chartSource{Kind: "OCIRepository", URL: "oci://registry.example/charts/testchart", Version: "0.1.0"}
 
+// A caller that stopped a render whose fetch failed is told both, and none of
+// kure's own text.
+func TestRenderChartGroups_StoppedKeepsTheFailedStage(t *testing.T) {
+	const marker = "zz9marker"
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	src := ociChartSource
+	src.Cancellation = ctx
+	_, err := renderChartGroups(func(string, string, map[string]any, ...helm.RenderOption) ([]byte, error) {
+		cancel()
+		return nil, errors.New("pull chart " + src.chartURL() + ":" + src.Version + ": bearer realm " + marker)
+	}, "helmtemplate", "web", src, nil)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context.Canceled", err)
+	}
+	if !strings.Contains(err.Error(), pullSentence) || strings.Contains(err.Error(), marker) {
+		t.Errorf("error %q does not hold the fixed sentence alone", err)
+	}
+}
+
 // TestChartFetchFailure_ReplacesEveryKureWrap pins the outer wrap of kure
 // v0.2.0-rc.6 for each step that reports a failed fetch, written out as kure
 // writes it and not built from chartFetchStages, so that removing or respelling a

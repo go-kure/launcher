@@ -477,6 +477,12 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 	}
 	var comps []oam.Component
 	for _, el := range instances {
+		// A caller that stopped is asked for no further name or output.
+		if sc.caller != nil {
+			if err := sc.caller.Err(); err != nil {
+				return nil, err
+			}
+		}
 		is := sc
 		is.Loop = el
 		// The traits of a package's entry may read its outputs, so it is named and

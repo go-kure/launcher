@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/model"
@@ -125,6 +126,55 @@ func TestCancellation_AModelAskedForOutputsByManifestInlines(t *testing.T) {
 			t.Errorf("stopped = %v, names asked for %v", stopped, asked)
 		}
 	}
+}
+
+// A caller that cancels while an entry is named is asked for no further name,
+// also where nothing in the entries evaluates long.
+func TestCancellation_PackageExpandBetweenEntries(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p, err := compilePackage(t, model.PackageDocument{Components: []model.Component{
+		configMapEntry("first", "", "v"),
+		configMapEntry("second", "", "v"),
+	}})
+	if err != nil {
+		t.Fatalf("CompilePackage: %v", err)
+	}
+	var named []string
+	_, _, err = p.Expand(ctx, expandTransformer(t), model.PackageBuild{Name: "shop", Namespace: "apps"}, func(name string) (string, error) {
+		named = append(named, name)
+		cancel()
+		return name, nil
+	})
+	wantCanceled(t, err)
+	if len(named) != 1 {
+		t.Errorf("named %v, want only the first component", named)
+	}
+}
+
+// A cancel is reported also where ManifestInlines has met a limit beside it.
+func TestCancellation_ManifestInlinesBesideALimit(t *testing.T) {
+	m, err := model.Load([]byte(outputsDoc("shop.acme.example", "  outputs: {}\n", `
+    - id: cm
+      type: manifests.launcher.gokure.dev@v1`+cmProps(`text`))))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	c, err := model.Compile(m)
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sc := inlineScope
+	sc.Ctx = ctx
+	tr, _ := registered(t, outputsDoc("webapp.acme.example", publishedOutputs, pgOnlyParts))
+	// A build time of one nanosecond has passed by the time the entries are built.
+	_, err = c.ManifestInlines(tr, sc, nil, func(name string) (string, error) {
+		cancel()
+		return name, nil
+	}, time.Nanosecond)
+	wantCanceled(t, err)
 }
 
 func TestCancellation_PackageExpand(t *testing.T) {

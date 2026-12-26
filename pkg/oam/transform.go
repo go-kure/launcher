@@ -37,12 +37,13 @@ type TransformContext struct {
 	// matches the context's own under errors.Is. It is looked at between steps,
 	// between components and between lowering rounds, and it stops a fetch of a
 	// URL under way. A chart render stops between its steps and stops an OCI pull
-	// under way; an HTTP chart repository download and the rendering of a
-	// template run to their end first. So does a lowering rule, a handler or a
-	// hook of the caller's that reads no context: a rule reads it from
-	// LoweringContext.Cancellation, a config from CancellationBound. Nothing is
-	// left running afterwards. Nil, the default, is context.Background: nothing
-	// can stop the call.
+	// under way; an HTTP chart repository download, of an OCI archive its index
+	// names too, and the rendering of a template run to their end first. So does a
+	// lowering rule, a handler or a hook of the caller's that reads no context: a
+	// rule reads it from LoweringContext.Cancellation, a config from
+	// CancellationBound. Nothing is left working for the call afterwards; a
+	// connection net/http was still opening may take a moment to end. Nil, the
+	// default, is context.Background: nothing can stop the call.
 	Cancellation context.Context
 
 	ClusterID   string

@@ -327,7 +327,7 @@ func (r *Rule) renderFor(name string, props map[string]any, self Self, lctx oam.
 	ctx, cancel := context.WithTimeout(caller, max(budget.remaining(), time.Nanosecond))
 	defer cancel()
 	// The application is the name a Naming hook is asked in the build.
-	sc := Scope{Inputs: inputs, Self: self, Ctx: ctx, budget: budget, filled: record}
+	sc := Scope{Inputs: inputs, Self: self, Ctx: ctx, caller: caller, budget: budget, filled: record}
 	// The queries about the components share the run of the build, so a chain of models that each ask
 	// about the next spends from the one budget.
 	sc.queryOutputs = func(c *oam.Component, naming func(oam.NameRequest) (string, bool)) ([]oam.Output, error) {
