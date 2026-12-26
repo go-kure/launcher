@@ -36,7 +36,7 @@ The `main` branch is protected — all changes must go through pull requests.
    Use branch prefixes: `feat/`, `fix/`, `docs/`, `chore/`
 
    Changing the shape or meaning of a `launcher.gokure.dev/v1alpha1` document
-   (`app.yaml`/`kurel.yaml`/`cluster.yaml`/`environments.yaml`)?
+   (a package's documents, `cluster.yaml`, `app.yaml`)?
    Use the `format` commit scope (`feat(format):`, `fix(format):`, `docs(format):`) — it
    groups under the changelog's
    Document Format heading. See `docs/oam/design-gvk.md` § Document-Format Lifecycle:
@@ -152,12 +152,12 @@ an HTML attribute and GitHub ignores it, so the page looks the same either way:
 
 | Mode | Use it for | The check |
 |---|---|---|
-| `build` | a complete `Application` a reader can copy | `kurel build` must succeed against `profile`, a ClusterProfile path relative to the repository root (required) |
+| `build` | a complete `Application` or `Package` a reader can copy | the library must render an `Application` (`internal/tools/renderapp`), and `kurel build` must build a `Package`, against `profile`, a ClusterProfile path relative to the repository root (required) |
 | `snippet` | a fragment: an envelope header, one stanza | well-formed YAML; not expected to be a whole document |
-| `template` | a package `app.yaml` with unresolved `${...}` placeholders | well-formed YAML; the placeholders need the package's parameters and values to resolve |
+| `template` | a document with unresolved `${...}` placeholders | well-formed YAML; the placeholders need their values to resolve |
 
 Unmarked fences are not checked. Mark a fence `build` whenever it is a whole
-application: that is the only mode that runs the envelope and the handlers, and it is
+application or package: that is the only mode that runs the envelope and the handlers, and it is
 what catches a defect like go-kure/launcher#417 (`traits: []` at spec level). Spaces
 around `=` are allowed, as Hugo allows them. A marker that cannot be honoured fails
 rather than being skipped: a `check` attribute whose value cannot be read (`{check}`,

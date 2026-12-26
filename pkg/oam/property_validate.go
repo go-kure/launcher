@@ -53,7 +53,7 @@ import (
 // every authored key — so a declared string property written as `123` is a type
 // error on either path (go-kure/launcher#325). It is a Transformer method rather
 // than a call inside validate() because it needs the registered handlers' schemas,
-// which the parser does not have; kurel build calls it right after parsing. A
+// which the parser does not have; kurel build calls it before the transform. A
 // caller that invokes Transform without it gets only the handlers' own reads,
 // which do not type-check every property.
 //

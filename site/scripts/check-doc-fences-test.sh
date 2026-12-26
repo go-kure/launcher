@@ -13,12 +13,15 @@
 # test breaks if the quickstart's fence ever stops being checked.
 #
 # Usage: bash site/scripts/check-doc-fences-test.sh
-# (invoked via `make check-doc-fences`, which builds bin/kurel first)
+# (invoked via `make check-doc-fences`, which builds bin/renderapp and bin/kurel first)
 
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 GATE="$REPO_ROOT/site/scripts/check-doc-fences.sh"
+RENDERAPP_BIN="${RENDERAPP_BIN:-$REPO_ROOT/bin/renderapp}"
+case "$RENDERAPP_BIN" in /*) ;; *) RENDERAPP_BIN="$REPO_ROOT/$RENDERAPP_BIN" ;; esac
+export RENDERAPP_BIN
 KUREL_BIN="${KUREL_BIN:-$REPO_ROOT/bin/kurel}"
 case "$KUREL_BIN" in /*) ;; *) KUREL_BIN="$REPO_ROOT/$KUREL_BIN" ;; esac
 export KUREL_BIN
@@ -112,7 +115,7 @@ spec:
   traits: []
 ```
 EOF
-expect "build: an envelope defect fails at the fence's line" 1 "build-bad.md:5: kurel build failed" build-bad.md
+expect "build: an envelope defect fails at the fence's line" 1 "build-bad.md:5: build failed" build-bad.md
 
 cat >"$WORK/build-needs-grant.md" <<'EOF'
 ```yaml {check="build" profile="empty-profile.yaml"}
@@ -137,7 +140,7 @@ spec:
                     port: 80
 ```
 EOF
-expect "build: the profile is the one named, not a permissive default" 1 "build-needs-grant.md:1: kurel build failed" build-needs-grant.md
+expect "build: the profile is the one named, not a permissive default" 1 "build-needs-grant.md:1: build failed" build-needs-grant.md
 sed 's/empty-profile/expose-profile/' "$WORK/build-needs-grant.md" >"$WORK/build-granted.md"
 expect "build: the same fence passes against a profile with an IngressClass" 0 "" build-granted.md
 
@@ -409,7 +412,7 @@ awk '
   fail=$((fail + 1))
 }
 qs_line="$(grep -n '^```yaml .*check="build"' "$REPO_ROOT/$QS" | head -1 | cut -d: -f1 || true)"
-expect "quickstart: traits: [] at spec level fails the gate (go-kure/launcher#417)" 1 "$QS:$qs_line: kurel build failed" "$QS"
+expect "quickstart: traits: [] at spec level fails the gate (go-kure/launcher#417)" 1 "$QS:$qs_line: build failed" "$QS"
 
 echo
 echo "check-doc-fences self-test: $pass passed, $fail failed"

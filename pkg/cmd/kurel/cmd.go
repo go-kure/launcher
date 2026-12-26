@@ -12,13 +12,19 @@ import (
 // NewKurelCommand creates the root command for kurel CLI
 func NewKurelCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:           "kurel",
-		Short:         "Kurel - OAM-native Kubernetes package manager",
+		Use:   "kurel",
+		Short: "Kurel - OAM-native Kubernetes package manager",
+		Long: `Kurel is an OAM-inspired package manager for Kubernetes.
+
+A package is a directory with one Package document. Built with values and a
+platform file, it gives static, GitOps-ready Kubernetes manifests.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
 
 	cmd.AddCommand(
+		newBuildCommand(),
+		newValidateCommand(),
 		shared.NewCompletionCommand(),
 		shared.NewVersionCommand("kurel"),
 	)

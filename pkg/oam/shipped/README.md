@@ -3,9 +3,8 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/go-kure/launcher/pkg/oam/shipped.svg)](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/shipped)
 
 The component definitions, models and traits that launcher ships inside the `kurel` binary
-(go-kure/launcher#1735, go-kure/launcher#1923). `kurel build` registers them before it reads an
-application's own `definitions/` and `models/`, so an application authors a shipped type with no
-file of its own. **No trait ships yet**: `content/traits` does not exist, and the route is all of
+(go-kure/launcher#1735, go-kure/launcher#1923). `kurel build` registers them before it reads a
+package's own definitions and models, so a package uses a shipped type with no file of its own. **No trait ships yet**: `content/traits` does not exist, and the route is all of
 it (see "Where it lives and how it loads").
 
 ```go
@@ -154,7 +153,7 @@ file systems are the caller's.
 definition, an application's model whose short name is one, and any of the three that has the same
 identity as a shipped definition, model or trait (a trait answers to its identity alone, so it has no
 short name to clash). The refusal names the
-type and the shipped file, and `kurel build` adds the application's file. Another version of a
+type and the shipped file, and `kurel build` adds the package's file. Another version of a
 shipped kind is another type and is not a clash. There is no override.
 
 ## Reading the shipped items without registering them

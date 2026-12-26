@@ -171,8 +171,6 @@ TYPE /component/vt-single
 TYPE /component/webservice
 TYPE /component/worker
 TYPE /component/workload.launcher.gokure.dev@v1.0.0
-COMMAND /config/init
-COMMAND /config/view
 COMMAND /help
 TYPE /policy/dependency
 TYPE /policy/placement
@@ -201,4 +199,5 @@ TYPE /trait/sidecar
 TYPE /trait/topology-spread
 TYPE /trait/volsync
 TYPE /trait/volume
+COMMAND /validate
 COMMAND /version

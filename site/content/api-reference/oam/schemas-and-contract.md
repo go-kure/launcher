@@ -392,9 +392,10 @@ misspelled or stale property built successfully and produced nothing. The check 
 each authored component and its traits in document order, looks up the same schema
 `validateProperties` would (terminal handler first, then a `ComponentLoweringRule` /
 `TraitLoweringRule` claiming the type), rejects any key the schema does not declare,
-and checks the shape of every key it does. `kurel build` calls it immediately after
-parsing — and, in package mode, necessarily *after* `ResolveParameters`, because a
-`${...}` placeholder is a bare string until substituted.
+and checks the shape of every key it does. `kurel build` calls it on the expanded
+application, after every expression has its value: a `${...}` placeholder is a bare
+string until then. A library caller of `ResolveParameters` calls it after that, for
+the same reason.
 
 **A reason on a refused key.** The refusal of an undeclared *top-level* key can
 carry the reason the type has for it. A component handler, a component lowering

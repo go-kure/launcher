@@ -19,17 +19,16 @@ Every directory under `pkg/` and `cmd/` that holds Go source has one row. A test
 | Path | What it owns | Must not | More |
 |---|---|---|---|
 | `cmd/kurel` | The `main` of the `kurel` binary. It calls `Execute()` and nothing else. | Hold logic. | [README](cmd/kurel/README.md) |
-| `pkg/cmd/kurel` | The command tree (`build`, `config`, `completion`, `version`) and the wiring of a build: flags, files, environment, output. It calls `pkg/kurel` for the transformer and the build. | Hold the build itself, or register a built-in handler (that is `pkg/kurel`). | [README](pkg/cmd/kurel/README.md) |
-| `pkg/cmd/shared` | Cobra and Viper building blocks for the CLI (`InitConfig`, completion, version). | Be used as a standalone API. | [README](pkg/cmd/shared/README.md) |
-| `pkg/cmd/shared/options` | The global flags (`--config`, `--verbose`, `--debug`, `--strict`, `--output-file`, `--namespace`, ...). | Be used as a standalone API. | [README](pkg/cmd/shared/options/README.md) |
+| `pkg/cmd/kurel` | The command tree (`build`, `validate`, `completion`, `version`) and what a build needs around it: flags, the files the operator names, where the YAML goes, what stderr says. It calls `pkg/kurel` to load and build a package. | Hold the build itself, or register a built-in handler (that is `pkg/kurel`). | [README](pkg/cmd/kurel/README.md) |
+| `pkg/cmd/shared` | Cobra building blocks for the CLI (completion, version). | Be used as a standalone API. | [README](pkg/cmd/shared/README.md) |
 | `pkg/errors` | Structured error types and wrapping helpers. | | [README](pkg/errors/README.md) |
 | `pkg/internal/addrcheck` | The check that refuses a build's own fetch (a `manifests` or `crd` url, a chart render) a connection to a non-public address. | Be imported outside `pkg`. | [README](pkg/internal/addrcheck/README.md) |
-| `pkg/internal/register` | Registers `Model`, `Trait` and `ComponentDefinition` documents on a `Transformer`, in the order they need each other, for the package build and for the command's model and definition files. | Read files; import `pkg/kurel`; replace a shipped type. | [README](pkg/internal/register/README.md) |
-| `pkg/kurel` | The build `kurel build` runs, as a library: `NewBuiltinTransformer` registers every built-in on a `Transformer`, and `Render` takes parsed documents and returns the objects and their YAML. It is the one place that registers the built-in handlers. `Load` and `LoadDocuments` read a kurel package (one `Package` document in any file layout, with its data files) and give it a content digest that does not depend on the layout; the command does not use them yet. Its tests are the end-to-end tests of the library: every fixture under `testdata/` that holds an `app.yaml` is an `Application` document with its expected output. | Import `pkg/cmd`; read flags, environment or the host's files (`Load` reads the file system it is given), print, or exit. | [README](pkg/kurel/README.md) |
+| `pkg/internal/register` | Registers `Model`, `Trait` and `ComponentDefinition` documents on a `Transformer`, in the order they need each other, for the package build. | Read files; import `pkg/kurel`; replace a shipped type. | [README](pkg/internal/register/README.md) |
+| `pkg/kurel` | The build `kurel build` runs, as a library. `Load` and `LoadDocuments` read a kurel package (one `Package` document in any file layout, with its data files) and give it a content digest that does not depend on the layout; `Build` expands and builds it. `NewBuiltinTransformer` registers every built-in on a `Transformer`, and is the one place that does. `Render` takes a parsed `Application` and returns the objects and their YAML; no command calls it. Its tests are the end-to-end tests of the library: every fixture under `testdata/` that holds an `app.yaml` is an `Application` document with its expected output. | Import `pkg/cmd`; read flags, environment or the host's files (`Load` reads the file system it is given), print, or exit. | [README](pkg/kurel/README.md) |
 | `pkg/oam` | The core: data model, parser, validator, lowering engine, `Transformer`, `EnvironmentPolicy`. | Import the built-in handlers; write to stdout or stderr; exit. | [README](pkg/oam/README.md) |
-| `pkg/oam/model` | Component models defined in YAML and CEL: load, compile, expand. `kurel build` loads them from a package's `models/` directory and from `--model` files, after the shipped ones. | | [README](pkg/oam/model/README.md) |
-| `pkg/oam/definition` | Component types declared by a ComponentDefinition document and a CRD file it pins by digest: load, check against the CRD's structural schema, register. `kurel build` loads them from `definitions/`, after the shipped ones. The scope its CRD pins is the one the object kind check reads for the kind it emits (`oam.KindScopeDeclarer`), for a shipped definition, and for an author's only where the policy names the kind (`oam.TrustedScopePolicy`). The paths it lists reach the environment policy through the passthrough config: `podSpecs` for the pods, and `markers` with `markerClasses` for the secret, image, URL, replica, storage, volume, resource-requirement and claim-spec fields (go-kure/launcher#1818, go-kure/launcher#1833). `Handler.Hints` lists what the CRD shows and the definition does not cover (no check changes); `kurel build` prints them to stderr. | Evaluate CEL rules, apply defaults, fetch a CRD: it reads one from a local file or the file system it is given. | [README](pkg/oam/definition/README.md) |
-| `pkg/oam/shipped` | The definitions and models that launcher ships in the binary (embedded, with their pinned CRDs): register them on a `Transformer`, and refuse an application's type that names one. `kurel build` loads them before an application's own. | Hold the loaders (they are `pkg/oam/definition` and `pkg/oam/model`); replace a shipped type. | [README](pkg/oam/shipped/README.md) |
+| `pkg/oam/model` | Component models defined in YAML and CEL: load, compile, expand. A package build registers the package's `Model` documents, after the shipped ones. | | [README](pkg/oam/model/README.md) |
+| `pkg/oam/definition` | Component types declared by a ComponentDefinition document and a CRD file it pins by digest: load, check against the CRD's structural schema, register. A package build registers the package's `ComponentDefinition` documents, after the shipped ones. The scope its CRD pins is the one the object kind check reads for the kind it emits (`oam.KindScopeDeclarer`), for a shipped definition, and for an author's only where the policy names the kind (`oam.TrustedScopePolicy`). The paths it lists reach the environment policy through the passthrough config: `podSpecs` for the pods, and `markers` with `markerClasses` for the secret, image, URL, replica, storage, volume, resource-requirement and claim-spec fields (go-kure/launcher#1818, go-kure/launcher#1833). `Handler.Hints` lists what the CRD shows and the definition does not cover (no check changes); a package build reports them as warnings. | Evaluate CEL rules, apply defaults, fetch a CRD: it reads one from a local file or the file system it is given. | [README](pkg/oam/definition/README.md) |
+| `pkg/oam/shipped` | The definitions and models that launcher ships in the binary (embedded, with their pinned CRDs): register them on a `Transformer`, and refuse an application's type that names one. A package build registers them before the package's own. | Hold the loaders (they are `pkg/oam/definition` and `pkg/oam/model`); replace a shipped type. | [README](pkg/oam/shipped/README.md) |
 | `pkg/oam/jsonschema` | Writes the property schemas and type facts of a `Transformer`'s registered types as JSON Schema 2020-12; `Share` holds a finished schema's equal parts once, under `$defs`. | Decide what a document may hold: the validator is in `pkg/oam`. | [README](pkg/oam/jsonschema/README.md) |
 | `pkg/oam/netpol` | Shared NetworkPolicy types. They live outside `pkg/oam` so that the engine and the routing traits can both import them without a cycle. | | [README](pkg/oam/netpol/README.md) |
 | `pkg/oam/builtin` | Decoding helpers the built-in handlers use, and the built-ins' contract version. | | [README](pkg/oam/builtin/README.md) |
@@ -49,26 +48,26 @@ Outside the code: `docs/` (design and OAM notes), `examples/` (runnable applicat
 
 ## How data moves
 
-**1. `kurel build`, from files to YAML.** The code is `runBuild` in `pkg/cmd/kurel/build.go`, which reads the
-files and flags, and `Render` in `pkg/kurel/render.go`, which takes the parsed documents (steps 4 to 6).
+**1. `kurel build`, from a package to YAML.** The code is `runBuild` in `pkg/cmd/kurel/build.go`, which reads
+the files and flags, and `Build` in `pkg/kurel/build.go` (steps 2 to 5).
 
-1. It finds `app.yaml`. If a `kurel.yaml` sits next to it, `oam.ResolveParameters` reads `app.yaml` as YAML
-   and replaces `${name}` in its values (never in a mapping key) with the values from `--values` and `--set`,
-   before the document is decoded as an application.
-2. `kurel.NewBuiltinTransformer` (`pkg/kurel`) makes an `oam.Transformer` and registers every built-in from
-   `pkg/oam/builtin/registry`.
-3. `oam.ParseWithExtraTypes` parses the application. `oam.ParseClusterProfile` reads the
-   cluster profile.
-4. `Transformer.ValidateAuthoredPropertiesForTargetWithGates` checks each authored property against the
-   schema its handler declares and returns a normalised copy.
-5. `Transformer.Transform` rewrites higher-level kinds into base ones (the lowering engine), asks each
-   component's handler for its kure objects, applies the policies and traits, and returns a kure
-   `*stack.Cluster`.
-6. `oam.GenerateApplications` asks each application for its objects, and `oam.CheckInDocumentCollisions` looks
-   for two of them with one identity. `Render` encodes the objects with kure's `pkg/io`; `runBuild` writes the
-   YAML to stdout, to `--output <dir>`, or to the global `-f` file.
+1. `runBuild` loads the package directory with `kurel.Load`, reads the `--values` files and the `--profile`
+   file (`oam.ParseClusterProfile`), and calls `kurel.Build` with them and `--set`, `--name` and `--namespace`.
+2. `Build` makes a `Transformer` with every built-in (`NewBuiltinTransformer`) and the shipped types.
+3. The expansion (`pkg/kurel/engine.go`, `Expand` for a caller of its own) registers the package's documents,
+   compiles its expressions, checks the values, and turns the package into one `oam.Application`.
+4. `Transformer.ValidateAuthoredPropertiesForTargetWithGates` checks each property against the schema its
+   handler declares, and `Transformer.Transform` rewrites higher-level kinds into base ones (the lowering
+   engine), asks each component's handler for its kure objects, applies the policies and traits, and returns a
+   kure `*stack.Cluster`.
+5. `oam.GenerateApplications` asks each application for its objects, `oam.CheckInDocumentCollisions` looks for
+   two of them with one identity, `Transformer.CheckPackageObjects` adds the refusals of a package build, and
+   the objects are encoded with kure's `pkg/io`.
+6. `runBuild` writes the YAML to stdout or to the `-f` file, and prints the report to stderr.
 
-**2. A library consumer.** It does what steps 2 to 6 do, with its own additions.
+`kurel validate` loads the package and runs the same build for every entry of `spec.examples`.
+
+**2. A library consumer.** It does what steps 2 to 5 do, with its own additions.
 
 1. Call the `registry` functions. Each returns a fresh map, so the caller may add, replace or delete entries.
 2. Build a `Transformer` as `NewBuiltinTransformer` does, and register extra handlers
@@ -80,15 +79,7 @@ files and flags, and `Render` in `pkg/kurel/render.go`, which takes the parsed d
    objects across applications.
 6. A package build adds two refusals: `TransformContext.PackageBuild`, which `Transform` answers
    before any handler renders or fetches, and `Transformer.CheckPackageObjects` on the result of
-   step 5. Its `Build` does not exist yet (go-kure/launcher#2080).
-
-**3. Parameters and environments (inputs read before step 1 above).**
-
-1. `kurel.yaml` declares the parameters of a package.
-2. Values come from `--values`; each `--set key=value` overrides the same key.
-3. `oam.ResolveParameters` substitutes them into the values of `app.yaml` before it is decoded.
-4. `--environment NAME` reads `environments.yaml` and names the profile and values files. A path may not
-   leave the directory of that file.
+   step 5.
 
 ## Rules the code keeps
 
@@ -115,17 +106,14 @@ files and flags, and `Render` in `pkg/kurel/render.go`, which takes the parsed d
   `pkg/manifest`, `pkg/stack/layout` and `pkg/stack/helm`; `pkg/patch` also imports `pkg/logger`. The bridge type is `stack.ApplicationConfig`,
   which `ComponentHandler.ToApplicationConfig` returns (`pkg/oam/handler.go`). `Transform` returns a
   `*stack.Cluster` (`pkg/oam/transform.go`).
-- **The command line.** `kurel build <app.yaml|directory>` and its flags (`pkg/cmd/kurel/build.go`); the
-  global flags (`pkg/cmd/shared/options`); `config`, `completion` and `version`. The `build` command's own
-  `--output` names a directory, and the global `-f`/`--output-file` names one file.
-- **Documents.** All use `apiVersion: launcher.gokure.dev/v1alpha1`. `Application` (`app.yaml`,
-  `pkg/oam/parser.go`), `Package` (`kurel.yaml`, `pkg/oam/package.go`; the new form of the same kind, which
-  `kurel.Load` reads and no command yet does, is `pkg/kurel/package.go`), `ClusterProfile`
-  (`pkg/oam/profile.go`, its served APIs and classes in `pkg/oam/profile_classes.go`), `EnvironmentSet` (`environments.yaml`, `pkg/cmd/kurel/environment.go`),
-  `ComponentDefinition` (`pkg/oam/definition`,
-  loaded by `kurel build` from `definitions/`), and `Model` (`pkg/oam/model`; `kurel build` loads
-  it through `pkg/cmd/kurel/models.go`). The binary also ships definitions and models of its own
-  (`pkg/oam/shipped`), registered before an application's.
+- **The command line.** `kurel build <package>` and `kurel validate <package>` and their flags
+  (`pkg/cmd/kurel`); `completion` and `version`. There are no global flags and no config file.
+- **Documents.** All use `apiVersion: launcher.gokure.dev/v1alpha1`. `Package` (`pkg/kurel/package.go`, read by
+  `kurel.Load`), with `Model` (`pkg/oam/model`), `Trait` and `ComponentDefinition` (`pkg/oam/definition`)
+  documents beside it; `ClusterProfile` (`pkg/oam/profile.go`, its served APIs and classes in
+  `pkg/oam/profile_classes.go`); and `Application` (`pkg/oam/parser.go`), which the library takes and the
+  command does not. `oam.ParsePackage` still reads the earlier `kurel.yaml` form, for no command. The binary
+  also ships definitions and models of its own (`pkg/oam/shipped`), registered before a package's.
 - **What a consumer extends.** `ComponentHandler` and `TraitHandler` (`pkg/oam/handler.go`),
   `PolicyHandler` (`pkg/oam/pipeline.go`), the lowering rule interfaces (`pkg/oam/lowering.go`), the `EnvironmentPolicy`
   interface (`pkg/oam/policy.go`) and `PolicyResult.Extensions`.
@@ -137,8 +125,8 @@ files and flags, and `Render` in `pkg/kurel/render.go`, which takes the parsed d
 ## Where to start reading
 
 1. [`docs/oam/model-and-layers.md`](docs/oam/model-and-layers.md): documents to objects, with a traced example.
-2. `runBuild` in [`pkg/cmd/kurel/build.go`](pkg/cmd/kurel/build.go), then `NewBuiltinTransformer` and `Render` in
-   [`pkg/kurel`](pkg/kurel): the whole pipeline on one screen.
+2. `runBuild` in [`pkg/cmd/kurel/build.go`](pkg/cmd/kurel/build.go), then `Build` in
+   [`pkg/kurel`](pkg/kurel/build.go): the whole pipeline on one screen.
 3. [`pkg/oam/handler.go`](pkg/oam/handler.go) and [`pkg/oam/pipeline.go`](pkg/oam/pipeline.go): the
    interfaces a handler implements. Then `Transform` in [`pkg/oam/transform.go`](pkg/oam/transform.go).
 4. [`pkg/oam/builtin/registry/registry.go`](pkg/oam/builtin/registry/registry.go): how the built-ins are

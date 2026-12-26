@@ -7,18 +7,17 @@ Package `model` defines the document format of a configuration-defined component
 CEL, and lists the components (with their traits) that a component of the model's Component Kind expands to.
 The [terms page](https://github.com/go-kure/launcher/blob/main/docs/terms.md) defines Component
 Model and Trait Model.
-A user can add a Component Kind without writing Go. `kurel build` loads models from a
-package's `models/` directory and from `--model` files (see the
-[kurel CLI reference](https://pkg.go.dev/github.com/go-kure/launcher/pkg/cmd/kurel)); the library
-(`pkg/kurel`) registers the `Model` and `Trait` documents of a package it builds. Loading
+A user can add a Component Kind without writing Go. A package build (`kurel build`, see the
+[kurel CLI reference](https://pkg.go.dev/github.com/go-kure/launcher/pkg/cmd/kurel)) registers the
+`Model` and `Trait` documents of the package, through `pkg/kurel`. Loading
 models there relies on the evaluation budget: every call that copies a value pays for it,
 including `format`, `sort` and `reverse`. The budget bounds the work of an evaluation, and not
 the memory it allocates in total (see "What the budgets bound").
 
 This release step covers the format, the expression environment and the evaluation of one expression.
 `model.Load` decodes a document and checks its shape. It does not compile or run any expression.
-`model.LoadTrait` does the same for a `kind: Trait` document, which `kurel build` reads from `models/` and
-`--model` files (go-kure/launcher#1923).
+`model.LoadTrait` does the same for a `kind: Trait` document, which a package build reads from the package
+(go-kure/launcher#1923).
 `model.Compile` compiles every expression of a loaded model against the environment below, and
 `Compiled.Eval` runs one of them. `Compiled.Expand` builds the components of `spec.components` and binds
 the outputs that a later entry reads. `model.Registry` registers a model as a Component Kind, and its rule
@@ -238,8 +237,8 @@ A trait is its own document kind, `kind: Trait` under `launcher.gokure.dev/v1alp
 (go-kure/launcher#1917, the first step of go-kure/launcher#102). It is written like a model and
 loaded like one, and it describes what a component that carries the trait expands to. **A trait can
 be registered and run through the Go API** (`Registry.RegisterTrait`, see "Trait lowering" below);
-`Load` refuses a `kind: Trait` document, and `kurel build` reads one from `models/` and the
-`--model` files (go-kure/launcher#1923). The `supports` list
+`Load` refuses a `kind: Trait` document, and a package build reads one from the package
+(go-kure/launcher#1923). The `supports` list
 is checked against the component that carries the trait when the trait is lowered (see "Trait lowering").
 
 ```yaml

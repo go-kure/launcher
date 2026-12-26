@@ -84,7 +84,7 @@ transform of an application with no name is refused. The part label goes on the 
 the component label.
 
 **Recommended labels.** An application built from a package (`TransformContext.PackageName`;
-`kurel build` sets it from `kurel.yaml`) also carries `app.kubernetes.io/name` (the package),
+`kurel build` sets it from the `Package`'s metadata) also carries `app.kubernetes.io/name` (the package),
 `app.kubernetes.io/instance` (the application), `app.kubernetes.io/component` (the id of the
 package entry that gave the owner, `oam.Component.ID`; the components of one `forEach` share it,
 and a component with no id, or one that no label value can hold, gives its name),

@@ -22,8 +22,8 @@ const kurelDomain = "launcher.gokure.dev"
 type RenderInput struct {
 	// Application is the parsed Application, after its parameters are resolved.
 	Application *oam.Application
-	// ApplicationSource names the document in error text (kurel build passes the
-	// file path). It reads only in messages.
+	// ApplicationSource names the document in error text, such as its file path.
+	// It reads only in messages.
 	ApplicationSource string
 
 	// PackageName and PackageVersion are the metadata of the package the
@@ -54,10 +54,9 @@ type RenderResult struct {
 	YAML []byte
 }
 
-// Render is the transitional entry point that the moved tests and the kurel
-// command share: it runs the build pipeline from the parsed documents to the
-// encoded manifests. Build is the entry point for a package; it runs the same
-// pipeline as a package build (go-kure/launcher#2081 moves the command to it).
+// Render runs the build pipeline from the parsed documents to the encoded
+// manifests. Build is the entry point for a package; it runs the same pipeline
+// as a package build.
 //
 // t carries what the caller registered (NewBuiltinTransformer, then anything
 // shipped or loaded from the application's own definitions and models), and

@@ -11,6 +11,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/internal/register"
 	libkurel "github.com/go-kure/launcher/pkg/kurel"
 	"github.com/go-kure/launcher/pkg/oam"
@@ -192,7 +193,7 @@ func holdsDefinition(data []byte) (bool, error) {
 			Kind string `yaml:"kind"`
 		}
 		err := decoder.Decode(&probe)
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			return false, nil
 		}
 		if err != nil {

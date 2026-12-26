@@ -1,0 +1,20 @@
+# A package whose one component has the type of a model it holds. The models are in models/.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: order-processing.example.org
+  version: v1.0.0
+spec:
+  components:
+    - id: shop
+      name: shop
+      type: queue-consumers.example.org@v1
+      properties:
+        image: myregistry/consumer:v1.0.0
+        queues:
+          - orders
+          - invoices
+
+  examples:
+    minimal:
+      profile: examples/cluster-profile.yaml

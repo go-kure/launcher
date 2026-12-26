@@ -85,7 +85,7 @@ type BuiltComponent struct{ ID, Name, Type string }
 type SkippedComponent struct{ ID, When, ForEach string }
 
 // Build expands a package and builds it as a package build: what `kurel build`
-// is to print for it, with a report of what was decided. It uses the built-in
+// writes for it, with a report of what was decided. It uses the built-in
 // handlers and the shipped types, and no others; a caller with its own kinds
 // uses Expand and its own pipeline.
 //

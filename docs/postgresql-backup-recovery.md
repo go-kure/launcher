@@ -50,15 +50,17 @@ no proof that the configuration arrived intact. Read the applied objects back
 ## Back up
 
 ```yaml
+# shop/package.yaml
 apiVersion: launcher.gokure.dev/v1alpha1
-kind: Application
+kind: Package
 metadata:
-  name: shop
-  namespace: shop
+  name: shop.example.org
+  version: v1.0.0
 spec:
   components:
-  - name: orders
-    type: postgresql
+  - id: orders
+    name: orders
+    type: postgresql@v1
     properties:
       version: "16"
       storageSize: 10Gi
@@ -82,8 +84,9 @@ archived from the start. `immediate` defaults to `true`, so the new Cluster gets
 a base backup at once; the schedule takes the next ones. The schedule has six
 fields, seconds first.
 
-Build it against a profile of the target cluster and apply the output to that
-cluster, where the namespace exists already:
+Build it against a profile of the target cluster, which lists the APIs the
+package needs, and apply the output to that cluster, where the namespace exists
+already:
 
 ```yaml
 # cluster.yaml
@@ -92,10 +95,13 @@ kind: ClusterProfile
 metadata:
   name: production
 spec:
+  apis:
+    - postgresql.cnpg.io/v1
+    - barmancloud.cnpg.io/v1
 ```
 
 ```sh
-kurel build app.yaml --profile cluster.yaml > built.yaml
+kurel build shop --profile cluster.yaml -n shop > built.yaml
 kubectl apply --server-side -f built.yaml
 ```
 
@@ -137,11 +143,12 @@ delivery that prunes what the build no longer emits (Flux's `prune: true`,
 `kubectl apply --prune`) then deletes the original, with its data, unless it
 is protected.
 
-Add the component to the document that holds the source:
+Add the component to the package that holds the source:
 
 ```yaml
-  - name: orders-restored
-    type: postgresql
+  - id: orders-restored
+    name: orders-restored
+    type: postgresql@v1
     properties:
       version: "16"
       storageSize: 10Gi

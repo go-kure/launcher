@@ -2,8 +2,8 @@
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/go-kure/launcher/pkg/kurel.svg)](https://pkg.go.dev/github.com/go-kure/launcher/pkg/kurel)
 
-The build that `kurel build` runs, as a library. It takes parsed documents, not flags or files.
-`pkg/cmd/kurel` reads the flags, files and environment, and calls it.
+The build that `kurel build` runs, as a library. It takes a loaded package or parsed documents, not flags or
+paths. `pkg/cmd/kurel` reads the flags and the files the operator names, and calls it.
 
 ```go
 t := kurel.NewBuiltinTransformer()   // every built-in registered, type identities declared
@@ -15,11 +15,11 @@ res, err := kurel.Render(t, kurel.RenderInput{
 // res.Applications, res.Objects, res.YAML
 ```
 
-`Render` is the transitional entry point that the moved tests and the command share. A package is built
-with `Build` (below, "Building a package"), which runs the same pipeline.
+`Render` takes a parsed `Application`; no command calls it. A package is built with `Build` (below,
+"Building a package"), which runs the same pipeline.
 
-`RenderInput.PackageName` and `PackageVersion` are the package an application was built from
-(`kurel.yaml`'s metadata). With a name set, the objects carry the plain `app.kubernetes.io/*` labels;
+`RenderInput.PackageName` and `PackageVersion` are the package an application was built from. With a name
+set, the objects carry the plain `app.kubernetes.io/*` labels;
 without one, none.
 
 ## What it does
@@ -39,8 +39,8 @@ Component Kind, a Trait Kind or a Policy Kind (`docs/terms.md`).
 ## Loading a package
 
 `Load` reads a kurel package from a file system, in any file layout. `LoadDocuments` reads one stored as YAML
-documents, with its data files inline. Both give the same `*Package`. `kurel build` does not use them yet: it
-still reads `app.yaml` and `kurel.yaml`.
+documents, with its data files inline. Both give the same `*Package`. `kurel build` and `kurel validate` use
+`Load`.
 
 ```go
 pkg, err := kurel.Load(ctx, os.DirFS("./hello"))
@@ -297,8 +297,8 @@ res, err := kurel.Build(ctx, kurel.BuildInput{
 It expands the package as `Expand` does, with every built-in handler and the shipped types registered, and runs
 the pipeline of `Render` as a package build: it refuses a `url` to fetch, the Helm kinds and Flux's Helm
 objects, a namespaced object of another namespace or of none, an API the profile does not serve, and the
-`<domain>/tier` annotation (`pkg/oam/README.md`, "Package build refusals"). An error gives no result. No
-command calls `Build` yet (go-kure/launcher#2081). A caller with kinds of its own uses `Expand` and its own
+`<domain>/tier` annotation (`pkg/oam/README.md`, "Package build refusals"). An error gives no result.
+`kurel build` and `kurel validate` call `Build`. A caller with kinds of its own uses `Expand` and its own
 pipeline.
 
 **Order.** The objects come in the order of `docs/kurel/design.md` §9 item 6: by dependency level, within a

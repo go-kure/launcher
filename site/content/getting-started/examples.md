@@ -4,18 +4,21 @@ weight: 5
 ---
 
 The [`examples/`](https://github.com/go-kure/launcher/tree/main/examples) directory
-contains runnable OAM Applications and cluster profiles. Build any of them with:
+contains cluster profiles, `Application` documents for the Go library, and packages for `kurel`.
+Build a package with:
 
 ```bash
-kurel build examples/01-webservice-minimal.yaml \
-  --profile examples/cluster-profiles/minimal.yaml
+kurel build examples/custom-trait \
+  --profile examples/custom-trait/examples/cluster-profile.yaml
 ```
 
-Tested version: CI builds 14 of the 15 numbered examples with `kurel` from the same source
+The numbered examples are `Application` documents: the library renders them, and `kurel build`
+takes a package.
+
+Tested version: CI renders 14 of the 15 numbered examples with the library from the same source
 revision as this site, and checks the generated manifests against the Flux schemas. It does
-not build `12-daemonset`, because that example needs a policy the command line cannot
-supply. The latest published prerelease is `v0.2.0-beta.5`; see the
-[status words](../../#status-words).
+not render `12-daemonset`, because that example needs a policy. The latest published
+prerelease is `v0.2.0-beta.5`; see the [status words](../../#status-words).
 
 ## Application examples
 
@@ -29,6 +32,14 @@ supply. The latest published prerelease is `v0.2.0-beta.5`; see the
 | `12-daemonset` / `13-statefulset` | node daemons and stateful workloads |
 | `14-full-stack` | a multi-component application |
 | `15-passthrough-minimal` | emit an arbitrary object verbatim |
+
+## Packages
+
+| Example | Shows |
+|---------|-------|
+| `custom-component` | a Component Kind from a `ComponentDefinition` and its CRD |
+| `custom-model` | Component Kinds from two `Model` documents |
+| `custom-trait` / `redis-trait` | a trait defined in a `Trait` document |
 
 ## Cluster profiles
 

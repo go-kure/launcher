@@ -5,8 +5,8 @@ weight: 1
 
 **launcher** is a Go library that translates OAM-style application documents into
 Kubernetes objects, and **kurel** is the supported command-line tool built on it. You
-describe an application with an OAM-style document (`app.yaml`) — a set of typed *components*
-(webservice, worker, cronjob, postgresql, …) decorated with *traits* (ingress,
+describe an application in a *package* — a set of typed *components*
+(webservice, worker, cronjob, …) decorated with *traits* (ingress,
 certificate, scaler, external-secret, …) — and `kurel build` resolves it into
 static, GitOps-ready Kubernetes manifests.
 
@@ -14,9 +14,9 @@ static, GitOps-ready Kubernetes manifests.
 
 kurel separates **what an application needs** from **how a cluster provides it**:
 
-- **Package config** — the application author's `app.yaml` (and an optional
-  `kurel.yaml` parameter schema for distributable, parameterized packages).
-- **Site config** — a platform `ClusterProfile` that supplies cluster-specific
+- **Package** — the application author's `Package` document, with the inputs a
+  deployer may set and the files beside it.
+- **Platform file** — a `ClusterProfile` that supplies cluster-specific
   choices (which ingress/gateway controller, which cert-manager issuer, which
   secret store, …).
 

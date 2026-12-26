@@ -6,15 +6,22 @@
 # `internal` covers it. It cannot tell that a sentence is wrong. DEVELOPMENT.md, "The list of functions".
 version: 1
 component: launcher
-purpose: Turns application files into Kubernetes manifests.
+purpose: Turns application packages into Kubernetes manifests.
 functions:
   - id: render-manifests
-    name: Render an application
-    does: Render an application file to Kubernetes manifests, printed or written to a file or a folder.
-    read: 2026-12-19
+    name: Build a package
+    does: Build a package with your values and a platform file into Kubernetes manifests, printed or written to a file.
+    read: 2026-12-26
     surfaces:
       - /build
-    proof: pkg/cmd/kurel/build_test.go:TestBuildCommand_StdoutOutput
+    proof: pkg/cmd/kurel/build_test.go:TestBuild_HelloWebOnBothReferenceProfiles
+  - id: package-format
+    name: Write a package
+    does: Write a package as one Package document with typed inputs, expressions and checks, and build its examples.
+    read: 2026-12-26
+    surfaces:
+      - /validate
+    proof: pkg/cmd/kurel/validate_test.go:TestValidate_ReportsEveryExample
   - id: workloads
     name: Workloads
     does: Describe a web service, worker, job, replicated store or pod template, and add env vars or containers to it.
@@ -321,17 +328,11 @@ planned:
     name: Describe a cluster
     does: State what a cluster serves, its facts and its classes, so one package builds on every cluster.
     issue: go-kure/launcher#2074
-  - id: package-format
-    name: Write a package
-    does: Write a package as one Package document with typed inputs, features, expressions, components and checks.
-    issue: go-kure/launcher#2071
 internal:
   # Prints a shell completion script.
   - /completion
   # The type webservice and worker lower into; an application cannot use it as a component type.
   - /component/role-deployment
-  # The settings in the file `config init` writes do not change a build (go-kure/launcher#1111).
-  - /config
   # Prints the help of a command.
   - /help
   # Prints kurel's own version.

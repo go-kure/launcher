@@ -143,8 +143,8 @@ exit `2`, so use it only for pass/fail. See `docs/github-workflows.md` § Which 
 - Use `gh pr create` to open pull requests
 - PR template: `.github/PULL_REQUEST_TEMPLATE.md`
 - **Document-format changes**: a commit that changes the shape or meaning of a
-  `launcher.gokure.dev/v1alpha1` document (`app.yaml`/`kurel.yaml`/`cluster.yaml`/
-  `environments.yaml`) uses the `format` scope (`feat(format):`, `fix(format):`,
+  `launcher.gokure.dev/v1alpha1` document (a package's documents, `cluster.yaml`,
+  `app.yaml`) uses the `format` scope (`feat(format):`, `fix(format):`,
   `docs(format):`) so it lands under the
   changelog's Document Format heading, and its commit subject (the only part rendered there)
   names which documents change. A breaking one (`!` after the type, or a BREAKING CHANGE
@@ -229,8 +229,8 @@ return errors.Errorf("invalid value: %s", val)
 Launcher has no logging package of its own (only `pkg/patch` uses kure's `pkg/logger`). Library code under `pkg/oam` writes nothing to stdout or stderr: it
 reports a non-fatal warning through the callback set with `Transformer.SetWarningHandler`, and the CLI
 decides where the message goes (`pkg/cmd/kurel/build.go` prints it to `cmd.ErrOrStderr()`). The `build`
-command writes through `cmd.OutOrStdout()` and `cmd.ErrOrStderr()`, so a test can capture its output; use
-the same in new commands. `config view`, `version` and `completion` still write to the process streams.
+and `validate` commands write through `cmd.OutOrStdout()` and `cmd.ErrOrStderr()`, so a test can capture
+their output; use the same in new commands. `version` and `completion` still write to the process streams.
 
 ### Testing Patterns
 
@@ -433,11 +433,9 @@ map and run `bash site/scripts/gen-docs-tables.sh`.
 ### CLI Safety
 
 - Validate all user-provided paths before use
-- Reject paths that escape the working directory
-  - Exception: an output destination the operator names on their own command line (`kurel build`'s
-    `--output <dir>` and the global `-f/--output-file`) is not contained. It is the same trust
-    boundary as invoking the process or a shell `>` redirect, not input crossing a privilege
-    boundary; the code's `gosec` exclusions state this where it applies
+- Paths the operator names (`--values`, `--profile`, `-f`) and the package directory are trusted, like a
+  shell redirect. A path a document names must stay inside the package, and a package holds no symlink.
+  The code's `gosec` exclusions state this where it applies
 - Use `gosec` exclusions only where explicitly safe (see `.golangci.yml`)
 
 ## Troubleshooting

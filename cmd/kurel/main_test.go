@@ -94,7 +94,7 @@ func TestMain_CommandStructure(t *testing.T) {
 		}
 	}
 
-	for _, expectedCmd := range []string{"config", "completion", "version"} {
+	for _, expectedCmd := range []string{"build", "validate", "completion", "version"} {
 		if !commandNames[expectedCmd] {
 			t.Errorf("Expected subcommand %s not found", expectedCmd)
 		}
@@ -104,11 +104,8 @@ func TestMain_CommandStructure(t *testing.T) {
 func TestMain_PersistentFlags(t *testing.T) {
 	cmd := kurel.NewKurelCommand()
 
-	for _, flagName := range []string{"config", "verbose", "debug", "output", "dry-run", "namespace"} {
-		flag := cmd.PersistentFlags().Lookup(flagName)
-		if flag == nil {
-			t.Errorf("Expected persistent flag %s not found", flagName)
-		}
+	if cmd.PersistentFlags().HasFlags() {
+		t.Errorf("kurel has global flags:\n%s", cmd.PersistentFlags().FlagUsages())
 	}
 }
 
@@ -122,41 +119,21 @@ func TestMain_CommandDefaults(t *testing.T) {
 	if !cmd.SilenceErrors {
 		t.Error("Expected SilenceErrors to be true")
 	}
-
-	if cmd.PersistentPreRunE == nil {
-		t.Error("Expected PersistentPreRunE to be set")
-	}
 }
 
 func TestMain_FlagValidation(t *testing.T) {
-	tests := []struct {
-		name      string
-		args      []string
-		wantError bool
-	}{
-		{"valid output yaml", []string{"--output=yaml", "version"}, false},
-		{"valid output json", []string{"--output=json", "version"}, false},
-		{"invalid output format", []string{"--output=invalid", "version"}, true},
-		{"verbose flag", []string{"--verbose", "version"}, false},
-		{"debug flag", []string{"--debug", "version"}, false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, flag := range []string{"--config=x", "--output=yaml", "--verbose", "--debug"} {
+		t.Run(flag, func(t *testing.T) {
 			cmd := kurel.NewKurelCommand()
 
 			var buf bytes.Buffer
 			cmd.SetOut(&buf)
 			cmd.SetErr(&buf)
 
-			cmd.SetArgs(tt.args)
+			cmd.SetArgs([]string{flag, "version"})
 			err := cmd.Execute()
-
-			if tt.wantError && err == nil {
-				t.Error("Expected error but got nil")
-			}
-			if !tt.wantError && err != nil {
-				t.Errorf("Unexpected error: %v", err)
+			if err == nil || !strings.Contains(err.Error(), "unknown flag: ") {
+				t.Errorf("error = %v, want an unknown flag", err)
 			}
 		})
 	}
@@ -196,13 +173,6 @@ func TestMain_ExecuteFunction(t *testing.T) {
 	}
 }
 
-func TestMain_PersistentPreRun(t *testing.T) {
-	cmd := kurel.NewKurelCommand()
-	if err := cmd.PersistentPreRunE(cmd, []string{}); err != nil {
-		t.Errorf("PersistentPreRunE failed: %v", err)
-	}
-}
-
 func TestMain_CommandUsage(t *testing.T) {
 	cmd := kurel.NewKurelCommand()
 
@@ -219,22 +189,14 @@ func TestMain_CommandUsage(t *testing.T) {
 func TestMain_ConfigCommand(t *testing.T) {
 	cmd := kurel.NewKurelCommand()
 
-	found := false
-	for _, subCmd := range cmd.Commands() {
-		if strings.HasPrefix(subCmd.Use, "config") {
-			found = true
-			if subCmd.Short == "" {
-				t.Error("Config command should have a short description")
-			}
-			if subCmd.Long == "" {
-				t.Error("Config command should have a long description")
-			}
-			break
-		}
-	}
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetErr(&buf)
 
-	if !found {
-		t.Error("Config command not found")
+	cmd.SetArgs([]string{"config"})
+	err := cmd.Execute()
+	if err == nil || !strings.Contains(err.Error(), `unknown command "config"`) {
+		t.Errorf("error = %v, want an unknown command", err)
 	}
 }
 

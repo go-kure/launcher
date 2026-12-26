@@ -1,22 +1,21 @@
 #!/usr/bin/env bash
-# validate-manifests.sh — Builds a representative subset of examples/*.yaml via
-# `kurel build` and validates the generated manifests against fluxcd/flux-schema's
-# `default` (embedded) catalog plus its `ecosystem` catalog (fetched from
+# validate-manifests.sh — Builds a representative subset of the examples and
+# validates the generated manifests against fluxcd/flux-schema's `default`
+# (embedded) catalog plus its `ecosystem` catalog (fetched from
 # schemas.fluxoperator.dev — network access required).
 #
 # Scope: 14 of the 15 numbered examples/*.yaml + examples/cluster-profiles/*.yaml
-# pairs (go-kure/launcher#292), examples/custom-model, whose app.yaml uses the
-# component models beside it, examples/custom-trait, whose app.yaml uses the trait
-# document beside it, examples/redis-trait, whose app.yaml uses the trait document
-# beside it, and examples/s3-access and examples/workload-model, which
-# use the models that ship in the binary. One is deliberately excluded, and echoed below:
-#   - 12-daemonset.yaml: mounts a hostPath volume, which is default-deny. `kurel
-#     build` supplies no EnvironmentPolicy, transform normalizes that to NoopPolicy
-#     (pkg/oam/transform.go:489), and NoopPolicy.AllowHostPathVolumes() is false
-#     (pkg/oam/policy.go:89), so enforceHostPathVolumes rejects it
-#     (pkg/oam/builtin/components/enforce.go:155). That is by design, not a bug: the
-#     example demonstrates the node-agent shape, and building it needs a policy this
-#     command line cannot supply.
+# pairs (go-kure/launcher#292) and examples/s3-access and examples/workload-model,
+# which use the models that ship in the binary: Application documents, rendered
+# through the library by internal/tools/renderapp. Then the packages
+# examples/custom-component, custom-model, custom-trait and redis-trait, built
+# with `kurel build`. One is deliberately excluded, and echoed below:
+#   - 12-daemonset.yaml: mounts a hostPath volume, which is default-deny. No
+#     EnvironmentPolicy is supplied, transform normalizes that to NoopPolicy
+#     (pkg/oam/transform.go), and NoopPolicy.AllowHostPathVolumes() is false
+#     (pkg/oam/policy.go), so enforceHostPathVolumes rejects it
+#     (pkg/oam/builtin/components/enforce.go). That is by design, not a bug: the
+#     example demonstrates the node-agent shape, and building it needs a policy.
 #
 # Two kinds are schema-skipped rather than excluded outright:
 #   - 15-passthrough-minimal.yaml's SparkApplication is deliberately minimal (it
@@ -27,9 +26,11 @@
 #     flux-schema catalogs ("no schema for kind ReplicationSource"), so the validator
 #     can say nothing about it. Skipped via --skip-kind, with the rest of the
 #     example validated.
+# The BatchJob of custom-component is a kind of the example's own, skipped too.
 #
 # Usage: bash site/scripts/validate-manifests.sh
-# (invoked via `make validate-manifests`, which builds bin/kurel first)
+# (invoked via `make validate-manifests`, which builds bin/kurel and
+#  bin/renderapp first)
 
 set -euo pipefail
 
@@ -37,6 +38,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
 KUREL_BIN="${KUREL_BIN:-bin/kurel}"
+RENDERAPP_BIN="${RENDERAPP_BIN:-bin/renderapp}"
 
 # The sole pin site for the flux-schema plugin (ci.yml's validate-manifests job
 # used to pre-warm the same version via a `plugins: schema@<version>` input;
@@ -62,19 +64,18 @@ declare -A APP_PROFILE=(
   [13-statefulset.yaml]=minimal
   [14-full-stack.yaml]=gateway-certmanager-aws
   [15-passthrough-minimal.yaml]=minimal
-  [custom-model/app.yaml]=minimal
-  [custom-trait/app.yaml]=minimal
-  [redis-trait/app.yaml]=minimal
   [s3-access/app.yaml]=minimal
   [workload-model/app.yaml]=minimal
 )
 
-echo "Skipping 12-daemonset.yaml: mounts a hostPath volume, which is default-deny under NoopPolicy (by design — kurel build supplies no EnvironmentPolicy)"
+echo "Skipping 12-daemonset.yaml: mounts a hostPath volume, which is default-deny under NoopPolicy (by design — no EnvironmentPolicy is supplied)"
 
-if [[ ! -x "$KUREL_BIN" ]]; then
-  echo "ERROR: $KUREL_BIN not found or not executable — run 'make build-kurel' first" >&2
-  exit 1
-fi
+for bin in "$KUREL_BIN" "$RENDERAPP_BIN"; do
+  if [[ ! -x "$bin" ]]; then
+    echo "ERROR: $bin not found or not executable — run 'make build-kurel build-renderapp' first" >&2
+    exit 1
+  fi
+done
 
 # Ensure the flux-schema plugin is installed at the pinned version. A stale
 # locally-installed plugin would otherwise silently pass a presence-only check and
@@ -99,12 +100,19 @@ trap 'rm -rf "$OUTDIR"' EXIT
 fail=0
 for app in "${!APP_PROFILE[@]}"; do
   profile="${APP_PROFILE[$app]}"
-  nn="${app%%-*}"
-  out="$OUTDIR/$nn"
-  mkdir -p "$out"
-  echo "Building examples/$app (profile: $profile)..."
-  if ! "$KUREL_BIN" build "examples/$app" --profile "examples/cluster-profiles/$profile.yaml" -o "$out" 2>&1; then
-    echo "ERROR: kurel build failed for examples/$app (profile: $profile)" >&2
+  slug="${app%/app.yaml}"
+  slug="${slug%.yaml}"
+  echo "Rendering examples/$app (profile: $profile)..."
+  if ! "$RENDERAPP_BIN" "examples/$app" "examples/cluster-profiles/$profile.yaml" >"$OUTDIR/$slug.yaml"; then
+    echo "ERROR: rendering examples/$app failed (profile: $profile)" >&2
+    fail=1
+  fi
+done
+
+for pkg in custom-component custom-model custom-trait redis-trait; do
+  echo "Building the package examples/$pkg..."
+  if ! "$KUREL_BIN" build "examples/$pkg" --profile "examples/$pkg/examples/cluster-profile.yaml" -f "$OUTDIR/$pkg.yaml"; then
+    echo "ERROR: kurel build failed for examples/$pkg" >&2
     fail=1
   fi
 done
@@ -120,6 +128,7 @@ if ! flux schema validate "$OUTDIR" \
   --schema-location ecosystem \
   --skip-kind sparkoperator.k8s.io/v1beta2/SparkApplication \
   --skip-kind volsync.backube/v1alpha1/ReplicationSource \
+  --skip-kind example.gokure.dev/v1alpha1/BatchJob \
   --verbose; then
   echo "ERROR: flux schema validate reported one or more invalid resources" >&2
   exit 1

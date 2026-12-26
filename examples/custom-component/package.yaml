@@ -1,0 +1,28 @@
+# A package with one component of the type definitions/batchjob.yaml declares. Its properties are
+# the BatchJob's spec, checked against the pinned CRD.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: reports.example.org
+  version: v1.0.0
+spec:
+  components:
+    - id: nightly
+      name: nightly
+      type: batchjob.example.gokure.dev@v1alpha1
+      properties:
+        image: registry.example.com/reports:1.4.2
+        mode: batch
+        parallelism: 4
+        port: 8080
+        resources:
+          cpu: 500m
+          memory: 1Gi
+        env:
+          - name: REPORT_DATE
+            value: yesterday
+
+  examples:
+    analytics:
+      profile: examples/cluster-profile.yaml
+      namespace: analytics
