@@ -157,13 +157,16 @@ func (requiredHandler) PropertySchema() map[string]PropertySchema {
 func (requiredHandler) Apply(*Trait, *stack.Application, *stack.Bundle) error { return nil }
 
 // midEmitRule is a marked rule whose part is lowered again by another component rule.
-type midEmitRule struct{ props map[string]any }
+type midEmitRule struct {
+	trait string
+	props map[string]any
+}
 
 func (midEmitRule) ComponentType() string                     { return "bundle" }
 func (midEmitRule) PropertySchema() map[string]PropertySchema { return map[string]PropertySchema{} }
 func (midEmitRule) EmitsAuthoredTraits() bool                 { return true }
 func (r midEmitRule) LowerComponent(c *Component, _ LoweringContext) (LoweringResult, error) {
-	mid := Component{Name: c.Name, Type: "mid", Properties: map[string]any{}, Traits: []Trait{{Type: "secure", Properties: r.props}}}
+	mid := Component{Name: c.Name, Type: "mid", Properties: map[string]any{}, Traits: []Trait{{Type: r.trait, Properties: r.props}}}
 	return LoweringResult{Components: []Component{mid}}, nil
 }
 
@@ -176,7 +179,7 @@ func (dropTraitsRule) LowerComponent(c *Component, _ LoweringContext) (LoweringR
 }
 
 // budgetHandler declares a required exclusive group of two keys: exactly one of them.
-type budgetHandler struct{ got *map[string]any }
+type budgetHandler struct{}
 
 func (budgetHandler) CanHandle(t string) bool { return t == "budget" }
 func (budgetHandler) PropertySchema() map[string]PropertySchema {
@@ -187,32 +190,32 @@ func (budgetHandler) ExclusiveProperties() []ExclusiveGroup {
 	return []ExclusiveGroup{{Keys: []string{"min", "max"}, Required: true}}
 }
 
-func (h budgetHandler) Apply(trait *Trait, _ *stack.Application, _ *stack.Bundle) error {
-	*h.got = trait.Properties
-	return nil
-}
+func (budgetHandler) Apply(*Trait, *stack.Application, *stack.Bundle) error { return nil }
 
-// A rule's own trait passes a required exclusive group with the one member the rule
-// writes, and is refused with both, as an authored trait is.
+// A rule's own trait is held to a required exclusive group at emission, so also
+// when a later component rule drops it: both members are refused and one passes.
+// None passes too: Required is not enforced on a trait's top level, and refusing
+// that is the handler's.
 func TestAuthoredEmit_RequiredExclusiveGroup(t *testing.T) {
-	run := func(props map[string]any) (map[string]any, error) {
-		var got map[string]any
+	run := func(props map[string]any) error {
 		tr := NewTransformer(
 			map[string]ComponentHandler{"part": &pipelineComponentHandler{typ: "part"}},
-			map[string]TraitHandler{"budget": budgetHandler{got: &got}},
+			map[string]TraitHandler{"budget": budgetHandler{}},
 		)
-		tr.RegisterComponentLowering(authoredEmitRule{schemaEmitRule{typ: "bundle", trait: "budget", props: props}})
+		tr.RegisterComponentLowering(midEmitRule{trait: "budget", props: props})
+		tr.RegisterComponentLowering(dropTraitsRule{})
 		comp := Component{Name: "web", Type: "bundle", Properties: map[string]any{}}
 		_, _, err := tr.TransformWithPolicy(siblingDoc(comp), TransformContext{})
-		return got, err
+		return err
 	}
 
-	got, err := run(map[string]any{"min": 1})
-	if err != nil || !reflect.DeepEqual(got, map[string]any{"min": 1}) {
-		t.Fatalf("one member: got %v, %v", got, err)
-	}
-	if _, err := run(map[string]any{"min": 1, "max": 2}); err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
+	if err := run(map[string]any{"min": 1, "max": 2}); err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
 		t.Fatalf("both members: want them refused together, got %v", err)
+	}
+	for _, props := range []map[string]any{{"min": 1}, {}} {
+		if err := run(props); err != nil {
+			t.Fatalf("%v: %v", props, err)
+		}
 	}
 }
 
@@ -225,7 +228,7 @@ func TestAuthoredEmit_RequiredKeyIsCheckedBeforeAnotherRuleConsumesTheTrait(t *t
 			map[string]ComponentHandler{"part": &pipelineComponentHandler{typ: "part"}},
 			map[string]TraitHandler{"secure": requiredHandler{}},
 		)
-		tr.RegisterComponentLowering(midEmitRule{props: props})
+		tr.RegisterComponentLowering(midEmitRule{trait: "secure", props: props})
 		tr.RegisterComponentLowering(dropTraitsRule{})
 		comp := Component{Name: "web", Type: "bundle", Properties: map[string]any{}}
 		_, _, err := tr.TransformWithPolicy(siblingDoc(comp), TransformContext{})
