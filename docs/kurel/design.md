@@ -1493,7 +1493,8 @@ facts are part of the vocabulary:
   ```
 - **Who owns a fact.** The profile owner (the platform team) owns every fact, well-known and custom.
   A package only reads facts (`platform.fact`); it never sets one. A user may fill in a fact the
-  profile does not state, for one build.
+  profile does not state, for one build. The build report lists a fact as stated, so a fact is no
+  place for the value of a secret.
 - **The values may add a fact, never change one.** The values'
   `facts` may supply a fact that the profile does not state. A value for a fact that the profile
   states stops the build, and the error names both sources. The build report says for each fact

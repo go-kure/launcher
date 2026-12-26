@@ -204,7 +204,7 @@ those of the values.
 | `platform.hasAPI('<group>[/<version>[/<Kind>]]')` | Whether the profile serves the API. A kind is answered as `ClusterProfileSpec.ServesAPI` does; a group or group/version is true when something under it is served. A profile does not list a kind that the API server serves alone, such as `apps/v1/Deployment`, so the answer for one is false, unless `apis` lists it, its group or its group/version, or the type of a class has its group and version. NetworkPolicy is one a profile can list, and it counts only with its exact entry. |
 | `platform.hasClass('<API kind>'[, '<alias>'])` | Whether the profile has a class of the type, with an alias one that serves it. A default that would stand in does not count. |
 | `platform.domain('<alias>'[, '<default>'])` | The domain of the Gateway or IngressClass class that takes the alias: its `preferred` wildcard, or its only one, without `*.`. An alias that no class serves gives the default of the call or the error (an `oam.ErrMissingClass`), never the default class. Where an IngressClass and a Gateway both serve the alias, the default route class picks the type; with none the question fails, also where the call gives a default. The first argument may also be an input of type `class` whose `of` holds only those two, written with dots (`inputs.a.b`, not `inputs.a['b']`); an optional one that no value and no `default` sets takes the default class. A settings group that nobody wrote reads its defaults. A read below another object that is still absent once the defaults are filled in, or at a key that an open map does not hold, fails. |
-| `platform.fact('<name>'[, '<default>'])` | The fact from the profile, or from the values where the profile does not state it. A custom fact is `custom/<name>`. |
+| `platform.fact('<name>'[, '<default>'])` | The fact from the profile, or from the values where the profile does not state it. A custom fact is `custom/<name>`. The build report lists a fact as stated, so a fact is no place for the value of a secret. |
 
 A `domain` or a `fact` that the platform does not have fails the build, unless the call gives a default; `||` and
 `&&` pass over that failure where the other side decides the result. Every argument but the
@@ -293,7 +293,8 @@ the entries that gave none; the class each class property got; the API kinds of 
 store keys to fill; the generated NetworkPolicies and peers left out; and the warnings. No field is a copy of the
 values given, but for the answer to a fact that a values file or a `--set` path states: `ValueSources` names the
 values files and the paths set. A field that the package writes from an input can include that input's value: a name, a secret's
-description, a class alias, a warning that quotes a property. No secret value is in it.
+description, a class alias, a warning that quotes a property. No value of a secret is in it: a fact is listed as
+stated, so it is no place for one.
 
 `Questions` lists what the expressions asked the platform, each question once, by function and then by what it
 named: the function, its arguments without a default, the answer, whether the platform had one, and for a fact

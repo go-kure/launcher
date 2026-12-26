@@ -55,7 +55,8 @@ type Component struct {
 	Filled map[string]string `yaml:"-"`
 	// ID is set by the expansion of a package, never authored: the id of the
 	// entry that gave the component. The app.kubernetes.io/component label of a
-	// package build holds it, and the component's name where it is empty.
+	// package build holds it, and the component's name where it is empty or no
+	// label value can hold it.
 	ID string `yaml:"-"`
 
 	origin *Origin

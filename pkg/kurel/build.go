@@ -40,7 +40,8 @@ type BuildResult struct {
 // values given, but for the answer to a fact that they state. A field
 // that the package writes from an input can include that input's value: a name,
 // a secret's description, a class alias, a warning that quotes a property. No
-// secret value is in it.
+// value of a secret is in it: a fact is listed as stated, so it is no place for
+// one.
 type BuildReport struct {
 	PackageName, PackageVersion string
 	// Profile is the name of the profile source.

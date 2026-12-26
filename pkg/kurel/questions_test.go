@@ -64,6 +64,30 @@ func TestBuild_ReportPlatformQuestions(t *testing.T) {
 	}
 }
 
+// A domain that fails can still leave a condition true. The question is listed
+// without an answer, and what the failure itself looked up is no question of the
+// package.
+func TestBuild_QuestionsOfAnAbsorbedDomain(t *testing.T) {
+	ambiguous := ProfileSource{Name: "both.yaml", Profile: &oam.ClusterProfile{Spec: oam.ClusterProfileSpec{
+		Classes: []oam.ClusterClass{
+			{Name: "edge", Type: "gateway.networking.k8s.io/v1/Gateway", Namespace: "gateway-system", TLS: "gateway", Serves: []string{"public"}},
+			{Name: "nginx", Type: "networking.k8s.io/v1/IngressClass", Serves: []string{"public"}},
+		},
+	}}}
+	doc := buildPkgHead + "  components:\n" + strings.Replace(buildWeb("web", ""), "type: webservice@v1",
+		"type: webservice@v1\n      when: \"${ platform.domain('public') == 'x' || true }\"", 1)
+	want := []PlatformQuestion{{Function: "domain", Args: []string{"public"}}}
+	for name, profile := range map[string]ProfileSource{"no class serves it": {}, "two types serve it": ambiguous} {
+		t.Run(name, func(t *testing.T) {
+			in := buildInput(t, doc)
+			in.Profile = profile
+			if got := mustBuild(t, in).Report.Questions; !reflect.DeepEqual(got, want) {
+				t.Errorf("questions = %#v, want %#v", got, want)
+			}
+		})
+	}
+}
+
 // What a package asks is written in it, so no value of a secret or of any other
 // component can be the argument of a question.
 func TestBuild_QuestionArgumentIsNoComponentOutput(t *testing.T) {

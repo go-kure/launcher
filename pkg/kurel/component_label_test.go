@@ -28,6 +28,21 @@ func TestBuild_ComponentLabelIsTheEntryID(t *testing.T) {
 	}
 }
 
+// An id that no label value can be gives way to the component's name.
+func TestBuild_ComponentLabelFallsBackToTheName(t *testing.T) {
+	doc := buildPkgHead + "  components:\n" +
+		strings.Replace(buildWeb("_worker", ""), "type: webservice@v1", "name: worker\n      type: webservice@v1", 1)
+	got := ""
+	for _, o := range mustBuild(t, buildInput(t, doc)).Objects {
+		if (*o).GetObjectKind().GroupVersionKind().Kind == "Deployment" {
+			got = (*o).GetLabels()["app.kubernetes.io/component"]
+		}
+	}
+	if got != "worker" {
+		t.Errorf("component label = %q, want worker", got)
+	}
+}
+
 // An app.yaml has no component id: the field is never authored.
 func TestParse_ComponentIDIsNeverAuthored(t *testing.T) {
 	doc := strings.Replace(oneComponent("web", "webservice", "{image: \"ghcr.io/example/api:v1\", port: 8080}"),

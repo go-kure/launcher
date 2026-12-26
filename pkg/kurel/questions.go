@@ -19,7 +19,8 @@ type PlatformQuestion struct {
 	// custom/<name>. A default that the call gives is not part of them.
 	Args []string
 	// Answer is what the platform said: "true" or "false", or the domain or the
-	// fact, "" where it has none.
+	// fact, "" where it has none; the expression may then have used a default
+	// of its own.
 	Answer string
 	// Found says that the platform had an answer. Without one the expression took
 	// its own default.
@@ -67,12 +68,15 @@ func (a *asked) HasClass(kind, alias string) bool {
 	return has
 }
 
-// Domain records an answer. An error stops the build, which then has no report.
+// Unrecorded is the cluster under the record, for a lookup that is no question
+// of the package.
+func (a *asked) Unrecorded() model.Platform { return a.cluster }
+
+// Domain records a failed lookup as not found: an expression can pass over the
+// failure, as `||` does, and the build then has a report.
 func (a *asked) Domain(alias string) (string, bool, error) {
 	domain, ok, err := a.cluster.Domain(alias)
-	if err == nil {
-		a.note(PlatformQuestion{Function: "domain", Args: []string{alias}, Answer: domain, Found: ok})
-	}
+	a.note(PlatformQuestion{Function: "domain", Args: []string{alias}, Answer: domain, Found: ok})
 	return domain, ok, err
 }
 
