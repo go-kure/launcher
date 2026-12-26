@@ -342,7 +342,7 @@ func TestHelmSecretValues_LiteralSecretTraitRefusalsCarryNoValue(t *testing.T) {
 	}{
 		"value a list":   {literalSecretTrait("settings-creds", map[string]any{"password": []any{secretSentinel}}), "stringData.password"},
 		"value a number": {literalSecretTrait("settings-creds", map[string]any{"password": 12345}), "stringData.password"},
-		"invalid key":    {literalSecretTrait("settings-creds", map[string]any{"a/b": secretSentinel}), `invalid key "a/b"`},
+		"invalid key":    {literalSecretTrait("settings-creds", map[string]any{"a/b": secretSentinel}), "invalid key [a key that could not be read]"},
 		"a property":     {property, `takes no property "secretName"`},
 	}
 	for name, tc := range cases {

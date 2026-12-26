@@ -159,7 +159,8 @@ func TestSecretHandler_Apply_Refusals(t *testing.T) {
 		{"value not a string", map[string]any{"pin": 12345}, `secret trait "creds": stringData.pin: must be a string, got int; quote the value`},
 		{"nested value", map[string]any{"auth": map[string]any{"password": secretSentinel}},
 			`secret trait "creds": stringData.auth: must be a string, got map[string]interface {}`},
-		{"invalid key", map[string]any{"bad key": secretSentinel}, `secret trait "creds": stringData: invalid key "bad key"`},
+		{"invalid key", map[string]any{"bad key": secretSentinel},
+			`secret trait "creds": stringData: invalid key [a key that could not be read]`},
 		{"a byte over the limit", map[string]any{"a": strings.Repeat("a", limit/2), "b": strings.Repeat("b", limit/2+1)},
 			`secret trait "creds": stringData and data hold 1048577 bytes, over the 1048576-byte limit`},
 	}
@@ -173,6 +174,22 @@ func TestSecretHandler_Apply_Refusals(t *testing.T) {
 				t.Errorf("the refusal carries the value: %v", err)
 			}
 		})
+	}
+}
+
+// TestSecretHandler_Apply_PastedKeyNotWritten: a declared key that does not
+// read as a name is not written, as for the keys of a Secret component.
+func TestSecretHandler_Apply_PastedKeyNotWritten(t *testing.T) {
+	const pasted = "wJalrXUtnFEMI/K7MDENG"
+	trait := oam.Trait{Type: "secret", Properties: map[string]any{
+		"name": "creds", "keys": []any{map[string]any{"key": pasted, "env": "TOKEN"}},
+	}}
+	err := (&traits.SecretHandler{}).Apply(&trait, newApp("api", "shop"), newBundle())
+	if err == nil || !strings.Contains(err.Error(), "keys: invalid key [a key that could not be read]") {
+		t.Fatalf("Apply error = %v, want the key named as unreadable", err)
+	}
+	if strings.Contains(err.Error(), "K7MDENG") {
+		t.Errorf("the refusal carries the key: %v", err)
 	}
 }
 

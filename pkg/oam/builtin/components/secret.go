@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/go-kure/kure/pkg/kubernetes"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/internal/requiredfields"
 )
 
 // SecretHandler handles OAM secret components: the kind-named projection of
@@ -258,9 +260,16 @@ func CheckSecretSize(data map[string][]byte) error {
 
 // ValidateSecretKey refuses a key the API server refuses in a Secret
 // (IsConfigMapKey, which ValidateSecret applies to a Secret's keys too).
+// The key is written only when it reads as a name (requiredfields.Readable) and
+// is no longer than a key may be: a secret value pasted where the name goes must
+// not reach the message.
 func ValidateSecretKey(field, key string) error {
 	if errs := validation.IsConfigMapKey(key); len(errs) > 0 {
-		return errors.Errorf("%s: invalid key %q: %s", field, key, strings.Join(errs, "; "))
+		shown := requiredfields.UnreadableKey
+		if requiredfields.Readable(key) && len(key) <= validation.DNS1123SubdomainMaxLength {
+			shown = strconv.Quote(key)
+		}
+		return errors.Errorf("%s: invalid key %s: %s", field, shown, strings.Join(errs, "; "))
 	}
 	return nil
 }
