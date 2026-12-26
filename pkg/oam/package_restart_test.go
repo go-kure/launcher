@@ -155,7 +155,8 @@ func TestSetRestartChecksums_Report(t *testing.T) {
 		RequiredSecret{SecretName: "unread"}, RequiredSecret{SecretName: "db"})
 
 	want := []UnrestartedSecret{
-		{SecretName: "db", Workloads: []WorkloadRef{{"Deployment", "web"}, {"Job", "migrate"}}},
+		// The Job is in ReadsEachRun, not here.
+		{SecretName: "db", Workloads: []WorkloadRef{{"Deployment", "web"}}},
 		// The build writes login: the Deployment restarts, the Pod does not.
 		{SecretName: "login", Workloads: []WorkloadRef{{"Pod", "one"}}},
 		{SecretName: "unread"},
@@ -205,9 +206,14 @@ spec:
 	d.Object["spec"].(map[string]any)["revisionHistoryLimit"] = int(2)
 	secret := restartUnstructured(t, "apiVersion: v1\nkind: Secret\nmetadata: {name: login}\ndata: {p: b3RoZXI=}\nstringData: {p: hunter2}\n")
 	cm := restartUnstructured(t, "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: settings}\ndata: {h: '<&>', a: '1'}\nbinaryData: {b: AAE=}\n")
-	mustRestart(t, restartApps(d, cm, secret))
+	apps := restartApps(d, cm, secret)
+	mustRestart(t, apps)
 
-	got, _, err := unstructured.NestedStringMap(d.Object, "spec", "template", "metadata", "annotations")
+	stamped, ok := (*apps[0].Objects[0]).(*unstructured.Unstructured)
+	if !ok {
+		t.Fatalf("the entry is a %T", *apps[0].Objects[0])
+	}
+	got, _, err := unstructured.NestedStringMap(stamped.Object, "spec", "template", "metadata", "annotations")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,6 +277,147 @@ func TestSetRestartChecksums_SharedAnnotations(t *testing.T) {
 	mustRestart(t, restartApps(one, two, restartConfigMap("first"), restartConfigMap("second")))
 	if len(one.Spec.Template.Annotations) != 2 || len(two.Spec.Template.Annotations) != 2 || len(shared) != 1 {
 		t.Errorf("one = %v, two = %v, shared = %v", one.Spec.Template.Annotations, two.Spec.Template.Annotations, shared)
+	}
+}
+
+const restartReader = `apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web}
+spec:
+  template:
+    spec:
+      containers: [{name: c, envFrom: [{configMapRef: {name: settings}}, {secretRef: {name: db}}]}]
+`
+
+// A list is read in the form it is written in, so items of any Go type count,
+// and an envelope is not itself an object.
+func TestSetRestartChecksums_ListForms(t *testing.T) {
+	member := restartUnstructured(t, restartReader)
+	typed := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "v1", "kind": "List", "items": []map[string]any{member.Object},
+	}}
+	envelope := restartUnstructured(t, "apiVersion: v1\nkind: Secret\nmetadata: {name: db}\nitems: []\n")
+	apps := restartApps(typed, envelope, restartConfigMap("settings"))
+	report := mustRestart(t, apps)
+
+	out, err := kureio.EncodeObjectsToYAML(apps[0].Objects[:1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "checksum/settings: " + restartConfigMapSum; !strings.Contains(string(out), want) {
+		t.Errorf("the output lacks %q:\n%s", want, out)
+	}
+	if strings.Contains(string(out), "checksum/db") {
+		t.Errorf("a list envelope was read as a Secret:\n%s", out)
+	}
+	if len(report.UnrestartedSecrets) != 1 || report.UnrestartedSecrets[0].SecretName != "db" {
+		t.Errorf("unrestarted = %+v, want db", report.UnrestartedSecrets)
+	}
+}
+
+// Kustomize leaves a local-config object out, so it is no content of the build.
+func TestSetRestartChecksums_LocalConfig(t *testing.T) {
+	local := restartConfigMap("settings")
+	local.Annotations = map[string]string{"config.kubernetes.io/local-config": "true"}
+	local.Data = map[string]string{"a": "never applied"}
+	d := restartDeployment("web", readingSpec(envFromConfigMap("settings")))
+	mustRestart(t, restartApps(d, restartConfigMap("settings"), local))
+	if got := d.Spec.Template.Annotations["checksum/settings"]; got != restartConfigMapSum {
+		t.Errorf("checksum = %q, want that of the applied ConfigMap", got)
+	}
+}
+
+// Whatever Go values an object written as it stands holds, stamping it keeps them.
+func TestSetRestartChecksums_KeepsWhatItHolds(t *testing.T) {
+	d := restartUnstructured(t, "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: web}\n")
+	d.Object["spec"] = appsv1.DeploymentSpec{Template: corev1.PodTemplateSpec{
+		ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{"team": "ops"}},
+		Spec:       readingSpec(envFromConfigMap("settings")),
+	}}
+	apps := restartApps(d, restartConfigMap("settings"))
+	mustRestart(t, apps)
+	out, err := kureio.EncodeObjectsToYAML(apps[0].Objects[:1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"team: ops", "checksum/settings: " + restartConfigMapSum, "name: c"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("the output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// A refusal leaves every object as it was.
+func TestSetRestartChecksums_RefusalChangesNothing(t *testing.T) {
+	first := restartDeployment("first", readingSpec(envFromConfigMap("settings")))
+	second := restartDeployment("second", readingSpec(envFromConfigMap("settings")))
+	second.Spec.Template.Annotations = map[string]string{"checksum/settings": "written-by-hand"}
+	if _, err := SetRestartChecksums(restartApps(first, second, restartConfigMap("settings")), nil); err == nil {
+		t.Fatal("want a refusal")
+	}
+	if first.Spec.Template.Annotations != nil {
+		t.Errorf("a refused call stamped %v", first.Spec.Template.Annotations)
+	}
+}
+
+// Two objects under one key: the first one's name is withheld with its
+// component's output.
+func TestSetRestartChecksums_WithheldFirstOwner(t *testing.T) {
+	d := restartDeployment("web", readingSpec(envFromConfigMap("configmap.same"), envFromConfigMap("same"), envFromSecret("same")))
+	public := restartApps(d, restartConfigMap("same"), restartSecret("same"))
+	withheld := restartApps(restartConfigMap("configmap.same"))
+	withheld[0].Name, withheld[0].sensitive = "vault", restartSensitive{}
+	_, err := SetRestartChecksums(append(public, withheld...), nil)
+	if err == nil {
+		t.Fatal("want the refusal of two objects under one key")
+	}
+	if strings.Contains(err.Error(), "configmap.same") {
+		t.Errorf("a withheld output's name is quoted: %v", err)
+	}
+}
+
+// A nil byte slice is written as null, which the cluster holds as no bytes.
+func TestSetRestartChecksums_NilBytes(t *testing.T) {
+	sum := func(value []byte) string {
+		secret := restartSecret("login")
+		secret.Data = map[string][]byte{"p": value}
+		d := restartDeployment("web", readingSpec(envFromSecret("login")))
+		mustRestart(t, restartApps(d, secret))
+		return d.Spec.Template.Annotations["checksum/login"]
+	}
+	if empty, none := sum([]byte{}), sum(nil); empty != none {
+		t.Errorf("no bytes = %q, nil = %q", empty, none)
+	}
+}
+
+// What the build writes but does not fill, and what a controller does not roll.
+func TestSetRestartChecksums_NotRestarted(t *testing.T) {
+	// The cluster fills a service account token.
+	token := restartSecret("token")
+	token.Type, token.Data = corev1.SecretTypeServiceAccountToken, nil
+	d := restartDeployment("web", readingSpec(envFromSecret("token"), envFromSecret("login")))
+	// OnDelete keeps the pods until somebody deletes them.
+	set := &appsv1.StatefulSet{TypeMeta: metav1.TypeMeta{APIVersion: "apps/v1", Kind: "StatefulSet"}, ObjectMeta: metav1.ObjectMeta{Name: "db"}}
+	set.Spec.UpdateStrategy.Type = appsv1.OnDeleteStatefulSetStrategyType
+	set.Spec.Template.Spec = readingSpec(envFromSecret("login"))
+
+	// login is declared too: the build writes it, so it is no Secret to fill.
+	report := mustRestart(t, restartApps(d, set, token, restartSecret("login")), RequiredSecret{SecretName: "login"})
+
+	want := []UnrestartedSecret{
+		{SecretName: "login", Workloads: []WorkloadRef{{"StatefulSet", "db"}}},
+		{SecretName: "token", Workloads: []WorkloadRef{{"Deployment", "web"}}},
+	}
+	if !slices.EqualFunc(report.UnrestartedSecrets, want, func(a, b UnrestartedSecret) bool {
+		return a.SecretName == b.SecretName && slices.Equal(a.Workloads, b.Workloads)
+	}) {
+		t.Errorf("unrestarted = %+v, want %+v", report.UnrestartedSecrets, want)
+	}
+	if _, has := d.Spec.Template.Annotations["checksum/token"]; has {
+		t.Error("a token the cluster fills got a checksum")
+	}
+	if set.Spec.Template.Annotations["checksum/login"] != restartSecretSum {
+		t.Errorf("the StatefulSet's template = %v, want the checksum all the same", set.Spec.Template.Annotations)
 	}
 }
 

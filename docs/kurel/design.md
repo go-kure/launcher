@@ -2465,12 +2465,14 @@ pods. kurel does this itself, where it can.
 |---|---|---|
 | A ConfigMap or Secret the same build generates (a `configmap` trait, a component, a data file) | kurel | Adds `checksum/<object name>: <sha256>` to the pod template of each Deployment, StatefulSet and DaemonSet that reads it. No author work. |
 | A Secret of a `secret` trait (§7), created by the user or by the External Secrets operator | Nobody at build time | Where the profile has a `reloader` section, adds its `annotation` to each workload that reads the Secret, with the value its `value` field names (§5.1). Otherwise the build report says: "pods of shop-api do not restart when Secret shop-db changes". The `reloader` section is not built yet (§14), so today the report says it under every profile. |
-| Anything else (a ConfigMap made outside the package) | Nobody | Nothing; the author may write a `checksum/...` annotation with `sha256(...)` where the content is known. A Secret made outside the package that a Deployment, StatefulSet or DaemonSet reads is in the report. |
+| Anything else (a ConfigMap made outside the package) | Nobody | Nothing; the author may write a `checksum/...` annotation with `sha256(...)` where the content is known. A Secret made outside the package is in the report where a workload of a kind below, a Job or CronJob excepted, reads it. |
 
-**What reads content.** `envFrom`, `env.valueFrom`, and `configMap`, `secret` and `projected`
-volumes, in containers and init containers, `optional` ones too. `imagePullSecrets` and a volume
-driver's secret reference are not content a pod reads. A workload written as it stands (a `manifests`
-or `passthrough` component) is read like any other.
+**What reads content.** `envFrom` and `env.valueFrom` in containers and init containers, and
+`configMap`, `secret` and `projected` volumes, `optional` ones too. A volume counts whether or not a
+container of the template mounts it, because a container injected later may. `imagePullSecrets` and a
+volume driver's secret reference are not content a pod reads. A workload written as it stands (a
+`manifests` or `passthrough` component) is read like any other. A list counts by its members, and an
+object that Kustomize leaves out (`config.kubernetes.io/local-config`) not at all.
 
 **Which workloads get it.** A Job's pod template cannot be changed after the Job is created, so a
 changed checksum would make the next apply fail:
@@ -2483,12 +2485,22 @@ changed checksum would make the next apply fail:
 | Any other kind (an operator's object) | no | no | not read: of what it reads, only a `secret` trait's Secret is in the report |
 
 So a ConfigMap the build writes that only an operator's object or a bare Pod reads gets no line, and
-so does a Secret the build writes that only an operator's object reads.
+so does a Secret the build writes that only an operator's object reads. A Job or CronJob is never in
+a Secret's line: it has its own.
+
+**Where the annotation does not restart at once.** A StatefulSet or DaemonSet with the `OnDelete`
+update strategy gets the annotation, and its Secrets are in the report all the same: its pods change
+only when somebody deletes them. A paused Deployment, or a `rollingUpdate.partition`, holds this
+change back as it holds any change to the template.
+
+**A Secret the cluster fills.** A `kubernetes.io/service-account-token` Secret gets its token in the
+cluster, so the build does not know its content: it is never hashed, and it is in the report as a
+Secret made outside the package is.
 
 **The key.** `checksum/<object name>`; a name over 63 characters is shortened as every name kurel
-generates is. Where one pod template reads a ConfigMap and a Secret of one name, the keys are
-`checksum/configmap.<name>` and `checksum/secret.<name>`. A template that already has a key the
-build would write is refused: a value written by hand would not change with the content.
+generates is. Where one pod template reads a ConfigMap and a Secret of one name, both of the build,
+the keys are `checksum/configmap.<name>` and `checksum/secret.<name>`. A template that already has a
+key the build would write is refused: a value written by hand would not change with the content.
 
 **The exact bytes.** The checksum is the SHA-256, in lowercase hex, of compact JSON with sorted keys,
 no spaces, UTF-8: `{"binaryData":{...},"data":{...}}`. An empty map is `{}`. A ConfigMap's `data` is
@@ -2497,11 +2509,13 @@ text and its `binaryData` values are base64. A Secret's values are all base64 un
 value written either way gives one checksum. Every key counts, also one no container reads;
 metadata, `type` and `immutable` do not. Strings are escaped as Go's `encoding/json` does with HTML
 escaping off: `<`, `>` and `&` stand as themselves, U+2028 and U+2029 are written `\u2028` and
-`\u2029`. So the value is the same in every build, and in every tool that writes these bytes.
+`\u2029`. A null value is an empty one. So the value is the same in every build, and in every tool
+that writes these bytes.
 
-**What the hash shows.** The annotation is an unsalted SHA-256 of the whole Secret. Whoever can read
-the workload can test guesses against it, also without the right to read Secrets. A value that can be
-guessed belongs in a `secret` trait: that Secret is filled outside the build and never hashed.
+**What the hash shows.** The annotation is an unsalted SHA-256 of all the Secret's values. Whoever can
+read the workload can test guesses against it, also without the right to read Secrets. A value that can
+be guessed belongs in a `secret` trait, with no other component of the package writing that Secret:
+it is then filled outside the build and never hashed.
 
 An author never needs the functions of §8.1 for the common case; they are there for content kurel
 does not generate itself.

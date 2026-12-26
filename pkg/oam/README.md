@@ -388,12 +388,14 @@ another object's text.
 
 `SetRestartChecksums(apps, declared)` writes `checksum/<name>` on the pod template of each Deployment,
 StatefulSet and DaemonSet for every ConfigMap and Secret of `apps` that the template reads, and returns a
-`RestartReport`: in `UnrestartedSecrets` the Secrets whose change restarts no pod (each of `declared`, the
-Secrets filled outside the build, among them), in `ReadsEachRun` the Jobs and CronJobs that read a ConfigMap
-or Secret (`docs/kurel/design.md` §8.4). It changes the objects, so it runs after every check of them and
-before they are encoded, and it matches references by name, so `apps` must be of one namespace. It refuses a
-template that already has a key it would write. It does not read a custom resource or a PodTemplate.
-`kurel.Build` calls it; `Transform` does not.
+`RestartReport`: in `UnrestartedSecrets` the Secrets whose change restarts no pod of a workload that reads them
+(and each of `declared`, the `secret` traits' Secrets, that `apps` does not write), in `ReadsEachRun` the Jobs
+and CronJobs that read a ConfigMap or Secret (`docs/kurel/design.md` §8.4). It reads the objects Flux applies. It
+changes `apps`, so it runs after every check of them and before they are encoded: a typed workload gets the
+annotation on itself, and an unstructured entry, or a list, is replaced by the unstructured form it is written
+in. It matches references by name, so `apps` must be of one namespace. It refuses a template that already has a
+key it would write, or one where two objects need one key, and then changes nothing. It does not read a custom
+resource or a PodTemplate. `kurel.Build` calls it; `Transform` does not.
 
 ## Image references
 
