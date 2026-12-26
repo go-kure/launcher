@@ -268,10 +268,9 @@ type describer struct {
 
 func (d *describer) classInputs(prefix string, schemas map[string]oam.PropertySchema) {
 	for name, s := range schemas {
-		switch s.Type {
-		case oam.PropertyTypeClass:
+		if s.Type == oam.PropertyTypeClass {
 			d.inputs[prefix+name] = s
-		case oam.PropertyTypeObject:
+		} else if s.Type == oam.PropertyTypeObject {
 			d.classInputs(prefix+name+".", s.Properties)
 		}
 	}
