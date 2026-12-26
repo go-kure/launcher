@@ -550,7 +550,7 @@ func (OCIRule) LoweringTargets() oam.LoweringTargets {
 // other means, so nothing launcher writes depends on it.
 func (PostgresqlRule) ContractMetadata() oam.ContractMetadata {
 	meta := composite(contract("postgresql"))
-	meta.Prerequisites = postgresqlBackupPrerequisites()
+	meta.Prerequisites = postgresqlPrerequisites()
 	meta.PlatformNeeds = []oam.PlatformNeed{
 		{Capability: cnpgGroup},
 		{Capability: barmanGroup, When: postgresqlBackupWhen},
@@ -592,12 +592,12 @@ func postgresqlReadiness() []oam.ContractReadiness {
 // backup and recovery.
 const postgresqlBackupWhen = "backup or recovery set" //nolint:gosec // G101: a condition for a reader, not a credential
 
-// postgresqlBackupPrerequisites is what postgresql's backup and recovery need
-// in the cluster: the CloudNativePG operator at the Barman Cloud plugin's
-// minimum, the plugin, its ObjectStore CRD, and the objects the output names
-// and never creates (the bucket and the object store's Secrets; the
-// ObjectStore and the owner's Secret a recovery may name).
-func postgresqlBackupPrerequisites() []oam.ContractPrerequisite {
+// postgresqlPrerequisites is what postgresql needs in the cluster: for backup
+// and recovery the CloudNativePG operator at the Barman Cloud plugin's minimum,
+// the plugin, its ObjectStore CRD, and the objects the output names and never
+// creates (the bucket and the object store's Secrets; the ObjectStore and the
+// owner's Secret a recovery may name); and the Secret a credentialsSecret names.
+func postgresqlPrerequisites() []oam.ContractPrerequisite {
 	return []oam.ContractPrerequisite{
 		{Name: "CloudNativePG operator", Version: "1.26 or later; the objects follow the 1.30.1 API", When: postgresqlBackupWhen},
 		{Name: "Barman Cloud plugin barman-cloud.cloudnative-pg.io", Version: "v0.15.x", When: postgresqlBackupWhen},
@@ -605,6 +605,7 @@ func postgresqlBackupPrerequisites() []oam.ContractPrerequisite {
 		{Name: "the bucket, and the Secrets s3Credentials and endpointCA name", When: postgresqlBackupWhen},
 		{Name: "the ObjectStore recovery.source.objectStoreName names", When: "recovery.source.objectStoreName set"},
 		{Name: "the Secret recovery.secret.name names, with the owner's credentials", When: "recovery.secret.name set"},
+		{Name: "the Secret credentialsSecret names, with the keys username and password", When: "credentialsSecret set"},
 	}
 }
 

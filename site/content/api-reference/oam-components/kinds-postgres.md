@@ -429,11 +429,38 @@ which share the helper.
   way; to get the operator's default (database `app`, owned by `app`), leave
   `bootstrap` out. Any other CloudNativePG initdb key (`secret`, `encoding`,
   `postInitSQL`, `import`, …) is refused (`bootstrap.initdb: unrecognized key
-  "…"`), never dropped; each can be modelled later. The owner's connection
-  Secret is the operator's, named after the Cluster, and this component creates
-  none. A bootstrap is read only when the Cluster is created; set on a component
-  whose Cluster exists already, it changes nothing. `cnpg-cluster` takes the
-  whole CloudNativePG `bootstrap.initdb`, strictly decoded.
+  "…"`), never dropped; each can be modelled later. The initdb `secret` is
+  written from the top-level `credentialsSecret`. Without it the owner's
+  connection Secret is the operator's, named after the Cluster, and this
+  component creates none. `database` and `owner` are read only when the Cluster
+  is created; set on a component whose Cluster exists already, they change
+  nothing. `cnpg-cluster` takes the whole CloudNativePG `bootstrap.initdb`,
+  strictly decoded.
+
+- **`credentialsSecret`** names a Secret in the Cluster's namespace holding the
+  login the database is created with, and is written to
+  `spec.bootstrap.initdb.secret.name`, beside `database` and `owner` where they
+  are set and alone otherwise. The Secret holds the keys `username` and
+  `password`, and `username` must equal the owner (`app`, or
+  `bootstrap.initdb.owner`). An application reads the same Secret to sign in.
+  The component then declares no `app_secret` output. An empty name is refused,
+  and so is the property beside `recovery` (write `recovery.secret.name`) or
+  `bootstrap.pg_basebackup`. CloudNativePG applies a changed password at a later
+  reconcile of the Cluster, and at once only where the Secret carries the label
+  `cnpg.io/reload`, which the `secret` trait does not set. **Set on a component
+  whose Cluster exists already, it changes the owner's password to the
+  Secret's.**
+
+- **`storage.class`** picks the StorageClass of the instances' volumes by an
+  alias of the Cluster Profile, as the `pvc` trait's `storageClass` does, and is
+  written to `spec.storage.storageClass`; the build report lists it under
+  `storage.class`. `storageSize` stays the size. An alias no class serves falls
+  back to the default with a warning, or is refused where the alias has no
+  stand-in (`shared`); `shared` picks the class and sets no access mode.
+  **Unwritten takes the profile's default StorageClass class, so a profile that
+  has one now writes it on every `postgresql` Cluster, a running one included:**
+  existing volumes stay where they are, new instances use the class, and moving
+  data is done by hand. A profile with no default writes none.
 
 `externalClusters` keeps its `name` and `connectionParameters`, the source of
 `bootstrap.pg_basebackup`.
@@ -982,8 +1009,8 @@ change.** A model that reads this component writes no name by hand:
 `components.<id>.cluster.name` gives the Cluster's name, and
 `components.<id>.rw_service.name` gives the name of the read-write Service
 `<cluster>-rw`, which a reader uses as the database host. A component that sets
-`recovery.secret.name` declares no `app_secret`, because CloudNativePG does not
-generate that Secret then, and a read of it fails. The name follows
+`credentialsSecret` or `recovery.secret.name` declares no `app_secret`, because
+CloudNativePG does not generate that Secret then, and a read of it fails. The name follows
 `clusterObjectName` and the `Naming` hook, like the name of the Cluster the
 build makes. The Secret is of type `kubernetes.io/basic-auth`. CloudNativePG
 writes these keys into it (cloudnative-pg v1.30.1, `pkg/specs/secrets.go`):

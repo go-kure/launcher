@@ -400,6 +400,23 @@ func (l LoweringContext) TraitClass(property string) (ClusterClass, bool) {
 // what that means. It is false too where no default is there to take or to
 // stand in.
 func (l LoweringContext) ResolveClass(path string, kinds []string, alias string) (ClusterClass, bool, error) {
+	if oneClassSet(kinds) && !listsClassOf(l.classes, kinds) {
+		if alias != "" {
+			if _, err := CheckClassAlias(PropertySchema{Type: PropertyTypeClass, Of: kinds}, alias, path); err != nil {
+				return ClusterClass{}, false, err
+			}
+		}
+		return ClusterClass{}, false, nil
+	}
+	return l.ResolveClassProperty(path, kinds, alias)
+}
+
+// ResolveClassProperty resolves the alias of a class property of the element's
+// own schema, for a lowering rule: the engine resolves none for a component. It
+// is ResolveClass that answers as the engine does for a trait also where the
+// profile lists no class of kinds: an alias with no stand-in is then an error,
+// and one that would fall back warns and is reported with no class.
+func (l LoweringContext) ResolveClassProperty(path string, kinds []string, alias string) (ClusterClass, bool, error) {
 	if !oneClassSet(kinds) {
 		return ClusterClass{}, false, errors.Errorf("a class is asked of types of one property set, not of %s", strings.Join(kinds, ", "))
 	}
@@ -407,9 +424,6 @@ func (l LoweringContext) ResolveClass(path string, kinds []string, alias string)
 		if _, err := CheckClassAlias(PropertySchema{Type: PropertyTypeClass, Of: kinds}, alias, path); err != nil {
 			return ClusterClass{}, false, err
 		}
-	}
-	if !listsClassOf(l.classes, kinds) {
-		return ClusterClass{}, false, nil
 	}
 	class, how, err := lookupClass(l.classes, kinds, alias)
 	if err != nil {

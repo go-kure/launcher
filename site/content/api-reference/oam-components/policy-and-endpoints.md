@@ -390,7 +390,7 @@ rules only `postgresql`, `webservice` and `worker` declare outputs.
 |---|---|---|---|
 | every kind component (`configmap`, `secret`, `deployment`, `cnpg-cluster`, and the rest of the types that take `objectName`) | `object` | the object the type declares | `objectName`, else the Naming hook's, else the component name |
 | `postgresql` | `cluster` | Cluster | `clusterObjectName`, else the component name |
-| `postgresql` | `app_secret` | Secret `<cluster>-app` | derived from `cluster`; **absent** when `recovery.secret.name` is set, because CloudNativePG then uses that Secret and generates none |
+| `postgresql` | `app_secret` | Secret `<cluster>-app` | derived from `cluster`; **absent** when `credentialsSecret` or `recovery.secret.name` is set, because CloudNativePG then uses that Secret and generates none |
 | `postgresql` | `rw_service` | Service `<cluster>-rw` | derived from `cluster`; always present, because the component offers no setting that disables the operator's default Services |
 | `postgresql` | `objectstore` | ObjectStore | present when `backup` is set; `backup.objectStoreObjectName`, else the component name |
 | `webservice`, `worker` | `deployment` | Deployment | `deploymentObjectName`, else the component name |

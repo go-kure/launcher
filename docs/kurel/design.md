@@ -1843,7 +1843,7 @@ class:
 | `volsync` | `snapshot.storage.k8s.io/v1/VolumeSnapshotClass` (`volumeSnapshotClassName`) |
 
 A model's own schema declares its class properties the same way: the `postgresql` model declares
-`storage.class` as `type: class` (launcher's `postgresql` type has no storage class property today). Any expression is allowed in a class property, because its result
+`storage.class` as `type: class` (launcher's `postgresql` type has it, resolved by the type's own lowering rule). Any expression is allowed in a class property, because its result
 is typed and checked (§5.4), and `kurel describe` lists every class property with its kinds and the
 aliases it can become:
 
@@ -2041,6 +2041,10 @@ environment variable.
   in build order (§9 item 6). It carries the application labels only (`<domain>/application`,
   `app.kubernetes.io/name`, `instance`, `version`, `managed-by`): no `<domain>/component` label and no
   component's `metadata` trait content, so moving a declaration never changes the object.
+  In a build ordered in groups the `ExternalSecret` is in no group: it is applied with the root,
+  ahead of every group, because a component of an earlier group may read the Secret, as a database
+  does its login. So one that never becomes ready holds every group, and the store and its operator
+  must be in the cluster before the application is applied.
 - **On a model component** the `secret` trait is an outer trait: it goes to the model's `traitsTo`
   target like any pod trait (§6.2). A `Model` or `Trait` does not carry a `secret` trait itself:
   the package decides which secrets exist, so a model stays usable in packages with other secret
@@ -2724,7 +2728,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 4 | Model engine | `spec.checks` in `Model`, `Trait` and `Package`. | new |
 | 5 | Models | `spec.traitsTo`; forward outer traits; object-wide traits to every component of any model. A code comment at the routing site names the routing table per trait kind as the planned extension (§6.2). | built (go-kure/launcher#2058), `pkg/oam/model/traits.go` |
 | 6 | Profile | Add `apis` (three precisions) and `facts` (well-known, and `custom`); replace `capabilities` by `classes`, a list of entries with `name`, full `type`, `serves`, `default` and the type's settings (`namespace`, `tls`, `hostnames` on a Gateway; `zones` on an issuer; `keyPattern` on a store); a class's type counts as a served API; the `reloader` section; the `metrics` section with `trafficFrom`; remove `gitopsEngine`. | partly: `apis`, `facts`, `classes` and `metrics` are built and `capabilities` is gone; `gitopsEngine` is still accepted (`pkg/oam/profile.go`, `profile_classes.go`) |
-| 7 | Traits, schema | The schema type `class` with `of`, on trait properties, model properties and package inputs. Each built-in trait declares its class property this way; `scope` and the `CapabilityDefaults` key lists go. Aliases from the vocabulary per API kind; the fallback table; an alias outside the list is a load error. Alias `shared` sets ReadWriteMany unless `accessModes` is written. The `pvc` trait gains `mountPath` and mounts its claim, as `configmap` does. `postgresql` gains `storage.class`. | the class properties of the built-in traits are built (go-kure/launcher#2076), and `scope` and the key lists are gone, `pkg/oam/class.go`; `pkg/oam/transform.go`, `pkg/oam/builtin/components/persistentvolumeclaim.go`; the `pvc` trait's mount is in `pkg/oam/builtin/traits/pvc_mount.go` |
+| 7 | Traits, schema | The schema type `class` with `of`, on trait properties, model properties and package inputs. Each built-in trait declares its class property this way; `scope` and the `CapabilityDefaults` key lists go. Aliases from the vocabulary per API kind; the fallback table; an alias outside the list is a load error. Alias `shared` sets ReadWriteMany unless `accessModes` is written. The `pvc` trait gains `mountPath` and mounts its claim, as `configmap` does. `postgresql` gains `storage.class`. | the class properties of the built-in traits (go-kure/launcher#2076) and `storage.class` of `postgresql` (go-kure/launcher#2079) are built, and `scope` and the key lists are gone, `pkg/oam/class.go`; `pkg/oam/transform.go`, `pkg/oam/builtin/components/persistentvolumeclaim.go`; the `pvc` trait's mount is in `pkg/oam/builtin/traits/pvc_mount.go` |
 | 8 | Build | Check final objects against `apis` and the class types; one namespace; refuse fetches, the Helm kinds and Flux's Helm objects in a package build; check each route host against the Gateway class's `hostnames` or the issuer class's `zones`, by TLS mode. | partly: the checks a package build will call are in `pkg/oam/package_build.go`; no command runs them, and the route host check is new |
 | 9 | Package | The new `Package` document; the any-layout loader; the `platform.hasAPI`, `platform.hasClass` (API kind and alias), `platform.domain` and `platform.fact` functions with literal arguments; `files` (text and base64, inline and on disk), `examples` (with profile, name and namespace), `self.*`; preset groups selected by the value `presets`, with the no-overlap check, and presets that fill only enabled features; the `secrets` value with `store`, `secretName`, `remoteKey` and `properties`; the `facts` value, which may add a fact the profile does not state and is refused for a fact the profile states, with the source of each fact in the report. | `pkg/oam/package.go` |
 | 10 | Library | `Load` (with the digest, row 25), `LoadDocuments`, `Describe`, `Expand`, `Build`, the report, the conformance suite; the fill check. `kurel describe` consumes `Describe` and the report. | `pkg/kurel/render.go` |
@@ -2806,9 +2810,6 @@ Each line is decided in the pull request that builds it, against the code.
 - Whether a map with true and false as keys works in a launcher expression (§3.6).
 - The file `unpack` writes for a `PackagePart` that has no path annotation: a part has no name
   (§3.9).
-- How the `postgresql` type takes the database login a `secret` trait declares. The `notes` example
-  writes `credentialsSecret`, which the type does not have today.
-
 - A router whose traffic has no namespace or pod to select (§5.1, `trafficFrom`); the same for a
   metrics collector (`metrics.trafficFrom`).
 - Whether `kurel profile discover` can propose `metrics.trafficFrom` from a well-known collector's

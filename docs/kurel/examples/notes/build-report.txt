@@ -14,7 +14,7 @@ Classes      db / storage.class    StorageClass  fast     -> ssd      serves
 Hosts        notes.example.com    matches *.example.com: ok
 Component order  1 db   2 app (reads components.db through locals.db)
 Put these values in the secret store "vault" before you apply:
-  apps/notes-prod/notes/db    properties: username, password   Login for the database (read by notes-db, notes-app)
+  apps/notes-prod/notes/db    properties: username, password   Login for the database; username must be app (read by notes-db, notes-app)
   apps/notes-prod/notes/app   properties: sessionKey           Session signing key (read by notes-app)
 Monitoring   app / monitoring: VMServiceScrape served, metrics true
 NetworkPolicies  notes-app-allow-ingress-traffic   synthesized for the route (from Gateway public's trafficFrom)
@@ -35,7 +35,7 @@ Classes      db / storage.class    StorageClass  fast     -> local-path   FALLBA
              app / expose          IngressClass  internal -> nginx        serves (Ingress; cert-manager makes the certificate)
 Hosts        notes.dev.example.internal  matches *.dev.example.internal: ok
 Create these Secrets in namespace notes-dev before you apply (no secret store in the platform file):
-  notes-db    keys: username, password   Login for the database (read by notes-db, notes-app)
+  notes-db    keys: username, password   Login for the database; username must be app (read by notes-db, notes-app)
   notes-app   keys: sessionKey           Session signing key (read by notes-app)
 Monitoring   app / monitoring: skipped, no VMServiceScrape API
 NetworkPolicies  none for the route: class nginx has no trafficFrom

@@ -47,48 +47,22 @@ func TestInputImages_ReferencePackages(t *testing.T) {
 	}
 }
 
-// The reference packages use what Expand does not build yet (docs/kurel/design.md
-// section 12), so each is listed from a copy without those lines.
+// Both reference packages, as they stand, list the images of their build.
 func TestImages_ReferencePackages(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		replaced []string // pairs of the old and the new text
-		want     []kurel.Image
-	}{
-		{
-			name: "hello-web",
-			replaced: []string{
-				`"${ inputs.host != null ? inputs.host : 'hello.' + platform.domain(inputs.exposure, 'localtest.me') }"`, `"${ 'hello.localtest.me' }"`,
-			},
-			want: []kurel.Image{{Reference: "ghcr.io/example/hello:1.4.0", Inputs: []string{"image"}}},
-		},
-		{
-			name: "notes",
-			replaced: []string{
-				`"${ inputs.host != null ? inputs.host : 'notes.' + platform.domain(inputs.exposure, 'localtest.me') }"`, `"${ 'notes.localtest.me' }"`,
-				"        storage:\n          class: fast                 # new in this design (6.3)\n", "",
-				` && platform.hasAPI('operator.victoriametrics.com/v1beta1/VMServiceScrape')`, "",
-			},
-			want: []kurel.Image{
-				{Reference: "ghcr.io/cloudnative-pg/postgresql:17", Models: []kurel.ModelUse{{Type: "postgresql@v1", Component: "db"}}},
-				{Reference: "ghcr.io/example/notes:3.2.0", Inputs: []string{"image"}},
-			},
+	for name, want := range map[string][]kurel.Image{
+		"hello-web": {{Reference: "ghcr.io/example/hello:1.4.0", Inputs: []string{"image"}}},
+		"notes": {
+			{Reference: "ghcr.io/cloudnative-pg/postgresql:17", Models: []kurel.ModelUse{{Type: "postgresql@v1", Component: "db"}}},
+			{Reference: "ghcr.io/example/notes:3.2.0", Inputs: []string{"image"}},
 		},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			files := exampleFiles(t, tc.name)
-			for i := 0; i < len(tc.replaced); i += 2 {
-				if !strings.Contains(files["package.yaml"], tc.replaced[i]) {
-					t.Fatalf("package.yaml does not hold %q", tc.replaced[i])
-				}
-				files["package.yaml"] = strings.Replace(files["package.yaml"], tc.replaced[i], tc.replaced[i+1], 1)
-			}
-			got, err := kurel.Images(context.Background(), kurel.NewBuiltinTransformer(), load(t, files), "shop", "apps", kurel.Values{}, kurel.ProfileSource{})
+		t.Run(name, func(t *testing.T) {
+			got, err := kurel.Images(context.Background(), kurel.NewBuiltinTransformer(), load(t, exampleFiles(t, name)), "shop", "apps", kurel.Values{}, kurel.ProfileSource{})
 			if err != nil {
 				t.Fatalf("Images: %v", err)
 			}
-			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("%+v, want %+v", got, tc.want)
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%+v, want %+v", got, want)
 			}
 		})
 	}

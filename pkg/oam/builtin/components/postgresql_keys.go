@@ -21,8 +21,9 @@ func (PostgresqlRule) PlainOwners() []oam.PlainOwner {
 // LoweringKeys implements oam.LoweringKeyDeclarer. The rule forwards no key as
 // written: it parses each and builds the specs of its members, so the places are
 // declared here, beside those builders (PostgresqlConfig.clusterSpec,
-// poolerSpec, databaseSpec, objectStoreSpec, scheduledBackupSpec, and the
-// recovery builders), and no place is Unchanged.
+// poolerSpec, databaseSpec, objectStoreSpec, scheduledBackupSpec, the recovery
+// builders, and LowerComponent, which resolves storage.class), and no place is
+// Unchanged.
 //
 // A place names a member type and no instance: backup.objectStore and an inline
 // recovery.source.objectStore each reach a cnpg-objectstore of their own, and
@@ -63,6 +64,8 @@ func (PostgresqlRule) LoweringKeys() map[string][]oam.LoweredKey {
 		"version":           version,
 		"imageName":         cluster("imageName"),
 		"storageSize":       cluster("storage.size"),
+		"storage":           cluster("storage.storageClass"),
+		"credentialsSecret": cluster("bootstrap.initdb.secret"),
 		"replicas":          cluster("instances"),
 		"resources":         cluster("resources"),
 		"inheritedMetadata": cluster("inheritedMetadata"),

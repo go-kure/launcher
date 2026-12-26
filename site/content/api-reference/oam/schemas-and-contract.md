@@ -761,13 +761,14 @@ runs offline and checks none of them, and the engine never reads the field; a
 consumer can, for example to check a cluster before the first apply. A nil list means none is
 declared, not that none is needed: a contract whose output is a CRD's object needs
 that CRD and its controller whether it lists them or not. Of the built-ins only the
-`postgresql` rule sets it, with the prerequisites of its `backup` and `recovery`
-(When `backup or recovery set`): the CloudNativePG operator, the Barman Cloud
+`postgresql` rule sets it. For its `backup` and `recovery` (When
+`backup or recovery set`): the CloudNativePG operator, the Barman Cloud
 plugin, its `objectstores.barmancloud.cnpg.io` CRD, and the bucket and Secrets the
 objects name; and, each When its property is set, the ObjectStore
 `recovery.source.objectStoreName` names and the owner's Secret `recovery.secret.name`
-names. `docs/postgresql-backup-recovery.md` has the same list with the
-reasons. cert-manager
+names. `docs/postgresql-backup-recovery.md` has that list with the
+reasons. Beside them, When `credentialsSecret set`, the Secret it names, with
+the keys `username` and `password`. cert-manager
 is not on it: the plugin's install recommends it for its own TLS, which can be
 supplied otherwise. **Breaking library change**: `ContractMetadata` gained the
 field, so an unkeyed composite literal of it no longer compiles.
