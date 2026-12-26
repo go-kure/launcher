@@ -106,6 +106,10 @@ packages:
     readme: pkg/internal/addrcheck/README.md
     mounted: false
     reason: "Internal address check shared by the URL source fetch and the chart render."
+  - path: pkg/internal/register
+    readme: pkg/internal/register/README.md
+    mounted: false
+    reason: "Internal registration of Model, Trait and ComponentDefinition documents, shared by the package build and the kurel command."
   - path: pkg/oam/internal/fluxduration
     readme: pkg/oam/internal/fluxduration/README.md
     mounted: false

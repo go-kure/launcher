@@ -1,4 +1,4 @@
-package kurel
+package register
 
 import (
 	"slices"
