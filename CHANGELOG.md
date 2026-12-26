@@ -1,6 +1,245 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.25] - 2026-12-26
+
+### Added
+
+- List every image a package uses
+- Hold the equal parts of a JSON Schema once
+
+### CI
+
+- Stop the Go caches of lint and test from carrying unused files
+- Keep the build cache outputs a remaining index entry names
+- Remove no cache output when the prune cannot read what to keep
+- Run the tests in two parts and keep the test check
+- Join coverage only after both downloads succeeded
+
+### Changed
+
+- Walk a struct type once and sort only matching spellings
+- Hand every caller its own copy of the kept field indexes
+
+### Document Format
+
+- Expand a package into an OAM Application
+- Require the loop variable in the name of a looped component
+- Check a package's policy names, and quote no computed name
+- Keep the reason of a failed evaluation and drop the value
+- Leave the error of a component's check unrenamed in a package
+- Say which refusals of a package build can still quote a value
+- Refuse a trait that cannot reach a manifests or helmtemplate workload
+- State what the reach traits refuse, and no more
+- Publish the Cilium, MetalLB and Garage fields to full depth
+- Compare what null entries build and correct the network texts
+- Except cilium-nodeconfig from the newly refused operators
+- Require an imported Garage key's secret name
+- Write Go bytes under an int-or-string field as before
+- **Breaking:** Refuse a probe that names a web port no container port has
+- Do not advise setting portName when a patch's probe names it
+- Add a sign-in setting and class reads for lowering rules
+- Hold a class's auth and aliases to their forms
+- Take a class's sign-in urls and headers as ingress-nginx does
+- Let a package expression read a data file
+- Check a text read's bytes, and name every refusal that quotes
+- Add the image input type
+- Name the refused empty operator and the Garage required mark
+- Publish the Cilium network policy rule fields to full depth
+- Require a namespaced policy rule's endpointSelector
+- Order a package by its reads
+- Refuse every changed output, and read every key's value
+- Refuse a map with two keys of one text
+- **Breaking:** Take the external-secret trait's store from the Cluster Profile classes
+- Take MLDSA private keys in the certificate trait of app.yaml
+- Correct the class wording for certificate and external-secret traits
+- Refuse a sign-in url with no host name
+- Answer which class a class property gets
+- **Breaking:** `expose` takes a `class` from the Cluster Profile
+- Refuse what expose would drop or leave unchecked
+- Refuse blank and typed expose values, repair the examples
+- Refuse a written parentRefs on expose
+- State `expose`'s behaviour where the texts had it wrong
+- Let a package expression ask the platform file
+- Say how a package asks the platform file
+- Give an unknown route alias no domain, and narrow four sentences
+- Say when hasAPI, a missing fact and expose can answer otherwise
+- Drop the note that expose reads no classes
+- Ask the domain of a class input below an open map
+- Say which unset read fails and how a package guards a read
+- Publish what the build already refuses
+- Publish every field of the Prometheus server kinds
+- Correct the server kinds' texts and one sidecar mount field
+- Leave the ruler's hostProcess out of its published schema
+- Publish the mariadb component's fields to the full depth
+- Take an empty mariadb backup content type in the schema check
+- Say eligible domain in the mariadb maxSkew description
+- Regenerate the CRD table over both kind sets
+- Leave generated NetworkPolicies out where none are enforced
+- Refuse what an httproute or ingress rule would drop
+- Satisfy the linter in the rule check
+- Refuse the Go values no document holds in a routing rule
+- Close the gaps in reading a Go caller's routing rule
+- Refuse a nil self-writing value, take name and retry on expose
+- Leave ':' and '/' of a group name as written in auth-url
+- Name no trait in a rule refusal that expose's author reads
+- Read a routing rule only from the types a document holds
+- **Breaking:** Name the route of an expose trait after its component
+- State the default name of the managed TLS Secret
+- Publish every field of six VictoriaMetrics component schemas
+- Mark required the fields six VictoriaMetrics kinds refuse through their own list
+- Leave an unsigned value with no int form to the decode
+- Regenerate the CRD table over both kind sets
+- Let a trait do without a named class, and hand a handler its class
+- **Breaking:** Make the secret trait name a secret, not carry its values
+- **Breaking:** Close the review findings on the secret trait
+- **Breaking:** Check mounts below a file on the finished pods
+- **Breaking:** Judge a subPath with a slash as no file on a whole Secret volume
+- **Breaking:** Judge a mount below a file by the secret trait's own files
+- **Breaking:** Mark the secret trait's refusal without a store as a missing class
+- **Breaking:** Refuse a secret file's path spelled another way, and typed keys on a literal secret trait
+- Follow no properties of a non-object, and complete five texts
+- Warn of an input that no expression reads
+- Name a dotted key apart, sort by path, and correct seven texts
+- Quote a bracketed key in a warning path, and correct four texts
+- Say which when a comprehension or a map literal disqualifies
+- Publish the VolSync kinds' fields to the full depth
+- Let a NetworkPolicy peer name a component
+- Hold a component peer to the pods the component runs
+- Read definitions, typed releases and spelled-out versions
+- Say what a component peer selects of a chart release
+- Hand a helm component's declared endpoints to its release
+- Refuse a misspelled null peer key, and a release elsewhere
+- Name the peers file in the guard list, and component as a peer key
+- **Breaking:** Give the ingress and httproute traits a class
+- **Breaking:** Hold what a trait document emits to the reserved keys
+- Close the gaps of the route class
+- Take only a qualified trait name as the caller's own binding
+- Build a package's secrets in values and expressions
+- Describe a package's secrets in values and expressions
+- Say a package's values give a secret's store settings
+- Find a package's secret traits by their declared identity
+- Refuse an undeclared secret key at the values check, and hold the declaration rules to every spelling
+- Give a secret trait only the properties of its own keys
+- Refuse a carried Secret under an operator-written name
+- Say which ExternalSecret policies claim the Secret
+- Name the target.manifest exception of the Secret claim
+- Publish every field of five VictoriaMetrics component schemas
+- Say which VictoriaMetrics kinds have an open scrape spec
+- Mark the schema strings that name a component
+- Let the metrics collector reach a guarded component
+- Judge the metrics allowance by the scraped pods and by Cilium selectors
+- Report every policy that may block a scrape
+- Name the policy that may block a scrape as it is written
+- **Breaking:** Take volsync's snapshot and copy classes from the Cluster Profile
+- **Breaking:** Refuse a scope on volsync, and let literal values spare no class
+- List what a person has to provide for the secrets
+- Report an ambiguous secret trait name as ambiguous
+- Refuse no switched-off secret trait, share no key list
+- Publish every field of the VictoriaMetrics cluster and estimator schemas
+- Correct the VictoriaMetrics cluster texts the CRD states wrongly
+- Correct the VictoriaMetrics texts that name one owner of a shared type
+- **Breaking:** One alias for a Gateway and an IngressClass on a cluster
+- Name the ambiguity in one order, and fit its remedy to platform.domain
+- Keep the alias out of the platform.domain ambiguity error
+- Say which route platform.domain answers for
+- Say which class platform.domain's answer follows
+
+### Documentation
+
+- Link the contribution rules from the README and the pull request form
+- Say how an image reference is split and which registry an allowlist reads
+- Say a whole string's digest also refuses a later new tag
+- Name the merge helper and ApplyTo in the package READMEs
+- Narrow what the READMEs promise about the typed merge refusal
+- Say the expose trait requires its capability
+- Say the external-secret probe states a store class
+- Say how the images of a package are listed
+- Say when a version is checked by the image list
+- `expose` takes its route from the profile's classes
+- Drop `expose`'s capability from what still described it
+- Name the profile functions a package asks
+- Say when the ruler's unpublished remote write fields are refused
+- State what a routing rule refuses, and no more
+- State the shapes of the VictoriaMetrics values with no schema
+- Name the sets published before and correct the full-depth list
+- Say a model input cannot set ofOptional
+- Say what a rule that makes a secret value keeps out of its output
+- State the Pooler exceptions and the empty serverName correctly
+- State the VolSync schema's omissions and mover volume kinds right
+- Drop the Pooler required-field exception and name the mover pod
+- A test that walks every kind and field states its time
+- Describe the class a trait handler requires
+- Say that the test check does not start in a cancelled run
+- Say what a snapshot class gives a trait, and what Render sets
+- Say which built-in handlers refuse a binding key
+- State Share's limits where a reader meets them
+- Say what Share estimates and where it looks
+
+### Fixed
+
+- Type the merge's refusal of a foreign selector label
+- Leave a secret-rendering config's merge refusal untyped
+- Keep only the text of a secret-rendering config's merge refusal
+- Refuse a named-class property on a rule that reads class aliases
+- Give a lowering rule the class its trait names
+- Hold a string with `of` to one class type, and correct the class texts
+- Ask CanFill for classes where main did, and finish the class texts
+- Pick an image as the build forms it
+- Type the refusal for a class the Cluster Profile does not give
+- Name the right alias and leave a wrong value untyped
+- Type a typed null as a missing class
+- Take an empty array as no key of a literal secret trait
+
+### Testing
+
+- Expect no key in the key refusals of yaml.parse
+- Hold a null map entry of the network kinds to the parser
+- Hold each map's empty-string entry and narrow two claims
+- Hold the empty-string entries by path and bound three claims
+- Give the test's Gateway class its tls setting
+- Hold each set of a policy rule to the empty string
+- Expect the external-secret trait under its short name
+- Compile the notes copy, and reach the image pick's refusal
+- Name the issue the notes copy works around
+- Give the platform tests a component version and an image tag
+- Keep one component when the platform switches the others off
+- Ask the domain of a class input below an open map
+- Expect the DatabaseRole ensure set without absent
+- Compare the applications a package build leaves, in order
+- Compare each application's component and force flag too
+- Hold VictoriaMetrics marks to each kind's required list
+- Sample a match expression below a node the CRD leaves open
+- Drop the VictoriaMetrics exceptions from the nested-refused list
+- Hold VictoriaMetrics sets, outputs and the unsigned modulus
+- Hold the output of the four other VictoriaMetrics kinds
+- Add the golden files of the four other VictoriaMetrics kinds
+- Rule pkg/oam/trait_secret.go out of the format-scope set
+- Close the reflection switch the linter reads as partial
+- Check a copy of the trait, not a second pointer to it
+- Ask the domain of a field a string declares
+- Name a dotted key apart, and sort by the whole path
+- Hold the VolSync schema check to what a document builds
+- Set the VolSync floors of the required-field walk
+- Load packages with the race build when the test has it
+- Publish the component schemas once in the derived-bound test
+- Expect the class refusal for a written store on a profile without one
+- Hold each secret refusal of a build as a whole text
+- Render a package's secret keys, and an ambiguous trait name
+- Refuse new VictoriaMetrics sets on every kind that has them
+- Hold a component mark to a string and its published key
+- Read "component named" as naming a component
+- Reach the cost refusals with a search that stops early
+- Build each equal document once in the null walk
+- Hold the slow patterns to the same charge, and parse a list
+- Compare the charges of the two price paths apart
+- Build each null document afresh again
+- List the snapshot class the volsync cases write, and expect the new warning
+- Hold the output of a full VictoriaMetrics estimator
+- Hold the output of a full VictoriaMetrics cluster
+- Correct the fixtures of the route pair tests
+- Name the carried expose's service
+
 ## [0.2.0-beta.24] - 2026-12-24
 
 ### Added
