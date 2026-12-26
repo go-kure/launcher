@@ -186,8 +186,8 @@ func TestNameCollision_ARuleCopyOfAWrittenTraitIsTheRules(t *testing.T) {
 }
 
 // A written trait a component rule forwarded to a sibling group member is named
-// by its written type. Written as a declared identity, it reads as the
-// identity's name, as in every error.
+// by its written type. Written by the author as a declared identity, it reads as
+// the identity's name.
 func TestNameCollision_AForwardedTraitByIdentity(t *testing.T) {
 	tr := namingGroupTransformer(nil, nil)
 	if err := tr.DeclareTraitTypes(map[string]TypeID{"two": mustID(t, "two.acme.example@v1")}); err != nil {

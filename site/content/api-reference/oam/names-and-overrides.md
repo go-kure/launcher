@@ -419,9 +419,9 @@ rule lowered one authored trait to collide like two authored ones. A trait the a
 is named by the type and the place it was written with, also when a trait rule lowered it: an
 `expose` written second is `traits[1] "expose"`, not the `ingress` it lowers to, and the
 error's `component "web" trait "expose"` prefix and the member's `Trait` say the same. A type
-written as a declared identity reads as its name, as in every error. A trait a rule added is
-named by the type it is applied as, or, for a name a lowering rule resolved, by the type it
-was added as. The error tells the two
+the author wrote as a declared identity reads as its name. A trait a rule added is named by
+the type it is applied as, or, for a name a lowering rule resolved, by the type it was added
+as. The error tells the two
 apart in the fewest words that do. A trait a rule gave a sibling group member is named with
 the member (`component "web" member "role-deployment" traits[0] "scaler"`), and so is one authored
 trait forwarded to two members; a trait a rule added, where its place among the lowered
