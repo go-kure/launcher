@@ -909,8 +909,9 @@ error of the source included, is a miss and the chart is fetched.
 
 **Stopping a fetch** (go-kure/launcher#1559). `manifestConfig` and `HelmTemplateConfig` implement
 `oam.CancellationBound`. A `url` request ends when the context is done, and the contexts handed to
-the `oam.ContentSource` derive from it. A chart render stops between its steps and during an OCI
-pull; an HTTP repository download and the rendering of a template run to their end first. See
+the `oam.ContentSource` derive from it. A chart render stops between its steps and during the pull of
+an OCI chart; an HTTP repository download, of an OCI archive its index names too, and the rendering
+of a template run to their end first. See
 [Stopping a transform](/site/content/api-reference/oam/pipeline.md#stopping-a-transform).
 
 **The address a fetch connects to** (go-kure/launcher#1994). The `url` of a `manifests` or `crd`
