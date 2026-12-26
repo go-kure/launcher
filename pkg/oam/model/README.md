@@ -831,7 +831,7 @@ fails with an error that matches that context's own under `errors.Is`, not with 
 model asked for outputs or endpoints inside one of those calls, but for the outputs a package entry
 asks for in `Package.Expand`: that model renders under its own budget, and the expansion fails once it
 returns. Compiling a model and one function call of an expression are not interrupted. The context is
-also looked at before each component an entry builds.
+also looked at before each component an entry builds, and before each name or output asked for it.
 
 The byte limit is a proxy and is named for what it measures: the size of the emitted properties.
 launcher puts no limit on the size of a build's rendered YAML: a `Transform` returns the cluster and not

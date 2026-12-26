@@ -672,8 +672,8 @@ and generating from that cluster is not stopped by it. Nothing is left working f
 connection `net/http` was still opening for a stopped fetch is told to stop, and its goroutine may end
 shortly after the call returns.
 
-The context is looked at before the call starts, between lowering rounds, components and lowered
-policies, between one component's traits and the next one's, before the last steps, and after them.
+The context is looked at before the call starts, between lowering rounds, components, traits and
+lowered policies, before the last steps, and after them.
 A context that is done only after that last look does not fail the call. Inside one step:
 
 | Work | Stops? |

@@ -438,8 +438,11 @@ func (r *chartRender) render(renderFn renderChartFunc, componentType, name strin
 		// A refusal by the render's own checks holds a host and a class and
 		// nothing the chart wrote, so it is returned as it is: a second render
 		// to diagnose it could be answered differently and lose it.
+		// So does a render the caller stopped: what renderChartGroups says of
+		// it holds nothing of the chart, and a second render would not run.
 		var refusal *chartRefusal
-		if len(src.SecretValues) > 0 && !errors.As(err, &refusal) {
+		var stopped *stoppedRender
+		if len(src.SecretValues) > 0 && !errors.As(err, &refusal) && !errors.As(err, &stopped) {
 			return secretRenderFailure(renderFn, componentType, name, src)
 		}
 		return err
@@ -536,6 +539,13 @@ func firstRenderedRefusal(groups []helm.HookGroup, prefix string, checks []rende
 	return nil, "", nil
 }
 
+// stoppedRender is the failure of a render the caller stopped: the context's
+// error and at most a fixed sentence.
+type stoppedRender struct{ cause error }
+
+func (e *stoppedRender) Error() string { return e.cause.Error() }
+func (e *stoppedRender) Unwrap() error { return e.cause }
+
 // renderChartGroups renders src with values, by renderFn or, when it is nil,
 // helm.RenderChart, and parses the result into hook groups, with render's two
 // errors.
@@ -555,12 +565,11 @@ func renderChartGroups(renderFn renderChartFunc, componentType, name string, src
 			// fetch that failed stays; kure's own text, which can hold what the
 			// server chose, does not.
 			var failed *fetchError
-			stopped := src.Cancellation.Err()
+			cause := src.Cancellation.Err()
 			if errors.As(chartFetchFailure(err, src), &failed) {
-				err = errors.Errorf("%w (%s)", stopped, failed.Error())
-			} else {
-				err = stopped
+				cause = errors.Errorf("%w (%s)", cause, failed.Error())
 			}
+			err = &stoppedRender{cause}
 		} else {
 			err = chartFetchFailure(err, src)
 		}

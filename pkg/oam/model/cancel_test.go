@@ -152,11 +152,10 @@ func TestCancellation_PackageExpandBetweenEntries(t *testing.T) {
 	}
 }
 
-// A cancel is reported also where ManifestInlines has met a limit beside it.
-func TestCancellation_ManifestInlinesBesideALimit(t *testing.T) {
-	m, err := model.Load([]byte(outputsDoc("shop.acme.example", "  outputs: {}\n", `
-    - id: cm
-      type: manifests.launcher.gokure.dev@v1`+cmProps(`text`))))
+// compileShop compiles a model of parts that publishes nothing.
+func compileShop(t *testing.T, parts string) *model.Compiled {
+	t.Helper()
+	m, err := model.Load([]byte(outputsDoc("shop.acme.example", "  outputs: {}\n", parts)))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -164,17 +163,47 @@ func TestCancellation_ManifestInlinesBesideALimit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
+	return c
+}
+
+const oneDatabase = `
+    - id: db
+      type: ` + pgType + `
+      properties: {}
+`
+
+// A cancel is reported also where ManifestInlines has met a limit beside it.
+func TestCancellation_ManifestInlinesBesideALimit(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	sc := inlineScope
 	sc.Ctx = ctx
 	tr, _ := registered(t, outputsDoc("webapp.acme.example", publishedOutputs, pgOnlyParts))
-	// A build time of one nanosecond has passed by the time the entries are built.
-	_, err = c.ManifestInlines(tr, sc, nil, func(name string) (string, error) {
+	// The last query of the expansion cancels, and outlasts the build time.
+	_, err := compileShop(t, oneDatabase).ManifestInlines(tr, sc, func(oam.NameRequest) (string, bool) {
+		cancel()
+		time.Sleep(time.Millisecond)
+		return "", false
+	}, nil, time.Nanosecond)
+	wantCanceled(t, err)
+}
+
+// A caller that cancels while a component is named is asked for no output.
+func TestCancellation_NoQueryAfterANamingCallbackCancels(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sc := inlineScope
+	sc.Ctx = ctx
+	tr, _ := registered(t, outputsDoc("webapp.acme.example", publishedOutputs, pgOnlyParts))
+	var asked []string
+	_, err := compileShop(t, oneDatabase).ManifestInlines(tr, sc, recordNames(&asked, func() {}), func(name string) (string, error) {
 		cancel()
 		return name, nil
-	}, time.Nanosecond)
+	}, 0)
 	wantCanceled(t, err)
+	if len(asked) != 0 {
+		t.Errorf("an output query ran after the cancel, asking for %v", asked)
+	}
 }
 
 func TestCancellation_PackageExpand(t *testing.T) {

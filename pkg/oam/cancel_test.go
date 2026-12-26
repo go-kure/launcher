@@ -316,6 +316,25 @@ func TestCancellation_UnbindsASetterThatPanics(t *testing.T) {
 	}
 }
 
+// A trait that cancels is the last one applied, also on its own component.
+func TestCancellation_BetweenTraits(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	applied := 0
+	tr := NewTransformer(
+		map[string]ComponentHandler{"step": &cancelComponentHandler{}},
+		map[string]TraitHandler{"stop": &cancelTraitHandler{apply: func() { applied++; cancel() }}},
+	)
+	app := provApp(Component{Name: "a", Type: "step", Traits: []Trait{{Type: "stop"}, {Type: "stop"}}})
+	_, err := tr.Transform(app, TransformContext{Cancellation: ctx})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context.Canceled", err)
+	}
+	if applied != 1 {
+		t.Errorf("%d traits were applied, want 1", applied)
+	}
+}
+
 // peeringHandler answers an endpoints query and records what the query's context
 // holds; its component's trait asks for that component as a peer.
 type peeringHandler struct{ seen *any }

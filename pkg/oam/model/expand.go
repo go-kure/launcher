@@ -282,6 +282,15 @@ type publishedComponent struct {
 	outs      []oam.Output
 }
 
+// stopped is the error of the caller's context, nil while the caller has not
+// stopped or where there is none.
+func (sc Scope) stopped() error {
+	if sc.caller == nil {
+		return nil
+	}
+	return sc.caller.Err()
+}
+
 // expand is Expand that also returns, for each component, the id of the entry that gave it.
 func (c *Compiled) expand(tr *oam.Transformer, sc Scope, naming func(oam.NameRequest) (string, bool), componentName func(string) (string, error)) (*expansion, error) {
 	sc.Locals = make(map[string]any, len(c.locals))
@@ -457,7 +466,12 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 			return tr.ComponentOutputsNamed(sc.Self.Application, c, n)
 		}
 	}
+	// A caller that stopped, from a callback of this expansion too, is asked for
+	// no further name or output.
 	ask := func(comp *oam.Component) ([]oam.Output, error) {
+		if err := sc.stopped(); err != nil {
+			return nil, err
+		}
 		outs, err := query(comp, naming)
 		if err != nil {
 			return nil, errors.Wrapf(err, "model: %s: spec.components entry %q", base, p.ID)
@@ -468,6 +482,9 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 		if componentName == nil {
 			return nil
 		}
+		if err := sc.stopped(); err != nil {
+			return err
+		}
 		name, err := componentName(comp.Name)
 		if err != nil {
 			return errors.Wrapf(err, "model: %s: spec.components entry %q", base, p.ID)
@@ -477,11 +494,8 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 	}
 	var comps []oam.Component
 	for _, el := range instances {
-		// A caller that stopped is asked for no further name or output.
-		if sc.caller != nil {
-			if err := sc.caller.Err(); err != nil {
-				return nil, err
-			}
+		if err := sc.stopped(); err != nil {
+			return nil, err
 		}
 		is := sc
 		is.Loop = el
