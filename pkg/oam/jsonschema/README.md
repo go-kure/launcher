@@ -100,7 +100,8 @@ On a property:
 
 `Nullable` has no key of its own: a `type` the node has also lists `"null"`, and so does the alias `enum` of a
 class that declares no `Enum` of its own.
-The node is not refused a `null` where it is required or a list item, and a `null` written there counts as
+An `enum` the node declares is written as declared, so it still refuses a `null` it does not list. Otherwise
+the node is not refused a `null` where it is required or a list item, and a `null` written there counts as
 the key being set. The key groups of a `Nullable` object hold only where an object is written.
 
 Two rules read more than what is written. An exclusive group counts a feature while it is on: written

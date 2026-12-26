@@ -748,12 +748,16 @@ func nodeSchema(p apiext.JSONSchemaProps, at depth) oam.PropertySchema {
 	return s
 }
 
-// publishedSet returns the members of node's set that are not null, and none where
-// one of them is no value of the node's type: a string, a boolean or an int64. The
-// CRD validator compares a value with a set after converting it to the member's Go
-// type, so it takes 1.5 under [1] and 65 under ["A"]: such a set is left to it. It
-// refuses a null under any set.
+// publishedSet returns the set of a node whose one type is string, boolean or
+// integer, without its null members. It returns none where a member is no value of
+// that type (a string, a boolean or an int64), and none for an int-or-string node,
+// which takes two types. The CRD validator compares a value with a set after
+// converting it to the member's Go type, so it takes 1.5 under [1] and 65 under
+// ["A"]: such a set is left to it. It refuses a null under any set.
 func publishedSet(node apiext.JSONSchemaProps) []any {
+	if node.XIntOrString {
+		return nil
+	}
 	var set []any
 	for _, v := range node.Enum {
 		var of string
