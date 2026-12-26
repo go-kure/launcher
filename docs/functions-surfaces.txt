@@ -172,6 +172,8 @@ TYPE /component/webservice
 TYPE /component/worker
 TYPE /component/workload.launcher.gokure.dev@v1.0.0
 COMMAND /help
+COMMAND /images
+COMMAND /init
 TYPE /policy/dependency
 TYPE /policy/placement
 TYPE /trait/certificate

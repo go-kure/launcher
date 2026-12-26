@@ -24,6 +24,8 @@ platform file, it gives static, GitOps-ready Kubernetes manifests.`,
 
 	cmd.AddCommand(
 		newBuildCommand(),
+		newImagesCommand(),
+		newInitCommand(),
 		newValidateCommand(),
 		shared.NewCompletionCommand(),
 		shared.NewVersionCommand("kurel"),

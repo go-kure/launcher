@@ -435,8 +435,9 @@ Rules:
   an image is hidden from `kurel images` and from update bots. A model property fed from
   `inputs.<x>.ref` counts as read from an image input.
 - A built-in model that picks its own image (the `postgresql` model, from its `version`) is listed
-  by `kurel images` too, with the model as its source: `ghcr.io/cloudnative-pg/postgresql:17
-  (model postgresql@v1, component db)`.
+  by `kurel images` too. Its lines are bare references, such as
+  `ghcr.io/cloudnative-pg/postgresql:17`; `-o yaml` names the model and the component as the source
+  (§10).
 - The policy limit `allowedRegistries` (§5.6) checks the `registry` part.
 - **Update bots.** The part names `registry`, `repository` and `tag` are the layout Renovate's Helm
   values manager reads ("a map with `repository` and `tag` keys, plus an optional `registry` key").
@@ -2696,12 +2697,12 @@ switched off (§6.4).
 | `kurel build <package>` | The package, `--values`, `--set`, `--profile` | YAML to stdout, or to `-f <file>`; to stderr the Secrets or store keys to fill and the Secrets whose change restarts nothing |
 | `kurel validate <package>` | The package; builds every entry of `spec.examples`, each with its profile, name and namespace | Findings to stderr; exit code |
 | `kurel describe <package>` | The package, `--profile`, `--values`, `--set`, `--name`, `-n` | Two modes. **Without values: what is possible.** Inputs (features with their default state, class inputs with their kinds and aliases), preset groups, every class property with its kinds and the aliases it may take, every `secret` trait with the feature or condition it depends on, every component that depends on a `when` with that condition, the platform questions, the file each part came from (§3.8); with `--profile` also the class each possible alias gets, the hosts usable for each exposure alias (§5.1) and the answer to each platform question. **With values and a profile: what this install produces, and why.** Each component on or off, with the condition and the value that decided it; each class property with the one class it gets and the rule (`serves`, or which fallback); each Secret or store key to fill, with `{namespace}` and `{name}` filled where `-n` and `--name` are given; each fact with its source. It builds nothing to stdout. Both modes are in the first release. The command prints what the library returns (§11): without values `Describe`; with values and a profile the build report of `Build`, the same pipeline as `kurel build`, with no object written. |
-| `kurel images <package>` | The package, `--values` | Every `image` input with its reference after the values, one per line; `-o yaml` gives the parts (§3.3.1) |
+| `kurel images <package>` | The package, `--values`, `--set`, `--profile` | Each image once, one reference per line, after the values: what every `image` input gives and what a built-in model picks for a component; `-o yaml` gives the parts, the inputs and the components (§3.3.1). Without `--profile`, a package that asks the platform for something it gives no default for is refused, and the refusal names the flag. |
 | `kurel pack <dir>` (later, §12.3) | A package directory | The packed file, to `-o <file>` or stdout (§3.9) |
 | `kurel unpack <file>` (later, §12.3) | A packed file | The directory `-o <dir>`; refuses a directory that is not empty (§3.9) |
 | `kurel explain <kind>` | Nothing, or `--package <dir>` | The schema of a kind, or of a package's `Schema` |
 | `kurel profile discover` | A cluster, read-only (§5.5) | A draft platform file to stdout |
-| `kurel init <dir> --name <package name>` | Nothing | The smallest package of §3.2 (one `image` input and one `webservice` component), a `values.yaml` with that image, and one example with an empty profile. Nothing else. |
+| `kurel init <dir> --name <package name>` | Nothing | The smallest package of §3.2 (one `image` input and one `webservice` component), a `values.yaml` with that image, and one example with an empty profile. Nothing else. The directory is made where there is none, and holds nothing but hidden entries; no file is written over. |
 
 Every command that reads a package takes either form, a directory or a packed file.
 
@@ -2713,7 +2714,7 @@ value; the flags only give values, the build's identity and the platform file.
 `kurel validate --values ... --profile ...` runs one full build and discards the output: it says
 whether a package can go to a given cluster.
 
-Of these commands, `build` and `validate` are built (go-kure/launcher#2081). `build` prints the
+Of these commands, `build`, `validate`, `init` and `images` are built (go-kure/launcher#2081). `build` prints the
 Secrets or store keys to fill and the warnings; it does not print the Secrets whose change restarts
 nothing yet (go-kure/launcher#2078).
 
@@ -2793,7 +2794,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 8 | Build | Check final objects against `apis` and the class types; one namespace; refuse fetches, the Helm kinds and Flux's Helm objects in a package build; check each route host against the Gateway class's `hostnames` or the issuer class's `zones`, by TLS mode. | built for `Build` (`pkg/oam/package_build.go`, `pkg/oam/builtin/traits/expose_rule.go`), where a Gateway class with `tls: listenerSet` is still refused; `kurel build` and `kurel validate` call it |
 | 9 | Package | The new `Package` document; the any-layout loader; the `platform.hasAPI`, `platform.hasClass` (API kind and alias), `platform.domain` and `platform.fact` functions with literal arguments; `files` (text and base64, inline and on disk), `examples` (with profile, name and namespace), `self.*`; preset groups selected by the value `presets`, with the no-overlap check, and presets that fill only enabled features; the `secrets` value with `store`, `secretName`, `remoteKey` and `properties`; the `facts` value, which may add a fact the profile does not state and is refused for a fact the profile states, with the source of each fact in the report. | `pkg/oam/package.go` |
 | 10 | Library | `Load` (with the digest, row 25), `LoadDocuments`, `Describe`, `Expand`, `Build`, the report, the conformance suite; the fill check. `kurel describe` consumes `Describe` and the report. | partly: `Load`, `LoadDocuments`, `Expand`, `Build` with its report, the fill check and the conformance suite (`pkg/kurel/testdata/conformance`) are built (`pkg/kurel`, `pkg/oam/canfill.go`); `Describe` is new |
-| 11 | Command | `build` takes a package only; new `validate`, `describe` (with `--name`, `-n`), `explain`, `init`. | partly: `build` takes a package only and `validate` is built (`pkg/cmd/kurel/`); `describe`, `explain` and `init` are new |
+| 11 | Command | `build` takes a package only; new `validate`, `describe` (with `--name`, `-n`), `explain`, `init`. | partly: `build` takes a package only and `validate` and `init` are built (`pkg/cmd/kurel/`); `describe` and `explain` are new |
 | 12 | Removed | `${name}` substitution into `app.yaml` (`pkg/oam/resolver.go`), the two-file package, `kind: EnvironmentSet` and `--environment`, `--model`, `--capability-def`, `kurel config`; a component's `annotations` field. | partly: the command has no two-file package, `--environment`, `--model` or `kurel config`; the library still has `pkg/oam/resolver.go` and `ParsePackage` |
 | 13 | Docs | A terms page with the names of §2; `EnvironmentPolicy`, `base` and `composite` as names in code. | the page exists (`docs/terms.md`) and marks the names of this design as not built; `oam.EnvironmentPolicy` is the Go name |
 | 14 | Profile | `spec.policy`: the document form of the existing policy interface (§5.6). | `pkg/oam/policy.go` |
@@ -2804,7 +2805,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 19 | Docs | An "Expressions" page on the docs site, with the Helm comparison (§8.3). | only `pkg/oam/model/README.md` |
 | 20 | Traits | The `secret@v1` trait: one Secret per name, the equality rule for two declarations, per-key `env` and `file` delivery, an `ExternalSecret` through the existing `external-secret` code where the profile has a store, the printed list otherwise; the store chosen by the values or the profile default; the key order values, `keyPattern`, default; the printed "put ... at ... in store ..." line (§7). It replaces today's `secret` trait, which writes a Secret from values in the document. | partly: the trait is in `pkg/oam/builtin/traits/secret.go`, a package's values, reads and optional secrets in `pkg/kurel/secrets.go` and `pkg/oam/model/secrets.go`; the list as data is `PolicyResult.Secrets`; the printed list and lines are new |
 | 21 | Vocabulary | One table of aliases (API kinds, meaning, fallback) and well-known facts; `kurel validate` checks against it; the docs page "Vocabulary" is generated from it (§5.1). | new, suggested `pkg/oam/vocabulary.go` |
-| 22 | Inputs | The built-in input type `image`: parts, `.ref`, a string split into parts, merge by part; the `allowedRegistries` check on the `registry` part; `kurel images`; the `validate` warning for an image not read from an image input (§3.3.1). | new |
+| 22 | Inputs | The built-in input type `image`: parts, `.ref`, a string split into parts, merge by part; the `allowedRegistries` check on the `registry` part; `kurel images`; the `validate` warning for an image not read from an image input (§3.3.1). | partly: the input type (`pkg/oam/model`), `kurel images` (`pkg/cmd/kurel/images.go`) and the `allowedRegistries` check of each image's registry at a build (`pkg/oam/builtin/components/enforce.go`) are built; the `validate` warning is new |
 | 23 | Package | The `Schema` kind, usable as an input type in a `Package` and a `Model` (§3.3.2). | new |
 | 24 | Package | `PackagePart` and its merge rules; locals computed in the order their reads need; component order by level over reads and declared dependencies, within a level by `id`, `forEach` entries in list order, never by document or file (§3.8, §9 item 6). | `PackagePart` new; a package's locals and entries are read in the order their reads need (`readOrder`, `pkg/oam/model/package.go`), and `Build` orders the components (`pkg/kurel/engine.go`, `pkg/oam/ordering.go`) |
 | 25 | Library | The content digest of §9 item 7, computed in `Load`. `kurel pack` and `kurel unpack`, `Pack` and `Unpack` (§3.9) come later (§12.3). | new |

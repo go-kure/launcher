@@ -32,20 +32,13 @@ All launcher-native input files share a single API group and version:
 | `app.yaml` | `launcher.gokure.dev/v1alpha1` | `Application` |
 | `kurel.yaml` | `launcher.gokure.dev/v1alpha1` | `Package` |
 | `cluster.yaml` | `launcher.gokure.dev/v1alpha1` | `ClusterProfile` |
-| any `*.yaml` under a package's `models/` directory, or passed via `--model` | `launcher.gokure.dev/v1alpha1` | `Model` |
-| `environments.yaml` next to `app.yaml`, or passed via `--environments` | `launcher.gokure.dev/v1alpha1` | `EnvironmentSet` |
+| any `*.yaml` of a package directory | `launcher.gokure.dev/v1alpha1` | `Model` |
 
 These documents form one coherent API family. They are not split across groups or
 versions because they belong to the same ownership and lifecycle domain:
 `Application` is what to run, `Package` is how it is packaged, `ClusterProfile` is how
-the target platform states what it provides, `Model` defines a component type
-as data ([Component Models](https://github.com/go-kure/launcher/blob/main/pkg/oam/model/README.md)),
-and `EnvironmentSet` names the
-profile+values pairs `kurel build --environment` selects between. `EnvironmentSet` is a
-deployer input read only by the `kurel` CLI, not part of a package; its format is
-described in the kurel CLI reference's
-[Named environments](https://github.com/go-kure/launcher/blob/main/pkg/cmd/kurel/README.md#named-environments)
-section.
+the target platform states what it provides, and `Model` defines a component type
+as data ([Component Models](https://github.com/go-kure/launcher/blob/main/pkg/oam/model/README.md)).
 
 ### Example document headers
 
@@ -322,8 +315,8 @@ enforced on an authored document, so a handler that needs it there refuses it it
 
 ## Document-Format Lifecycle
 
-`launcher.gokure.dev/v1alpha1` names a document *format* for `app.yaml`, `kurel.yaml`,
-`cluster.yaml`, and an `EnvironmentSet` document. This section states what stays true
+`launcher.gokure.dev/v1alpha1` names a document *format* for `app.yaml`, `kurel.yaml`
+and `cluster.yaml`. This section states what stays true
 while that string is unchanged, and what must change it, from launcher's first stable GA
 release on ("When these rules apply" below) — binding on launcher itself, and
 relied on by any consumer that pins the version string, including a dialect that declares
