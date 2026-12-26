@@ -88,8 +88,8 @@ func TestResolveName_EveryAppliedTraitIsItsOwnOwner(t *testing.T) {
 			name: "two traits a trait rule lowered one forwarded trait to",
 			tr:   namingGroupTransformer(nil, nil),
 			doc:  Component{Name: "web", Type: "pair", Traits: []Trait{{Type: "two", Properties: map[string]any{}}}},
-			want: collision + `component "web" member "a" traits[0] "named", output 1 of its lowering (role "hpa", its default) and by ` +
-				`component "web" member "a" traits[0] "named", output 2 of its lowering (role "hpa", its default); give one of them another name`,
+			want: collision + `component "web" member "a" traits[0] "two", output 1 of its lowering (role "hpa", its default) and by ` +
+				`component "web" member "a" traits[0] "two", output 2 of its lowering (role "hpa", its default); give one of them another name`,
 		},
 		{
 			// The rule's own trait stands first among the lowered component's, where

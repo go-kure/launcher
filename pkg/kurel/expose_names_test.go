@@ -1,6 +1,7 @@
 package kurel
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -81,8 +82,8 @@ func TestExposeNames_Twice(t *testing.T) {
 		_, _, err := buildPVCDocsWithProfile(t, app, routeProfile)
 		for _, want := range []string{
 			`name collision: Ingress.networking.k8s.io "default/frontend" is named by `,
-			`component "frontend" traits[0] "ingress" (role "ingress", its default)`,
-			`component "frontend" traits[1] "ingress" (role "ingress", its default)`,
+			`component "frontend" traits[0] "expose" (role "ingress", its default)`,
+			`component "frontend" traits[1] "expose" (role "ingress", its default)`,
 		} {
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Errorf("err = %v\nwant it to contain %q", err, want)
@@ -125,6 +126,30 @@ func TestExposeNames_HeldAgainstOtherOwners(t *testing.T) {
 				t.Errorf("err = %v\nwant it to contain %q", err, want)
 			}
 		})
+	}
+}
+
+// TestExposeNames_CollisionNamesWhatWasWritten: the refusal names the `expose`
+// the author wrote, in its place, not the `ingress` it is lowered to
+// (go-kure/launcher#2187).
+func TestExposeNames_CollisionNamesWhatWasWritten(t *testing.T) {
+	app := exposeApp(claimIngressTrait + "            name: frontend\n" +
+		exposeAuthored("class: public, hostnames: [app.example.com]"))
+	_, _, err := buildPVCDocsWithProfile(t, app, routeProfile)
+	var collision *oam.NameCollisionError
+	if !errors.As(err, &collision) {
+		t.Fatalf("err = %v, want a *oam.NameCollisionError", err)
+	}
+	if collision.First.Trait != "ingress" || collision.Second.Trait != "expose" {
+		t.Errorf("traits = %q and %q, want %q and %q", collision.First.Trait, collision.Second.Trait, "ingress", "expose")
+	}
+	for _, want := range []string{
+		`component "frontend" trait "expose": name collision: `,
+		`component "frontend" traits[1] "expose" (role "ingress", its default)`,
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v\nwant it to contain %q", err, want)
+		}
 	}
 }
 

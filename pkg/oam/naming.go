@@ -664,6 +664,9 @@ type traitNaming struct {
 	authored  bool
 	apply     int
 	nth       int
+	// writtenType is the type the author wrote (Trait.written), which the trait's
+	// owners carry in place of the one it is applied as; "" when not written.
+	writtenType string
 	// objectName is the name of the object of the component the trait is applied
 	// on (Component.ObjectName).
 	objectName string
@@ -697,6 +700,9 @@ func (n *traitNaming) ownerOf(traitType string, role NameRole, def string) nameO
 	owner := nameOwner{role: role, trait: traitType, def: def}
 	if n == nil {
 		return owner
+	}
+	if n.writtenType != "" {
+		owner.trait = n.writtenType
 	}
 	owner.component, owner.member = n.component, n.member
 	owner.slot, owner.authored = n.slot, n.authored
@@ -920,12 +926,7 @@ func (t *Trait) claimObjectName(kind schema.GroupKind, name, property string, na
 		return nil
 	}
 	// def tells two objects of one trait apart, as a role's default does.
-	owner := nameOwner{
-		component: t.naming.component, trait: t.Type, member: t.naming.member,
-		slot: t.naming.slot, authored: t.naming.authored,
-		apply: t.naming.apply, nth: t.naming.nth,
-		def: name,
-	}
+	owner := t.naming.ownerOf(t.Type, "", name)
 	source := nameFromDefault
 	if property != "" {
 		source = nameFromAuthor
