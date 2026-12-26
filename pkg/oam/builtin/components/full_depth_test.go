@@ -35,7 +35,7 @@ var fullDepthFree = map[string]string{
 	"helm secretValues":         freeHelmValues,
 	"helmtemplate values":       freeHelmValues,
 	"helmtemplate secretValues": freeHelmValues,
-	"passthrough object":        "one Kubernetes object of any kind, so no field is known in advance",
+	"passthrough object":        "one Kubernetes object of any kind: past apiVersion and kind, its fields are the kind's own",
 
 	"helm endpoints[].selector.matchLabels":         freeSelectorLabels,
 	"helmrelease endpoints[].selector.matchLabels":  freeSelectorLabels,

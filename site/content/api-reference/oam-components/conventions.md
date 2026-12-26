@@ -136,7 +136,8 @@ The types that declare properties of their own publish a block they pass to a ki
 kind's fields: `oci`'s `source.secretRef`, `certSecretRef` and `proxySecretRef` as
 `ocirepository` has them, and each `helm` `valuesFrom` entry as `helmrelease` has it. The
 `labels` and `annotations` of `tls-certificate` and of the `hardened-*` types declare a string
-value. A build writes what it wrote before and refuses what it refused before; where the schema
+value. For a document that writes each key once, a build writes what it wrote before and refuses
+what it refused before; where the schema
 check now refuses first, the message is its own and names the path as authored. The exported
 JSON Schema refuses a `null` in these places, which the build reads as not written: for an
 optional field or a map entry, leave the key out.
