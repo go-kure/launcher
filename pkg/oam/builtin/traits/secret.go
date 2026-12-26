@@ -303,6 +303,11 @@ func readSecret(trait *oam.Trait, application, namespace string, props map[strin
 	}
 	properties, _ := props["properties"].(map[string]any)
 	for _, key := range slices.Sorted(maps.Keys(properties)) {
+		// Checked first, so that the refusals below write only a key that
+		// reads as one.
+		if err := components.ValidateSecretKey("properties", key); err != nil {
+			return refuse("%w", err)
+		}
 		i := slices.IndexFunc(source.keys, func(k secretSourceKey) bool { return k.key == key })
 		if i < 0 {
 			return refuse("properties names %q, which is not one of keys", key)

@@ -219,6 +219,17 @@ func TestSecretTrait_MissingStore(t *testing.T) {
 	}
 }
 
+func TestSecretTrait_PastedPropertiesKeyNotWritten(t *testing.T) {
+	app := secretTraitApp(`name: db, keys: [{key: password, env: P}], properties: {"wJalrXUtnFEMI/K7MDENG": remote}`)
+	_, _, err := buildPVCDocsWithProfile(t, app, secretTraitProfile)
+	if err == nil || !strings.Contains(err.Error(), "properties: invalid key [a key that could not be read]") {
+		t.Fatalf("err = %v, want the key named as unreadable", err)
+	}
+	if strings.Contains(err.Error(), "K7MDENG") {
+		t.Errorf("the refusal carries the key: %v", err)
+	}
+}
+
 func TestSecretTrait_Refusals(t *testing.T) {
 	one := func(p string) string { return secretTraitApp(p) }
 	two := func(a, b string) string { return secretTraitApp(a, b) }
