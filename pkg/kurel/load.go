@@ -17,7 +17,6 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf16"
-	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 
@@ -389,52 +388,7 @@ func (l *loader) addDocument(name string, data []byte, index int, node *yaml.Nod
 		l.fail(name, line, "metadata.name is required and is a string that holds no space")
 		return
 	}
-	l.documents = append(l.documents, packageDocument{kind: kind, name: documentName, path: name, line: line, node: node, source: documentSource(data, node.Line, line)})
-}
-
-// documentSource returns the lines of one document of stream, the lines before it
-// left empty, so that a line a later step names is the line of the stream. start
-// is the line the document node states, that of its first directive or token, and
-// content is the line of its content. A document marker at the start of a line
-// always ends the document before it: YAML allows none inside a document. The
-// lines are the ones YAML counts, and a UTF-16 stream comes back as UTF-8.
-func documentSource(stream []byte, start, content int) []byte {
-	lines := yamlLines(utf8Stream(stream))
-	first, end := start-1, len(lines)
-	for i := content; i < len(lines); i++ {
-		rest, marker := bytes.CutPrefix(lines[i], []byte("---"))
-		if !marker {
-			rest, marker = bytes.CutPrefix(lines[i], []byte("..."))
-		}
-		if r, _ := utf8.DecodeRune(rest); marker && (len(rest) == 0 || strings.ContainsRune(" \t"+yamlBreaks, r)) {
-			end = i
-			break
-		}
-	}
-	return append(bytes.Repeat([]byte("\n"), first), bytes.Join(lines[first:end], nil)...)
-}
-
-// yamlBreaks are the characters that end a line for YAML: a carriage return and
-// the line feed after it end one.
-const yamlBreaks = "\r\n\u0085\u2028\u2029"
-
-// yamlLines cuts data after each line break, as YAML counts lines.
-func yamlLines(data []byte) [][]byte {
-	var lines [][]byte
-	for len(data) > 0 {
-		i := bytes.IndexAny(data, yamlBreaks)
-		if i < 0 {
-			return append(lines, data)
-		}
-		r, size := utf8.DecodeRune(data[i:])
-		i += size
-		if r == '\r' && i < len(data) && data[i] == '\n' {
-			i++
-		}
-		lines = append(lines, data[:i])
-		data = data[i:]
-	}
-	return lines
+	l.documents = append(l.documents, packageDocument{kind: kind, name: documentName, path: name, line: line, node: node})
 }
 
 // utf8Stream returns a UTF-16 stream, which its byte order mark tells, as UTF-8,

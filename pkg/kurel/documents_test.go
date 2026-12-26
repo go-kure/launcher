@@ -180,20 +180,19 @@ func TestBuild_PackageDocumentWithPathAnnotation(t *testing.T) {
 	requireYAML(t, res, err, "greeting: greeter.example.org")
 }
 
-// A refusal of a document names it and the line of its file, also where the
-// document is not the first of its stream.
-func TestBuild_PackageDocumentRefusalNamesTheLine(t *testing.T) {
+// A loader reads a document written again, so a refusal names the file and the
+// line where the document starts there, and says that its own line is not one of
+// the file.
+func TestBuild_PackageDocumentRefusalNamesTheStart(t *testing.T) {
 	first := ownPackage(greeter)
 	bad := strings.Replace(ownModel("greeter.example.org"), "  outputs: {}\n", "  outputs: {}\n  colour: red\n", 1)
-	stream := first + "---\n" + bad
-	line := 1 + strings.Count(stream[:strings.Index(stream, "colour: red")], "\n")
-	_, err := buildOwn(t, loadFiles(t, map[string]string{"package.yaml": stream}))
-	requireRefused(t, err, "package shop.example.org", fmt.Sprintf(`document "package.yaml line %d"`, strings.Count(first, "\n")+2),
-		fmt.Sprintf("line %d: field colour not found", line))
+	_, err := buildOwn(t, loadFiles(t, map[string]string{"package.yaml": first + "---\n" + bad}))
+	requireRefused(t, err, "package shop.example.org",
+		fmt.Sprintf(`document "package.yaml line %d, read as a rewritten copy"`, strings.Count(first, "\n")+2),
+		"field colour not found")
 }
 
-// A stream is cut where YAML counts its lines, and in the encodings YAML reads,
-// so each loader gets its own document.
+// Each loader gets its own document, however the stream is written.
 func TestBuild_PackageDocumentsOfAStreamInAnyEncoding(t *testing.T) {
 	stream := ownPackage(greeter) + "---\n" + ownModel("greeter.example.org")
 	utf16Of := func(order binary.ByteOrder) string {
@@ -220,7 +219,7 @@ func TestBuild_PackageDocumentsOfAStreamInAnyEncoding(t *testing.T) {
 	}
 }
 
-// The directives of a document stand before its marker and go with it.
+// A tag written with a handle of the document's directives keeps its meaning.
 func TestBuild_PackageDocumentWithDirectives(t *testing.T) {
 	tagged := func(name string) string {
 		return "%TAG !y! tag:yaml.org,2002:\n# the name\n---\n" +
@@ -229,6 +228,8 @@ func TestBuild_PackageDocumentWithDirectives(t *testing.T) {
 	for name, stream := range map[string]string{
 		"after another document":  ownPackage(greeter) + "...\n" + tagged("greeter.example.org"),
 		"before another document": tagged("greeter.example.org") + "...\n%YAML 1.1\n---\n" + ownPackage(greeter),
+		// No "..." here: YAML ends the document where the directive starts.
+		"before directives with no end marker": tagged("greeter.example.org") + "%YAML 1.1\n---\n" + ownPackage(greeter),
 	} {
 		t.Run(name, func(t *testing.T) {
 			res, err := buildOwn(t, loadFiles(t, map[string]string{"package.yaml": stream}))
@@ -238,7 +239,7 @@ func TestBuild_PackageDocumentWithDirectives(t *testing.T) {
 }
 
 // A quoted string may continue at column zero, also with a percent sign: such a
-// line ends its own document and is no directive of the next.
+// line is part of its own document.
 func TestBuild_PackageDocumentAfterAStringAtColumnZero(t *testing.T) {
 	first := strings.Replace(ownModel("greeter.example.org"), "greeting: greeter.example.org", "greeting: \"hello\n%world\"", 1)
 	stream := ownPackage(greeter) + "---\n" + first + "---\n" + ownModel("wording.example.org")
@@ -265,15 +266,6 @@ func TestLoad_BrokenUTF16DocumentRefused(t *testing.T) {
 	}
 }
 
-// A document with the path annotation is written again without it, so the name
-// of a refusal says that the line it gives is not one of the file.
-func TestBuild_PackageDocumentRefusalOfAnAnnotatedDocument(t *testing.T) {
-	bad := strings.Replace(ownModel("greeter.example.org"), "version: v1}", "version: v1, annotations: {launcher.gokure.dev/path: models/greeter.yaml}}", 1)
-	bad = strings.Replace(bad, "  outputs: {}\n", "  outputs: {}\n  colour: red\n", 1)
-	_, err := buildOwn(t, loadFiles(t, map[string]string{"package.yaml": ownPackage(greeter), "m.yaml": bad}))
-	requireRefused(t, err, `document "m.yaml line 1, read without its path annotation"`, "field colour not found")
-}
-
 func TestBuild_PackageDocumentRefusals(t *testing.T) {
 	batch := string(exampleData(t, "custom-component/definitions/batchjob.yaml"))
 	for name, tc := range map[string]struct {
@@ -282,27 +274,27 @@ func TestBuild_PackageDocumentRefusals(t *testing.T) {
 	}{
 		"a cycle": {
 			map[string]string{"a.yaml": naming("greeter.example.org", "wording.example.org@v1"), "b.yaml": naming("wording.example.org", "greeter.example.org@v1")},
-			[]string{"in a cycle", `"a.yaml line 1"`, `"b.yaml line 1"`},
+			[]string{"in a cycle", `"a.yaml line 1, read as a rewritten copy"`, `"b.yaml line 1, read as a rewritten copy"`},
 		},
 		"a model of a built-in type's identity": {
 			map[string]string{"a.yaml": ownModel("webservice.launcher.gokure.dev")},
-			[]string{`document "a.yaml line 1"`, "already"},
+			[]string{`document "a.yaml line 1, read as a rewritten copy"`, "already"},
 		},
 		"a model of a shipped model's identity": {
 			map[string]string{"a.yaml": ownModel("workload.launcher.gokure.dev")},
-			[]string{`document "a.yaml line 1"`, "shipped"},
+			[]string{`document "a.yaml line 1, read as a rewritten copy"`, "shipped"},
 		},
 		"a model of a shipped definition's name": {
 			map[string]string{"a.yaml": ownModel("mariadb-user.example.org")},
-			[]string{`document "a.yaml line 1"`, "mariadb-user", "shipped"},
+			[]string{`document "a.yaml line 1, read as a rewritten copy"`, "mariadb-user", "shipped"},
 		},
 		"a definition of a built-in type's name": {
 			map[string]string{"d.yaml": strings.Replace(batch, "name: batch-job", "name: webservice", 1), "crds/batchjob.yaml": definitionFiles(t)["crds/batchjob.yaml"]},
-			[]string{`"d.yaml line 1"`, "webservice"},
+			[]string{`"d.yaml line 1, read as a rewritten copy"`, "webservice"},
 		},
 		"a definition of a shipped type's name": {
 			map[string]string{"d.yaml": strings.Replace(batch, "name: batch-job", "name: mariadb-user", 1), "crds/batchjob.yaml": definitionFiles(t)["crds/batchjob.yaml"]},
-			[]string{`"d.yaml line 1"`, "mariadb-user"},
+			[]string{`"d.yaml line 1, read as a rewritten copy"`, "mariadb-user"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -321,7 +313,7 @@ func TestExpand_PackageDocumentsNeedAFreshTransformer(t *testing.T) {
 		t.Fatalf("Expand: %v", err)
 	}
 	_, err := Expand(context.Background(), tr, pkg, "shop", "shop", Values{}, ProfileSource{})
-	requireRefused(t, err, `document "m.yaml line 1"`, "greeter")
+	requireRefused(t, err, `document "m.yaml line 1, read as a rewritten copy"`, "greeter")
 	if _, err := Images(context.Background(), NewBuiltinTransformer(), pkg, "shop", "shop", Values{}, ProfileSource{}); err != nil {
 		t.Fatalf("Images on a fresh transformer: %v", err)
 	}

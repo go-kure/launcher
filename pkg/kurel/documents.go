@@ -23,10 +23,9 @@ func registerDocuments(t *oam.Transformer, pkg *Package) ([]Warning, error) {
 	var models []register.Document
 	var definitions []register.Definition
 	for _, d := range pkg.documents {
-		at := fmt.Sprintf("%s line %d", d.path, d.line)
-		if rewritten(d) {
-			at += ", read without its path annotation"
-		}
+		// The loaders read the document written again, so a line they name is
+		// not one of the file: the name says where the document starts there.
+		at := fmt.Sprintf("%s line %d, read as a rewritten copy", d.path, d.line)
 		switch d.kind {
 		case model.Kind, model.TraitKind:
 			data, err := documentData(d)
@@ -76,18 +75,25 @@ func (p *Package) dataFile(name string) ([]byte, error) {
 	return data, nil
 }
 
-// documentData is what the loader of d's kind reads. No loader takes an
-// annotation, so a document that states where a packed one goes back to is
-// written again without it, and a line its loader names counts in that text.
+// documentData is what the loader of d's kind reads: the document written again
+// from its node, so that each loader gets this one document, however its file
+// writes it. No loader takes an annotation, so the one that states where a packed
+// document goes back to is left out.
 func documentData(d packageDocument) ([]byte, error) {
-	if !rewritten(d) {
-		return d.source, nil
-	}
-	return yaml.Marshal(pruned(d.node.Content[0], "metadata", "annotations", pathAnnotation))
+	return yaml.Marshal(quoted(pruned(d.node.Content[0], "metadata", "annotations", pathAnnotation)))
 }
 
-// rewritten reports whether documentData writes d again.
-func rewritten(d packageDocument) bool {
-	annotations := field(field(d.node.Content[0], "metadata"), "annotations")
-	return annotations != nil && field(annotations, pathAnnotation) != nil
+// quoted returns a copy of n whose strings, and block scalars of any tag, are
+// written double-quoted: yaml.v3 writes some block scalars back with another
+// value, or as text it cannot read.
+func quoted(n *yaml.Node) *yaml.Node {
+	out := *n
+	if out.Kind == yaml.ScalarNode && (out.ShortTag() == "!!str" || out.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0) {
+		out.Style = out.Style&yaml.TaggedStyle | yaml.DoubleQuotedStyle
+	}
+	out.Content = make([]*yaml.Node, len(n.Content))
+	for i, c := range n.Content {
+		out.Content[i] = quoted(c)
+	}
+	return &out
 }
