@@ -1,0 +1,178 @@
+# Every block and key postgresql reads. A null stands in each map and in some
+# optional fields: a null there is absence, whatever the schema types.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: every-key
+  namespace: production
+spec:
+  components:
+  - name: main-db
+    type: postgresql
+    properties:
+      provider: cnpg
+      version: "16"
+      storageSize: 100Gi
+      replicas: 3
+      imageName: ghcr.io/cloudnative-pg/postgresql:16.4
+      clusterObjectName: main-cluster
+      resources:
+        requests:
+          cpu: "1"
+          memory: 2Gi
+        limits:
+          cpu: "4"
+          memory: 8Gi
+      backup:
+        objectStore:
+          destinationPath: s3://bucket/main
+          endpointURL: https://s3.example.com
+          endpointCA:
+            name: s3-ca
+            key: ca.crt
+          s3Credentials:
+            accessKeyId:
+              name: s3
+              key: id
+            secretAccessKey:
+              name: s3
+              key: secret
+            region:
+              name: s3
+              key: region
+            sessionToken:
+              name: s3
+              key: token
+          wal:
+            compression: gzip
+            encryption: AES256
+            maxParallel: 2
+          data:
+            compression: gzip
+            encryption: AES256
+            jobs: 2
+            immediateCheckpoint: true
+        objectStoreObjectName: main-store
+        retentionPolicy: 30d
+        serverName: main
+        schedules:
+        - name: nightly
+          schedule: "0 0 3 * * *"
+          immediate: false
+          suspend: false
+          target: primary
+          backupOwnerReference: cluster
+      monitoring:
+        enabled: true
+        customQueries:
+        - name: queries
+          key: q.yaml
+      pooler:
+        enabled: true
+        instances: 2
+        type: ro
+        poolMode: transaction
+        parameters:
+          max_client_conn: "100"
+          default_pool_size: null
+        image: ghcr.io/cloudnative-pg/pgbouncer:1.23.0
+      poolerName: main-pool
+      bootstrap:
+        initdb:
+          database: app
+          owner: app
+      replication:
+        synchronous:
+          method: any
+          number: 1
+          dataDurability: preferred
+      postgresql:
+        parameters:
+          max_connections: "200"
+          work_mem: null
+      inheritedMetadata:
+        labels:
+          team: data
+          unset: null
+        annotations:
+          note: kept
+          unset: null
+      affinity:
+        enablePodAntiAffinity: true
+        topologyKey: kubernetes.io/hostname
+        podAntiAffinityType: required
+        nodeSelector:
+          disk: ssd
+          unset: null
+      externalClusters:
+      - name: elsewhere
+        connectionParameters:
+          host: db.example.com
+          user: null
+      managedRoles:
+      - name: app
+        ensure: present
+        login: true
+        superuser: false
+        createdb: true
+        createrole: false
+        replication: false
+        inherit: false
+        connectionLimit: 10
+        passwordSecret: app-password
+        comment: the application role
+        inRoles:
+        - pg_monitor
+      - name: reader
+        comment: null
+        connectionLimit: null
+        inRoles: null
+      databases:
+      - name: app
+        owner: app
+        objectName: main-app
+        ensure: present
+        databaseReclaimPolicy: retain
+        extensions:
+        - name: pgcrypto
+          ensure: present
+      - name: reports
+        owner: reader
+        ensure: null
+        extensions: null
+  - name: restored-db
+    type: postgresql
+    properties:
+      pooler:
+        enabled: false
+        type: null
+      recovery:
+        source:
+          serverName: main
+          objectStore:
+            destinationPath: s3://bucket/main
+            endpointCA:
+              name: s3-ca
+              key: ca.crt
+            s3Credentials:
+              inheritFromIAMRole: true
+        target:
+          time: "2026-01-01T00:00:00Z"
+          timeline: latest
+          exclusive: true
+          backupID: "20260101T000000"
+        database: app
+        owner: app
+        secret:
+          name: app-owner
+  - name: copied-db
+    type: postgresql
+    properties:
+      bootstrap:
+        pg_basebackup:
+          source: origin
+      externalClusters:
+      - name: origin
+        connectionParameters:
+          host: origin.example.com
+          user: streaming

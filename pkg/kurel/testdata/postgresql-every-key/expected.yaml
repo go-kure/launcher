@@ -1,0 +1,283 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  labels:
+    launcher.gokure.dev/application: every-key
+    launcher.gokure.dev/component: main-db
+    launcher.gokure.dev/part: main-db
+  name: main-cluster
+  namespace: production
+spec:
+  affinity:
+    enablePodAntiAffinity: true
+    nodeSelector:
+      disk: ssd
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+  bootstrap:
+    initdb:
+      database: app
+      owner: app
+  enablePDB: true
+  externalClusters:
+  - connectionParameters:
+      host: db.example.com
+    name: elsewhere
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.4
+  inheritedMetadata:
+    annotations:
+      note: kept
+    labels:
+      team: data
+  instances: 3
+  managed:
+    roles:
+    - comment: the application role
+      connectionLimit: 10
+      createdb: true
+      inRoles:
+      - pg_monitor
+      inherit: false
+      login: true
+      name: app
+      passwordSecret:
+        name: app-password
+    - name: reader
+  monitoring:
+    customQueriesConfigMap:
+    - key: q.yaml
+      name: queries
+    enablePodMonitor: true
+  plugins:
+  - isWALArchiver: true
+    name: barman-cloud.cloudnative-pg.io
+    parameters:
+      barmanObjectName: main-store
+      serverName: main
+  postgresql:
+    parameters:
+      max_connections: "200"
+    syncReplicaElectionConstraint:
+      enabled: false
+    synchronous:
+      dataDurability: preferred
+      failoverQuorum: false
+      method: any
+      number: 1
+  primaryUpdateStrategy: unsupervised
+  resources:
+    limits:
+      cpu: "4"
+      memory: 8Gi
+    requests:
+      cpu: "1"
+      memory: 2Gi
+  storage:
+    size: 100Gi
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  labels:
+    launcher.gokure.dev/application: every-key
+    launcher.gokure.dev/component: main-db
+    launcher.gokure.dev/part: main-db
+  name: main-store
+  namespace: production
+spec:
+  configuration:
+    data:
+      compression: gzip
+      encryption: AES256
+      immediateCheckpoint: true
+      jobs: 2
+    destinationPath: s3://bucket/main
+    endpointCA:
+      key: ca.crt
+      name: s3-ca
+    endpointURL: https://s3.example.com
+    s3Credentials:
+      accessKeyId:
+        key: id
+        name: s3
+      region:
+        key: region
+        name: s3
+      secretAccessKey:
+        key: secret
+        name: s3
+      sessionToken:
+        key: token
+        name: s3
+    wal:
+      compression: gzip
+      encryption: AES256
+      maxParallel: 2
+  instanceSidecarConfiguration:
+    resources: {}
+  retentionPolicy: 30d
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata:
+  labels:
+    launcher.gokure.dev/application: every-key
+    launcher.gokure.dev/component: main-db
+    launcher.gokure.dev/part: main-pool
+  name: main-pool
+  namespace: production
+spec:
+  cluster:
+    name: main-cluster
+  instances: 2
+  pgbouncer:
+    image: ghcr.io/cloudnative-pg/pgbouncer:1.23.0
+    parameters:
+      max_client_conn: "100"
+    poolMode: transaction
+  type: ro
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  labels:
+    launcher.gokure.dev/application: every-key
+    launcher.gokure.dev/component: main-db
+    launcher.gokure.dev/part: main-app
+  name: main-app
+  namespace: production
+spec:
+  cluster:
+    name: main-cluster
+  extensions:
+  - ensure: present
+    name: pgcrypto
+  name: app
+  owner: app
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  labels:
+    launcher.gokure.dev/application: every-key
+    launcher.gokure.dev/component: main-db
+    launcher.gokure.dev/part: main-db-reports
+  name: main-db-reports
+  namespace: production
+spec:
+  cluster:
+    name: main-cluster
+  name: reports
+  owner: reader
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  labels:
+    launcher.gokure.dev/application: every-key
+    launcher.gokure.dev/component: main-db
+    launcher.gokure.dev/part: main-db-nightly
+  name: main-db-nightly
+  namespace: production
+spec:
+  backupOwnerReference: cluster
+  cluster:
+    name: main-cluster
+  immediate: false
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+  schedule: 0 0 3 * * *
+  suspend: false
+  target: primary
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  labels:
+    launcher.gokure.dev/application: every-key
+    launcher.gokure.dev/component: restored-db
+    launcher.gokure.dev/part: restored-db
+  name: restored-db
+  namespace: production
+spec:
+  affinity: {}
+  bootstrap:
+    recovery:
+      database: app
+      owner: app
+      recoveryTarget:
+        backupID: 20260101T000000
+        exclusive: true
+        targetTLI: latest
+        targetTime: "2026-01-01T00:00:00Z"
+      secret:
+        name: app-owner
+      source: restored-db-recovery-source
+  enablePDB: false
+  externalClusters:
+  - name: restored-db-recovery-source
+    plugin:
+      name: barman-cloud.cloudnative-pg.io
+      parameters:
+        barmanObjectName: restored-db-recovery-source
+        serverName: main
+  imageName: ghcr.io/cloudnative-pg/postgresql:16
+  instances: 1
+  postgresql:
+    syncReplicaElectionConstraint:
+      enabled: false
+  primaryUpdateStrategy: unsupervised
+  resources: {}
+  storage:
+    size: 1Gi
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  labels:
+    launcher.gokure.dev/application: every-key
+    launcher.gokure.dev/component: restored-db
+    launcher.gokure.dev/part: restored-db-recovery-source
+  name: restored-db-recovery-source
+  namespace: production
+spec:
+  configuration:
+    destinationPath: s3://bucket/main
+    endpointCA:
+      key: ca.crt
+      name: s3-ca
+    s3Credentials:
+      inheritFromIAMRole: true
+  instanceSidecarConfiguration:
+    resources: {}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  labels:
+    launcher.gokure.dev/application: every-key
+    launcher.gokure.dev/component: copied-db
+    launcher.gokure.dev/part: copied-db
+  name: copied-db
+  namespace: production
+spec:
+  affinity: {}
+  bootstrap:
+    pg_basebackup:
+      source: origin
+  enablePDB: false
+  externalClusters:
+  - connectionParameters:
+      host: origin.example.com
+      user: streaming
+    name: origin
+  imageName: ghcr.io/cloudnative-pg/postgresql:16
+  instances: 1
+  postgresql:
+    syncReplicaElectionConstraint:
+      enabled: false
+  primaryUpdateStrategy: unsupervised
+  resources: {}
+  storage:
+    size: 1Gi
