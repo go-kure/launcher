@@ -185,7 +185,7 @@ func (featureTrait) AtLeastOneProperties() []AtLeastOneGroup { return nil }
 func TestFeature_DefaultOnIsCounted(t *testing.T) {
 	for _, value := range []any{"false", 0, nil} {
 		written := map[string]any{featureSwitch: value}
-		if on, byDefault := setsExclusive(featureOf(true), written); !on || !byDefault {
+		if on, byDefault := setsExclusive(featureOf(true), written, true); !on || !byDefault {
 			t.Errorf("enabled: %#v: on = %v, by default = %v, want the default left in force", value, on, byDefault)
 		}
 	}

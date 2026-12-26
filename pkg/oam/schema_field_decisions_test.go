@@ -38,6 +38,7 @@ var flatSiteDecisions = map[string]flatSiteDecision{
 	"valueGates":                 {sample: `valueGates: {}`},
 	"boundedBy":                  {sample: `boundedBy: []`},
 	"componentRef":               {sample: `componentRef: true`},
+	"nullable":                   {sample: `nullable: true`},
 	"requiredWhen":               {sample: `requiredWhen: {key: mode}`},
 	"enabledByDefault":           {sample: `enabledByDefault: true`},
 	"derived":                    {sample: `derived: The component name.`},

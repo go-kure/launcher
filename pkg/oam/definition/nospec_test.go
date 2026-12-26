@@ -117,8 +117,9 @@ func TestNoSpec_PublishesTheTopLevelFields(t *testing.T) {
 		t.Errorf("Required: driver %v, deletionPolicy %v, parameters %v; want true, true, false",
 			schema["driver"].Required, schema["deletionPolicy"].Required, schema["parameters"].Required)
 	}
-	if got := schema["parameters"]; got.Type != oam.PropertyTypeObject || !got.AdditionalProperties {
-		t.Errorf("parameters = %+v, want an open object", got)
+	if got := schema["parameters"]; got.Type != oam.PropertyTypeObject || got.AdditionalPropertiesSchema == nil ||
+		got.AdditionalPropertiesSchema.Type != oam.PropertyTypeString {
+		t.Errorf("parameters = %+v, want an object of strings", got)
 	}
 	if got := schema["driver"]; got.Type != oam.PropertyTypeString || got.Description == "" {
 		t.Errorf("driver = %+v, want a described string", got)

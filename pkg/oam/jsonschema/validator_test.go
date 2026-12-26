@@ -91,6 +91,12 @@ func TestSchemaAgainstValidator(t *testing.T) {
 	}{
 		{"null at an optional typed key", one(str), value(nil), true, false, stricterNull},
 		{"null at an optional untyped key", one(S{}), value(nil), true, true, ""},
+		{"null at a required nullable key", one(S{Type: oam.PropertyTypeString, Required: true, Nullable: true}), value(nil), true, true, ""},
+		{"null at a required nullable untyped key", one(S{Required: true, Nullable: true}), value(nil), true, true, ""},
+		{"null item of a nullable item schema", one(S{Type: oam.PropertyTypeArray, Items: &S{Type: oam.PropertyTypeString, Nullable: true}}), value([]any{nil}), true, true, ""},
+		{"null at a nullable key with a set", one(S{Type: oam.PropertyTypeString, Nullable: true, Enum: []any{"x"}}), value(nil), false, false, ""},
+		{"null nullable key beside another of a group", probe{properties: map[string]S{"a": {Type: oam.PropertyTypeString, Nullable: true}, "b": str}, exclusive: []oam.ExclusiveGroup{group}}, map[string]any{"a": nil, "b": "2"}, false, false, ""},
+		{"at-least-one, a nullable key written null", nested(probe{properties: map[string]S{"a": {Type: oam.PropertyTypeString, Nullable: true}}, atLeastOne: []oam.AtLeastOneGroup{{Keys: []string{"a"}}}}), value(map[string]any{"a": nil}), true, true, ""},
 		{"null at a required typed key", one(requiredStr), value(nil), false, false, ""},
 		{"null at a required untyped key", one(S{Required: true}), value(nil), false, false, ""},
 		{"null item of a typed list", one(S{Type: oam.PropertyTypeArray, Items: &str}), value([]any{nil}), false, false, ""},

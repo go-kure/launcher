@@ -69,6 +69,17 @@ know and no counted definition describes stays of unknown scope and is refused. 
 passes an object kind policy and loads the definition, a library caller: `kurel build` passes no object kind
 policy and runs no object kind check.
 
+## What is published
+
+`PropertySchema()` publishes the CRD's declared fields to their full depth (go-kure/launcher#2069):
+each with its description, type, required and nullable marks, the set of a scalar, list items and
+map values. An object is published open, so the schema check answers a field the CRD does not
+declare. A node with no type accepts any value. Each call builds the schema anew.
+
+The property check reads that schema before the schema check below, so it is the one that answers a
+wrong type, a missing required field or a value outside a set, with its own text and one refusal at
+a time. `PropertySchema().BoundedBy` stays on the top-level property.
+
 ## What the check is
 
 The API server's structural schema check, run offline: types, required fields, enums, bounds,
@@ -81,7 +92,11 @@ patterns, formats, array items, `additionalProperties`, int-or-string values and
   "Pod specs inside the resource").
 - Only the version the document names is read, from a local file or, for `LoadFS`, from the file
   system it is given. Nothing is fetched.
-- An explicit `null` on a property is refused, so a CRD's `nullable` is not reachable.
+- A `null` where the CRD says `nullable: true` is written to the object, unless the node has a
+  set (`enum`), where it is refused. An authored top-level `null` on a property that is not
+  nullable is refused. Below the top level, a `null` on a field or a map value that is not
+  nullable is read as left out, and a `null` list item is refused. A component a lowering rule
+  emits leaves an optional top-level `null` out, nullable or not.
 - A CRD whose `spec` is open (`additionalProperties` or `x-kubernetes-preserve-unknown-fields`
   on `spec` itself) is refused: the published properties are the declared ones. Open
   properties further down are accepted.

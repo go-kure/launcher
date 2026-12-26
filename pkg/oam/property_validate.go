@@ -34,6 +34,10 @@ import (
 //	a null is never a member of any Items type, so a null array element is a type
 //	error; reservation is about the KEY being written.
 //
+// PropertySchema.Nullable is the one exception: a null written under a node that
+// declares it is a value (isGiven), an array element included. An emitted
+// element's optional top-level null stays absent (validateEmittedAgainst).
+//
 // Reservation is checked on the authored surface only. A component is checked before
 // any rule can rewrite it, so before any strip; one a lowering rule synthesized
 // (Component.synthesized) is exempt, as a synthesized trait (Trait.synthesized) is, so
@@ -126,7 +130,7 @@ func validateObjectProperties(schema map[string]PropertySchema, groups keyGroups
 		// or map (`[]any(nil)`, `map[string]any(nil)`) produces an `any` whose
 		// interface value is non-nil even though the data it holds is, and that
 		// value still serializes to JSON `null` — so isNullValue is needed here too.
-		if v, present := set[key]; !present || isNullValue(v) {
+		if v, present := set[key]; !isGiven(schema[key], v, present) {
 			return requiredError(path, key)
 		}
 	}
@@ -200,7 +204,7 @@ func validateObjectProperties(schema map[string]PropertySchema, groups keyGroups
 		// (go-kure/launcher#609, go-kure/launcher#626). Emission validation runs
 		// this on the element's own copy (validateEmittedProperties), so the strip
 		// cannot reach another element sharing the map an element was emitted with.
-		if isNullValue(props[key]) {
+		if isNullValue(props[key]) && !field.Nullable {
 			if !miscased {
 				delete(props, key)
 			}
@@ -219,6 +223,12 @@ func validateObjectProperties(schema map[string]PropertySchema, groups keyGroups
 		}
 	}
 	return nil
+}
+
+// isGiven reports whether v, found (present) under the key field declares, is a
+// value written there: a null is one only under a Nullable field.
+func isGiven(field PropertySchema, v any, present bool) bool {
+	return present && (field.Nullable || !isNullValue(v))
 }
 
 // foldsKeys reports whether the keys schema declares are read in any letter case:
@@ -321,7 +331,7 @@ func checkTopLevelRequired(schema map[string]PropertySchema, props map[string]an
 		if !schema[key].Required {
 			continue
 		}
-		if v, present := props[key]; !present || isNullValue(v) {
+		if v, present := props[key]; !isGiven(schema[key], v, present) {
 			return requiredError(path, key)
 		}
 	}
@@ -338,7 +348,7 @@ func checkRequiredWhen(schema map[string]PropertySchema, props map[string]any, p
 		if rule == nil {
 			continue
 		}
-		if v, present := props[key]; present && !isNullValue(v) {
+		if v, present := props[key]; isGiven(schema[key], v, present) {
 			continue
 		}
 		if !requiredWhenHolds(rule, schema, props) {
@@ -355,7 +365,7 @@ func checkRequiredWhen(schema map[string]PropertySchema, props map[string]any, p
 // equals its string. Against Equals, a key nobody wrote holds its Default.
 func requiredWhenHolds(rule *RequiredWhen, schema map[string]PropertySchema, props map[string]any) bool {
 	v, present := props[rule.Key]
-	if !present || isNullValue(v) {
+	if !isGiven(schema[rule.Key], v, present) {
 		if rule.Equals == nil || isNullValue(schema[rule.Key].Default) {
 			return false
 		}
@@ -477,7 +487,7 @@ func checkRequiredIn(field PropertySchema, value any, path string) error {
 				if !field.Properties[key].Required {
 					continue
 				}
-				if v, present := obj[key]; !present || isNullValue(v) {
+				if v, present := obj[key]; !isGiven(field.Properties[key], v, present) {
 					return requiredError(path, key)
 				}
 			}
@@ -548,7 +558,8 @@ func checkExclusive(groups []ExclusiveGroup, schema map[string]PropertySchema, p
 		// says so: a feature that is on by default.
 		var unwritten string
 		for _, key := range group.Keys {
-			on, byDefault := setsExclusive(schema[key], props[key])
+			v, present := props[key]
+			on, byDefault := setsExclusive(schema[key], v, present)
 			if !on {
 				continue
 			}
@@ -567,13 +578,13 @@ func checkExclusive(groups []ExclusiveGroup, schema map[string]PropertySchema, p
 	return nil
 }
 
-// setsExclusive reports whether v, what the document writes for the property
-// field declares, sets its key for an exclusive group. A feature is set while it
-// is on; byDefault says that nothing written made it so. Any other property is
-// set when written and not null.
-func setsExclusive(field PropertySchema, v any) (on, byDefault bool) {
+// setsExclusive reports whether v, what the document writes (present) for the
+// property field declares, sets its key for an exclusive group. A feature is set
+// while it is on; byDefault says that nothing written made it so. Any other
+// property is set when it is given (isGiven).
+func setsExclusive(field PropertySchema, v any, present bool) (on, byDefault bool) {
 	if field.EnabledByDefault == nil {
-		return !isNullValue(v), false
+		return isGiven(field, v, present), false
 	}
 	if obj, ok := asObjectValue(v); ok {
 		obj = asDeclared(field.Properties, obj, foldsKeys(field))
@@ -668,7 +679,7 @@ func checkAtLeastOne(groups []AtLeastOneGroup, schema map[string]PropertySchema,
 	for _, group := range groups {
 		if slices.ContainsFunc(group.Keys, func(key string) bool {
 			v, present := props[key]
-			return present && setsAtLeastOne(v)
+			return present && setsAtLeastOne(schema[key], v)
 		}) {
 			continue
 		}
@@ -678,10 +689,10 @@ func checkAtLeastOne(groups []AtLeastOneGroup, schema map[string]PropertySchema,
 }
 
 // setsAtLeastOne reports whether a present value sets its key for an
-// AtLeastOneGroup: not a null and not an empty array.
-func setsAtLeastOne(v any) bool {
+// AtLeastOneGroup: not an empty array, and a null only under a Nullable field.
+func setsAtLeastOne(field PropertySchema, v any) bool {
 	if isNullValue(v) {
-		return false
+		return field.Nullable
 	}
 	items, isArray := asArrayValue(v)
 	return !isArray || len(items) > 0
@@ -920,8 +931,12 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (_ any
 	defer func() { describeWanted(err, schema) }()
 	if isNullValue(value) {
 		// Absent/null. Presence is enforced by Required at the caller; a nil under
-		// an optional field constrains nothing. Never reached for an array element
-		// — see the doc comment above.
+		// an optional field constrains nothing. An array element reaches this only
+		// under Nullable Items. Under Nullable the null is a value, and a set holds
+		// none.
+		if schema.Nullable && len(schema.Enum) > 0 {
+			return value, propertyErrorf(PropertyErrorEnum, path, "value %v not in allowed set %v", shownEnumValue(value), schema.Enum)
+		}
 		return value, nil
 	}
 	// Under a string with no Enum, or a union that lists string, Go bytes are
@@ -1042,7 +1057,7 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (_ any
 			// array element cannot be left alone in that sense: it still reaches the
 			// handler parser as a nil in a []any, which is the shape the contract
 			// exists to keep out.
-			if isNullValue(item) {
+			if isNullValue(item) && (schema.Items == nil || !schema.Items.Nullable) {
 				return value, propertyErrorf(PropertyErrorNullElement, elemPath, "null is not a valid array element")
 			}
 			if schema.Items == nil {
@@ -2313,6 +2328,13 @@ func validateEmittedProperties(handler any, props *map[string]any, path string) 
 // key groups already in hand.
 func validateEmittedAgainst(schema map[string]PropertySchema, groups keyGroups, props *map[string]any, path string) error {
 	*props = copyPropertyMap(*props)
+	// An emitted element's optional null is a key the rule did not fill, Nullable
+	// or not: a rule assembles its properties in Go (go-kure/launcher#2069).
+	for key, value := range *props {
+		if field := schema[key]; field.Nullable && !field.Required && isNullValue(value) {
+			delete(*props, key)
+		}
+	}
 	return validateTopLevelProperties(schema, groups, *props, path)
 }
 

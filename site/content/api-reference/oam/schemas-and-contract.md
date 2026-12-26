@@ -250,6 +250,9 @@ container is a plain `GatedPaths` entry, because Kubernetes forbids the field th
 the gate off, `Always` included. A null, a value that is not a string and a string the table
 does not name use no gate. Like `Gate`, the key is rejected at the flat call site.
 
+`Nullable` (published as `nullable`) says a `null` written at a property is a value, not a key left out
+(go-kure/launcher#2069). A component definition sets it where its CRD says `nullable: true`.
+
 A property may also say which refusals by the environment policy an authored value can
 cause: `BoundedBy` (published as `boundedBy`) lists
 [refusal classes](policy-and-capability.md#refusal-classes), in `RefusalClasses` order. A
@@ -581,6 +584,10 @@ them one at a time is what made this take six rounds:
 > A value that serializes to JSON null is absent, at every depth, on every path;
 > a null is never a member of any `Items` type, so a null array element is a type
 > error; reservation is about the KEY being written.
+
+`Nullable` is the one exception: a `null` under a node that declares it is a value, an array element
+included, and it counts as set and as present for `Required`. With an `Enum`, it is refused. An emitted
+component's optional top-level `null` stays absent.
 
 Applied in two places, because a key and an array element are not the same kind
 of thing:

@@ -52,6 +52,9 @@ var inputFieldDecisions = map[string]inputFieldDecision{
 	// componentRef is refused likewise: a model document's mark is held by no test
 	// (go-kure/launcher#2167).
 	"componentRef": {body: []string{"type: string", "componentRef: true"}},
+	// nullable is refused: an input written null is the input left out
+	// (go-kure/launcher#2069).
+	"nullable": {body: []string{"type: string", "nullable: true"}},
 	// derived is refused for boundedBy's reason: it is published where a test holds
 	// it, and nothing holds one a model document states (go-kure/launcher#1956).
 	"derived":     {body: []string{"type: string", "derived: The component name."}},
