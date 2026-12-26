@@ -4030,7 +4030,7 @@ var crdDescriptions = map[string]map[string]string{
 		"useSigv4":    "UseSigv4 enables SigV4 request signing for the corresponding -remoteWrite.url",
 	},
 	"github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.AdditionalServiceSpec": {
-		"metadata":     "Metadata of the additional Service, or, where useAsDefault is true, labels and annotations added to the main Service.",
+		"metadata":     "Metadata of the additional Service. Where useAsDefault is true, and always in a request load balancer's serviceSpec, labels and annotations added to the main Service.",
 		"spec":         "ServiceSpec describes the attributes that a user creates on a service. More info: https://kubernetes.io/docs/concepts/services-networking/service/",
 		"useAsDefault": "UseAsDefault applies changes from given service definition to the main object Service Changing from headless service to clusterIP or loadbalancer may break cross-component communication",
 	},
@@ -4110,7 +4110,7 @@ var crdDescriptions = map[string]map[string]string{
 	},
 	"github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.CommonConfigReloaderParams": {
 		"configReloadAuthKeySecret": "ConfigReloadAuthKeySecret defines optional secret reference authKey for /-/reload API requests. Given secret reference will be added to the application and vm-config-reloader as volume",
-		"configReloaderExtraArgs":   "ConfigReloaderExtraArgs that will be passed to the config-reloader container for example resync-interval: \"30s\"",
+		"configReloaderExtraArgs":   "ConfigReloaderExtraArgs that will be passed to the config-reloader container for example resync-interval: \"30s\". watched-dir, target-dir and rules-dir are skipped: the operator sets them.",
 		"configReloaderImage":       "ConfigReloaderImage defines image:tag for config-reloader container",
 		"configReloaderImageTag":    "ConfigReloaderImageTag defines image:tag for config-reloader container",
 		"configReloaderResources":   "ConfigReloaderResources config-reloader container resource request and limits, https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/ if not defined default resources from operator config will be used",
@@ -4718,7 +4718,7 @@ var crdDescriptions = map[string]map[string]string{
 		"urls": "URLs allows setting multiple urls for load-balancing at vmauth-side.",
 	},
 	"github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.StorageSpec": {
-		"emptyDir":            "EmptyDirVolumeSource to be used by the StatefulSet. If specified, used in place of any volumeClaimTemplate. More info: https://kubernetes.io/docs/concepts/storage/volumes/#emptydir",
+		"emptyDir":            "EmptyDirVolumeSource to be used by the StatefulSet. If specified, used in place of any volumeClaimTemplate. Not used where the workload is a DaemonSet (a vl-agent with k8sCollector.enabled). More info: https://kubernetes.io/docs/concepts/storage/volumes/#emptydir",
 		"volumeClaimTemplate": "A PVC spec to be used by the StatefulSets/Deployments.",
 	},
 	"github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.StreamAggrConfig": {
@@ -5135,7 +5135,7 @@ var crdDescriptions = map[string]map[string]string{
 		"restore":                     "Restore Allows to enable restore options for pod Read [more](https://docs.victoriametrics.com/victoriametrics/vmbackupmanager/#restore-commands)",
 		"snapshotCreateURL":           "SnapshotCreateURL overwrites url for snapshot create",
 		"snapshotDeleteURL":           "SnapshotDeleteURL overwrites url for snapshot delete",
-		"volumeMounts":                "VolumeMounts allows configuration of additional VolumeMounts of the vmbackupmanager container, appended to those generated as a result of StorageSpec objects.",
+		"volumeMounts":                "VolumeMounts allows configuration of additional VolumeMounts of the vmbackupmanager container, appended to those generated for the storage.",
 	},
 	"github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.VMClusterDiscovery": {
 		"enabled":  "Enabled turns on automatic vmstorage node discovery via DNS SRV records. This is an enterprise feature and requires spec.license to be set. See https://docs.victoriametrics.com/victoriametrics/cluster-victoriametrics/#automatic-vmstorage-discovery",
