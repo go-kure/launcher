@@ -1,0 +1,153 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: hello
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: hello.example.org
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: hello
+    launcher.gokure.dev/component: hello-web
+    launcher.gokure.dev/part: hello-web
+  name: hello-web
+  namespace: hello-dev
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      launcher.gokure.dev/application: hello
+      launcher.gokure.dev/component: hello-web
+      launcher.gokure.dev/part: hello-web
+  strategy: {}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: hello
+        app.kubernetes.io/name: hello.example.org
+        launcher.gokure.dev/application: hello
+        launcher.gokure.dev/component: hello-web
+        launcher.gokure.dev/part: hello-web
+    spec:
+      containers:
+      - env:
+        - name: PUBLIC_URL
+          value: https://hello.dev.example.internal
+        image: ghcr.io/example/hello:1.4.0
+        name: hello-web
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        resources:
+          limits:
+            memory: 128Mi
+          requests:
+            cpu: 100m
+            memory: 128Mi
+        volumeMounts:
+        - mountPath: /etc/hello
+          name: config
+      serviceAccountName: hello-web
+      volumes:
+      - configMap:
+          name: hello-web-config
+        name: config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: hello
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: hello.example.org
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: hello
+    launcher.gokure.dev/component: hello-web
+    launcher.gokure.dev/part: hello-web
+  name: hello-web
+  namespace: hello-dev
+spec:
+  ports:
+  - name: http
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    launcher.gokure.dev/application: hello
+    launcher.gokure.dev/component: hello-web
+    launcher.gokure.dev/part: hello-web
+  type: ClusterIP
+---
+apiVersion: v1
+automountServiceAccountToken: false
+kind: ServiceAccount
+metadata:
+  labels:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: hello
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: hello.example.org
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: hello
+    launcher.gokure.dev/component: hello-web
+    launcher.gokure.dev/part: hello-web
+  name: hello-web
+  namespace: hello-dev
+---
+apiVersion: v1
+data:
+  config.yaml: |
+    greeting: Hello
+    logLevel: info
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: hello
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: hello.example.org
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: hello
+    launcher.gokure.dev/component: hello-web
+    launcher.gokure.dev/part: hello-web
+  name: hello-web-config
+  namespace: hello-dev
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  annotations:
+    cert-manager.io/cluster-issuer: office-ca
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  labels:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: hello
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: hello.example.org
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: hello
+    launcher.gokure.dev/component: hello-web
+    launcher.gokure.dev/part: hello-web
+  name: hello-web
+  namespace: hello-dev
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: hello.dev.example.internal
+    http:
+      paths:
+      - backend:
+          service:
+            name: hello-web
+            port:
+              number: 8080
+        path: /
+        pathType: Prefix
+  tls:
+  - hosts:
+    - hello.dev.example.internal
+    secretName: hello-web-tls

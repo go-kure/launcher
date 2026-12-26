@@ -3,20 +3,22 @@
 What a build of the two reference packages (`docs/kurel/examples`) has to do, written by hand, and
 the manifests of two Helm charts that do the same job. `../../expect_checker_test.go` compares a set
 of Kubernetes objects with an expectation by behaviour, not by bytes; `../../expect_test.go` shows it
-on the Helm renders and on mutated renders.
+on the Helm renders and on mutated renders, and `../../conformance_test.go` holds the output of
+`kurel.Build` against it (`../conformance`).
 
 - `<package>-<profile>/expect.yaml`: the expectation, from the package's build report and the render
   beside it.
 - `<package>-<profile>/helm.yaml`: the Helm render, byte for byte.
-- `refusals.yaml`: the builds that must be refused. No build runs them yet: the step that adds the
-  package build has to run them. Until then a test only holds their texts against the reports.
+- `refusals.yaml`: the builds that must be refused, with what each refusal has to name.
+  `../../expect_test.go` builds them and holds the same names against the reports.
 
 ## What is compared
 
 Objects by kind; per workload its images, replicas, ports, env, mounts, storage, and the Secrets and
-ConfigMaps it reads; per Service its ports and which workload's pods its selector matches; routes;
-who may reach which port of which pods; metrics scrapes; ExternalSecrets; the Secrets the user has to
-create.
+ConfigMaps it reads; for a database, its name and owner; per Service its ports and which workload's
+pods its selector matches, where a route and a scrape reach a TCP port only; routes, a backend of
+weight 0 among them; who may reach which port of which pods; metrics scrapes; ExternalSecrets; the
+Secrets the user has to create.
 
 The names of the objects in a set are not compared, with two exceptions: Secret names, because the
 user creates those Secrets, and a name inside an env value (`DATABASE_HOST: notes-db-rw` holds the
@@ -31,8 +33,8 @@ Egress is not modelled, so an egress rule is a difference, as is a kind the expe
 list. So are a route match that is not a path prefix, an Ingress TLS entry without a `secretName`,
 and a claim mounted read-only.
 
-The expectations also list omitted policies and unread inputs. No object shows them; the step that
-adds the package build compares them with its report.
+The expectations also list omitted policies and unread inputs. No object shows them, so the
+conformance suite compares them with the report of the build.
 
 ## The Helm renders
 

@@ -376,3 +376,11 @@ directory is read by the command today. `load_test.go` tests `Load` and `LoadDoc
 memory and on the two example packages under `docs/kurel/examples/`; `digest_test.go` tests the digest,
 `values_test.go` tests `CheckValues`, `engine_test.go` tests `Expand`, `build_test.go` tests `Build` and
 `image_list_test.go` tests `InputImages` and `Images`.
+
+`conformance_test.go` is the conformance suite of `Build`. Each directory of `testdata/conformance` is one build: a
+`case.yaml` names the package, the install name and namespace, the profile and the values files, with paths
+relative to that directory, and `expected.yaml` or `error.txt` holds the output or the refusal. A new case is a new
+directory, and `UPDATE_GOLDEN=1 go test ./pkg/kurel -run TestConformance` writes its result for review. Every case
+is built twice, with a default HTTP transport that refuses each request. A case with `expect` also has to meet a
+hand-written expectation of `testdata/reference` by behaviour, so an output that misses it cannot be recorded as a
+pass. The four cases build the two example packages on the two example profiles.

@@ -1,0 +1,5 @@
+package: ../../../../../docs/kurel/examples/notes/kurel
+name: notes
+namespace: notes-dev
+profile: ../../../../../docs/kurel/examples/profiles/dev.yaml
+expect: ../../reference/notes-dev/expect.yaml
