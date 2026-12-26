@@ -2083,6 +2083,9 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 	for _, step := range steps {
 		entry := step.entry
 		for position, trait := range step.traits {
+			if err := ctx.canceled(); err != nil {
+				return nil, err
+			}
 			handler := t.findTraitHandler(trait.Type)
 			if handler == nil {
 				where := traitLocation(&entry.component, trait.origin)

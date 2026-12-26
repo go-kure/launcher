@@ -37,6 +37,32 @@ func TestRenderChartGroups_StoppedKeepsTheFailedStage(t *testing.T) {
 	}
 }
 
+// With secretValues too: a stopped render is not diagnosed by a second one,
+// which would not run and would lose what the first one said.
+func TestChartRender_StoppedWithSecretValuesKeepsTheFailedStage(t *testing.T) {
+	const marker = "zz9marker"
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	src := ociChartSource
+	src.Cancellation = ctx
+	src.SecretValues = map[string]any{"password": marker}
+	renders := 0
+	err := (&chartRender{}).render(func(string, string, map[string]any, ...helm.RenderOption) ([]byte, error) {
+		renders++
+		if renders > 1 {
+			return nil, ctx.Err()
+		}
+		cancel()
+		return nil, errors.New("pull chart " + src.chartURL() + ":" + src.Version + ": bearer realm " + marker)
+	}, "helmtemplate", "web", src)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context.Canceled", err)
+	}
+	if !strings.Contains(err.Error(), pullSentence) || strings.Contains(err.Error(), marker) {
+		t.Errorf("error %q does not hold the fixed sentence alone", err)
+	}
+}
+
 // TestChartFetchFailure_ReplacesEveryKureWrap pins the outer wrap of kure
 // v0.2.0-rc.6 for each step that reports a failed fetch, written out as kure
 // writes it and not built from chartFetchStages, so that removing or respelling a

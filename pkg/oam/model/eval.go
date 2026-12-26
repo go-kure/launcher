@@ -87,7 +87,8 @@ type Scope struct {
 	budget *buildBudget
 
 	// caller is the context of the caller, which unlike Ctx holds no deadline of
-	// the build. An expansion looks at it before each component; nil is none.
+	// the build; nil is none. An expansion looks at it (stopped) before each
+	// component and before each name or output it asks for.
 	caller context.Context
 
 	// filled records the keys of Inputs, and of the locals taken from them, that hold a filled
