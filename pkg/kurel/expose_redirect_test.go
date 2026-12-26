@@ -94,6 +94,7 @@ func TestExposeRedirect_Accepted(t *testing.T) {
 		{"null is absent", host + "redirectTo: null"},
 		{"a wildcard that does not cover the target", `hostnames: ["*.example.com"], redirectTo: www.example.org`},
 		{"a wildcard does not cover its own domain", `hostnames: ["*.example.com"], redirectTo: example.com`},
+		{"a last label that only starts with a digit", host + "redirectTo: site.3com"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -116,6 +117,8 @@ func TestExposeRedirect_Refusals(t *testing.T) {
 		{"one label", host + `redirectTo: new`, form},
 		{"address", host + `redirectTo: 192.0.2.1`, form},
 		{"short address", host + `redirectTo: "127.1"`, form},
+		{"hexadecimal address", host + `redirectTo: 10.0.0.0x1`, form},
+		{"an empty hexadecimal number", host + `redirectTo: host.0x`, form},
 		{"not a string", host + "redirectTo: 7", "properties.redirectTo: expected string"},
 		{"path with a query", host + `path: /old, redirectTo: "/new?a=1"`, `redirectTo "/new?a=1": a path starts with "/"`},
 		{"two slashes", host + "path: /old, redirectTo: //www.example.com", `no "//", "." or ".." segment`},

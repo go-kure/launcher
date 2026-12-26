@@ -102,9 +102,9 @@ func checkRouteClaims(cluster *stack.Cluster, componentMap map[string]componentE
 }
 
 // redirectChain refuses a redirect whose request another redirect of its kind
-// takes again, through the same class: the request can be sent to the final
-// address at once, and such a chain can close into a loop. claims name their
-// components as the document does.
+// takes again, through the same class: the request is redirected twice, and such
+// a chain can close into a loop. claims name their components as the document
+// does.
 func redirectChain(claims []RouteClaim) error {
 	for _, first := range claims {
 		if first.RedirectTo == "" {
