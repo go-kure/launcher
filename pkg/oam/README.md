@@ -505,13 +505,12 @@ nodes they derive from the API types (go-kure/launcher#1946). On an open node wi
 the declared `Properties` in any letter case, as that decode does: a key written otherwise is held to the schema of the
 declared one and left as written (go-kure/launcher#2044).
 
-`Nullable` (published as `nullable`) says a `null` written at the node is a value: the property check keeps
-it, does not count it as missing, and leaves the answer to the handler. It is for a component's schema and
-for nodes below the top level: a trait that declares it on a top-level property is refused as a schema
-error. A component definition sets it where its CRD says `nullable: true`, and at a node with no type below a
-property and its list items (go-kure/launcher#2069). With a set (`Enum`), a `null` is refused. A component a
-lowering rule emits still leaves an optional top-level `null` out. A model input and a package input
-refuse `nullable: true`.
+`Nullable` (published as `nullable`) says the declaration takes a `null` at the node. It is published
+only: nothing in the build reads it. A component definition sets it where its CRD says `nullable: true`,
+and at a node with no type below a property and its list items (go-kure/launcher#2069). A model input and
+a package input refuse `nullable: true`. A handler whose published schema says more than the build checks,
+as a component definition's does, declares `BuildPropertySchema` (`BuildSchemaProvider`), and every read
+of the build goes through `BuildSchema`.
 
 `BoundedBy` (published as `boundedBy`) names the refusal classes an authored value at a property
 can cause under the environment policy, and never the limit. Nothing reads it to accept or refuse

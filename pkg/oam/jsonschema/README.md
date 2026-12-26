@@ -98,15 +98,13 @@ On a property:
 | `x-launcher-of-optional` | `OfOptional`, on a `string` with `of`: the trait can do without the class. Unwritten on a profile that lists no class of the kind, the property stays out; a written name, and classes with no default, are held as without it |
 | `x-launcher-enabled-by-default` | `EnabledByDefault`: the object is a feature that its `enabled` property switches, and the value is the switch while nobody writes it |
 
-`Nullable` has no key of its own: a `type` the node has also lists `"null"`, and so does the alias `enum` of a
-class that declares no `Enum` of its own.
-An `enum` the node declares is written as declared, so it still refuses a `null` it does not list. Otherwise
-the node is not refused a `null` where it is required or a list item, and a `null` written there counts as
-the key being set. The key groups of a `Nullable` object hold only where an object is written.
+`Nullable` has no key of its own: a `type` the node has also lists `"null"`, and a node of no type is not
+refused a `null` where it is required or a list item. An `enum` and the rules about keys are written as for
+any other node.
 
 Two rules read more than what is written. An exclusive group counts a feature while it is on: written
 `enabled: true`, or on by default and not written `enabled: false`. A conditional requirement whose `const` is the key's default holds
-while the key is not written, or is written `null` where it is not `Nullable`.
+while the key is not written, or is written `null`.
 
 A number in `default`, `enum` or a condition's `const` is a `json.Number`, so that it keeps its exact text. A caller
 that writes the schema as YAML uses `sigs.k8s.io/yaml`, which goes through JSON and writes a number (an integer
@@ -136,3 +134,5 @@ The schema **accepts** what launcher refuses:
 | an unsigned integer above `math.MaxInt` | launcher cannot hold it; the schema states no bound |
 | a wrong value, or a second key of a group, under a key in another letter case on such an object | the schema sees a key the object leaves open |
 | `ReadWriteMany` in `accessModes` beside a StorageClass `class` alias other than `shared` | launcher refuses the pair; the schema states no rule between the two keys |
+| a value outside a set (`enum`) of a component definition's CRD | a definition publishes no set; the CRD's own check refuses it |
+| `null` at a `Nullable` required property, or as an item of a list property | the build does not read `Nullable` |

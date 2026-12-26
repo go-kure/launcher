@@ -72,6 +72,25 @@ type PropertySchemaProvider interface {
 	PropertySchema() map[string]PropertySchema
 }
 
+// BuildSchemaProvider is an optional interface of a PropertySchemaProvider whose
+// published schema says more than the build checks: a component definition
+// publishes its CRD to full depth and leaves what is below the top level to the
+// CRD's own check (go-kure/launcher#2069). Every read of the build goes through
+// BuildSchema.
+type BuildSchemaProvider interface {
+	PropertySchemaProvider
+	BuildPropertySchema() map[string]PropertySchema
+}
+
+// BuildSchema returns the schema the build reads of p: BuildPropertySchema where p
+// declares it, PropertySchema otherwise.
+func BuildSchema(p PropertySchemaProvider) map[string]PropertySchema {
+	if b, ok := p.(BuildSchemaProvider); ok {
+		return b.BuildPropertySchema()
+	}
+	return p.PropertySchema()
+}
+
 // ExclusivePropertiesProvider is an optional interface implemented by a handler or
 // lowering rule whose top-level properties hold an "exactly one of" or "at most one
 // of" rule: PropertySchema.Exclusive for the top level, which is a map with no node

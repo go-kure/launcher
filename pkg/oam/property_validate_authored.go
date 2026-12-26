@@ -262,7 +262,7 @@ func validateAuthoredComponentAgainst(handler ComponentHandler, props map[string
 	if !ok {
 		return nil
 	}
-	return validateAuthoredTopLevel(withObjectProperties(handler, p.PropertySchema()), topGroups(handler), props, path)
+	return validateAuthoredTopLevel(withObjectProperties(handler, BuildSchema(p)), topGroups(handler), props, path)
 }
 
 // unsupportedFieldHinter is implemented by a component handler, a component
@@ -367,10 +367,8 @@ func ValidateTraitProperties(handler TraitHandler, props map[string]any) (map[st
 	if err := validateAuthoredAgainst(handler, out, "properties"); err != nil {
 		return nil, err
 	}
-	var schema map[string]PropertySchema
 	if p, ok := handler.(PropertySchemaProvider); ok {
-		schema = p.PropertySchema()
-		groups := topGroups(handler)
+		schema, groups := BuildSchema(p), topGroups(handler)
 		if err := checkExclusive(groups.exclusive, schema, out, true, "properties"); err != nil {
 			return nil, err
 		}
@@ -379,7 +377,7 @@ func ValidateTraitProperties(handler TraitHandler, props map[string]any) (map[st
 		}
 	}
 	for key, value := range out {
-		if isNullValue(value) && !schema[key].Nullable {
+		if isNullValue(value) {
 			delete(out, key)
 		}
 	}
@@ -406,7 +404,7 @@ func ValidateInputValues(schema map[string]PropertySchema, groups []ExclusiveGro
 		return nil, locate(err, prefix, PropertyError{})
 	}
 	for key, value := range out {
-		if isNullValue(value) && !schema[key].Nullable {
+		if isNullValue(value) {
 			delete(out, key)
 		}
 	}
@@ -422,7 +420,7 @@ func validateAuthoredAgainst(handler any, props map[string]any, path string) err
 	if !ok {
 		return nil
 	}
-	return validateAuthoredTopLevel(p.PropertySchema(), topGroups(handler), props, path)
+	return validateAuthoredTopLevel(BuildSchema(p), topGroups(handler), props, path)
 }
 
 // validateAuthoredProperties is validateProperties for an authored document: it

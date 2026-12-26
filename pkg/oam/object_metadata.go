@@ -211,7 +211,7 @@ func withObjectMetadata(component Component, handler ComponentHandler, selectors
 			if raw, has := component.Properties[property]; !has || isNullValue(raw) {
 				continue
 			}
-			if _, own := p.PropertySchema()[property]; !own {
+			if _, own := BuildSchema(p)[property]; !own {
 				return component, errors.Errorf("%s is not supported on Component Kind %q: it sets the %s of the one object of a kind component, and this Component Kind generates no single object named after the component",
 					property, component.Type, property)
 			}

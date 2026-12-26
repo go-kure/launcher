@@ -1432,7 +1432,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 		// except a reserved value the rule recorded with Component.RenderReserved while
 		// it still holds the recorded value.
 		if p, ok := handler.(PropertySchemaProvider); ok && !component.synthesized {
-			if err := enforcePlatformReserved(p.PropertySchema(), component.Properties, component.rendered, "properties", PropertyError{Position: "component", Component: component.Name}); err != nil {
+			if err := enforcePlatformReserved(BuildSchema(p), component.Properties, component.rendered, "properties", PropertyError{Position: "component", Component: component.Name}); err != nil {
 				return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
 			}
 		}
@@ -2026,7 +2026,7 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			// The handler's key groups are held to the schema as declared before
 			// anything below reads the trait's values or fills a class into them.
 			if p, ok := handler.(PropertySchemaProvider); ok {
-				if err := checkObjectGroups(p.PropertySchema(), topGroups(p), "properties"); err != nil {
+				if err := checkObjectGroups(BuildSchema(p), topGroups(p), "properties"); err != nil {
 					return nil, &TransformError{
 						Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
 						Cause:   err,
@@ -2063,14 +2063,14 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				// before a class is filled in. Only a value the trait itself recorded
 				// (Trait.RenderReserved) is exempt.
 				if p, ok := handler.(PropertySchemaProvider); ok {
-					if err := enforcePlatformReserved(p.PropertySchema(), trait.Properties, trait.rendered, "properties", PropertyError{Position: "trait", Component: entry.component.Name, Trait: trait.Type}); err != nil {
+					if err := enforcePlatformReserved(BuildSchema(p), trait.Properties, trait.rendered, "properties", PropertyError{Position: "trait", Component: entry.component.Name, Trait: trait.Type}); err != nil {
 						return nil, &TransformError{
 							Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
 							Cause:   err,
 						}
 					}
 					// Nested Required (go-kure/launcher#765).
-					if err := checkNestedRequired(p.PropertySchema(), topGroups(p), resolved.Properties, "properties"); err != nil {
+					if err := checkNestedRequired(BuildSchema(p), topGroups(p), resolved.Properties, "properties"); err != nil {
 						return nil, &TransformError{
 							Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
 							Cause:   err,
@@ -2082,7 +2082,7 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				// schema-less rule may have copied an authored reserved value into it.
 				// Its Properties are final, so they are checked as they stand, a value
 				// the rule recorded with Trait.RenderReserved exempt.
-				if err := enforcePlatformReserved(p.PropertySchema(), trait.Properties, trait.rendered, "properties", PropertyError{Position: "trait", Component: entry.component.Name, Trait: trait.Type}); err != nil {
+				if err := enforcePlatformReserved(BuildSchema(p), trait.Properties, trait.rendered, "properties", PropertyError{Position: "trait", Component: entry.component.Name, Trait: trait.Type}); err != nil {
 					return nil, &TransformError{
 						Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
 						Cause:   err,
@@ -2101,20 +2101,12 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			// other trait reads them, so the values spare none its classes, and a
 			// trait that cannot do without a class takes it all the same.
 			literal := trait.Type == "secret" && resolved.literal != nil
-			if p, ok := handler.(PropertySchemaProvider); ok {
-				if err := refuseNullableTraitProperty(p.PropertySchema()); err != nil {
-					return nil, &TransformError{
-						Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
-						Cause:   err,
-					}
-				}
-			}
 			if p, ok := handler.(PropertySchemaProvider); ok && (required != "" || (!conditional && !literal)) {
 				var err error
 				owner := classOwner{component: entry.component.Name, trait: trait.Type}
 				var classes map[string]ClusterClass
 				var aliases map[string]string
-				schema := p.PropertySchema()
+				schema := BuildSchema(p)
 				if resolved, classes, aliases, err = t.resolveTraitClasses(owner, resolved, schema, nil, ctx, rec); err == nil && required != "" {
 					if _, found := classes[required]; !found {
 						err = noClassToTake(required, schema[required])

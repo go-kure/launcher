@@ -3,16 +3,18 @@ package definition_test
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
+	"math"
+	"os"
 	"testing"
 
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/definition"
 )
 
-// The tests in this file hold what a definition answers where a null, an exact
-// number or a key's letter case decides (go-kure/launcher#2069). The CRD is a
-// made-up Gadget with a required and an optional field of each nullability.
+// The tests in this file hold that publishing a definition's CRD to full depth
+// changes nothing a build does (go-kure/launcher#2069). The CRD is a made-up
+// Gadget with the nodes where a null, an exact number, a set, a Go value or a
+// key's letter case decides.
 
 const depthCRD = `apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
@@ -50,7 +52,13 @@ spec:
                   byKey: {type: object, additionalProperties: {x-kubernetes-preserve-unknown-fields: true}}
                   bag: {x-kubernetes-preserve-unknown-fields: true, additionalProperties: {type: string}}
                   either: {type: string, x-kubernetes-int-or-string: true, enum: ["A"]}
+                  port: {x-kubernetes-int-or-string: true}
+                  choice: {x-kubernetes-int-or-string: true, enum: [a, 1]}
                   big: {type: integer, enum: [1000000000000000100]}
+                  huge: {type: integer, enum: [1, 18446744073709551615]}
+                  count: {type: integer, enum: [1, 2]}
+                  odd: {type: integer, enum: [1, a]}
+                  ratio: {type: number}
                   mark: {type: string, enum: ["\uFFFD"]}
                   object: {type: object, properties: {plain: {type: integer}}}
                   text: {type: string}
@@ -124,131 +132,164 @@ func buildDepth(t *testing.T, h *definition.Handler, emitted bool, props map[str
 	return string(object.Spec), nil
 }
 
-// A node the CRD leaves without a type, and a value the CRD takes by converting
-// it, build what they built before the depth was published.
-func TestDepth_OpenNodes(t *testing.T) {
-	h := loadDepth(t)
-	type m = map[string]any
-	const base = `"required":"s","requiredNullable":"r"`
-	for _, c := range []struct {
-		name  string
-		props m
-		want  string
-	}{
-		{"null under no type", m{"nested": m{"any": nil}}, `{"nested":{"any":null},` + base + `}`},
-		{"null item under no type", m{"nested": m{"anys": []any{nil}}}, `{"nested":{"anys":[null]},` + base + `}`},
-		{"null item of an inner list under no type", m{"lists": []any{[]any{nil}}}, `{"lists":[[null]],` + base + `}`},
-		{"null map value under no type", m{"nested": m{"byKey": m{"k": nil}}}, `{"nested":{"byKey":{"k":null}},` + base + `}`},
-		{"null map value of the spec under no type", m{"byName": m{"k": nil}}, `{"byName":{"k":null},` + base + `}`},
-		{"map values beside no type", m{"nested": m{"bag": m{"k": "v"}}}, `{"nested":{"bag":{"k":"v"}},` + base + `}`},
-		{"a number on a node that is int-or-string beside its type", m{"nested": m{"either": int64(65)}},
-			`{"nested":{"either":65},` + base + `}`},
-		{"a float written as an integer of a set", m{"nested": m{"big": float64(1000000000000000100)}},
-			`{"nested":{"big":1000000000000000100},` + base + `}`},
-		{"a byte string written as a member of a set", m{"nested": m{"mark": "\xff"}},
-			"{\"nested\":{\"mark\":\"\uFFFD\"}," + base + "}"},
-	} {
-		for _, emitted := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/emitted=%v", c.name, emitted), func(t *testing.T) {
-				props := m{"requiredNullable": "r", "required": "s"}
-				for key, value := range c.props {
-					props[key] = value
-				}
-				got, err := buildDepth(t, h, emitted, props)
-				if err != nil {
-					t.Fatalf("refused: %v", err)
-				}
-				if got != c.want {
-					t.Errorf("spec = %s, want %s", got, c.want)
-				}
-			})
-		}
-	}
-}
+// wired is a Go string that writes itself as other text.
+type wired string
 
-// A lowering rule hands a definition kind decoded values: a Go value below the
-// top level of the spec is refused, as one at the top level is.
-func TestDepth_EmittedGoValues(t *testing.T) {
+func (wired) MarshalJSON() ([]byte, error) { return []byte(`"wire"`), nil }
+
+// TestDepth_BuildsAsOnMain holds the schema the build reads of the Gadget, and
+// what each input below builds or how it is refused, authored and as a lowering
+// rule emits it, to testdata/depth_builds.json. The file was written by the code
+// that published the top level only.
+func TestDepth_BuildsAsOnMain(t *testing.T) {
 	h := loadDepth(t)
 	type m = map[string]any
+	nested := func(key string, value any) m { return m{"nested": m{key: value}} }
 	text := "s"
-	for _, c := range []struct {
-		name  string
-		value m
-		path  string
-	}{
-		{"a struct", m{"object": struct {
+	cases := map[string]m{
+		// Nodes of no type, and the values the CRD takes by converting them.
+		"null under no type":                         nested("any", nil),
+		"null item under no type":                    nested("anys", []any{nil}),
+		"null item of an inner list under no type":   {"lists": []any{[]any{nil}}},
+		"null map value under no type":               nested("byKey", m{"k": nil}),
+		"null map value of the spec under no type":   {"byName": m{"k": nil}},
+		"map values beside no type":                  nested("bag", m{"k": "v"}),
+		"int-or-string beside a type, a number":      nested("either", int64(65)),
+		"int-or-string beside a type, near":          nested("either", 1.0000000001),
+		"int-or-string beside a type, json.Number":   nested("either", json.Number("7")),
+		"a byte string written as a member":          nested("mark", "\xff"),
+		"a named string that writes itself":          nested("text", wired("raw")),
+		"int-or-string, near integer":                nested("port", 1.0000000001),
+		"int-or-string, half":                        nested("port", 1.5),
+		"int-or-string, float32":                     nested("port", float32(2)),
+		"int-or-string, 1e19":                        nested("port", 1e19),
+		"int-or-string, MaxInt64 as a float":         nested("port", float64(math.MaxInt64)),
+		"int-or-string, 1e300":                       nested("port", 1e300),
+		"int-or-string, MaxUint64":                   nested("port", uint64(math.MaxUint64)),
+		"int-or-string, json.Number":                 nested("port", json.Number("7")),
+		"int-or-string set, a number":                nested("choice", int64(1)),
+		"int-or-string set, a string":                nested("choice", "a"),
+		"int-or-string set, near":                    nested("choice", 1.0000000001),
+		"integer set, a float written as a member":   nested("big", float64(1000000000000000100)),
+		"integer set with a member past int64":       nested("huge", int64(1)),
+		"integer set, near":                          nested("count", 1.0000000001),
+		"integer set, half":                          nested("count", 1.5),
+		"integer set with a string member, a number": nested("odd", int64(1)),
+		"integer set with a string member, a string": nested("odd", "a"),
+		"integer, near":                              nested("plain", 1.0000000001),
+		"integer, 1e19":                              nested("plain", 1e19),
+		"integer, json.Number":                       nested("plain", json.Number("7")),
+		"integer, exact":                             nested("plain", int64(9007199254740993)),
+		"number, 1e19":                               nested("ratio", 1e19),
+		"number, json.Number":                        nested("ratio", json.Number("7")),
+
+		// Nulls and letter case.
+		"required null":                     {"required": nil},
+		"required nullable null":            {"requiredNullable": nil},
+		"optional null":                     {"optional": nil},
+		"optional nullable null":            {"optionalNullable": nil},
+		"optional nullable null with a set": {"set": nil},
+		"nullable array item":               {"items": []any{"a", nil}},
+		"nested null":                       nested("plain", nil),
+		"nested nullable null":              nested("nullable", nil),
+		"nested null with a set":            nested("set", nil),
+		"a key in another letter case":      nested("Plain", 1),
+		"a null key in another letter case": nested("Nullable", nil),
+		"a field the CRD does not declare":  nested("other", "x"),
+		"a value of the wrong type":         nested("plain", "x"),
+		"a value outside a set":             {"set": "c"},
+
+		// Go values a lowering rule can hand over.
+		"a struct": nested("object", struct {
 			Plain int `json:"plain"`
-		}{1}}, "properties.nested.object"},
-		{"a pointer", m{"text": &text}, "properties.nested.text"},
-		{"a byte slice", m{"text": []byte("s")}, "properties.nested.text"},
-		{"an int-keyed map", m{"byKey": map[int]any{1: "a"}}, "properties.nested.byKey"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			got, err := buildDepth(t, h, true, m{"requiredNullable": "r", "required": "s", "nested": c.value})
-			if err == nil {
-				t.Fatalf("built %s", got)
+		}{1}),
+		"a pointer":        nested("text", &text),
+		"a byte slice":     nested("text", []byte("s")),
+		"an int-keyed map": nested("byKey", map[int]any{1: "a"}),
+	}
+
+	got := map[string]any{"build schema": oam.BuildSchema(h)}
+	for name, extra := range cases {
+		for _, emitted := range []bool{false, true} {
+			props := m{"requiredNullable": "r", "required": "s"}
+			for key, value := range extra {
+				props[key] = value
 			}
-			if !strings.Contains(err.Error(), c.path) {
-				t.Errorf("error %q does not name %q", err, c.path)
+			result, err := buildDepth(t, h, emitted, props)
+			if err != nil {
+				result = "refused: " + err.Error()
 			}
-		})
+			got[fmt.Sprintf("%s, emitted=%v", name, emitted)] = result
+		}
+	}
+	data, err := json.MarshalIndent(got, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const golden = "testdata/depth_builds.json"
+	if os.Getenv("UPDATE_DEFINITION_GOLDEN") != "" {
+		if err := os.WriteFile(golden, append(data, '\n'), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &want); err != nil {
+		t.Fatal(err)
+	}
+	if len(want) != len(got) {
+		t.Errorf("%d results, %s holds %d", len(got), golden, len(want))
+	}
+	for name, value := range got {
+		if a, b := compactJSON(t, value), compactJSON(t, want[name]); a != b {
+			t.Errorf("%s:\n got %s\nwant %s", name, a, b)
+		}
 	}
 }
 
-func TestDepth_Nulls(t *testing.T) {
-	h := loadDepth(t)
-	type m = map[string]any
-	with := func(extra m) m {
-		props := m{"requiredNullable": "r", "required": "s"}
-		for key, value := range extra {
-			props[key] = value
+// compactJSON writes value with sorted keys and no indentation.
+func compactJSON(t *testing.T, value any) string {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded any
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	data, err = json.Marshal(decoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// TestDepth_PublishesOddNodes holds what a form is told of the nodes no shipped
+// CRD has: a node of no type takes a null from the second level on, and no
+// definition publishes a set.
+func TestDepth_PublishesOddNodes(t *testing.T) {
+	schema := loadDepth(t).PropertySchema()
+	nested := schema["nested"].Properties
+	for path, node := range map[string]oam.PropertySchema{
+		"nested.any":      nested["any"],
+		"nested.anys[]":   *nested["anys"].Items,
+		"lists[][]":       *schema["lists"].Items.Items,
+		"nested.byKey.*":  *nested["byKey"].AdditionalPropertiesSchema,
+		"byName.*":        *schema["byName"].AdditionalPropertiesSchema,
+		"items[]":         *schema["items"].Items,
+		"nested.nullable": nested["nullable"],
+	} {
+		if !node.Nullable {
+			t.Errorf("%s is not published nullable", path)
 		}
-		return props
 	}
-	const base = `"required":"s","requiredNullable":"r"`
-	cases := []struct {
-		name  string
-		props m
-		// authored and emitted are the spec built, or a text the refusal holds.
-		authored, emitted string
-	}{
-		{"required null", with(m{"required": nil}), `"required" is required`, `"required" is required`},
-		// An authored null under a nullable key is the object's; an emitted one is
-		// a key the rule did not fill.
-		{"optional nullable null", with(m{"optionalNullable": nil}), `{"optionalNullable":null,` + base + `}`, `{` + base + `}`},
-		{"optional null", with(m{"optional": nil}), `optional`, `{` + base + `}`},
-		{"optional nullable null with a set", with(m{"set": nil}), `set`, `{` + base + `}`},
-		{"nested nullable null", with(m{"nested": m{"nullable": nil}}), `{"nested":{"nullable":null},` + base + `}`, `{"nested":{"nullable":null},` + base + `}`},
-		{"nested null with a set", with(m{"nested": m{"set": nil}}), `set`, `set`},
-		{"a number stays exact", with(m{"nested": m{"plain": int64(9007199254740993)}}),
-			`{"nested":{"plain":9007199254740993},` + base + `}`, `{"nested":{"plain":9007199254740993},` + base + `}`},
-		{"a key in another letter case", with(m{"nested": m{"Plain": 1}}), `Plain`, `Plain`},
-		// What the published depth newly accepts.
-		{"required nullable null", with(m{"requiredNullable": nil}),
-			`{"required":"s","requiredNullable":null}`, `{"required":"s","requiredNullable":null}`},
-		{"nullable array element", with(m{"items": []any{"a", nil}}), `{"items":["a",null],` + base + `}`, `{"items":["a",null],` + base + `}`},
-		{"nested null", with(m{"nested": m{"plain": nil}}), `{"nested":{},` + base + `}`, `{"nested":{},` + base + `}`},
-	}
-	for _, c := range cases {
-		for _, route := range []struct {
-			name    string
-			emitted bool
-			want    string
-		}{{"authored", false, c.authored}, {"emitted", true, c.emitted}} {
-			t.Run(c.name+"/"+route.name, func(t *testing.T) {
-				got, err := buildDepth(t, h, route.emitted, c.props)
-				switch built := strings.HasPrefix(route.want, "{"); {
-				case built && err != nil:
-					t.Errorf("refused: %v", err)
-				case built && got != route.want:
-					t.Errorf("spec = %s, want %s", got, route.want)
-				case !built && err == nil:
-					t.Errorf("built %s, want a refusal holding %q", got, route.want)
-				case !built && !strings.Contains(err.Error(), route.want):
-					t.Errorf("error %q does not hold %q", err, route.want)
-				}
-			})
+	for path, node := range map[string]oam.PropertySchema{"set": schema["set"], "nested.choice": nested["choice"]} {
+		if node.Enum != nil {
+			t.Errorf("%s publishes the set %v", path, node.Enum)
 		}
 	}
 }

@@ -1,0 +1,794 @@
+{
+  "mariadb-connection": {
+    "database": {
+      "type": "string"
+    },
+    "healthCheck": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "host": {
+      "type": "string"
+    },
+    "mariaDbRef": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "maxScaleRef": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "passwordSecretKeyRef": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "port": {
+      "type": "integer"
+    },
+    "secretName": {
+      "type": "string"
+    },
+    "secretTemplate": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "serviceName": {
+      "type": "string"
+    },
+    "tlsClientCertSecretRef": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "username": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "mariadb-database": {
+    "characterSet": {
+      "type": "string"
+    },
+    "cleanupPolicy": {
+      "type": "string"
+    },
+    "collate": {
+      "type": "string"
+    },
+    "mariaDbRef": {
+      "type": "object",
+      "required": true,
+      "additionalProperties": true
+    },
+    "name": {
+      "type": "string"
+    },
+    "requeueInterval": {
+      "type": "string"
+    },
+    "retryInterval": {
+      "type": "string"
+    }
+  },
+  "mariadb-externalmariadb": {
+    "connection": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "host": {
+      "type": "string",
+      "required": true
+    },
+    "image": {
+      "type": "string",
+      "boundedBy": [
+        "registry"
+      ]
+    },
+    "imagePullPolicy": {
+      "type": "string"
+    },
+    "imagePullSecrets": {
+      "type": "array"
+    },
+    "inheritMetadata": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "passwordSecretKeyRef": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "port": {
+      "type": "integer"
+    },
+    "tls": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "username": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "mariadb-grant": {
+    "cleanupPolicy": {
+      "type": "string"
+    },
+    "database": {
+      "type": "string"
+    },
+    "grantOption": {
+      "type": "boolean"
+    },
+    "host": {
+      "type": "string"
+    },
+    "mariaDbRef": {
+      "type": "object",
+      "required": true,
+      "additionalProperties": true
+    },
+    "privileges": {
+      "type": "array",
+      "required": true
+    },
+    "requeueInterval": {
+      "type": "string"
+    },
+    "retryInterval": {
+      "type": "string"
+    },
+    "table": {
+      "type": "string"
+    },
+    "username": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "mariadb-pointintimerecovery": {
+    "archiveTimeout": {
+      "type": "string"
+    },
+    "compression": {
+      "type": "string"
+    },
+    "compressionThreads": {
+      "type": "integer"
+    },
+    "physicalBackupRef": {
+      "type": "object",
+      "required": true,
+      "additionalProperties": true
+    },
+    "storage": {
+      "type": "object",
+      "required": true,
+      "additionalProperties": true
+    },
+    "strictMode": {
+      "type": "boolean"
+    }
+  },
+  "mariadb-user": {
+    "cleanupPolicy": {
+      "type": "string"
+    },
+    "host": {
+      "type": "string"
+    },
+    "mariaDbRef": {
+      "type": "object",
+      "required": true,
+      "additionalProperties": true
+    },
+    "maxUserConnections": {
+      "type": "integer"
+    },
+    "name": {
+      "type": "string"
+    },
+    "passwordHashSecretKeyRef": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "passwordPlugin": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "passwordSecretKeyRef": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "requeueInterval": {
+      "type": "string"
+    },
+    "require": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "retryInterval": {
+      "type": "string"
+    }
+  },
+  "nfd-node-feature-rule": {
+    "rules": {
+      "type": "array",
+      "required": true
+    }
+  },
+  "vm-node-scrape": {
+    "authorization": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "basicAuth": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "bearerTokenFile": {
+      "type": "string"
+    },
+    "bearerTokenSecret": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "follow_redirects": {
+      "type": "boolean"
+    },
+    "honorLabels": {
+      "type": "boolean"
+    },
+    "honorTimestamps": {
+      "type": "boolean"
+    },
+    "interval": {
+      "type": "string"
+    },
+    "jobLabel": {
+      "type": "string"
+    },
+    "max_scrape_size": {
+      "type": "string"
+    },
+    "metricRelabelConfigs": {
+      "type": "array"
+    },
+    "oauth2": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "path": {
+      "type": "string"
+    },
+    "port": {
+      "type": "string"
+    },
+    "proxyURL": {
+      "type": "string"
+    },
+    "relabelConfigs": {
+      "type": "array"
+    },
+    "sampleLimit": {
+      "type": "integer"
+    },
+    "scheme": {
+      "type": "string"
+    },
+    "scrapeClass": {
+      "type": "string"
+    },
+    "scrapeTimeout": {
+      "type": "string"
+    },
+    "scrape_interval": {
+      "type": "string"
+    },
+    "selector": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "seriesLimit": {
+      "type": "integer"
+    },
+    "targetLabels": {
+      "type": "array"
+    },
+    "tlsConfig": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "vm_scrape_params": {
+      "type": "object",
+      "additionalProperties": true,
+      "boundedBy": [
+        "explicit-secret"
+      ]
+    }
+  },
+  "vm-pod-scrape": {
+    "attach_metadata": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "jobLabel": {
+      "type": "string"
+    },
+    "namespaceSelector": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "podMetricsEndpoints": {
+      "type": "array",
+      "required": true,
+      "boundedBy": [
+        "explicit-secret"
+      ]
+    },
+    "podTargetLabels": {
+      "type": "array"
+    },
+    "sampleLimit": {
+      "type": "integer"
+    },
+    "scrapeClass": {
+      "type": "string"
+    },
+    "selector": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "seriesLimit": {
+      "type": "integer"
+    }
+  },
+  "vm-probe": {
+    "authorization": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "basicAuth": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "bearerTokenFile": {
+      "type": "string"
+    },
+    "bearerTokenSecret": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "follow_redirects": {
+      "type": "boolean"
+    },
+    "honorLabels": {
+      "type": "boolean"
+    },
+    "honorTimestamps": {
+      "type": "boolean"
+    },
+    "interval": {
+      "type": "string"
+    },
+    "jobName": {
+      "type": "string"
+    },
+    "max_scrape_size": {
+      "type": "string"
+    },
+    "metricRelabelConfigs": {
+      "type": "array"
+    },
+    "module": {
+      "type": "string"
+    },
+    "oauth2": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "path": {
+      "type": "string"
+    },
+    "proxyURL": {
+      "type": "string"
+    },
+    "sampleLimit": {
+      "type": "integer"
+    },
+    "scheme": {
+      "type": "string"
+    },
+    "scrapeClass": {
+      "type": "string"
+    },
+    "scrapeTimeout": {
+      "type": "string"
+    },
+    "scrape_interval": {
+      "type": "string"
+    },
+    "seriesLimit": {
+      "type": "integer"
+    },
+    "targets": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "tlsConfig": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "vmProberSpec": {
+      "type": "object",
+      "required": true,
+      "additionalProperties": true
+    },
+    "vm_scrape_params": {
+      "type": "object",
+      "additionalProperties": true,
+      "boundedBy": [
+        "explicit-secret"
+      ]
+    }
+  },
+  "vm-rule": {
+    "groups": {
+      "type": "array",
+      "required": true,
+      "boundedBy": [
+        "explicit-secret"
+      ]
+    }
+  },
+  "vm-scrape-config": {
+    "authorization": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "azureSDConfigs": {
+      "type": "array"
+    },
+    "basicAuth": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "bearerTokenFile": {
+      "type": "string"
+    },
+    "bearerTokenSecret": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "consulAgentSDConfigs": {
+      "type": "array"
+    },
+    "consulSDConfigs": {
+      "type": "array"
+    },
+    "digitalOceanSDConfigs": {
+      "type": "array"
+    },
+    "dnsSDConfigs": {
+      "type": "array"
+    },
+    "dockerSDConfigs": {
+      "type": "array"
+    },
+    "dockerSwarmSDConfigs": {
+      "type": "array"
+    },
+    "ec2SDConfigs": {
+      "type": "array"
+    },
+    "eurekaSDConfigs": {
+      "type": "array"
+    },
+    "fileSDConfigs": {
+      "type": "array"
+    },
+    "follow_redirects": {
+      "type": "boolean"
+    },
+    "gceSDConfigs": {
+      "type": "array"
+    },
+    "hetznerSDConfigs": {
+      "type": "array"
+    },
+    "honorLabels": {
+      "type": "boolean"
+    },
+    "honorTimestamps": {
+      "type": "boolean"
+    },
+    "httpSDConfigs": {
+      "type": "array"
+    },
+    "interval": {
+      "type": "string"
+    },
+    "kubernetesSDConfigs": {
+      "type": "array"
+    },
+    "kumaSDConfigs": {
+      "type": "array"
+    },
+    "marathonSDConfigs": {
+      "type": "array"
+    },
+    "max_scrape_size": {
+      "type": "string"
+    },
+    "metricRelabelConfigs": {
+      "type": "array"
+    },
+    "nomadSDConfigs": {
+      "type": "array"
+    },
+    "oauth2": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "openstackSDConfigs": {
+      "type": "array"
+    },
+    "ovhcloudSDConfigs": {
+      "type": "array"
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "path": {
+      "type": "string"
+    },
+    "proxyURL": {
+      "type": "string"
+    },
+    "puppetDBSDConfigs": {
+      "type": "array"
+    },
+    "relabelConfigs": {
+      "type": "array"
+    },
+    "sampleLimit": {
+      "type": "integer"
+    },
+    "scheme": {
+      "type": "string"
+    },
+    "scrapeClass": {
+      "type": "string"
+    },
+    "scrapeTimeout": {
+      "type": "string"
+    },
+    "scrape_interval": {
+      "type": "string"
+    },
+    "seriesLimit": {
+      "type": "integer"
+    },
+    "staticConfigs": {
+      "type": "array"
+    },
+    "tlsConfig": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "vm_scrape_params": {
+      "type": "object",
+      "additionalProperties": true,
+      "boundedBy": [
+        "explicit-secret"
+      ]
+    },
+    "vultrSDConfigs": {
+      "type": "array"
+    },
+    "yandexCloudSDConfigs": {
+      "type": "array"
+    }
+  },
+  "vm-service-scrape": {
+    "attach_metadata": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "discoveryRole": {
+      "type": "string"
+    },
+    "endpoints": {
+      "type": "array",
+      "required": true,
+      "boundedBy": [
+        "explicit-secret"
+      ]
+    },
+    "jobLabel": {
+      "type": "string"
+    },
+    "namespaceSelector": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "podTargetLabels": {
+      "type": "array"
+    },
+    "sampleLimit": {
+      "type": "integer"
+    },
+    "scrapeClass": {
+      "type": "string"
+    },
+    "selector": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "seriesLimit": {
+      "type": "integer"
+    },
+    "targetLabels": {
+      "type": "array"
+    }
+  },
+  "vm-static-scrape": {
+    "jobName": {
+      "type": "string"
+    },
+    "sampleLimit": {
+      "type": "integer"
+    },
+    "scrapeClass": {
+      "type": "string"
+    },
+    "seriesLimit": {
+      "type": "integer"
+    },
+    "targetEndpoints": {
+      "type": "array",
+      "required": true,
+      "boundedBy": [
+        "explicit-secret"
+      ]
+    }
+  },
+  "vm-user": {
+    "access_log": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "bearerToken": {
+      "type": "string",
+      "boundedBy": [
+        "explicit-secret"
+      ]
+    },
+    "default_url": {
+      "type": "array"
+    },
+    "disable_secret_creation": {
+      "type": "boolean"
+    },
+    "discover_backend_ips": {
+      "type": "boolean"
+    },
+    "drop_src_path_prefix_parts": {
+      "type": "integer"
+    },
+    "dump_request_on_errors": {
+      "type": "boolean"
+    },
+    "generatePassword": {
+      "type": "boolean"
+    },
+    "headers": {
+      "type": "array",
+      "boundedBy": [
+        "explicit-secret"
+      ]
+    },
+    "ip_filters": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "jwt": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "load_balancing_policy": {
+      "type": "string"
+    },
+    "managedMetadata": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "max_concurrent_requests": {
+      "type": "integer"
+    },
+    "metric_labels": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "name": {
+      "type": "string"
+    },
+    "password": {
+      "type": "string",
+      "boundedBy": [
+        "explicit-secret"
+      ]
+    },
+    "passwordRef": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "response_headers": {
+      "type": "array",
+      "boundedBy": [
+        "explicit-secret"
+      ]
+    },
+    "retry_status_codes": {
+      "type": "array"
+    },
+    "targetRefs": {
+      "type": "array",
+      "required": true,
+      "boundedBy": [
+        "explicit-secret"
+      ]
+    },
+    "tlsConfig": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "tokenRef": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "useLegacyNaming": {
+      "type": "boolean"
+    },
+    "username": {
+      "type": "string"
+    }
+  },
+  "volume-snapshot": {
+    "source": {
+      "type": "object",
+      "required": true,
+      "additionalProperties": true
+    },
+    "volumeSnapshotClassName": {
+      "type": "string"
+    }
+  },
+  "volume-snapshot-class": {
+    "deletionPolicy": {
+      "type": "string",
+      "required": true
+    },
+    "driver": {
+      "type": "string",
+      "required": true
+    },
+    "parameters": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  }
+}

@@ -133,7 +133,7 @@ func TestBuildCommand_ComponentDefinitionRefusals(t *testing.T) {
 		{"unknown top-level field", editIn(t, "app.yaml", "      mode: batch\n", "      mode: batch\n      bogus: 1\n"), "bogus"},
 		{"unknown nested field", editIn(t, "app.yaml", "        cpu: 500m\n", "        cpu: 500m\n        bogusNested: 1\n"), "spec.resources.bogusNested"},
 		{"wrong type", editIn(t, "app.yaml", "parallelism: 4", "parallelism: many"), "parallelism"},
-		{"wrong type in an array element", editIn(t, "app.yaml", "value: yesterday", "value: 7"), "properties.env[0].value"},
+		{"wrong type in an array element", editIn(t, "app.yaml", "value: yesterday", "value: 7"), "spec.env[0].value"},
 		{"missing required field", editIn(t, "app.yaml", "      image: registry.example.com/reports:1.4.2\n", ""), "image"},
 		{"value outside the enum", editIn(t, "app.yaml", "mode: batch", "mode: cobol"), "spec.mode"},
 		{"value outside a bound", editIn(t, "app.yaml", "parallelism: 4", "parallelism: 100"), "spec.parallelism"},

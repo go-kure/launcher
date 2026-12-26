@@ -1861,7 +1861,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			// unchecked, so its output stays authored and is checked downstream.
 			p, declaresSchema := rule.(PropertySchemaProvider)
 			if declaresSchema && !comp.synthesized {
-				if err := enforcePlatformReserved(p.PropertySchema(), comp.Properties, comp.rendered, "properties", PropertyError{Position: "component", Component: comp.Name}); err != nil {
+				if err := enforcePlatformReserved(BuildSchema(p), comp.Properties, comp.rendered, "properties", PropertyError{Position: "component", Component: comp.Name}); err != nil {
 					return false, steps, atOrigin(err, compOrigin)
 				}
 			}
@@ -2020,7 +2020,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			// anything below reads the trait's values or fills a class into them,
 			// as applyTraits holds a handler's (transform.go).
 			if declaresSchema {
-				if err := checkObjectGroups(p.PropertySchema(), topGroups(p), "properties"); err != nil {
+				if err := checkObjectGroups(BuildSchema(p), topGroups(p), "properties"); err != nil {
 					return false, steps, atOrigin(err, traitOrigin)
 				}
 			}
@@ -2039,11 +2039,11 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				// Trait.synthesized in applyTraits. Only the trait's own record
 				// (Trait.RenderReserved) is exempt.
 				if declaresSchema {
-					if err := enforcePlatformReserved(p.PropertySchema(), trait.Properties, trait.rendered, "properties", PropertyError{Position: "trait", Component: comp.Name, Trait: trait.Type}); err != nil {
+					if err := enforcePlatformReserved(BuildSchema(p), trait.Properties, trait.rendered, "properties", PropertyError{Position: "trait", Component: comp.Name, Trait: trait.Type}); err != nil {
 						return false, steps, atOrigin(err, traitOrigin)
 					}
 					// Nested Required, as applyTraits checks it (go-kure/launcher#765).
-					if err := checkNestedRequired(p.PropertySchema(), topGroups(p), trait.Properties, "properties"); err != nil {
+					if err := checkNestedRequired(BuildSchema(p), topGroups(p), trait.Properties, "properties"); err != nil {
 						return false, steps, atOrigin(err, traitOrigin)
 					}
 				}
@@ -2052,7 +2052,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				// schema-less rule may have copied an authored reserved value into it.
 				// Its Properties are final, so they are checked as they stand, a value
 				// the rule recorded with Trait.RenderReserved exempt.
-				if err := enforcePlatformReserved(p.PropertySchema(), trait.Properties, trait.rendered, "properties", PropertyError{Position: "trait", Component: comp.Name, Trait: trait.Type}); err != nil {
+				if err := enforcePlatformReserved(BuildSchema(p), trait.Properties, trait.rendered, "properties", PropertyError{Position: "trait", Component: comp.Name, Trait: trait.Type}); err != nil {
 					return false, steps, atOrigin(err, traitOrigin)
 				}
 			}
@@ -2061,12 +2061,9 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			var traitClasses map[string]ClusterClass
 			var traitAliases map[string]string
 			if declaresSchema {
-				err := refuseNullableTraitProperty(p.PropertySchema())
-				if err != nil {
-					return false, steps, atOrigin(err, traitOrigin)
-				}
+				var err error
 				if reader, ok := rule.(ClassAliasReader); ok && reader.ReadsClassAliases() {
-					written := PropertySchema{Type: PropertyTypeObject, Properties: p.PropertySchema()}
+					written := PropertySchema{Type: PropertyTypeObject, Properties: BuildSchema(p)}
 					// Nothing resolves a class by its own name for such a rule.
 					if err = refuseNestedNamedClass(written, "properties"); err == nil {
 						err = CheckClassAliases(written, resolvedTrait.Properties, "properties")
@@ -2074,7 +2071,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				} else {
 					owner := classOwner{component: comp.Name, trait: trait.Type}
 					narrower, _ := rule.(ClassTypeNarrower)
-					resolvedTrait, traitClasses, traitAliases, err = t.resolveTraitClasses(owner, resolvedTrait, p.PropertySchema(), narrower, ctx, inputSources)
+					resolvedTrait, traitClasses, traitAliases, err = t.resolveTraitClasses(owner, resolvedTrait, BuildSchema(p), narrower, ctx, inputSources)
 				}
 				if err != nil {
 					return false, steps, atOrigin(err, traitOrigin)
@@ -2579,7 +2576,7 @@ func (t *Transformer) enforceComponentReservations(comp *Component, path string,
 	if !ok {
 		return nil
 	}
-	return enforcePlatformReserved(p.PropertySchema(), comp.Properties, comp.rendered, path, where)
+	return enforcePlatformReserved(BuildSchema(p), comp.Properties, comp.rendered, path, where)
 }
 
 // enforceEmittedComponentReservations is the D3 check on the components one lowering
@@ -2620,7 +2617,7 @@ func (t *Transformer) enforceTraitReservations(trait *Trait, path string, where 
 	if !ok {
 		return nil
 	}
-	return enforcePlatformReserved(p.PropertySchema(), trait.Properties, trait.rendered, path, where)
+	return enforcePlatformReserved(BuildSchema(p), trait.Properties, trait.rendered, path, where)
 }
 
 // enforceEmittedTraitReservations is enforceEmittedComponentReservations for the
