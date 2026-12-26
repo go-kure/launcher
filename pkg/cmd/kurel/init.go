@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
+	"regexp"
 	"strings"
 	"testing/fstest"
 
@@ -85,14 +85,33 @@ func runInit(cmd *cobra.Command, dir, name string) error {
 	}
 	out := cmd.ErrOrStderr()
 	for _, file := range []string{"package.yaml", "values.yaml", "profile.yaml"} {
-		path := filepath.Join(dir, file)
+		path := fileIn(dir, file)
 		if err := createFile(path, files[file].Data); err != nil {
 			return err
 		}
 		printf(out, "wrote %s\n", path)
 	}
-	printf(out, "next:\n  kurel validate %s\n  kurel build %s --values %s\n", dir, dir, filepath.Join(dir, "values.yaml"))
+	word := shellWord(dir)
+	printf(out, "next:\n  kurel validate %s\n  kurel build %s --values %s\n", word, word, shellWord(fileIn(dir, "values.yaml")))
 	return nil
+}
+
+// fileIn is the file name in dir, with dir read as the system reads it:
+// filepath.Join would take a "link/.." out of dir, and name a directory other
+// than the one that was checked.
+func fileIn(dir, name string) string {
+	return strings.TrimRight(dir, "/") + "/" + name
+}
+
+// plainWord is a word a shell takes as it is written.
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+
+// shellWord is s as one word of a command to copy.
+func shellWord(s string) string {
+	if plainWord.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // initFiles is the package name gets, loaded once so that a name no package can

@@ -56,6 +56,42 @@ func TestInit_WritesAPackageThatBuilds(t *testing.T) {
 	requireHolds(t, stdout, "kind: Deployment", "kind: Service", "name: hello-web", "image: example.org/hello:1.0.0")
 }
 
+// The directory written into is the one that was checked, the one the system
+// reads: "link/../new" is beside the target of link, not beside link.
+func TestInit_WritesWhereItLooked(t *testing.T) {
+	root := writeFiles(t, map[string]string{"other/sub/a": "mine\n", "new/b": "mine\n"})
+	if err := os.Symlink(filepath.Join(root, "other", "sub"), filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, stderr, err := run(t, "init", root+"/link/../new", "--name", "hello.example.org"); err != nil {
+		t.Fatalf("init: %v\n%s", err, stderr)
+	}
+
+	if got, want := entries(t, filepath.Join(root, "new")), []string{"b"}; !slices.Equal(got, want) {
+		t.Errorf("new holds %v, want %v", got, want)
+	}
+	if got, want := entries(t, filepath.Join(root, "other", "new")), []string{"package.yaml", "profile.yaml", "values.yaml"}; !slices.Equal(got, want) {
+		t.Errorf("other/new holds %v, want %v", got, want)
+	}
+}
+
+// The commands init prints can be copied, whatever the directory is called.
+func TestInit_QuotesTheCommandsItPrints(t *testing.T) {
+	root := t.TempDir()
+
+	_, stderr, err := run(t, "init", root+"/it's new", "--name", "hello.example.org")
+	if err != nil {
+		t.Fatalf("init: %v\n%s", err, stderr)
+	}
+
+	quoted := "'" + root + `/it'\''s new`
+	requireHolds(t, stderr,
+		"kurel validate "+quoted+"'\n",
+		"kurel build "+quoted+"' --values "+quoted+"/values.yaml'\n",
+	)
+}
+
 // Hidden entries, such as those of a new repository, are no reason to refuse.
 func TestInit_DirectoryWithOnlyHiddenEntries(t *testing.T) {
 	dir := writeFiles(t, map[string]string{".git/HEAD": "ref: refs/heads/main\n", ".gitignore": "out\n"})
