@@ -30,9 +30,9 @@ All launcher-native input files share a single API group and version:
 | File | apiVersion | kind |
 |---|---|---|
 | `app.yaml` | `launcher.gokure.dev/v1alpha1` | `Application` |
-| `kurel.yaml` | `launcher.gokure.dev/v1alpha1` | `Package` |
+| `package.yaml` | `launcher.gokure.dev/v1alpha1` | `Package` |
 | `cluster.yaml` | `launcher.gokure.dev/v1alpha1` | `ClusterProfile` |
-| any `*.yaml` of a package directory | `launcher.gokure.dev/v1alpha1` | `Model` |
+| a `*.yaml` of a package directory, by this kind | `launcher.gokure.dev/v1alpha1` | `Model` |
 
 These documents form one coherent API family. They are not split across groups or
 versions because they belong to the same ownership and lifecycle domain:
@@ -51,12 +51,12 @@ metadata:
 ```
 
 ```yaml {check="snippet"}
-# kurel.yaml
+# package.yaml
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: Package
 metadata:
-  name: webservice
-  version: "1.0.0"
+  name: webservice.example.org
+  version: v1.0.0
 ```
 
 ```yaml {check="snippet"}
