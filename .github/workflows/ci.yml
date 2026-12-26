@@ -674,7 +674,7 @@ jobs:
       run: make deps
 
     # `components` is the one heavy package; `rest` is every other one, so a new package
-    # lands there by itself. `go test` starts packages in the order listed: `rest` lists
+    # lands there by itself. `go test` gives the packages listed first priority: `rest` lists
     # `model` first, a long one that would otherwise run alone at the end.
     - name: Run tests
       env:
