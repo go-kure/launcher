@@ -36,9 +36,10 @@ type BuildResult struct {
 	Report BuildReport
 }
 
-// BuildReport says what a build decided, as data. No field holds a value of an
-// input as given. Names that derive from inputs, such as component, object and
-// Secret names, are in it.
+// BuildReport says what a build decided, as data. No field is a copy of the
+// values given. A field holds what the package writes it from, which can include
+// an input's value: names, a secret's description, a class alias, a warning that
+// quotes a property. No secret value is in it.
 type BuildReport struct {
 	PackageName, PackageVersion string
 	// Profile is the name of the profile source.
@@ -48,7 +49,8 @@ type BuildReport struct {
 	NamespaceDefaulted bool
 	// ValueSources names the values files and then the paths set, never a value.
 	ValueSources []string
-	// Components are the components of the application in output order.
+	// Components are the components of the application by id, those of one
+	// forEach in list order. The objects come in their own order.
 	Components []BuiltComponent
 	// NotBuilt are the entries of the package that gave no component, by id.
 	NotBuilt []SkippedComponent

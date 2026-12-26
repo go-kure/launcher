@@ -51,7 +51,8 @@ const unreadInput = "no expression of the package reads this input"
 // after what it reads and otherwise in document order: a component that states no
 // name takes "<name>-<id>", and each name must be a DNS-1123 subdomain that no
 // other component has. The Application lists its components by id, those of one
-// forEach in the order of the list, whatever the order of the document. Its
+// forEach in the order of the list, whatever the order of the document; the
+// lines of Omitted follow that order. Its
 // policies come last, with the ids of their rules turned
 // into the component names, and after them, where a component reads another, a
 // dependency policy that states those reads. A rule that would reverse a read is

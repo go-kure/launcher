@@ -287,11 +287,12 @@ with a `timeZone` is checked against the host's time zone database: either can f
 neither changes the bytes of one that passes. `ctx` stops a build as it stops `Expand` and as
 `oam.TransformContext.Cancellation` stops a transform.
 
-**The report** (`BuildReport`) holds the components built, in output order, and the entries that gave none; the
-class each class property got; the API kinds of the objects; the Secrets or store keys to fill; the generated
-NetworkPolicies and peers left out; and the warnings. The platform questions are not in it yet. No field holds
-the value of an input as given: `ValueSources` names the values files and the paths set. Names that derive from
-inputs are in it.
+**The report** (`BuildReport`) holds the components built, by `id`, those of one `forEach` in list order, and
+the entries that gave none; the class each class property got; the API kinds of the objects; the Secrets or
+store keys to fill; the generated NetworkPolicies and peers left out; and the warnings. The platform questions
+are not in it yet. No field is a copy of the values given: `ValueSources` names the values files and the paths
+set. A field holds what the package writes it from, which can include an input's value: names, a secret's
+description, a class alias, a warning that quotes a property. No secret value is in it.
 
 **Secrets in the output.** The YAML and the objects hold, in clear form, what the package or its values give a
 `secret` component or an s3-access `credentials.values`. A refusal of one of those quotes no value; another

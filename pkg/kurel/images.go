@@ -17,7 +17,7 @@ type Image struct {
 	Reference string
 	// Inputs are the image inputs that give it, sorted.
 	Inputs []string
-	// Models are the components whose type chooses it, in document order.
+	// Models are the components whose type chooses it, by id.
 	Models []ModelUse
 }
 
