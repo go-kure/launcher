@@ -6,6 +6,8 @@ package kurel
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -109,9 +111,8 @@ func runConformanceCase(t *testing.T, dir string) {
 		if err != nil {
 			t.Fatalf("a case with an expectation was refused: %s", got)
 		}
-		checkExpectation(t, read(c.Expect), res)
-		if t.Failed() {
-			return
+		if differences := expectationDifferences(t, read(c.Expect), res); len(differences) != 0 {
+			t.Fatalf("differences from %s:\n%s", c.Expect, strings.Join(differences, "\n"))
 		}
 	}
 
@@ -129,17 +130,15 @@ func runConformanceCase(t *testing.T, dir string) {
 	}
 }
 
-// checkExpectation holds a build against an expect.yaml, by behaviour.
-func checkExpectation(t *testing.T, data []byte, res *BuildResult) {
+// expectationDifferences holds a build against an expect.yaml: the objects by behaviour, and the
+// report lines the expectation states.
+func expectationDifferences(t *testing.T, data []byte, res *BuildResult) []string {
 	t.Helper()
 	var want referenceExpectation
 	if err := yaml.UnmarshalStrict(data, &want); err != nil {
 		t.Fatalf("decode the expectation: %v", err)
 	}
-	if differences := compareReference(t, want, decodeReference(t, res.YAML)); len(differences) != 0 {
-		t.Errorf("differences from the expectation:\n%s", strings.Join(differences, "\n"))
-	}
-	// The two report lines no object shows.
+	differences := compareReference(t, want, decodeReference(t, res.YAML))
 	var unread, omitted []string
 	for _, warning := range res.Report.Warnings {
 		if warning.Text == unreadInput {
@@ -150,9 +149,43 @@ func checkExpectation(t *testing.T, data []byte, res *BuildResult) {
 		omitted = append(omitted, policy.Name)
 	}
 	if !slices.Equal(unread, want.Report.UnreadInputs) {
-		t.Errorf("unread inputs: %v, want %v", unread, want.Report.UnreadInputs)
+		differences = append(differences, fmt.Sprintf("unread inputs: %v, want %v", unread, want.Report.UnreadInputs))
 	}
 	if !slices.Equal(omitted, want.Report.OmittedPolicies) {
-		t.Errorf("omitted policies: %v, want %v", omitted, want.Report.OmittedPolicies)
+		differences = append(differences, fmt.Sprintf("omitted policies: %v, want %v", omitted, want.Report.OmittedPolicies))
+	}
+	// The Secrets the user creates are those of the report that no store fills.
+	create := map[string][]string{}
+	for _, secret := range res.Report.Secrets {
+		if secret.Store != "" {
+			continue
+		}
+		for _, key := range secret.Keys {
+			create[secret.SecretName] = append(create[secret.SecretName], key.Key)
+		}
+		slices.Sort(create[secret.SecretName])
+	}
+	if !maps.EqualFunc(create, want.Report.SecretsToCreate, slices.Equal) {
+		differences = append(differences,
+			fmt.Sprintf("secrets to create in the report: %v, want %v", create, want.Report.SecretsToCreate))
+	}
+	return differences
+}
+
+// The objects of a build do not show what its report says, so a report that lists no Secret to create
+// has to be a difference of its own.
+func TestConformanceExpectationReadsTheReport(t *testing.T) {
+	read := func(path ...string) []byte {
+		data, err := os.ReadFile(filepath.Join(path...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	res := &BuildResult{YAML: read(conformanceDir, "notes-dev", "expected.yaml")}
+	differences := expectationDifferences(t, read(referenceDir, "notes-dev", "expect.yaml"), res)
+	want := []string{"secrets to create in the report: map[], want map[notes-app:[sessionKey] notes-db:[password username]]"}
+	if !slices.Equal(differences, want) {
+		t.Errorf("differences: %q, want %q", differences, want)
 	}
 }
