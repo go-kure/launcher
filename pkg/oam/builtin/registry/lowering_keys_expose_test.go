@@ -231,8 +231,7 @@ func exposeKeyVariants(trait string) map[string][]keyVariant {
 		"serviceName": same("serviceName", "other"),
 		"name":        same("name", "web"),
 		"path":        {{name: trait, base: hosted, value: "/api", moves: at("rules")}},
-		// Placed on an httproute only: a class of the other kind refuses it.
-		"stripPath": {{name: trait, base: with(hosted, "path", "/api"), value: true, moves: at("rules")}},
+		"stripPath":   {{name: trait, base: with(hosted, "path", "/api"), value: true, moves: at("rules")}},
 		// A redirect takes the class's traffic source off the trait.
 		"redirectTo": {{name: trait, base: hosted, value: "www.example.org",
 			moves: at("rules", "platformRedirect", "networkPolicy.trafficSources")}},
@@ -240,6 +239,8 @@ func exposeKeyVariants(trait string) map[string][]keyVariant {
 	if trait == "ingress" {
 		// On an Ingress the redirect is an annotation.
 		out["redirectTo"][0].moves = at("rules", "platformRedirect", "platformAnnotations", "networkPolicy.trafficSources")
+		// The path becomes a pattern in the Ingress itself, not on the trait.
+		out["stripPath"][0].moves = at("platformStripPath", "platformAnnotations")
 	}
 	if trait == "httproute" {
 		out["class"] = []keyVariant{{name: "the other gateway", base: hosted, value: "internal",
@@ -297,7 +298,6 @@ func TestLoweringKeys_ExposeKeyWithNoPlaceReachesNoTrait(t *testing.T) {
 	keys := d.LoweringKeys()
 	wantRefused := map[string][]string{
 		"httproute": {"allowedGroups", "classType", "secretName"},
-		"ingress":   {"stripPath"},
 	}
 	for _, trait := range exposeRoutes {
 		var refused []string

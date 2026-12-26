@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/internal/ingressnginx"
 )
 
 // The class types an exposure goes through, and the one that signs for it.
@@ -125,7 +126,7 @@ func (ExposeRule) PropertySchema() map[string]oam.PropertySchema {
 		"hostnames":     {Type: oam.PropertyTypeArray, Description: "Hostnames: gateway routes, or an ingress shorthand that expands to one rule per host when rules is absent.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "A hostname to route."}},
 		"path":          {Type: oam.PropertyTypeString, Description: "A path prefix: the route takes the requests under it alone, on each of `hostnames`, which it needs. It starts with \"/\" and holds letters, digits, \".\", \"_\", \"-\" and \"/\"; \"/\" is the same as none. Not written beside `rules`."},
 		"redirectTo":    {Type: oam.PropertyTypeString, Description: "Sends visitors on: a path (starts with \"/\", needs `path`) or a full host name, which keeps the request's path. Nothing reaches the component. An IngressClass needs `controller: ingress-nginx`; there a host name takes no `path` and answers 302, not 301, and a path takes one host name. Needs `hostnames`; not written beside `rules`, `allowedGroups`, `servicePort` or `serviceName`."},
-		"stripPath":     {Type: oam.PropertyTypeBoolean, Description: "Cuts `path` off before a request reaches the component: with path /api, /api/users arrives as /users and /api as /. Set to true it needs `path`, is not written beside `redirectTo` or `rules`, and builds on a Gateway class only: an IngressClass refuses it for now."},
+		"stripPath":     {Type: oam.PropertyTypeBoolean, Description: "Set to true, it cuts `path` off before a request reaches the component (/api/users arrives as /users); it then needs `path`, and no `redirectTo` or `rules`. It builds on a Gateway class and on an IngressClass with `controller: ingress-nginx`, where every path of the hostname is then a pattern, without regard to case, in other applications' routes too."},
 		"allowedGroups": {Type: oam.PropertyTypeArray, Description: "Groups allowed to sign in; turns on the sign-in of the class (an IngressClass with auth). Order is preserved.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "An allowed group."}},
 		"servicePort":   {Type: oam.PropertyTypeInteger, Description: "Service port to route to when the component does not expose one."},
 		"serviceName":   {Type: oam.PropertyTypeString, Description: "Service name to route to; requires servicePort to also be set."},
@@ -146,7 +147,7 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 	// rule writes may arrive under those keys. "tls" and "parentRefs" are among
 	// them: the rule manages the TLS entry of an Ingress and the parent of a
 	// route, and one a caller writes would be lost.
-	for _, reserved := range []string{platformAnnotationsProperty, managedTLSProperty, platformClassProperty, platformRedirectProperty, "tls", "parentRefs"} {
+	for _, reserved := range []string{platformAnnotationsProperty, managedTLSProperty, platformClassProperty, platformRedirectProperty, platformStripPathProperty, "tls", "parentRefs"} {
 		if _, authored := trait.Properties[reserved]; authored {
 			return refuseExpose(component, reserved, reserved+" is not a property of the expose trait: the trait writes it on the route itself")
 		}
@@ -390,6 +391,14 @@ func exposeIngress(props map[string]any, path, target string, trait *oam.Trait, 
 			return oam.Trait{}, err
 		}
 	}
+	// The path of the Ingress becomes a pattern that captures what follows it,
+	// and the rewrite sends that alone (writePathPatterns).
+	strip := stripsPath(trait.Properties)
+	if strip {
+		if err := platform.set(ingressnginx.RewriteTargetAnnotation, ingressnginx.StripRewriteTarget, "the stripPath property"); err != nil {
+			return oam.Trait{}, err
+		}
+	}
 	if redirectsHost(target) {
 		for _, host := range routed {
 			lctx.Warnf("the IngressClass %q redirects host name %q with a pattern, which makes ingress-nginx read every path "+
@@ -403,6 +412,11 @@ func exposeIngress(props map[string]any, path, target string, trait *oam.Trait, 
 	}
 	if target != "" {
 		if err := emitted.RenderReserved(platformRedirectProperty, target); err != nil {
+			return oam.Trait{}, errors.Wrap(err, "expose trait")
+		}
+	}
+	if strip {
+		if err := emitted.RenderReserved(platformStripPathProperty, true); err != nil {
 			return oam.Trait{}, errors.Wrap(err, "expose trait")
 		}
 	}

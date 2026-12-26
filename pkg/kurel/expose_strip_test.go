@@ -81,7 +81,8 @@ func TestExposeStrip_Refusals(t *testing.T) {
 	const host = "hostnames: [www.example.com], "
 	const set = "stripPath cuts path off the request: set path"
 	const redirect = "stripPath and redirectTo cannot both be set: a redirect sends no request to the component"
-	const ingress = "stripPath is not built for an IngressClass yet: choose a Gateway class, or leave stripPath out"
+	const noController = `the class "other" names no controller that launcher can strip a path with; ` +
+		"state controller: ingress-nginx on the IngressClass under spec.classes"
 	const rules = "stripPath and rules are not written together: on a Gateway class write a URLRewrite filter in the rules, " +
 		"or leave `rules` out, write `path` and name the hosts in `hostnames`"
 	cases := []struct{ name, profile, props, want string }{
@@ -97,8 +98,7 @@ func TestExposeStrip_Refusals(t *testing.T) {
 		// told about redirectTo, a second one in the same rule.
 		{"beside redirectTo and rules", redirectProfile, host + "stripPath: true, redirectTo: /new, rules: [{}]", redirect},
 		{"not a boolean", redirectProfile, host + `path: /api, stripPath: "yes"`, "properties.stripPath: expected boolean"},
-		{"an IngressClass that names a controller", nginxRedirectProfile, host + "path: /api, stripPath: true", ingress + ` (class "nginx")`},
-		{"an IngressClass that names none", nginxRedirectProfile, "class: internal, " + host + "path: /api, stripPath: true", ingress + ` (class "other")`},
+		{"an IngressClass that names no controller", nginxRedirectProfile, "class: internal, " + host + "path: /api, stripPath: true", noController},
 		{"beside a sign-in on a Gateway", redirectProfile, host + "path: /api, stripPath: true, allowedGroups: [staff]", "offers no sign-in"},
 	}
 	for _, c := range cases {

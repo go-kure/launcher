@@ -75,6 +75,7 @@
 #   pkg/oam/pipeline.go                    TierOrder, the tiers a placement policy may name
 #   pkg/oam/policy.go                      ExplicitSecretsAllowed, which gates the explicit-secret refusals
 #   pkg/oam/route_claims.go                two route objects of an application on one address
+#   pkg/oam/path_patterns.go               paths and annotations beside a route that strips a path on ingress-nginx
 #   pkg/oam/scaler_targets.go              the component types that admit a scaler trait
 #   pkg/oam/schema.go                      the property schema type, whose tags are the authored key names
 #   pkg/oam/shorten_name.go                SubdomainSyntaxErrors, which decides which generated names are refused
@@ -182,6 +183,7 @@ ACCEPT_PATHS=(
   pkg/oam/pipeline.go
   pkg/oam/policy.go
   pkg/oam/route_claims.go
+  pkg/oam/path_patterns.go
   pkg/oam/scaler_targets.go
   pkg/oam/schema.go
   pkg/oam/shorten_name.go

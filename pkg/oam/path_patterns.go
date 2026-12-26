@@ -1,0 +1,208 @@
+package oam
+
+import (
+	"cmp"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"sync/atomic"
+
+	"github.com/go-kure/kure/pkg/stack"
+
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam/internal/ingressnginx"
+)
+
+// PathWriter returns a path and path type as the class's controller has to read
+// them.
+type PathWriter func(path, pathType string) (string, string, error)
+
+// PathPatternRoute is implemented by a config that generates an Ingress whose
+// paths launcher can write as patterns. On ingress-nginx, a route that cuts its
+// path off (expose stripPath) makes every path of its host name a pattern, so
+// the other Ingresses of that class and host name have theirs written as
+// patterns too.
+//
+// A config that wraps another one forwards both methods, or is a ConfigWrapper.
+// A config that does neither builds as before, and is refused where it takes a
+// path other than "/" of a host name read as patterns. An Ingress that claims no
+// address, as a canary does (RouteClaimer), is not refused: a config of a canary
+// has to implement this.
+type PathPatternRoute interface {
+	// StrippedHosts returns the IngressClass and the host names whose path the
+	// route cuts off; no host names where it cuts none.
+	StrippedHosts() (class string, hosts []string)
+	// RewritePaths applies write, in Generate, to every path the route takes of
+	// host through class, and does nothing where it takes none. It calls write
+	// on those paths at once too, and returns its refusal, as it refuses an
+	// annotation of its own that changes how patterns are read. The paths it
+	// claims (RouteClaimer) stay as written.
+	RewritePaths(class, host string, write PathWriter) error
+}
+
+// PathPatternRouteOf returns cfg, or the first config a ConfigWrapper around it
+// holds, as a PathPatternRoute. A config that decorates another one forwards to
+// what this returns, so that a wrapper of another package keeps its say.
+func PathPatternRouteOf(cfg stack.ApplicationConfig) (PathPatternRoute, bool) {
+	if r, ok := cfg.(PathPatternRoute); ok {
+		return r, true
+	}
+	if w, ok := cfg.(ConfigWrapper); ok {
+		if inner := w.WrappedApplicationConfig(); inner != nil {
+			return PathPatternRouteOf(inner)
+		}
+	}
+	return nil, false
+}
+
+// strippedHost is a host name of an IngressClass on which a route cuts a path
+// off.
+type strippedHost struct{ class, host string }
+
+// stripper is the first component that cuts a path off on a host name, and the
+// path its claims name.
+type stripper struct{ component, path string }
+
+// writePathPatterns hands the writer of its patterns to every route of an
+// IngressClass and host name on which one route cuts a path off, and returns a
+// line for each such host name. The paths themselves change in Generate, so the
+// claims, the certificates and the network rules read them as written.
+func writePathPatterns(cluster *stack.Cluster, componentMap map[string]componentEntry) ([]string, error) {
+	// The map stays nil, and nothing is allocated, where no route strips a path.
+	var stripped map[strippedHost]stripper
+	walkRoutes(cluster, func(app *stack.Application) {
+		route, ok := PathPatternRouteOf(app.Config)
+		if !ok {
+			return
+		}
+		class, hosts := route.StrippedHosts()
+		for _, host := range hosts {
+			at := strippedHost{class, host}
+			if _, known := stripped[at]; known {
+				continue
+			}
+			by := stripper{}
+			for _, claim := range RouteClaimsOf(app.Config) {
+				if claim.Host == host {
+					by = stripper{authoredName(componentMap, claim.Component), claim.Path}
+					break
+				}
+			}
+			if stripped == nil {
+				stripped = map[strippedHost]stripper{}
+			}
+			stripped[at] = by
+		}
+	})
+	if len(stripped) == 0 {
+		return nil, nil
+	}
+
+	var lines []string
+	order := func(a, b strippedHost) int { return cmp.Or(cmp.Compare(a.host, b.host), cmp.Compare(a.class, b.class)) }
+	for _, at := range slices.SortedFunc(maps.Keys(stripped), order) {
+		by := stripped[at]
+		patterns := ingressnginx.NewPatterns()
+		var refusal error
+		walkRoutes(cluster, func(app *stack.Application) {
+			if refusal != nil {
+				return
+			}
+			refusal = writeRoutePatterns(app, at, patterns, by, componentMap)
+		})
+		if refusal == nil {
+			refusal = redirectedInAnyCase(cluster, at, by, componentMap)
+		}
+		if refusal != nil {
+			return nil, refusal
+		}
+		lines = append(lines, "component "+strconv.Quote(by.component)+": the IngressClass "+strconv.Quote(at.class)+
+			" strips "+strconv.Quote(by.path)+" with a pattern, so ingress-nginx reads every path of host name "+
+			strconv.Quote(at.host)+" as a pattern: upper and lower case then match alike, also in the routes of "+
+			"another application on that host name")
+	}
+	return lines, nil
+}
+
+// redirectedInAnyCase refuses a path redirect of at whose target a redirect there
+// takes once upper and lower case match alike: redirectChain, which compares the
+// paths as written, does not see it, and one to its own path in another case
+// never ends.
+func redirectedInAnyCase(cluster *stack.Cluster, at strippedHost, by stripper, componentMap map[string]componentEntry) error {
+	class := "class " + strconv.Quote(at.class)
+	var written, folded []RouteClaim
+	walkRoutes(cluster, func(app *stack.Application) {
+		for _, claim := range RouteClaimsOf(app.Config) {
+			if claim.Ingress && claim.Class == class && claim.Host == at.host {
+				written = append(written, claim)
+				claim.Path = strings.ToLower(claim.Path)
+				folded = append(folded, claim)
+			}
+		}
+	})
+	for _, first := range written {
+		if !strings.HasPrefix(first.RedirectTo, "/") {
+			continue
+		}
+		next, ok := answering(folded, class, at.host, strings.ToLower(first.RedirectTo))
+		if ok && strings.HasPrefix(next.RedirectTo, "/") {
+			return errors.Errorf("component %q: host name %q is read as patterns, because component %q strips a path there, "+
+				"so upper and lower case match alike and redirectTo %q is redirected again; change it, or the path that takes it",
+				authoredName(componentMap, first.Component), at.host, by.component, first.RedirectTo)
+		}
+	}
+	return nil
+}
+
+// writeRoutePatterns hands app's route the writer of the patterns of at, or
+// refuses one that cannot be handed it and takes a path there.
+func writeRoutePatterns(app *stack.Application, at strippedHost, patterns *ingressnginx.Patterns,
+	by stripper, componentMap map[string]componentEntry,
+) error {
+	claims := RouteClaimsOf(app.Config)
+	component := ""
+	if named, ok := UnwrapConfig(app.Config).(ComponentNamed); ok {
+		component = named.ComponentName()
+	}
+	if len(claims) > 0 {
+		component = claims[0].Component
+	}
+	refuse := func(rest string) error {
+		return errors.Errorf("component %q: host name %q is read as patterns, because component %q strips a path there%s",
+			authoredName(componentMap, cmp.Or(component, app.Name)), at.host, by.component, rest)
+	}
+	// The route keeps write for Generate, which a caller may run at once.
+	var written atomic.Bool
+	if route, ok := PathPatternRouteOf(app.Config); ok {
+		write := func(path, pathType string) (string, string, error) {
+			written.Store(true)
+			return patterns.Write(path, pathType)
+		}
+		if err := route.RewritePaths(at.class, at.host, write); err != nil {
+			return refuse(", so " + err.Error())
+		}
+	}
+	if written.Load() {
+		return nil
+	}
+	// A route that takes "/" alone is read the same as a pattern.
+	class := "class " + strconv.Quote(at.class)
+	for _, claim := range claims {
+		if !claim.Ingress || claim.Host != at.host || (claim.Path == "/" && !strings.HasSuffix(claim.Match, " (exact)")) {
+			continue
+		}
+		taker := strconv.Quote(authoredName(componentMap, claim.Component))
+		switch {
+		case claim.Class == class:
+			return refuse(", and launcher cannot write the paths of component " + taker +
+				" as patterns: an Ingress has to set ingressClassName, and a route config of a library has to " +
+				"implement oam.PathPatternRoute")
+		case !strings.HasPrefix(claim.Class, "class "):
+			// The cluster may hand it its default class, which launcher cannot know.
+			return refuse(", and the Ingress of component " + taker +
+				" names no IngressClass, so it may take the cluster's default one: set ingressClassName")
+		}
+	}
+	return nil
+}

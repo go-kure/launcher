@@ -7,6 +7,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/internal/ingressnginx"
 	"github.com/go-kure/launcher/pkg/oam/internal/routeclaim"
 )
 
@@ -97,6 +98,9 @@ type IngressConfig struct {
 	Metadata  oam.ObjectMetadata
 	Namespace string
 	Spec      networkingv1.IngressSpec
+	// patterns holds, for each host name read as patterns, how its paths are
+	// written (RewritePaths). Spec stays as authored.
+	patterns map[string]oam.PathWriter
 }
 
 // ApplyPolicy is a no-op: the environment policy holds no rule for an Ingress.
@@ -112,10 +116,88 @@ func (c *IngressConfig) RouteClaims() []oam.RouteClaim {
 	return routeclaim.Ingress(c.Name, c.Metadata.Annotations, c.Spec)
 }
 
+// StrippedHosts implements oam.PathPatternRoute: the component strips no path.
+func (c *IngressConfig) StrippedHosts() (string, []string) { return "", nil }
+
+// RewritePaths implements oam.PathPatternRoute.
+func (c *IngressConfig) RewritePaths(class, host string, write oam.PathWriter) error {
+	if c.Spec.IngressClassName == nil || *c.Spec.IngressClassName == "" {
+		return c.checkClassless(host)
+	}
+	if *c.Spec.IngressClassName != class {
+		return nil
+	}
+	found := false
+	for _, rule := range c.Spec.Rules {
+		if rule.Host != host || rule.HTTP == nil {
+			continue
+		}
+		for _, p := range rule.HTTP.Paths {
+			var pathType networkingv1.PathType
+			if p.PathType != nil {
+				pathType = *p.PathType
+			}
+			if _, _, err := write(p.Path, string(pathType)); err != nil {
+				return err
+			}
+			found = true
+		}
+	}
+	if !found {
+		return nil
+	}
+	if err := ingressnginx.CheckAnnotations(c.Metadata.Annotations, nil); err != nil {
+		return err
+	}
+	if c.patterns == nil {
+		c.patterns = map[string]oam.PathWriter{}
+	}
+	c.patterns[host] = write
+	return nil
+}
+
+// checkClassless holds the paths of host to ingressnginx.CheckClassless.
+func (c *IngressConfig) checkClassless(host string) error {
+	for _, rule := range c.Spec.Rules {
+		if rule.Host != host || rule.HTTP == nil {
+			continue
+		}
+		for _, p := range rule.HTTP.Paths {
+			var pathType networkingv1.PathType
+			if p.PathType != nil {
+				pathType = *p.PathType
+			}
+			if err := ingressnginx.CheckClassless(p.Path, string(pathType)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // Generate emits the Ingress: kure's identity-only constructor plus a deep
-// copy of the spec.
+// copy of the spec, the paths of a host name read as patterns written as such.
 func (c *IngressConfig) Generate(app *stack.Application) ([]*client.Object, error) {
 	ing := kubernetes.CreateIngress(kindObjectName(c.ObjectName, app.Name), app.Namespace)
 	c.Spec.DeepCopyInto(&ing.Spec)
+	for _, rule := range ing.Spec.Rules {
+		write := c.patterns[rule.Host]
+		if write == nil || rule.HTTP == nil {
+			continue
+		}
+		for i := range rule.HTTP.Paths {
+			p := &rule.HTTP.Paths[i]
+			// A path with no type is left as written: the API takes none.
+			if p.PathType == nil {
+				continue
+			}
+			path, pathType, err := write(p.Path, string(*p.PathType))
+			if err != nil {
+				return nil, err
+			}
+			written := networkingv1.PathType(pathType)
+			p.Path, p.PathType = path, &written
+		}
+	}
 	return kindObject(ing, c.Metadata)
 }
