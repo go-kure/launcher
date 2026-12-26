@@ -93,6 +93,9 @@ func TestExposeStrip_Refusals(t *testing.T) {
 		{"the path moved into the rules", redirectProfile, host + "stripPath: true, rules: [{matches: [{path: {type: PathPrefix, value: /api}}]}]", rules},
 		{"beside redirectTo", redirectProfile, host + "path: /api, stripPath: true, redirectTo: /new", redirect},
 		{"beside redirectTo and no path", redirectProfile, host + "stripPath: true, redirectTo: www.example.com", redirect},
+		// Told about rules first, the author would write the filter and then,
+		// told about redirectTo, a second one in the same rule.
+		{"beside redirectTo and rules", redirectProfile, host + "stripPath: true, redirectTo: /new, rules: [{}]", redirect},
 		{"not a boolean", redirectProfile, host + `path: /api, stripPath: "yes"`, "properties.stripPath: expected boolean"},
 		{"an IngressClass that names a controller", nginxRedirectProfile, host + "path: /api, stripPath: true", ingress + ` (class "nginx")`},
 		{"an IngressClass that names none", nginxRedirectProfile, "class: internal, " + host + "path: /api, stripPath: true", ingress + ` (class "other")`},
