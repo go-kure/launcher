@@ -274,10 +274,10 @@ func withoutNulls(v any) any {
 // package declares, and those types. Every other entry of such an example needs
 // a schema here; any other example that drops out fails the test.
 var unreadExamples = map[string][]string{
-	"../../../examples/custom-component/app.yaml": {"batch-job"},
-	"../../../examples/custom-model/app.yaml":     {"queue-consumers.example.org@v1"},
-	"../../../examples/custom-trait/app.yaml":     {"stamp.example.org@v1"},
-	"../../../examples/redis-trait/app.yaml":      {"redis.example.org@v1"},
+	"../../kurel/testdata/documents/custom-component/app.yaml": {"batch-job"},
+	"../../kurel/testdata/documents/custom-model/app.yaml":     {"queue-consumers.example.org@v1"},
+	"../../kurel/testdata/documents/custom-trait/app.yaml":     {"stamp.example.org@v1"},
+	"../../kurel/testdata/documents/redis-trait/app.yaml":      {"redis.example.org@v1"},
 }
 
 // TestAcceptedDocumentsPass holds every component, trait and policy of the
@@ -291,7 +291,7 @@ func TestAcceptedDocumentsPass(t *testing.T) {
 		t.Fatal(err)
 	}
 	var files []string
-	for _, pattern := range []string{"../../../examples/*.yaml", "../../../examples/*/app.yaml", "../../kurel/testdata/*/*.yaml"} {
+	for _, pattern := range []string{"../../../examples/*.yaml", "../../../examples/*/app.yaml", "../../kurel/testdata/*/*.yaml", "../../kurel/testdata/documents/*/app.yaml"} {
 		found, err := filepath.Glob(pattern)
 		if err != nil {
 			t.Fatal(err)
@@ -373,7 +373,7 @@ func TestAcceptedDocumentsPass(t *testing.T) {
 	unread := map[string]bool{}
 	skip := func(file string, data []byte, err error) {
 		t.Helper()
-		if !strings.HasPrefix(file, "../../../examples/") {
+		if !strings.HasPrefix(file, "../../../examples/") && !strings.HasPrefix(file, "../../kurel/testdata/documents/") {
 			return
 		}
 		unread[file] = true

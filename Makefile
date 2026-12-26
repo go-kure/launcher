@@ -23,6 +23,7 @@ COVERAGE_DIR := coverage
 
 # Executables
 KUREL_BIN := $(BUILD_DIR)/kurel
+RENDERAPP_BIN := $(BUILD_DIR)/renderapp
 
 # Test configuration
 # Per-test-binary budget; matches the -timeout 60m of CI's test parts (ci.yml). It is a hang guard:
@@ -108,17 +109,21 @@ build-kurel: $(BUILD_DIR) ## Build the kurel executable
 	$(GO) build $(BUILD_FLAGS) -ldflags="$(LDFLAGS)" -o $(KUREL_BIN) ./cmd/kurel
 	@echo "$(COLOR_GREEN)Built $(KUREL_BIN)$(COLOR_RESET)"
 
+.PHONY: build-renderapp
+build-renderapp: $(BUILD_DIR) ## Build the renderer of Application documents the example and fence checks use
+	$(GO) build -o $(RENDERAPP_BIN) ./internal/tools/renderapp
+
 $(BUILD_DIR):
 	@mkdir -p $(BUILD_DIR)
 
 .PHONY: validate-manifests
-validate-manifests: build-kurel ## Build example manifests and validate against flux-schema
+validate-manifests: build-kurel build-renderapp ## Build example manifests and validate against flux-schema
 	@bash site/scripts/validate-manifests.sh
 
 # Self-test first: a gate that cannot fail a broken fence proves nothing when it
 # passes the real tree (go-kure/launcher#442).
 .PHONY: check-doc-fences
-check-doc-fences: build-kurel ## Check the documentation's marked YAML fences (self-test, then the tree)
+check-doc-fences: build-kurel build-renderapp ## Check the documentation's marked YAML fences (self-test, then the tree)
 	@bash site/scripts/check-doc-fences-test.sh
 	@bash site/scripts/check-doc-fences.sh
 

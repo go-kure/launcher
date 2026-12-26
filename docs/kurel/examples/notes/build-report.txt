@@ -1,5 +1,5 @@
 kurel build reports for notes
-Expected build report, written by hand. launcher does not print it yet.
+Expected build report, written by hand. `kurel build` prints only part of it to stderr; the whole report is `kurel describe`'s, which is not built yet.
 Run from docs/kurel/examples.
 =================================================================================================
 

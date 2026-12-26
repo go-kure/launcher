@@ -1,37 +1,6 @@
 package kurel_test
 
-import (
-	"fmt"
-
-	"github.com/go-kure/launcher/pkg/oam"
-)
-
-// hookComponent is a component named name of componentType (helmtemplate, or
-// helm, which extra then switches to delivery: template) on the chart at url.
-// extra is appended to its properties, one "        key: value\n" line each.
-func hookComponent(name, componentType, url, extra string) string {
-	return fmt.Sprintf(`    - name: %s
-      type: %s
-      properties:
-        chart: testchart
-        version: "0.1.0"
-        source:
-          url: %s
-%s`, name, componentType, url, extra)
-}
-
-// hookApp is a document named application holding components, and tail after
-// them (policies).
-func hookApp(application, components, tail string) string {
-	return fmt.Sprintf(`apiVersion: launcher.gokure.dev/v1alpha1
-kind: Application
-metadata:
-  name: %s
-  namespace: default
-spec:
-  components:
-%s%s`, application, components, tail)
-}
+import "github.com/go-kure/launcher/pkg/oam"
 
 // registryPolicy is NoopPolicy with a registry allowlist.
 type registryPolicy struct {

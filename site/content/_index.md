@@ -11,34 +11,35 @@ downstream consumer decides how they are delivered and reconciled.
 
 | You want to | Start with |
 |---|---|
-| Render an application document to YAML from a terminal | [Install](getting-started/install/) `kurel`, then the [Quickstart](getting-started/quickstart/) |
+| Build a package into YAML from a terminal | [Install](getting-started/install/) `kurel`, then the [Quickstart](getting-started/quickstart/) |
 | Generate objects from your own Go program | [Use launcher as a Go library](getting-started/install/#use-launcher-as-a-go-library), then the [OAM Model reference](api-reference/oam/) |
 
 ## What goes in, what comes out
 
-An application document names typed components. A `ClusterProfile` supplies the choices a
-cluster makes (which ingress controller, which issuer). `kurel build` resolves the two
-together:
+A package names typed components. A `ClusterProfile` supplies the choices a cluster makes
+(which ingress controller, which issuer). `kurel build` resolves the two together:
 
 ```yaml {check="build" profile="examples/cluster-profiles/minimal.yaml"}
 apiVersion: launcher.gokure.dev/v1alpha1
-kind: Application
+kind: Package
 metadata:
-  name: hello
+  name: hello.example.org
+  version: v1.0.0
 spec:
   components:
-    - name: web
-      type: webservice
+    - id: web
+      type: webservice@v1
       properties:
         image: nginx:1.27
         port: 80
 ```
 
 This one `webservice` component builds a `Deployment`, a `Service` and a `ServiceAccount`,
-each named `web`, as plain Kubernetes YAML.
+each named `hello-web`, as plain Kubernetes YAML.
 
-Tested version: CI builds this example with `kurel` from the same source revision as this
-site. The latest published prerelease is `v0.2.0-beta.5`.
+Tested version: CI builds this package with `kurel` from the same source revision as this
+site. Building a package is in **development**; the latest published prerelease is
+`v0.2.0-beta.5`.
 
 ## Status words
 

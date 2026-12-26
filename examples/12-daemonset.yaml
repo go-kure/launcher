@@ -1,5 +1,5 @@
-# Not buildable with `kurel build` as-is, by design: the hostPath volume below is
-# default-deny. `kurel build` supplies no EnvironmentPolicy, so NoopPolicy applies and
+# Not buildable as-is, by design: the hostPath volume below is
+# default-deny. A build that supplies no EnvironmentPolicy applies NoopPolicy, and
 # AllowHostPathVolumes() is false. The example shows the node-agent shape; a host
 # that permits hostPath supplies its own EnvironmentPolicy.
 apiVersion: launcher.gokure.dev/v1alpha1

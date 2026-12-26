@@ -1,0 +1,24 @@
+# A package that holds a trait document (models/stamp.yaml) and puts its trait on a web service.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: shop.example.org
+  version: v1.0.0
+spec:
+  components:
+    - id: web
+      name: web
+      type: webservice@v1
+      properties:
+        image: myregistry/shop:v1.0.0
+        port: 8080
+        replicas: 1
+      traits:
+        # The trait is written by its full identity, name@version. A short name is refused.
+        - type: stamp.example.org@v1
+          properties:
+            tier: frontend
+
+  examples:
+    minimal:
+      profile: examples/cluster-profile.yaml

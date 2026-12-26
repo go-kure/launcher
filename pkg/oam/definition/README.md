@@ -4,9 +4,10 @@
 
 A `ComponentDefinition` declares a Component Kind for one custom resource kind, with no Go code.
 It names the kind it emits and a CustomResourceDefinition file, pinned by SHA-256. `kurel build`
-loads the documents of `<app dir>/definitions/` (see the
-[kurel CLI reference](https://github.com/go-kure/launcher/blob/main/pkg/cmd/kurel/README.md#component-definitions)); a library caller uses
-this package directly.
+registers the `ComponentDefinition` documents of the package it builds, wherever the package holds them,
+and reads `spec.schema.crd` as a path from the package root (see the
+[kurel CLI reference](https://github.com/go-kure/launcher/blob/main/pkg/cmd/kurel/README.md#the-packages-own-types-and-the-shipped-ones));
+a library caller may also use this package directly.
 
 ```go
 h, err := definition.Load("definitions/batchjob.yaml") // reads the CRD and checks its digest
@@ -329,7 +330,7 @@ by hand.
 `Load` also gathers hints (go-kure/launcher#1833): warnings about a node of the CRD that the definition
 does not cover, where a `podSpecs` path or a marker may be wanted. `Handler.Hints()` returns them, each
 `"<path>: <text>"` with the path in the grammar of `markers`, sorted by path. `kurel build` writes each to
-stderr as `hint: <type>: <path>: <text>` when it loads the definition. **A hint changes no check**: a node it
+stderr as `warning: <type>: <path>: <text>`. **A hint changes no check**: a node it
 names stays unchecked until the author writes it down, and no policy outcome depends on one.
 
 Structural hints name a node recognition found and could not use:

@@ -1,0 +1,105 @@
+package kurel
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// shopWithExamples is shopPackage with the examples "broken", whose values the
+// package refuses, and "laptop".
+func shopWithExamples(t *testing.T) string {
+	t.Helper()
+	return writeFiles(t, map[string]string{
+		"package.yaml": shopPackage + `  examples:
+    broken:
+      values: [examples/broken.yaml]
+      profile: examples/profile.yaml
+    laptop:
+      profile: examples/profile.yaml
+`,
+		"examples/broken.yaml":  "replicas: many\n",
+		"examples/profile.yaml": plainProfile,
+	})
+}
+
+// Every example is built, also after one failed, and no manifests are written.
+func TestValidate_ReportsEveryExample(t *testing.T) {
+	stdout, stderr, err := run(t, "validate", shopWithExamples(t))
+	requireError(t, err, "1 of 2 examples failed")
+	if stdout != "" {
+		t.Errorf("stdout = %q, want nothing", stdout)
+	}
+	requireHolds(t, stderr, "example broken: failed: ", "replicas", "example laptop: ok, ")
+	if strings.Index(stderr, "example broken") > strings.Index(stderr, "example laptop") {
+		t.Errorf("the examples are out of name order:\n%s", stderr)
+	}
+}
+
+func TestValidate_ExamplePackage(t *testing.T) {
+	stdout, stderr, err := run(t, "validate", helloWeb)
+	if err != nil {
+		t.Fatalf("validate: %v\n%s", err, stderr)
+	}
+	if stdout != "" {
+		t.Errorf("stdout = %q, want nothing", stdout)
+	}
+	requireHolds(t, stderr, "example laptop: ok, 5 objects\n", "  warning: ")
+}
+
+func TestValidate_NoExamples(t *testing.T) {
+	dir := writeFiles(t, map[string]string{"package.yaml": shopPackage})
+
+	_, stderr, err := run(t, "validate", dir)
+	if err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+	requireHolds(t, stderr, "no examples in spec.examples: the package loads, nothing was built")
+}
+
+// With --values or --profile there is one build with those, whatever the
+// examples are.
+func TestValidate_GivenFiles(t *testing.T) {
+	dir := shopWithExamples(t)
+	other := writeFiles(t, map[string]string{"profile.yaml": plainProfile, "bad.yaml": "replicas: many\n"})
+
+	stdout, stderr, err := run(t, "validate", dir, "--profile", filepath.Join(other, "profile.yaml"))
+	if err != nil {
+		t.Fatalf("validate: %v\n%s", err, stderr)
+	}
+	if stdout != "" {
+		t.Errorf("stdout = %q, want nothing", stdout)
+	}
+	requireHolds(t, stderr, "build: ok, ")
+	if strings.Contains(stderr, "example ") {
+		t.Errorf("an example was built:\n%s", stderr)
+	}
+
+	_, stderr, err = run(t, "validate", dir, "--values", filepath.Join(other, "bad.yaml"))
+	requireError(t, err, "the build failed")
+	requireHolds(t, stderr, "build: failed: ", "replicas")
+}
+
+// A package that does not load fails before any example.
+func TestValidate_LoadError(t *testing.T) {
+	dir := writeFiles(t, map[string]string{"package.yaml": shopPackage + "  nonsense: true\n"})
+
+	_, stderr, err := run(t, "validate", dir)
+	requireError(t, err, "nonsense")
+	if strings.Contains(stderr, "example") {
+		t.Errorf("stderr speaks of examples:\n%s", stderr)
+	}
+}
+
+// The example packages of the repository build.
+func TestValidate_RepositoryExamples(t *testing.T) {
+	for _, name := range []string{"custom-component", "custom-model", "custom-trait", "redis-trait"} {
+		t.Run(name, func(t *testing.T) {
+			_, stderr, err := run(t, "validate", "../../../examples/"+name)
+			if err != nil {
+				t.Fatalf("validate: %v\n%s", err, stderr)
+			}
+			requireHolds(t, stderr, ": ok, ")
+		})
+	}
+}

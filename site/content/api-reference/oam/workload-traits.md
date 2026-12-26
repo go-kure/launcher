@@ -6,7 +6,7 @@ weight: 10
 Five built-in traits change the workload of the component they are attached to: `env`, `env-from`,
 `volume`, `sidecar` and `init-container`. They add an environment variable, an `envFrom` source, a
 volume with its mounts, a container, or an init container, without a custom handler. An author
-writes them in `app.yaml` under `traits:`, and a [trait document](trait-documents.md) can ask for
+writes them on a component under `traits:`, and a [trait document](trait-documents.md) can ask for
 them through `carrierTraits`. The set is closed on purpose: launcher has no general patch format,
 because each operation here has its own policy check.
 

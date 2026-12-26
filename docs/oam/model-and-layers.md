@@ -14,7 +14,7 @@ its own under its own `apiVersion`; this page does not cover it (see the `pkg/oa
 |---|---|---|
 | `Application` | The application author | `components[]`, each with a `type` and `properties`, and `traits[]` that decorate them. |
 | `ClusterProfile` | The platform operator | What a cluster provides: the APIs it serves, facts about it, and the classes it offers (such as its IngressClasses). |
-| `Package` | A package author | The `kurel.yaml` descriptor: the declarations of the package's build-time parameters. It sits next to the `Application` file (`app.yaml`) in a package directory and holds no template. |
+| `Package` | A package author | What `kurel build` takes: the components, the inputs a deployer may set, and the package's examples. It expands to an `Application`, in the `pkg/kurel` library. |
 
 A **component** is a thing to run or provide, such as a `webservice`, a `worker` or a
 `postgresql` database. A **trait** adds a platform capability to a component, such as `expose`

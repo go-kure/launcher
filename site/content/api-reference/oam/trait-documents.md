@@ -3,9 +3,9 @@ title: "Trait documents"
 weight: 9
 ---
 
-A trait document defines a trait in YAML instead of Go. It is a `kind: Trait` file that an author
-puts in a package next to `app.yaml`. `kurel build` reads it, and an application then attaches
-the trait to a component like any other trait. This page says how to write one, where it goes,
+A trait document defines a trait in YAML instead of Go. It is a `kind: Trait` document that an author
+puts in a package. `kurel build` reads it, and a component of the package then attaches
+the trait like any other trait. This page says how to write one, where it goes,
 and what it does not do. The full field rules are in the
 [Component Models](../oam-models.md#trait-document) reference.
 
@@ -44,13 +44,14 @@ spec:
           tier: "${ inputs.tier }"
 ```
 
-The application attaches it by its full identity, `<name>@<version>`:
+The package attaches it by its full identity, `<name>@<version>`:
 
 ```yaml
 spec:
   components:
-  - name: web
-    type: webservice
+  - id: web
+    name: web
+    type: webservice@v1
     properties: {image: myregistry/shop:v1.0.0, port: 8080}
     traits:
     - type: stamp.example.org@v1
@@ -62,18 +63,17 @@ objects the `web` component generates.
 
 ## Where the file goes
 
-A trait document goes in the same two places as a component model: every `*.yaml` file of the
-`models/` directory next to `app.yaml`, and each `--model <file>`. The `kind` of the file says
-which loader reads it. Files load together, in the order the names require: a trait registers
-after the models its components name and the Trait Kinds its components and carrier traits ask for,
-and a model that puts the trait on one of its components registers after the trait. Documents that name each
-other in a cycle are refused, naming the files. A file is read as written: `kurel.yaml`
-parameters are not substituted in it.
+A trait document goes in a package, beside its `Package` document, in any file layout, like a
+component model. The `kind` of the document says which loader reads it. Documents load together, in
+the order the names require: a trait registers after the models its components name and the Trait
+Kinds its components and carrier traits ask for, and a model that puts the trait on one of its
+components registers after the trait. Documents that name each other in a cycle are refused, naming
+the files. A document is read as written: no value is substituted in it when it loads.
 
 ## What the document says
 
 - `spec.supports` is required. It lists the Component Kinds the trait fits, as a Kind is written
-  in `app.yaml` (`webservice`) or as a member Component Kind (`role-deployment`). The one entry `"*"`
+  in an `Application` (`webservice`) or as a member Component Kind (`role-deployment`). The one entry `"*"`
   fits every Kind. A carrier that is not on the list is refused when the trait is lowered, with
   an error that names the carrier and the list.
 - `spec.components` are components the trait adds. `spec.carrierTraits` are traits the trait asks for

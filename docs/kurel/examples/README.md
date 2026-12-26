@@ -1,8 +1,8 @@
 # Kurel package examples
 
-These files follow the [Kurel Design](../design.md). `kurel build` does not read this format yet
-(go-kure/launcher#2081); the library's `kurel.Build` does. The build reports are the expected output,
-written by hand, and no test compares them with what `Build` returns yet.
+These files follow the [Kurel Design](../design.md). `kurel build` and `kurel validate` read this
+format, through the library's `kurel.Build`. The build reports are the expected output, written by
+hand; a test checks that they carry the refusals `Build` gives.
 
 | Path | What it holds |
 |---|---|

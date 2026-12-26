@@ -13,7 +13,8 @@
 # An unmarked fence is never checked, so adding a page or an example cannot fail
 # this gate by accident. A marked fence must satisfy its declared mode:
 #
-#   build     a complete Application; `kurel build` must succeed against the
+#   build     a complete Application or Package; internal/tools/renderapp must render
+#             an Application, and `kurel build` must build a Package, with the
 #             ClusterProfile named by `profile=` (a path relative to the repository
 #             root, required). This is the only mode that runs the envelope and the
 #             handlers, so it is the one that catches a defect like
@@ -38,10 +39,11 @@
 # Usage: bash site/scripts/check-doc-fences.sh [--root DIR] [FILE...]
 #   With no FILE, every tracked *.md under DIR (default: the repository root) is
 #   scanned. FILE and profile= paths are relative to DIR.
-#   KUREL_BIN (default bin/kurel, relative to DIR) is needed only if a build fence
-#   is present; yq is needed only if a snippet or template fence is present.
-# (invoked via `make check-doc-fences`, which builds bin/kurel and runs the
-#  self-test, site/scripts/check-doc-fences-test.sh, first)
+#   RENDERAPP_BIN (default bin/renderapp) and KUREL_BIN (default bin/kurel), relative
+#   to DIR, are needed only if a build fence of their kind is present; yq is needed
+#   only if a snippet or template fence is present.
+# (invoked via `make check-doc-fences`, which builds both and runs the self-test,
+#  site/scripts/check-doc-fences-test.sh, first)
 #
 # Exit: 0 every marked fence satisfies its mode; 1 at least one does not;
 #       2 the scan itself could not run: a usage error, a missing FILE or tool,
@@ -58,6 +60,7 @@ if [[ "${1:-}" == "--root" ]]; then
 fi
 cd "$ROOT"
 
+RENDERAPP_BIN="${RENDERAPP_BIN:-bin/renderapp}"
 KUREL_BIN="${KUREL_BIN:-bin/kurel}"
 
 WORK="$(mktemp -d)"
@@ -148,6 +151,12 @@ attr() {
   fi
 }
 
+need_renderapp() {
+  if [[ ! -x "$RENDERAPP_BIN" ]]; then
+    echo "ERROR: $RENDERAPP_BIN not found or not executable — run 'make build-renderapp' first" >&2
+    exit 2
+  fi
+}
 need_kurel() {
   if [[ ! -x "$KUREL_BIN" ]]; then
     echo "ERROR: $KUREL_BIN not found or not executable — run 'make build-kurel' first" >&2
@@ -211,10 +220,19 @@ for f in "${files[@]}"; do
           report "$f" "$line" "profile not found: $profile"
           continue
         fi
-        need_kurel
         count[build]=$((count[build] + 1))
-        if ! err="$("$KUREL_BIN" build "$body" --profile "$profile" 2>&1 >/dev/null)"; then
-          report "$f" "$line" "kurel build failed against $profile: $(oneline "$err" "$body")"
+        if grep -qE '^kind:[[:space:]]+Package[[:space:]]*$' "$body"; then
+          # A package is a directory: the fence is its one document.
+          need_kurel
+          mkdir -p "$out/$n.d"
+          cp "$body" "$out/$n.d/package.yaml"
+          build=("$KUREL_BIN" build "$out/$n.d" --profile "$profile")
+        else
+          need_renderapp
+          build=("$RENDERAPP_BIN" "$body" "$profile")
+        fi
+        if ! err="$("${build[@]}" 2>&1 >/dev/null)"; then
+          report "$f" "$line" "build failed against $profile: $(oneline "$err" "$body")"
         fi
         ;;
       snippet | template)

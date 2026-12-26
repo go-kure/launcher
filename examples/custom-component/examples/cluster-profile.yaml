@@ -1,0 +1,9 @@
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: example
+spec:
+  # The cluster's controller for BatchJob objects: a package build refuses a kind the profile
+  # does not serve.
+  apis:
+    - example.gokure.dev/v1alpha1/BatchJob

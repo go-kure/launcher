@@ -1,7 +1,7 @@
 # Design: kurel, the package format and the command-line tool
 
-This page is the design of kurel's package format and of `kurel build`. Most of it is not built yet:
-launcher builds what the older kurel pages describe until the new format is released. A pull request
+This page is the design of kurel's package format and of `kurel build`. Not all of it is built:
+`kurel build` and `kurel validate` take the package format, and §12.1 says what is built. A pull request
 that builds a part of this design, or that settles or changes a line of it, updates this page in the
 same pull request. Epic: go-kure/launcher#1723.
 
@@ -1672,7 +1672,7 @@ The draft goes to stdout, and the user finishes it by hand. Three limits, stated
 ### 5.6 Policy
 
 Launcher already has an environment policy, as a Go interface only (`oam.EnvironmentPolicy` in
-`pkg/oam/policy.go`). kurel passes none (`pkg/kurel/render.go`), so a kurel build
+`pkg/oam/policy.go`). kurel passes none (`pkg/kurel/build.go`), so a kurel build
 has no limits. `spec.policy` is the document form of exactly what that interface and two of its
 optional companions (`oam.ExplicitSecretPolicy`, `oam.ObjectKindPolicy`) hold today. Nothing is
 added for any consumer.
@@ -2487,7 +2487,7 @@ does not generate itself.
 ## 9. Build guarantees
 
 These are guarantees of the package build, `kurel.Build` (`pkg/kurel/build.go`, row 10 of §12.1).
-`kurel build` does not call it yet (go-kure/launcher#2081). They settle these points too:
+`kurel build` and `kurel validate` call it. They settle these points too:
 
 - A package build refuses the `placement` policy and the `<domain>/tier` annotation: components are
   ordered by what they read and declare (item 6).
@@ -2674,6 +2674,10 @@ value; the flags only give values, the build's identity and the platform file.
 `kurel validate --values ... --profile ...` runs one full build and discards the output: it says
 whether a package can go to a given cluster.
 
+Of these commands, `build` and `validate` are built (go-kure/launcher#2081). `build` prints the
+Secrets or store keys to fill and the warnings; it does not print the Secrets whose change restarts
+nothing yet (go-kure/launcher#2078).
+
 ---
 
 ## 11. Library surface for a platform service
@@ -2747,11 +2751,11 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 5 | Models | `spec.traitsTo`; forward outer traits; object-wide traits to every component of any model. A code comment at the routing site names the routing table per trait kind as the planned extension (§6.2). | built (go-kure/launcher#2058), `pkg/oam/model/traits.go` |
 | 6 | Profile | Add `apis` (three precisions) and `facts` (well-known, and `custom`); replace `capabilities` by `classes`, a list of entries with `name`, full `type`, `serves`, `default` and the type's settings (`namespace`, `tls`, `hostnames` on a Gateway; `zones` on an issuer; `keyPattern` on a store); a class's type counts as a served API; the `reloader` section; the `metrics` section with `trafficFrom`; remove `gitopsEngine`. | partly: `apis`, `facts`, `classes` and `metrics` are built and `capabilities` is gone; `gitopsEngine` is still accepted (`pkg/oam/profile.go`, `profile_classes.go`) |
 | 7 | Traits, schema | The schema type `class` with `of`, on trait properties, model properties and package inputs. Each built-in trait declares its class property this way; `scope` and the `CapabilityDefaults` key lists go. Aliases from the vocabulary per API kind; the fallback table; an alias outside the list is a load error. Alias `shared` sets ReadWriteMany unless `accessModes` is written. The `pvc` trait gains `mountPath` and mounts its claim, as `configmap` does. `postgresql` gains `storage.class`. | the class properties of the built-in traits (go-kure/launcher#2076) and `storage.class` of `postgresql` (go-kure/launcher#2079) are built, and `scope` and the key lists are gone, `pkg/oam/class.go`; `pkg/oam/transform.go`, `pkg/oam/builtin/components/persistentvolumeclaim.go`; the `pvc` trait's mount is in `pkg/oam/builtin/traits/pvc_mount.go` |
-| 8 | Build | Check final objects against `apis` and the class types; one namespace; refuse fetches, the Helm kinds and Flux's Helm objects in a package build; check each route host against the Gateway class's `hostnames` or the issuer class's `zones`, by TLS mode. | built for `Build` (`pkg/oam/package_build.go`, `pkg/oam/builtin/traits/expose_rule.go`), where a Gateway class with `tls: listenerSet` is still refused; no command calls `Build` yet (go-kure/launcher#2081) |
+| 8 | Build | Check final objects against `apis` and the class types; one namespace; refuse fetches, the Helm kinds and Flux's Helm objects in a package build; check each route host against the Gateway class's `hostnames` or the issuer class's `zones`, by TLS mode. | built for `Build` (`pkg/oam/package_build.go`, `pkg/oam/builtin/traits/expose_rule.go`), where a Gateway class with `tls: listenerSet` is still refused; `kurel build` and `kurel validate` call it |
 | 9 | Package | The new `Package` document; the any-layout loader; the `platform.hasAPI`, `platform.hasClass` (API kind and alias), `platform.domain` and `platform.fact` functions with literal arguments; `files` (text and base64, inline and on disk), `examples` (with profile, name and namespace), `self.*`; preset groups selected by the value `presets`, with the no-overlap check, and presets that fill only enabled features; the `secrets` value with `store`, `secretName`, `remoteKey` and `properties`; the `facts` value, which may add a fact the profile does not state and is refused for a fact the profile states, with the source of each fact in the report. | `pkg/oam/package.go` |
 | 10 | Library | `Load` (with the digest, row 25), `LoadDocuments`, `Describe`, `Expand`, `Build`, the report, the conformance suite; the fill check. `kurel describe` consumes `Describe` and the report. | partly: `Load`, `LoadDocuments`, `Expand`, `Build` with its report, the fill check and the conformance suite (`pkg/kurel/testdata/conformance`) are built (`pkg/kurel`, `pkg/oam/canfill.go`); `Describe` is new |
-| 11 | Command | `build` takes a package only; new `validate`, `describe` (with `--name`, `-n`), `explain`, `init`. | `pkg/cmd/kurel/` |
-| 12 | Removed | `${name}` substitution into `app.yaml` (`pkg/oam/resolver.go`), the two-file package, `kind: EnvironmentSet` and `--environment`, `--model`, `--capability-def`, `kurel config`; a component's `annotations` field. | |
+| 11 | Command | `build` takes a package only; new `validate`, `describe` (with `--name`, `-n`), `explain`, `init`. | partly: `build` takes a package only and `validate` is built (`pkg/cmd/kurel/`); `describe`, `explain` and `init` are new |
+| 12 | Removed | `${name}` substitution into `app.yaml` (`pkg/oam/resolver.go`), the two-file package, `kind: EnvironmentSet` and `--environment`, `--model`, `--capability-def`, `kurel config`; a component's `annotations` field. | partly: the command has no two-file package, `--environment`, `--model` or `kurel config`; the library still has `pkg/oam/resolver.go` and `ParsePackage` |
 | 13 | Docs | A terms page with the names of §2; `EnvironmentPolicy`, `base` and `composite` as names in code. | the page exists (`docs/terms.md`) and marks the names of this design as not built; `oam.EnvironmentPolicy` is the Go name |
 | 14 | Profile | `spec.policy`: the document form of the existing policy interface (§5.6). | `pkg/oam/policy.go` |
 | 15 | Command | `kurel profile discover`, writing each class with its exact type and the TLS mode of each Gateway (§5.5). | new |

@@ -2,10 +2,11 @@
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/go-kure/launcher/pkg/cmd/kurel.svg)](https://pkg.go.dev/github.com/go-kure/launcher/pkg/cmd/kurel)
 
-`kurel` is an OAM-native package manager for Kubernetes. Packages are described with
-a launcher Application document (`app.yaml`) and an optional parameter schema
-(`kurel.yaml`); build-time parameter substitution produces static, GitOps-ready
-Kubernetes manifests.
+`kurel` is an OAM-native package manager for Kubernetes. A package is a directory with one `Package`
+document, in any file layout (design:
+[`docs/kurel/design.md`](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md)); a build
+takes the package, the values a person gives and the platform file of a cluster, and writes static,
+GitOps-ready Kubernetes manifests.
 
 This package defines the `kurel` command tree (`NewKurelCommand`) and entry point
 (`Execute`). The completion and version subcommands are provided by
@@ -15,20 +16,73 @@ This package defines the `kurel` command tree (`NewKurelCommand`) and entry poin
 
 ```
 kurel
-├── build <app.yaml|package-dir>   Build Kubernetes manifests from an OAM Application
-├── config                          Manage kurel configuration
-│   ├── view                        View current configuration
-│   └── init                        Initialize a configuration file (.kurel/config.yaml)
+├── build <package>                         Build a package into Kubernetes manifests
+├── validate <package>                      Build the examples of a package and report what fails
 ├── completion [bash|zsh|fish|powershell]   Generate a shell completion script
-└── version                         Print version information
+└── version                                 Print version information
 ```
+
+There are no global flags and no config file.
 
 ## `kurel build`
 
-Builds static manifests from an Application (a path to `app.yaml`, or a directory
-containing `app.yaml` and optionally `kurel.yaml`) plus a platform `ClusterProfile`.
-Output goes to stdout by default, to one file with the global `-f/--output-file`, or to a
-directory with `--output`.
+```bash
+kurel build ./hello --profile dev.yaml
+kurel build ./hello --profile prod.yaml --values values/prod.yaml --set replicas=3 -n hello -f hello.yaml
+```
+
+| Flag | Description |
+|------|-------------|
+| `--name` | Application name (default: the first label of the package name, `hello` for `hello.example.org`). |
+| `-n, --namespace` | Namespace of the objects (default `default`, and stderr says so). |
+| `--profile` | The platform file, a `ClusterProfile`. Without it the build uses the empty profile. |
+| `--values` | A values file. Repeatable, applied in order. |
+| `--set path=value` | Set one value. Repeatable, applied after the files. |
+| `-f, --output-file` | Write the manifests to this file instead of stdout. |
+
+How values and `--set` are read is in the library README,
+[Checking values](https://github.com/go-kure/launcher/blob/main/pkg/kurel/README.md#checking-values).
+
+**Streams.** The YAML goes to stdout or to the `-f` file, and everything a person reads goes to stderr:
+
+- `namespace "default": no -n given`;
+- the values to put in a secret store before applying, one line per secret with its keys, or, where the
+  platform file names no store, the Secrets to create in the namespace;
+- `omitted: …` for each peer a generated NetworkPolicy left out;
+- `warning: …`, which names each generated NetworkPolicy left out whole, with the reason.
+
+The report holds no value of a secret. The manifests do hold the values that the package or the inputs
+give a `secret` component or an s3-access credential.
+
+**A build that fails** exits with 1, writes nothing to stdout and leaves the file of `-f` as it was.
+
+**`-f`.** The file is replaced in one step: written beside itself and renamed. A symlink is followed. A
+new file is owner-only (`0600`), since the stream can carry Secret values; an existing file keeps its
+mode. The directory has to exist. Refused: a path that is no regular file, the `--values` or `--profile`
+file, a path inside the package (the next build would read it), and an empty value. A build with no
+object writes an empty file, so the file never keeps an earlier build's manifests.
+
+**What the command does not build.** An `app.yaml`, with or without `kurel.yaml`, is refused. The
+`--environment`, `--environments`, `--cluster-id`, `--model`, `-o/--output` and `--dry-run` flags and the
+`config` command do not exist. The library still renders a parsed `Application`
+([`pkg/kurel`](https://pkg.go.dev/github.com/go-kure/launcher/pkg/kurel), `Render`).
+
+## `kurel validate`
+
+`validate` builds every entry of `spec.examples` with its profile, values, name and namespace, in the
+order of their names, and writes no manifests. One that fails does not stop the others:
+
+```text
+example laptop: ok, 5 objects
+example prod: failed: <why>
+Error: 1 of 2 examples failed
+```
+
+A package with no examples is loaded and nothing is built; the command says so and exits with 0. With
+`--values` or `--profile` it runs one build with those instead of the examples, and says whether the
+package can go to a given cluster.
+
+## What a build does
 
 All built-in component and trait handlers are registered automatically (by `NewBuiltinTransformer` in
 `pkg/kurel`, through `builtinComponentHandlers()` / `builtinTraitHandlers()`, which return the library's
@@ -112,12 +166,10 @@ registered in both `builtinTraitHandlers()` and `pkg/oam`'s trait allowlist;
 build each one, and the `pvc-volume-claimname` fixture mounts a
 `persistentvolumeclaim` through a `pvc` volume's `claimName`.
 
-`kurel build` also declares every built-in type's identity (`registry.DeclareTypes`), so a
-document may author `type: webservice@v1` or `type: deployment.apps@v1`. The build
-resolves the reference to the registered type before it validates and lowers the
-document, and the plain name (`webservice`) keeps working. A reference that names no
-registered type or version, such as `webservice@v9`, refuses the build with an error that
-names the registered version (`v1`).
+A package names every type in full, `name@version`: `webservice@v1`, `deployment.apps@v1`,
+`batchjob.example.gokure.dev@v1alpha1`. A plain name is refused, and a reference that names no
+registered type or version, such as `webservice@v9`, refuses the build with an error that names the
+registered version (`v1`). The tables below name each type without its version.
 
 The kind components of go-kure/launcher#790 are registered the same way. Each
 but `secret` is built by the fixture named after it, `<type>-component`. The
@@ -210,7 +262,7 @@ at its position.
 | `role` | A Role with two rules and one that authors none (`rules: null`). No capability is required to build it, and no environment policy restricts what it grants. `TestObjectName_CollidesWithAGeneratedName` holds that a component of this type and an `rbac` trait that names the same object are refused. |
 | `rolebinding` | Two RoleBindings in the build namespace, one of them without `roleRef.apiGroup` (written `apiGroup: ""`). No capability is required to build it, and no environment policy restricts what it grants. `TestObjectName_CollidesWithAGeneratedName` holds that a component of this type and an `rbac` trait that names the same object are refused. |
 | `runtimeclass` | Each component emits one object, named after the component unless `objectName` names it, with no namespace. |
-| `secret` | No fixture, which would be a Secret manifest with entries: `secret_twin_test.go` builds it through `kurel build` instead. The kind is the `secret` trait's twin: it emits the same Secret from the same properties, under the component's name, and is refused under a policy that forbids explicit secrets. |
+| `secret` | No fixture, which would be a Secret manifest with entries: `secret_twin_test.go` builds it through the library instead. The kind is the `secret` trait's twin: it emits the same Secret from the same properties, under the component's name, and is refused under a policy that forbids explicit secrets. |
 | `secretstore` | A SecretStore in the build namespace. No capability is required of the cluster profile to build it, and it does not read the profile's ClusterSecretStore classes, which give the `external-secret` trait its store. |
 | `servicecidr` | A ServiceCIDR with no namespace, holding what was authored. |
 | `servicemonitor` | A ServiceMonitor in the build namespace. No capability is required of the cluster profile to build it. |
@@ -261,18 +313,8 @@ listed in `labelReachReservedOnly` with what it reaches; or listed in
 it is one of them, and so does a listed field no kind has any more. A field whose name and type say neither is not found; the
 test lists those by hand.
 
-Because a lowering rule may claim types the parser would otherwise reject, `build`
-constructs the transformer BEFORE parsing the Application: `kurel.NewBuiltinTransformer()`
-runs first, and its `LowerableTypes()` (the kinds/component-types/trait-types claimed
-by its registered lowering rules — `worker`, `webservice`, `postgresql`, `helm`, `oci` and
-`expose` today) is passed into
-`oam.ParseWithExtraTypes`. The [component models](#component-models) of the build are
-registered on the transformer first, so a model's type is among them. See the
-[OAM model](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam)'s
-Parsing and Lowering sections for the general mechanism.
-
-Once the application and the profile are parsed, `build` calls
-`ValidateAuthoredPropertiesForTargetWithGates` with the profile's
+`build` checks the properties of the expanded application, after every expression has its value,
+with `ValidateAuthoredPropertiesForTargetWithGates` and the profile's
 `spec.kubernetesVersion` and `spec.featureGates`, so a component or trait property that neither its handler or
 lowering rule declares nor the engine reads itself (`objectName`, `labels` and
 `annotations` on a component whose type declares an object) is a build
@@ -293,7 +335,7 @@ bindings are what let a trait leave a nested required key to the capability
 rendering (go-kure/launcher#765):
 
 ```text
-Error: validating application file "app.yaml": component "web": trait "expose": properties: unsupported field "tls" (allowed: allowedGroups, annotations, class, hostnames, httpsRedirect, name, rules, scope, secretName, serviceName, servicePort)
+Error: validating package shop.example.org: component "shop-web": trait "expose": properties: unsupported field "tls" (allowed: allowedGroups, annotations, class, classType, hostnames, httpsRedirect, name, path, redirectTo, rules, secretName, serviceName, servicePort, stripPath)
 ```
 
 The same check type-checks every declared property, so a value of the wrong YAML
@@ -303,13 +345,10 @@ it as absent, so on such a handler alone a wrongly typed value silently becomes 
 default. Through `build` it is rejected (go-kure/launcher#325):
 
 ```text
-Error: validating application file "app.yaml": component "podinfo" (type "helmrelease"): properties.interval: expected string, got int
+Error: validating package shop.example.org: component "podinfo" (type "helmrelease"): properties.interval: expected string, got int
 ```
 
-In package mode this runs *after* parameter resolution, because an authored `${...}`
-placeholder is a bare string until it is substituted — checking a typed property
-before that point would reject a document that is correct. See the OAM model's
-Property schemas section for what the check does and does not cover.
+See the OAM model's Property schemas section for what the check does and does not cover.
 
 `build` also hands the profile's `spec.kubernetesVersion` to the transformer as its
 target version, with `spec.featureGates` beside it: a gate set there replaces the
@@ -321,124 +360,32 @@ Alertmanager or ThanosRuler. The error names the object, the field and the name,
 is a violation of the component that owns the object. From 1.36 on, or with no version
 set, nothing is checked (go-kure/launcher#1230).
 
-### Component definitions
+### The package's own types, and the shipped ones
 
-`build` reads every `*.yaml` file of `<app dir>/definitions/` whose `kind` is
-`ComponentDefinition` (go-kure/launcher#1704) and registers the component type each declares. A
-file of another kind there is skipped. The
-file names set no order (go-kure/launcher#1873): a definition whose type name is the short or the
-qualified name of another definition's identity registers before that one, and otherwise the files
-keep file name order. So two versions of one kind, declared as `batchjob` (the kind's short name) and
-`batchjob-v1alpha1`, build whatever their files are called; with both, a plain `batchjob` names two
-versions, so an application authors `batchjob@<version>` or `batchjob-v1alpha1`. Two definitions
-that each need the other first that way are refused, naming both files. A type name that is the
-short name of an unrelated kind, one the type itself does not emit, is refused for the definitions
-of that kind in every file order, naming both files, since the name would no longer reach its own
-type. A type name that is the short name of its own kind, as `batchjob` above, is not. A definition adds a type for a custom resource with no Go code:
+A package may add Component Kinds and Trait Kinds of its own, as documents beside its `Package`
+document: `Model`, `Trait` and `ComponentDefinition`. `kurel build` registers them after the types that
+ship in the binary. A document of a shipped type's name or identity is refused, naming both: a shipped
+type is never replaced. Order, refusals and paths are in the library README,
+[The package's own types](https://github.com/go-kure/launcher/blob/main/pkg/kurel/README.md#expanding-a-package).
 
-```yaml
-apiVersion: launcher.gokure.dev/v1alpha1
-kind: ComponentDefinition
-metadata:
-  name: batch-job              # the type app.yaml authors
-spec:
-  emits:
-    apiVersion: example.gokure.dev/v1alpha1
-    kind: BatchJob
-  schema:
-    crd: crds/batchjob.yaml    # a path inside the definitions directory
-    sha256: cfb60f39a4e9a865e50e0e0a4d176aff45c02d69a7cb87318ef0041de243df36
-  markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]   # the classes the CRD was read for
-  markers:
-    - path: spec.image         # a node that holds an image reference
-      class: image
-```
+| Document | What it declares | Reference | Example |
+|---|---|---|---|
+| `Model` | A Component Kind that expands to other components, with CEL. | [Component Models](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/model) | [`examples/custom-model`](https://github.com/go-kure/launcher/tree/main/examples/custom-model) |
+| `Trait` | A trait type defined in YAML. | [Trait documents](https://github.com/go-kure/launcher/blob/main/site/content/api-reference/oam/trait-documents.md) | [`examples/custom-trait`](https://github.com/go-kure/launcher/tree/main/examples/custom-trait), [`examples/redis-trait`](https://github.com/go-kure/launcher/tree/main/examples/redis-trait) |
+| `ComponentDefinition` | A Component Kind for one custom resource, checked offline against a CRD pinned by digest. | [Component definitions](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md) | [`examples/custom-component`](https://github.com/go-kure/launcher/tree/main/examples/custom-component) |
 
-The CRD file is pinned by its SHA-256, and a build refuses a file whose digest differs. A
-component of the type takes the custom resource's `spec` as its properties. `build` checks the
-whole object offline against the CRD's schema and refuses an unknown field, a value of the wrong
-type, a missing required field and a value outside an enum or a bound. It then emits the object
-as the `passthrough` component does. The document names no scope: the CRD's `spec.scope`
-decides whether the object gets a namespace. The type is also known by its identity,
-`<kind>.<group>@<version>` (`batchjob.example.gokure.dev@v1alpha1`). A type name that a
-built-in type or another definition already holds refuses the build, and so does a model
-(loaded after the definitions, so that it may name a defined type) whose short name is a defined
-type's name, since it would take that type over. The model registry refuses that model, in this
-build and for any library caller. The example is
-[`examples/custom-component`](https://github.com/go-kure/launcher/tree/main/examples/custom-component);
-the loader is [`pkg/oam/definition`](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/definition).
+What ships in the binary, with no file of the package's own, is listed in
+[`pkg/oam/shipped`](https://github.com/go-kure/launcher/blob/main/pkg/oam/shipped/README.md): the
+definitions, the `workload@v1` model and `s3-access.launcher.gokure.dev@v1`.
 
-**Definitions that ship in the binary** (go-kure/launcher#1735). `build` registers them before it reads
-`definitions/`, so an application authors them with no file of its own: `vm-rule`, `vm-service-scrape`,
-`vm-pod-scrape`, `vm-node-scrape`, `vm-probe`, `vm-static-scrape`, `vm-scrape-config` and `vm-user`, which
-emit the kinds of the same names of `operator.victoriametrics.com/v1beta1`, each checked against the CRD of
-the VictoriaMetrics operator release v0.76.0 that the binary carries. Two more emit the snapshot kinds of external-snapshotter v8.7.1,
-`volume-snapshot` (`VolumeSnapshot`) and `volume-snapshot-class` (`VolumeSnapshotClass`,
-cluster-scoped, whose properties are the fields of the object, as the kind has no `spec`;
-go-kure/launcher#1821). `nfd-node-feature-rule` emits the cluster-scoped `NodeFeatureRule`
-(`nfd.k8s-sigs.io/v1alpha1`) of node-feature-discovery v0.20.1. Six definitions of the mariadb-operator's kinds
-that start no pod ship the same way: `mariadb-database`, `mariadb-user`, `mariadb-grant`, `mariadb-connection`,
-`mariadb-pointintimerecovery` and `mariadb-externalmariadb` (`k8s.mariadb.com/v1alpha1`, operator
-release 26.10.2; go-kure/launcher#1819). A model names such a kind by its identity, for example
-`vmrule.operator.victoriametrics.com@v1beta1` or `database.k8s.mariadb.com@v1alpha1`. One model ships too, `workload@v1`: a service, a
-worker or a job with an optional volume, exposure, database, monitoring, scaling and backup
-(go-kure/launcher#1737; its inputs are in
-[`pkg/oam/shipped`](https://github.com/go-kure/launcher/blob/main/pkg/oam/shipped/README.md), and
-[`examples/workload-model`](https://github.com/go-kure/launcher/tree/main/examples/workload-model)
-builds it in each mode). A definition in `definitions/` that has a shipped
-type's name, or its identity, refuses the build, naming both files; a shipped type is never
-replaced. [`pkg/oam/shipped`](https://github.com/go-kure/launcher/blob/main/pkg/oam/shipped/README.md)
-lists what ships and where the CRDs come from.
+The environment policy's lists judge each trait a document writes; `kurel build` has no policy flag, so
+the lists reach a build through the library only.
 
-**Models that ship in the binary.** `s3-access.launcher.gokure.dev@v1` (go-kure/launcher#1738) says how to
-reach an S3 bucket: a ConfigMap of the settings and, by the credentials route, a Secret or an ExternalSecret
-whose keys a `format` names. An application authors it by its identity with no `models/` directory
-(`examples/s3-access`); the shipped README lists its inputs and the keys of each format.
-
-**The check is structural.** It is the API server's own schema check, run without a cluster. CEL
-rules in the CRD (`x-kubernetes-validations`) are not evaluated, and the API server's defaults
-are not applied to the object that is checked or emitted, so an object that passes can still be
-refused by a cluster that runs those rules. The environment policy alone reads the object with
-the CRD's defaults applied (go-kure/launcher#1833), so a defaulted field can refuse the build. Only the version `emits` names is read, from a local file. An explicit `null` on a
-property is refused, so a CRD's `nullable` is not reachable. The type's properties are the
-CRD's declared `spec` fields: a CRD whose `spec` is open (`additionalProperties` or
-`x-kubernetes-preserve-unknown-fields` on `spec` itself) is refused at load, and so is one with
-a field marked `x-kubernetes-embedded-resource`, whose apiVersion, kind and metadata checks the
-build does not run. A definition file and a pinned CRD file each hold one YAML document; a
-second is refused.
-
-**Pods inside the resource** (go-kure/launcher#1705). The document may list the nodes that hold a
-pod spec in `spec.podSpecs` (`- spec.template.spec`; `[]` steps into array items and `{}` into map
-values). `build` refuses a path the CRD cannot hold, and holds each node it finds to the checks a
-Pod gets: a privileged container or host networking is refused under a policy that forbids it
-(`kurel` sets none, so `NoopPolicy` denies both), with the node in the error. A pod spec the CRD's
-schema shows (a node that holds the properties of a Kubernetes `PodSpec`, whatever its key is called) is
-listed by `build` itself (go-kure/launcher#1833). A definition that lists no `podSpecs` and whose CRD shows none has
-no pods checked: a type that embeds a pod template in a node the CRD leaves open builds with whatever it holds. The
-[definition README](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#pod-specs-inside-the-resource)
-has the rules.
-
-**Hints** (go-kure/launcher#1833). When `kurel build` loads a definition from `definitions/` it writes to
-stderr one line per hint, `hint: <type>: <path>: <text>`, sorted by path, for a node of the CRD the definition
-does not cover where a `podSpecs` path or a marker may be wanted: a field named like a credential, an image,
-a replica count or a size that no marker covers, a pod spec recognition could not list, or a node of a marker
-class `markerClasses` does not state. **A hint changes no check and none of what `build` writes to stdout.** A
-definition that ships with launcher draws none. The
-[definition README](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#hints) has the
-rules.
-
-**Fields of the other classes** (go-kure/launcher#1818, go-kure/launcher#1833). `spec.markers` lists the
-nodes that hold a secret, an image, a fetch URL, a replica count, a storage size, a volume array, resource
-requirements or a claim spec, each with its class, and the build holds each to the check of that class; the
-CRD is read for the resource requirements, claim specs, container images and volume arrays outside a pod spec
-too, for the classes stated. `spec.markerClasses` lists the classes the author read the
-CRD for. **A definition must state the classes the policy bounds, and `kurel`'s `NoopPolicy` bounds
-`image` and `hostPath`, so a definition with no `markerClasses` is refused by `kurel build`**; a policy with a cpu,
-memory or storage maximum also bounds `resources` and `claimSpec`, so a definition that states only the six
-older classes is refused under it as `marker-class-unstated` until `resources` and `claimSpec` are added; list every
-class the CRD has no field of too. The
-[definition README](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#field-markers)
-has the classes and the rules.
+**What a package build refuses.** A `url` to fetch, the Helm kinds and Flux's Helm objects, a namespaced
+object of another namespace or of none, an API the profile does not serve, and the
+`launcher.gokure.dev/tier` annotation. So a build reads no network and needs no chart. The catalogue
+above names types the library builds and a package build refuses; see
+[Building a package](https://github.com/go-kure/launcher/blob/main/pkg/kurel/README.md#building-a-package).
 
 ### Platform key domain
 
@@ -458,196 +405,21 @@ and precedence rules. kurel leaves `TransformContext.GroupsWaitForFluxObjects` u
 delivery is the default, so a late maker of anything a Flux object requires, a trait or a
 component, and a late component making the source a Flux object names, are admitted.
 
-| Flag | Description |
-|------|-------------|
-| `--profile` | Path to the `ClusterProfile` YAML. Required unless `--environment` is set; the two are mutually exclusive. |
-| `--environment` | Named environment whose profile and values stand in for `--profile`/`--values` (see [Named environments](#named-environments)). Mutually exclusive with `--profile` and `--values`. |
-| `--environments` | `EnvironmentSet` file declaring the `--environment` names (default: `environments.yaml` next to `app.yaml`). Requires `--environment`. |
-| `-o, --output` | Output directory (default: stdout). Refused together with `-f/--output-file`. |
-| `-f, --output-file` | The global flag: write the whole stream to this file instead of stdout. The file's directory must exist. A new file is created owner-only (`0600`), since the stream can carry Secret values; an existing file is replaced and keeps its mode. The path is opened like a shell `>` redirect, following a symlink, so name one only you can write to. Refused when empty, and together with `--output` or `--dry-run`. |
-| `-n, --namespace` | Namespace override; must be a DNS-1123 label (at most 63 characters, no dots), like `metadata.namespace`. |
-| `--cluster-id` | Cluster identifier (default `local`). |
-| `--values` | Path to a values YAML file (requires a `kurel.yaml` package). The only flag that can supply an `array` or `object` parameter. |
-| `--set key=value` | Set a parameter value (repeatable; requires `kurel.yaml`). Scalars only: an `array` or `object` parameter set this way is refused; use `--values` or the parameter's default. |
-| `--model` | [Component model](#component-models) or [trait](#trait-documents) file (repeatable). Loaded with the package's `models/` directory, each document after the documents it names. |
-
-Every document, the values file and the `EnvironmentSet` file are read the same way: an unquoted
-date or time, such as `2026-01-01`, is its text, and a map key that is a number or a boolean is its
-text as written, so `0x10` stays `0x10`. Number and boolean values keep their type. A map key is
-written as plain or quoted text: a key that is an alias, that has an anchor or that has a tag is
-refused, with its line.
-
-With `--output`, the written file is named `<app.Metadata.Name>.yaml` inside that
-directory. `Metadata.Name` is safe to use unescaped here because parsing already
-rejects any Application whose name fails `validation.IsDNS1123Subdomain` (see the
-[OAM model](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam)'s Parsing
-section) before `build` ever reaches the write step, so the filename can't carry a
-`/` or `..` path-traversal segment.
-
-### Component models
-
-A component model is a YAML document of `kind: Model` that adds a component type: it
-declares inputs, computes locals with CEL and lists the components and traits it expands
-to. [Component Models](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/model)
-describes the format. `build` loads models from two places (go-kure/launcher#1570):
-
-1. the `models/` directory next to `app.yaml`: every `*.yaml` file in it. Subdirectories
-   and other files are not read. No `models/` directory is fine.
-2. each `--model <file>`.
-
-```
-my-app/
-├── app.yaml
-└── models/
-    ├── consumers.yaml        # Model that names the other
-    └── queue-consumer.yaml   # Model
-```
-
-```yaml
-spec:
-  components:
-  - name: shop
-    type: queue-consumers.example.org@v1
-    properties: {image: myregistry/consumer:v1.0.0, queues: [orders, invoices]}
-```
-
-`build` reads every model file of both places first, then registers each model after the
-models its components name (go-kure/launcher#1873), so the file names and the order of the flags
-set no order, and a model of `models/` and a `--model` file may each name the other. Otherwise
-the files keep their order, `models/` in file name order and then the flags in the order given:
-a model moves only as far as the models it names require.
-Two models that name each other, directly or through others, are refused, naming the files of
-the cycle. The models that ship in the binary
-(go-kure/launcher#1735) load before all of these, after the shipped definitions, so any model may
-name them. A model of a shipped model's identity, or whose short name is a shipped type's name, is
-refused, naming both files. The model's inputs are the schema of
-the component's properties. A model file is read as written: `kurel.yaml` parameters are
-not substituted in it.
-The order and refusals of model, trait and definition files are the same as those of the documents
-of a package in the library (`pkg/kurel/README.md`, "The package's own types"), which `build` does
-not load yet (go-kure/launcher#2081).
-
-Every `*.yaml` file in `models/` must be a model or a [trait document](#trait-documents). A bad model refuses the build with the
-library's reason and the file's path: an unknown field, another `kind`, a component type that
-no model file declares and nothing registered holds, a type that is already declared. One model identity given twice,
-even as the same file through both places, is refused as already registered. A missing
-`--model` file is an error, and so is a `models` that is not a directory. A `Model`
-placed in `definitions/` is not loaded: that directory is read for
-`ComponentDefinition` files only.
-
-`build` evaluates the CEL expressions a model holds, under the library's cost, time and
-size limits (see [Component Models](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/model)).
-**Loading model files relies on that evaluation budget**: every call that copies a value
-pays for it, including `format`, `sort` and `reverse`. The budget bounds the work of an
-evaluation, and not the memory it allocates in total, so the limits are not a memory limit
-of the process.
-
-[`examples/custom-model`](https://github.com/go-kure/launcher/tree/main/examples/custom-model)
-is a package with two models.
-
-### Trait documents
-
-A `kind: Trait` document adds a trait type that an author defines in YAML instead of Go
-(go-kure/launcher#1923). It goes in the same two places as a model, `models/` and `--model`,
-and the kind of each file says which loader reads it. A trait is registered by its full
-identity, `<name>.<domain>@<version>`, and an `app.yaml` attaches it by that identity: a short
-name is refused, naming the identity. Trait and model files order together: a trait registers
-after the models its components name, and after the trait types its components and carrier traits ask for,
-and a model that puts the trait on one of its components registers after the trait. Two documents
-that name each other in a cycle are refused, naming the files. A trait of a shipped identity is
-refused, naming both files; no trait ships yet. The environment policy's lists judge each trait
-the document writes. The `kurel build` command has no policy flag, so the lists reach a build
-through the library only. See the
-[trait documents reference](https://github.com/go-kure/launcher/blob/main/site/content/api-reference/oam/trait-documents.md)
-for the format, and
-[`examples/custom-trait`](https://github.com/go-kure/launcher/tree/main/examples/custom-trait)
-for a package.
-
-**Fetches** (go-kure/launcher#1994). `kurel build` fetches the `url` of a `manifests` or `crd` component
-and the chart of a `helmtemplate` component, or of a `helm` component under template delivery, from the
-network. It refuses a plain `http://` request, checked on the url before any proxy is chosen, and a
-connection to a non-public address (loopback, private, link-local, shared, multicast, reserved or
-unspecified). The address check has one exception: where Go selects a proxy from the environment for the
-request (not for a host `NO_PROXY` names, nor a loopback one), the proxy is dialled in place of the target, so
-the check sees the proxy's address. `kurel` sets no policy, so no host is named as an internal source, and the
-command has no flag to name one: a build that must fetch from an internal source runs through the library,
-with a policy that implements `oam.InternalSourcePolicy`.
-
-### Named environments
-
-An environments file binds a name to a `ClusterProfile` and, optionally, a values
-file, so `kurel build --environment staging` replaces a script that pairs
-`--profile` with `--values` by hand (go-kure/launcher#291):
-
-```yaml
-apiVersion: launcher.gokure.dev/v1alpha1
-kind: EnvironmentSet
-metadata:
-  name: my-app-environments   # optional
-spec:
-  environments:
-  - name: staging
-    profile: profiles/staging.yaml
-    values: values/staging.yaml
-  - name: prod
-    profile: profiles/prod.yaml
-    values: values/prod.yaml
-```
-
-`--environment <name>` behaves exactly as if the bound `--profile` and `--values` had
-been passed: the output is byte-identical to that invocation. `profile` and `values`
-are relative to the environments file's own directory, not the working directory, and
-may not leave it: an absolute path, a `..` element, or a symlink whose target lies
-outside that directory is an error, because the file's content (and, by default, its
-location inside the package) is not the operator's own command line. Pass `--profile`/`--values` directly for a file elsewhere. Each name
-must be a unique DNS-1123 label; `profile` is required, `values` is optional (an
-Application without a `kurel.yaml` can still be bound to a profile, and a binding
-with `values` on such an Application fails the same way `--values` does). The file is
-strict-decoded and holds exactly one YAML document, so an unknown field or a trailing
-`---` document is an error. An explicitly empty `--environment=` or `--environments=`
-(an unset variable in a wrapper script) is also an error, never read as absent.
-
-`--profile` or `--values` together with `--environment` is an error rather than an
-override, so a build never silently mixes an environment's half with an explicit
-flag. `--set` stays available and overrides the environment's values key by key, as
-it overrides `--values`.
-
-The file is a deployer input, deliberately separate from `kurel.yaml`: the package
-descriptor is the package author's public API, while the profile belongs to whoever
-operates the target cluster. Bindings carry no policy, constraint or limit model —
-they name a profile+values pair and nothing more.
+### The generated objects
 
 `build` generates the manifests it outputs directly from the transform result
-(`oam.GenerateApplications`), each application once, and refuses the document when two
-of its applications generate the same object (API group, kind, namespace and name): a
-component and another component's trait, two components, or two traits, which would each
-deploy that object, the last applied winning. The error names the object and both
-producers, and nothing is written (go-kure/launcher#646). That generation never
-constructs or walks a kure `layout.ManifestLayout`. A component whose config implements the optional
-`layout.LayoutAugmenter` interface fails the build outright, naming the
-component, **unless** it also implements `oam.LayoutAugmentationCoverage` and
-its `GenerateCoversAugmentLayout()` returns `true` — meaning its plain
-`Generate` output is already a complete superset of whatever `AugmentLayout`
-would otherwise add, so skipping the layout walk loses nothing. The `helmtemplate` component (which
-only repartitions `Generate`'s own flat output into hook-group child layouts,
-adding no resources) opts in and builds normally, and so does a `helm` component
-under `delivery: template`, which lowers to it — see the
-[Component Handlers](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/builtin/components)
-helmtemplate section. Any other `LayoutAugmenter` that doesn't implement
-`oam.LayoutAugmentationCoverage` at all still fails closed, the same as before
-this opt-out existed. A `helm` component under `valuesMode: configMap` is not a
-`LayoutAugmenter` either: its values `ConfigMap` comes from a `configmap` trait
-on the `helmrelease` it lowers to, ordinary trait output, so `build` emits it
-after the HelmRelease. The same holds for `secretValues`: its values `Secret`
-comes from a `secret` trait and is written to the output in clear form (base64),
-so a build's output is as sensitive as the `secretValues` it was given.
+(`oam.GenerateApplications`), each application once, and refuses the package when two of its
+applications generate the same object (API group, kind, namespace and name): a component and another
+component's trait, two components, or two traits, which would each deploy that object, the last applied
+winning. The error names the object and both producers, and nothing is written (go-kure/launcher#646).
+That generation never constructs or walks a kure `layout.ManifestLayout`, so a component whose config
+implements `layout.LayoutAugmenter` fails the build, naming the component, unless it also implements
+`oam.LayoutAugmentationCoverage` and its `GenerateCoversAugmentLayout()` returns `true`.
 
 ### Warnings
 
-A build that renders no objects warns `no resources generated` on stderr and writes no
-`<app>.yaml` (one an earlier build wrote stays). With `-f` it writes the empty stream, so
-the file never keeps an earlier build's manifests. A build also warns, on stderr and with
-unchanged output, once per PersistentVolume or PersistentVolumeClaim that carries the Flux
+A build that renders no objects warns `no resources generated` on stderr. A build also warns, on stderr
+and with unchanged output, once per PersistentVolume or PersistentVolumeClaim that carries the Flux
 force annotation itself or that the `force-replace` trait covers. One that carries the
 annotation is force-applied: Flux deletes and recreates it on an immutable-field change, and
 the warning lists the trait's intent as a second reason where both hold. One under the
@@ -668,35 +440,5 @@ application (`Application.Delivery`, go-kure/launcher#782), which this output ha
 place for: the two traits no longer show in it. A consumer that applies the output
 through a Kustomization of its own loses the effect; to keep it, it builds through the
 library and reads `Application.Delivery`.
-
-## Global flags
-
-Available on all commands (defined in [`pkg/cmd/shared/options`](https://pkg.go.dev/github.com/go-kure/launcher/pkg/cmd/shared/options)):
-
-| Flag | Description |
-|------|-------------|
-| `-c, --config` | Config file (default `$HOME/.kurel.yaml`). |
-| `-v, --verbose` | Verbose output. |
-| `--debug` | Debug output (implies verbose). |
-| `--strict` | Treat warnings as errors. |
-| `-o, --output` | Output format: `yaml`\|`json`\|`table`\|`wide`\|`name`. |
-| `-f, --output-file` | Write output to a file instead of stdout (`build` honours it, go-kure/launcher#795). |
-| `--no-headers`, `--show-labels`, `--wide` | Table-output controls. |
-| `--dry-run` | Print generated resources without writing files. |
-| `-n, --namespace` | Target namespace. |
-
-## Examples
-
-```bash
-# Render to stdout using a cluster profile
-kurel build ./app.yaml --profile profiles/minimal.yaml
-
-# Render a parameterized package to a directory with overrides
-kurel build ./mypackage --profile profiles/prod.yaml -o out/ \
-  --values values.yaml --set replicas=3
-
-# Render the prod environment declared in ./mypackage/environments.yaml
-kurel build ./mypackage --environment prod -o out/
-```
 
 The package comment in `doc.go` gives the one-paragraph summary of the command's parts.

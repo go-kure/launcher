@@ -52,7 +52,7 @@ The following code from kure moved to this repository as the starting point:
 ## 3. Core Concept: The Kurel Package
 
 > **Superseded for the package format** by [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md).
-> Launcher builds what this page describes until the new format is released.
+> `kurel build` takes the new format; the `kurel.yaml` and `app.yaml` layout below is the earlier one.
 
 A **kurel package** is a bundle of OAM specs that can be instantiated with parameters. It represents a reusable, shareable application pattern — think "a web application with ingress, TLS, and external secret injection" as a single distributable unit.
 
@@ -110,7 +110,7 @@ When deploying multiple packages to a cluster, the platform profile is configure
 ## 4. Architecture
 
 ```
-OAM YAML input (app.yaml + cluster.yaml)
+OAM YAML input (Application + ClusterProfile)
         │
         ▼
 ┌───────────────────┐
@@ -217,7 +217,7 @@ Launcher targets teams committed to a GitOps-first workflow who want OAM semanti
 
 ## 8. OAM Model
 
-Launcher defines its own OAM types under `launcher.gokure.dev/v1alpha1`. These are not CRDs — they are static YAML files consumed by `kurel build`.
+Launcher defines its own OAM types under `launcher.gokure.dev/v1alpha1`. These are not CRDs — they are static YAML files consumed by the library and `kurel build`.
 
 | Type | apiVersion | Purpose |
 |------|-----------|---------|

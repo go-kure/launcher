@@ -1,4 +1,4 @@
-# Kurel package format, design docs/kurel/design.md: the library's kurel.Build builds it, `kurel build` does not yet.
+# Kurel package format, design docs/kurel/design.md: `kurel build` and `kurel validate` read it.
 # Reference package 2: a realistic application with a database, persistent storage, secrets and
 # monitoring. Uses only first-release features (design section 14).
 apiVersion: launcher.gokure.dev/v1alpha1

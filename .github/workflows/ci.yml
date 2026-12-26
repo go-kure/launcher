@@ -117,7 +117,7 @@ jobs:
             - 'scripts/sync-go-version.sh'
             - 'README.md'
             - 'AGENTS.md'
-            # validate-manifests builds these via `kurel build` and schema-validates
+            # validate-manifests builds these (`kurel build` for a package) and schema-validates
             # the output — a PR touching only these must not be able to skip it.
             - 'examples/**'
             - 'site/scripts/validate-manifests.sh'
@@ -167,7 +167,7 @@ jobs:
             - '**.yaml'
             - '**.toml'
             # docs-build's fence check runs `make check-doc-fences`, which builds
-            # kurel — a PR touching only these must not be able to skip it.
+            # kurel and renderapp — a PR touching only these must not be able to skip it.
             - 'Makefile'
             - 'go.mod'
             - 'go.sum'
@@ -1305,12 +1305,12 @@ jobs:
     # fences are not checked) — go-kure/launcher#442. Here rather than in `lint`
     # because this job runs on documentation-only changes, so a fence defect
     # cannot land just because no Go file changed. `make check-doc-fences` builds
-    # bin/kurel (Go is set up above) and runs the gate's self-test before the
+    # bin/kurel and bin/renderapp (Go is set up above) and runs the gate's self-test before the
     # tree, so a gate that could no longer fail a broken fence goes red too.
     - name: Install build tools
       run: command -v make &>/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends make)
 
-    # The fence step below is a cold `go build` of bin/kurel: in the run that hit the
+    # The fence step below is a cold `go build` of the two binaries: in the run that hit the
     # limit it took 551 of 911 seconds, about 445 of them compiling. The Go build cache
     # is restored here with the pattern of the `lint` job, under a prefix of its own so
     # this job's entry is not the lint job's (go-kure/launcher#1658). The gain is a bet

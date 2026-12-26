@@ -75,6 +75,6 @@ A `ClusterProfile` can state what the cluster serves in the design's form; a bui
 
 | Term | What it is | Today | Implemented by |
 |---|---|---|---|
-| EnvironmentPolicy | Limits and defaults one environment puts on components and traits. It is not an OAM Policy, and not an `EnvironmentSet` (`environments.yaml`), the document that names the profile and values files `kurel build --environment` selects between. | No document holds it: a program passes it in, and `kurel build` passes none. | `oam.EnvironmentPolicy` |
+| EnvironmentPolicy | Limits and defaults one environment puts on components and traits. It is not an OAM Policy, and no document names one: what differs per environment for `kurel build` is the profile and values files given to it. | No document holds it: a program passes it in, and `kurel build` passes none. | `oam.EnvironmentPolicy` |
 | Components (of a model) | The components a Component Model or Trait Model expands to. | written `spec.components` | `model.Component` |
 | Locals (of a model) | Named values a model computes from its inputs. | written `spec.locals` | `model.Local` |

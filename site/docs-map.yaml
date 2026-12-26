@@ -93,7 +93,7 @@ packages:
   - path: pkg/kurel
     readme: pkg/kurel/README.md
     mounted: false
-    reason: "The build pipeline and the package loader as a library, with the end-to-end tests of the library. The package format behind Load and Build is not released (go-kure/launcher#2081 moves the command to it), so it is not published yet."
+    reason: "The build pipeline and the package loader as a library, with the end-to-end tests of the library. Users reach it through `kurel build` and `kurel validate`."
   - path: pkg/oam/builtin
     readme: pkg/oam/builtin/README.md
     mounted: false
@@ -126,10 +126,6 @@ packages:
     readme: pkg/cmd/shared/README.md
     mounted: false
     reason: "Internal CLI builders; usage documented in the kurel CLI reference."
-  - path: pkg/cmd/shared/options
-    readme: pkg/cmd/shared/options/README.md
-    mounted: false
-    reason: "Internal CLI global options; flags documented in the kurel CLI reference."
   - path: cmd/kurel
     readme: cmd/kurel/README.md
     mounted: false
