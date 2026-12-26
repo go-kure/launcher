@@ -72,18 +72,14 @@ policy and runs no object kind check.
 ## What is published
 
 `PropertySchema()` publishes the CRD's declared fields to their full depth (go-kure/launcher#2069):
-each with its description, type, required and nullable marks, list items, the map values of an
-object, and the set of a node whose one type is string, boolean or integer and whose members are all of
-that type (integers within `int64`); a `null` member is left out of it. Any other set, that of an
-int-or-string node included, is not published: the schema check compares a value with it after
-converting the value. An object is published open,
+each with its description, type, required and nullable marks, list items and the map values of an
+object. No set (`enum`) is published: the schema check alone answers it. An object is published open,
 so the schema check answers a field the CRD does not declare. The property check takes a value of any
-type at a node with no type (for a `null`, see below); the schema check still holds it to a set the node
-declares. Each call builds the schema anew.
+type at a node with no type (for a `null`, see below). Each call builds the schema anew.
 
 The property check reads that schema before the schema check below, so it is the one that answers a
-wrong type, a missing required field or a value outside a set, with its own text and one refusal at
-a time. `PropertySchema().BoundedBy` stays on the top-level property.
+wrong type or a missing required field, with its own text and one refusal at a time.
+`PropertySchema().BoundedBy` stays on the top-level property.
 
 A lowering rule hands a definition kind decoded values (maps, lists, scalars) at every depth. At a
 node with a type, the property check refuses a Go value such as a struct, a pointer, a byte slice
@@ -102,11 +98,13 @@ patterns, formats, array items, `additionalProperties`, int-or-string values and
 - Only the version the document names is read, from a local file or, for `LoadFS`, from the file
   system it is given. Nothing is fetched.
 - A `null` where the CRD says `nullable: true` is written to the object, unless the node has a
-  set (`enum`), published or not, where it is refused. Otherwise an authored `null` on a property of
-  `spec`, or as an item of a property that is a list, is refused, a node with no type included. Deeper,
-  the property check passes a `null` on a node with no type to the schema check; on any other field or
-  map value a `null` is read as left out, and as a list item it is refused. A component a lowering rule
-  emits leaves an optional top-level `null` out, nullable or not.
+  set (`enum`), where it is refused. Otherwise an authored `null` is refused on a property of `spec`,
+  and as an item of a property that is a list, one with no type included; the exception is an optional
+  property of `spec` with no type, written to the object as `null`. Deeper, the property check passes a
+  `null` on a node with no type, and a map value of such a node, to the schema check, which refuses a
+  map value its value schema does not take; on any other field or map value a `null` is read as left
+  out, and as a list item it is refused. A component a lowering rule emits leaves an optional
+  top-level `null` out, nullable or not.
 - A CRD whose `spec` is open (`additionalProperties` or `x-kubernetes-preserve-unknown-fields`
   on `spec` itself) is refused: the published properties are the declared ones. Open
   properties further down are accepted.

@@ -110,20 +110,6 @@ func walkDepth(path string, node apiextensionsv1.JSONSchemaProps, got oam.Proper
 	// From the second level a node of no type takes a null.
 	differ("nullable", got.Nullable, node.Nullable || node.Type == "" && !node.XIntOrString && level >= 2)
 
-	var set []string
-	if node.Type == "string" || node.Type == "boolean" || node.Type == "integer" {
-		for _, member := range node.Enum {
-			if string(member.Raw) != "null" {
-				set = append(set, strings.Trim(string(member.Raw), `"`))
-			}
-		}
-	}
-	var published []string
-	for _, member := range got.Enum {
-		published = append(published, fmt.Sprint(member))
-	}
-	differ("set", published, set)
-
 	if node.XIntOrString {
 		differ("types", got.Types, []oam.PropertyType{oam.PropertyTypeString, oam.PropertyTypeInteger})
 		return

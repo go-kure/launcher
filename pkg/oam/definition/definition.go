@@ -723,7 +723,6 @@ func declaredProperties(node apiext.JSONSchemaProps, at depth) map[string]oam.Pr
 func nodeSchema(p apiext.JSONSchemaProps, at depth) oam.PropertySchema {
 	untyped := p.Type == "" && !p.XIntOrString
 	s := oam.PropertySchema{Description: p.Description, Nullable: p.Nullable || untyped && at == deeper}
-	s.Enum = publishedSet(p)
 	if p.XIntOrString {
 		s.Types = []oam.PropertyType{oam.PropertyTypeString, oam.PropertyTypeInteger}
 		return s
@@ -746,37 +745,6 @@ func nodeSchema(p apiext.JSONSchemaProps, at depth) oam.PropertySchema {
 		s.AdditionalProperties = true
 	}
 	return s
-}
-
-// publishedSet returns the set of a node whose one type is string, boolean or
-// integer, without its null members. It returns none where a member is no value of
-// that type (a string, a boolean or an int64), and none for an int-or-string node,
-// which takes two types. The CRD validator compares a value with a set after
-// converting it to the member's Go type, so it takes 1.5 under [1] and 65 under
-// ["A"]: such a set is left to it. It refuses a null under any set.
-func publishedSet(node apiext.JSONSchemaProps) []any {
-	if node.XIntOrString {
-		return nil
-	}
-	var set []any
-	for _, v := range node.Enum {
-		var of string
-		switch any(v).(type) {
-		case nil:
-			continue
-		case string:
-			of = "string"
-		case bool:
-			of = "boolean"
-		case int64:
-			of = "integer"
-		}
-		if of == "" || of != node.Type {
-			return nil
-		}
-		set = append(set, any(v))
-	}
-	return set
 }
 
 // TypeName is the component type the document declares.
