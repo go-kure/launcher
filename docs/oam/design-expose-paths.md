@@ -128,9 +128,10 @@ Then a consumer takes the new launcher release, and an example application moves
 On an IngressClass, one Ingress asks for the certificate of a hostname. Others with the same issuer, whose hostnames it
 all lists, name its Secret and ask for none, also across two IngressClasses. The one that asks is the one with a written
 `secretName` or with TLS entries beside the managed one; else one that is no canary, then the one with the most
-hostnames, then the one that takes `/`, then the first component name. So a canary with neither asks last, and removing
-it moves no certificate. An Ingress with cert-manager annotations of its own keeps its certificate. Where a hostname
-still gets two certificates, the build report says so and says what would make them one.
+hostnames, then the one that takes `/`, then the first component name. So a canary with neither asks after every
+Ingress that is none, and removing it moves no certificate of those. An Ingress with cert-manager annotations of its own
+keeps its certificate. Where a hostname still gets two certificates, the build report says so and says what would make
+them one.
 
 **A running application:** the asking Ingress keeps its Secret, and the others switch to that Secret, which already lists
 their hostnames. A gap remains only where the asking Ingress is new, gains a hostname in the same release, or never had
@@ -158,6 +159,8 @@ Secret holds no certificate yet, the hostname has no valid one until it is issue
 - Paths of two applications on one hostname are not checked against each other.
 - Certificates are compared by the managed TLS entry only: a written `tls` list, a component of kind `ingress` and the
   `certificate` trait are left out. Hostnames are compared as written, so a wildcard covers nothing.
+- The remedy in the report does not look at the hostnames a class accepts. Where the class of the Ingress it names does
+  not accept one of them, the build refuses the name, and the class needs it too.
 - The sign-in line reads the Ingress annotations only, not a sign-in set in the controller's configuration.
 - A component with `stripPath` that does not know its prefix sends visitors to `/login` instead of `/api/login`.
 
