@@ -111,7 +111,7 @@ func runConformanceCase(t *testing.T, dir string) {
 		if err != nil {
 			t.Fatalf("a case with an expectation was refused: %s", got)
 		}
-		if differences := expectationDifferences(t, read(c.Expect), res); len(differences) != 0 {
+		if differences := expectationDifferences(t, read(c.Expect), c.Namespace, res); len(differences) != 0 {
 			t.Fatalf("differences from %s:\n%s", c.Expect, strings.Join(differences, "\n"))
 		}
 	}
@@ -131,8 +131,8 @@ func runConformanceCase(t *testing.T, dir string) {
 }
 
 // expectationDifferences holds a build against an expect.yaml: the objects by behaviour, and the
-// report lines the expectation states.
-func expectationDifferences(t *testing.T, data []byte, res *BuildResult) []string {
+// report lines the expectation states. namespace is the install's.
+func expectationDifferences(t *testing.T, data []byte, namespace string, res *BuildResult) []string {
 	t.Helper()
 	var want referenceExpectation
 	if err := yaml.UnmarshalStrict(data, &want); err != nil {
@@ -154,16 +154,23 @@ func expectationDifferences(t *testing.T, data []byte, res *BuildResult) []strin
 	if !slices.Equal(omitted, want.Report.OmittedPolicies) {
 		differences = append(differences, fmt.Sprintf("omitted policies: %v, want %v", omitted, want.Report.OmittedPolicies))
 	}
-	// The Secrets the user creates are those of the report that no store fills.
+	// The Secrets the user creates are those of the report that no store fills. The expectation names
+	// them in the install's namespace, so one of another namespace is listed with its own.
 	create := map[string][]string{}
 	for _, secret := range res.Report.Secrets {
 		if secret.Store != "" {
 			continue
 		}
-		for _, key := range secret.Keys {
-			create[secret.SecretName] = append(create[secret.SecretName], key.Key)
+		name := secret.SecretName
+		if secret.Namespace != namespace {
+			name = secret.Namespace + "/" + name
 		}
-		slices.Sort(create[secret.SecretName])
+		keys := create[name]
+		for _, key := range secret.Keys {
+			keys = append(keys, key.Key)
+		}
+		slices.Sort(keys)
+		create[name] = keys
 	}
 	if !maps.EqualFunc(create, want.Report.SecretsToCreate, slices.Equal) {
 		differences = append(differences,
@@ -172,7 +179,7 @@ func expectationDifferences(t *testing.T, data []byte, res *BuildResult) []strin
 	return differences
 }
 
-// The objects of a build do not show what its report says, so a report that lists no Secret to create
+// The objects of a build do not show what its report says, so a report with other Secrets to create
 // has to be a difference of its own.
 func TestConformanceExpectationReadsTheReport(t *testing.T) {
 	read := func(path ...string) []byte {
@@ -182,10 +189,45 @@ func TestConformanceExpectationReadsTheReport(t *testing.T) {
 		}
 		return data
 	}
-	res := &BuildResult{YAML: read(conformanceDir, "notes-dev", "expected.yaml")}
-	differences := expectationDifferences(t, read(referenceDir, "notes-dev", "expect.yaml"), res)
-	want := []string{"secrets to create in the report: map[], want map[notes-app:[sessionKey] notes-db:[password username]]"}
-	if !slices.Equal(differences, want) {
-		t.Errorf("differences: %q, want %q", differences, want)
+	manifests := read(conformanceDir, "notes-dev", "expected.yaml")
+	expectation := read(referenceDir, "notes-dev", "expect.yaml")
+	secret := func(namespace, name string, keys ...string) oam.RequiredSecret {
+		required := oam.RequiredSecret{Namespace: namespace, SecretName: name}
+		for _, key := range keys {
+			required.Keys = append(required.Keys, oam.RequiredSecretKey{Key: key})
+		}
+		return required
+	}
+	database := secret("notes-dev", "notes-db", "username", "password")
+	session := secret("notes-dev", "notes-app", "sessionKey")
+	const want = ", want map[notes-app:[sessionKey] notes-db:[password username]]"
+	for _, tc := range []struct {
+		name    string
+		secrets []oam.RequiredSecret
+		listed  string // "" where the report is as expected
+	}{
+		{name: "the Secrets expected", secrets: []oam.RequiredSecret{database, session}},
+		{name: "none", listed: "map[]"},
+		{
+			name:    "one with no key",
+			secrets: []oam.RequiredSecret{database, session, secret("notes-dev", "unexpected")},
+			listed:  "map[notes-app:[sessionKey] notes-db:[password username] unexpected:[]]",
+		},
+		{
+			name:    "one in another namespace",
+			secrets: []oam.RequiredSecret{database, secret("other", "notes-app", "sessionKey")},
+			listed:  "map[notes-db:[password username] other/notes-app:[sessionKey]]",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := &BuildResult{YAML: manifests, Report: BuildReport{Secrets: tc.secrets}}
+			var differences []string
+			if tc.listed != "" {
+				differences = []string{"secrets to create in the report: " + tc.listed + want}
+			}
+			if got := expectationDifferences(t, expectation, "notes-dev", res); !slices.Equal(got, differences) {
+				t.Errorf("differences: %q, want %q", got, differences)
+			}
+		})
 	}
 }
