@@ -79,13 +79,11 @@ func TestWebserviceRule_ParseErrorPrefix(t *testing.T) {
 
 // TestWebserviceRule_ForwardedTraitKeepsCapabilityEnforcement: the rule forwards
 // the authored traits to its members, and a forwarded trait stays an authored one,
-// still subject to the required-capability check, as it was on the handler.
+// still judged by the policy's capability lists, as it was on the handler.
 func TestWebserviceRule_ForwardedTraitKeepsCapabilityEnforcement(t *testing.T) {
-	app := webserviceApp(map[string]any{"image": "nginx:1"}, oam.Trait{Type: requiredTraitType})
-	_, err := requiringTransformer().Transform(app, oam.TransformContext{Namespace: "ns", Domain: kurelDomain})
-	if !stderrors.Is(err, oam.ErrMissingCapability) {
-		t.Errorf("expected ErrMissingCapability for a trait that requires a capability, got: %v", err)
-	}
+	app := webserviceApp(map[string]any{"image": "nginx:1"}, oam.Trait{Type: forwardedTraitType})
+	_, _, err := forwardingTransformer().TransformWithPolicy(app, forwardedForbidden())
+	requireRefused(t, err, forwardedTraitType, "forbidden by environment policy")
 }
 
 // TestNewBuiltinTransformer_PublishesWebserviceSchemaUnchanged is

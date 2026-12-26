@@ -26,11 +26,10 @@ import (
 // are held by decorator_fill_provenance_test.go and
 // security_context_fill_provenance_test.go.
 
-// traitDoc is the properties of one trait, and the capability bindings and
-// Cluster Profile classes the transform runs with.
+// traitDoc is the properties of one trait, and the Cluster Profile classes the
+// transform runs with.
 type traitDoc struct {
 	props   map[string]any
-	caps    map[string]oam.CapabilityBinding
 	classes []oam.ClusterClass
 }
 
@@ -43,7 +42,7 @@ type traitFillCase struct {
 	// path is the path of the report entry in the documents below.
 	path string
 	// omitted leaves the value out, so the handler fills it; written holds it,
-	// authored or rendered by a capability.
+	// authored.
 	omitted, written traitDoc
 	// extra is merged into the properties of the raw deployment the trait sits on
 	// (rawDeploymentProps).
@@ -91,18 +90,18 @@ func traitFillCases() []traitFillCase {
 	var cases []traitFillCase
 	// add appends a case whose written document is the omitted one with value
 	// authored at keys.
-	add := func(trait, schemaPath, path string, base map[string]any, caps map[string]oam.CapabilityBinding, value any, keys ...string) {
+	add := func(trait, schemaPath, path string, base map[string]any, value any, keys ...string) {
 		cases = append(cases, traitFillCase{
 			trait: trait, schemaPath: schemaPath, path: path,
-			omitted: traitDoc{props: base, caps: caps},
-			written: traitDoc{props: with(base, value, keys...), caps: caps},
+			omitted: traitDoc{props: base},
+			written: traitDoc{props: with(base, value, keys...)},
 		})
 	}
 
 	cert := map[string]any{"name": "tls", "dnsNames": []any{"a.example.com"}}
 	issuers := []oam.ClusterClass{{Name: "letsencrypt", Type: "cert-manager.io/v1/ClusterIssuer", Default: true}}
 	addCert := func(property, value string) {
-		add("certificate", property, property, cert, nil, value, property)
+		add("certificate", property, property, cert, value, property)
 		last := &cases[len(cases)-1]
 		last.omitted.classes, last.written.classes = issuers, issuers
 	}
@@ -113,79 +112,76 @@ func traitFillCases() []traitFillCase {
 		"secretName": "db",
 		"data":       []any{map[string]any{"secretKey": "password"}},
 	}
-	add("external-secret", "refreshInterval", "refreshInterval", es, nil, "30m", "refreshInterval")
+	add("external-secret", "refreshInterval", "refreshInterval", es, "30m", "refreshInterval")
 
 	vs := map[string]any{"sourcePVC": "data", "schedule": "0 3 * * *"}
-	add("volsync", "copyMethod", "copyMethod", vs, nil, "Direct", "copyMethod")
-	add("volsync", "pruneIntervalDays", "pruneIntervalDays", vs, nil, 7, "pruneIntervalDays")
-	add("volsync", "retain.daily", "retain.daily", vs, nil, 1, "retain", "daily")
-	add("volsync", "retain.weekly", "retain.weekly", vs, nil, 1, "retain", "weekly")
-	add("volsync", "retain.monthly", "retain.monthly", vs, nil, 1, "retain", "monthly")
+	add("volsync", "copyMethod", "copyMethod", vs, "Direct", "copyMethod")
+	add("volsync", "pruneIntervalDays", "pruneIntervalDays", vs, 7, "pruneIntervalDays")
+	add("volsync", "retain.daily", "retain.daily", vs, 1, "retain", "daily")
+	add("volsync", "retain.weekly", "retain.weekly", vs, 1, "retain", "weekly")
+	add("volsync", "retain.monthly", "retain.monthly", vs, 1, "retain", "monthly")
 	// The restore's own fills, on a trait that authors only its capacity.
 	vsr := with(vs, "10Gi", "restore", "capacity")
-	add("volsync", "restore.accessModes", "restore.accessModes", vsr, nil, []any{"ReadWriteMany"}, "restore", "accessModes")
-	add("volsync", "restore.trigger", "restore.trigger", vsr, nil, "restore-2", "restore", "trigger")
+	add("volsync", "restore.accessModes", "restore.accessModes", vsr, []any{"ReadWriteMany"}, "restore", "accessModes")
+	add("volsync", "restore.trigger", "restore.trigger", vsr, "restore-2", "restore", "trigger")
 	// A class the restore leaves out is the trait's, authored or rendered: filled
 	// from the backup's, so reported; a class the restore writes is its own.
 	vsrc := with(with(vsr, "fast", "storageClassName"), "csi-snapclass", "volumeSnapshotClassName")
-	add("volsync", "", "restore.storageClassName", vsrc, nil, "own-fast", "restore", "storageClassName")
-	add("volsync", "", "restore.volumeSnapshotClassName", vsrc, nil, "own-snapclass", "restore", "volumeSnapshotClassName")
+	add("volsync", "", "restore.storageClassName", vsrc, "own-fast", "restore", "storageClassName")
+	add("volsync", "", "restore.volumeSnapshotClassName", vsrc, "own-snapclass", "restore", "volumeSnapshotClassName")
 	// The VolumeSnapshotClass those two traits write is one the profile lists.
 	snapshots := []oam.ClusterClass{{Name: "csi-snapclass", Type: "snapshot.storage.k8s.io/v1/VolumeSnapshotClass", Default: true}}
 	for i := len(cases) - 2; i < len(cases); i++ {
 		cases[i].omitted.classes, cases[i].written.classes = snapshots, snapshots
 	}
 
-	add("scaler", "cpuUtilization", "cpuUtilization", map[string]any{"minReplicas": 2, "maxReplicas": 5}, nil, 70, "cpuUtilization")
+	add("scaler", "cpuUtilization", "cpuUtilization", map[string]any{"minReplicas": 2, "maxReplicas": 5}, 70, "cpuUtilization")
 
 	peer := map[string]any{"podSelector": map[string]any{"matchLabels": map[string]any{"app": "client"}}}
 	add("networkpolicy", "ingress[].ports[].protocol", "ingress[0].ports[0].protocol",
-		map[string]any{"ingress": []any{map[string]any{"from": []any{peer}, "ports": []any{map[string]any{"port": 8080}}}}},
-		nil, "UDP", "ingress", "ports", "protocol")
+		map[string]any{"ingress": []any{map[string]any{"from": []any{peer}, "ports": []any{map[string]any{"port": 8080}}}}}, "UDP", "ingress", "ports", "protocol")
 	add("networkpolicy", "egress[].ports[].protocol", "egress[0].ports[0].protocol",
-		map[string]any{"egress": []any{map[string]any{"to": []any{peer}, "ports": []any{map[string]any{"port": 5432}}}}},
-		nil, "UDP", "egress", "ports", "protocol")
+		map[string]any{"egress": []any{map[string]any{"to": []any{peer}, "ports": []any{map[string]any{"port": 5432}}}}}, "UDP", "egress", "ports", "protocol")
 
 	ing := map[string]any{"servicePort": 8080, "rules": []any{map[string]any{"host": "a.example.com", "paths": []any{map[string]any{}}}}}
-	add("ingress", "rules[].paths[].path", "rules[0].paths[0].path", ing, nil, "/api", "rules", "paths", "path")
-	add("ingress", "rules[].paths[].pathType", "rules[0].paths[0].pathType", ing, nil, "Exact", "rules", "paths", "pathType")
+	add("ingress", "rules[].paths[].path", "rules[0].paths[0].path", ing, "/api", "rules", "paths", "path")
+	add("ingress", "rules[].paths[].pathType", "rules[0].paths[0].pathType", ing, "Exact", "rules", "paths", "pathType")
 
 	parent := []any{map[string]any{"name": "gw", "namespace": "infra"}}
 	route := func(match map[string]any) map[string]any {
 		return map[string]any{"servicePort": 8080, "parentRefs": parent, "rules": []any{map[string]any{"matches": []any{match}}}}
 	}
 	pathMatch := route(map[string]any{"path": map[string]any{}})
-	add("httproute", "", "rules[0].matches[0].path.type", pathMatch, nil, "Exact", "rules", "matches", "path", "type")
-	add("httproute", "", "rules[0].matches[0].path.value", pathMatch, nil, "/api", "rules", "matches", "path", "value")
+	add("httproute", "", "rules[0].matches[0].path.type", pathMatch, "Exact", "rules", "matches", "path", "type")
+	add("httproute", "", "rules[0].matches[0].path.value", pathMatch, "/api", "rules", "matches", "path", "value")
 	add("httproute", "", "rules[0].matches[0].headers[0].type",
-		route(map[string]any{"headers": []any{map[string]any{"name": "x-tenant", "value": "a"}}}),
-		nil, "RegularExpression", "rules", "matches", "headers", "type")
-	add("pvc", "accessModes", "accessModes", map[string]any{"name": "data", "size": "1Gi"}, nil, []any{"ReadWriteMany"}, "accessModes")
+		route(map[string]any{"headers": []any{map[string]any{"name": "x-tenant", "value": "a"}}}), "RegularExpression", "rules", "matches", "headers", "type")
+	add("pvc", "accessModes", "accessModes", map[string]any{"name": "data", "size": "1Gi"}, []any{"ReadWriteMany"}, "accessModes")
 
 	// The sidecar and init-container traits carry one entry of the component's own
 	// container, so its port protocol is a fill as the component's is. An init container
 	// takes ports only as a native sidecar.
 	port := []any{map[string]any{"name": "metrics", "containerPort": 9100}}
 	add("sidecar", "ports[].protocol", "ports[0].protocol",
-		map[string]any{"name": "shipper", "image": boundImage, "ports": port}, nil, "UDP", "ports", "protocol")
+		map[string]any{"name": "shipper", "image": boundImage, "ports": port}, "UDP", "ports", "protocol")
 	add("init-container", "ports[].protocol", "ports[0].protocol",
-		map[string]any{"name": "mesh", "image": boundImage, "restartPolicy": "Always", "ports": port}, nil, "UDP", "ports", "protocol")
+		map[string]any{"name": "mesh", "image": boundImage, "restartPolicy": "Always", "ports": port}, "UDP", "ports", "protocol")
 	// The requests and the memory limit the build adds to a container that holds none: the
 	// component reports them for its own sidecars, and a trait's container is built the same way.
 	for typ, base := range map[string]map[string]any{
 		"sidecar":        {"name": "shipper", "image": boundImage},
 		"init-container": {"name": "setup", "image": boundImage},
 	} {
-		add(typ, "", "resources.requests.cpu", base, nil, "250m", "resources", "requests", "cpu")
-		add(typ, "", "resources.requests.memory", base, nil, "256Mi", "resources", "requests", "memory")
-		add(typ, "", "resources.limits.memory", base, nil, "512Mi", "resources", "limits", "memory")
+		add(typ, "", "resources.requests.cpu", base, "250m", "resources", "requests", "cpu")
+		add(typ, "", "resources.requests.memory", base, "256Mi", "resources", "requests", "memory")
+		add(typ, "", "resources.limits.memory", base, "512Mi", "resources", "limits", "memory")
 	}
 
 	// The values launcher computes from the component or from another property
 	// where the author wrote none: the name of a generated object, resolved under
 	// a name role, and the reference to a backend, a Secret or a remote key.
 	addName := func(trait, property string, role oam.NameRole, base map[string]any) {
-		add(trait, "", property, base, nil, "own-"+strings.ToLower(property), property)
+		add(trait, "", property, base, "own-"+strings.ToLower(property), property)
 		cases[len(cases)-1].nameRole = role
 	}
 	np := map[string]any{"ingress": []any{map[string]any{"from": []any{peer}, "ports": []any{map[string]any{"port": 8080}}}}}
@@ -207,9 +203,9 @@ func traitFillCases() []traitFillCase {
 	addName("ingress", "name", oam.NameRoleIngress, ing)
 	addName("httproute", "name", oam.NameRoleHTTPRoute, pathMatch)
 	addName("external-secret", "targetSecretName", oam.NameRoleExternalSecret, es)
-	add("volsync", "", "repository", vs, nil, "own-repository", "repository")
-	add("external-secret", "", "data[0].remoteRef.key", es, nil, "team/db", "data", "remoteRef", "key")
-	add("external-secret", "", "data[0].remoteRef.property", es, nil, "pw", "data", "remoteRef", "property")
+	add("volsync", "", "repository", vs, "own-repository", "repository")
+	add("external-secret", "", "data[0].remoteRef.key", es, "team/db", "data", "remoteRef", "key")
+	add("external-secret", "", "data[0].remoteRef.property", es, "pw", "data", "remoteRef", "property")
 	// A path's backend is the component's Service and its port unless the path
 	// names another, which then needs its own port.
 	cases = append(cases, traitFillCase{
@@ -217,8 +213,8 @@ func traitFillCases() []traitFillCase {
 		omitted: traitDoc{props: ing},
 		written: traitDoc{props: with(with(ing, "other", "rules", "paths", "backend"), 9090, "rules", "paths", "port")},
 	})
-	add("ingress", "", "rules[0].paths[0].port", ing, nil, 8080, "rules", "paths", "port")
-	add("httproute", "", "rules[0].backendRefs", pathMatch, nil,
+	add("ingress", "", "rules[0].paths[0].port", ing, 8080, "rules", "paths", "port")
+	add("httproute", "", "rules[0].backendRefs", pathMatch,
 		[]any{map[string]any{"name": "other", "port": 9090}}, "rules", "backendRefs")
 	cases = append(cases, traitFillCase{
 		trait: "httproute", path: "rules[0].backendRefs[0].name",
@@ -226,7 +222,7 @@ func traitFillCases() []traitFillCase {
 		written: traitDoc{props: with(pathMatch, []any{map[string]any{"name": "other", "port": 9090}}, "rules", "backendRefs")},
 	})
 	add("httproute", "", "rules[0].backendRefs[0].port",
-		with(pathMatch, []any{map[string]any{}}, "rules", "backendRefs"), nil, 8080, "rules", "backendRefs", "port")
+		with(pathMatch, []any{map[string]any{}}, "rules", "backendRefs"), 8080, "rules", "backendRefs", "port")
 	for i := range cases {
 		if cases[i].trait == "external-secret" {
 			cases[i].omitted.classes, cases[i].written.classes = storeClasses(), storeClasses()
@@ -275,7 +271,7 @@ func traitFillApplication(t *testing.T, c traitFillCase, doc traitDoc) (*oam.App
 		// An authored ingress takes its IngressClass from the profile's classes.
 		classes = []oam.ClusterClass{{Name: "nginx", Type: "networking.k8s.io/v1/IngressClass", Default: true}}
 	}
-	return validated, oam.TransformContext{Namespace: "default", Policy: policy, Capabilities: doc.caps, Classes: classes}
+	return validated, oam.TransformContext{Namespace: "default", Policy: policy, Classes: classes}
 }
 
 // A value the handler filled is reported as built in, at the path the author
@@ -292,7 +288,7 @@ func TestTraitFills_OmittedIsBuiltin(t *testing.T) {
 	}
 }
 
-// A value the author wrote, or a capability rendered, is not: the entry at its
+// A value the author wrote is not: the entry at its
 // path, or each entry below it where the value is a list, names that source.
 func TestTraitFills_WrittenIsNotBuiltin(t *testing.T) {
 	for _, c := range traitFillCases() {

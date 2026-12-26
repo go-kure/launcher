@@ -305,28 +305,26 @@ func TestTraitWhen_InABuild(t *testing.T) {
         - type: `+boundIdentity+`
           when: "${ inputs.expose == true }"
           properties:
-            scope: internal
+            class: fast
 `)
 	tr, _ := boundTransformer(t)
 	registerModel(t, tr, doc)
-	// With the input unset the trait is not emitted, so no capability is asked for.
+	// With the input unset the trait is not emitted, so no class is asked for.
 	res, err := transformModelApp(t, tr, orders(), nil)
 	if err != nil {
 		t.Fatalf("expose unset: %v", err)
 	}
-	if len(res.ConsumedCapabilities) != 0 {
-		t.Errorf("expose unset consumed %v, want none", res.ConsumedCapabilities)
+	if len(res.Classes) != 0 {
+		t.Errorf("expose unset resolved %+v, want none", res.Classes)
 	}
-	// With it set the trait is emitted and needs its capability.
+	// With it set the trait is emitted and needs its class.
 	on := []oam.Component{{Name: "orders", Type: webappType, Properties: map[string]any{"expose": true}}}
-	if _, err := transformModelApp(t, tr, on, nil); !errors.Is(err, oam.ErrMissingCapability) {
-		t.Fatalf("expose set without a binding: want ErrMissingCapability, got %v", err)
+	if _, err := transformModelApp(t, tr, on, nil); !errors.Is(err, oam.ErrMissingClass) {
+		t.Fatalf("expose set without a class: want ErrMissingClass, got %v", err)
 	}
-	res, err = transformModelApp(t, tr, on, boundCapabilities())
+	res, err = transformModelApp(t, tr, on, boundClasses())
 	if err != nil {
-		t.Fatalf("expose set with a binding: %v", err)
+		t.Fatalf("expose set with a class: %v", err)
 	}
-	if want := []string{boundType + ".internal"}; !reflect.DeepEqual(res.ConsumedCapabilities, want) {
-		t.Errorf("expose set consumed %v, want %v", res.ConsumedCapabilities, want)
-	}
+	boundClass(t, res)
 }

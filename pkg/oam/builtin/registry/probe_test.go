@@ -58,7 +58,7 @@ func probeNamed(t *testing.T, name string) probe.Probe {
 // and the classes the probe states, and the certificate trait needs a class.
 func TestRunWith_TakesTheProbesClasses(t *testing.T) {
 	p := probeNamed(t, "deployment with a certificate")
-	_, out, err := probe.RunWith(newTransformer(), p.Components, probe.NoPolicy(), p.Capabilities, p.Classes...)
+	_, out, err := probe.RunWith(newTransformer(), p.Components, probe.NoPolicy(), p.Classes...)
 	if err != nil {
 		t.Fatalf("RunWith: %v", err)
 	}

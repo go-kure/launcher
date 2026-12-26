@@ -160,7 +160,7 @@ func lowerExpose(t *testing.T, props map[string]any, classes []oam.ClusterClass)
 	tr.RegisterBuiltinTraitLowering(recordingExpose{ran: &ran, result: &result, err: &ruleErr})
 	comp := oam.Component{Name: "app", Type: "webservice", Properties: map[string]any{"image": "ghcr.io/org/app:v1"},
 		Traits: []oam.Trait{{Type: "expose", Properties: props}}}
-	_, _, err := probe.RunWith(tr, []oam.Component{comp}, probe.NoPolicy(), nil, classes...)
+	_, _, err := probe.RunWith(tr, []oam.Component{comp}, probe.NoPolicy(), classes...)
 	if !ran {
 		t.Fatalf("the expose rule did not run for %v: %v", props, err)
 	}
@@ -369,7 +369,7 @@ func TestLoweringKeys_ExposeInTheReport(t *testing.T) {
 				maps.Copy(authored, c.expose)
 				comp := oam.Component{Name: "app", Type: c.typ, Properties: c.props,
 					Traits: []oam.Trait{{Type: "expose", Properties: authored}}}
-				prov, _, err := probe.RunWith(newTransformer(), []oam.Component{comp}, probe.NoPolicy(), nil, exposeClasses(trait)...)
+				prov, _, err := probe.RunWith(newTransformer(), []oam.Component{comp}, probe.NoPolicy(), exposeClasses(trait)...)
 				if err != nil {
 					t.Fatalf("transform: %v", err)
 				}

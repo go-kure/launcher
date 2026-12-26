@@ -33,7 +33,7 @@ func buildBytes(t *testing.T, appPath, profilePath string, valuesPath ...string)
 }
 
 // buildInto is the part of `kurel build` that is not about flags or files: the
-// order is the command's (parameters, capability definitions, the transformer
+// order is the command's (parameters, the transformer
 // with what launcher ships, parse, profile, Render). The directory of the
 // application may hold a kurel.yaml (resolved with valuesPath), and nothing
 // else that changes the registry.

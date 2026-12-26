@@ -157,10 +157,6 @@ func TestComponentSchemas_RequiredIsWhatTheTypeRefusesAbsent(t *testing.T) {
 	build := func(t *testing.T, typ string, props map[string]any, policy oam.EnvironmentPolicy) error {
 		t.Helper()
 		transformer := NewBuiltinTransformer()
-		evaluated, err := transformer.EvaluateProfile(profile)
-		if err != nil {
-			t.Fatalf("evaluating the profile: %v", err)
-		}
 		raw, err := yaml.Marshal(labelInvariantApp("fast", typ, props, "", nil))
 		if err != nil {
 			t.Fatalf("marshaling the application: %v", err)
@@ -169,7 +165,7 @@ func TestComponentSchemas_RequiredIsWhatTheTypeRefusesAbsent(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parsing the application: %v", err)
 		}
-		_, err = transformer.Transform(app, oam.TransformContext{Capabilities: evaluated.Spec.Capabilities, Domain: kurelDomain, Policy: policy})
+		_, err = transformer.Transform(app, oam.TransformContext{Classes: profile.Spec.Classes, Domain: kurelDomain, Policy: policy})
 		return err
 	}
 

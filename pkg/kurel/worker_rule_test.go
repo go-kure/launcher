@@ -92,35 +92,31 @@ func TestWorkerRule_ParseErrorPrefix(t *testing.T) {
 
 // TestWorkerRule_ForwardedTraitKeepsCapabilityEnforcement: the worker rule
 // forwards authored traits next to the topology-spread trait it synthesizes, so
-// the forwarded ones must stay authored traits — still subject to the
-// required-capability check — rather than being sealed as the rule's own
-// output. A trait that requires a capability, on a worker under a profile that
-// binds none, must fail with ErrMissingCapability exactly as it did before worker
-// was a rule.
+// the forwarded ones must stay authored traits, judged by the policy's capability
+// lists, rather than being exempt as the rule's own output.
 func TestWorkerRule_ForwardedTraitKeepsCapabilityEnforcement(t *testing.T) {
-	app := workerApp(map[string]any{"image": "nginx:1"}, oam.Trait{Type: requiredTraitType})
-	_, err := requiringTransformer().Transform(app, oam.TransformContext{Namespace: "ns", Domain: kurelDomain})
-	if !stderrors.Is(err, oam.ErrMissingCapability) {
-		t.Errorf("expected ErrMissingCapability for a trait that requires a capability, got: %v", err)
-	}
+	app := workerApp(map[string]any{"image": "nginx:1"}, oam.Trait{Type: forwardedTraitType})
+	_, _, err := forwardingTransformer().TransformWithPolicy(app, forwardedForbidden())
+	requireRefused(t, err, forwardedTraitType, "forbidden by environment policy")
 }
 
-// requiredTrait is a custom trait that requires a capability binding, which no
-// built-in trait does.
-type requiredTrait struct{}
+// forwardedTrait is a custom trait that does nothing, for the lists to judge.
+type forwardedTrait struct{}
 
-const requiredTraitType = "required"
+const forwardedTraitType = "forwarded"
 
-func (requiredTrait) CanHandle(traitType string) bool                           { return traitType == requiredTraitType }
-func (requiredTrait) Apply(*oam.Trait, *stack.Application, *stack.Bundle) error { return nil }
-func (requiredTrait) CapabilityRequired() bool                                  { return true }
-func (requiredTrait) ValidateAndApplyDefaults(r map[string]any) (map[string]any, error) {
-	return r, nil
-}
+func (forwardedTrait) CanHandle(traitType string) bool                           { return traitType == forwardedTraitType }
+func (forwardedTrait) Apply(*oam.Trait, *stack.Application, *stack.Bundle) error { return nil }
 
-// requiringTransformer is the built-in transformer with requiredTrait registered.
-func requiringTransformer() *oam.Transformer {
+// forwardingTransformer is the built-in transformer with forwardedTrait registered.
+func forwardingTransformer() *oam.Transformer {
 	t := NewBuiltinTransformer()
-	t.RegisterTrait(requiredTraitType, requiredTrait{})
+	t.RegisterTrait(forwardedTraitType, forwardedTrait{})
 	return t
+}
+
+// forwardedForbidden is a build whose policy forbids forwardedTrait.
+func forwardedForbidden() oam.TransformContext {
+	policy := &builtinCapPolicy{forbidden: []string{forwardedTraitType}}
+	return oam.TransformContext{Namespace: "ns", Domain: kurelDomain, Policy: policy}
 }

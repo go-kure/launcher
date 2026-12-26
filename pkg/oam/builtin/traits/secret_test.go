@@ -112,16 +112,6 @@ func TestSecretHandler_PropertySchema_HoldsNoValue(t *testing.T) {
 	}
 }
 
-func TestSecretHandler_ValidateAndApplyDefaults_RejectsUnknownKey(t *testing.T) {
-	h := &traits.SecretHandler{}
-	if _, err := h.ValidateAndApplyDefaults(map[string]any{"unknown": true}); err == nil {
-		t.Fatal("expected an error for an unknown rendering key")
-	}
-	if _, err := h.ValidateAndApplyDefaults(nil); err != nil {
-		t.Fatalf("empty rendering: %v", err)
-	}
-}
-
 // TestSecretHandler_Generate: the literal values land under data, with the
 // component's label, the trait's name and the application's namespace.
 func TestSecretHandler_Generate(t *testing.T) {

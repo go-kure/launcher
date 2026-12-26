@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// emptyProfilePath is a ClusterProfile with no capability binding.
+// emptyProfilePath is a ClusterProfile that states nothing.
 const emptyProfilePath = "testdata/empty-profile.yaml"
 
 // runKurel runs the kurel command with args and returns its stdout and the

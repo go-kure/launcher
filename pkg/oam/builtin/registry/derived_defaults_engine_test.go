@@ -10,7 +10,7 @@ import (
 
 // A higher-level type over a kind is treated by the engine as the kind's own authored
 // component (oam.AuthoredComponentEmitter), so what the engine does for the plain kind
-// it does for the type: the capability fill and the authored checks
+// it does for the type: the class fill and the authored checks
 // (go-kure/launcher#1631).
 
 const ddClaims = `serviceName: db
@@ -50,26 +50,25 @@ volumeClaimTemplates:
 `
 
 // ddStatefulset transforms one statefulset of typ with the claims above on a cluster
-// with a default StorageClass class, and returns the generated objects,
-// the capabilities the build consumed and the report.
-func ddStatefulset(t *testing.T, typ, props string) (string, []string, *oam.Provenance) {
+// with a default StorageClass class, and returns the generated objects and the report.
+func ddStatefulset(t *testing.T, typ, props string) (string, *oam.Provenance) {
 	t.Helper()
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion, Kind: "Application", Metadata: oam.Metadata{Name: "pkg", Namespace: "default"},
 		Spec: oam.ApplicationSpec{Components: []oam.Component{{Name: "db", Type: typ, Properties: ddProps(t, props)}}},
 	}
 	classes := []oam.ClusterClass{{Name: "platform-ssd", Type: "storage.k8s.io/v1/StorageClass", Default: true}}
-	cluster, result, prov, err := newTransformer().TransformWithProvenance(app, oam.TransformContext{Namespace: "default", Classes: classes})
+	cluster, _, prov, err := newTransformer().TransformWithProvenance(app, oam.TransformContext{Namespace: "default", Classes: classes})
 	if err != nil {
 		t.Fatalf("%s: %v", typ, err)
 	}
-	return string(manifestsOf(t, cluster)), result.ConsumedCapabilities, prov
+	return string(manifestsOf(t, cluster)), prov
 }
 
-func TestDerivedDefaults_StatefulsetKeepsTheCapabilityFillOfTheKind(t *testing.T) {
+func TestDerivedDefaults_StatefulsetKeepsTheClassFillOfTheKind(t *testing.T) {
 	// The plain kind with the row's value authored is the object the type builds.
-	plain, plainConsumed, plainProv := ddStatefulset(t, "statefulset", ddClaims)
-	hardened, consumed, prov := ddStatefulset(t, "hardened-statefulset", strings.Replace(ddClaims, "    automountServiceAccountToken: false\n", "", 1))
+	plain, plainProv := ddStatefulset(t, "statefulset", ddClaims)
+	hardened, prov := ddStatefulset(t, "hardened-statefulset", strings.Replace(ddClaims, "    automountServiceAccountToken: false\n", "", 1))
 	if plain != hardened {
 		t.Errorf("hardened-statefulset builds another object than the statefulset with the row authored\nkind:\n%s\ntype:\n%s", plain, hardened)
 	}
@@ -78,10 +77,6 @@ func TestDerivedDefaults_StatefulsetKeepsTheCapabilityFillOfTheKind(t *testing.T
 	}
 	if !strings.Contains(hardened, "storageClassName: mine") {
 		t.Errorf("the authored class is gone:\n%s", hardened)
-	}
-	// No capability is read for a claim's class.
-	if len(consumed) != 0 || len(plainConsumed) != 0 {
-		t.Errorf("consumed capabilities = %v, the kind's = %v, want none", consumed, plainConsumed)
 	}
 	// Its attribution: the classes, at each claim that took the default, as for the kind.
 	want := oam.Source{Kind: oam.SourceClass, Detail: string(oam.ClassDefaulted)}

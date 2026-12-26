@@ -127,7 +127,7 @@ func TestIngressHandler_Apply_TLS(t *testing.T) {
 	}
 }
 
-// --- TraitType and CapabilityRequired ---
+// --- TraitType ---
 
 func TestExposeRule_TraitType(t *testing.T) {
 	r := traits.ExposeRule{}
@@ -262,12 +262,6 @@ func TestCertificateHandler_CanHandle(t *testing.T) {
 	}
 	if h.CanHandle("scaler") {
 		t.Error("expected false for scaler")
-	}
-}
-
-func TestCertificateHandler_ReadsNoCapability(t *testing.T) {
-	if _, ok := any(&traits.CertificateHandler{}).(oam.CapabilityAware); ok {
-		t.Error("the certificate trait takes its issuer from the classes, not from a capability")
 	}
 }
 
@@ -1141,14 +1135,6 @@ func TestConfigMapHandler_CanHandle(t *testing.T) {
 	}
 }
 
-func TestConfigMapHandler_ValidateAndApplyDefaults_RejectsUnknownKey(t *testing.T) {
-	h := &traits.ConfigMapHandler{}
-	_, err := h.ValidateAndApplyDefaults(map[string]any{"unknownKey": "value"})
-	if err == nil {
-		t.Fatal("expected error for unknown rendering key")
-	}
-}
-
 func TestConfigMapHandler_Apply_MissingName(t *testing.T) {
 	h := &traits.ConfigMapHandler{}
 	err := h.Apply(&oam.Trait{Type: "configmap", Properties: map[string]any{}}, newApp("api", "default"), newBundle())
@@ -1311,14 +1297,6 @@ func TestNetworkPolicyHandler_CanHandle(t *testing.T) {
 	}
 }
 
-func TestNetworkPolicyHandler_ValidateAndApplyDefaults_RejectsUnknownKey(t *testing.T) {
-	h := &traits.NetworkPolicyHandler{}
-	_, err := h.ValidateAndApplyDefaults(map[string]any{"foo": "bar"})
-	if err == nil {
-		t.Fatal("expected error for unknown rendering key")
-	}
-}
-
 func TestNetworkPolicyHandler_Apply_MissingIngressAndEgress(t *testing.T) {
 	h := &traits.NetworkPolicyHandler{}
 	err := h.Apply(&oam.Trait{Type: "networkpolicy", Properties: map[string]any{}}, newApp("api", "default"), newBundle())
@@ -1365,14 +1343,6 @@ func TestCiliumNetworkPolicyHandler_CanHandle(t *testing.T) {
 	}
 	if h.CanHandle("networkpolicy") {
 		t.Error("expected CanHandle to return false for 'networkpolicy'")
-	}
-}
-
-func TestCiliumNetworkPolicyHandler_ValidateAndApplyDefaults_RejectsUnknownKey(t *testing.T) {
-	h := &traits.CiliumNetworkPolicyHandler{}
-	_, err := h.ValidateAndApplyDefaults(map[string]any{"foo": "bar"})
-	if err == nil {
-		t.Fatal("expected error for unknown rendering key")
 	}
 }
 

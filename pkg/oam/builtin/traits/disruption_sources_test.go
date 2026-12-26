@@ -10,60 +10,27 @@ import (
 )
 
 // These tests cover where a scaler's budget, or a disruption trait, can come from
-// besides an authored trait on the component: a ClusterProfile capability rendering,
-// a trait lowering rule, a workload name override, and a custom type that claims the
-// name (go-kure/launcher#1266).
+// besides an authored trait on the component: a trait lowering rule, a workload name
+// override, and a custom type that claims the name (go-kure/launcher#1266).
 
-// A scaler's enablePDB set by the profile reaches the scaler's properties before
-// Apply, so only the Generate-time check sees it.
-func TestDisruption_ProfileRenderedEnablePDB(t *testing.T) {
-	scaler := scalerTrait(map[string]any{"minReplicas": 2, "maxReplicas": 4})
-	budget := disruptionTrait(map[string]any{"minAvailable": 1, "pdbName": "app-budget"})
-	rendered := map[string]oam.CapabilityBinding{
-		"scaler": {Rendering: map[string]any{"enablePDB": true}},
-	}
-	ctx := oam.TransformContext{Capabilities: rendered}
-
-	t.Run("rendered true conflicts", func(t *testing.T) {
-		_, err := budgetsWith(t, disruptionTransformer(), ctx, disruptionComponent("app", "deployment", scaler, budget))
-		wantRefused(t, err, "enablePDB", "disruption", "drop one")
-	})
-
-	t.Run("authored false over rendered true is accepted", func(t *testing.T) {
-		off := scalerTrait(map[string]any{"minReplicas": 2, "maxReplicas": 4, "enablePDB": false})
-		pdbs, err := budgetsWith(t, disruptionTransformer(), ctx, disruptionComponent("app", "deployment", off, budget))
-		if err != nil {
-			t.Fatalf("transform: %v", err)
-		}
-		if len(pdbs) != 1 || pdbs[0].Name != "app-budget" {
-			t.Fatalf("budgets = %v, want the one app-budget", pdbs)
-		}
-	})
-}
-
-// A profile rendering reaches parseProperties without the authored validator, so a
-// pdbName of the wrong type is refused there instead of falling back to the default name.
-func TestDisruption_ProfileRenderedPDBNameMustBeAString(t *testing.T) {
-	budget := disruptionTrait(map[string]any{"minAvailable": 1})
+// A transform does not run the authored check, so a Go caller's pdbName of the wrong
+// type reaches parseProperties: it is refused there instead of falling back to the
+// default name.
+func TestDisruption_PDBNameMustBeAString(t *testing.T) {
 	for _, v := range []any{123, true, []any{"a"}} {
-		ctx := oam.TransformContext{Capabilities: map[string]oam.CapabilityBinding{
-			"disruption": {Rendering: map[string]any{"pdbName": v}},
-		}}
-		_, err := budgetsWith(t, disruptionTransformer(), ctx, disruptionComponent("app", "deployment", budget))
+		budget := disruptionTrait(map[string]any{"minAvailable": 1, "pdbName": v})
+		_, err := budgetsWith(t, disruptionTransformer(), oam.TransformContext{}, disruptionComponent("app", "deployment", budget))
 		wantRefused(t, err, "pdbName", "string")
 	}
 }
 
-// A null is absence (oam.IsNullValue), typed or not: a rendering that carries one for
-// pdbName or the eviction policy keeps the default, and is not refused as a wrong type.
-func TestDisruption_ProfileRenderedTypedNullIsAbsent(t *testing.T) {
-	budget := disruptionTrait(map[string]any{"minAvailable": 1})
+// A null is absence (oam.IsNullValue), typed or not: one for pdbName or the eviction
+// policy keeps the default, and is not refused as a wrong type.
+func TestDisruption_TypedNullIsAbsent(t *testing.T) {
 	for _, key := range []string{"pdbName", "unhealthyPodEvictionPolicy"} {
 		for _, null := range []any{nil, []any(nil), map[string]any(nil)} {
-			ctx := oam.TransformContext{Capabilities: map[string]oam.CapabilityBinding{
-				"disruption": {Rendering: map[string]any{key: null}},
-			}}
-			pdbs, err := budgetsWith(t, disruptionTransformer(), ctx, disruptionComponent("app", "deployment", budget))
+			budget := disruptionTrait(map[string]any{"minAvailable": 1, key: null})
+			pdbs, err := budgetsWith(t, disruptionTransformer(), oam.TransformContext{}, disruptionComponent("app", "deployment", budget))
 			if err != nil {
 				t.Fatalf("%s: %#v: transform: %v", key, null, err)
 			}
@@ -159,8 +126,7 @@ func wantPanic(t *testing.T, part string, f func()) {
 }
 
 // The name is the built-in's: a consumer handler or lowering rule with the same
-// type is refused at registration, and a CapabilityDefinition with the same name is
-// not applied to the built-in's rendering.
+// type is refused at registration.
 func TestDisruption_NameIsTheBuiltins(t *testing.T) {
 	t.Run("a consumer trait handler", func(t *testing.T) {
 		wantPanic(t, "already registered", func() { disruptionTransformer().RegisterTrait("disruption", rivalDisruption{}) })
@@ -168,35 +134,5 @@ func TestDisruption_NameIsTheBuiltins(t *testing.T) {
 
 	t.Run("a consumer trait lowering rule", func(t *testing.T) {
 		wantPanic(t, "already a dispatchable trait handler", func() { disruptionTransformer().RegisterTraitLowering(rivalDisruptionLowering{}) })
-	})
-
-	t.Run("a capability definition is not applied", func(t *testing.T) {
-		tr := disruptionTransformer()
-		tr.SetCapabilityDefs(map[string]*oam.CapabilityDefinition{
-			"disruption": {
-				Metadata: oam.Metadata{Name: "disruption"},
-				Spec: oam.CapabilityDefSpec{Rendering: oam.CapabilityRenderingSchema{
-					Properties: map[string]oam.PropertySchema{"timeout": {Type: "integer", Required: true}},
-				}},
-			},
-		})
-		profile := &oam.ClusterProfile{Spec: oam.ClusterProfileSpec{Capabilities: map[string]oam.CapabilityBinding{
-			"disruption": {Rendering: map[string]any{"unhealthyPodEvictionPolicy": "AlwaysAllow"}},
-		}}}
-		evaluated, err := tr.EvaluateProfile(profile)
-		if err != nil {
-			t.Fatalf("EvaluateProfile applied the definition to the built-in: %v", err)
-		}
-		pdbs, err := budgetsWith(t, tr, oam.TransformContext{Capabilities: evaluated.Spec.Capabilities},
-			disruptionComponent("app", "deployment", disruptionTrait(map[string]any{"minAvailable": 1})))
-		if err != nil {
-			t.Fatalf("transform: %v", err)
-		}
-		if len(pdbs) != 1 {
-			t.Fatalf("generated %d budgets, want 1", len(pdbs))
-		}
-		if got := pdbs[0].Spec.UnhealthyPodEvictionPolicy; got == nil || string(*got) != "AlwaysAllow" {
-			t.Errorf("unhealthyPodEvictionPolicy = %v, want the rendered AlwaysAllow", got)
-		}
 	})
 }

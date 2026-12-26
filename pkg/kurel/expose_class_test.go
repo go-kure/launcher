@@ -561,13 +561,3 @@ func TestExposeClass_ReferenceProfiles(t *testing.T) {
 		})
 	}
 }
-
-func TestExposeClass_CapabilityBindingRefused(t *testing.T) {
-	for _, key := range []string{"expose", "expose.internal"} {
-		t.Run(key, func(t *testing.T) {
-			profile := routeProfile + "  capabilities:\n    " + key + ":\n      rendering: {controllerType: ingress, ingressClassName: nginx}\n"
-			_, _, err := buildPVCDocsWithProfile(t, exposeTrait("hostnames: [app.example.com]"), profile)
-			requireRefused(t, err, `"`+key+`"`, "not read", "spec.classes", "IngressClass")
-		})
-	}
-}

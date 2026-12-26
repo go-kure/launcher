@@ -74,7 +74,7 @@ func TestBuiltinTransformer_AuthoredPropertiesAreCheckedUnderAnIdentity(t *testi
 			tr := NewBuiltinTransformer()
 			for name, validate := range map[string]func() error{
 				"ValidateAuthoredProperties": func() error { _, err := tr.ValidateAuthoredProperties(app); return err },
-				"ForTarget":                  func() error { _, err := tr.ValidateAuthoredPropertiesForTarget(app, nil, nil); return err },
+				"ForTarget":                  func() error { _, err := tr.ValidateAuthoredPropertiesForTarget(app, nil); return err },
 			} {
 				err := validate()
 				if err == nil || !strings.Contains(err.Error(), `unsupported field "bogus"`) {
@@ -96,7 +96,7 @@ func TestBuiltinTransformer_AuthoredPropertiesRefuseAnUnresolvedIdentity(t *test
 	app.Spec.Components[0].Type = "webservice@v9"
 	for name, validate := range map[string]func() error{
 		"ValidateAuthoredProperties": func() error { _, err := tr.ValidateAuthoredProperties(app); return err },
-		"ForTarget":                  func() error { _, err := tr.ValidateAuthoredPropertiesForTarget(app, nil, nil); return err },
+		"ForTarget":                  func() error { _, err := tr.ValidateAuthoredPropertiesForTarget(app, nil); return err },
 	} {
 		if err := validate(); !stderrors.Is(err, oam.ErrTypeReferenceUnknown) {
 			t.Errorf("%s: error %v, want ErrTypeReferenceUnknown", name, err)

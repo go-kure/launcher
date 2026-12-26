@@ -1017,9 +1017,9 @@ func TestTransform_ExternalBackend_MixedSelectorPresence_DoesNotWiden(t *testing
 }
 
 // Two paths giving the SAME external Service two different selectors is an authoring conflict — a
-// Service has one selector — rejected at parse. The traffic sources arrive by capability rendering,
-// the way a user's document gets them, so the error is the conflict and not the platform-reserved
-// refusal an authored networkPolicy would draw first.
+// Service has one selector — rejected at parse. The traffic sources come from the IngressClass
+// entry, the way a user's document gets them, so the error is the conflict and not the
+// platform-reserved refusal an authored networkPolicy would draw first.
 func TestTransform_ExternalBackend_ConflictingSelectorsInTrait_Rejected(t *testing.T) {
 	tr := oam.NewTransformer(nil, nil)
 	registerWebservice(tr)
@@ -1066,7 +1066,7 @@ func assertSelectorConflict(t *testing.T, err error, want string) {
 
 // Two routers naming the same external Service in the same namespace with different selectors is a
 // conflict resolved only at synthesis — it must fail the transform, not emit two colliding allows.
-// As above, the traffic sources come from capability rendering, not an authored networkPolicy.
+// As above, the traffic sources come from the IngressClass entry, not an authored networkPolicy.
 func TestTransform_ExternalBackend_ConflictingSelectorsAcrossRouters_FailsTransform(t *testing.T) {
 	tr := oam.NewTransformer(nil, nil)
 	registerWebservice(tr)

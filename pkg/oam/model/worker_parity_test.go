@@ -346,7 +346,7 @@ func TestWorkerParity_UnmodelledPropertyRefused(t *testing.T) {
 			Metadata: oam.Metadata{Name: "shop", Namespace: "demo"},
 			Spec:     oam.ApplicationSpec{Components: []oam.Component{{Name: parityComponent, Type: typ, Properties: props}}},
 		}
-		_, err := tr.ValidateAuthoredPropertiesForTarget(app, nil, nil)
+		_, err := tr.ValidateAuthoredPropertiesForTarget(app, nil)
 		return err
 	}
 	if err := check("worker", expandTransformer(t)); err != nil {

@@ -32,8 +32,7 @@ type derivedRow struct {
 	// created for the component. Every other row is an oam.DerivedValue.
 	named bool
 	// doc is a document that leaves path out, for a component named name.
-	doc  func(typ, name string) []oam.Component
-	caps map[string]oam.CapabilityBinding
+	doc func(typ, name string) []oam.Component
 	// classes are the Cluster Profile classes the transform runs with.
 	classes []oam.ClusterClass
 	// flux is the transform's Flux namespace.
@@ -417,7 +416,7 @@ func derivedObjects(r derivedRow, comps []oam.Component) (string, error) {
 		return "", err
 	}
 	cluster, _, err := tr.TransformWithPolicy(validated, oam.TransformContext{
-		Namespace: "default", FluxNamespace: r.flux, Policy: probe.NoPolicy(), Capabilities: r.caps,
+		Namespace: "default", FluxNamespace: r.flux, Policy: probe.NoPolicy(),
 		Classes: append(slices.Clone(r.classes), oam.ClusterClass{Name: "vault", Type: "external-secrets.io/v1/ClusterSecretStore", Default: true}),
 	})
 	if err != nil {

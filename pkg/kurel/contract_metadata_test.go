@@ -40,9 +40,8 @@ var builtinsDeclaringReadiness = map[string]bool{"component/postgresql": true}
 
 // TestBuiltins_EveryOneDescribesItsContract: every built-in implements
 // oam.ContractDescriber under the one scheme: the family is the type it is
-// registered under, the version is builtin.ContractVersion, and the required
-// capability keys are the type's own key exactly when its CapabilityRequired is
-// true. A built-in added without metadata fails here.
+// registered under and the version is builtin.ContractVersion. A built-in added
+// without metadata fails here.
 func TestBuiltins_EveryOneDescribesItsContract(t *testing.T) {
 	for position, byType := range builtinsByPosition() {
 		for name, b := range byType {
@@ -57,13 +56,6 @@ func TestBuiltins_EveryOneDescribesItsContract(t *testing.T) {
 			}
 			if meta.Deprecated || meta.DeprecationMessage != "" {
 				t.Errorf("%s %q is declared deprecated: %+v", position, name, meta)
-			}
-			var wantKeys []string
-			if aware, ok := b.(oam.CapabilityAware); ok && aware.CapabilityRequired() {
-				wantKeys = []string{name}
-			}
-			if !slices.Equal(meta.RequiredCapabilityKeys, wantKeys) {
-				t.Errorf("%s %q: RequiredCapabilityKeys = %v, want %v", position, name, meta.RequiredCapabilityKeys, wantKeys)
 			}
 			// Checked before the postgresql skip below, so postgresql is not
 			// exempt. A built-in that starts declaring readiness is added to

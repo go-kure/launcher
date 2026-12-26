@@ -203,15 +203,3 @@ func TestRouteClass_OwnParentRefs(t *testing.T) {
 		}
 	})
 }
-
-func TestRouteClass_CapabilityBindingRefused(t *testing.T) {
-	for _, key := range []string{"ingress", "ingress.lan", "httproute", "httproute.lan"} {
-		t.Run(key, func(t *testing.T) {
-			profile := ingressDefault + "  capabilities:\n    " + key + ": {rendering: {}}\n"
-			_, _, err := buildPVCDocsWithProfile(t, ingressRoute(""), profile)
-			if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("capability %q is not read", key)) {
-				t.Fatalf("error = %v, want the refusal of the binding %q", err, key)
-			}
-		})
-	}
-}
