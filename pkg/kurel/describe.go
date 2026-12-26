@@ -436,7 +436,7 @@ func (w *classWalk) use(path string, s oam.PropertySchema, v any) error {
 		}
 		use.Aliases = values
 		for _, input := range inputs {
-			declared := w.d.inputs[input]
+			declared := w.d.compiled.InputSchema(input)
 			aliases, err := oam.ClassSchemaAliases(declared)
 			if err != nil {
 				return errors.Errorf("spec.inputs.%s: %w", input, err)
@@ -588,7 +588,7 @@ func (d *describer) questions() ([]DescribedQuestion, error) {
 			out = append(out, DescribedQuestion{Function: q.Function, Args: q.Args, HasDefault: q.HasDefault})
 			continue
 		}
-		s := d.inputs[q.Input]
+		s := d.compiled.InputSchema(q.Input)
 		aliases, err := oam.ClassSchemaAliases(s)
 		if err != nil {
 			return nil, errors.Errorf("spec.inputs.%s: %w", q.Input, err)
