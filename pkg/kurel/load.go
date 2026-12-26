@@ -389,39 +389,25 @@ func (l *loader) addDocument(name string, data []byte, index int, node *yaml.Nod
 		l.fail(name, line, "metadata.name is required and is a string that holds no space")
 		return
 	}
-	l.documents = append(l.documents, packageDocument{kind: kind, name: documentName, path: name, line: line, node: node, source: documentSource(data, line)})
+	l.documents = append(l.documents, packageDocument{kind: kind, name: documentName, path: name, line: line, node: node, source: documentSource(data, node.Line, line)})
 }
 
-// documentSource returns the lines of the document of stream that holds line, the
-// other lines before it left empty, so that a line a later step names is the line
-// of the stream. A document marker at the start of a line always ends the document
-// before it: YAML allows none inside a document. The lines are the ones YAML
-// counts, and a UTF-16 stream comes back as UTF-8.
-func documentSource(stream []byte, line int) []byte {
+// documentSource returns the lines of one document of stream, the lines before it
+// left empty, so that a line a later step names is the line of the stream. start
+// is the line the document node states, that of its first directive or token, and
+// content is the line of its content. A document marker at the start of a line
+// always ends the document before it: YAML allows none inside a document. The
+// lines are the ones YAML counts, and a UTF-16 stream comes back as UTF-8.
+func documentSource(stream []byte, start, content int) []byte {
 	lines := yamlLines(utf8Stream(stream))
-	first, end := 0, len(lines)
-	for i, l := range lines {
-		rest, marker := bytes.CutPrefix(l, []byte("---"))
+	first, end := start-1, len(lines)
+	for i := content; i < len(lines); i++ {
+		rest, marker := bytes.CutPrefix(lines[i], []byte("---"))
 		if !marker {
-			rest, marker = bytes.CutPrefix(l, []byte("..."))
+			rest, marker = bytes.CutPrefix(lines[i], []byte("..."))
 		}
-		if r, _ := utf8.DecodeRune(rest); !marker || len(rest) > 0 && !strings.ContainsRune(" \t"+yamlBreaks, r) {
-			continue
-		}
-		if i < line {
-			first = i
-		} else {
+		if r, _ := utf8.DecodeRune(rest); marker && (len(rest) == 0 || strings.ContainsRune(" \t"+yamlBreaks, r)) {
 			end = i
-			break
-		}
-	}
-	// The directives of the document stand before its marker, with blank lines and
-	// comments between.
-	for i := first - 1; i >= 0; i-- {
-		text := bytes.Trim(lines[i], " \t"+yamlBreaks)
-		if bytes.HasPrefix(lines[i], []byte("%")) {
-			first = i
-		} else if len(text) > 0 && text[0] != '#' {
 			break
 		}
 	}

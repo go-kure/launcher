@@ -237,6 +237,15 @@ func TestBuild_PackageDocumentWithDirectives(t *testing.T) {
 	}
 }
 
+// A quoted string may continue at column zero, also with a percent sign: such a
+// line ends its own document and is no directive of the next.
+func TestBuild_PackageDocumentAfterAStringAtColumnZero(t *testing.T) {
+	first := strings.Replace(ownModel("greeter.example.org"), "greeting: greeter.example.org", "greeting: \"hello\n%world\"", 1)
+	stream := ownPackage(greeter) + "---\n" + first + "---\n" + ownModel("wording.example.org")
+	res, err := buildOwn(t, loadFiles(t, map[string]string{"package.yaml": stream}))
+	requireYAML(t, res, err, "greeting: hello %world")
+}
+
 // A UTF-16 file that is cut off is no YAML, and still a broken package document
 // and not a data file.
 func TestLoad_BrokenUTF16DocumentRefused(t *testing.T) {
