@@ -321,8 +321,9 @@ on both, and so does `hostnames` with `path`.
   The field needs `hostnames` and is not written beside `rules`, `allowedGroups`, `servicePort`
   or `serviceName`. The target host name is not held to the class. A path follows the rules of
   `path`, but may end in one `/`. Refused as a redirect to itself: a path at or below `path`, any
-  path where `path` is left out, and a host name that is one of `hostnames` or under a wildcard
-  among them. Also refused, through the same class, is a host name redirect whose requests another
+  path where `path` is left out, and a host name that is one of `hostnames` or that a wildcard
+  among them takes: any number of labels below its domain on a Gateway, one on an Ingress, also
+  where another route serves that host name. Also refused, through the same class, is a host name redirect whose requests another
   host name redirect of the application takes again, and likewise a path redirect into another
   path redirect: change one of the two so that no request is redirected twice. A request that
   a route serves, on either host name, makes no chain. A route that matches by regular
@@ -348,8 +349,9 @@ on both, and so does `hostnames` with `path`.
   - A path redirect takes one host name, written in full. The annotation is
     `permanent-redirect`: status 301, and the query string is **dropped**. The address is
     `https://` with a managed certificate, else `http://`, also behind a proxy that ends TLS.
-  - An Ingress path must name a Service: the trait names the component's (its own name where it
-    has none) and its port, else 80, whether or not that Service exists.
+  - An Ingress path must name a Service, whether or not it exists: the trait names the
+    component's (its own name where it has none, `redirect-backend` where that can be no
+    Service's) and the port launcher routes to on it, else 80.
 
 ### One address, one route
 

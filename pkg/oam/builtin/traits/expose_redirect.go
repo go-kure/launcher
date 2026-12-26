@@ -24,8 +24,10 @@ const (
 	// it captures what follows the "/".
 	wholeHostPath = "/(.*)"
 	// redirectBackendPort is the port of a redirect's backend where the
-	// component states none: an Ingress path must name one.
+	// component states none, and redirectBackendName its Service where the
+	// component's name can be no Service's: an Ingress path must name both.
 	redirectBackendPort = 80
+	redirectBackendName = "redirect-backend"
 )
 
 // redirectsHost says that target, a redirectTo, is a host name, so the redirect

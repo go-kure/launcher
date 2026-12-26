@@ -13,6 +13,7 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
@@ -417,8 +418,15 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 	// Nothing reaches the backend of an Ingress that only redirects, so the
 	// component need have no Service: the path still has to name one.
 	config.redirectTo, _ = props[platformRedirectProperty].(string)
-	if config.redirectTo != "" && defaultPort <= 0 {
-		defaultPort = redirectBackendPort
+	if config.redirectTo != "" {
+		if defaultPort <= 0 {
+			defaultPort = redirectBackendPort
+		}
+		// A component name may start with a digit, or hold a "." where no pod
+		// is named after it.
+		if len(validation.IsDNS1035Label(config.ServiceName)) > 0 {
+			config.ServiceName = redirectBackendName
+		}
 	}
 
 	// Trait-level explicit backend — allows routing traits on component types that do not

@@ -85,6 +85,11 @@ func TestExposeRedirectIngress_Host(t *testing.T) {
 			t.Errorf("warnings speak of a traffic source: %s", warnings)
 		}
 	})
+	t.Run("on a component whose name can be no Service's", func(t *testing.T) {
+		app := routeApp(portless("1web", apex))
+		wantRedirectIngress(t, app, nginxRedirectProfile, "1web-apex", annotations,
+			ingressSpec("example.com", "/(.*)", "ImplementationSpecific", "redirect-backend", 80, "1web-apex-tls"))
+	})
 	t.Run("httpsRedirect off keeps the scheme", func(t *testing.T) {
 		app := routeApp(routeComponent("web",
 			exposeOf("name: apex, hostnames: [example.com], redirectTo: www.example.com, httpsRedirect: false")))
