@@ -230,6 +230,7 @@ func exposeKeyVariants(trait string) map[string][]keyVariant {
 		"servicePort": same("servicePort", 8080),
 		"serviceName": same("serviceName", "other"),
 		"name":        same("name", "web"),
+		"path":        {{name: trait, base: hosted, value: "/api", moves: at("rules")}},
 	}
 	if trait == "httproute" {
 		out["class"] = []keyVariant{{name: "the other gateway", base: hosted, value: "internal",

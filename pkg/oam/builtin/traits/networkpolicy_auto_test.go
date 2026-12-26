@@ -1201,6 +1201,8 @@ func externalBackendCollisionApp() *oam.Application {
 						Type: "httproute",
 						Properties: map[string]any{
 							// Bare external Service "db", owned by no component → unresolved → db-allow-ingress-traffic.
+							// Its own hostname: db's route takes every other one.
+							"hostnames": []any{"router.example.com"},
 							"rules": []any{map[string]any{"backendRefs": []any{map[string]any{
 								"name": "db", "port": 8080,
 								"backendSelector": map[string]any{"matchLabels": map[string]any{"app.kubernetes.io/name": "external"}},
