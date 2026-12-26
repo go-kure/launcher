@@ -3,7 +3,9 @@ package kurel
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -142,6 +144,32 @@ func TestBuild_ReadOfALoweredDatastore(t *testing.T) {
 	}
 	if !bytes.Contains(res.YAML, []byte("value: shop-orders-client")) {
 		t.Errorf("api does not read the client Service's name:\n%s", res.YAML)
+	}
+}
+
+// A value written into a Secret reaches the output and neither the report nor a
+// refusal of the secret component.
+func TestBuild_SecretValueNotInReportOrError(t *testing.T) {
+	const value = "s3cr3t-Value-0451"
+	doc := func(property string) string {
+		return buildPkgHead + "  inputs:\n    token: {type: string}\n  components:\n" +
+			"    - id: login\n      type: secret@v1\n      properties:\n        " + property + ": {password: \"${ inputs.token }\"}\n"
+	}
+	in := buildInput(t, doc("stringData"))
+	in.Values = Values{Set: []string{"token=" + value}}
+	res := mustBuild(t, in)
+	if !bytes.Contains(res.YAML, []byte(base64.StdEncoding.EncodeToString([]byte(value)))) {
+		t.Fatalf("the value did not reach the Secret:\n%s", res.YAML)
+	}
+	if report := fmt.Sprintf("%+v", res.Report); strings.Contains(report, value) {
+		t.Errorf("the report holds the value: %s", report)
+	}
+
+	// data takes base64, so the same value is refused there.
+	in = buildInput(t, doc("data"))
+	in.Values = Values{Set: []string{"token=" + value}}
+	if _, err := Build(context.Background(), in); err == nil || strings.Contains(err.Error(), value) {
+		t.Errorf("err = %v, want a refusal that does not quote the value", err)
 	}
 }
 
