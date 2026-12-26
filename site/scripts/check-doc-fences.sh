@@ -221,8 +221,11 @@ for f in "${files[@]}"; do
           continue
         fi
         count[build]=$((count[build] + 1))
-        # The kind may be quoted or carry a comment.
-        if grep -qE "^[\"']?kind[\"']?[[:space:]]*:[[:space:]]+[\"']?Package[\"']?([[:space:]]+#.*)?[[:space:]]*\$" "$body"; then
+        # The kind may be quoted or carry a comment. It is a key of the document,
+        # so it stands where the first line with content does: a document may be
+        # indented as a whole.
+        margin="$(awk '!/^[[:space:]]*(#.*)?$/ && !/^---/ { match($0, /^ */); print substr($0, 1, RLENGTH); exit }' "$body")"
+        if grep -qE "^${margin}[\"']?kind[\"']?[[:space:]]*:[[:space:]]+[\"']?Package[\"']?([[:space:]]+#.*)?[[:space:]]*\$" "$body"; then
           # A package is a directory: the fence is its one document.
           need_kurel
           mkdir -p "$out/$n.d"

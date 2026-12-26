@@ -181,6 +181,10 @@ expect "build: a package is built as a package, its kind key quoted" 0 "checked 
 sed 's/^kind: "Package"/"kind" : Package/' "$WORK/build-package.md" >"$WORK/build-package-space.md"
 expect "build: a package is built as a package, a space before the colon" 0 "checked build=1" build-package-space.md
 
+# The whole document indented, as YAML allows, is still a package.
+sed '/^```/!s/^/  /' "$WORK/build-package.md" >"$WORK/build-package-indented.md"
+expect "build: a package indented as a whole is built as a package" 0 "checked build=1" build-package-indented.md
+
 # ── snippet and template modes ────────────────────────────────────────────────
 
 cat >"$WORK/snippet.md" <<'EOF'
