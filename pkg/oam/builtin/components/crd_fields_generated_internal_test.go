@@ -926,18 +926,23 @@ var crdFieldCorrections = map[string]struct{ was, is string }{
 		"VTStorageNode is one additional vtstorage node",
 	},
 	// Each names one owner of a type that several share, or one of the cases it
-	// covers (operator v0.76.0 factory/build and factory/vmcluster).
+	// covers (operator v0.76.0 factory/build and factory/vmcluster). Each also
+	// states what the operator does besides: a request load balancer's
+	// serviceSpec adds its metadata to the main Service with useAsDefault unset
+	// too (factory/build/defaults.go, addRequestsLoadBalancerDefaults), three
+	// reloader arguments are dropped (factory/build/container.go), and a
+	// DaemonSet takes no storage (factory/vlagent/vlagent.go).
 	vmTypesPrefix + "api/v1beta1.AdditionalServiceSpec.metadata": {
 		"EmbeddedObjectMetadata defines objectMeta for additional service.",
-		"Metadata of the additional Service, or, where useAsDefault is true, labels and annotations added to the main Service.",
+		"Metadata of the additional Service. Where useAsDefault is true, and always in a request load balancer's serviceSpec, labels and annotations added to the main Service.",
 	},
 	vmTypesPrefix + "api/v1beta1.CommonConfigReloaderParams.configReloaderExtraArgs": {
 		"ConfigReloaderExtraArgs that will be passed to VMAuths config-reloader container for example resync-interval: \"30s\"",
-		"ConfigReloaderExtraArgs that will be passed to the config-reloader container for example resync-interval: \"30s\"",
+		"ConfigReloaderExtraArgs that will be passed to the config-reloader container for example resync-interval: \"30s\". watched-dir, target-dir and rules-dir are skipped: the operator sets them.",
 	},
 	vmTypesPrefix + "api/v1beta1.StorageSpec.emptyDir": {
 		"EmptyDirVolumeSource to be used by the Prometheus StatefulSets. If specified, used in place of any volumeClaimTemplate. More info: https://kubernetes.io/docs/concepts/storage/volumes/#emptydir",
-		"EmptyDirVolumeSource to be used by the StatefulSet. If specified, used in place of any volumeClaimTemplate. More info: https://kubernetes.io/docs/concepts/storage/volumes/#emptydir",
+		"EmptyDirVolumeSource to be used by the StatefulSet. If specified, used in place of any volumeClaimTemplate. Not used where the workload is a DaemonSet (a vl-agent with k8sCollector.enabled). More info: https://kubernetes.io/docs/concepts/storage/volumes/#emptydir",
 	},
 	vmTypesPrefix + "api/v1beta1.VMAuthLoadBalancer.spec": {
 		"VMAuthLoadBalancerSpec defines configuration spec for VMAuth used as load-balancer for VMCluster component",
@@ -949,7 +954,7 @@ var crdFieldCorrections = map[string]struct{ was, is string }{
 	},
 	vmTypesPrefix + "api/v1beta1.VMBackup.volumeMounts": {
 		"VolumeMounts allows configuration of additional VolumeMounts on the output Deployment definition. VolumeMounts specified will be appended to other VolumeMounts in the vmbackupmanager container, that are generated as a result of StorageSpec objects.",
-		"VolumeMounts allows configuration of additional VolumeMounts of the vmbackupmanager container, appended to those generated as a result of StorageSpec objects.",
+		"VolumeMounts allows configuration of additional VolumeMounts of the vmbackupmanager container, appended to those generated for the storage.",
 	},
 	// Cut off upstream.
 	esTypes + "FindName.regexp": {"Finds secrets base", "The regular expression a secret's name must match to be found."},
