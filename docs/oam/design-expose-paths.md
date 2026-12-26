@@ -109,8 +109,8 @@ IngressClass has `auth` must name its controller. The HTTPS redirect is then wri
 - `redirectTo` a path: the `permanent-redirect` annotation, on an Ingress of its own. It names one hostname in full.
 - `redirectTo` a hostname: the `rewrite-target` annotation with the full new address, on an Ingress of its own with the
   path `/(.*)`. The controller refuses a variable in `permanent-redirect`. It takes the whole hostname.
-- An Ingress path must name a Service: the component's (its own name where it has none) and its port, else 80, whether
-  or not it exists.
+- An Ingress path must name a Service, whether or not it exists: the component's (its own name where it has none,
+  `redirect-backend` where that can be no Service's) and the port launcher routes to on it, else 80.
 - `stripPath`: the `rewrite-target` annotation.
 - `rewrite-target` makes ingress-nginx read every path of the hostname as a pattern, also those of other Ingresses. A
   hostname redirect takes the whole hostname in the application, so nothing of it is read differently there. One
