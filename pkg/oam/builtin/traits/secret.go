@@ -45,7 +45,8 @@ const (
 // Several components may declare one secret: what defines the Secret must be
 // equal in every declaration, and how each reads it may differ. They share one
 // ExternalSecret, which belongs to the application and goes in the bundle of the
-// first declaration.
+// first declaration, or in the root bundle where the build is ordered in groups
+// (pkg/oam, buildCluster).
 //
 // The one other form is the Secret of a helm component's secretValues, whose
 // values a lowering rule gives the trait beside its properties

@@ -1962,7 +1962,11 @@ both components; so are two secrets that are one Secret.
 **Ownership.** The `ExternalSecret` belongs to the application and to no component: it carries the
 application labels only, no `gokure.dev/component` label, and `metadata`, `prune-protection` and
 `force-replace` of a component do not reach it. It goes in the bundle of the first component that
-declares it, so moving a declaration does not change the object.
+declares it, so moving a declaration does not change the object. In a build ordered in groups it goes
+in no group but in the root bundle, applied ahead of every group: a component of an earlier group may
+read the Secret, as a database reads its login. One that never becomes ready then
+holds every group, and the store and its operator must be in the cluster before the application is
+applied.
 
 **What to provide.** `TransformWithPolicy` lists each secret once in `PolicyResult.Secrets`
 (`oam.RequiredSecret`), with a store or without one: its description, whether it is optional,
