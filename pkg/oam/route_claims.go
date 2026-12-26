@@ -16,8 +16,11 @@ type RouteClaim struct {
 	// Component is the component whose route it is.
 	Component string
 	// Class is where the route attaches: an Ingress's `class "nginx"`, or one
-	// parent of an HTTPRoute, `Gateway "infra/edge"`.
+	// parent of an HTTPRoute, `Gateway "infra/edge"` or `default Gateway`.
 	Class string
+	// Ingress says the claim is of an Ingress, which an annotation can exempt
+	// (canary) or give a class.
+	Ingress bool
 	// Host is the host name as written, a wildcard included; "" is every host
 	// name.
 	Host string

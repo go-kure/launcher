@@ -317,20 +317,23 @@ on both, and so does `hostnames` with `path`.
 `Transform` refuses an application two of whose route objects take one address, and names both
 components. An address is:
 
-- where the route attaches: an Ingress's `ingressClassName`, or a parent of an HTTPRoute (kind,
-  namespace, name, `sectionName` and `port`);
+- where the route attaches: an Ingress's `ingressClassName` (without one, its
+  `kubernetes.io/ingress.class` annotation), or a parent of an HTTPRoute (kind, namespace, name,
+  `sectionName` and `port`) and the default Gateways where `useDefaultGateways` asks for them;
 - the host name as written (a wildcard is another host name; a route without one takes every
   host name);
-- what the route matches: an Ingress path and its type, or an HTTPRoute path, method, headers and
-  query parameters. A `/` at the end of a prefix says nothing.
+- what the route matches: an Ingress path and its type (an omitted path is `/`), the
+  `defaultBackend` of an Ingress with no rule, or an HTTPRoute path, method, headers and query
+  parameters. A `/` at the end of a prefix says nothing. Of two header entries whose names differ
+  in case alone, the first counts.
 
 This covers what `expose`, `ingress` and `httproute` emit and the `ingress` and `httproute`
 components. So two components that expose one hostname on one class each need their own `path`
 (before, such an application built, and the controller chose which component answered).
 
 Not compared: one route object that lists an address twice; an Ingress annotated
-`nginx.ingress.kubernetes.io/canary: "true"`, which takes an address beside another one on
-purpose; two parent references that reach one listener in two wordings (one naming
+`nginx.ingress.kubernetes.io/canary` with a value that reads as true, which takes an address
+beside another one on purpose (the annotation says nothing on an HTTPRoute); two parent references that reach one listener in two wordings (one naming
 `sectionName`, one not); and the routes of two applications.
 
 The class also says which host names it accepts (`hostnames`), where its traffic comes from

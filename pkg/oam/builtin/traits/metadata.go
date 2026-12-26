@@ -209,13 +209,10 @@ func (c *metadataConfig) Generate(app *stack.Application) ([]*client.Object, err
 	return objects, nil
 }
 
-// RouteClaims forwards the inner route's addresses, and none where the trait
-// annotates it as a canary, which takes no address of its own.
+// RouteClaims forwards the inner route's addresses, read as the annotations the
+// trait adds say.
 func (c *metadataConfig) RouteClaims() []oam.RouteClaim {
-	if routeclaim.IsCanary(c.object.Annotations) {
-		return nil
-	}
-	return c.decoratorBase.RouteClaims()
+	return routeclaim.Annotate(c.decoratorBase.RouteClaims(), c.object.Annotations)
 }
 
 // PodTemplateLabels reports the labels the pod template carries once the trait
