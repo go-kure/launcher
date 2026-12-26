@@ -719,22 +719,11 @@ func declaredProperties(node apiext.JSONSchemaProps, at depth) map[string]oam.Pr
 // not, so that pruning answers a field the CRD does not declare. A node of no
 // declared type (x-kubernetes-preserve-unknown-fields) accepts any value, and a
 // null too where it is deeper than a property and its list items. Map values are
-// published for an object, the only node the property check reads them on. A set is
-// published for a string, a boolean or an integer, without a null member: the CRD
-// validator compares a number with a set after converting it to the member's Go
-// type, so it takes 1.5 under [1], and refuses a null under any set. An integer set
-// with a member decoded as a float (one past int64) is left to it for that reason.
+// published for an object, the only node the property check reads them on.
 func nodeSchema(p apiext.JSONSchemaProps, at depth) oam.PropertySchema {
 	untyped := p.Type == "" && !p.XIntOrString
 	s := oam.PropertySchema{Description: p.Description, Nullable: p.Nullable || untyped && at == deeper}
-	float := func(v apiext.JSON) bool { _, ok := any(v).(float64); return ok }
-	if p.Type == "string" || p.Type == "boolean" || p.Type == "integer" && !slices.ContainsFunc(p.Enum, float) {
-		for _, v := range p.Enum {
-			if any(v) != nil {
-				s.Enum = append(s.Enum, any(v))
-			}
-		}
-	}
+	s.Enum = publishedSet(p)
 	if p.XIntOrString {
 		s.Types = []oam.PropertyType{oam.PropertyTypeString, oam.PropertyTypeInteger}
 		return s
@@ -757,6 +746,33 @@ func nodeSchema(p apiext.JSONSchemaProps, at depth) oam.PropertySchema {
 		s.AdditionalProperties = true
 	}
 	return s
+}
+
+// publishedSet returns the members of node's set that are not null, and none where
+// one of them is no value of the node's type: a string, a boolean or an int64. The
+// CRD validator compares a value with a set after converting it to the member's Go
+// type, so it takes 1.5 under [1] and 65 under ["A"]: such a set is left to it. It
+// refuses a null under any set.
+func publishedSet(node apiext.JSONSchemaProps) []any {
+	var set []any
+	for _, v := range node.Enum {
+		var of string
+		switch any(v).(type) {
+		case nil:
+			continue
+		case string:
+			of = "string"
+		case bool:
+			of = "boolean"
+		case int64:
+			of = "integer"
+		}
+		if of == "" || of != node.Type {
+			return nil
+		}
+		set = append(set, any(v))
+	}
+	return set
 }
 
 // TypeName is the component type the document declares.

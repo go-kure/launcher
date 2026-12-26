@@ -512,7 +512,7 @@ func CheckClassAliases(schema PropertySchema, value any, path string) error {
 	if items, ok := asArrayValue(value); ok && schema.Items != nil {
 		for i, item := range items {
 			at := fmt.Sprintf("%s[%d]", path, i)
-			if schema.Items.Type == PropertyTypeClass && !(schema.Items.Nullable && isNullValue(item)) {
+			if schema.Items.Type == PropertyTypeClass {
 				if _, err := CheckClassAlias(*schema.Items, item, at); err != nil {
 					return err
 				}
@@ -599,11 +599,7 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 	for _, key := range keys {
 		s := schema[key]
 		done := ClassResolution{Component: owner.component, Trait: owner.trait, Path: key}
-		written, present := trait.Properties[key]
-		// A null written at a Nullable property is a value: no class fills it.
-		if s.Nullable && present && isNullValue(written) {
-			continue
-		}
+		written := trait.Properties[key]
 		if namesClass(s) {
 			if s.OfOptional && isNullValue(written) && !listsClassOf(ctx.Classes, s.Of) {
 				// Left out, a written null too: the handler asks whether the
@@ -626,8 +622,7 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 			}
 			// The snapshot class also says the StorageClass of the copy, for a
 			// trait that declares storageClassName and writes none.
-			held, holds := trait.Properties[storageClassNameKey]
-			if _, declared := schema[storageClassNameKey]; !declared || class.CopyStorageClass == "" || isGiven(schema[storageClassNameKey], held, holds) {
+			if _, declared := schema[storageClassNameKey]; !declared || class.CopyStorageClass == "" || !isNullValue(trait.Properties[storageClassNameKey]) {
 				continue
 			}
 			set(storageClassNameKey, class.CopyStorageClass, Source{Kind: SourceClass, Detail: string(ClassCopy)})

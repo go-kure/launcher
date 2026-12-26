@@ -73,9 +73,9 @@ policy and runs no object kind check.
 
 `PropertySchema()` publishes the CRD's declared fields to their full depth (go-kure/launcher#2069):
 each with its description, type, required and nullable marks, list items, the map values of an
-object, and the set of a string, a boolean or an integer. A set on any other node, or an integer set
-with a member past `int64`, is not published: the schema check compares a number with it after
-converting the number. An object is published open,
+object, and the set of a string, a boolean or an integer whose members are all of that type (integers
+within `int64`). Any other set is not published: the schema check compares a value with it after
+converting the value. An object is published open,
 so the schema check answers a field the CRD does not declare. A node with no type takes a value of any
 type (for a `null`, see below). Each call builds the schema anew.
 
@@ -100,7 +100,7 @@ patterns, formats, array items, `additionalProperties`, int-or-string values and
 - Only the version the document names is read, from a local file or, for `LoadFS`, from the file
   system it is given. Nothing is fetched.
 - A `null` where the CRD says `nullable: true` is written to the object, unless the node has a
-  published set, where it is refused. Otherwise an authored `null` on a property of `spec`, or as an
+  set (`enum`), published or not, where it is refused. Otherwise an authored `null` on a property of `spec`, or as an
   item of a property that is a list, is refused, a node with no type included. Deeper, a node with no
   type takes a `null`; on any other field or map value a `null` is read as left out, and as a list
   item it is refused. A component a lowering rule emits leaves an optional top-level `null` out,

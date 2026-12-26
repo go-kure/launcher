@@ -2061,7 +2061,10 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			var traitClasses map[string]ClusterClass
 			var traitAliases map[string]string
 			if declaresSchema {
-				var err error
+				err := refuseNullableTraitProperty(p.PropertySchema())
+				if err != nil {
+					return false, steps, atOrigin(err, traitOrigin)
+				}
 				if reader, ok := rule.(ClassAliasReader); ok && reader.ReadsClassAliases() {
 					written := PropertySchema{Type: PropertyTypeObject, Properties: p.PropertySchema()}
 					// Nothing resolves a class by its own name for such a rule.
