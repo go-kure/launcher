@@ -18,7 +18,7 @@ func TestPostgresqlFullDocumentPassesTheMemberSchemas(t *testing.T) {
         resources: {requests: {cpu: 500m, memory: 1Gi}, limits: {memory: 2Gi}}
         inheritedMetadata: {labels: {team: shop}, annotations: {note: full}}
         postgresql: {parameters: {max_connections: "200"}}
-        replication: {method: any, number: 1, dataDurability: preferred}
+        replication: {synchronous: {method: any, number: 1, dataDurability: preferred}}
         managedRoles:
           - {name: app, login: true}
         databases:

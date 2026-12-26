@@ -415,6 +415,9 @@ func (PostgresqlRule) parseAt(component *oam.Component, level oam.ImageReference
 		return nil, err
 	}
 	if present {
+		if err := rejectUnknownKeys(monitoring, postgresqlMonitoringKeys, "monitoring"); err != nil {
+			return nil, err
+		}
 		enabled, err := parseBoolField(monitoring, "enabled", "monitoring.enabled")
 		if err != nil {
 			return nil, err
@@ -428,6 +431,9 @@ func (PostgresqlRule) parseAt(component *oam.Component, level oam.ImageReference
 		}
 		for i, cqMap := range cqList {
 			label := fmt.Sprintf("monitoring.customQueries[%d]", i)
+			if err := rejectUnknownKeys(cqMap, postgresqlCustomQueryKeys, label); err != nil {
+				return nil, err
+			}
 			name, _, err := parseStringField(cqMap, "name", label+".name")
 			if err != nil {
 				return nil, err
@@ -455,6 +461,9 @@ func (PostgresqlRule) parseAt(component *oam.Component, level oam.ImageReference
 		return nil, err
 	}
 	if present {
+		if err := rejectUnknownKeys(pooler, postgresqlPoolerKeys, "pooler"); err != nil {
+			return nil, err
+		}
 		enabled, err := parseBoolField(pooler, "enabled", "pooler.enabled")
 		if err != nil {
 			return nil, err
@@ -616,6 +625,9 @@ func (PostgresqlRule) parseAt(component *oam.Component, level oam.ImageReference
 		if _, present := ecMap["barmanObjectStore"]; present {
 			return nil, errors.Errorf("%s.barmanObjectStore: removed (in-tree Barman Cloud, gone in CloudNativePG 1.31); use recovery.source", label)
 		}
+		if err := rejectUnknownKeys(ecMap, postgresqlExternalClusterKeys, label); err != nil {
+			return nil, err
+		}
 		// The rule writes an entry of this name for `recovery`, and
 		// CloudNativePG refuses two of one name.
 		if config.Recovery != nil && name == postgresqlRecoverySourceName(config.Name) {
@@ -636,11 +648,17 @@ func (PostgresqlRule) parseAt(component *oam.Component, level oam.ImageReference
 		return nil, err
 	}
 	if present {
+		if err := rejectUnknownKeys(replication, postgresqlReplicationKeys, "replication"); err != nil {
+			return nil, err
+		}
 		sync, present, err := parseObjectField(replication, "synchronous", "replication.synchronous")
 		if err != nil {
 			return nil, err
 		}
 		if present {
+			if err := rejectUnknownKeys(sync, postgresqlSynchronousKeys, "replication.synchronous"); err != nil {
+				return nil, err
+			}
 			if method, present, err := parseRawStringField(sync, "method", "replication.synchronous.method"); err != nil {
 				return nil, err
 			} else if present {
@@ -688,6 +706,9 @@ func (PostgresqlRule) parseAt(component *oam.Component, level oam.ImageReference
 		return nil, err
 	}
 	if present {
+		if err := rejectUnknownKeys(pg, postgresqlServerKeys, "postgresql"); err != nil {
+			return nil, err
+		}
 		if params, present, err := parseObjectField(pg, "parameters", "postgresql.parameters"); err != nil {
 			return nil, err
 		} else if present {
@@ -710,6 +731,9 @@ func (PostgresqlRule) parseAt(component *oam.Component, level oam.ImageReference
 		// annotation values on the generated resources, where a dropped key is
 		// a different cluster state from the one the author wrote
 		// (go-kure/launcher#466).
+		if err := rejectUnknownKeys(im, postgresqlInheritedMetadataKeys, "inheritedMetadata"); err != nil {
+			return nil, err
+		}
 		if labels, present, err := parseObjectField(im, "labels", "inheritedMetadata.labels"); err != nil {
 			return nil, err
 		} else if present {
@@ -732,6 +756,9 @@ func (PostgresqlRule) parseAt(component *oam.Component, level oam.ImageReference
 	}
 	for i, rMap := range roleList {
 		label := fmt.Sprintf("managedRoles[%d]", i)
+		if err := rejectUnknownKeys(rMap, postgresqlManagedRoleKeys, label); err != nil {
+			return nil, err
+		}
 		name, present, err := parseStringField(rMap, "name", label+".name")
 		if err != nil {
 			return nil, err
@@ -801,6 +828,9 @@ func (PostgresqlRule) parseAt(component *oam.Component, level oam.ImageReference
 	firstDatabase := map[string]int{}
 	for i, dMap := range dbList {
 		label := fmt.Sprintf("databases[%d]", i)
+		if err := rejectUnknownKeys(dMap, postgresqlDatabaseKeys, label); err != nil {
+			return nil, err
+		}
 		name, present, err := parseStringField(dMap, "name", label+".name")
 		if err != nil {
 			return nil, err
@@ -854,6 +884,9 @@ func (PostgresqlRule) parseAt(component *oam.Component, level oam.ImageReference
 		}
 		for j, eMap := range extList {
 			extLabel := fmt.Sprintf("%s.extensions[%d]", label, j)
+			if err := rejectUnknownKeys(eMap, postgresqlExtensionKeys, extLabel); err != nil {
+				return nil, err
+			}
 			extName, present, err := parseStringField(eMap, "name", extLabel+".name")
 			if err != nil {
 				return nil, err
@@ -903,6 +936,9 @@ func (PostgresqlRule) parseAt(component *oam.Component, level oam.ImageReference
 		return nil, err
 	}
 	if affinityPresent {
+		if err := rejectUnknownKeys(affinityRaw, postgresqlAffinityKeys, "affinity"); err != nil {
+			return nil, err
+		}
 		config.AffinityEnabled = true
 		config.AffinityEnablePodAntiAffinity = true
 		config.AffinityTopologyKey = "kubernetes.io/hostname"
@@ -1142,6 +1178,24 @@ var postgresqlBootstrapKeys = []string{"initdb", "pg_basebackup"}
 // BootstrapInitDB has many more (secret, encoding, postInitSQL, import, …); each
 // stays refused until it is modelled, never dropped.
 var postgresqlInitdbKeys = []string{"database", "owner"}
+
+// The keys each of the other blocks reads. Any other key is refused, never
+// dropped (go-kure/launcher#2069); TestPostgresqlSchema_DeclaresReadKeys holds
+// the published schema to these lists.
+var (
+	postgresqlMonitoringKeys        = []string{"enabled", "customQueries"}
+	postgresqlCustomQueryKeys       = []string{"name", "key"}
+	postgresqlPoolerKeys            = []string{"enabled", "instances", "type", "poolMode", "parameters", "image"}
+	postgresqlReplicationKeys       = []string{"synchronous"}
+	postgresqlSynchronousKeys       = []string{"method", "number", "dataDurability"}
+	postgresqlServerKeys            = []string{"parameters"}
+	postgresqlInheritedMetadataKeys = []string{"labels", "annotations"}
+	postgresqlAffinityKeys          = []string{"enablePodAntiAffinity", "topologyKey", "podAntiAffinityType", "nodeSelector"}
+	postgresqlExternalClusterKeys   = []string{"name", "connectionParameters"}
+	postgresqlManagedRoleKeys       = []string{"name", "ensure", "login", "superuser", "createdb", "createrole", "replication", "inherit", "connectionLimit", "passwordSecret", "comment", "inRoles"}
+	postgresqlDatabaseKeys          = []string{"name", "owner", "objectName", "ensure", "databaseReclaimPolicy", "extensions"}
+	postgresqlExtensionKeys         = []string{"name", "ensure"}
+)
 
 // bootstrapInitdbName reads a required name of bootstrap.initdb. CloudNativePG's
 // webhook refuses one of database and owner without the other, and both fields
