@@ -5,15 +5,15 @@
   package: notes
   profile: profiles/dev.yaml
   set: [replicas=2]
-  error: ['component "notes-app" trait "pvc"', 'property "class"', '"shared"']
+  error: ['component "notes-app" trait "pvc"', 'property "class"', 'serves "shared"', a single-pod class]
 - name: own database and external database both on
   package: notes
   profile: profiles/dev.yaml
   set: [externalDatabase.enabled=true, externalDatabase.host=pg.example.org]
-  error: ['"database" and "externalDatabase"']
+  error: ['"database" and "externalDatabase" are mutually exclusive']
 - name: monitoring behind a NetworkPolicy with no metrics source
   package: notes
   profile: profiles/prod.yaml
   profileWithout: metrics
   values: notes/values/prod.yaml
-  error: [metrics.trafficFrom]
+  error: [has no metrics.trafficFrom, would block scraping]

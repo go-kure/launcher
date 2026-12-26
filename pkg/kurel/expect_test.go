@@ -128,6 +128,43 @@ func TestReferenceMutations(t *testing.T) {
 			want: []string{`routes.0.backends: want ["app:8080"], got ["app:8080","backend with weight 0"]`},
 		},
 		{
+			name: "a named target port the pod declares for UDP only", in: "hello-web-prod",
+			mutate: func(t *testing.T, objects []referenceObject) []referenceObject {
+				port := &onlyObject[*appsv1.Deployment](t, objects).Spec.Template.Spec.Containers[0].Ports[0]
+				port.Protocol = corev1.ProtocolUDP
+				onlyObject[*corev1.Service](t, objects).Spec.Ports[0].TargetPort = intstr.FromString(port.Name)
+				return objects
+			},
+			// The policy names the port too, and a rule for TCP does not admit to it either.
+			want: []string{
+				`network.app.8080: want [{"namespace":{"kubernetes.io/metadata.name":"gateway-system"},"pods":{"app.kubernetes.io/name":"envoy"}}], got []`,
+				`routes.0.backends: want ["app:8080"], got ["no pod behind port 8080"]`,
+				`services.0.ports.8080: want 8080, got 0`,
+			},
+		},
+		{
+			// CNPG bootstraps with initdb where no method is set, so only the Secret is gone.
+			name: "an empty bootstrap", in: "notes-prod",
+			mutate: func(t *testing.T, objects []referenceObject) []referenceObject {
+				onlyObject[*cnpgv1.Cluster](t, objects).Spec.Bootstrap = &cnpgv1.BootstrapConfiguration{}
+				return objects
+			},
+			want: []string{`workloads.db.secrets: want ["notes-db"], got nothing`},
+		},
+		{
+			// A monolithic import keeps the databases and owners of its source.
+			name: "a monolithic import", in: "notes-prod",
+			mutate: func(t *testing.T, objects []referenceObject) []referenceObject {
+				onlyObject[*cnpgv1.Cluster](t, objects).Spec.Bootstrap.InitDB.Import =
+					&cnpgv1.Import{Type: cnpgv1.MonolithSnapshotType}
+				return objects
+			},
+			want: []string{
+				`workloads.db.database: want "app", got nothing`,
+				`workloads.db.owner: want "app", got nothing`,
+			},
+		},
+		{
 			name: "another database", in: "notes-prod",
 			mutate: func(t *testing.T, objects []referenceObject) []referenceObject {
 				onlyObject[*cnpgv1.Cluster](t, objects).Spec.Bootstrap.InitDB.Database = "other"
