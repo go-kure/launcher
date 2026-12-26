@@ -160,9 +160,26 @@ var generatedSourceTypes = map[string]bool{
 // hoistableSource reports whether c alone qualifies as a generated source: a
 // Flux source a lowering rule emitted and ordered after nothing. Whether it is
 // one also takes a component a rule ordered after it, and it not being a
-// member of a sibling group (orderComponents, inheritOrder).
+// member of a sibling group (generatedSources, inheritOrder).
 func hoistableSource(c *Component) bool {
 	return c.synthesized && generatedSourceTypes[c.Type] && len(c.orderAfter) == 0
+}
+
+// generatedSources marks, per entry, the generated sources: hoistable, not a
+// sibling group, and named in a rule's order by some component.
+func generatedSources(entries []componentEntry) []bool {
+	after := make(map[string]bool)
+	for _, e := range entries {
+		for _, name := range e.ruleOrder() {
+			after[name] = true
+		}
+	}
+	source := make([]bool, len(entries))
+	for i, e := range entries {
+		c := e.component
+		source[i] = len(e.members) == 0 && hoistableSource(&c) && after[c.Name]
+	}
+	return source
 }
 
 // componentOrder is the order a document's components are applied in.
@@ -295,11 +312,9 @@ func orderComponents(entries []componentEntry, deps map[string][]string) (*compo
 		pos[e.component.Name] = i
 	}
 
-	consumed := make([]bool, len(entries)) // a rule ordered a component after it
 	for _, e := range entries {
 		for _, name := range e.ruleOrder() {
-			j, ok := pos[name]
-			if !ok {
+			if _, ok := pos[name]; !ok {
 				return nil, &TransformError{Message: fmt.Sprintf(
 					"component %q is ordered after %q by its lowering rule, but the document has no component %q",
 					e.component.Name, name, name)}
@@ -308,15 +323,14 @@ func orderComponents(entries []componentEntry, deps map[string][]string) (*compo
 				return nil, &TransformError{Message: fmt.Sprintf(
 					"component %q is ordered after itself by its lowering rule", e.component.Name)}
 			}
-			consumed[j] = true
 		}
 	}
 
 	order := &componentOrder{}
-	source := make([]bool, len(entries))
+	source := generatedSources(entries)
 	for i, e := range entries {
 		c := e.component
-		if len(e.members) > 0 || !hoistableSource(&c) || !consumed[i] {
+		if !source[i] {
 			continue
 		}
 		if e.tier != "" {
@@ -329,7 +343,6 @@ func orderComponents(entries []componentEntry, deps map[string][]string) (*compo
 				"%s %q cannot wait on %s: a source a lowering rule generates is applied with the application bundle itself, before every group",
 				c.Type, c.Name, strings.Join(on, ", "))}
 		}
-		source[i] = true
 		order.sources = append(order.sources, e)
 	}
 
