@@ -19,8 +19,8 @@ import (
 // component unless `objectName` names it, in the build namespace, and nothing
 // else: no claim `sourcePVC` names and no Secret a mover names is created.
 // The `volsync` trait is the ReplicationSource launcher derives for a
-// workload's claim; this kind is the authored object, and it does not read
-// the cluster's volsync capability. TestCoreKindSchemas_CoverSpec keeps the
+// workload's claim; this kind is the authored object, and it takes
+// nothing from the Cluster Profile's classes. TestCoreKindSchemas_CoverSpec keeps the
 // published key set equal to the upstream json tags.
 type ReplicationSourceHandler struct{}
 

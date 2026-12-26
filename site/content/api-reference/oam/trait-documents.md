@@ -111,13 +111,6 @@ A list entry names a built-in trait by its plain name (`metadata`) or by its ful
 
 ## Limits
 
-- **A cluster profile binding must use the canonical key.** A profile names a trait by the key it
-  is registered under, the identity with the full version, such as `stamp.example.org@v1.0.0`. A
-  binding written `stamp.example.org@v1` does not reach it. The trait is then built on the values
-  its author wrote, and a trait whose input the profile must supply is refused as missing.
-- **A trait on an added component is sealed.** A trait that an entry of `spec.components` asks for takes no profile
-  binding, so a trait that needs a value the cluster profile supplies, such as the ingress class
-  of `expose`, fails there unless the document writes every such value itself.
 - **Bounds of built-in traits are not derived for carrier traits.** The environment bounds that
   launcher derives for an input that is the whole value of one property of an entry of `spec.components` are not derived
   for an input a carrier trait uses. Such an input publishes none.

@@ -47,10 +47,6 @@ type Fill struct {
 type Probe struct {
 	Name       string
 	Components []oam.Component
-	// Capabilities are the capability bindings the transform runs with, by
-	// capability name: the platform's rendering a trait reads (a secret store, a
-	// route's gateway).
-	Capabilities map[string]oam.CapabilityBinding
 	// Classes are the Cluster Profile classes the transform runs with, which
 	// resolve a `class` property (a certificate's issuer).
 	Classes []oam.ClusterClass
@@ -82,12 +78,11 @@ type Probe struct {
 // report and the generated objects, marshalled. It is the pipeline a consumer
 // runs: validate the authored properties, transform with provenance, generate.
 func Run(tr *oam.Transformer, comps []oam.Component, p oam.EnvironmentPolicy) (*oam.Provenance, []byte, error) {
-	return RunWith(tr, comps, p, nil)
+	return RunWith(tr, comps, p)
 }
 
-// RunWith is Run with the capability bindings and the Cluster Profile classes
-// the transform runs with.
-func RunWith(tr *oam.Transformer, comps []oam.Component, p oam.EnvironmentPolicy, caps map[string]oam.CapabilityBinding, classes ...oam.ClusterClass) (*oam.Provenance, []byte, error) {
+// RunWith is Run with the Cluster Profile classes the transform runs with.
+func RunWith(tr *oam.Transformer, comps []oam.Component, p oam.EnvironmentPolicy, classes ...oam.ClusterClass) (*oam.Provenance, []byte, error) {
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
 		Kind:       "Application",
@@ -98,7 +93,7 @@ func RunWith(tr *oam.Transformer, comps []oam.Component, p oam.EnvironmentPolicy
 	if err != nil {
 		return nil, nil, errors.Wrap(err, "validate authored properties")
 	}
-	cluster, _, prov, err := tr.TransformWithProvenance(validated, oam.TransformContext{Namespace: "default", Policy: p, Capabilities: caps, Classes: classes})
+	cluster, _, prov, err := tr.TransformWithProvenance(validated, oam.TransformContext{Namespace: "default", Policy: p, Classes: classes})
 	if err != nil {
 		return nil, nil, errors.Wrap(err, "transform")
 	}

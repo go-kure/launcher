@@ -4,17 +4,15 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-// withTrait is a deployment with one trait and the capability bindings the
-// transform runs with. The deployment fills nothing of its own, so the probe
-// holds the fills of the trait only.
-func withTrait(name string, trait oam.Trait, caps map[string]oam.CapabilityBinding, fills []Fill) Probe {
+// withTrait is a deployment with one trait. The deployment fills nothing of its
+// own, so the probe holds the fills of the trait only.
+func withTrait(name string, trait oam.Trait, fills []Fill) Probe {
 	comps := rawWorkload("deployment", "app", nil, nil)
 	comps[0].Traits = []oam.Trait{trait}
 	return Probe{
-		Name:         name,
-		Components:   comps,
-		Capabilities: caps,
-		Fills:        fills,
+		Name:       name,
+		Components: comps,
+		Fills:      fills,
 	}
 }
 
@@ -50,12 +48,12 @@ func traitProbes() []Probe {
 	// The raw deployment declares no replicas default, so nothing is left out here.
 	scaler := withTrait("deployment with a scaler", oam.Trait{Type: "scaler", Properties: map[string]any{
 		"minReplicas": 2, "maxReplicas": 5,
-	}}, nil, []Fill{tf("scaler", "cpuUtilization", 80, 70), derived("scaler", "hpaName")})
+	}}, []Fill{tf("scaler", "cpuUtilization", 80, 70), derived("scaler", "hpaName")})
 	// The trait writes constraints from two replicas, so the document authors two
 	// and the deployment reports no replicas. It takes no property: the fill is a
 	// field of the Deployment, stated as a source only.
 	spread := withTrait("deployment with a topology spread", oam.Trait{Type: "topology-spread", Properties: map[string]any{}},
-		nil, []Fill{derived("topology-spread", spreadPath)})
+		[]Fill{derived("topology-spread", spreadPath)})
 	spread.Components[0].Properties["replicas"] = 2
 	// At restricted the profile fills three properties the workload did not author.
 	// readOnlyRootFilesystem can be written either way. The other two cannot be
@@ -65,17 +63,17 @@ func traitProbes() []Probe {
 	// registry tests hold the objects of an authored value equal to the fill's.
 	secure := withTrait("deployment with a restricted security context", oam.Trait{Type: "security-context", Properties: map[string]any{
 		"psaLevel": "restricted",
-	}}, nil, []Fill{
+	}}, []Fill{
 		derived("security-context", "runAsNonRoot"), derived("security-context", "allowPrivilegeEscalation"),
 		tf("security-context", "readOnlyRootFilesystem", true, false),
 	})
 	// baseline and privileged fill nothing, so the report holds no entry.
 	baseline := withTrait("deployment with a baseline security context", oam.Trait{Type: "security-context", Properties: map[string]any{
 		"psaLevel": "baseline",
-	}}, nil, nil)
+	}}, nil)
 	certificate := withTrait("deployment with a certificate", oam.Trait{Type: "certificate", Properties: map[string]any{
 		"name": "tls", "dnsNames": []any{"a.example.com"},
-	}}, nil, []Fill{
+	}}, []Fill{
 		tf("certificate", "duration", "2160h", "100h"),
 		tf("certificate", "renewBefore", "360h", "10h"),
 	})
@@ -83,7 +81,7 @@ func traitProbes() []Probe {
 	externalSecret := withTrait("deployment with an external secret", oam.Trait{Type: "external-secret", Properties: map[string]any{
 		"secretName": "db",
 		"data":       []any{map[string]any{"secretKey": "password"}},
-	}}, nil, []Fill{
+	}}, []Fill{
 		tf("external-secret", "refreshInterval", "1h", "30m"),
 		derived("external-secret", "data[0].remoteRef.key"), derived("external-secret", "data[0].remoteRef.property"), derived("external-secret", "targetSecretName"),
 	})
@@ -91,7 +89,7 @@ func traitProbes() []Probe {
 	ingress := withTrait("deployment with an ingress", oam.Trait{Type: "ingress", Properties: map[string]any{
 		"servicePort": 8080,
 		"rules":       []any{map[string]any{"host": "a.example.com", "paths": []any{map[string]any{}}}},
-	}}, nil, []Fill{
+	}}, []Fill{
 		tf("ingress", "rules[0].paths[0].path", "/", "/api"),
 		tf("ingress", "rules[0].paths[0].pathType", "Prefix", "Exact"),
 		derived("ingress", "name"), derived("ingress", "rules[0].paths[0].backend"), derived("ingress", "rules[0].paths[0].port"),
@@ -100,13 +98,13 @@ func traitProbes() []Probe {
 	// The route names no Gateway, so the profile's default Gateway class does.
 	classRoute := withTrait("deployment with an http route on the profile's gateway", oam.Trait{Type: "httproute", Properties: map[string]any{
 		"servicePort": 8080, "rules": []any{map[string]any{}},
-	}}, nil, []Fill{derived("httproute", "name"), derived("httproute", "rules[0].backendRefs")})
+	}}, []Fill{derived("httproute", "name"), derived("httproute", "rules[0].backendRefs")})
 	classRoute.Classes = []oam.ClusterClass{{Name: "gw", Type: "gateway.networking.k8s.io/v1/Gateway", Namespace: "infra", TLS: "gateway", Default: true}}
 	return []Probe{
 		spread, secure, baseline, certificate, externalSecret,
 		withTrait("deployment with a volsync backup", oam.Trait{Type: "volsync", Properties: map[string]any{
 			"sourcePVC": "data", "schedule": "0 3 * * *",
-		}}, nil, []Fill{
+		}}, []Fill{
 			tf("volsync", "copyMethod", "Snapshot", "Direct"),
 			tf("volsync", "pruneIntervalDays", 14, 7),
 			tf("volsync", "retain.daily", 7, 1),
@@ -118,7 +116,7 @@ func traitProbes() []Probe {
 		withTrait("deployment with a network policy", oam.Trait{Type: "networkpolicy", Properties: map[string]any{
 			"ingress": []any{map[string]any{"from": []any{peer}, "ports": []any{map[string]any{"port": 8080}}}},
 			"egress":  []any{map[string]any{"to": []any{peer}, "ports": []any{map[string]any{"port": 5432}}}},
-		}}, nil, []Fill{
+		}}, []Fill{
 			tf("networkpolicy", "ingress[0].ports[0].protocol", "TCP", "UDP"),
 			tf("networkpolicy", "egress[0].ports[0].protocol", "TCP", "UDP"),
 			derived("networkpolicy", "name"),
@@ -127,7 +125,7 @@ func traitProbes() []Probe {
 		withTrait("deployment with an http route", oam.Trait{Type: "httproute", Properties: route(map[string]any{
 			"path":    map[string]any{},
 			"headers": []any{map[string]any{"name": "x-tenant", "value": "a"}},
-		})}, nil, []Fill{
+		})}, []Fill{
 			tf("httproute", "rules[0].matches[0].path.type", "PathPrefix", "Exact"),
 			tf("httproute", "rules[0].matches[0].path.value", "/", "/api"),
 			tf("httproute", "rules[0].matches[0].headers[0].type", "Exact", "RegularExpression"),
@@ -136,11 +134,11 @@ func traitProbes() []Probe {
 		classRoute,
 		withTrait("deployment with a claim", oam.Trait{Type: "pvc", Properties: map[string]any{
 			"name": "data", "size": "1Gi",
-		}}, nil, []Fill{tf("pvc", "accessModes", []any{"ReadWriteOnce"}, []any{"ReadWriteMany"})}),
+		}}, []Fill{tf("pvc", "accessModes", []any{"ReadWriteOnce"}, []any{"ReadWriteMany"})}),
 		// Mounted, the ReadWriteOnce claim also sets the strategy, a field of the
 		// Deployment, stated as a source only.
 		withTrait("deployment mounting a claim", oam.Trait{Type: "pvc", Properties: map[string]any{
 			"name": "data", "size": "1Gi", "mountPath": "/data", "container": "app",
-		}}, nil, []Fill{derived("pvc", "accessModes"), derived("pvc", "strategy.type")}),
+		}}, []Fill{derived("pvc", "accessModes"), derived("pvc", "strategy.type")}),
 	}
 }

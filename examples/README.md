@@ -152,7 +152,7 @@ bin/kurel build examples/custom-component --profile examples/custom-component/cl
 | [`app.yaml`](custom-component/app.yaml) | Application with one `batch-job` component; its properties are the `BatchJob` spec |
 | [`definitions/batchjob.yaml`](custom-component/definitions/batchjob.yaml) | ComponentDefinition: the type, the kind it emits, the CRD file and its SHA-256 |
 | [`definitions/crds/batchjob.yaml`](custom-component/definitions/crds/batchjob.yaml) | The pinned CRD, a small one written for this example |
-| [`cluster.yaml`](custom-component/cluster.yaml) | ClusterProfile with no capability bound |
+| [`cluster.yaml`](custom-component/cluster.yaml) | ClusterProfile that lists no class |
 
 The check is structural: CRD CEL rules are not evaluated and API-server defaults are not applied
 to the emitted object; the environment policy alone reads the object with the CRD's defaults.

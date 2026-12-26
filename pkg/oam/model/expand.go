@@ -251,7 +251,7 @@ func declaredFields(m map[string]any) string {
 // the name as it is. More than MaxComponents components and carrier traits together fail with
 // ErrLimit, counted after when and forEach.
 //
-// It does not run the transform and does not check the traits against a capability: the
+// It does not run the transform and does not resolve the traits' classes: the
 // components are the input of a later step. A failure returns no component.
 func (c *Compiled) Expand(tr *oam.Transformer, sc Scope, naming func(oam.NameRequest) (string, bool), componentName func(string) (string, error)) ([]oam.Component, error) {
 	exp, err := c.expand(tr, sc, naming, componentName)

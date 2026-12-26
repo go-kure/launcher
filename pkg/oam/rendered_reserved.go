@@ -46,7 +46,7 @@ type renderedValues map[string]any
 // key the component's schema marks PlatformReserved. It is for a rule whose output
 // is otherwise checked as authored — every component a DocumentLoweringRule builds,
 // and the output of any rule whose input nothing checked — that renders a reserved
-// value from LoweringContext.Capability. Writing a reserved value any other way
+// value from the Cluster Profile. Writing a reserved value any other way
 // leaves it authored, and Transform rejects it with ErrPlatformReserved.
 //
 // path is a dot-separated list of object keys below Properties, for example
@@ -91,11 +91,11 @@ func (c *Component) RenderReserved(path string, value any) error {
 // accepts it in a key that schema marks PlatformReserved, and changing value
 // afterwards changes nothing in t.Properties. It is for every trait a DocumentLoweringRule
 // builds, and any other trait the engine checks as authored, that carries a reserved
-// value rendered from LoweringContext.Capability.
+// value rendered from the Cluster Profile.
 //
-// The record covers t's own properties only. The ClusterProfile capability applyTraits
-// merges into an unsealed trait at transform time is not recorded and needs none: the
-// check runs on the trait before that merge. A trait handed to a ComponentLoweringRule
+// The record covers t's own properties only. The class applyTraits fills into an
+// unsealed trait at transform time is not recorded and needs none: the check runs on
+// the trait before that. A trait handed to a ComponentLoweringRule
 // shares its properties map with the authored one, so a rule gives a trait it copied
 // its own map before writing, as for a component.
 func (t *Trait) RenderReserved(path string, value any) error {

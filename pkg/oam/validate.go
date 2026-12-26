@@ -243,7 +243,7 @@ func validate(app *Application) error {
 }
 
 // validateWithCustomTraits is like validate but also accepts custom Trait Kind names
-// derived from CapabilityDefinition files supplied via --capability-def.
+// the caller registers.
 func validateWithCustomTraits(app *Application, customTraitTypes map[string]bool) error {
 	return validateWithExtraTypes(app, customTraitTypes, nil, nil, LowerableTypes{})
 }
@@ -394,7 +394,7 @@ func toTypeSet(types []string) map[string]bool {
 }
 
 // mergeTypeSets returns a set containing every key of base plus every element of
-// extra. base is never mutated: it is the caller's CapabilityDefinition-derived map,
+// extra. base is never mutated: it is the caller's own map,
 // which must not silently gain lowering claims that outlive this one validation.
 func mergeTypeSets(base map[string]bool, extra []string) map[string]bool {
 	if len(extra) == 0 {

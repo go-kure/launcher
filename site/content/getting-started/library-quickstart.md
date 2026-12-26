@@ -13,18 +13,16 @@ output on this page are tested.
 ```bash
 mkdir hello && cd hello
 go mod init example.com/hello
-go get github.com/go-kure/launcher@v0.2.0-beta.5
+go get github.com/go-kure/launcher@main
 ```
 
 Then copy the `replace` lines of launcher's `go.mod` at that version into your own
 `go.mod`, as [Install](../install/#use-launcher-as-a-go-library) explains. Without them the
 build fails.
 
-Tested version: the program is the same file at `v0.2.0-beta.5` and at `main`. It needs
-`registry.DeclareTypes` and the two-value `ValidateAuthoredPropertiesForTarget`. The
-earlier prerelease, `v0.2.0-beta.4`, does not have them. `v0.2.0-beta.5` is a published
-prerelease (see [Status words](../../#status-words)). When a newer tag exists, you can pin that tag
-instead.
+Tested version: the program is the file at `main`. It does not build against a prerelease up to
+`v0.2.0-beta.24`, where `ValidateAuthoredPropertiesForTarget` still takes capability bindings. When
+a newer tag exists, you can pin that tag instead (see [Status words](../../#status-words)).
 
 ## The program
 
@@ -80,7 +78,7 @@ spec: {}
 		log.Fatal(err)
 	}
 
-	// Parse the two inputs and evaluate the profile.
+	// Parse the two inputs.
 	app, err := oam.ParseWithExtraTypes(appYAML, nil, t.LowerableTypes())
 	if err != nil {
 		log.Fatal(err)
@@ -89,26 +87,20 @@ spec: {}
 	if err != nil {
 		log.Fatal(err)
 	}
-	evaluated, err := t.EvaluateProfile(profile)
-	if err != nil {
-		log.Fatal(err)
-	}
-
 	// Validate the authored properties. Transform takes the copy this returns.
 	var target *oam.KubernetesVersion
-	if v, ok := evaluated.Spec.TargetVersion(); ok {
+	if v, ok := profile.Spec.TargetVersion(); ok {
 		target = &v
 	}
-	validated, err := t.ValidateAuthoredPropertiesForTarget(app, evaluated.Spec.Capabilities, target)
+	validated, err := t.ValidateAuthoredPropertiesForTarget(app, target)
 	if err != nil {
 		log.Fatal(err)
 	}
 
 	// Transform, generate the objects and check them against each other.
 	cluster, err := t.Transform(validated, oam.TransformContext{
-		ClusterID:    "local",
-		Capabilities: evaluated.Spec.Capabilities,
-		Classes:      evaluated.Spec.Classes,
+		ClusterID: "local",
+		Classes:   profile.Spec.Classes,
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -149,17 +141,15 @@ ServiceAccount/web
    it runs after the registration.
 2. **Parse.** `ParseWithExtraTypes` rejects an unknown field in the document. The
    `LowerableTypes` argument names the types a lowering rule claims.
-3. **Evaluate the profile.** The profile's capability choices become the bindings the
-   transform uses.
+3. **Parse the profile.** `ParseClusterProfile` checks what the cluster states: the APIs it
+   serves, its facts and its classes. A profile that writes `spec.capabilities` is refused.
 4. **Validate.** `ValidateAuthoredPropertiesForTarget` checks every authored property against
-   its type's schema, plus the properties the engine reads itself (a trait's `scope`, for
-   example), and returns a normalized copy. Pass that copy to `Transform`. Calling
-   `Transform` on the parsed document skips this check. A profile that sets
-   `spec.featureGates` needs `ValidateAuthoredPropertiesForTargetWithGates` instead, and
-   `TransformContext.TargetVersion` and `FeatureGates` on the `Transform` call, so the
-   overrides reach the Service name check too. `ValidateAuthoredPropertiesForTargetWithGates`
-   and `FeatureGates` are not in `v0.2.0-beta.5`: pin `main` or a newer tag to use them (see the
-   [OAM schemas and contract](../../api-reference/oam/schemas-and-contract/)).
+   its type's schema, plus the properties the engine reads itself, and returns a normalized
+   copy. Pass that copy to `Transform`. Calling `Transform` on the parsed document skips this
+   check. A profile that sets `spec.featureGates` needs
+   `ValidateAuthoredPropertiesForTargetWithGates` instead, and `TransformContext.TargetVersion`
+   and `FeatureGates` on the `Transform` call, so the overrides reach the Service name check too
+   (see the [OAM schemas and contract](../../api-reference/oam/schemas-and-contract/)).
 5. **Transform, generate, check.** `Transform` lowers the document into a kure `Cluster`.
    `GenerateApplications` builds the objects, and `CheckInDocumentCollisions` fails if two
    applications of the document generate the same object.

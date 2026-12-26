@@ -17,7 +17,6 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
-	"github.com/go-kure/launcher/pkg/oam/builtin"
 	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 )
 
@@ -88,19 +87,8 @@ func (h *MetadataHandler) PropertySchema() map[string]oam.PropertySchema {
 	return schema
 }
 
-// ValidateAndApplyDefaults rejects any key in a ClusterProfile capability
-// rendering: the trait has nothing a platform supplies, and a rendered `scope`
-// selects nothing (it is merged after the engine chose the binding).
-func (h *MetadataHandler) ValidateAndApplyDefaults(rendering map[string]any) (map[string]any, error) {
-	if _, err := builtin.DecodeStrict[builtin.MetadataRendering](rendering); err != nil {
-		return nil, errors.Wrap(err, "metadata rendering")
-	}
-	return rendering, nil
-}
-
 // Apply reads and checks the three properties and wraps app.Config with a
-// metadataConfig decorator. A key that is no property is refused by name, the
-// engine-owned ones (oam.IsEngineTraitProperty) let through.
+// metadataConfig decorator. A key that is no property is refused by name.
 func (h *MetadataHandler) Apply(trait *oam.Trait, app *stack.Application, _ *stack.Bundle) error {
 	var props map[string]any
 	if trait != nil {
@@ -110,9 +98,7 @@ func (h *MetadataHandler) Apply(trait *oam.Trait, app *stack.Application, _ *sta
 		switch key {
 		case oam.ObjectLabelsProperty, oam.ObjectAnnotationsProperty, metadataPodProperty, metadataWorkloadProperty:
 		default:
-			if !oam.IsEngineTraitProperty(key) {
-				return errors.Errorf("metadata: unknown property %q; the trait takes labels, annotations, podMetadata and workload", key)
-			}
+			return errors.Errorf("metadata: unknown property %q; the trait takes labels, annotations, podMetadata and workload", key)
 		}
 	}
 	target, err := parseTargets("metadata", props, false)

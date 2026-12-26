@@ -32,7 +32,7 @@ type ClaimSpecFields struct {
 	Selector      *metav1.LabelSelector
 	DataSourceRef *corev1.TypedObjectReference
 	// VolumeName pre-binds the claim to the PersistentVolume of that name.
-	// No policy and no capability gates it.
+	// No policy and no class gates it.
 	VolumeName                string
 	VolumeAttributesClassName *string
 }
@@ -78,7 +78,7 @@ func schemaClaimSpec() map[string]oam.PropertySchema {
 		"dataSourceRef": template["dataSourceRef"],
 		"volumeName": {
 			Type:        oam.PropertyTypeString,
-			Description: "Name of the PersistentVolume to bind the claim to (a DNS-1123 subdomain). The claim then binds to that volume only and is not dynamically provisioned; it stays Pending while the volume is missing, bound elsewhere, or does not satisfy the claim. No EnvironmentPolicy method and no ClusterProfile capability checks it.",
+			Description: "Name of the PersistentVolume to bind the claim to (a DNS-1123 subdomain). The claim then binds to that volume only and is not dynamically provisioned; it stays Pending while the volume is missing, bound elsewhere, or does not satisfy the claim. No EnvironmentPolicy method and no ClusterProfile class checks it.",
 		},
 		"volumeAttributesClassName": template["volumeAttributesClassName"],
 	}

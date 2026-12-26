@@ -243,9 +243,7 @@ Decided in the ticket:
 - **Shipped: an authored name is used as written or refused.** It is never shortened and
   never changed. One that cannot name its object fails the transform with the property in
   the error (`checkAuthoredObjectName`, `pkg/oam/builtin/traits/authored_name.go`): the
-  DNS-1123 subdomain rule, and an authored empty string is refused too. A `scope`, which
-  is one part of a generated name, is checked for its characters only
-  (`checkAuthoredNamePart`). The rule covers the names the traits already took (`name` on
+  DNS-1123 subdomain rule, and an authored empty string is refused too. The rule covers the names the traits already took (`name` on
   `ingress`, `httproute`, `configmap` and `cilium-networkpolicy`, the Secret names of
   `certificate`, `expose` and `external-secret`, the `volsync` names) and the new ones.
 - **Shipped: four new author overrides** (the traits README, "Conventions"):
@@ -511,7 +509,7 @@ Decided in the ticket:
   `site/content/api-reference/oam/names-and-overrides.md` "Names and overrides"). A name that fits is returned unchanged. A
   longer one keeps a prefix, a `-` and the first 10 hex characters of the sha256 of the
   whole name; a fixed suffix is kept whole, unless it leaves less room than the digest
-  needs (a long routing `scope`): name and suffix are then shortened together. The caller
+  needs (a long trait `name`): name and suffix are then shortened together. The caller
   passes the limit:
   - `ShortenLimitLabel` (63): the component label value, `ComponentLabelValue`. The
     default name of a Flux Kustomization, a hook-group child's or a chart layout's, is

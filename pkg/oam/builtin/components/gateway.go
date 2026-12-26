@@ -21,9 +21,8 @@ import (
 // upstream json tags.
 //
 // It is the authored object. The Gateway an `httproute` trait takes its
-// parent from, where it authors none, is the one a capability names
-// (`gatewayName`, `gatewayNamespace`), which this kind neither reads nor
-// provides.
+// parent from, where it authors none, is the one its class names, which
+// this kind neither reads nor provides.
 type GatewayHandler struct{}
 
 // CanHandle returns true for the gateway component type.

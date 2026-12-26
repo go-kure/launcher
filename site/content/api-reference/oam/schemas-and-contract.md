@@ -10,14 +10,14 @@ The implementation, history and tests of the sections below are on the
 
 Handlers may implement `PropertySchemaProvider` (`PropertySchema() map[string]PropertySchema`)
 to declare a constrained schema for their user-facing properties. `PropertySchema` is launcher's
-single schema vocabulary — the same type also backs `kurel.yaml` parameters (`ParameterDecl`) and
-`CapabilityDefinition` rendering properties. It has `Type` (string/integer/boolean/number/array/object),
+single schema vocabulary — the same type also backs `kurel.yaml` parameters (`ParameterDecl`).
+It has `Type` (string/integer/boolean/number/array/object),
 `Types`, `Description`, `Required`, `Default`, `Enum`, nested `Properties`, `Items`, `AdditionalProperties`
 (default false; escape-hatch fields set it true), `AdditionalPropertiesSchema`, `Exclusive`, `AtLeastOne`, `RequiredWhen` and `EnabledByDefault`. The rich fields
 (`Types`, `Enum`, `Properties`, `Items`, `AdditionalProperties`, `AdditionalPropertiesSchema`, `Exclusive`, `AtLeastOne`, `RequiredWhen`, `EnabledByDefault`) are
-meaningful only for handler properties: the two flat call sites (kurel
-parameters, capability rendering) reject them at decode time, so unifying the type does not widen
-their accepted behavior.
+meaningful only for handler properties: the flat call site (kurel
+parameters) rejects them at decode time, so unifying the type does not widen
+its accepted behavior.
 
 `AdditionalPropertiesSchema` (published as `additionalPropertiesSchema`) types the values of the keys
 an object leaves open. It describes a map from a free key to a typed value, such as
@@ -38,9 +38,7 @@ rules:
   and in the model loader.
 - The walks that follow `Items` follow it too: nested `Required`, exclusive and at-least-one groups, the
   platform-reserved check, feature gates, and the static Enum null check, which names a member of
-  the value schema at the path `*`. The authored check of a trait a capability binds relaxes `Required`
-  inside the value schema, as inside a declared object, because the rendering merges into the object an
-  open key holds.
+  the value schema at the path `*`.
 - Not read, as before for an open object: `DeclareBounds` has no path token for it (state a bound on
   the open node itself, which covers a value below it), CEL types the value as `dyn`, and the probe's
   declared defaults have no notion of an open key.
@@ -81,20 +79,15 @@ lowering rule declares them through the optional `ExclusivePropertiesProvider`
 (`ExclusiveProperties() []ExclusiveGroup`), and `HandlerSchemaSet.Exclusive` publishes them by
 position and type name. `Exclusive` is nil when no handler declares a top-level group, so a set
 without one marshals as it did before the field existed; the nested groups travel in the schemas
-themselves. A group's `Required` is relaxed exactly where field `Required` is: an authored document's
-top level is held to at most one only, and a capability-bound trait's nested groups are checked on
-the properties merged with the rendering, where a merge that sets two keys of a group is refused
-naming the capability. A component's capability defaults (`ComponentCapabilityDefaults`) are held to
-the authored bound once merged: a default that fills one key of a top-level group beside an authored
-key of it is refused, naming the capability. Emitted properties are held to both bounds at every level, with one exception:
+themselves. A group's `Required` is not enforced on an authored document's top level, which is held
+to at most one only. Emitted properties are held to both bounds at every level, with one exception:
 a trait a rule writes under `AuthoredTraitEmitter` (a model's traits) is checked as an authored trait is, so its top
 level is held to at most one only. A group of fewer
 than two keys, a key the object does not declare, a key in two groups, a `Required` key, or groups
 on a non-object node is a schema error. Property validation always refuses it, whatever the
 document supplies: `ValidateAuthoredProperties*` and the check of emitted properties hold the whole
-schema, objects and array items the document leaves out included. So does `Transform` wherever a
-capability rendering may supply values the author did not write (a trait it applies or lowers, a
-component's capability defaults); a caller that skips `ValidateAuthoredProperties*` gets no other
+schema, objects and array items the document leaves out included. So does `Transform` for a trait
+it applies or lowers; a caller that skips `ValidateAuthoredProperties*` gets no other
 schema check, as for every other property rule. It is reported before the document's errors about that object's keys
 (`Required` and group membership); a reserved-property or value-type error of the document may be
 reported first. A consumer
@@ -111,8 +104,7 @@ handler's top level declares its groups through the optional `AtLeastOneProperti
 (`AtLeastOneProperties() []AtLeastOneGroup`), and `HandlerSchemaSet.AtLeastOne` publishes them by
 position and type name; it is nil when none is declared. The group is enforced where an exclusive
 group's `Required` is: not on an authored document's top level (a handler that needs the rule there
-refuses it itself, as the built-ins do), nor on a top level after a capability merge; a
-capability-bound trait's nested groups are checked on the properties merged with the rendering.
+refuses it itself, as the built-ins do).
 Emitted properties are held to it at every level, except the top level of a trait a rule writes under
 `AuthoredTraitEmitter` (a model's traits), which is checked as an authored trait is.
 The refusal is the `at-least-one` kind: `at least one of "a" and "b" is required`. A malformed group
@@ -133,17 +125,15 @@ a null or an empty string in the property itself reads as for `Required` (a null
 absent, an empty string is set). `Equals` is a string or a boolean, of the key's declared type and,
 where the key declares an `Enum`, one of its values. The refusal is the `required` kind and says
 why: `"csi" is required when "type" is "csi"`, `"volumeMode" is required when "devicePath" is set`.
-A property carries one rule. The rule follows `Required` wherever that one is relaxed: it is
-not enforced on the schema a capability-bound trait's author is checked against (the rendering may
-supply the property), and it is checked on the properties merged with the rendering, where the
-refusal names the capability. It is read after the exclusive groups of its object, except at an
-authored document's top level, where it is read with `Required` and so before them. A rule that names
+A property carries one rule. It is read wherever `Required` is, after the exclusive groups of its
+object, except at an authored document's top level, where it is read with `Required` and so before
+them. A rule that names
 a key the object does not declare or the property itself, sits on a `Required` property, or has an
 `Equals` of another type (the key's `Type`, or one of its `Types`) or outside the key's `Enum` is a schema error, reported wherever a
 malformed group would be (`CheckSchemaNodeGroups` included, so `model.Load` refuses it). So is a rule
 on a node that is no property of an object, which has no sibling to name: the items of an array or of a
-union, the value schema of an open object, a model input itself (`CheckSchemaNodeNotProperty`). The two
-flat call sites reject the key at decode time; a model input accepts it. A consumer that does not
+union, the value schema of an open object, a model input itself (`CheckSchemaNodeNotProperty`). A kurel
+parameter rejects the key at decode time; a model input accepts it. A consumer that does not
 read `RequiredWhen` sees the property as the optional key it is declared as. It states the
 presence of a property and never its value: a handler keeps its own refusal of the rest, and of the
 same case, so a caller that skips validation gets the handler's wording.
@@ -161,11 +151,10 @@ while `enabled` is not written. The schema declares the rest itself, with the ru
   schema error.
 
 An `Exclusive` group counts a feature while it is on, not while it is written: written `enabled: true`,
-or on by default and not written `enabled: false`. On a trait that a capability binds, a feature that only
-its default has on is counted after the rendering is merged, since the rendering may switch it off.
+or on by default and not written `enabled: false`.
 `EnabledByDefault` on anything but a property of an object that is itself an object with a boolean
-`enabled` property is a schema error. No built-in property is a feature. The two flat call sites
-refuse the key. An input of a model or a trait document may be a feature, and the model engine writes
+`enabled` property is a schema error. No built-in property is a feature. A kurel parameter
+refuses the key. An input of a model or a trait document may be a feature, and the model engine writes
 the two rules above itself; no property below an input may. `CheckFeatureSwitches` is for a rule whose
 properties no document check saw: it refuses a feature written without its required switch, as no object,
 or with a switch that is no boolean. It reads the schema's own features and their switches.
@@ -175,16 +164,15 @@ including nested object fields and array item schemas at every depth — so the 
 its generated Handler API Reference.
 
 A schema field may also be marked `PlatformReserved`: its value is the platform's, never
-authored inline. It arrives from a `ClusterProfile` capability rendering, from a class the
-engine resolves or from a lowering rule. `enforcePlatformReserved`
+authored inline. It arrives from a class the engine resolves or from a lowering rule. `enforcePlatformReserved`
 (`property_validate.go`) rejects an authored value for such a field — including an
-explicit `null` — before capability rendering is merged in, with a `*PropertyError` of
+explicit `null` — before a class is filled in, with a `*PropertyError` of
 kind `platform-reserved` that wraps `ErrPlatformReserved`; it walks declared nested object fields and the items of a
 declared array of objects too (named `properties.items[0]`), so a reservation on an
 inner field is enforced wherever it is declared, not only at the top level.
 `createApplications` and `applyTraits` (`transform.go`) run this check on the authored
 path, and the lowering engine runs it on a `TraitLoweringRule`'s input trait before
-capability rendering is resolved into it (see [Lowering](transform-and-lowering.md#lowering)). A value a lowering rule
+its classes are resolved (see [Lowering](transform-and-lowering.md#lowering)). A value a lowering rule
 recorded with `Component.RenderReserved` or `Trait.RenderReserved` is exempt while the
 key still holds it (see [Lowering](transform-and-lowering.md#lowering)).
 
@@ -250,7 +238,7 @@ accepted at every version for its other values. An authored value listed there i
 below the gate's release with the same fields plus the value
 (`value "Never" requires the Kubernetes feature gate ContainerRestartRules, ...`). A key
 that is not an `Enum` value, or a gate no row names, fails the schema tests. Like `Gate`,
-the key is rejected at the two flat call sites, so it is absent from their allow-sets. Two properties carry it today: an init container's
+the key is rejected at the flat call site, so it is absent from its allow-set. Two properties carry it today: an init container's
 `restartPolicy` (`Never` and `OnFailure`, `ContainerRestartRules`) and `service`'s
 `trafficDistribution` (`PreferSameZone` and `PreferSameNode`, `PreferSameTrafficDistribution`).
 `GatedPaths` names a field, not a value. A path that gates values sits in `ValueGatedPaths`
@@ -260,7 +248,7 @@ for the `restartPolicy` of an init container, from the same table as the shortha
 (`Never` and `OnFailure`, `ContainerRestartRules`). Their `restartPolicy` on a regular
 container is a plain `GatedPaths` entry, because Kubernetes forbids the field there with
 the gate off, `Always` included. A null, a value that is not a string and a string the table
-does not name use no gate. Like `Gate`, the key is rejected at the two flat call sites.
+does not name use no gate. Like `Gate`, the key is rejected at the flat call site.
 
 A property may also say which refusals by the environment policy an authored value can
 cause: `BoundedBy` (published as `boundedBy`) lists
@@ -292,7 +280,7 @@ free of one. Which built-in types declare bounds, and on which properties, is in
 with `DeclareBounds`, which takes a schema and a map from a path (`volumes[].type`, with
 `[]` after an array key) to its classes, and leaves the schema it was given unchanged: a
 fragment that several schemas share carries no bound, so a bound never reaches a type that
-did not state it. Like `Gate`, the key is rejected at the two flat call sites, and a
+did not state it. Like `Gate`, the key is rejected at the flat call site, and a
 component model or a trait document (`pkg/oam/model`) may not write it on an input. The schema a
 trait document publishes still carries classes: an input that is the whole value of one property of
 one entry of `spec.components` takes that property's classes, and any other use of an input publishes none. A test holds
@@ -319,8 +307,8 @@ each entry of `dependsOn` of a `dependency` rule, `component` of a `placement` p
 generates carries no mark: `serviceName` and `backend` name a Service, which by default has the
 component's name. A field that names a component carries the mark, and its description says
 "name of a component" (or "of the component", "of a sibling component") or "a component of the
-application". Nothing reads the mark to accept or refuse a value. The two flat call sites
-reject the key, and a component model or a trait document may not set it to `true` on an input.
+application". Nothing reads the mark to accept or refuse a value. A kurel parameter
+rejects the key, and a component model or a trait document may not set it to `true` on an input.
 
 ### Derived properties
 
@@ -355,7 +343,7 @@ These carry no mark:
 - a constant default (`Default`, or a value a type fills as a constant);
 - a platform-reserved property, which no document writes (`managedTLS` of `ingress`, whose
   `secretName` only the `expose` trait leaves to launcher);
-- a value a ClusterProfile capability or the policy fills, which the
+- a value a class of the ClusterProfile or the policy fills, which the
   [fill report](fill-report.md) names;
 - a list launcher adds to whether or not it is authored (`valuesFrom` of `helm`, which the
   generated values ConfigMap and Secret are put in front of);
@@ -366,8 +354,8 @@ These carry no mark:
 Nothing reads `derived` to accept or refuse a value, and a consumer that predates the key ignores it.
 The built-in types declare a mark only where a test shows the value. A handler states its own with
 `DeclareDerived`, which takes a schema and two maps from a path (`ports[].targetPort`) to its
-sentence, the names and the values, and leaves the schema it was given unchanged. The two flat call
-sites reject both keys, and a component model or a trait document may not write them on an input; the
+sentence, the names and the values, and leaves the schema it was given unchanged. A kurel
+parameter rejects both keys, and a component model or a trait document may not write them on an input; the
 schema a trait document publishes carries no mark.
 
 Separately, `validateProperties` (`property_validate.go`) checks an EMITTED
@@ -481,10 +469,9 @@ with a comma-ok assertion (`cfg.Delivery, _ = props["delivery"].(string)`), so o
 the handler alone a `delivery: 123` becomes `""` and is defaulted as though it were
 absent. Type-checking once here, against the schema each handler already declares,
 is what rejects it — not a per-field check in each handler. A caller that drives
-`Transform` directly must therefore call `ValidateAuthoredPropertiesWithCapabilities`
-first (after any parameter substitution, with the bindings `EvaluateProfile`
-returned) to get the same guarantee `kurel build` gives. `ValidateAuthoredProperties`
-is the same check for a caller with no profile.
+`Transform` directly must therefore call `ValidateAuthoredProperties`, or
+`ValidateAuthoredPropertiesForTarget` for a known cluster version, first (after any
+parameter substitution) to get the same guarantee `kurel build` gives.
 
 The validators return the document they validated, together with the error:
 `validated, err := tr.ValidateAuthoredProperties(app)`. It is a copy of `app` whose
@@ -505,41 +492,27 @@ setting the handler never reads.
 
 Three positions are exempt, each because there is no schema to check against: a
 Component Kind or Trait Kind no handler and no lowering rule claims (rejected separately
-by the Kind allowlists and by `validateSettled`); a custom Trait Kind from a
-`CapabilityDefinition`, which declares that the Kind *exists* but not what properties
+by the Kind allowlists and by `validateSettled`); a custom Trait Kind the caller allowed with
+`ParseWithExtraTraitTypes`, which declares that the Kind *exists* but not what properties
 it accepts; and a Policy Kind nothing is registered for, which the transform rejects
 with `no handler for Policy Kind`.
 
 `Required` is enforced at the top level too, as written, and a null counts as absent: `component "web" (type "webservice"): properties: "image" is
-required`. Two cases are left to the platform and are not refused here. A trait a
-capability binding matches is checked on the merged properties, as described below, because
-`ClusterProfile` capability rendering merges into its top-level property map after this
-runs. A component key that its handler lists in `ComponentCapabilityDefaults` is filled by
-the capability, so its absence is accepted.
+required`.
 
-Nested `Required`, inside an object the author did write, is enforced, and top-level `Required` on a matched trait follows the same
-rule. A kind component's published schema carries the nested fields its build refuses whenever the kind is built (`cluster.name` of
+Nested `Required`, inside an object the author did write, is enforced. A kind component's published
+schema carries the nested fields its build refuses whenever the kind is built (`cluster.name` of
 `cnpg-pooler`, `rules[].backendRefs` of `tcproute`), so a request that omits one fails here and not in the build; see
 [Required fields the published schema carries](../oam-components/conventions.md#required-fields-the-published-schema-carries):
 
-- `ValidateAuthoredProperties` knows no profile, so it checks nested `Required` as
-  written, on every trait.
-- `ValidateAuthoredPropertiesWithCapabilities(app, capabilities)` does the same for a
-  trait no binding matches. For a trait a binding matches, it checks the trait's
-  properties as the rendering merges into them, recursively, so a required key the rendering supplies is not refused:
-  a partial override of a rendered object, one key written by the trait and the required
-  sibling by the rendering, is accepted. A missing key is then reported as `"name" is
-  required; neither the trait nor capability "<key>"'s rendering sets it`. A
-  required key inside an array element is always checked as written, because a
-  rendering never merges into a list.
-- `ValidateAuthoredPropertiesForTarget(app, capabilities, target)` is the capability
-  variant plus the feature-gate check (`PropertySchema.Gate`, above) for a cluster at
-  `target`, a `*KubernetesVersion` (`ClusterProfileSpec.TargetVersion` returns the
-  profile's). Everything the capability variant refuses is refused first. A nil `target`
-  is an unknown version, and the result is the capability variant's, the validated copy
-  included. `Transform` does not
-  read the version for this check: it only refuses, so an accepted document renders the same at
-  any version. `ValidateAuthoredPropertiesForTargetWithGates(app, capabilities, target, gates)`
+- `ValidateAuthoredProperties` checks `Required` as written. It reads no profile.
+- `ValidateAuthoredPropertiesForTarget(app, target)` is that check plus the feature-gate check
+  (`PropertySchema.Gate`, above) for a cluster at `target`, a `*KubernetesVersion`
+  (`ClusterProfileSpec.TargetVersion` returns the profile's). Everything
+  `ValidateAuthoredProperties` refuses is refused first. A nil `target` is an unknown version, and
+  the result is that of `ValidateAuthoredProperties`, the validated copy included. `Transform` does
+  not read the version for this check: it only refuses, so an accepted document renders the same at
+  any version. `ValidateAuthoredPropertiesForTargetWithGates(app, target, gates)`
   is the same call with the profile's `spec.featureGates` (`ClusterProfileSpec.FeatureGates`):
   an entry replaces the table's answer for that gate in both directions, and a refusal it
   causes names `spec.featureGates`. `ValidateAuthoredPropertiesForTarget` is this call with
@@ -547,38 +520,13 @@ rule. A kind component's published schema carries the nested fields its build re
   `TargetVersion`, to the Service-name check (`RelaxedServiceNameValidation`); it is
   ignored when `TargetVersion` is nil. `ParseKubernetesVersion` takes `1.35`, `v1.35` and `v1.35.2` (patch ignored)
   and refuses anything else, a major other than 1 included.
-- `Transform` makes the same check itself on every trait's merged properties, at both
-  merge sites (trait dispatch and the lowering fixpoint), whether or not a binding
-  matched. This is new for a caller that runs `Transform` without the validator: a
-  nested required key missing from both the trait and the rendering used to reach the
-  handler and is now refused. `kurel build` already ran the validator, so its output
-  is unchanged.
+- `Transform` makes the `Required` check itself, top level and nested, on every authored trait
+  whose handler or lowering rule declares a schema, at both sites (trait dispatch and the lowering
+  fixpoint), for a caller that runs no authored validation.
 
-The Required keys inside an object are checked only when that object is present after
-the merge. An optional object property that is left out entirely is not checked, as at
-the top level. An object property that is itself Required and is left out is refused as
-a missing key, like any other.
-
-The authored check accepts one property on **every** trait regardless of what its handler
-declares: `scope`. It is read by the transform engine rather than by a handler —
-`buildCapabilityKey` builds the `"<traitType>.<scope>"` capability key for every Trait
-Kind, so a `configmap` trait can select a scoped `ClusterProfile` binding
-even though its handler declares no such property. The `pvc`, `certificate`,
-`external-secret`, `ingress`, `httproute` and `volsync` traits take their class from the profile's
-`classes`, and refuse `scope` when they are built, as `expose` does. A property a handler
-declares wins over the engine default. Engine-owned keys are checked even
-on a trait whose handler or lowering rule declares no `PropertySchema` at all (for
-example a custom handler registered through `RegisterTrait`): a non-string `scope`
-there is rejected, while the handler's own keys stay unchecked because nothing
-declares them. A handler that refuses keys it does not read (for example
-`topology-spread`, which takes none) asks `IsEngineTraitProperty` and lets these
-through. It cannot tell an authored `scope` from one a capability rendering merged
-in, and a rendered one selects nothing (the binding was already chosen), so such a
-handler also refuses rendering keys in `ValidateAndApplyDefaults`, at
-`EvaluateProfile`. Add to `engineTraitProperties` if
-another engine-read property is ever introduced; the merge never mutates the
-handler's returned schema, so `HandlerSchemas` still advertises only what each handler
-actually declares.
+The `Required` keys inside an object are checked only when that object is present. An optional object
+property that is left out entirely is not checked. An object property that is itself `Required` and is
+left out is refused as a missing key, like any other.
 
 `validateProperties`'s null check (`isNullValue`) treats a typed-nil pointer,
 slice, or map — not just a bare `nil` interface — as `null`: a Go type assertion
@@ -622,8 +570,7 @@ rule or a Go caller reads the same as the `int` the YAML decoder produces, and a
 value that would only fit after wrapping, like 2^32+80 for a port, is an error
 instead of port 80. An out-of-tree handler should read integers through it for the
 same reason. `IntegerInRange(value, lo, hi)` adds the target check and names the true
-refusal reason, so an overflow like `1e20` never reads as a type error; a capability
-`integer` property is checked with it too.
+refusal reason, so an overflow like `1e20` never reads as a type error.
 
 ### What an explicit `null` means on the emitted path
 
@@ -733,15 +680,9 @@ built-in parser's own field read (`pkg/oam/builtin/components`) — which is why
 those parsers keep their explicit-null guards regardless. Aligning that
 parser-level layer with this contract is a separate, lower-level concern, and is not closed by this.
 
-Two surfaces used to be named here as sitting outside the contract; both are now
+One surface used to be named here as sitting outside the contract; it is now
 fixed, so the note is historical rather than a live caveat:
 
-- **Capability rendering** (`checkCapabilityValueType`, `capability.go`) is still
-  outside the contract by the scope sentence — it is a parallel implementation,
-  not a call-through to `validatePropertyValue` — but it now agrees with the
-  contract's own behaviour: a present null reads as absence, matching the handler
-  surface, and the type switch has a `default` arm. See [Capability rendering:
-  types and nulls](policy-and-capability.md#capability-rendering-types-and-nulls) for the current, authoritative description.
 - **The networkpolicy peer parser** used to read a *typed* nil `namespaceSelector`
   differently from an untyped one. Fixed — both parsers
   now route their presence check through `oam.IsNullValue`'s reflect-based
@@ -759,11 +700,9 @@ keys, what a reader of a shared schema can rely on, and the known differences be
 
 Handlers and lowering rules may implement `ContractDescriber` (`ContractMetadata()
 ContractMetadata`) to declare registration metadata about the contract they
-implement: `Family`, `Version`, `RequiredCapabilityKeys` (the `ClusterProfile`
-capability keys an entity of this contract needs), `Prerequisites`, `PlatformNeeds` and
+implement: `Family`, `Version`, `Prerequisites`, `PlatformNeeds` and
 `Readiness` (see below), `Level`, `Deprecated`, and `DeprecationMessage`. It is primarily a discovery/documentation surface — the engine
-does not enforce any of these fields (`CapabilityAware.CapabilityRequired` is what the
-engine actually enforces). It is read in four places. `Level` is `base` for a Kind a
+does not enforce any of these fields. It is read in four places. `Level` is `base` for a Kind a
 component handler builds directly, composing no other Component Kind (every handler, `manifests`,
 `helmtemplate` and a component definition's included). It is `composite` for a Kind a
 lowering rule builds, which turns the component into components of other Kinds and may set values
@@ -808,11 +747,8 @@ into the lowering-rule identity recorded on `Origin.Rule` (see [Lowering](transf
 `"trait/expose@v1alpha1"`.
 
 Every built-in handler and lowering rule implements `ContractDescriber`. The scheme: `Family` is the type name the built-in is
-registered under (`webservice`, `expose`, `placement`), `Version` is
-`builtin.ContractVersion` (`v1alpha1`, one value for all of them), and
-`RequiredCapabilityKeys` is the type name for a built-in whose
-`CapabilityAware.CapabilityRequired` returns `true`, and empty
-otherwise; no built-in requires a capability binding. No built-in is deprecated. A built-in rule's identity therefore
+registered under (`webservice`, `expose`, `placement`) and `Version` is
+`builtin.ContractVersion` (`v1alpha1`, one value for all of them). No built-in is deprecated. A built-in rule's identity therefore
 reads `component/webservice@v1alpha1`, on `Origin.Rule`, on `LoweringStep.Rule` and
 in a `LoweringError` chain, where it read `component/webservice`.
 
@@ -822,8 +758,7 @@ object the output names and does not create. Each `ContractPrerequisite{ Name,
 Version, When }` is text for a reader: `Version` is `""` when any version will do,
 `When` is the use of the entity that needs it, `""` when every use does. The build
 runs offline and checks none of them, and the engine never reads the field; a
-consumer can, for example to check a cluster before the first apply. Unlike
-`CapabilityAware.CapabilityRequired` it never fails a build. A nil list means none is
+consumer can, for example to check a cluster before the first apply. A nil list means none is
 declared, not that none is needed: a contract whose output is a CRD's object needs
 that CRD and its controller whether it lists them or not. Of the built-ins only the
 `postgresql` rule sets it, with the prerequisites of its `backup` and `recovery`
@@ -883,7 +818,7 @@ that takes a class (of type `class`, or a `string` with `of`) with no class of i
 does not serve (`ClusterProfileSpec.ServesAPI`; a need with no `Kinds`, as another
 program's type may declare, is met only by an `apis` entry that is its `Capability`, and
 one with neither asks for nothing). It asks about no need with a When, such as the one of
-`expose`, and about no capability binding. An unregistered trait type is an error, and so is a
+`expose`. An unregistered trait type is an error, and so is a
 top-level `string` property with `of` that does not name exactly one class type.
 `pkg/oam/jsonschema` publishes the same kinds on a trait's schema as `x-launcher-api-kinds`
 (go-kure/launcher#2074). A built-in states every kind it can write outside Kubernetes' own
@@ -910,9 +845,8 @@ through the plugin, even by the name of a store it does not emit, reports it, an
 that does neither reports `postgresql.cnpg.io` only. A trait handler answers per trait through
 the optional `TraitPlatformNeeds` (`PlatformNeedsForTrait(trait Trait) []PlatformNeed`), as the
 `secret` trait does: it adds `external-secrets.io` only where it writes an `ExternalSecret`. It
-follows
-`ConsumedCapabilities` (see [Transform and lowering](transform-and-lowering.md)): a
-report, nothing enforced, nil when nothing declared a need, and not produced by
+is a
+report (see [Transform and lowering](transform-and-lowering.md)): nothing enforced, nil when nothing declared a need, and not produced by
 `LowerRaws`, which returns no result. The report reads the components of the lowered
 document and their traits: a component a trait lowering rule emits is in it, and a
 sub-application a trait adds after lowering is not, though the trait that added it is

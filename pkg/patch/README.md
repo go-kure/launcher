@@ -20,11 +20,10 @@ package:
 
 1. Parameters are substituted into the authored document.
 2. `ValidateAuthoredPropertiesForTargetWithGates` checks the authored properties: the keys, their types,
-   nested required fields and, when the profile names a Kubernetes version, feature gates, with
+   required fields and, when the profile names a Kubernetes version, feature gates, with
    the profile's `spec.featureGates` overriding the release default (`ValidateAuthoredPropertiesForTarget`
    is the same call with no overrides). It
-   does not require a top-level property to be present; a handler or a capability supplies and
-   checks those. It returns the validated copy.
+   returns the validated copy.
 3. `Transform` runs on that copy, then manifest generation and the in-document collision check.
 
 A handler may also declare a `PropertySchema` for an out-of-process validator; see the scope note

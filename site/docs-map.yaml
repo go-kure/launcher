@@ -97,7 +97,7 @@ packages:
   - path: pkg/oam/builtin
     readme: pkg/oam/builtin/README.md
     mounted: false
-    reason: "Internal capability rendering schemas used by the component/trait handlers."
+    reason: "Internal decoding helpers used by the component/trait handlers."
   - path: pkg/oam/netpol
     readme: pkg/oam/netpol/README.md
     mounted: false
@@ -221,8 +221,8 @@ packages:
     reason: "Vendored Alertmanager source read by the components tests; not a launcher package."
 
 # Non-package docs mounted into the site. Not gated by code changes.
-# (README.md, examples/README.md, and design-capability-schema.md are deferred to
-# the content PR, where their repo-relative links are reworked for the site.)
+# (README.md and examples/README.md are deferred to the content PR, where their
+# repo-relative links are reworked for the site.)
 extra_mounts:
   - {source: docs/oam/model-and-layers.md, target: concepts/oam-model.md, title: Model and Layers, weight: 5}
   - {source: docs/terms.md, target: concepts/terms.md, title: Terms, weight: 7}
@@ -241,7 +241,6 @@ extra_mounts:
   - {source: docs/postgresql-backup-recovery.md, target: concepts/postgresql-backup-recovery.md, title: PostgreSQL Backup & Recovery, weight: 68}
   - {source: docs/oam/design-derived-defaults.md, target: concepts/oam-derived-defaults.md, title: Derived Defaults, weight: 69}
   - {source: docs/oam/options-package-composition.md, target: concepts/oam-package-composition.md, title: Package Composition, weight: 70}
-  - {source: docs/oam/design-capability-schema.md, target: concepts/oam-capability-schema.md, title: Capability Schema, weight: 55}
   - {source: docs/oam/design-external-secret-data-shorthand.md, target: concepts/oam-external-secret-shorthand.md, title: External Secret Shorthand, weight: 80}
   - {source: docs/oam/research-helm-chart-patterns.md, target: concepts/research-helm-chart-patterns.md, title: Helm Chart Pattern Survey, weight: 90}
   - {source: docs/oam/plan-builtin-offering.md, target: concepts/plan-builtin-offering.md, title: Built-in Offering Plan (draft), weight: 95}

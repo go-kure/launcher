@@ -241,7 +241,7 @@ func generatedClaimVolume(v any) (m map[string]any, name string, generates bool)
 
 // roleClaimName resolves the name of the claim volume i of comp generates (m,
 // named volName; lctx from claimNamingContext) and returns it with the default
-// it was resolved against. It reads no capability: roleClaims and the outputs
+// it was resolved against. It reads no class: roleClaims and the outputs
 // query (roleClaimOutputs) name a claim here, by one code path.
 func roleClaimName(comp *oam.Component, lctx oam.LoweringContext, i int, m map[string]any, volName string) (name, def string, err error) {
 	spec := oam.NameSpec{Role: oam.NameRoleWorkloadVolumeClaim, Kind: coreKind("PersistentVolumeClaim")}
@@ -280,7 +280,7 @@ func roleClaimName(comp *oam.Component, lctx oam.LoweringContext, i int, m map[s
 // component generates, in volume order, under the key "claim_<volume>" (a
 // volume name is a DNS label; its hyphens become underscores, so the key stays
 // one identifier). It names each claim as roleClaims does and reads no
-// capability.
+// class.
 func roleClaimOutputs(comp *oam.Component, props map[string]any, lctx oam.LoweringContext) ([]oam.OutputDecl, error) {
 	vols, ok := props["volumes"].([]any)
 	if !ok {

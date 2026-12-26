@@ -56,7 +56,7 @@ func ParseMulti(data []byte) ([]*Application, error) {
 }
 
 // ParseWithExtraTraitTypes is like Parse but also accepts custom Trait Kind names
-// from CapabilityDefinition files so they pass validation.
+// the caller registers handlers or rules for, so they pass validation.
 func ParseWithExtraTraitTypes(data []byte, extraTraitTypes []string) (*Application, error) {
 	var app Application
 

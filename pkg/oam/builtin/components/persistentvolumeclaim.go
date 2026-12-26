@@ -21,7 +21,7 @@ import (
 // same BuildPVC as a workload's `pvc` volume, and the `pvc` trait is this
 // kind's twin: it runs the same ParseClaimProperties, ApplyClaimPolicy and
 // GenerateClaim (go-kure/launcher#741). A claim that names no StorageClass
-// takes the Cluster Profile's default class (FillCapabilityDefaults); the trait
+// takes the Cluster Profile's default class (FillClassDefaults); the trait
 // names one by `class`, the kind by storageClassName.
 type PersistentVolumeClaimHandler struct{}
 
@@ -30,10 +30,10 @@ func (h *PersistentVolumeClaimHandler) CanHandle(componentType string) bool {
 	return componentType == "persistentvolumeclaim"
 }
 
-// FillCapabilityDefaults gives a claim that leaves storageClassName unauthored
+// FillClassDefaults gives a claim that leaves storageClassName unauthored
 // (absent or null) the name of the Cluster Profile's default StorageClass class
-// (oam.ComponentCapabilityFiller). An authored value, "" included, wins.
-func (h *PersistentVolumeClaimHandler) FillCapabilityDefaults(props map[string]any, lctx oam.LoweringContext) (map[string]any, error) {
+// (oam.ComponentClassFiller). An authored value, "" included, wins.
+func (h *PersistentVolumeClaimHandler) FillClassDefaults(props map[string]any, lctx oam.LoweringContext) (map[string]any, error) {
 	if _, present := authoredValue(props, "storageClassName"); present {
 		return props, nil
 	}

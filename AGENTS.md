@@ -18,7 +18,7 @@ See `docs/design.md` for the full vision and architecture.
 
 ### Architecture
 
-- **Two-config-set model**: Package config (app requirements) + site config (cluster capabilities)
+- **Two-config-set model**: Package config (app requirements) + site config (the cluster's APIs, facts and classes)
 - **Resolution**: Merge configs at build time → produce Kubernetes manifests
 - **Patch library**: standalone JSONPath-based patching (`pkg/patch`), not part of the build pipeline — explicit, user-invoked resource customization
 - **OAM alignment**: Follows Open Application Model semantics
@@ -144,7 +144,7 @@ exit `2`, so use it only for pass/fail. See `docs/github-workflows.md` § Which 
 - PR template: `.github/PULL_REQUEST_TEMPLATE.md`
 - **Document-format changes**: a commit that changes the shape or meaning of a
   `launcher.gokure.dev/v1alpha1` document (`app.yaml`/`kurel.yaml`/`cluster.yaml`/
-  `environments.yaml`, or a `CapabilityDefinition`) uses the `format` scope (`feat(format):`, `fix(format):`,
+  `environments.yaml`) uses the `format` scope (`feat(format):`, `fix(format):`,
   `docs(format):`) so it lands under the
   changelog's Document Format heading, and its commit subject (the only part rendered there)
   names which documents change. A breaking one (`!` after the type, or a BREAKING CHANGE
@@ -157,7 +157,7 @@ exit `2`, so use it only for pass/fail. See `docs/github-workflows.md` § Which 
   string.
   CI enforces the scope (the `issue-refs` job, `make check-format-scope`,
   `scripts/check-format-scope.sh`, go-kure/launcher#1279): a commit that changes a non-test
-  file of `pkg/oam/validate.go`, `types.go`, `capability.go`, `parser.go`, `authored.go`, `package.go`,
+  file of `pkg/oam/validate.go`, `types.go`, `parser.go`, `authored.go`, `package.go`,
   `vocabulary.go`, `profile.go`, `profile_classes.go`, `profile_questions.go`, `class.go`, `property_validate.go`, `property_validate_authored.go`, `lowering.go`,
   `featuregate_check.go`, `in_document_collisions.go`, `controller_claims.go`,
   `reserved_metadata.go`, `rendered_reserved.go`, `object_kind_policy.go`,

@@ -14,8 +14,8 @@ import (
 )
 
 // parseTrafficSources reads networkPolicy.trafficSources[] from already-merged
-// trait properties. The key is platform-reserved and populated via capability
-// rendering, never by OAM authors.
+// trait properties. The key is platform-reserved: it is written from the
+// trafficFrom of the route's class, never by OAM authors.
 //
 // Returns nil, nil when the key is absent (no auto-synthesis for this trait).
 // Returns an error when the key is present but malformed.

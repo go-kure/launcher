@@ -106,7 +106,7 @@ func CheckReportedFillsAreReal(tr *oam.Transformer, probes []Probe) []string {
 	for _, p := range probes {
 		for i, st := range states {
 			label := fmt.Sprintf("probe %q %s", p.Name, st.name)
-			prov, base, err := RunWith(tr, cloneComponents(p.Components), st.policy(), p.Capabilities, p.Classes...)
+			prov, base, err := RunWith(tr, cloneComponents(p.Components), st.policy(), p.Classes...)
 			if want := p.refused(i); want != "" {
 				switch {
 				case err == nil:
@@ -153,7 +153,7 @@ func CheckReportedFillsAreReal(tr *oam.Transformer, probes []Probe) []string {
 					add("%s: authoring %s: %v", label, f.Path, err)
 					continue
 				}
-				authoredProv, authored, err := RunWith(tr, comps, st.policy(), p.Capabilities, p.Classes...)
+				authoredProv, authored, err := RunWith(tr, comps, st.policy(), p.Classes...)
 				if err != nil {
 					add("%s: authoring %v at %s is refused: %v", label, v, f.Path, err)
 					continue
@@ -173,7 +173,7 @@ func CheckReportedFillsAreReal(tr *oam.Transformer, probes []Probe) []string {
 					add("%s: authoring Other at %s: %v", label, f.Path, err)
 					continue
 				}
-				if _, other, err := RunWith(tr, otherComps, st.policy(), p.Capabilities, p.Classes...); err != nil {
+				if _, other, err := RunWith(tr, otherComps, st.policy(), p.Classes...); err != nil {
 					add("%s: authoring Other %v at %s is refused: %v", label, f.Other, f.Path, err)
 				} else if bytes.Equal(base, other) {
 					add("%s: authoring Other %v at %s leaves the generated objects unchanged, so the library never puts %s in an object and the report names a fill nobody sees", label, f.Other, f.Path, f.Path)

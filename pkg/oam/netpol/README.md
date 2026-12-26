@@ -10,7 +10,7 @@ Package `netpol` contains shared types for automatic `NetworkPolicy` synthesis:
   collected sources (`pkg/oam/builtin/traits`) can import it without an import cycle.
 - `EgressPeer` — one allowed **egress** destination (namespace selector + pod selector +
   ports). Unlike `TrafficSource`, it is a downstream-supplied, non-authorable synthesis input
-  carried on `TransformContext.EgressPeers` (never set from OAM YAML or capability rendering);
+  carried on `TransformContext.EgressPeers` (never set from OAM YAML or the Cluster Profile);
   it has no trait-side producer. **Fail-fast contract** (aligned with the endpoint-ingress
   family): a peer with ports but a nil, empty-matchLabels, or expression-bearing pod selector is
   a producer bug and is rejected with a build error — it would otherwise emit a namespace-wide

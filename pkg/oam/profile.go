@@ -1,10 +1,14 @@
 package oam
 
 import (
+	"fmt"
+
+	"gopkg.in/yaml.v3"
+
 	"github.com/go-kure/launcher/pkg/errors"
 )
 
-// ClusterProfile encodes per-cluster capability bindings for the launcher runtime.
+// ClusterProfile states what a cluster is and offers, for the launcher runtime.
 // It is a YAML document with apiVersion launcher.gokure.dev/v1alpha1, kind ClusterProfile.
 //
 // Fields present in the downstream runtime's ClusterProfile that are intentionally absent here:
@@ -23,14 +27,12 @@ type ClusterProfileMetadata struct {
 	Name string `yaml:"name" json:"name"`
 }
 
-// ClusterProfileSpec holds what a cluster states about itself. A build reads
-// Capabilities, KubernetesVersion, FeatureGates and Classes.
+// ClusterProfileSpec holds what a cluster states about itself.
 type ClusterProfileSpec struct {
 	// GitopsEngine names the GitOps engine whose delivery CRs the built-in
 	// components emit. Accepted values: "fluxcd" (default). Empty string is normalized to
 	// "fluxcd" by ParseClusterProfile. Reserved for future ArgoCD support.
-	GitopsEngine string                       `yaml:"gitopsEngine,omitempty" json:"gitopsEngine,omitempty"`
-	Capabilities map[string]CapabilityBinding `yaml:"capabilities,omitempty" json:"capabilities,omitempty"`
+	GitopsEngine string `yaml:"gitopsEngine,omitempty" json:"gitopsEngine,omitempty"`
 	// KubernetesVersion is the Kubernetes release the cluster runs, as "1.35",
 	// "v1.35" or "v1.35.2" (the form `helm template --kube-version` takes; the patch
 	// level is ignored). When set, a build refuses an authored field whose feature
@@ -72,17 +74,22 @@ func (s ClusterProfileSpec) TargetVersion() (KubernetesVersion, bool) {
 	return v, err == nil
 }
 
-// CapabilityBinding holds the rendering values the platform injects into trait
-// properties at build time. Renamed from the downstream runtime's CapabilityDefinition; the
-// parameters field is removed — capability schema is not cluster-operator input.
-// See docs/oam/design-cluster-profile.md §2 and docs/oam/design-capability-schema.md §3.6.
-type CapabilityBinding struct {
-	Rendering map[string]any `yaml:"rendering,omitempty" json:"rendering,omitempty"`
-
-	// detail is set only by EvaluateProfileWithProvenance: for each leaf path of
-	// Rendering, which step supplied it (see Source.Detail). Unexported, so a
-	// serialized binding carries none, and a binding built by hand has none.
-	detail map[string]string
+// refuseCapabilities refuses spec.capabilities, written with any value, an empty
+// map and a null included. The strict decode would refuse it as an unknown field,
+// which names nothing to write instead. A document that does not parse is left to
+// that decode.
+func refuseCapabilities(data []byte) error {
+	var written struct {
+		Spec struct {
+			Capabilities yaml.Node `yaml:"capabilities"`
+		} `yaml:"spec"`
+	}
+	if err := yaml.Unmarshal(data, &written); err != nil || written.Spec.Capabilities.Kind == 0 {
+		return nil //nolint:nilerr // the strict decode reports what does not parse
+	}
+	return profileValidationError("spec.capabilities", fmt.Sprintf(
+		"spec.capabilities (line %d): a Cluster Profile states no capabilities; state the cluster's instances under spec.classes, and what it serves under spec.apis and spec.facts",
+		written.Spec.Capabilities.Line))
 }
 
 // ParseClusterProfile parses a ClusterProfile YAML document in strict mode.
@@ -90,6 +97,9 @@ type CapabilityBinding struct {
 // metadata fields outside the launcher schema, and typos in the profile
 // structure all fail the build with a clear error.
 func ParseClusterProfile(data []byte) (*ClusterProfile, error) {
+	if err := refuseCapabilities(data); err != nil {
+		return nil, err
+	}
 	var profile ClusterProfile
 	if err := NewAuthoredDecoder(data).Decode(&profile); err != nil {
 		return nil, errors.Wrap(err, "parsing ClusterProfile")

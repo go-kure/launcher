@@ -61,20 +61,16 @@ type rawDocKey struct {
 // nothing in it is sealed. The raw-rule contract follows from that: a raw rule
 // rewrites authored input; it does not lower. Its output re-enters the caller's parse
 // and Transform/TransformWithPolicy exactly as if a person had authored it, so every
-// in-transform rule, capability merge, platform-reserved check and post-settle
+// in-transform rule, class resolution, platform-reserved check and post-settle
 // validation runs there, once, with the full MaxLoweringDepth budget. Transform does
 // not shape-check authored trait properties: as for any authored document, the caller
 // runs ValidateAuthoredProperties on each parsed output document, after parameter
-// substitution, before Transform. A rule that copies ClusterProfile capability
-// rendering into a trait it emits is therefore writing platform-reserved values into
-// authored input, and Transform rejects them with ErrPlatformReserved; emit the trait
-// as a person would write it and let Transform merge the capability.
+// substitution, before Transform. A rule that writes a platform-reserved value into
+// a trait it emits is therefore writing it into authored input, and Transform rejects
+// it with ErrPlatformReserved; emit the trait as a person would write it.
 //
-// ctx.Capabilities reaches the rule through LoweringContext.Capability, for a rule
-// whose rewrite depends on what the platform offers. It is not an invitation to
-// render. A read here is not recorded in PolicyResult.ConsumedCapabilities: LowerRaws
-// returns none, and the capabilities the output's traits resolve against are recorded
-// when Transform runs on it.
+// ctx.Classes reaches the rule through LoweringContext.ResolveClass and
+// DefaultStorageClass, for a rule whose rewrite depends on what the platform offers.
 //
 // What LowerRaws still checks itself, because the caller's parser cannot: each
 // claimed document's metadata, duplicate authored identities across the batch,
@@ -348,7 +344,7 @@ func checkNoStorageClassName(doc *Application) error {
 // Nothing it returns is sealed or origin-stamped. Both are unexported and would not
 // survive LowerRaws' serialization, and neither is wanted: a raw rule rewrites
 // authored input, so its output is authored input to the caller's Transform, which
-// stamps provenance and applies capability rendering itself.
+// stamps provenance and resolves the classes itself.
 //
 // lctx.Document is nil here, and a RawDocumentLoweringRule must not read it: the
 // document IS the decoded value passed as LowerDocument's first argument, and no
@@ -359,8 +355,6 @@ func (t *Transformer) lowerRawOnce(d loweringDoc, ctx TransformContext, namer *N
 		return nil, nil, errors.Wrapf(err, "%s: decode", d.origin)
 	}
 	lctx := ctx.loweringContext()
-	// A read here is not recorded (see above), whatever ctx holds.
-	lctx.consumed = nil
 	lctx.Origin, lctx.Namer = d.origin, namer
 	result, err := d.rule.LowerDocument(decoded, lctx)
 	if err != nil {

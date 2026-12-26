@@ -44,52 +44,22 @@ type SubApplicationDecorator interface {
 	DecoratesSubApplications() bool
 }
 
-// CapabilityAware is an optional interface for TraitHandlers that require a
-// matching ClusterProfile capability to produce correct output. If
-// CapabilityRequired returns true and no capability resolves for the trait,
-// the runtime returns ErrMissingCapability.
-type CapabilityAware interface {
-	CapabilityRequired() bool
-}
-
-// ComponentCapabilityDefaults is an optional interface for ComponentHandlers whose
-// properties take defaults from a ClusterProfile capability. CapabilityDefaults names
-// the capability key and the property keys it supplies. Before ToApplicationConfig,
-// the engine copies each listed key the component does not author from that
-// binding's rendering, so an authored value wins ("" included; an explicit null is
-// absent). It reads only the listed keys, never the rest of the rendering, and
-// records the key as consumed when the profile binds it. A component a lowering rule
-// synthesized is skipped: its properties are the rule's own output, as a sealed
-// trait's are. Each copied value is validated against the component's own
-// PropertySchema, which must declare every listed key. A handler that declares no
-// schema relies on EvaluateProfile, which validates the binding only through the
-// trait handler or trait lowering rule of the key's type. Its fill is refused unless
-// that handler or rule validates the rendering: it implements
-// ValidateAndApplyDefaults, or the type is not built in and has a
-// CapabilityDefinition, whose schema EvaluateProfile applies (go-kure/launcher#772).
-type ComponentCapabilityDefaults interface {
-	CapabilityDefaults() (key string, properties []string)
-}
-
-// ComponentCapabilityFiller is an optional interface for ComponentHandlers whose
-// platform defaults ComponentCapabilityDefaults cannot supply: a value below the
-// top level of their properties, or a claim's default StorageClass class, as the
-// statefulset kind's volumeClaimTemplates entries and the persistentvolumeclaim
-// kind take it (LoweringContext.DefaultStorageClass). FillCapabilityDefaults runs
-// right after
-// ComponentCapabilityDefaults and returns the properties ToApplicationConfig
-// receives. It runs on every component, one a lowering rule synthesized included,
-// so that a claim a rule or model builds takes the default class; lctx binds no
-// capability for such a component. A value already in props stays, and a typed Go
-// value a rule built is in props as the maps and lists of its JSON. On a kind component
+// ComponentClassFiller is an optional interface for ComponentHandlers that take a
+// default class of the Cluster Profile into their properties: a claim's default
+// StorageClass class, as the statefulset kind's volumeClaimTemplates entries and
+// the persistentvolumeclaim kind take it (LoweringContext.DefaultStorageClass).
+// FillClassDefaults returns the properties ToApplicationConfig receives. It runs
+// on every component, one a lowering rule synthesized included, so that a claim a
+// rule or model builds takes the default class. A value already in props stays,
+// and a typed Go value a rule built is in props as the maps and lists of its JSON.
+// On a kind component
 // (ComponentObjectProvider) props no longer holds `objectName`, which the engine
-// took out. It must not mutate props: it returns
-// props itself when it fills nothing, and copies what it changes. It reads a
-// binding only through lctx.Capability, which records the key as consumed, and a
-// default class only through lctx.DefaultStorageClass, which the result reports;
-// lctx carries nothing else. An error fails the component.
-type ComponentCapabilityFiller interface {
-	FillCapabilityDefaults(props map[string]any, lctx LoweringContext) (map[string]any, error)
+// took out. It must not mutate props: it returns props itself when it fills
+// nothing, and copies what it changes. It reads a default class only through
+// lctx.DefaultStorageClass, which the result reports; lctx carries nothing else.
+// An error fails the component.
+type ComponentClassFiller interface {
+	FillClassDefaults(props map[string]any, lctx LoweringContext) (map[string]any, error)
 }
 
 // PropertySchemaProvider is an optional interface implemented by component and
@@ -156,13 +126,11 @@ func (s PropertySchema) groups() keyGroups {
 }
 
 // ContractMetadata is optional registration metadata describing the contract a
-// handler or lowering rule implements: its family, version, the ClusterProfile
-// capability keys it requires, what it needs in the cluster beside the build's
-// output, the capabilities it needs from the platform, and deprecation status.
+// handler or lowering rule implements: its family, version, what it needs in the
+// cluster beside the build's output, the capabilities it needs from the platform,
+// and deprecation status.
 // It is primarily a discovery/
-// documentation surface — the engine does not enforce any of these fields
-// (CapabilityAware.CapabilityRequired is what the engine actually enforces;
-// RequiredCapabilityKeys here is declarative, for a consumer to introspect). It is
+// documentation surface — the engine does not enforce any of these fields. It is
 // read in four places: Version, which loweringRuleIdentity (lowering.go) uses to compose the
 // "@<version>" suffix on Origin.Rule for a lowering rule that also implements
 // ContractDescriber; Deprecated with DeprecationMessage, which the transform turns
@@ -178,10 +146,6 @@ type ContractMetadata struct {
 	Family string
 	// Version is the contract version within Family, e.g. "v1alpha1".
 	Version string
-	// RequiredCapabilityKeys lists the ClusterProfile capability keys ("<type>" or
-	// "<type>.<scope>", see buildCapabilityKey) an entity of this contract needs in
-	// the profile to produce correct output.
-	RequiredCapabilityKeys []string
 	// Prerequisites lists what must be in place in the target cluster, or beside
 	// it, for the output to work once applied: an operator, a CRD, an object the
 	// output names and does not create. The build runs offline and checks none
@@ -267,7 +231,8 @@ type ContractPrerequisite struct {
 // PlatformNeed is one entry of ContractMetadata.PlatformNeeds.
 type PlatformNeed struct {
 	// Capability names what the platform must serve, e.g. the API group
-	// "postgresql.cnpg.io". It names no installation and no version.
+	// "postgresql.cnpg.io". It names no installation and no version. It is a
+	// served API group: nothing a Cluster Profile states under a name of this kind.
 	Capability string
 	// When says which use of the entity needs it, as text for a reader that
 	// nothing parses, e.g. "backup or recovery set"; "" when every use does.
@@ -323,7 +288,7 @@ const (
 
 // ContractDescriber is an optional interface implemented by component, trait and
 // policy handlers and lowering rules that declare contract metadata: family,
-// version, required capability keys, prerequisites, platform needs, readiness, and deprecation info. Queryable at
+// version, prerequisites, platform needs, readiness, and deprecation info. Queryable at
 // registration time alongside PropertySchema(), through
 // Transformer.HandlerContracts() — the HandlerSchemas-shaped accessor covering all
 // six registries a Component, Trait or Policy Kind can be claimed by (the three

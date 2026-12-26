@@ -19,10 +19,10 @@ Text in square brackets is added here to say what a moved sentence refers to.
   - go-kure/launcher#1245 (`gatedPaths` is read by the gate check alone, so property validation and what a document is accepted as do not change).
   - go-kure/launcher#1320 (a struct that does not encode as JSON is refused, with its path, where a gate below it is off at the target).
   - go-kure/launcher#1450 (a pointer type that is its own element type, `type P *P`, is read through its JSON form like any other).
-  - go-kure/launcher#1230 (`ValueGates`, which maps an `Enum` value to the gate that value alone needs; like `Gate`, its key is rejected at the two flat call sites, so it is absent from their allow-sets).
-  - go-kure/launcher#1330 (`ValueGatedPaths`, a path that gates values; like `Gate`, its key is rejected at the two flat call sites).
-  - go-kure/launcher#1580 (`BoundedBy`, the refusal classes an authored value at a property can cause; its key is rejected at the two flat call sites and on a model input. Which facts a model may declare for its inputs is an open point of that issue).
-  - go-kure/launcher#2167 (`ComponentRef`, the mark on a string that names a component of the application; its key is rejected at the two flat call sites, and `componentRef: true` on a model input).
+  - go-kure/launcher#1230 (`ValueGates`, which maps an `Enum` value to the gate that value alone needs; like `Gate`, its key is rejected at the flat call site, so it is absent from its allow-set).
+  - go-kure/launcher#1330 (`ValueGatedPaths`, a path that gates values; like `Gate`, its key is rejected at the flat call site).
+  - go-kure/launcher#1580 (`BoundedBy`, the refusal classes an authored value at a property can cause; its key is rejected at the flat call site and on a model input. Which facts a model may declare for its inputs is an open point of that issue).
+  - go-kure/launcher#2167 (`ComponentRef`, the mark on a string that names a component of the application; its key is rejected at the flat call site, and `componentRef: true` on a model input).
   - go-kure/launcher#408 (`ValidateAuthoredProperties` is the authored-path counterpart of the emitted-path check, and closes it).
   - go-kure/launcher#1001 (`postgresql` points a key its `backup` replaced, `objectStore` and `objectStoreObjectName`, to where it went; and names the reason `backup.objectStore` refuses `serverName`, `azureCredentials` and `googleCredentials`).
   - The hint was asked of a terminal component
@@ -34,7 +34,6 @@ Text in square brackets is added here to say what a moved sentence refers to.
   - go-kure/launcher#1282 (the `app` argument is never edited, for a plain type name and for a declared type identity alike).
   - go-kure/launcher#1463 (top-level `Required` is enforced as written, and a null counts as absent).
   - go-kure/launcher#765 (nested `Required`, inside an object the author did write, is enforced).
-  - go-kure/launcher#750 (for a trait a binding matches, the check reads the trait's properties as the rendering merges into them, recursively, so a required key the rendering supplies is not refused).
 - **Tests:**
   - A completeness test (`pkg/kurel`) enforces that every built-in
     schema node declares exactly one of `Type` and `Types`.
@@ -43,7 +42,7 @@ Text in square brackets is added here to say what a moved sentence refers to.
   - `TestPropertySchemaFields_FlatSiteDecisions` (`pkg/oam`) and
     `TestLoad_InputSchemaFieldDecisions` (`pkg/oam/model`) read the fields of
     `PropertySchema` by reflection and fail for one with no recorded decision: whether a
-    kurel parameter, a capability rendering property and a model input accept its key.
+    kurel parameter and a model input accept its key.
   - The `TestBoundedBy` tests (`pkg/oam/builtin/registry`) hold every `boundedBy` a
     registered schema publishes to a row that shows the refusal, and every row to a
     declaration. A declaration with no row, and a row with no declaration, both fail.
@@ -55,7 +54,6 @@ Text in square brackets is added here to say what a moved sentence refers to.
 
 - **History:**
   - go-kure/launcher#394 (aligning the parser-level layer with this contract, a separate, lower-level concern, is not closed by this).
-  - go-kure/launcher#431 (capability rendering, `checkCapabilityValueType`, now agrees with the contract's own behaviour).
   - go-kure/launcher#430 (the networkpolicy peer parser read a typed nil `namespaceSelector` differently from an untyped one; both parsers now route their presence check through `oam.IsNullValue`'s reflect-based classification).
 - **Tests:**
   - What is

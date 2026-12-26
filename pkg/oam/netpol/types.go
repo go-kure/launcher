@@ -89,8 +89,8 @@ type Endpoint struct {
 }
 
 // IngressPeer is a target-side allow: who may reach one of a component's endpoints. It is a
-// platform-supplied, non-authorable synthesis input (never from OAM YAML or capability
-// rendering); launcher only emits. All selectors are platform-supplied.
+// platform-supplied, non-authorable synthesis input (never from OAM YAML or a
+// Cluster Profile); launcher only emits. All selectors are platform-supplied.
 //
 // Unlike TrafficSource (where a nil PodSelector means "all pods"), endpoint-ingress synthesis
 // is fail-closed: each Source MUST carry a namespace and a non-empty matchLabels pod selector

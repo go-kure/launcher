@@ -4,6 +4,7 @@
 
 | Version | Date | Summary |
 |---|---|---|
+| 1.3 | 2026-12-26 | `capabilities` is removed: a trait and a component take platform values from `classes` |
 | 1.2 | 2026-12-23 | The profile states what the cluster serves: `apis`, `classes`, `metrics`, `networkPolicies`, `facts` |
 | 1.1 | 2026-05-14 | Remove `parameters` field; update GVK to `launcher.gokure.dev/v1alpha1`; add strictness rule; add migration guide |
 | 1.0 | 2026-04-19 | Initial draft |
@@ -12,26 +13,27 @@
 
 ## 1. Purpose
 
-A `ClusterProfile` describes one cluster: what it serves, and how it implements each trait.
+A `ClusterProfile` describes one cluster: the APIs it serves, facts about it, and its classes.
 The platform team writes it once per cluster, and every application deployed to that cluster
 is built against it. An application says what it needs; the profile says what that is here.
 
-**A build reads `capabilities`, `kubernetesVersion`, `featureGates` and every class of `classes`.**
+**A build reads `kubernetesVersion`, `featureGates` and every class of `classes`.**
 `apis`, `classes`, `networkPolicies`, `metrics` and
 `facts` are checked whenever the profile is read, by `kurel build` too. Beyond that check, the library
 call `Transformer.CheckPackageObjects` reads `apis`, `classes` and `networkPolicies`,
 `Transformer.CanFill` reads `apis` and `classes`, `kurel.CheckValues` reads `facts`, the
 `platform.` functions of a package read `apis`, `classes` and `facts`, and a package transform takes
 `networkPolicies` from its caller; no command does any of these, and nothing acts on `metrics` yet.
-`capabilities` and `gitopsEngine` leave the format when classes take
-over, so build nothing new on them. The whole design is in
+`gitopsEngine` leaves the format later, so build nothing new on it.
+`spec.capabilities` is not part of the format: a profile that writes it, empty included, is
+refused, and the refusal names `spec.classes`. The whole design is in
 [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md), §5.1.
 
 ---
 
 ## 2. Schema
 
-What a cluster states about itself. A build today also needs its capability bindings (§5).
+What a cluster states about itself.
 
 ```yaml
 apiVersion: launcher.gokure.dev/v1alpha1
@@ -159,14 +161,12 @@ none takes the default class, and the `copyStorageClass` of the class it takes b
 filled, the cluster's own default applies, and a build that takes a snapshot with no class named
 warns. `storageClassName`, and the two names of `restore`, are not checked against the profile.
 Where it lists some and marks none default, a trait that names none is refused, also with
-`copyMethod: Direct` and no `restore`. A `volsync` or `volsync.<scope>` capability binding is
-refused, and so is a written `scope`.
+`copyMethod: Direct` and no `restore`.
 
 **Issuer classes in a build.** A `certificate` trait writes `class: public` or `internal`, and
 never an issuer name. `public` needs a class that serves it. `internal` takes the class that
 serves it, else the default `ClusterIssuer` class, with a warning. A trait that writes no `class`
-takes the default class. Where that leaves no issuer, the build fails. A `certificate` or
-`certificate.<scope>` capability binding is refused.
+takes the default class. Where that leaves no issuer, the build fails.
 
 **Store classes in a build.** An `external-secret` trait writes `store`, the name of a
 `ClusterSecretStore` class, or nothing. The written name must be a listed one; a trait that writes
@@ -174,8 +174,7 @@ none takes the default class. Where that leaves no store, the build fails. A sto
 only: `{namespace}`, `{name}` (the application) and `{secret}` are filled in to make the key in the
 store. A `secret` trait writes `store` too, or nothing; where the profile lists no store at all it
 writes no ExternalSecret instead of failing. The `external-secret` trait names a ClusterSecretStore only: for a
-namespaced SecretStore, write an `externalsecret` component. A written `scope` is refused, and so
-is an `external-secret` or `external-secret.<scope>` capability binding.
+namespaced SecretStore, write an `externalsecret` component.
 
 ### `networkPolicies`, `metrics` and `facts`
 
@@ -205,8 +204,6 @@ stays an empty string.
 | `spec.metrics.trafficFrom` | list | Optional. Where the metrics collector connects from. Not read by a build yet. |
 | `spec.networkPolicies` | string | Optional. `unenforced`, or absent (above). `kurel build` checks it and leaves nothing out for it yet; the library's `CheckPackageObjects` reads it, and a package transform that is told it leaves the generated NetworkPolicies out. |
 | `spec.facts` | map | Optional. Well-known facts by name, others under `custom`. Not read by a build yet. |
-| `spec.capabilities` | map | Keys are trait types; values are capability bindings |
-| `capabilities.<type>.rendering` | map | Platform values merged into trait properties before handler invocation, and into the listed properties of a component whose handler implements `ComponentCapabilityDefaults`. A value `ComponentCapabilityDefaults` fills into a component is validated against that component's own property schema; a component handler with no schema is refused unless the trait handler or rule registered for the capability's type validates the rendering, by implementing `ValidateAndApplyDefaults` or, for a type that is not built in, through a loaded `CapabilityDefinition` (go-kure/launcher#751, go-kure/launcher#772). A lowering rule may read a binding through `LoweringContext.Capability`, and a component handler through `ComponentCapabilityFiller`. A `pvc` or `pvc.<scope>` binding is refused: a claim's StorageClass comes from `classes`. A `certificate` or `certificate.<scope>` binding is refused too: a Certificate's ClusterIssuer comes from `classes`. So is an `external-secret` or `external-secret.<scope>` binding: an ExternalSecret's store comes from `classes` (go-kure/launcher#2074). So is an `expose` or `expose.<scope>` binding: a route comes from `classes` |
 
 ### Target Kubernetes version
 
@@ -307,28 +304,12 @@ same string works in both.
 - **Where it runs.** `kurel build` reads the profile's version and its `spec.featureGates`
   and passes both to `ValidateAuthoredPropertiesForTargetWithGates`. A library caller does
   the same itself; `ValidateAuthoredPropertiesForTarget` is that call with no gates, so it
-  ignores a profile's overrides, and `ValidateAuthoredPropertiesWithCapabilities` takes no
+  ignores a profile's overrides, and `ValidateAuthoredProperties` takes no
   version and checks no gate. The Service name check runs later, when the objects are
   generated (`oam.GenerateApplications`), from `TransformContext.TargetVersion` and
   `TransformContext.FeatureGates`: a caller that leaves `TargetVersion` unset gets no check,
   and a caller that transforms and never generates sees no refusal. `kurel build` sets both
   from the same profile.
-
-### Capability schema
-
-`cluster.yaml` does not carry capability schema — a binding carries only rendering values.
-The schema of what keys a given capability accepts (types, required fields, descriptions)
-is separate from the profile itself.
-
-For **built-in handlers**, the rendering schema lives in typed Go structs in
-`pkg/oam/builtin/`, one struct per capability type. The handler validates and applies
-defaults via a `ValidateAndApplyDefaults` method at ClusterProfile evaluation time.
-Unknown rendering keys for built-in handlers are a build error — consistent with the
-strict-by-default principle in `design-gvk.md`.
-
-For **custom capabilities** (handlers registered by downstream consumers via library
-embedding), the rendering schema is optionally declared in a `CapabilityDefinition`
-document (Phase 2/3). See `design-capability-schema.md` for the full design.
 
 ### Strictness
 
@@ -351,91 +332,22 @@ block, which stays in that runtime only.
 
 ---
 
-## 3. Capability Key Resolution
+## 3. Class Resolution
 
-At build time the runtime looks up a capability for each trait using a two-step key
-resolution:
-
-1. **Scoped key** — `<type>.<scope>` where `scope` comes from the trait's
-   `properties.scope` field, if set. Allows a cluster to configure multiple
-   implementations of the same trait type (e.g. two sidecar sizes).
-2. **Bare key** — `<type>` — used when `scope` is absent or no scoped entry is found.
-
-```
-trait.type = "log-shipper"          # a consumer's own trait
-trait.properties.scope = "internal"
-
-→ look up "log-shipper.internal" in capabilities
-→ if not found, look up "log-shipper" in capabilities
-→ if not found, no capability is resolved (handler proceeds without platform values)
-```
-
-Both key forms may be present in the same profile:
-
-```yaml
-spec:
-  capabilities:
-    log-shipper:            # bare key — matches any log-shipper trait without a scope
-      rendering:
-        endpoint: logs.example.org
-    log-shipper.internal:   # scoped key — matched only when trait.properties.scope = "internal"
-      rendering:
-        endpoint: logs.internal.example.org
-```
-
-The `certificate`, `expose`, `external-secret`, `pvc` and `volsync` traits read no capability:
-they take their class from `spec.classes`, and a binding for one of them is refused.
+A trait or a component takes a platform value only from a class. A trait property that takes a
+class holds an alias (`class: fast`) or a class name (`store: vault`), or is left unwritten. The
+engine resolves it against `spec.classes` before the handler runs, and the handler receives the
+class name. What an unwritten property and an unserved alias give depends on the class type: see
+"Classes: `classes`" in §2. A component takes a default class only where its handler implements
+`ComponentClassFiller`, for the StorageClass of a claim.
 
 ---
 
-## 4. Merge Semantics
+## 4. Precedence
 
-Rendering values are platform-provided defaults. Application inline properties always
-take precedence:
-
-```
-resolved = rendering ∪ application-properties   (application overwrites)
-```
-
-An application property authored as `null` is absent, so it does not overwrite: the
-rendering's value stands (go-kure/launcher#742).
-
-A rendering value reaches the handler as a copy with its decoded type kept, so a `3`
-stays an integer. The transform refuses a rendering holding a `null` below the top
-level, `NaN` or `±Inf`, or a Go value that is not a string, boolean, number, list or
-string-keyed object, before it builds anything (go-kure/launcher#756).
-
-Example:
-
-```yaml
-# cluster.yaml capability rendering:
-log-shipper:
-  rendering:
-    endpoint: logs.example.org
-    format: json
-
-# Application trait:
-traits:
-- type: log-shipper
-  properties:
-    path: /var/log/app
-    # endpoint and format not set — they come from the platform
-
-# Resolved trait properties (what the handler receives):
-{
-  "path": "/var/log/app",
-  "endpoint": "logs.example.org",
-  "format": "json"
-}
-```
-
-If the Application overrides an individual key within a nested map, only that key is
-overridden; sibling keys from rendering are preserved (go-kure/launcher#750). The
-merge recurses wherever both sides hold a map; a list, or a value of another kind,
-replaces the rendered value whole. A `null` is absent at any depth. Authored
-validation checks nested `Required` on the merged properties, so a partial override
-that relies on the rendering for a required sibling is accepted
-(go-kure/launcher#765).
+A value the application writes wins over a default: a claim's `storageClassName`, `""` included,
+or a `volsync` trait's `storageClassName`. A class fills only what is left unwritten. A written
+class name must be one the profile lists, except where §2 says it is not checked.
 
 ---
 
@@ -509,36 +421,32 @@ spec:
 
 ---
 
-## 6. CapabilityAware handlers
+## 6. Handlers that need a class
 
-A trait handler may require a capability to produce correct output; no built-in trait does.
-Such a handler implements the `CapabilityAware` interface (defined in `pkg/oam`):
+A trait handler that takes a class only for some traits, and cannot do without it then,
+implements `TraitRequiredClass` (defined in `pkg/oam`):
 
 ```go
-type CapabilityAware interface {
-    CapabilityRequired() bool
+type TraitRequiredClass interface {
+    RequiredClass(properties map[string]any) string
 }
 ```
 
-If `CapabilityRequired()` returns `true` and no capability resolves for the trait, the
-runtime returns `ErrMissingCapability` and the build fails with a message naming the
-trait type and the cluster profile in use.
-
-Handlers that do not implement `CapabilityAware`, or whose `CapabilityRequired()` returns
-`false`, proceed where no capability resolves: they take their values from the Application's inline
-properties, from the inputs a `Model` or `Trait` document passes them, and, for a property that
-names a class (`class`, `store`), from the profile's `classes`.
+It returns the class property these properties need a class for, or `""` where the trait takes
+none. The build fails where the profile has no class to give that property. Without the
+interface, every class property of a trait is resolved, and one with no class to take is left
+out.
 
 ---
 
 ## 7. Migrating from a downstream cluster profile
 
 A downstream platform runtime may define its own richer `ClusterProfile` that a launcher
-`cluster.yaml` is derived from. A build consumes the capability model above:
-`spec.capabilities` and its per-capability `rendering` values map across unchanged.
+`cluster.yaml` is derived from. A build consumes the schema above: what the downstream
+profile says of a cluster's instances goes under `spec.classes`.
 
 Everything else — delivery-layer wiring, catalog/registry references, component-variant
-selection, and any per-capability `parameters` schema — is out of scope for a launcher
+selection — is out of scope for a launcher
 `cluster.yaml` and stays in the downstream runtime. `spec.gitopsEngine` is a launcher-only
 addition with no upstream equivalent.
 

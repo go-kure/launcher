@@ -62,7 +62,7 @@ type Component struct {
 	ruleInput *ruleInput
 	// synthesized marks a component a lowering rule emitted rather than forwarded:
 	// its properties are the rule's own output, which may carry a PlatformReserved
-	// value the rule rendered from LoweringContext.Capability, so the D3 check on
+	// value the rule rendered from the Cluster Profile, so the D3 check on
 	// AUTHORED values (enforcePlatformReserved) does not apply to it — the component
 	// counterpart of Trait.synthesized. The engine sets it at each emission site
 	// (lowering.go); a rule in another package cannot, and an authored component is
@@ -152,15 +152,13 @@ type Trait struct {
 
 	origin *Origin
 	// ruleInput is Component.ruleInput for a trait a trait-position rule emitted: the
-	// trait the rule was handed, with the capability rendering merged in.
+	// trait the rule was handed, with its classes resolved.
 	ruleInput *ruleInput
 	// sealed marks a trait emitted by a lowering rule (D5): its properties are the
-	// rule's own deterministic output, so applyTraits must not merge a second
-	// ClusterProfile capability rendering into it — that would make the trait's
-	// output depend on a fifth input the information-closure rule does not allow.
+	// rule's own deterministic output, so applyTraits takes them as final.
 	// An authored trait is never sealed, and neither is a trait a component rule
-	// that implements AuthoredTraitEmitter writes by hand: it has merged no
-	// capability rendering, so it goes through the capability steps as authored.
+	// that implements AuthoredTraitEmitter writes by hand, which is held to what an
+	// authored trait is.
 	// Sealing says nothing about whether the trait's content was checked;
 	// Trait.synthesized does.
 	sealed bool
@@ -178,8 +176,8 @@ type Trait struct {
 	// rendered is Component.rendered for a trait (Trait.RenderReserved): a reserved
 	// key holding the value a lowering rule recorded at its own path is exempt from
 	// the D3 check, and only while it holds that value. Checked against the trait's
-	// own Properties, never the capability-merged copy applyTraits dispatches, so a
-	// capability merge cannot exempt anything. Never written in place; the engine
+	// own Properties, never the class-resolved copy applyTraits dispatches, so a
+	// resolution cannot exempt anything. Never written in place; the engine
 	// never sets or clears it.
 	rendered renderedValues
 	// emissions is Component.emissions for a trait a trait rule emitted: the
@@ -240,8 +238,7 @@ type Trait struct {
 }
 
 // ClassAlias returns the alias written in a top-level class property of the trait
-// a handler's Apply is handed, by the document, a lowering rule or a capability
-// rendering: the property holds the class's name by then, and is gone where the
+// a handler's Apply is handed, by the document or a lowering rule: the property holds the class's name by then, and is gone where the
 // alias got no class. It is "" where none of them wrote one, and on any other
 // trait.
 func (t Trait) ClassAlias(property string) string {
@@ -286,30 +283,4 @@ func (p ApplicationPolicy) Origin() (Origin, bool) {
 		return Origin{}, false
 	}
 	return *p.origin, true
-}
-
-// CapabilityDefinition declares the rendering schema for a custom capability Trait Kind.
-// metadata.name is the Trait Kind. Scope: platform-facing rendering schema only
-// (what keys a ClusterProfile capability binding may contain).
-// See docs/oam/design-capability-schema.md §3.2.
-type CapabilityDefinition struct {
-	APIVersion string            `yaml:"apiVersion"`
-	Kind       string            `yaml:"kind"`
-	Metadata   Metadata          `yaml:"metadata"` // metadata.name = Trait Kind
-	Spec       CapabilityDefSpec `yaml:"spec"`
-}
-
-// CapabilityDefSpec holds the rendering schema declaration.
-type CapabilityDefSpec struct {
-	Description string                    `yaml:"description,omitempty"`
-	Rendering   CapabilityRenderingSchema `yaml:"rendering,omitempty"`
-}
-
-// CapabilityRenderingSchema lists the accepted rendering properties. Each
-// property is a PropertySchema restricted to the flat vocabulary
-// (type/required/default/description) — the rich fields are rejected at decode
-// time by UnmarshalYAML (flatschema.go). Accepted types: "string", "integer",
-// "boolean" (enforced by LoadCapabilityDefinitions).
-type CapabilityRenderingSchema struct {
-	Properties map[string]PropertySchema `yaml:"properties,omitempty"`
 }

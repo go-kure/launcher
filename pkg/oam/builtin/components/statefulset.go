@@ -27,7 +27,7 @@ import (
 // authored labels, which every workload kind gives its pods and its traits and
 // Services select on (podTemplateSelectorLabels), the selector over those labels where
 // none is authored (podSelector), and the platform's storage class on each claim
-// template that authors none (FillCapabilityDefaults). An authored selector
+// template that authors none (FillClassDefaults). An authored selector
 // stays as written, and the object itself gets no label, no annotation and no
 // other default of launcher's. The reshaped form, with the main container at the
 // top level, belongs to `webservice` and `worker`.
@@ -77,14 +77,14 @@ func statefulsetBounds() map[string][]oam.RefusalClass {
 	return b
 }
 
-// FillCapabilityDefaults gives each volumeClaimTemplates entry that leaves
+// FillClassDefaults gives each volumeClaimTemplates entry that leaves
 // spec.storageClassName unauthored (absent or null) the name of the Cluster
 // Profile's default StorageClass class, as a pvc trait, the
 // persistentvolumeclaim kind and a webservice or worker pvc volume take it. An
 // authored class, "" included, wins. A shape the parser refuses (a list that is
 // not one, an entry or a spec that is not a mapping) is left for
 // ToApplicationConfig to refuse.
-func (h *StatefulsetHandler) FillCapabilityDefaults(props map[string]any, lctx oam.LoweringContext) (map[string]any, error) {
+func (h *StatefulsetHandler) FillClassDefaults(props map[string]any, lctx oam.LoweringContext) (map[string]any, error) {
 	entries, ok := props["volumeClaimTemplates"].([]any)
 	if !ok {
 		return props, nil

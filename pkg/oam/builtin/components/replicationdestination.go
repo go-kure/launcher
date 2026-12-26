@@ -18,7 +18,7 @@ import (
 // strictly (decodeKindSpec). It emits the ReplicationDestination, named after
 // the component unless `objectName` names it, in the build namespace, and
 // nothing else: no claim a mover's `destinationPVC` names and no Secret a
-// mover names is created. It does not read the cluster's volsync capability.
+// mover names is created. It takes nothing from the Cluster Profile's classes.
 // TestCoreKindSchemas_CoverSpec keeps the published key set equal to the
 // upstream json tags.
 type ReplicationDestinationHandler struct{}

@@ -83,7 +83,7 @@ func (h *HTTPRouteHandler) Apply(trait *oam.Trait, app *stack.Application, bundl
 
 // synthesizeParentRef builds a Gateway API parentRef map from a gateway name and
 // (optional) namespace, applying the "gateway-system" default. Shared by the
-// httproute trait's capability synthesis and the expose trait's gateway path.
+// httproute trait's class synthesis and the expose trait's gateway path.
 func synthesizeParentRef(name, namespace string) map[string]any {
 	if namespace == "" {
 		namespace = "gateway-system"
@@ -512,7 +512,7 @@ func (h *HTTPRouteHandler) parseProperties(props map[string]any, app *stack.Appl
 		config.Rules = append(config.Rules, rule)
 	}
 
-	// Platform-reserved auto-NetworkPolicy inputs (populated by capability rendering).
+	// Platform-reserved auto-NetworkPolicy inputs (taken from the class).
 	sources, err := parseTrafficSources(props, app.Name, "httproute")
 	if err != nil {
 		return nil, err

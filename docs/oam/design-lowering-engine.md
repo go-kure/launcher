@@ -20,7 +20,7 @@ enforcement** for a shared schema fragment (`networkPolicy`); the fix that shipp
 enforces it **uniformly** across all three sharing traits, via an explicit
 `schemaNetworkPolicy(reserved bool)` parameter rather than an implicit shared default —
 see the D3 section below. D5's four-input closure forced an
-engine-level design choice — capability rendering is merged in by the engine, not the
+engine-level design choice — the platform's choice is resolved by the engine, not the
 rule — that was not spelled out in the original decisions doc. Everything else matched
 the design as written. `pkg/oam`'s scope genuinely widened beyond its doc-comment's
 stated "model + parser + validator" — the lowering engine is now part of the
@@ -124,7 +124,7 @@ Holds, but the proof attempt found a real gap: the pre-existing doc comments on
 "platform-reserved" (their `PropertySchema` doc comments in `ingress.go` and `httproute.go`), but nothing enforced it —
 ~18 tests in `networkpolicy_auto_test.go` author `networkPolicy` directly on those
 traits, bypassing any `ClusterProfile`, to exercise netpol synthesis without a
-capability round-trip. Marking the shared `schemaNetworkPolicy()` fragment
+platform round-trip. Marking the shared `schemaNetworkPolicy()` fragment
 (`pkg/oam/builtin/traits/schema.go`) reserved broke all of them — a pre-existing,
 intentional test pattern this needed to preserve, not route around. An initial fix
 scoped `PlatformReserved` per-schema-copy (`ExposeRule.PropertySchema()` cloning the
@@ -139,14 +139,9 @@ bool)` (`schema.go`) — every call site (`ExposeRule`, `IngressHandler`,
 `HTTPRouteHandler`) now states its choice at the call, and today all three pass `true`.
 This closes the divergence risk without adding a generic reservation-scoping mechanism
 that only one property currently needs — the explicit argument is the whole mechanism.
-The ~18 affected tests in `networkpolicy_auto_test.go` (plus 3 in
-`domain_resolution_test.go`) were migrated: tests that drive the full
-`TransformWithPolicy` pipeline now supply `networkPolicy` via
-`ctx.Capabilities["ingress"|"httproute"].Rendering`, mirroring how a real
-`ClusterProfile` would render it, instead of authoring it inline on the trait (which
-`enforcePlatformReserved` now rejects). Tests that call
+Tests that call
 `IngressHandler.Apply`/`HTTPRouteHandler.Apply` directly are unaffected — they bypass
-`applyTraits`/`enforcePlatformReserved` entirely — and were left authoring it inline
+`applyTraits`/`enforcePlatformReserved` entirely — and author it inline
 (see `TestHandlers_ReservedNetworkPolicy_StillAppliesDirectly`,
 `pkg/oam/builtin/traits/platform_reserved_apply_test.go`). This is itself a finding:
 **the design's "mark it declaratively" assumption is right, and a shared schema
@@ -167,26 +162,21 @@ test proving the bypass is closed
 `pkg/oam/builtin/traits/ingress_platform_reserved_test.go`). go-kure/launcher#2076 later removed
 the property from both: the accepted host names are stated on the class.
 
-`enforcePlatformReserved` (`property_validate.go`) runs at every point that merges
-capability rendering in: the trait-lowering branch (`lowerDocumentBody`, `lowering.go`)
-and `applyTraits` (`transform.go`, inside the `!trait.sealed` guard) — both after
-`resolveCapability` and the missing-capability check, against the authored pre-merge
-`trait.Properties` — and symmetrically before a
-component handler's `ToApplicationConfig` (`createApplications`, `transform.go`) —
-though no component schema declares a reserved field today, so that call site is
-currently a no-op in practice. A sealed trait skips the capability merge but not D3:
+`enforcePlatformReserved` (`property_validate.go`) runs wherever authored properties are
+taken: the trait-lowering branch (`lowerDocumentBody`, `lowering.go`) and `applyTraits`
+(`transform.go`, inside the `!trait.sealed` guard), both before a class is resolved into the
+properties, and symmetrically before a component handler's `ToApplicationConfig`
+(`createApplications`, `transform.go`). A sealed trait is still subject to D3:
 unless a lowering rule synthesized it (`Trait.synthesized`), it is checked as it
 stands before a schema-declaring trait rule runs over it and in `applyTraits`
 (go-kure/launcher#611), so a schema-less rule cannot copy an authored reserved value
 into a trait it emits. A component rule that implements `AuthoredTraitEmitter` (a model's
-rule, `pkg/oam/model`) is the exception to sealing: the traits it writes by hand have had no
-capability rendering merged into them, so they get their origin and the emission check but
-stay unsealed and unsynthesized, and the capability merge, the missing-binding refusal, D3 and
-the consumption record apply to them as to an authored trait (go-kure/launcher#1562). D3 runs
+rule, `pkg/oam/model`) is the exception to sealing: the traits it writes by hand are authored,
+so they get their origin and the emission check but stay unsealed and unsynthesized, and D3
+applies to them as to an authored trait (go-kure/launcher#1562). D3 runs
 on them at emission, before emission validation strips an explicit null. Their properties are
-then validated as an authored trait's are (`validateAuthoredTraitAt`): the engine-owned `scope`
-key is accepted, a required key that a matching binding supplies is not refused, and one
-nobody supplies is refused at emission, so a later rule that consumes the trait cannot skip the
+then validated as an authored trait's are (`validateAuthoredTraitAt`): a required key nobody
+supplies is refused at emission, so a later rule that consumes the trait cannot skip the
 check. A top-level exclusive group is held to at most one member, as for an authored trait; its
 "at least one" is not checked here. A
 component a lowering rule synthesized (`Component.synthesized`,
@@ -198,44 +188,14 @@ A sealed, unsynthesized trait that passes the check is still not checked input, 
 trait rule's output over one stays authored, schema or not;
 a document rule's output is never synthesized, since nothing checks its whole input,
 and a component it forwards keeps the classification it arrived with; a reserved value
-such a rule renders from capabilities is written with `Component.RenderReserved` (or
+such a rule takes from a class is written with `Component.RenderReserved` (or
 `Trait.RenderReserved` for a trait it builds), which records it per property, and is
 accepted only while the key still holds the recorded value, so an authored value
 copied from anywhere in the input is still refused
 (go-kure/launcher#612) — and
 an authored component is checked before any rule can rewrite it: before a
 `ComponentLoweringRule` claims it (`lowerDocumentBody`) and before a
-`DocumentLoweringRule` runs (`enforceAuthoredReservations`, which checks authored traits the same way). The proof: `webservice-expose-ingress/app.yaml` loses its
-inline `controllerType: ingress` line; `expected.yaml` is **byte-identical** because the
-capability-supplied value was already sufficient — the authored line was redundant even
-before D3, and D3 makes that redundancy an error instead of a silent no-op. A third
-fixture, `pkg/cmd/kurel/testdata/app.yaml`, carried the same now-redundant inline
-`controllerType: ingress` line and was missed in that earlier pass; it was found and
-fixed the same way — `pkg/cmd/kurel/testdata/cluster.yaml` already supplies
-`controllerType` via capability rendering, so deleting the inline line is the whole fix.
-(That was so at that change: `expose` takes its route from the profile's classes now,
-go-kure/launcher#2076.)
-`flatschema.go`'s flat allow-sets (`kurelParamKeys`, `capabilityPropKeys`) are untouched,
-by design: a capability rendering schema describes what the platform *may set*, so
-"platform-reserved" is meaningless at that call site, exactly like
-`Enum`/`Properties`/`Items` already are.
-
-`RegisterTrait` (`transform.go`) has always panicked at registration time if a
-dispatchable `TraitHandler` implements `CapabilityAware` without also implementing
-`ValidateAndApplyDefaults`, because `EvaluateProfile`'s dispatch needs
-`ValidateAndApplyDefaults` to validate/default a capability-rendered binding before use.
-`RegisterTraitLowering` (`lowering.go`) lacked the equivalent assertion:
-`EvaluateProfile`'s trait-lowering-rule fallback (`transform.go`) has the identical
-need — a `TraitLoweringRule` implementing `CapabilityAware` without
-`ValidateAndApplyDefaults` would have its capability rendering accepted unvalidated and
-undefaulted, with no signal at registration time. `ExposeRule` implements both
-interfaces today, so this was not a live bug, but nothing structurally prevented a
-future rule from reintroducing the exact class of gap Friction #2 below records as
-fixed specifically for `expose`. Closed by adding the same guard to
-`RegisterTraitLowering` that `RegisterTrait` already has, with a registration-time panic
-and regression tests proving both the accept and reject paths
-(`TestRegisterTraitLowering_PanicsIfCapabilityAwareWithoutVAD`,
-`TestRegisterTraitLowering_CapabilityAwareWithVAD_OK`, `pkg/oam/lowering_test.go`).
+`DocumentLoweringRule` runs (`enforceAuthoredReservations`, which checks authored traits the same way).
 
 ## D4 — re-validate emitted elements, plus whole-document validation
 
@@ -253,39 +213,28 @@ calls `validateWithExtraTypes(doc, customTraitTypes, customComponentTypes, Lower
 doc comment in `lowering.go`) must be gone once the fixpoint has settled, so one still
 present is a non-terminating rule's leftover. Terminal types stay admissible: the
 `Application` kind and the built-in component and trait types (`validate.go`), and the
-registered handler and loaded `CapabilityDefinition` types that
+registered handler types and the custom types that
 `customTraitTypes`/`customComponentTypes` admit.
 
 ## D5 — information closure, four inputs
 
 Holds for `expose`, and the port surfaced a design decision the original document did
-not spell out: **who performs the capability-rendering merge, the engine or the rule?**
-The answer that shipped is the engine — `lowerDocumentBody`'s trait branch merges
-capability rendering into the trait via `resolveCapability` *before* calling
-`LowerTrait` (`lowering.go`, mirroring `applyTraits`'s existing pre-merge for a
-dispatchable `TraitHandler`) — so `ExposeRule.LowerTrait` reads `trait.Properties`
-exactly as the former `ExposeHandler.Apply` always did; the port from handler to rule is
-close to mechanical (`app.Name` → `lctx.Component.Name`, the two terminal handler calls
-become emitted `Trait{Type:"ingress"|"httproute"}`). This closes a corollary the design
-implied but did not state: **an emitted element cannot re-enter capability resolution**,
-because that would introduce a fifth input (a *different* key's capability rendering,
-chosen by the emitted type rather than the authored one). The fix is the `sealed` field
-(`types.go`): every trait a `TraitLoweringRule` emits is marked `sealed = true`
-(`lowerDocumentBody`, `lowering.go`), and `applyTraits` skips its entire
-capability-processing block for a sealed trait (`transform.go`, `if !trait.sealed`). A trait a
-component rule writes by hand is sealed likewise, because it is launcher's own output, except
-for an `AuthoredTraitEmitter` rule, whose hand-written traits stay authored.
-`TestExposeRule_SealedGuard_ExtraIngressCapabilityIgnored`
-(`pkg/kurel/expose_sealed_test.go`) proves the guard does something: it fails when
-the guard is removed (verified by hand) and passes with it in place, confirming that
-an `ingress` capability beside the profile's classes leaves the output byte-identical.
+not spell out: **who resolves the platform's choice, the engine or the rule?**
+The engine does: `lowerDocumentBody`'s trait branch resolves the class properties the
+rule's schema declares before calling `LowerTrait` (`lowering.go`, as `applyTraits` does
+for a dispatchable `TraitHandler`), so the rule reads class names, unless it is a
+`ClassAliasReader`. Every trait a `TraitLoweringRule` emits is marked `sealed = true`
+(`types.go`), so `applyTraits` does not take its properties as authored again; its class
+properties are still resolved for the handler that applies it. A trait a component rule
+writes by hand is sealed likewise, because it is launcher's own output, except for an
+`AuthoredTraitEmitter` rule, whose hand-written traits stay authored.
 
 **Purity is checked two ways.** `pkg/kurel/lowering_purity_test.go` runs each
 built-in rule eight times on identical inputs (with another rule run in between) and
 builds every `testdata` scenario and every component and trait fixture twice, and
 requires identical results. It catches state kept between calls, the clock, randomness
 and a slice filled from a map. It also compares what the rule is handed (the element,
-the document, the enclosing component and the capability bindings, but not the name
+the document and the enclosing component, but not the name
 allocator, which a rule is meant to change) before and after each call, so a rule that
 writes to an input and returns the same result is reported
 (`TestLoweringPurity_ReportsRulesThatChangeTheirInputs`). Maps compare by key and value,
@@ -335,21 +284,11 @@ recorded here as *resolved* rather than *open*.
    point's `testRawRule` fixture (D2 above), whose siblings are deliberately
    **disjoint** and never reach a cluster-wide pass. This stays open: no fix was
    attempted, since no consumer of split output exists yet to design against.
-2. **Moving `expose` out of `traitHandlers` silently drops its capability validation
-   (resolved).** `EvaluateProfile` (`transform.go`) only ever looked up
-   `t.traitHandlers[typeName]`; once `ExposeRule` replaced `ExposeHandler` there, the
-   `gatewayName`-required and `gatewayNamespace`-default checks would have stopped
-   running with no failing test to catch it. Fixed by extending `EvaluateProfile` to
-   fall back to `t.traitLoweringRules[typeName]` and its optional
-   `ValidateAndApplyDefaults` (`transform.go`). `TestExposeRule_EvaluateProfile_GatewayValidation`
-   (`pkg/oam/builtin/traits/expose_rule_evaluate_profile_test.go`) is the regression
-   guard. The D3 section above records the one place this fallback's own guard was
-   still incomplete: `RegisterTraitLowering` did not enforce
-   `CapabilityAware`⇒`ValidateAndApplyDefaults` the way `RegisterTrait` does — now fixed
-   structurally, not just for `expose` specifically.
-3. **An emitted trait re-entering capability resolution is a fifth D5 input
-   (resolved).** Covered under D5 above — the `sealed` field and the `!trait.sealed`
-   guard in `applyTraits`.
+2. **Moving `expose` out of `traitHandlers` (resolved).** Code that looked a trait type up
+   only in `t.traitHandlers` stopped seeing `expose` once `ExposeRule` replaced its handler.
+   A lookup by trait type reads `t.traitLoweringRules` as well.
+3. **An emitted trait is not authored input (resolved).** Covered under D5 above — the
+   `sealed` field and the `!trait.sealed` guard in `applyTraits`.
 
 ## Byte-identity cost
 
@@ -488,11 +427,11 @@ the same steps already arrive as a `LoweringError`'s `Chain`.
 (go-kure/launcher#357). What the rule emits is returned as ordinary `Application`
 bytes that re-enter the consumer's parse and `Transform` exactly as if a person had
 authored them: every in-transform rule (document, component, trait, policy) runs there,
-under the one `MaxLoweringDepth` budget of that `Transform` call, and ClusterProfile
-capability rendering is merged into every trait the output carries. The effective depth
+under the one `MaxLoweringDepth` budget of that `Transform` call, where the Cluster Profile's
+classes are resolved for every trait the output carries. The effective depth
 of a raw-entered document is therefore one raw round plus the `Transform` budget. A raw
 rule must emit what a person would write — an `expose` trait with only its hostnames,
-for example — and must not copy capability rendering into its output: a value in a
+for example — and must not copy platform values into its output: a value in a
 `PlatformReserved` field is authored input to `Transform`, which rejects it with
 `ErrPlatformReserved`. The shape of a trait the rule writes is checked by neither
 `LowerRaws` nor `Transform`, which enforces only its platform-reserved keys: as for
@@ -525,10 +464,10 @@ implementation. All three are answered by the shipped code:
   own `MaxLoweringDepth` budget and `LoweringContext`. A raw step appears in a
   `LoweringError` chain as `rawdocument/<apiVersion>/<kind>`, but stamps no `Origin` on
   its output: the round-trip through bytes would drop it. `ctx TransformContext` is
-  still passed to the raw rule, so a raw rule that reads a capability through
-  `LoweringContext.Capability` sees it (unrecorded: `LowerRaws` returns no
-  `PolicyResult`), but no ordinary rule runs inside `LowerRaws` any more, so `LowerRaws` itself no longer
-  needs an evaluated `ClusterProfile`.
+  still passed to the raw rule, so a raw rule that reads a class through
+  `LoweringContext` sees it (unrecorded: `LowerRaws` returns no
+  `PolicyResult`); no ordinary rule runs inside `LowerRaws`, and `LowerRaws` itself reads no
+  `ClusterProfile`.
 - **Should a document a raw-document rule emits be eligible to re-enter `LowerRaws`
   itself (a raw-to-raw fixpoint), or must it always land in base shape in one step?**
   It must land in base shape in one step; there is no raw-to-raw re-entry.
@@ -613,9 +552,9 @@ For `pvc` the kind's code path is `components.ParseClaimProperties`,
 Input is not among them, except for the storage class: the trait takes a `class` alias and
 the kind a `storageClassName` (go-kure/launcher#2074). Both take the Cluster Profile's default
 `StorageClass` class when they name none, the trait from the engine's class resolution and
-the kind through `ComponentCapabilityFiller`. A `webservice` or `worker` `pvc` volume takes
+the kind through `ComponentClassFiller`. A `webservice` or `worker` `pvc` volume takes
 it as well, on the trait `roleClaims` synthesizes, and so does a `statefulset`
-`volumeClaimTemplates` entry, through the handler's `ComponentCapabilityFiller`, into the
+`volumeClaimTemplates` entry, through the handler's `ComponentClassFiller`, into the
 `spec.storageClassName` of a claim template that authors none (the entry is a raw
 PersistentVolumeClaim since go-kure/launcher#1629).
 

@@ -205,7 +205,7 @@ func (r DerivedDefaultsRule) PropertySchema() map[string]oam.PropertySchema {
 // EmitsAuthoredComponents implements oam.AuthoredComponentEmitter: the kind component
 // carries the author's values and the rows the rule filled, nothing rendered from the
 // platform, so the engine treats it as the plain kind's authored component. The kind's
-// capability fill (a StatefulSet claim's storage class) and its authored checks then
+// class fill (a StatefulSet claim's storage class) and its authored checks then
 // run, as they do on the kind.
 func (r DerivedDefaultsRule) EmitsAuthoredComponents() bool { return true }
 

@@ -40,11 +40,8 @@ These are settled, so the page does not ask them again.
   document passes to such a trait through `carrierTraits` are not derived: that limit is documented
   ([Trait documents](https://github.com/go-kure/launcher/blob/main/site/content/api-reference/oam/trait-documents.md),
   "Limits"), and the pod check below still refuses what breaks the policy.
-- **A profile binding can still fill a sidecar's properties.** A trait document's inputs take a capability binding, and a
-  part of such a document is sealed against one (same page). The new traits declare no capability rendering of their own,
-  and the design adds no profile route. The engine still merges a binding that names an unsealed trait into its
-  properties (`Transformer.applyEntryTraits`, `resolveCapability`), for `sidecar` as for any other trait, so a binding
-  can supply an omitted `image`. Whatever it supplies meets the pod check of section 3.
+- **A profile adds nothing to a sidecar.** The Cluster Profile supplies a platform value only to a property that
+  names a class, and the new traits declare none, so a sidecar's properties all come from the document.
 - **Definition kinds with `podSpecs` and model-type components stay out.** (A model-type component takes traits
   since go-kure/launcher#2051: they land on the model's parts.) A definition kind is a passthrough object, and
   `workloadPodSpec` (`pkg/oam/builtin/traits/workload_target.go`) does not recognise it as a workload, so the new traits

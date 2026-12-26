@@ -1,10 +1,10 @@
 ---
-title: "Policy defaults and capability system"
+title: "Policy defaults and classes"
 weight: 26
 ---
 
 Implementation, history and tests of the sections on the reference page
-[Policy defaults and capability system](../../api-reference/oam/policy-and-capability.md).
+[Policy defaults and classes](../../api-reference/oam/policy-and-capability.md).
 Text in square brackets is added here to say what a moved sentence refers to.
 
 ## Policy defaults & enforcement
@@ -31,25 +31,3 @@ Text in square brackets is added here to say what a moved sentence refers to.
     error text).
   - go-kure/launcher#1580 (`RefusalResourceDefaultLimit`: the refusal of an authored request
     above the policy's default limit, added by go-kure/launcher#1582, had no class).
-
-## Capability system
-
-- **Implementation:**
-  - `EvaluateProfile` and this method resolve the validators through the same
-    unexported function, so they cannot disagree. ["this method" is
-    `Transformer.CapabilityValidated`; "the validators" are the trait handler, trait
-    lowering rule or `CapabilityDefinition` schema that the reference names before it.]
-
-### Rendering merge: authored values and nulls
-
-- **History:**
-  - go-kure/launcher#742 (an authored `null` is absence in the merge of a rendering).
-  - go-kure/launcher#750 (where both the authored value and the rendering hold an object, the
-    merge recurses).
-  - go-kure/launcher#765 (`ValidateAuthoredPropertiesWithCapabilities` checks nested `Required`
-    on the merged properties).
-  - go-kure/launcher#751 (each value a `ComponentCapabilityDefaults` fill supplies is
-    validated against the component's own `PropertySchema`).
-  - go-kure/launcher#772 (a fill is refused when no trait handler, lowering rule or
-    `CapabilityDefinition` validates the rendering and the component has no schema).
-  - go-kure/launcher#756 (both merges copy the rendering value and keep its Go type).

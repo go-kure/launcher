@@ -23,8 +23,8 @@ This release step covers the format, the expression environment and the evaluati
 the outputs that a later entry reads. `model.Registry` registers a model as a Component Kind, and its rule
 lowers a component of that Kind into those components. The emit hook and the limits of a whole build are
 in. A trait a model writes on an entry of `spec.components` is resolved like an authored one: `Rule` implements
-`oam.AuthoredTraitEmitter`, so the engine merges the capability rendering into it, refuses a
-missing binding and a platform-reserved value, and records the consumed capability. A trait that a
+`oam.AuthoredTraitEmitter`, so the engine refuses a platform-reserved value in it, as in an
+authored trait. A trait that a
 trait document writes, on a part or as a carrier trait, is held to the platform-reserved keys only:
 `TraitRule` implements the same interface. The hostile
 corpus is in too: `rule_hostile_expr_test.go` for the limits of one expression and
@@ -302,14 +302,8 @@ the same limits of the build, the same component names (`<carrier>-<name>`, from
 the run) and the same reads of `components.<id>.name`:
 
 - The properties of the trait are its inputs: an input the carrier does not set takes its default,
-  and an explicit null reads as not set. A `ClusterProfile` binding for the trait's Trait Kind is merged
-  into the properties first, as for any trait rule, so an input that the profile must supply is declared
-  `required` and `platformReserved` together: an authored value for it is refused, and a value that
-  neither the author nor the profile gives is refused as missing. A trait that no binding matches runs
-  on its authored inputs, and a top-level required key is checked after the merge. The profile names
-  the trait by the key it is registered under, its identity with the canonical version
-  (`scrape.acme.example@v1.0.0`), as it names any other trait by its registered Trait Kind. The trait does
-  not implement `CapabilityRequired`: a profile that lacks the binding is not an error by itself.
+  and an explicit null reads as not set. A class input holds the alias as written, and the trait that
+  takes it resolves it.
 - `self.name` is the name of the carrier, `self.application` the name of its document, and
   `self.selector` the map of the two labels launcher selects the carrier's pods by,
   `<domain>/application` and `<domain>/component`, so `matchLabels: "${ self.selector }"` matches
@@ -319,11 +313,8 @@ the run) and the same reads of `components.<id>.name`:
   annotations its author chose on the objects the carrier generates. A carrier trait counts as one component
   against `model.MaxComponents`. When no component and no carrier trait is emitted, the render fails with
   `model.ErrInvalid`.
-- A trait on an added component is sealed at trait position, as the engine seals the output of any trait rule:
-  it takes no capability step, so a `ClusterProfile` binding is not merged into it and a missing
-  binding is not refused. A trait that needs the platform's rendering fails for what it
-  lacks, so a trait document cannot use one on a component it adds. `expose` needs none: its class
-  comes from the profile's `spec.classes`, which a sealed trait reads too.
+- A trait on an added component is sealed at trait position, as the engine seals the output of any trait rule.
+  Its class properties are resolved from the profile's `spec.classes`, as for any trait.
 - The carrier is the component as the engine holds it in the round that lowers the trait. Where a
   component rule forwarded the trait to one of its members (a `webservice` sends a trait of a
   custom type to its `role-deployment` member), the carrier is that member, which keeps the
@@ -601,7 +592,7 @@ refuses a key that is not there with the same error. `Expand` reads the inputs a
 scope and sets the other fields itself. `componentName` turns the name of an entry into the name of
 its component. The lowering rule passes the name allocator here. A nil `componentName` keeps the
 name. More than 50 components and carrier traits together in one call fail with `model.ErrLimit`. The
-count comes after `when` and `forEach`. `Expand` checks no trait against a capability and runs no transform.
+count comes after `when` and `forEach`. `Expand` resolves no class and runs no transform.
 
 **Reads and order in a package.** A model computes its locals and builds its entries in document order, and a
 site reads only what is earlier. A package (`CompilePackage`) orders them by their reads:
@@ -676,9 +667,7 @@ The scope holds every input as `properties` writes it, filled with the defaults 
 (an explicit null reads as absent and never overwrites a default), and `self` names the carrier, the application
 and `selector`; `scope.Ctx` is nil until the caller sets it. `TraitScope` validates nothing: not
 the properties against the inputs, not the `exclusive` groups, and not whether the trait supports
-the carrier's type. It merges no capability binding, which the engine does before it lowers a trait,
-so an input that only a binding supplies reads as null; pass the properties as the engine hands
-them to the rule where that matters.
+the carrier's type. It resolves no class: a class input holds the alias as `properties` writes it.
 
 ## Lowering
 
@@ -757,7 +746,7 @@ A component of the model type lowers into the components of its `spec.components
   model, the id of the entry, the type as written, the name, the properties and the traits of the component.
   Each trait has its type as written and its evaluated properties, in the order of the entry, and a
   trait whose `when` is false is not reported. The traits are told as the model emitted them, before
-  the capability merge; a trait forwarded from the model's component is not among them, because it
+  class resolution and trait lowering; a trait forwarded from the model's component is not among them, because it
   is on the component the consumer authored. Every map, slice and array in the properties and the traits is copied. A
   pointer or a struct in them is not followed: what it refers to is shared, so a hook must not change
   that. The rule tells the hook
@@ -1084,8 +1073,8 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Registry).TraitRule(key)` | Returns the trait rule registered under a `(*Trait).Key()`, or nil. |
 | `(*TraitRule).LowerTrait(trait, lctx)` | Lowers a trait on a component into the components of its `spec.components` and the traits of its carrier traits. |
 | `model.CompileTrait(t)` | Compiles a trait as a `Registry` does, so that its `Compiled` can be given to `ManifestInlines` with a `TraitScope`. It registers nothing. |
-| `model.ModelScope(m, properties, component, application)` | The `Scope` a lowering builds for a model written with `properties` as the component named `component`: the inputs filled with their defaults, and `self`. Give it to `ManifestInlines`; a `Scope` built by hand is not filled. `properties` holds `map[string]any` and `[]any`, as a decoded document does: a typed Go map or slice is not filled below. It validates nothing and merges no capability binding. |
-| `model.TraitScope(t, properties, carrier, application)` | The `Scope` a lowering builds for a trait written with `properties` on the component named `carrier`: the inputs as `properties` writes them, filled with their defaults, and `self` with its `selector`. It validates nothing and merges no capability binding. |
+| `model.ModelScope(m, properties, component, application)` | The `Scope` a lowering builds for a model written with `properties` as the component named `component`: the inputs filled with their defaults, and `self`. Give it to `ManifestInlines`; a `Scope` built by hand is not filled. `properties` holds `map[string]any` and `[]any`, as a decoded document does: a typed Go map or slice is not filled below. It validates nothing. |
+| `model.TraitScope(t, properties, carrier, application)` | The `Scope` a lowering builds for a trait written with `properties` on the component named `carrier`: the inputs as `properties` writes them, filled with their defaults, and `self` with its `selector`. It validates nothing and resolves no class. |
 | `(*TraitRule).ContractMetadata()` | The trait's contract (`oam.ContractDescriber`): its identity as family and canonical version, and no level. |
 | `(*Trait).Identity()`, `(*Trait).Key()` | As for a model: the identity as written, and with the version in the canonical form. |
 | `(*Model).Identity()` | The model identity as written in `metadata`. |

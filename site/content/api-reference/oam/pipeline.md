@@ -16,8 +16,8 @@ parse → resolve parameters → transform (component + trait handlers) → mani
 2. **Resolve parameters** (`ResolveParameters`) — apply `kurel.yaml` declarations,
    values files, and `--set` overrides via `${var}` substitution.
 3. **Transform** (`Transformer`) — dispatch each component to its
-   `ComponentHandler` and each trait to its `TraitHandler`, merging the
-   `ClusterProfile`'s capability choices.
+   `ComponentHandler` and each trait to its `TraitHandler`, resolving class
+   properties against the `ClusterProfile`'s classes.
 
 The transform orders components only where the document declares an order.
 No Component Kind comes before another by itself. Three
@@ -474,7 +474,7 @@ each a **separate** additive resource (the authored `networkpolicy` /
   the `Naming` hook](names-and-overrides.md#name-roles-and-the-naming-hook)).
 - **Egress** (`{comp}-allow-egress-traffic`) — from `TransformContext.EgressPeers`, a
   downstream-supplied, non-authorable synthesis input (graph-derived dependency peers; never
-  set from OAM YAML or capability rendering). K8s `NetworkPolicy` only. Empty when a
+  set from OAM YAML or the Cluster Profile). K8s `NetworkPolicy` only. Empty when a
   caller supplies no peers (e.g. the kurel CLI), so synthesis is then a no-op. **Fail-fast**
   (aligned with the endpoint-ingress family): a peer that carries ports but a nil, empty, or
   expression-bearing pod selector is a producer bug and fails the transform with an error — it

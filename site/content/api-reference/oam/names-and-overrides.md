@@ -673,7 +673,7 @@ field of a struct is not shared, but a pointer, a map or a slice inside a struct
 parsed from YAML or JSON holds no pointer and no struct. A component that a Go program builds can
 hold a pointer, and a provider that writes through a pointer, or through a map or a slice
 inside a struct, changes the caller's value. A provider must not do this. The copy that authored
-validation makes of the document (`ValidateAuthoredPropertiesWithCapabilities` and the
+validation makes of the document (`ValidateAuthoredProperties` and the
 feature-gate check) follows the same rule: it shares a pointer, and what a struct holds by
 reference, with the caller's `Application`, and a caller that writes through one in the returned
 copy changes its own document. Validation's own code only reads through a pointer or a struct and

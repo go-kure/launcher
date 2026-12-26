@@ -59,10 +59,9 @@ func CompileTrait(t *Trait) (*Compiled, error) { return Compile(traitModel(t)) }
 // stop a call early. The limits of the build are those of the call that takes the scope.
 //
 // It validates nothing: not the properties against the inputs, not the exclusive groups, and not
-// whether t supports the carrier's type. It merges no capability binding either, which the engine
-// does before it lowers a trait, so an input that only a binding supplies reads as null here:
-// pass the properties as the engine hands them to the rule where that matters. properties is not
-// changed.
+// whether t supports the carrier's type. It resolves no class either, and neither does the
+// engine for a trait document's rule (oam.ClassAliasReader): a class input holds the alias as
+// written. properties is not changed.
 func TraitScope(t *Trait, properties map[string]any, carrier, application string) Scope {
 	inputs, record := scopeInputs(t.Spec.Inputs, properties)
 	return Scope{Inputs: inputs, Self: Self{Name: carrier, Application: application}, filled: record}

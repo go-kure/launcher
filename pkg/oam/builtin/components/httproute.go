@@ -22,7 +22,7 @@ import (
 // It is an authored object, not the `httproute` trait: a backendRef is a
 // reference as written, not a component, so the NetworkPolicy synthesis does
 // not read it and allows no traffic for it, and the trait's platform inputs
-// (traffic sources, the gateway a capability names) do not reach it.
+// (traffic sources, the gateway a class names) do not reach it.
 type HTTPRouteHandler struct{}
 
 // CanHandle returns true for the httproute component type.
@@ -102,7 +102,7 @@ func (h *HTTPRouteHandler) ToApplicationConfig(component *oam.Component, namespa
 //
 // It reports no traffic source and no backend target, so the NetworkPolicy
 // synthesis allows nothing for it: those are the `httproute` trait's, which
-// receives them from capability rendering.
+// takes them from its class.
 type HTTPRouteConfig struct {
 	Name string
 	// ObjectName names the HTTPRoute (oam.Component.ObjectName); empty when it

@@ -118,10 +118,7 @@ The schema **refuses** what launcher accepts:
 |---|---|
 | `null` at an optional key that has a type or an enum, or under a map key whose value schema has one | launcher treats it as not written |
 | a required key, or a feature's `enabled: false` beside another key of its exclusive group, in another letter case, on an open object a handler decodes into an API type | launcher reads it as the declared key; JSON Schema has no case-insensitive names |
-| a required key left out that a component's capability default would supply | the schema describes the whole element |
-| no key of a required exclusive group, or of an at-least-one group, at the top level of a type | as above |
-| on a trait, a key beside an unwritten on-by-default feature of its exclusive group, where a capability switches the feature off | as above |
-| `scope`, a string or `null`, on a trait whose closed schema does not declare it | launcher reads it on any trait to pick a capability binding; the `pvc`, `certificate`, `external-secret`, `expose`, `ingress`, `httproute` and `volsync` traits then refuse it when they are built |
+| no key of a required exclusive group, or of an at-least-one group, at the top level of a type | the schema describes the whole element; the document check leaves these to the handler |
 | a Go time handed in at a field that takes no string, decoded into an API type and declaring no enum | only authored validation accepts it, and the handler's decode refuses it, as the schema does |
 
 The schema **accepts** what launcher refuses:
@@ -132,5 +129,4 @@ The schema **accepts** what launcher refuses:
 | a property a version gate refuses at build | the refusal comes from the cluster profile, which the schema does not have; read the gate keys |
 | an unsigned integer above `math.MaxInt` | launcher cannot hold it; the schema states no bound |
 | a wrong value, or a second key of a group, under a key in another letter case on such an object | the schema sees a key the object leaves open |
-| a `scope` that is neither a string nor `null`, on a trait that declares no schema | launcher reads `scope` as a string on any trait |
 | `ReadWriteMany` in `accessModes` beside a StorageClass `class` alias other than `shared` | launcher refuses the pair; the schema states no rule between the two keys |

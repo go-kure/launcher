@@ -13,14 +13,13 @@ and what it does not cover. It links to the full text and repeats none of it.
 `Transformer.TransformWithProvenance(app, ctx)` returns, beside what `TransformWithPolicy`
 returns, a `*Provenance`: for each component and trait of the document, the source of every
 leaf value. The kinds are listed under "Property provenance" on
-[Transform, extension and lowering](transform-and-lowering.md#transform--extension). Five of
+[Transform, extension and lowering](transform-and-lowering.md#transform--extension). Four of
 them name a value the author did not write at that path:
 
 | Kind | Who supplied the value |
 |------|------------------------|
 | `policy` | A default of the `EnvironmentPolicy` the transform ran with. |
 | `builtin` | Launcher's own code, because nothing else held a value. |
-| `capability` | A `ClusterProfile` binding. |
 | `class` | A class of the `ClusterProfile`. |
 | `rendered` | A lowering rule added, changed or moved it. The value can still be one the author wrote under another key. |
 

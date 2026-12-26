@@ -75,7 +75,7 @@ func CheckDeclaredDefaults(tr *oam.Transformer, probes []Probe) []string {
 	schemas := tr.HandlerSchemas().Components
 	keys := tr.ComponentLoweringKeys()
 	for _, p := range probes {
-		prov, base, err := RunWith(tr, cloneComponents(p.Components), NoPolicy(), p.Capabilities, p.Classes...)
+		prov, base, err := RunWith(tr, cloneComponents(p.Components), NoPolicy(), p.Classes...)
 		if err != nil {
 			// A probe that states it is refused without a policy has no document to
 			// compare; check B holds that outcome against the statement. Any other
@@ -99,7 +99,7 @@ func CheckDeclaredDefaults(tr *oam.Transformer, probes []Probe) []string {
 					add("%s: %v", label, err)
 					continue
 				}
-				_, authored, err := RunWith(tr, comps, NoPolicy(), p.Capabilities, p.Classes...)
+				_, authored, err := RunWith(tr, comps, NoPolicy(), p.Classes...)
 				want, notAuthorable := p.NotAuthorable[d.path]
 				switch {
 				case notAuthorable && want == "":

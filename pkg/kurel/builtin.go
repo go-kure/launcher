@@ -81,9 +81,8 @@ func NewBuiltinTransformer() *oam.Transformer {
 	// HTTPRouteHandler (registered above) to dispatch on the next fixpoint round.
 	// It must not also appear in builtinTraitHandlers — RegisterTraitLowering
 	// panics on that collision, which is the guard doing its job.
-	// RegisterBuiltinTraitLowering (not RegisterTraitLowering) so EvaluateProfile
-	// exempts "expose" from CapabilityDefinition schema application exactly like a
-	// built-in TraitHandler is exempt.
+	// RegisterBuiltinTraitLowering (not RegisterTraitLowering) so that what "expose"
+	// writes is launcher's own opinion to the trait restriction check.
 	for _, r := range builtinTraitLoweringRules() {
 		t.RegisterBuiltinTraitLowering(r)
 	}
