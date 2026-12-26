@@ -222,6 +222,9 @@ func perrCases() []perrCase {
 		comp("component required nested", "required", "obj.deep.k", with(map[string]any{"obj": map[string]any{"deep": map[string]any{}}})),
 		comp("component required in array element", "required", "objs[0].x", with(map[string]any{"objs": []any{map[string]any{"y": "1"}}})),
 		trait("trait required top", "required", "name", "perr-trait", map[string]any{"rq1": "x"}),
+		trait("trait required nested", "required", "obj.deep.k", "perr-trait", with(map[string]any{"obj": map[string]any{"deep": map[string]any{}}})),
+		trait("trait exclusive top mutual", "exclusive", "", "perr-trait", with(map[string]any{"ex1": "a", "ex2": "b"})),
+		trait("trait exclusive nested exactly one", "exclusive", "grp", "perr-trait", with(map[string]any{"grp": map[string]any{"g1": "a"}})),
 		pol("policy required top", "required", "name", map[string]any{"rq1": "x"}),
 
 		// exclusive: PV:322 and :328.

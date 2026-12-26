@@ -2245,9 +2245,10 @@ func (t *Transformer) recordRuleTraits(namer *NameAllocator, claimed string, tra
 // one. If the Trait Kind of that nested trait has no registered TraitLoweringRule (most cases:
 // it is a terminal, dispatchable-only Kind), it flows unprocessed straight through to
 // the settled document and then to applyTraits (transform.go), which — with sealed
-// left false — treats it exactly as an authored trait: a class the emitting rule
-// already resolved would be looked up again, and a class name is no alias. Sealing
-// here does not stop the
+// left false — treats it exactly as an authored trait: it refuses a platform-reserved
+// value the rule rendered without recording it, and the provenance report says an
+// author wrote the properties. Sealing does not skip the class resolution: a class
+// property the rule writes is read as an alias either way. Sealing here does not stop the
 // trait from being picked up by a registered TraitLoweringRule next round —
 // lowerDocumentBody's own trait branch dispatches on trait.Type regardless of
 // trait.sealed, exactly as it already does for a trait sealed at trait-position (the

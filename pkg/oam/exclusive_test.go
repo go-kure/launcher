@@ -515,7 +515,7 @@ func TestExclusive_SchemaErrorsBeforeValues(t *testing.T) {
 			})
 			tr.RegisterTraitLowering(requiredInNestedGroupRule{})
 			app := storeApp(Component{Name: "web", Type: "webservice", Traits: []Trait{{
-				Type: traitType, Properties: map[string]any{"inline": "x", "source": map[string]any{"git": "a"}},
+				Type: traitType, Properties: map[string]any{"inline": "x", "url": "y", "source": map[string]any{"git": "a"}},
 			}}})
 			if _, err := tr.Transform(app, TransformContext{}); err == nil || !strings.Contains(err.Error(), requiredKey) {
 				t.Fatalf("Transform error = %v, want it to contain %q", err, requiredKey)

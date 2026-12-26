@@ -128,9 +128,9 @@ type entryTraitHandler interface {
 // refused by name, so a typo is not read as an entry with the field left out.
 //
 // The properties are then held to the handler's schema (oam.ValidateTraitProperties) and
-// read from its normalised copy. They are the document's merged with a profile rendering,
-// which the document check never saw, so a key the rendering put beside a selector would
-// otherwise be dropped by the entry's parser (go-kure/launcher#102).
+// read from its normalised copy. They need not be a document's: a Go caller or a lowering
+// rule can build them, and a key put beside a selector would otherwise be dropped by the
+// entry's parser (go-kure/launcher#102).
 //
 // takesContainer is whether the trait has a `container` property. A trait that adds a
 // container (sidecar, init-container) takes a `workload` only, so `container` reaches the

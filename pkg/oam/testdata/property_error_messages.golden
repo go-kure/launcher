@@ -9,6 +9,9 @@ component required top	component "web" (type "perr"): properties: "name" is requ
 component required nested	component "web" (type "perr"): properties.obj.deep: "k" is required
 component required in array element	component "web" (type "perr"): properties.objs[0]: "x" is required
 trait required top	component "web": trait "perr-trait": properties: "name" is required
+trait required nested	component "web": trait "perr-trait": properties.obj.deep: "k" is required
+trait exclusive top mutual	component "web": trait "perr-trait": properties: "ex1" and "ex2" are mutually exclusive
+trait exclusive nested exactly one	component "web": trait "perr-trait": properties.grp: exactly one of "h1" and "h2" is required
 policy required top	policy "order" (type "perr-pol"): properties: "name" is required
 component exclusive nested mutual	component "web" (type "perr"): properties.grp: "g1" and "g2" are mutually exclusive
 component exclusive nested exactly one	component "web" (type "perr"): properties.grp: exactly one of "h1" and "h2" is required

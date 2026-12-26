@@ -167,7 +167,6 @@ func runBuild(cmd *cobra.Command, arg string, opts *buildOptions) error {
 		PackageName:       packageMeta.Name,
 		PackageVersion:    packageMeta.Version,
 		Profile:           profile,
-		ProfileSource:     opts.profilePath,
 		ClusterID:         opts.clusterID,
 		Namespace:         opts.namespace,
 		Warn: func(msg string) {

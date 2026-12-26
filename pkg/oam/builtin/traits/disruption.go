@@ -261,7 +261,7 @@ func (c *DisruptionConfig) defaultPDBName() string {
 // also generates a PodDisruptionBudget. It runs at Generate, when every
 // application of the bundle exists and every property is final: a check at
 // Apply sees only the traits applied before it, and a check at validation
-// misses a scaler's enablePDB that a ClusterProfile rendering sets. The scaler
+// misses a scaler's enablePDB that a lowering rule writes. The scaler
 // is found through oam.UnwrapConfig; a consumer wrapper that is no
 // oam.ConfigWrapper hides it, and the conflict is then not seen.
 func (c *DisruptionConfig) refuseScalerBudget(namespace string) error {

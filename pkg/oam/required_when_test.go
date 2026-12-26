@@ -3,8 +3,9 @@ package oam
 import (
 	"encoding/json"
 	"errors"
-	"sigs.k8s.io/yaml"
 	"testing"
+
+	"sigs.k8s.io/yaml"
 )
 
 // RequiredWhen (go-kure/launcher#1625): PropertySchema.RequiredWhen makes one
@@ -158,7 +159,7 @@ func TestRequiredWhen_Validate(t *testing.T) {
 		})
 	}
 
-	t.Run("the check follows the same set test after a merge", func(t *testing.T) {
+	t.Run("the nested required check follows the same set test", func(t *testing.T) {
 		for _, tc := range tests {
 			p := map[string]any{"o": tc.obj}
 			err := checkNestedRequired(schema, keyGroups{}, p, "properties")
@@ -171,7 +172,6 @@ func TestRequiredWhen_Validate(t *testing.T) {
 			wantError(t, err, tc.want)
 		}
 	})
-
 }
 
 // TestRequiredWhen_ArrayItems: the rule is read per item.

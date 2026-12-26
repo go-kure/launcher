@@ -154,8 +154,8 @@ func parsePersistentVolumeClaim(component *oam.Component) (*PersistentVolumeClai
 // ParseClaimProperties reads a claim's size, storageClassName, accessModes
 // and volumeMode with the parsers a workload's `pvc` volume uses for the same
 // fields, then the fields only a standalone claim authors (parseClaimSpec).
-// Keys it does not know are left to the caller: the pvc trait reads `name`,
-// and the engine reads `scope`. The returned Name is unset.
+// Keys it does not know are left to the caller, such as the pvc trait's `name`.
+// The returned Name is unset.
 func ParseClaimProperties(props map[string]any) (PVCConfig, error) {
 	var claim PVCConfig
 	if size, present, err := parseStringField(props, "size", "size"); err != nil {

@@ -2249,12 +2249,10 @@ func (t *Transformer) validateEmittedTrait(trait *Trait) error {
 
 // validateEmittedAuthoredTrait is validateEmittedTrait for a trait that goes on as an
 // authored one (markNestedTraits with seal false): it is the authored check itself,
-// validateAuthoredTraitAt, under the profile's bindings. Its Required keys, its
-// required exclusive groups and its engine-owned keys are judged as an authored
-// trait's are, and Required is checked on the properties as a matching binding would
-// merge them (go-kure/launcher#765, go-kure/launcher#1463), here at emission as well
-// as in applyTraits and the lowering fixpoint: a later rule that consumes the trait
-// leaves those two with nothing to check.
+// validateAuthoredTraitAt. Its Required keys and its required exclusive groups are
+// judged as an authored trait's are (go-kure/launcher#1463), here at emission as
+// well as in applyTraits and the lowering fixpoint: a later rule that consumes the
+// trait leaves those two with nothing to check.
 func (t *Transformer) validateEmittedAuthoredTrait(trait *Trait) error {
 	path := fmt.Sprintf("emitted trait %q: properties", trait.Type)
 	// The registered name, as validateEmittedTrait looks the handler up. A copy of the

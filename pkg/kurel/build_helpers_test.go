@@ -89,7 +89,6 @@ func buildInto(stdout, stderr io.Writer, appPath, profilePath, valuesPath string
 		PackageName:       packageMeta.Name,
 		PackageVersion:    packageMeta.Version,
 		Profile:           profile,
-		ProfileSource:     profilePath,
 		ClusterID:         "local",
 		Warn: func(msg string) {
 			_, _ = io.WriteString(stderr, "warning: "+msg+"\n")

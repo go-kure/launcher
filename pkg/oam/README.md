@@ -636,14 +636,6 @@ error naming each candidate, because it would match nothing.
 Removed (go-kure/launcher#2074): a Cluster Profile gives a platform value only through a class,
 see [Classes of the Cluster Profile](#classes-of-the-cluster-profile).
 
-### Capability rendering: types and nulls
-
-Removed with the capability system.
-
-### Rendering merge: authored values and nulls
-
-Removed with the capability system.
-
 ## Classes of the Cluster Profile
 
 See [Policy defaults and classes](/site/content/api-reference/oam/policy-and-capability.md#classes-of-the-cluster-profile).

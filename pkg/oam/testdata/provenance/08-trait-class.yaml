@@ -7,6 +7,19 @@ entries:
     kind: class
     ref: fast
   trait: claim
+- component: aliased
+  path: size
+  source:
+    kind: authored
+  trait: claim
+  traitIndex: 1
+- component: aliased
+  path: volume
+  source:
+    detail: default
+    kind: class
+  trait: claim
+  traitIndex: 1
 - component: defaulted
   path: size
   source:

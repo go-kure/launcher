@@ -349,6 +349,19 @@ func TestVolumeTrait_AClaimTemplateOfAnotherStatefulSetDoesNotBlockIt(t *testing
 	}
 }
 
+// Apply decodes a Go caller's source block strictly, which no document check saw:
+// a stray key inside it is refused by name.
+func TestVolumeTrait_RefusesAStrayKeyInASourceBlock(t *testing.T) {
+	app := stack.NewApplication("web", "default", &stubObjectsConfig{})
+	err := (&traits.VolumeHandler{}).Apply(&oam.Trait{Type: "volume", Properties: map[string]any{
+		"name": "scratch", "type": "emptyDir", "mountPath": "/scratch",
+		"emptyDir": map[string]any{"medium": "Memory", "stray": true},
+	}}, app, newBundle())
+	if err == nil || !strings.Contains(err.Error(), `unknown field "stray"`) {
+		t.Fatalf("error = %v, want the stray key refused by name", err)
+	}
+}
+
 // A null counts as absent, so a declared key written as null is not read as a key the
 // source does not take.
 func TestVolumeTrait_ReadsANullPropertyAsAbsent(t *testing.T) {

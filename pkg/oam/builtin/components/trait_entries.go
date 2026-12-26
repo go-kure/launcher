@@ -23,7 +23,7 @@ import (
 // The entry must already have been held to EnvEntrySchema, as a document's is: the parser
 // reads a `value` that is not a string and a `valueFrom` that is not an object as absent,
 // and drops a key the schema does not declare. A trait gets that check from
-// oam.ValidateTraitProperties, which covers a profile rendering merged into the entry.
+// oam.ValidateTraitProperties, which covers an entry a Go caller or a lowering rule built.
 func ParseEnvEntry(entry map[string]any) (corev1.EnvVar, error) {
 	vars, err := parseEnv(map[string]any{"env": []any{entry}})
 	if err != nil {

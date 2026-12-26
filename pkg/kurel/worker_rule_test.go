@@ -2,6 +2,7 @@ package kurel
 
 import (
 	stderrors "errors"
+	"slices"
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack"
@@ -90,29 +91,50 @@ func TestWorkerRule_ParseErrorPrefix(t *testing.T) {
 	}
 }
 
-// TestWorkerRule_ForwardedTraitKeepsCapabilityEnforcement: the worker rule
-// forwards authored traits next to the topology-spread trait it synthesizes, so
-// the forwarded ones must stay authored traits, judged by the policy's capability
-// lists, rather than being exempt as the rule's own output.
+// TestWorkerRule_ForwardedTraitKeepsCapabilityEnforcement: the policy's capability
+// lists judge a trait the author wrote on a worker, and the rule forwards it, next
+// to the topology-spread trait it synthesizes, to the component it emits.
 func TestWorkerRule_ForwardedTraitKeepsCapabilityEnforcement(t *testing.T) {
 	app := workerApp(map[string]any{"image": "nginx:1"}, oam.Trait{Type: forwardedTraitType})
 	_, _, err := forwardingTransformer().TransformWithPolicy(app, forwardedForbidden())
 	requireRefused(t, err, forwardedTraitType, "forbidden by environment policy")
+	requireForwardedOnce(t, app, "w")
 }
 
-// forwardedTrait is a custom trait that does nothing, for the lists to judge.
-type forwardedTrait struct{}
+// forwardedTrait is a custom trait that only records what it is applied to, for the
+// lists to judge and the rules to forward.
+type forwardedTrait struct{ applied *[]string }
 
 const forwardedTraitType = "forwarded"
 
-func (forwardedTrait) CanHandle(traitType string) bool                           { return traitType == forwardedTraitType }
-func (forwardedTrait) Apply(*oam.Trait, *stack.Application, *stack.Bundle) error { return nil }
+func (forwardedTrait) CanHandle(traitType string) bool { return traitType == forwardedTraitType }
+func (f forwardedTrait) Apply(_ *oam.Trait, app *stack.Application, _ *stack.Bundle) error {
+	if f.applied != nil {
+		*f.applied = append(*f.applied, app.Name)
+	}
+	return nil
+}
 
 // forwardingTransformer is the built-in transformer with forwardedTrait registered.
 func forwardingTransformer() *oam.Transformer {
 	t := NewBuiltinTransformer()
 	t.RegisterTrait(forwardedTraitType, forwardedTrait{})
 	return t
+}
+
+// requireForwardedOnce holds that, with nothing forbidding it, app's forwarded
+// trait is applied once, to the application called name.
+func requireForwardedOnce(t *testing.T, app *oam.Application, name string) {
+	t.Helper()
+	var applied []string
+	transformer := NewBuiltinTransformer()
+	transformer.RegisterTrait(forwardedTraitType, forwardedTrait{applied: &applied})
+	if _, err := transformer.Transform(app, oam.TransformContext{Namespace: "ns", Domain: kurelDomain}); err != nil {
+		t.Fatalf("Transform: %v", err)
+	}
+	if !slices.Equal(applied, []string{name}) {
+		t.Errorf("the forwarded trait was applied to %v, want [%s]", applied, name)
+	}
 }
 
 // forwardedForbidden is a build whose policy forbids forwardedTrait.

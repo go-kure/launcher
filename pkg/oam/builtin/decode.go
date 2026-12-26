@@ -20,7 +20,7 @@ import (
 )
 
 // DecodeStrict decodes src into T using yaml.v3 KnownFields mode.
-// Unknown keys in src produce an error — they indicate a rendering map that
+// Unknown keys in src produce an error — they indicate a property map that
 // does not match the handler's declared schema.
 //
 // yaml.v3 keys on yaml tags, falling back to the lowercased Go field name, so this

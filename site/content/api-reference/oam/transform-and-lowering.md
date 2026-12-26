@@ -216,8 +216,9 @@ the Transformer does not hold, so a consumer that dropped one does not call it: 
 `DeclareComponentTypes`, `DeclareTraitTypes` and `DeclarePolicyTypes` the maps that
 `ComponentTypeIDs()`, `TraitTypeIDs()` and `PolicyTypeIDs()` return, with the same entries
 deleted. Built-in traits and trait lowering rules go
-through `RegisterBuiltinTrait` and `RegisterBuiltinTraitLowering`, which exempt them from the
-policy's Trait Kind lists. A consumer that replaces a lowered type (such as
+through `RegisterBuiltinTrait` and `RegisterBuiltinTraitLowering`. The policy's Trait Kind
+lists then judge a trait an author writes under its own name, and not what a built-in rule
+emits from it: an `expose` is judged as `expose`, not as the `ingress` it becomes. A consumer that replaces a lowered type (such as
 `webservice`) with a handler of its own deletes it from `ComponentLoweringRules()` first:
 `RegisterComponentLowering` panics on a type that is already a handler. The maps hold no
 handler for the delivery policies and traits above; a consumer that delivers registers its

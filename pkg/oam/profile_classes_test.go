@@ -138,6 +138,8 @@ func TestParseClusterProfile_Refusals(t *testing.T) {
 		{"null under a merge key", "classes: [{<<: {tls: null}, name: a, type: " + scType + "}]", "spec", nullRefusal},
 		{"null fact name under a merge key", "facts: {<<: {null: production}}", "spec", nullRefusal},
 		{"null key over an unhashable merge key", "facts:\n  null:\n    1: x\n    <<:\n      ? [a]\n      : b", "spec", nullRefusal},
+		// The null is written in a field the check does not walk, and reached only by its alias.
+		{"a null through an alias", "kubernetesVersion: &none null\napis: [*none]", "spec", nullRefusal},
 		{"an alias cycle that a merge overrides", "facts: {custom: {x: y, <<: {x: &loop [*loop, null]}}}", "spec", nullRefusal},
 
 		{"fact outside the vocabulary", "facts: {costCenter: cc-1}", "", "field costCenter not found in type oam.ClusterFacts"},

@@ -27,8 +27,8 @@ import (
 // build twice, and require identical output. They catch state a rule keeps
 // between calls, the clock, randomness and map-order leaks into a slice. They
 // also compare what the rule is handed (the element, the document and the
-// enclosing component, not the name allocator and not the classes, which only
-// the engine can set) before and after each call, which catches a rule that
+// enclosing component, not the name allocator and not the classes, which the
+// context holds unexported) before and after each call, which catches a rule that
 // writes to its inputs and returns the same result anyway. They do not catch a read of something
 // that never changes during a test run (an
 // environment variable, a file): `forbidigo` in .golangci.yml covers the
@@ -491,7 +491,9 @@ func componentPurityCall(typ string, rule oam.ComponentLoweringRule) loweringCal
 // host's rule emitted (webservice forwards expose to its service); it then hands
 // the trait rule that member as the enclosing component, the authored trait
 // as the element, and the authored
-// component's identity as the Origin. The call reproduces that: it lowers the
+// component's identity as the Origin. The call reproduces that, except that the
+// element keeps the `class` as authored, where the engine writes the resolved one
+// into it first. It lowers the
 // host with its own rule when it has one, hands the rule the document as that
 // round leaves it (the host replaced by its members), and falls back to the host
 // itself for a host that is a terminal handler's type. Origin.Rule, which the

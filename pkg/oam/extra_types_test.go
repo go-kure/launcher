@@ -86,10 +86,10 @@ func TestParseWithExtraTypes_PositionIsolation(t *testing.T) {
 
 // --- C4b: additive, not a replacement --------------------------------------
 
-// TestParseWithExtraTypes_CapabilityAndLoweringTraitTypesCombine proves the two trait
+// TestParseWithExtraTypes_CallerAndLoweringTraitTypesCombine proves the two trait
 // channels stack: a caller-supplied type and a lowering-claimed type are
 // both accepted in one document, and dropping either one re-rejects that half.
-func TestParseWithExtraTypes_CapabilityAndLoweringTraitTypesCombine(t *testing.T) {
+func TestParseWithExtraTypes_CallerAndLoweringTraitTypesCombine(t *testing.T) {
 	const doc = `apiVersion: launcher.gokure.dev/v1alpha1
 kind: Application
 metadata:
@@ -106,16 +106,16 @@ spec:
         - type: expose-plus
           properties: {}
 `
-	capTypes := []string{"site-mesh"}
+	callerTypes := []string{"site-mesh"}
 	lowerable := LowerableTypes{TraitTypes: []string{"expose-plus"}}
 
-	if _, err := ParseWithExtraTypes([]byte(doc), capTypes, lowerable); err != nil {
+	if _, err := ParseWithExtraTypes([]byte(doc), callerTypes, lowerable); err != nil {
 		t.Fatalf("expected both trait channels to apply together, got: %v", err)
 	}
 	if _, err := ParseWithExtraTypes([]byte(doc), nil, lowerable); err == nil {
-		t.Fatal("expected rejection of the capability-defined trait type when it is not supplied")
+		t.Fatal("expected rejection of the caller-supplied trait type when it is not supplied")
 	}
-	if _, err := ParseWithExtraTypes([]byte(doc), capTypes, LowerableTypes{}); err == nil {
+	if _, err := ParseWithExtraTypes([]byte(doc), callerTypes, LowerableTypes{}); err == nil {
 		t.Fatal("expected rejection of the lowering-claimed trait type when LowerableTypes is empty")
 	}
 }
@@ -311,7 +311,7 @@ func TestValidate_UnchangedByTheChannel(t *testing.T) {
 		t.Fatal("validate must still reject an unknown trait type")
 	}
 	if err := validateWithCustomTraits(app, map[string]bool{"site-mesh": true}); err != nil {
-		t.Fatalf("validateWithCustomTraits must still admit a capability-defined trait type, got: %v", err)
+		t.Fatalf("validateWithCustomTraits must still admit a caller-supplied trait type, got: %v", err)
 	}
 
 	app.Spec.Components[0].Type = "web-and-cache"

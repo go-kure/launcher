@@ -9,9 +9,10 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-// buildFixtureYAML runs the same pipeline runBuild uses (parse -> Transform ->
-// collect -> encode) against a fixture's app.yaml and the given profile
-// bytes, and returns the encoded manifest YAML. Unlike the spike's version, this
+// buildFixtureYAML parses, transforms, collects and encodes a fixture's app.yaml
+// against the given profile bytes, and returns the manifest YAML. It calls
+// Transform, not Render as `kurel build` does, so neither the authored-property
+// check nor the feature-gate check runs. Unlike the spike's version, this
 // calls transformer.Transform (not TransformAll, which does not exist on this
 // branch): ExposeRule is a trait-position lowering rule, so it can only ever settle
 // the single authored Application into itself — no document-position rule is

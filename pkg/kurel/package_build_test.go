@@ -23,8 +23,11 @@ import (
 // packageProfile is a ClusterProfile whose spec is spec, one line per entry.
 func packageProfile(t *testing.T, spec ...string) *oam.ClusterProfile {
 	t.Helper()
-	doc := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: ClusterProfile\nmetadata:\n  name: test-cluster\nspec:\n  " +
-		strings.Join(spec, "\n  ") + "\n"
+	body := " {}"
+	if len(spec) > 0 {
+		body = "\n  " + strings.Join(spec, "\n  ")
+	}
+	doc := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: ClusterProfile\nmetadata:\n  name: test-cluster\nspec:" + body + "\n"
 	profile, err := oam.ParseClusterProfile([]byte(doc))
 	if err != nil {
 		t.Fatalf("ParseClusterProfile: %v", err)

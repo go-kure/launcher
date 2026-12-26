@@ -54,8 +54,8 @@ func probeNamed(t *testing.T, name string) probe.Probe {
 	return probe.Probes()[i]
 }
 
-// A consumer can run one probe's document itself: RunWith takes the bindings
-// and the classes the probe states, and the certificate trait needs a class.
+// A consumer can run one probe's document itself: RunWith takes the classes the
+// probe states, and the certificate trait needs one.
 func TestRunWith_TakesTheProbesClasses(t *testing.T) {
 	p := probeNamed(t, "deployment with a certificate")
 	_, out, err := probe.RunWith(newTransformer(), p.Components, probe.NoPolicy(), p.Classes...)

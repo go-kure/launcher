@@ -52,6 +52,29 @@ func TestNumberKeepsItsText(t *testing.T) {
 	}
 }
 
+// bareTrait is a trait handler that declares no schema.
+type bareTrait struct{ bare }
+
+func (bareTrait) Apply(*oam.Trait, *stack.Application, *stack.Bundle) error { return nil }
+
+// TestOpenTraitTakesAnyProperty: a trait with no declared schema is an open object,
+// to the validator and to its published schema alike, `scope` included.
+func TestOpenTraitTakesAnyProperty(t *testing.T) {
+	written := map[string]any{"scope": 3, "anything": []any{"a"}}
+	if _, err := oam.ValidateTraitProperties(bareTrait{}, written); err != nil {
+		t.Errorf("validator refuses it: %v", err)
+	}
+	tr := oam.NewTransformer(nil, nil)
+	tr.RegisterTrait("open", bareTrait{})
+	all, err := jsonschema.Types(tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := compile(t, all.Traits["open"]).Validate(asRead(t, written)); err != nil {
+		t.Errorf("schema refuses it: %v", err)
+	}
+}
+
 // TestComponentRefIsPublished pins the key of a string that names a component,
 // on the items of an array as on any node (go-kure/launcher#2167).
 func TestComponentRefIsPublished(t *testing.T) {

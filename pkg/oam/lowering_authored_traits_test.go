@@ -175,6 +175,47 @@ func (dropTraitsRule) LowerComponent(c *Component, _ LoweringContext) (LoweringR
 	return LoweringResult{Components: []Component{{Name: c.Name, Type: "part", Properties: map[string]any{}}}}, nil
 }
 
+// budgetHandler declares a required exclusive group of two keys: exactly one of them.
+type budgetHandler struct{ got *map[string]any }
+
+func (budgetHandler) CanHandle(t string) bool { return t == "budget" }
+func (budgetHandler) PropertySchema() map[string]PropertySchema {
+	return map[string]PropertySchema{"min": {Type: PropertyTypeInteger}, "max": {Type: PropertyTypeInteger}}
+}
+
+func (budgetHandler) ExclusiveProperties() []ExclusiveGroup {
+	return []ExclusiveGroup{{Keys: []string{"min", "max"}, Required: true}}
+}
+
+func (h budgetHandler) Apply(trait *Trait, _ *stack.Application, _ *stack.Bundle) error {
+	*h.got = trait.Properties
+	return nil
+}
+
+// A rule's own trait passes a required exclusive group with the one member the rule
+// writes, and is refused with both, as an authored trait is.
+func TestAuthoredEmit_RequiredExclusiveGroup(t *testing.T) {
+	run := func(props map[string]any) (map[string]any, error) {
+		var got map[string]any
+		tr := NewTransformer(
+			map[string]ComponentHandler{"part": &pipelineComponentHandler{typ: "part"}},
+			map[string]TraitHandler{"budget": budgetHandler{got: &got}},
+		)
+		tr.RegisterComponentLowering(authoredEmitRule{schemaEmitRule{typ: "bundle", trait: "budget", props: props}})
+		comp := Component{Name: "web", Type: "bundle", Properties: map[string]any{}}
+		_, _, err := tr.TransformWithPolicy(siblingDoc(comp), TransformContext{})
+		return got, err
+	}
+
+	got, err := run(map[string]any{"min": 1})
+	if err != nil || !reflect.DeepEqual(got, map[string]any{"min": 1}) {
+		t.Fatalf("one member: got %v, %v", got, err)
+	}
+	if _, err := run(map[string]any{"min": 1, "max": 2}); err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
+		t.Fatalf("both members: want them refused together, got %v", err)
+	}
+}
+
 // A required key nobody supplies is refused at emission even when a later component
 // rule consumes the trait, which leaves applyTraits and the lowering fixpoint nothing
 // to check.
