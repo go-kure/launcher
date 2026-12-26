@@ -325,8 +325,11 @@ on both, and so does `hostnames` with `path`.
   path where `path` is left out, and a host name that is one of `hostnames` or under a wildcard
   among them. Also refused, through the same class, is a host name redirect whose requests another
   host name redirect of the application takes again, and likewise a path redirect into another
-  path redirect: write the final address. A request that a route serves, on either host name,
-  makes no chain. A host name redirect followed by a path redirect is allowed. A loop
+  path redirect: change one of the two so that no request is redirected twice. A request that
+  a route serves, on either host name, makes no chain. A route that matches by regular
+  expression is not counted, because Gateway API leaves its precedence to the controller, so
+  a chain it would shadow is refused all the same. A host name redirect followed by a path
+  redirect is allowed. A loop
   through another application, another class, the DNS or a redirect written by hand (a
   `RequestRedirect` filter in `rules`, an annotation) is not found.
 

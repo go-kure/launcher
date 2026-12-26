@@ -114,10 +114,10 @@ func redirectChain(claims []RouteClaim) error {
 		switch {
 		case !chained:
 		case first.Component == next.Component:
-			return errors.Errorf("component %q: one of its routes writes redirectTo %q, which another of them redirects again; write the final address",
+			return errors.Errorf("component %q: one of its routes writes redirectTo %q, which another of them redirects again; change one of the two so that no request is redirected twice",
 				first.Component, first.RedirectTo)
 		default:
-			return errors.Errorf("components %q and %q: %q writes redirectTo %q, which is redirected again; write the final address",
+			return errors.Errorf("components %q and %q: %q writes redirectTo %q, which is redirected again; change one of the two so that no request is redirected twice",
 				first.Component, next.Component, first.Component, first.RedirectTo)
 		}
 	}
