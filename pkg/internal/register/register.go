@@ -20,6 +20,9 @@ import (
 type Document struct {
 	Name string
 	Data []byte
+	// Err says why the caller could not read the document. Models returns it
+	// when it comes to the document, so what stands before is refused first.
+	Err error
 }
 
 // Definition is one loaded ComponentDefinition.
@@ -48,6 +51,9 @@ func Models(t *oam.Transformer, ships *shipped.Set, what string, docs []Document
 	provides := make([][]string, len(docs))
 	needs := make([][]string, len(docs))
 	for i, doc := range docs {
+		if doc.Err != nil {
+			return doc.Err
+		}
 		names[i] = doc.Name
 		var components []model.Component
 		if documentKind(doc.Data) == model.TraitKind {

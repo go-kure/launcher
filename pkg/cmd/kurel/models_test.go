@@ -267,6 +267,14 @@ func TestBuildCommand_ModelsMissingFlagFileRefused(t *testing.T) {
 	requireRefused(t, err, "absent.yaml")
 }
 
+// The files are read and loaded in their order, so a malformed one is named
+// before a later one that cannot be read.
+func TestBuildCommand_ModelsRefusalBeforeALaterMissingFile(t *testing.T) {
+	dir := modelPackage(t, settingsApp(), map[string]string{"models/settings.yaml": testBaseModel + "colour: red\n"})
+	_, err := buildModelPackage(t, dir, "--model", filepath.Join(dir, "absent.yaml"))
+	requireRefused(t, err, "settings.yaml", "colour")
+}
+
 func TestBuildCommand_ModelsPathThatIsNoDirectoryRefused(t *testing.T) {
 	dir := modelPackage(t, settingsApp(), map[string]string{"models": testBaseModel})
 	_, err := buildModelPackage(t, dir)

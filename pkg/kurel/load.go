@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/binary"
 	stderrors "errors"
 	"fmt"
 	"io"
@@ -15,6 +16,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 
@@ -392,16 +395,17 @@ func (l *loader) addDocument(name string, data []byte, index int, node *yaml.Nod
 // documentSource returns the lines of the document of stream that holds line, the
 // other lines before it left empty, so that a line a later step names is the line
 // of the stream. A document marker at the start of a line always ends the document
-// before it: YAML allows none inside a document.
+// before it: YAML allows none inside a document. The lines are the ones YAML
+// counts, and a UTF-16 stream comes back as UTF-8.
 func documentSource(stream []byte, line int) []byte {
-	lines := bytes.SplitAfter(stream, []byte("\n"))
+	lines := yamlLines(utf8Stream(stream))
 	first, end := 0, len(lines)
 	for i, l := range lines {
 		rest, marker := bytes.CutPrefix(l, []byte("---"))
 		if !marker {
 			rest, marker = bytes.CutPrefix(l, []byte("..."))
 		}
-		if !marker || len(rest) > 0 && !bytes.ContainsAny(rest[:1], " \t\r\n") {
+		if r, _ := utf8.DecodeRune(rest); !marker || len(rest) > 0 && !strings.ContainsRune(" \t"+yamlBreaks, r) {
 			continue
 		}
 		if i < line {
@@ -412,6 +416,48 @@ func documentSource(stream []byte, line int) []byte {
 		}
 	}
 	return append(bytes.Repeat([]byte("\n"), first), bytes.Join(lines[first:end], nil)...)
+}
+
+// yamlBreaks are the characters that end a line for YAML: a carriage return and
+// the line feed after it end one.
+const yamlBreaks = "\r\n\u0085\u2028\u2029"
+
+// yamlLines cuts data after each line break, as YAML counts lines.
+func yamlLines(data []byte) [][]byte {
+	var lines [][]byte
+	for len(data) > 0 {
+		i := bytes.IndexAny(data, yamlBreaks)
+		if i < 0 {
+			return append(lines, data)
+		}
+		r, size := utf8.DecodeRune(data[i:])
+		i += size
+		if r == '\r' && i < len(data) && data[i] == '\n' {
+			i++
+		}
+		lines = append(lines, data[:i])
+		data = data[i:]
+	}
+	return lines
+}
+
+// utf8Stream returns a UTF-16 stream, which its byte order mark tells, as UTF-8,
+// and every other stream as it is, without a byte order mark.
+func utf8Stream(data []byte) []byte {
+	var order binary.ByteOrder
+	switch {
+	case bytes.HasPrefix(data, []byte{0xff, 0xfe}):
+		order = binary.LittleEndian
+	case bytes.HasPrefix(data, []byte{0xfe, 0xff}):
+		order = binary.BigEndian
+	default:
+		return bytes.TrimPrefix(data, []byte("\ufeff"))
+	}
+	units := make([]uint16, len(data)/2-1)
+	for i := range units {
+		units[i] = order.Uint16(data[2*i+2:])
+	}
+	return []byte(string(utf16.Decode(units)))
 }
 
 // finish assembles the package, unless ctx was cancelled meanwhile.
