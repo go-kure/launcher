@@ -519,8 +519,9 @@ the declared `Properties` in any letter case, as that decode does: a key written
 declared one and left as written (go-kure/launcher#2044).
 
 `Nullable` (published as `nullable`) says a `null` written at the node is a value: the property check keeps
-it, does not count it as missing, and leaves the answer to the handler. A component definition sets it where
-its CRD says `nullable: true` (go-kure/launcher#2069). With a set (`Enum`), a `null` is refused. A component a
+it, does not count it as missing, fills no class for it, and leaves the answer to the handler. A component
+definition sets it where its CRD says `nullable: true`, and at a node with no type below a property and its
+list items (go-kure/launcher#2069). With a set (`Enum`), a `null` is refused. A component a
 lowering rule emits still leaves an optional top-level `null` out. A model input and a package input
 refuse `nullable: true`.
 

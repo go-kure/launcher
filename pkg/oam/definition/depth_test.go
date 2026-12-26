@@ -3,6 +3,7 @@ package definition_test
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -50,6 +51,7 @@ spec:
                   byKey: {type: object, additionalProperties: {x-kubernetes-preserve-unknown-fields: true}}
                   bag: {x-kubernetes-preserve-unknown-fields: true, additionalProperties: {type: string}}
                   ratio: {type: number, enum: [1]}
+                  huge: {type: integer, enum: [9223372036854775808]}
                   object: {type: object, properties: {plain: {type: integer}}}
                   text: {type: string}
                   nullable: {type: integer, nullable: true}
@@ -140,6 +142,8 @@ func TestDepth_OpenNodes(t *testing.T) {
 		{"null map value of the spec under no type", m{"byName": m{"k": nil}}, `{"byName":{"k":null},` + base + `}`},
 		{"map values beside no type", m{"nested": m{"bag": m{"k": "v"}}}, `{"nested":{"bag":{"k":"v"}},` + base + `}`},
 		{"a fraction under a number set", m{"nested": m{"ratio": 1.5}}, `{"nested":{"ratio":1.5},` + base + `}`},
+		{"an integer that rounds to a member past int64", m{"nested": m{"huge": int64(math.MaxInt64)}},
+			`{"nested":{"huge":9223372036854775807},` + base + `}`},
 	} {
 		for _, emitted := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/emitted=%v", c.name, emitted), func(t *testing.T) {
