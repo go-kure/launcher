@@ -827,9 +827,10 @@ neither function takes a transform context. The other limits of a build are cons
 
 A caller's context stops a comprehension too (go-kure/launcher#1559): `TransformContext.Cancellation`
 in a transform, the `ctx` of `Package.Expand` and `Scope.Ctx` of `ManifestInlines`. The call then
-fails with an error that matches that context's own under `errors.Is`, not with `ErrLimit`. The one
-query for endpoints a transform makes for a trait that names a peer by component renders under its
-own budget and is not stopped.
+fails with an error that matches that context's own under `errors.Is`, not with `ErrLimit`. So does a
+model asked for outputs or endpoints inside one of those calls, but for the outputs a package entry
+asks for in `Package.Expand`: that model renders under its own budget, and the expansion fails once it
+returns. Compiling a model and one function call of an expression are not interrupted.
 
 The byte limit is a proxy and is named for what it measures: the size of the emitted properties.
 launcher puts no limit on the size of a build's rendered YAML: a `Transform` returns the cluster and not

@@ -1223,7 +1223,7 @@ func (t *Transformer) transformSteps(app *Application, ctx TransformContext, hoo
 	}
 	// The entries as emitted: grouping them makes a new list, and this one stays.
 	ctx.peers = peerSource{transformer: t, entries: entries, application: app.Metadata.Name, namespace: namespace,
-		domain: ctx.Domain, naming: ctx.Naming, sourceLevel: ctx.sourceLevel}
+		domain: ctx.Domain, naming: ctx.Naming, sourceLevel: ctx.sourceLevel, cancellation: ctx.Cancellation}
 	// A same-name sibling group a lowering rule emitted becomes one entry here,
 	// before anything keyed by component name runs (go-kure/launcher#280).
 	entries, err = collapseSiblingGroups(entries, namespace)

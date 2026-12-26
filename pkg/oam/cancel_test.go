@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/go-kure/kure/pkg/stack"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
 
 // cancelComponentHandler records the components it is asked about, runs onName
@@ -174,11 +176,23 @@ func TestCancellation_BetweenComponents(t *testing.T) {
 	}
 }
 
+// expiringContext is a context whose deadline passes when the test says so.
+type expiringContext struct {
+	context.Context
+	expired bool
+}
+
+func (c *expiringContext) Err() error {
+	if c.expired {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
 // A deadline that passes while a step runs ends the call with the deadline's error.
 func TestCancellation_DeadlineDuringTheTransform(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
-	defer cancel()
-	h := &cancelComponentHandler{onName: func(string) { <-ctx.Done() }}
+	ctx := &expiringContext{Context: context.Background()}
+	h := &cancelComponentHandler{onName: func(string) { ctx.expired = true }}
 	_, err := cancelTransformer(h).Transform(stepApp("step", "a", "b"), TransformContext{Cancellation: ctx})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("error = %v, want context.DeadlineExceeded", err)
@@ -240,26 +254,108 @@ func TestCancellation_RoutedBackends(t *testing.T) {
 	}
 }
 
-// What the step under way reported stays readable, and is no refusal of the
-// document: errors.As finds nothing of it.
+// What the step under way reported stays readable, also where it wraps the
+// context's error, and is no refusal of the document: errors.As finds nothing
+// of it.
 func TestCancellation_KeepsTheStepsReason(t *testing.T) {
+	for name, reported := range map[string]error{
+		"another error":       errors.New("host registry.example refused"),
+		"the context wrapped": errors.Wrap(context.Canceled, "fetch from registry.example interrupted"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			cfg := &boundConfig{policy: func() error {
+				cancel()
+				return reported
+			}}
+			_, err := cancelTransformer(&cancelComponentHandler{config: cfg}).Transform(stepApp("step", "a"), TransformContext{Cancellation: ctx})
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("error = %v, want context.Canceled", err)
+			}
+			if !strings.Contains(err.Error(), reported.Error()) {
+				t.Errorf("error %q does not say what the step reported", err)
+			}
+			var violation *ViolationError
+			var transformErr *TransformError
+			if errors.As(err, &violation) || errors.As(err, &transformErr) {
+				t.Errorf("error %v reads as a refusal of the document", err)
+			}
+		})
+	}
+}
+
+// panickingConfig panics when it is handed a context that is not Background.
+type panickingConfig struct {
+	stubAppConfig
+	last context.Context
+}
+
+func (c *panickingConfig) SetCancellation(ctx context.Context) {
+	c.last = ctx
+	if ctx != context.Background() {
+		panic("setter")
+	}
+}
+
+// A setter that panics still has its config unbound.
+func TestCancellation_UnbindsASetterThatPanics(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	cfg := &boundConfig{policy: func() error {
-		cancel()
-		return errors.New("host registry.example refused")
-	}}
-	_, err := cancelTransformer(&cancelComponentHandler{config: cfg}).Transform(stepApp("step", "a"), TransformContext{Cancellation: ctx})
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("error = %v, want context.Canceled", err)
+	cfg := &panickingConfig{}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("the setter's panic did not reach the caller")
+			}
+		}()
+		_, _ = cancelTransformer(&cancelComponentHandler{config: cfg}).Transform(stepApp("step", "a"), TransformContext{Cancellation: ctx})
+	}()
+	if cfg.last != context.Background() {
+		t.Errorf("the config was left holding %v", cfg.last)
 	}
-	if !strings.Contains(err.Error(), "host registry.example refused") {
-		t.Errorf("error %q does not say what the step reported", err)
+}
+
+// peeringHandler answers an endpoints query and records what the query's context
+// holds; its component's trait asks for that component as a peer.
+type peeringHandler struct{ seen *any }
+
+func (peeringHandler) CanHandle(t string) bool { return t == "peered" }
+
+func (peeringHandler) ToApplicationConfig(*Component, string) (stack.ApplicationConfig, error) {
+	return &stubAppConfig{}, nil
+}
+
+func (h peeringHandler) EndpointsNamed(_ *Component, lctx LoweringContext) ([]netpol.Endpoint, error) {
+	*h.seen = lctx.Cancellation().Value(cancelKey{})
+	ep := validEndpoint()
+	ep.PodSelector = &metav1.LabelSelector{MatchLabels: map[string]string{"app": "a"}}
+	return []netpol.Endpoint{ep}, nil
+}
+
+type peerAskingTrait struct{}
+
+func (peerAskingTrait) CanHandle(t string) bool { return t == "ask" }
+
+func (peerAskingTrait) Apply(trait *Trait, _ *stack.Application, _ *stack.Bundle) error {
+	_, err := trait.ComponentPeers("a")
+	return err
+}
+
+// The endpoints a peer by component asks for are asked under the caller's context.
+func TestCancellation_PeerEndpointQuery(t *testing.T) {
+	var seen any
+	tr := NewTransformer(
+		map[string]ComponentHandler{"peered": peeringHandler{seen: &seen}},
+		map[string]TraitHandler{"ask": peerAskingTrait{}},
+	)
+	app := provApp(Component{Name: "a", Type: "peered", Traits: []Trait{{Type: "ask"}}})
+	ctx := context.WithValue(context.Background(), cancelKey{}, "caller")
+	if _, err := tr.Transform(app, TransformContext{Cancellation: ctx}); err != nil {
+		t.Fatalf("transform: %v", err)
 	}
-	var violation *ViolationError
-	var transformErr *TransformError
-	if errors.As(err, &violation) || errors.As(err, &transformErr) {
-		t.Errorf("error %v reads as a refusal of the document", err)
+	if seen != "caller" {
+		t.Errorf("the query's context holds %v, want the caller's", seen)
 	}
 }
 

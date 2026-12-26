@@ -2,6 +2,7 @@ package oam
 
 import (
 	"cmp"
+	"context"
 	"maps"
 	"slices"
 
@@ -65,6 +66,8 @@ type peerSource struct {
 	domain                 string
 	naming                 func(NameRequest) (string, bool)
 	sourceLevel            ImageReferenceLevel
+	// cancellation is TransformContext.Cancellation, for the endpoint query.
+	cancellation context.Context
 }
 
 // peerPods is what the emitted components of one authored component add up to.
@@ -153,7 +156,13 @@ func (s peerSource) add(got *peerPods, e componentEntry, name string) error {
 		}
 	}
 	component := e.component
-	endpoints, err := s.transformer.componentEndpoints(&component, s.application, s.naming, nil, true, s.sourceLevel, component.selectors)
+	// Nil, or an allocator that holds the caller's context and nothing else.
+	var run *NameAllocator
+	if s.cancellation != nil {
+		run = NewNameAllocator()
+		run.cancellation = s.cancellation
+	}
+	endpoints, err := s.transformer.componentEndpoints(&component, s.application, s.naming, run, true, s.sourceLevel, component.selectors)
 	if err != nil {
 		return errors.Wrapf(err, "component %q", name)
 	}

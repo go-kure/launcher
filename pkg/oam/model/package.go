@@ -168,6 +168,9 @@ func (p *Package) Expand(ctx context.Context, tr *oam.Transformer, b PackageBuil
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if stopped := ctx.Err(); stopped != nil {
+		return nil, nil, packageError(p.compiled.doc, errors.Wrap(stopped, "expansion stopped"))
+	}
 	files, err := readFiles(p.reads, b.Files)
 	if err != nil {
 		return nil, nil, packageError(p.compiled.doc, err)
