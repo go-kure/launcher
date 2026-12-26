@@ -1,6 +1,62 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.27] - 2026-12-26
+
+### Added
+
+- Add Build, the package build entry point
+- Report the platform questions a build asked
+- Put the package entry's id in the component label
+
+### Changed
+
+- Decide the generated sources in one function
+- Keep the plain transform's allocation count
+- Move Render's pipeline into a shared function
+
+### Document Format
+
+- Let a policy name a component that a model lowers into parts
+- Tell a policy handler a lowered name only where its schema marks it
+- Say exactly where a lowered name is resolved
+- Let expose send visitors on with redirectTo
+- Follow a redirect chain path by path
+- Refuse a redirect to a shorthand address
+- Refuse only a host name that ends in a number
+- Publish a ComponentDefinition kind's app.yaml properties to the CRD's full depth
+- Keep what an untyped node and a number set built before
+- Fill no class over a written null and leave a huge integer set
+- Refuse nullable on a trait property and publish typed sets only
+- Publish no set on an int-or-string node
+- Publish no value set on a definition kind
+- Build a definition kind by its top level, publish the depth
+- Build redirectTo on an ingress-nginx class
+- Give a redirect's Ingress a valid backend name
+- Cut a route's path off with stripPath on a Gateway class
+- Give stripPath beside rules its own refusal
+
+### Documentation
+
+- State what a build report holds and in which order
+- Name the one case where a build's bytes can differ
+- Say what an input can reach and which order a package is read in
+- Say that an expanded component holds its entry's id
+- Name every source of a fact and every mapping the key order touches
+- Say which keys the YAML library can order differently, and what Found means
+
+### Fixed
+
+- Do not quote a refused Secret key that may be a value
+- Keep an unreadable properties key out of the secret trait's refusal
+- List only the questions a package asked, and keep the label where an id fits none
+- Allocate no id map for a transform whose components have no id
+
+### Testing
+
+- Pin what definition kinds build before their depth is published
+- Hold the secret test to the field and the refusal it means
+
 ## [0.2.0-beta.26] - 2026-12-26
 
 ### Added
