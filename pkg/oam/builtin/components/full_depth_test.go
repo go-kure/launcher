@@ -192,7 +192,7 @@ const (
 	leftOutMetadata    = "authored on the component, not in properties"
 	leftOutAnyJSON     = "any JSON value: a node of type object would refuse a scalar the API takes"
 	// The list or map itself could be published; an entry has no one type.
-	leftOutAnyJSONEntries = "the build takes an entry of any JSON type, which no one node type holds"
+	leftOutAnyJSONEntries = "the build takes an entry of any JSON type but null, which no one node type holds"
 	leftOutLabels         = "a label is an object or a short string, and a union holds no object member"
 	leftOutNodeSelector   = "refused: a CiliumNetworkPolicy takes no node selector"
 	leftOutSecretUser     = "refused by the API server: the VolSync CRD does not declare it"
