@@ -252,8 +252,44 @@ func TestSchemaAcceptsGatedProperty(t *testing.T) {
 }
 
 // refusedAsWritten names each entry of a document that launcher accepts and the
-// schema refuses, with the one key it is refused for.
-var refusedAsWritten = map[string]struct{ key, reason string }{}
+// schema refuses, with what it is refused for: one key, or the nulls its maps
+// write.
+var refusedAsWritten = map[string]struct {
+	key          string
+	withoutNulls bool
+	reason       string
+}{
+	everyKey + "main-db":     {withoutNulls: true, reason: everyKeyNulls},
+	everyKey + "restored-db": {withoutNulls: true, reason: everyKeyNulls},
+}
+
+const (
+	everyKey      = "../../kurel/testdata/postgresql-every-key/app.yaml: component "
+	everyKeyNulls = "writes null to pin that the build reads it as not written"
+)
+
+// withoutNulls returns v without the map entries that hold null, at every depth.
+// A null that is a list's element stays.
+func withoutNulls(v any) any {
+	switch v := v.(type) {
+	case map[string]any:
+		out := map[string]any{}
+		for key, value := range v {
+			if value != nil {
+				out[key] = withoutNulls(value)
+			}
+		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for i, value := range v {
+			out[i] = withoutNulls(value)
+		}
+		return out
+	default:
+		return v
+	}
+}
 
 // unreadExamples names each example launcher cannot read without types the
 // package declares, and those types. Every other entry of such an example needs
@@ -323,6 +359,9 @@ func TestAcceptedDocumentsPass(t *testing.T) {
 			}
 			properties = maps.Clone(properties)
 			delete(properties, exception.key)
+			if exception.withoutNulls {
+				properties = withoutNulls(properties).(map[string]any)
+			}
 		}
 		if err := schema.Validate(asRead(t, properties)); err != nil {
 			t.Errorf("%s: %v", where, err)

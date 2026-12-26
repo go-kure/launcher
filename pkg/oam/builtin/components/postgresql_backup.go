@@ -104,10 +104,14 @@ func (PostgresqlRule) UnsupportedFieldHint(key string) string {
 }
 
 // NestedUnsupportedFieldHint gives the document check's refusal of a key of
-// `backup`, of `bootstrap`, of backup.objectStore or of
-// recovery.source.objectStore the reason the parser refuses it with.
+// `backup`, of `bootstrap`, of an externalClusters entry, of backup.objectStore
+// or of recovery.source.objectStore the reason the parser refuses it with.
 func (PostgresqlRule) NestedUnsupportedFieldHint(parents []string, key string) string {
 	switch path := strings.Join(parents, "."); path {
+	case "externalClusters":
+		if key == "barmanObjectStore" {
+			return "externalClusters[].barmanObjectStore: " + postgresqlBarmanObjectStoreRemoved
+		}
 	case "bootstrap":
 		return postgresqlRecoveryRefusedKeys[key]
 	case "backup":
@@ -228,8 +232,8 @@ func schemaPostgresqlBackup() oam.PropertySchema {
 						Type:        oam.PropertyTypeObject,
 						Description: "How WAL files are archived.",
 						Properties: map[string]oam.PropertySchema{
-							"compression": str("Compression of each WAL file: bzip2, gzip, lz4, snappy, xz or zstd. Unset, none."),
-							"encryption":  str("Server-side encryption: AES256 or aws:kms. Unset, the bucket's policy."),
+							"compression": withEnum(str("Compression of each WAL file: bzip2, gzip, lz4, snappy, xz or zstd. Unset, none."), postgresqlWALCompressions...),
+							"encryption":  withEnum(str("Server-side encryption: AES256 or aws:kms. Unset, the bucket's policy."), postgresqlEncryptions...),
 							"maxParallel": {Type: oam.PropertyTypeInteger, Description: "How many WAL files are archived or restored at once, at least 1."},
 						},
 					},
@@ -237,8 +241,8 @@ func schemaPostgresqlBackup() oam.PropertySchema {
 						Type:        oam.PropertyTypeObject,
 						Description: "How base backups are written.",
 						Properties: map[string]oam.PropertySchema{
-							"compression":         str("Compression of the base backup: bzip2, gzip, lz4 or snappy. Unset, none."),
-							"encryption":          str("Server-side encryption: AES256 or aws:kms. Unset, the bucket's policy."),
+							"compression":         withEnum(str("Compression of the base backup: bzip2, gzip, lz4 or snappy. Unset, none."), postgresqlDataCompressions...),
+							"encryption":          withEnum(str("Server-side encryption: AES256 or aws:kms. Unset, the bucket's policy."), postgresqlEncryptions...),
 							"jobs":                {Type: oam.PropertyTypeInteger, Description: "How many files are uploaded at once, at least 1."},
 							"immediateCheckpoint": {Type: oam.PropertyTypeBoolean, Description: "true, a backup starts with an immediate checkpoint instead of a spread one."},
 						},
