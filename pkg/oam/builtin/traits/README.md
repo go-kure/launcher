@@ -2048,7 +2048,8 @@ component's pruning and replacement traits.
 
 - Keys must be valid Secret keys (the ConfigMap key rule), values are strings, emitted under `data`,
   and together at most 1,048,576 bytes, the API server's Secret limit.
-- No refusal repeats a value, and printing the trait does not print one.
+- No refusal repeats a value, and printing the trait does not print one. A refused key is written
+  only where it reads as a name (`ValidateSecretKey`, go-kure/launcher#2080).
 
 **Security note.** The Secret is in the build output in clear form; base64 is an encoding, not
 encryption. The output is therefore as sensitive as the input document, wherever it is written.

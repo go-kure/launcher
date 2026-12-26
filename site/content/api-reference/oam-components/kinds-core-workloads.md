@@ -690,7 +690,10 @@ the API server enforces (the exported `CheckSecretSize(data)`); a key the
 API server refuses is refused by the exported `ValidateSecretKey(field,
 key)`. Keys are checked in sorted order. **No refusal carries a value**:
 an entry is named by its key, a wrong value by its type, and a base64
-error by its key alone.
+error by its key alone. A refused key is written only where it is made of
+ASCII letters, digits, `.`, `-` and `_` and is at most 253 characters; any
+other is written as `[a key that could not be read]`, since it may be a
+value pasted where the key goes (go-kure/launcher#2080).
 
 *Policy.* Unlike `configmap`, the kind has an `ApplyPolicy`: a policy
 that forbids explicit secrets (`oam.ExplicitSecretPolicy`, see the

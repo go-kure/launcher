@@ -91,10 +91,13 @@ func TestSecretHandler_Refusals(t *testing.T) {
 		"stringData value not a string": {map[string]any{"stringData": map[string]any{"pin": 12345}}, "stringData.pin: must be a string, got int; quote the value"},
 		"stringData nested value": {map[string]any{"stringData": map[string]any{"auth": map[string]any{"password": esSentinel}}},
 			"stringData.auth: must be a string, got map[string]interface {}"},
-		"stringData bad key": {map[string]any{"stringData": map[string]any{"bad key": esSentinel}}, `stringData: invalid key "bad key"`},
+		"stringData bad key": {map[string]any{"stringData": map[string]any{"bad key": esSentinel}},
+			"stringData: invalid key [a key that could not be read]"},
+		"stringData key that reads as a name": {map[string]any{"stringData": map[string]any{"..token": esSentinel}},
+			`stringData: invalid key "..token"`},
 		"data not an object": {map[string]any{"data": esSentinel}, "data"},
 		"data bad key": {map[string]any{"data": map[string]any{"a/b": base64.StdEncoding.EncodeToString([]byte(esSentinel))}},
-			`data: invalid key "a/b"`},
+			"data: invalid key [a key that could not be read]"},
 		"data not base64": {map[string]any{"data": map[string]any{"token": esSentinel + "!"}}, "data.token: invalid base64"},
 		"data value not a string": {map[string]any{"data": map[string]any{"token": []any{esSentinel}}},
 			"data.token: must be a base64-encoded string, got []interface {}"},
@@ -126,7 +129,8 @@ func TestSecretHandler_Refusals(t *testing.T) {
 // secretForms returns each value props carries under stringData and data in
 // the forms a refusal could leak it: as authored, base64-encoded and, where it
 // is base64, decoded, each also as %q writes it, which escapes the bytes that
-// do not print. Keys are left out, since a refusal names them.
+// do not print. Keys are left out, since a refusal names those that read as a
+// name.
 func secretForms(props map[string]any) []string {
 	var forms []string
 	add := func(s string) {
@@ -201,15 +205,38 @@ func TestSecretHandler_AtTheSizeLimit(t *testing.T) {
 	}
 }
 
+// A key that does not read as a name is not written: a value pasted where the
+// name goes holds such a character, as an access key with a "/" does, or is
+// longer than any key, as a token is.
+func TestSecretHandler_PastedKeyNotWritten(t *testing.T) {
+	for name, pasted := range map[string]string{
+		"a character no name has": "wJalrXUtnFEMI/K7MDENG",
+		"longer than a key":       "K7MDENG" + strings.Repeat("a", 247),
+	} {
+		for field, value := range map[string]string{"stringData": "x", "data": "eA=="} {
+			t.Run(name+" in "+field, func(t *testing.T) {
+				_, err := kindConfig(t, &components.SecretHandler{}, "secret", "creds",
+					map[string]any{field: map[string]any{pasted: value}})
+				if err == nil || !strings.Contains(err.Error(), field+": invalid key [a key that could not be read]") {
+					t.Fatalf("err = %v, want the key named as unreadable", err)
+				}
+				if strings.Contains(err.Error(), "K7MDENG") {
+					t.Errorf("the refusal carries the key: %v", err)
+				}
+			})
+		}
+	}
+}
+
 // With several bad entries, the one reported is the first in sorted key order,
 // whatever order the map iterates in. Five bad keys and fifty runs make an
 // unsorted loop report "a" every time with a chance of about 5^-50.
 func TestSecretHandler_RefusalsInSortedKeyOrder(t *testing.T) {
 	h := &components.SecretHandler{}
-	five := func(suffix string, v any) map[string]any {
+	five := func(prefix string, v any) map[string]any {
 		m := map[string]any{}
 		for _, k := range []string{"e", "c", "a", "d", "b"} {
-			m[k+suffix] = v
+			m[prefix+k] = v
 		}
 		return m
 	}
@@ -217,9 +244,9 @@ func TestSecretHandler_RefusalsInSortedKeyOrder(t *testing.T) {
 		props map[string]any
 		want  string
 	}{
-		"invalid stringData keys":      {map[string]any{"stringData": five("/x", "x")}, `stringData: invalid key "a/x"`},
+		"invalid stringData keys":      {map[string]any{"stringData": five("..", "x")}, `stringData: invalid key "..a"`},
 		"non-string stringData values": {map[string]any{"stringData": five("", 1)}, "stringData.a: must be a string"},
-		"invalid data keys":            {map[string]any{"data": five("/x", "eA==")}, `data: invalid key "a/x"`},
+		"invalid data keys":            {map[string]any{"data": five("..", "eA==")}, `data: invalid key "..a"`},
 		"bad base64 values":            {map[string]any{"data": five("", "not base64!")}, "data.a: invalid base64"},
 	} {
 		t.Run(name, func(t *testing.T) {
