@@ -337,8 +337,8 @@ func TestReferenceMutations(t *testing.T) {
 	}
 }
 
-// TestReferenceRefusals holds the refusal cases against the hand-written report until a build can run
-// them.
+// TestReferenceRefusals builds each refusal case, and holds the text its refusal has to carry against
+// both the error of Build and the hand-written report.
 func TestReferenceRefusals(t *testing.T) {
 	var refusals []struct {
 		Name           string   `json:"name"`
