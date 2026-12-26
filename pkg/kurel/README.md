@@ -282,17 +282,17 @@ pipeline.
 **Order.** The objects come in the order of `docs/kurel/design.md` §9 item 6: by dependency level, within a
 level by component `id`, wherever the package writes its components.
 
-**Same bytes.** The same input gives the same output, with one exception: where a ConfigMap or a Secret has two
-or more keys with digit runs of 19 digits or more, the YAML can write those keys in another order on another
-build (go-kure/launcher#2131). A model render has a wall-clock limit and a `cronjob` with a `timeZone` is checked
+**Same bytes.** The same input gives the same output, with one exception: where one mapping of an object, such
+as the data of a ConfigMap or the annotations of a workload, has two or more keys with digit runs of 19 digits
+or more, the YAML can write those keys in another order on another build (go-kure/launcher#2131). A model render has a wall-clock limit and a `cronjob` with a `timeZone` is checked
 against the host's time zone database: either can fail a build on one host, neither changes the bytes of one that
 passes. `ctx` stops a build as it stops `Expand` and as `oam.TransformContext.Cancellation` stops a transform.
 
 **The report** (`BuildReport`) holds the components built, by `id`, those of one `forEach` in list order, and
 the entries that gave none; the class each class property got; the API kinds of the objects; the Secrets or
 store keys to fill; the generated NetworkPolicies and peers left out; and the warnings. No field is a copy of the
-values given, but for the answer to a fact that a values file states: `ValueSources` names the values files and
-the paths set. A field that the package writes from an input can include that input's value: a name, a secret's
+values given, but for the answer to a fact that a values file or a `--set` path states: `ValueSources` names the
+values files and the paths set. A field that the package writes from an input can include that input's value: a name, a secret's
 description, a class alias, a warning that quotes a property. No secret value is in it.
 
 `Questions` lists what the expressions asked the platform, each question once, by function and then by what it
