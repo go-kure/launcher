@@ -307,8 +307,8 @@ a host name that is signed in on one path and open on another. A config that gen
 with a managed TLS entry implements `CertificateSharer` (`ManagedCertificate`, `ShareCertificate`),
 read through every `ConfigWrapper`. What such a config generates can change until `Transform`
 returns, so a wrapper of a consumer's own generates after it, or forwards both methods and holds
-nothing it generated before. A `ConfigWrapper` whose `Generate` changes the Ingress's TLS entries or
-adds cert-manager annotations is not seen through: it implements both methods itself.
+nothing it generated before. A `ConfigWrapper` whose `Generate` changes the Ingress's namespace or
+TLS entries, or adds cert-manager annotations, is not seen through: it implements both methods itself.
 
 A library caller hands properties to `ComponentHandler.ToApplicationConfig`, `Transformer.Transform` and
 `Transformer.TransformWithPolicy`. It must not change memory it handed over, a pointee inside the properties

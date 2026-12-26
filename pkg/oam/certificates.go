@@ -34,8 +34,8 @@ type IngressCertificate struct {
 	// the platform's issuer: its certificate is its own, and nobody joins it.
 	OwnAnnotations bool
 	// Canary says that the Ingress is marked canary. One with neither a written
-	// SecretName nor other entries asks last, so that removing it moves no
-	// certificate.
+	// SecretName nor other entries asks after every Ingress that is none, so that
+	// removing it moves no certificate of those.
 	Canary bool
 	// Root says that the Ingress takes "/".
 	Root bool
@@ -46,8 +46,8 @@ type IngressCertificate struct {
 // CertificateSharer is implemented by a config that generates an Ingress with a
 // managed TLS entry. A config that wraps another one and is no ConfigWrapper
 // forwards both methods, or its Ingress keeps its certificate. A ConfigWrapper
-// is read through, so one whose Generate changes the Ingress's TLS entries or
-// adds cert-manager annotations implements both methods itself.
+// is read through, so one whose Generate changes the Ingress's namespace or TLS
+// entries, or adds cert-manager annotations, implements both methods itself.
 type CertificateSharer interface {
 	// ManagedCertificate returns the entry, and false where the Ingress has none
 	// that asks an issuer of the platform.
