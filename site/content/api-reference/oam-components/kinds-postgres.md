@@ -793,6 +793,17 @@ cluster's in-tree `barmanObjectStore` (`externalClusters[0].barmanObjectStore:
 removed (in-tree Barman Cloud, gone in CloudNativePG 1.31); use
 recovery.source`).
 
+**Behavior-changing**: a key a block does not read is refused, where it was
+dropped and the document built as without it (go-kure/launcher#2069). The blocks
+are `monitoring`, each `monitoring.customQueries` entry, `pooler`,
+`replication`, `replication.synchronous`, `postgresql`, `inheritedMetadata`,
+`affinity`, and each entry of `externalClusters`, `managedRoles`, `databases`
+and `databases[].extensions`. The refusal names the key and its path, for a
+null value and for a known key in another letter case too (`monitoring.Enabled`).
+A field CloudNativePG has and `postgresql` does not read, such as
+`managedRoles[].validUntil`, is refused the same way. `backup`, `recovery` and
+`bootstrap` refused unknown keys already.
+
 **Two object store paths are required**: `backup.objectStore.destinationPath`
 (go-kure/launcher#1001; until then `backup.destinationPath`, where another value
 of `backup` was set), and `recovery.source.objectStore.destinationPath` for an
