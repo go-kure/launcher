@@ -1537,9 +1537,8 @@ func boundsTraitTransformer(t *testing.T) *oam.Transformer {
 }
 
 // registerBoundsTrait loads the kind: Trait document whose spec is spec, registers it
-// on tr, and returns the schema the Transformer publishes for the trait and the trait as
-// it was loaded.
-func registerBoundsTrait(t *testing.T, tr *oam.Transformer, spec map[string]any) (map[string]oam.PropertySchema, *model.Trait) {
+// on tr, and returns the trait as it was loaded.
+func registerBoundsTrait(t *testing.T, tr *oam.Transformer, spec map[string]any) *model.Trait {
 	t.Helper()
 	spec["supports"] = []any{"*"}
 	doc, err := yaml.Marshal(map[string]any{
@@ -1558,7 +1557,7 @@ func registerBoundsTrait(t *testing.T, tr *oam.Transformer, spec map[string]any)
 	if err := model.NewRegistry(tr).RegisterTrait(tt); err != nil {
 		t.Fatalf("RegisterTrait: %v\n%s", err, doc)
 	}
-	return tr.HandlerSchemas().Traits[tt.Key()], tt
+	return tt
 }
 
 // boundsCarrier is a ConfigMap that takes the trait with the input properties props.
@@ -1689,10 +1688,13 @@ func TestBoundedBy_TraitDerived(t *testing.T) {
 
 			node := boundsNode(t, components, r.typ, r.path)
 			tr := boundsTraitTransformer(t)
-			published, loaded := registerBoundsTrait(t, tr, map[string]any{
+			loaded := registerBoundsTrait(t, tr, map[string]any{
 				"inputs":     map[string]any{boundsInput: boundsInputSchema(node)},
 				"components": []any{boundsPart(ids[r.typ].String(), props)},
 			})
+			// One trait's schema: the whole published set is costly to build per row, and
+			// TestBoundedBy_TraitUses reads a document trait through it.
+			published := tr.TraitPropertySchema(loaded.Key())
 			if got := published[boundsInput].BoundedBy; !slices.Equal(got, node.BoundedBy) || !slices.Contains(got, r.class) {
 				t.Fatalf("the trait publishes %v at its input, want %v, the classes the property declares, with %q", got, node.BoundedBy, r.class)
 			}
@@ -1802,7 +1804,9 @@ func TestBoundedBy_TraitUses(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			c.spec["inputs"] = map[string]any{boundsInput: c.input}
-			published, loaded := registerBoundsTrait(t, boundsTraitTransformer(t), c.spec)
+			tr := boundsTraitTransformer(t)
+			loaded := registerBoundsTrait(t, tr, c.spec)
+			published := tr.HandlerSchemas().Traits[loaded.Key()]
 			if got := published[boundsInput].BoundedBy; !slices.Equal(got, c.want) {
 				t.Errorf("the trait publishes %v at its input, want %v", got, c.want)
 			}
