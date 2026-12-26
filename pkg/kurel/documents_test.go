@@ -220,6 +220,42 @@ func TestBuild_PackageDocumentsOfAStreamInAnyEncoding(t *testing.T) {
 	}
 }
 
+// The directives of a document stand before its marker and go with it.
+func TestBuild_PackageDocumentWithDirectives(t *testing.T) {
+	tagged := func(name string) string {
+		return "%TAG !y! tag:yaml.org,2002:\n# the name\n---\n" +
+			strings.Replace(ownModel(name), "greeting: "+name, "greeting: !y!str "+name, 1)
+	}
+	for name, stream := range map[string]string{
+		"after another document":  ownPackage(greeter) + "...\n" + tagged("greeter.example.org"),
+		"before another document": tagged("greeter.example.org") + "...\n%YAML 1.1\n---\n" + ownPackage(greeter),
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, err := buildOwn(t, loadFiles(t, map[string]string{"package.yaml": stream}))
+			requireYAML(t, res, err, "greeting: greeter.example.org")
+		})
+	}
+}
+
+// A UTF-16 file that is cut off is no YAML, and still a broken package document
+// and not a data file.
+func TestLoad_BrokenUTF16DocumentRefused(t *testing.T) {
+	for name, order := range map[string]binary.ByteOrder{"little endian": binary.LittleEndian, "big endian": binary.BigEndian} {
+		t.Run(name, func(t *testing.T) {
+			units := utf16.Encode([]rune("\ufeff" + ownModel("greeter.example.org")))
+			data := make([]byte, 2*len(units))
+			for i, u := range units {
+				order.PutUint16(data[2*i:], u)
+			}
+			_, err := Load(context.Background(), fstest.MapFS{
+				"package.yaml": {Data: []byte(ownPackage(greeter))},
+				"m.yaml":       {Data: data[:len(data)-1]},
+			})
+			requireRefused(t, err, "m.yaml")
+		})
+	}
+}
+
 // A document with the path annotation is written again without it, so the name
 // of a refusal says that the line it gives is not one of the file.
 func TestBuild_PackageDocumentRefusalOfAnAnnotatedDocument(t *testing.T) {

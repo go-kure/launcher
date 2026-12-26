@@ -206,7 +206,7 @@ func (l *loader) read(name string, data []byte, stored bool) {
 	nodes, err := decodeStream(data)
 	if err != nil {
 		// A file that is no YAML is data, unless it is a broken package document.
-		if stored || bytes.Contains(data, []byte(kurelDomain)) {
+		if stored || bytes.Contains(utf8Stream(data), []byte(kurelDomain)) {
 			l.failErr(name, err.Error())
 			return
 		}
@@ -412,6 +412,16 @@ func documentSource(stream []byte, line int) []byte {
 			first = i
 		} else {
 			end = i
+			break
+		}
+	}
+	// The directives of the document stand before its marker, with blank lines and
+	// comments between.
+	for i := first - 1; i >= 0; i-- {
+		text := bytes.Trim(lines[i], " \t"+yamlBreaks)
+		if bytes.HasPrefix(lines[i], []byte("%")) {
+			first = i
+		} else if len(text) > 0 && text[0] != '#' {
 			break
 		}
 	}
