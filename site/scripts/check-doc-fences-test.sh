@@ -178,6 +178,9 @@ expect "build: a package is built as a package, its kind quoted and commented" 0
 sed 's/^kind: "Package"/"kind": Package/' "$WORK/build-package.md" >"$WORK/build-package-key.md"
 expect "build: a package is built as a package, its kind key quoted" 0 "checked build=1" build-package-key.md
 
+sed 's/^kind: "Package"/"kind" : Package/' "$WORK/build-package.md" >"$WORK/build-package-space.md"
+expect "build: a package is built as a package, a space before the colon" 0 "checked build=1" build-package-space.md
+
 # ── snippet and template modes ────────────────────────────────────────────────
 
 cat >"$WORK/snippet.md" <<'EOF'
