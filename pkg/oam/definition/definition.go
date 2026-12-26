@@ -717,16 +717,18 @@ func declaredProperties(node apiext.JSONSchemaProps, at depth) map[string]oam.Pr
 
 // nodeSchema publishes one node. An object is published open, declared fields or
 // not, so that pruning answers a field the CRD does not declare. A node of no
-// declared type (x-kubernetes-preserve-unknown-fields) accepts any value, a null
-// included below the top level, where the CRD validator takes one. Map values are
+// declared type (x-kubernetes-preserve-unknown-fields) accepts any value, and a
+// null too where it is deeper than a property and its list items. Map values are
 // published for an object, the only node the property check reads them on. A set is
 // published for a string, a boolean or an integer, without a null member: the CRD
 // validator compares a number with a set after converting it to the member's Go
-// type, so it takes 1.5 under [1], and refuses a null under any set.
+// type, so it takes 1.5 under [1], and refuses a null under any set. An integer set
+// with a member decoded as a float (one past int64) is left to it for that reason.
 func nodeSchema(p apiext.JSONSchemaProps, at depth) oam.PropertySchema {
 	untyped := p.Type == "" && !p.XIntOrString
 	s := oam.PropertySchema{Description: p.Description, Nullable: p.Nullable || untyped && at == deeper}
-	if p.Type == "string" || p.Type == "boolean" || p.Type == "integer" {
+	float := func(v apiext.JSON) bool { _, ok := any(v).(float64); return ok }
+	if p.Type == "string" || p.Type == "boolean" || p.Type == "integer" && !slices.ContainsFunc(p.Enum, float) {
 		for _, v := range p.Enum {
 			if any(v) != nil {
 				s.Enum = append(s.Enum, any(v))

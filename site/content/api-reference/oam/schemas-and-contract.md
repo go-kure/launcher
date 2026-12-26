@@ -251,7 +251,8 @@ the gate off, `Always` included. A null, a value that is not a string and a stri
 does not name use no gate. Like `Gate`, the key is rejected at the flat call site.
 
 `Nullable` (published as `nullable`) says a `null` written at a property is a value, not a key left out
-(go-kure/launcher#2069). A component definition sets it where its CRD says `nullable: true`.
+(go-kure/launcher#2069). A component definition sets it where its CRD says `nullable: true`, and at a
+node with no type below a property and its list items.
 
 A property may also say which refusals by the environment policy an authored value can
 cause: `BoundedBy` (published as `boundedBy`) lists

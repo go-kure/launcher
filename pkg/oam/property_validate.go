@@ -260,8 +260,9 @@ func declaredName(schema map[string]PropertySchema, key string, folds bool) (str
 // asDeclared returns props as the rules of which keys are set read it, and nothing
 // else reads it. Where folds and props writes a declared key in another letter
 // case, it is a copy that also holds that value under the declared key: the first
-// non-null spelling in sorted order, and never in place of a non-null value under
-// the declared one. Otherwise it is props itself.
+// spelling in sorted order that is given (isGiven: a value, or a null under a
+// Nullable key), and never in place of one given under the declared key. Otherwise
+// it is props itself.
 func asDeclared(schema map[string]PropertySchema, props map[string]any, folds bool) map[string]any {
 	if !folds {
 		return props
