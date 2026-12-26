@@ -160,26 +160,25 @@ var generatedSourceTypes = map[string]bool{
 // hoistableSource reports whether c alone qualifies as a generated source: a
 // Flux source a lowering rule emitted and ordered after nothing. Whether it is
 // one also takes a component a rule ordered after it, and it not being a
-// member of a sibling group (generatedSources, inheritOrder).
+// member of a sibling group (markGeneratedSources, inheritOrder).
 func hoistableSource(c *Component) bool {
 	return c.synthesized && generatedSourceTypes[c.Type] && len(c.orderAfter) == 0
 }
 
-// generatedSources marks, per entry, the generated sources: hoistable, not a
-// sibling group, and named in a rule's order by some component.
-func generatedSources(entries []componentEntry) []bool {
+// markGeneratedSources sets source[i] for each entry that is a generated source:
+// hoistable, not a sibling group, and named in a rule's order by some component.
+// The caller owns source, which keeps a transform from allocating it on the heap.
+func markGeneratedSources(entries []componentEntry, source []bool) {
 	after := make(map[string]bool)
 	for _, e := range entries {
 		for _, name := range e.ruleOrder() {
 			after[name] = true
 		}
 	}
-	source := make([]bool, len(entries))
 	for i, e := range entries {
 		c := e.component
 		source[i] = len(e.members) == 0 && hoistableSource(&c) && after[c.Name]
 	}
-	return source
 }
 
 // componentOrder is the order a document's components are applied in.
@@ -327,7 +326,8 @@ func orderComponents(entries []componentEntry, deps map[string][]string) (*compo
 	}
 
 	order := &componentOrder{}
-	source := generatedSources(entries)
+	source := make([]bool, len(entries))
+	markGeneratedSources(entries, source)
 	for i, e := range entries {
 		c := e.component
 		if !source[i] {
