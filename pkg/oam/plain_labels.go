@@ -37,13 +37,18 @@ type plainLabels struct {
 	ids map[string]string
 }
 
-// componentIDs is the ids of the components of app, by name.
+// componentIDs is the ids of the components of app, by name, nil where none has
+// one: every transform asks, and only a package build's components have ids.
 func componentIDs(app *Application) map[string]string {
-	ids := map[string]string{}
+	var ids map[string]string
 	for _, c := range app.Spec.Components {
-		if c.ID != "" {
-			ids[c.Name] = c.ID
+		if c.ID == "" {
+			continue
 		}
+		if ids == nil {
+			ids = map[string]string{}
+		}
+		ids[c.Name] = c.ID
 	}
 	return ids
 }
