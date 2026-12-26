@@ -1,0 +1,104 @@
+# Every value below a block that the oci, helm, cnpg-pooler and derived types
+# publish to full depth, with a null in maps and in optional fields.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: own-kinds
+  namespace: own-kinds
+spec:
+  components:
+    - name: artifact
+      type: oci
+      properties:
+        source:
+          url: oci://registry.example.com/org/artifact
+          secretRef:
+            name: registry-login
+          provider: generic
+          insecure: false
+          certSecretRef:
+            name: registry-ca
+          proxySecretRef:
+            name: registry-proxy
+          serviceAccountName: registry-puller
+        version: 1.2.3
+
+    - name: artifact-plain
+      type: oci
+      properties:
+        source:
+          url: oci://registry.example.com/org/plain
+          secretRef: null
+          certSecretRef: null
+          proxySecretRef: null
+        version: 1.2.3
+
+    - name: cache
+      type: helm
+      properties:
+        chart: redis
+        version: "18.6.1"
+        source:
+          url: https://charts.example.com/stable
+        valuesFrom:
+          - kind: ConfigMap
+            name: cache-values
+            valuesKey: redis.yaml
+            optional: true
+          - kind: Secret
+            name: cache-password
+            valuesKey: password
+            targetPath: auth.password
+            optional: false
+            literal: true
+          - kind: ConfigMap
+            name: cache-extra
+            valuesKey: null
+            targetPath: null
+            optional: null
+            literal: null
+        endpoints:
+          - name: redis
+            port: 6379
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: redis
+
+    - name: web
+      type: hardened-deployment
+      properties:
+        template:
+          spec:
+            containers:
+              - name: web
+                image: registry.example.com/org/web:1.2.3
+        labels:
+          team: platform
+          dropped: null
+        annotations:
+          example.com/note: kept
+          example.com/dropped: null
+
+    - name: web-tls
+      type: tls-certificate
+      properties:
+        dnsNames: [web.example.com]
+        issuerRef:
+          name: letsencrypt
+          kind: ClusterIssuer
+        labels:
+          team: platform
+          dropped: null
+        annotations: null
+
+    - name: pooler
+      type: cnpg-pooler
+      properties:
+        cluster:
+          name: database
+        pgbouncer: {}
+        template:
+          metadata:
+            name: pooler-pod
+            labels:
+              team: platform
