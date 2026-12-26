@@ -95,8 +95,8 @@ message names the class and the field. Another controller is one more word with 
 change.
 
 The same field guards the sign-in. Today a class with `auth` on another controller than ingress-nginx leaves the application
-open, with no error. With the field, `allowedGroups` stops the build where the class names no controller. So a profile whose
-IngressClass has `auth` must name its controller. The HTTPS redirect is written for a known controller; otherwise the build report says that it was left out.
+open, with no error. Once the sign-in follows the field, `allowedGroups` stops the build where the class names no controller. So a profile whose
+IngressClass has `auth` must name its controller. The HTTPS redirect is then written for a known controller; otherwise the build report says that it was left out.
 
 ### The ingress-nginx translation
 
@@ -116,7 +116,8 @@ alone, except step 1, which is two.
 1. `path`, with one check over the whole application, on the finished routes: `expose` is lowered one trait at a time, and a
    component model can add more. The check covers a path claimed twice, the sign-in report line, and
    one certificate per hostname. **Built.**
-2. The `controller` field of an IngressClass class, with the sign-in and the HTTPS redirect following it. **Not built.**
+2. The `controller` field of an IngressClass class, with the sign-in and the HTTPS redirect following it. The field is
+   **built**: it is accepted and checked, and changes no output. The sign-in and the redirect following it: **not built.**
 3. `redirectTo`. A Gateway rule without a backend gets the component's Service filled in today, and the Gateway API refuses a
    redirect beside a backend, so the build needs a way to say "no backend on purpose". **Not built.**
 4. `stripPath`. **Not built.**
@@ -145,7 +146,6 @@ Secret holds no certificate yet, the hostname has no valid one until it is issue
 
 ## To settle in the build
 
-- Step 2: the name of the `controller` field.
 - Step 3: an Ingress path must name a Service even when it only redirects; which one launcher names.
 - Step 3: that a certificate can still be proven over HTTP (`/.well-known/acme-challenge/`) on a hostname that redirects.
 - Step 4: the ingress-nginx patterns ignore upper and lower case, so `/API` also matches there and not on a Gateway.

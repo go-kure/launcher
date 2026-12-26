@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"sigs.k8s.io/yaml"
+
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
@@ -142,6 +144,68 @@ func TestExposeClass_Ingress(t *testing.T) {
 				t.Errorf("unexpected warning: %s", warnings)
 			}
 		})
+	}
+}
+
+// A class that names its controller gives the Ingress, with TLS and sign-in,
+// that the same class gave before the field existed (go-kure/launcher#2168).
+func TestExposeClass_IngressController(t *testing.T) {
+	const want = `apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/auth-response-headers: X-User,X-Email
+    nginx.ingress.kubernetes.io/auth-signin: https://auth.example.com/oauth2/start
+    nginx.ingress.kubernetes.io/auth-url: https://auth.example.com/oauth2/auth?allowed_groups=admins,devs
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  labels:
+    launcher.gokure.dev/application: my-app
+    launcher.gokure.dev/component: frontend
+    launcher.gokure.dev/part: frontend
+  name: frontend
+  namespace: default
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: app.example.com
+    http:
+      paths:
+      - backend:
+          service:
+            name: frontend
+            port:
+              number: 8080
+        path: /
+        pathType: Prefix
+  tls:
+  - hosts:
+    - app.example.com
+    secretName: frontend-tls
+`
+	named := strings.Replace(nginxClass, "serves: [public],", "serves: [public], controller: ingress-nginx,", 1)
+	docs, warnings := buildExpose(t, exposeTrait("hostnames: [app.example.com], allowedGroups: [admins, devs]"),
+		classProfileHead+"  classes:\n"+named+officeGateway+issuers)
+	got, err := yaml.Marshal(docOfKind(docs, "Ingress", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != want {
+		t.Errorf("Ingress =\n%s\nwant\n%s", got, want)
+	}
+	if warnings != "" {
+		t.Errorf("unexpected warning: %s", warnings)
+	}
+}
+
+// Classes a Go caller passes in are held to the same words as a profile's.
+func TestExposeClass_UnknownControllerFromACaller(t *testing.T) {
+	_, err := transformClass(t, exposeTrait("hostnames: [app.example.com]"), oam.TransformContext{Classes: []oam.ClusterClass{
+		{Name: "web", Type: "networking.k8s.io/v1/IngressClass", Default: true, Controller: "traefik"},
+	}})
+	if err == nil || !strings.Contains(err.Error(), "spec.classes[0].controller") {
+		t.Fatalf("error = %v, want a refusal of spec.classes[0].controller", err)
 	}
 }
 

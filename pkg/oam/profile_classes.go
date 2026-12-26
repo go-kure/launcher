@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -36,6 +37,13 @@ const (
 // stores a NetworkPolicy whether or not anything enforces it.
 const networkPolicyKind = "networking.k8s.io/v1/NetworkPolicy"
 
+// IngressControllerNginx is the word of the Kubernetes project ingress-nginx in
+// the `controller` of an IngressClass class.
+const IngressControllerNginx = "ingress-nginx"
+
+// ingressControllers are the words a class's `controller` may be.
+var ingressControllers = []string{IngressControllerNginx}
+
 // classType is what one API kind allows a class to state.
 type classType struct {
 	kind string
@@ -50,7 +58,7 @@ func classTypes() []classType {
 	return []classType{
 		{storageClassKind, "storage", nil},
 		{gatewayKind, "route", []string{"namespace", "tls", "hostnames", "preferred", "trafficFrom"}},
-		{ingressClassKind, "route", []string{"hostnames", "preferred", "trafficFrom", "auth"}},
+		{ingressClassKind, "route", []string{"hostnames", "preferred", "trafficFrom", "auth", "controller"}},
 		{clusterIssuerKind, "issuer", []string{"zones"}},
 		{clusterSecretStoreKind, "store", []string{"keyPattern"}},
 		{volumeSnapshotKind, "snapshot", []string{"copyStorageClass"}},
@@ -160,6 +168,14 @@ func validateClusterClasses(classes []ClusterClass) error {
 		if err := validateClusterAuth(at+".auth", c.Auth); err != nil {
 			return err
 		}
+		if c.Controller != "" && !slices.Contains(ingressControllers, c.Controller) {
+			if c.Controller == "nginx" {
+				return refuse("controller", "%q is not one launcher knows: write %q for the Kubernetes project of that name; "+
+					"the NGINX Ingress Controller of F5 is another program with other settings", c.Controller, IngressControllerNginx)
+			}
+			return refuse("controller", "%q is not one launcher knows: write %q, or leave the key out",
+				c.Controller, IngressControllerNginx)
+		}
 		if err := checkKeyPattern(c.KeyPattern); err != nil {
 			return refuse("keyPattern", "%v", err)
 		}
@@ -216,6 +232,7 @@ func (c ClusterClass) settings() []string {
 		{"zones", c.Zones != nil},
 		{"keyPattern", c.KeyPattern != ""},
 		{"auth", c.Auth != nil},
+		{"controller", c.Controller != ""},
 		{"copyStorageClass", c.CopyStorageClass != ""},
 	} {
 		if s.written {
@@ -394,14 +411,15 @@ func checkKeyPattern(pattern string) error {
 	return nil
 }
 
-// refuseEmptySettings refuses a keyPattern or a copyStorageClass written empty,
-// which the typed decode reads as one left out.
+// refuseEmptySettings refuses a keyPattern, a copyStorageClass or a controller
+// written empty, which the typed decode reads as one left out.
 func refuseEmptySettings(data []byte) error {
 	var written struct {
 		Spec struct {
 			Classes []struct {
 				KeyPattern       *string `yaml:"keyPattern"`
 				CopyStorageClass *string `yaml:"copyStorageClass"`
+				Controller       *string `yaml:"controller"`
 			} `yaml:"classes"`
 		} `yaml:"spec"`
 	}
@@ -415,6 +433,7 @@ func refuseEmptySettings(data []byte) error {
 		}{
 			{"keyPattern", "a pattern", c.KeyPattern},
 			{"copyStorageClass", "a StorageClass of the profile", c.CopyStorageClass},
+			{"controller", strconv.Quote(IngressControllerNginx), c.Controller},
 		} {
 			if setting.value != nil && *setting.value == "" {
 				field := fmt.Sprintf("spec.classes[%d].%s", i, setting.name)
@@ -502,6 +521,9 @@ type ClusterClass struct {
 	// ingress-nginx controller: with another controller the application stays
 	// open.
 	Auth *ClusterAuth `yaml:"auth,omitempty" json:"auth,omitempty"`
+	// Controller names the program behind an IngressClass:
+	// IngressControllerNginx, or empty. It is checked, and no rule reads it yet.
+	Controller string `yaml:"controller,omitempty" json:"controller,omitempty"`
 	// CopyStorageClass is the name of the StorageClass, listed in the same
 	// profile, that a point-in-time copy takes beside this VolumeSnapshotClass.
 	CopyStorageClass string `yaml:"copyStorageClass,omitempty" json:"copyStorageClass,omitempty"`

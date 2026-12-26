@@ -108,6 +108,13 @@ func TestParseClusterProfile_Refusals(t *testing.T) {
 		{"auth with an unknown key", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x', allowedGroups: [a]}}]", "", "field allowedGroups not found"},
 		{"null auth", "classes: [{name: a, type: " + icType + ", auth: null}]", "spec", nullRefusal},
 
+		{"controller launcher does not know", "classes: [{name: a, type: " + icType + ", controller: traefik}]", "spec.classes[0].controller", `write "ingress-nginx"`},
+		{"controller of another program named nginx", "classes: [{name: a, type: " + icType + ", controller: nginx}]", "spec.classes[0].controller", "F5"},
+		{"controller in another case", "classes: [{name: a, type: " + icType + ", controller: Ingress-Nginx}]", "spec.classes[0].controller", "not one launcher knows"},
+		{"controller on a Gateway", "classes: [{name: a, " + gwOK + ", controller: ingress-nginx}]", "spec.classes[0].controller", "takes no controller"},
+		{"empty controller", "classes: [{name: a, type: " + icType + ", controller: ''}]", "spec.classes[0].controller", "leave the key out"},
+		{"null controller", "classes: [{name: a, type: " + icType + ", controller: null}]", "spec", nullRefusal},
+
 		{"networkPolicies unknown value", "networkPolicies: enforced", "spec.networkPolicies", `"unenforced"`},
 		{"unenforced beside the entry", "apis: [networking.k8s.io/v1/NetworkPolicy]\nnetworkPolicies: unenforced", "spec.networkPolicies", "contradict"},
 
@@ -192,10 +199,11 @@ func TestParseClusterProfile_Accepted(t *testing.T) {
 			"{name: b, type: " + issuerType + ", serves: [public, internal]}]",
 		"one alias for a Gateway and an IngressClass": "classes: [{name: a, " + gwOK + ", serves: [public]}, " +
 			"{name: a, type: " + icType + ", serves: [public]}]",
-		"an empty trafficFrom on a class": "classes: [{name: a, type: " + icType + ", trafficFrom: []}]",
-		"an IngressClass with a domain":   "classes: [{name: a, type: " + icType + ", hostnames: ['*.example.com'], preferred: '*.example.com'}]",
-		"a listener with no hostname":     "classes: [{name: a, " + gwOK + ", hostnames: ['*']}]",
-		"an IngressClass with sign-in":    "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/oauth2/auth', signinURL: 'https://a.example.com/oauth2/start?rd=$escaped_request_uri', responseHeaders: [X-User, X-Email]}}]",
+		"an empty trafficFrom on a class":   "classes: [{name: a, type: " + icType + ", trafficFrom: []}]",
+		"an IngressClass with a controller": "classes: [{name: a, type: " + icType + ", controller: ingress-nginx}]",
+		"an IngressClass with a domain":     "classes: [{name: a, type: " + icType + ", hostnames: ['*.example.com'], preferred: '*.example.com'}]",
+		"a listener with no hostname":       "classes: [{name: a, " + gwOK + ", hostnames: ['*']}]",
+		"an IngressClass with sign-in":      "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/oauth2/auth', signinURL: 'https://a.example.com/oauth2/start?rd=$escaped_request_uri', responseHeaders: [X-User, X-Email]}}]",
 		// The controller fills its own variables, and the sign-in page may be
 		// on the application's host.
 		"an IngressClass with a variable":   "classes: [{name: a, type: " + icType + ", auth: {url: 'https://$host/oauth2/auth', signinURL: '/oauth2/start?rd=$escaped_request_uri', responseHeaders: [X_User]}}]",
