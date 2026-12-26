@@ -113,6 +113,8 @@ func TestParseClusterProfile_Refusals(t *testing.T) {
 		{"controller in another case", "classes: [{name: a, type: " + icType + ", controller: Ingress-Nginx}]", "spec.classes[0].controller", "not one launcher knows"},
 		{"controller on a Gateway", "classes: [{name: a, " + gwOK + ", controller: ingress-nginx}]", "spec.classes[0].controller", "takes no controller"},
 		{"empty controller", "classes: [{name: a, type: " + icType + ", controller: ''}]", "spec.classes[0].controller", "leave the key out"},
+		// The class takes no controller, so the message must not offer a value without saying where.
+		{"empty controller on a Gateway", "classes: [{name: a, " + gwOK + ", controller: ''}]", "spec.classes[0].controller", `"ingress-nginx" on an IngressClass`},
 		{"null controller", "classes: [{name: a, type: " + icType + ", controller: null}]", "spec", nullRefusal},
 
 		{"networkPolicies unknown value", "networkPolicies: enforced", "spec.networkPolicies", `"unenforced"`},

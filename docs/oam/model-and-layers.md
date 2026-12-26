@@ -98,7 +98,6 @@ spec:
   classes:
     - name: traefik
       type: networking.k8s.io/v1/IngressClass
-      controller: ingress-nginx
       default: true
       serves: [public]
 ```
