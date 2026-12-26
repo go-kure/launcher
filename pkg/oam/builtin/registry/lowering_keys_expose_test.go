@@ -300,7 +300,6 @@ func TestLoweringKeys_ExposeKeyWithNoPlaceReachesNoTrait(t *testing.T) {
 		"ingress":   {"stripPath"},
 	}
 	for _, trait := range exposeRoutes {
-		base := map[string]any{"hostnames": []any{"a.example.org"}}
 		var refused []string
 		for _, key := range slices.Sorted(maps.Keys(keys)) {
 			if len(exposePlaces(keys[key], trait)) != 0 {
@@ -311,16 +310,19 @@ func TestLoweringKeys_ExposeKeyWithNoPlaceReachesNoTrait(t *testing.T) {
 			if len(variants) == 0 {
 				t.Fatalf("no variant gives a value for %q", key)
 			}
-			with := maps.Clone(base)
+			// What the key needs beside it stands on both sides, as path does for
+			// stripPath: without it a missing path would be refused, not the class.
+			from := variants[0].base
+			with := maps.Clone(from)
 			with[key] = variants[0].value
 			got, err := lowerExpose(t, with, exposeClasses(trait))
 			if err != nil {
 				refused = append(refused, key)
 				continue
 			}
-			plain, err := lowerExpose(t, base, exposeClasses(trait))
+			plain, err := lowerExpose(t, from, exposeClasses(trait))
 			if err != nil {
-				t.Fatalf("LowerTrait(%v): %v", base, err)
+				t.Fatalf("LowerTrait(%v): %v", from, err)
 			}
 			if !reflect.DeepEqual(got.Traits[0].Properties, plain.Traits[0].Properties) {
 				t.Errorf("%s: %q has no place and changes the emitted trait: %v", trait, key, got.Traits[0].Properties)
