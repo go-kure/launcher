@@ -1266,6 +1266,7 @@ func affinityTermFields(segments []string) map[string]any {
 // package's source first. What the walk does not seek is stated at
 // labelSelectorKinds.
 func TestLabelSelectorKinds_CoverEverySelector(t *testing.T) {
+	t.Parallel()
 	sites := strictDecodeSites(t)
 	if got, want := slices.Sorted(maps.Keys(sites)), slices.Sorted(maps.Keys(strictlyDecodedTypes)); !slices.Equal(got, want) {
 		t.Fatalf("the package's strict decodes are of %v\nstrictlyDecodedTypes lists     %v", got, want)

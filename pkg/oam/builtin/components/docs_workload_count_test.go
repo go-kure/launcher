@@ -48,6 +48,7 @@ var spelledNumbers = map[string]int{
 // package, so the next kind fails the suite at each site
 // it did not reach instead of shipping a document that contradicts itself.
 func TestDocs_WorkloadKindCountIsCurrent(t *testing.T) {
+	t.Parallel()
 	want := len(workloadKinds)
 
 	// The README is an overview. Its sections and entries live in the part pages.

@@ -1333,6 +1333,7 @@ func renderRequiredWritten(members []pinMember) []byte {
 // dependency, run it once with UPDATE_REQUIRED_WRITTEN_PIN=1: it writes the
 // file and compares nothing, so it is refused where CI is set.
 func TestKindComponents_RequiredWrittenNotRefused(t *testing.T) {
+	t.Parallel()
 	update := os.Getenv(requiredWrittenPinUpdate) == "1"
 	if update && os.Getenv("CI") != "" {
 		t.Fatalf("%s=1 rewrites %s and compares nothing; it is refused where CI is set", requiredWrittenPinUpdate, requiredWrittenPinFile)

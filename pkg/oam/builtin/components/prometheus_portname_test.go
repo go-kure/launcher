@@ -156,6 +156,7 @@ func (s promShape) refusals() []string {
 // exactly where the model of the pod (promShape.refusals) says a reader reaches
 // no port or the wrong one, or the API refuses the container.
 func TestPrometheus_PortNameMatrix(t *testing.T) {
+	t.Parallel()
 	h := &components.PrometheusHandler{}
 	var rows []promShape
 	for _, listenLocal := range []bool{false, true} {

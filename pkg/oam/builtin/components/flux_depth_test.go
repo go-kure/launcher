@@ -287,6 +287,7 @@ func outcome(kind string, props map[string]any, checked bool) (built string, che
 // A null or empty entry of a map of strings builds as it did before the map was
 // published: dropped from a selector it would select every namespace.
 func TestDepth_MapEntriesBuildAsWritten(t *testing.T) {
+	t.Parallel()
 	compared, built := 0, 0
 	for _, kind := range depthKinds(t) {
 		schema := registry.ComponentHandlers()[kind].(oam.PropertySchemaProvider).PropertySchema()
@@ -511,6 +512,7 @@ var nullRefusedWith = map[string]string{
 // builds, and does not change what it builds. The inert fields of a HelmChart
 // template are the exception, held by TestFluxDepth_InertChartFields.
 func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
+	t.Parallel()
 	chartBases := []func() map[string]any{
 		func() map[string]any {
 			return map[string]any{"chart": map[string]any{"spec": map[string]any{"chart": "c", "sourceRef": map[string]any{"kind": "HelmRepository", "name": "r"}}}}
