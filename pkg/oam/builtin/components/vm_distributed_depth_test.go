@@ -81,8 +81,9 @@ func TestDistributedKinds_BuildAHugeInteger(t *testing.T) {
 	}
 }
 
-// The schema check refuses these, in its own words: the first two where the decode
-// refused them, the last where only the API server did, by the set of its CRD.
+// The schema check refuses these, in its own words. The decode refused the null
+// list element and the string for an integer; the value outside the set of
+// trafficMode built, and only the API server refused it.
 func TestDistributedKinds_RefuseAtTheSchemaCheck(t *testing.T) {
 	for _, f := range vmDistributedFamilies {
 		for name, tc := range map[string]struct{ doc, want string }{
