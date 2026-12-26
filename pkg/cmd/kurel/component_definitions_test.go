@@ -135,7 +135,7 @@ func TestBuildCommand_ComponentDefinitionRefusals(t *testing.T) {
 		{"wrong type", editIn(t, "app.yaml", "parallelism: 4", "parallelism: many"), "parallelism"},
 		{"wrong type in an array element", editIn(t, "app.yaml", "value: yesterday", "value: 7"), "properties.env[0].value"},
 		{"missing required field", editIn(t, "app.yaml", "      image: registry.example.com/reports:1.4.2\n", ""), "image"},
-		{"value outside the enum", editIn(t, "app.yaml", "mode: batch", "mode: cobol"), "properties.mode"},
+		{"value outside the enum", editIn(t, "app.yaml", "mode: batch", "mode: cobol"), "spec.mode"},
 		{"value outside a bound", editIn(t, "app.yaml", "parallelism: 4", "parallelism: 100"), "spec.parallelism"},
 		{"digest mismatch", editIn(t, "definitions/batchjob.yaml", "sha256: cfb6", "sha256: 0fb6"), "the definition pins"},
 		{"changed CRD under an old pin", editIn(t, "definitions/crds/batchjob.yaml", "maximum: 64", "maximum: 640"), "the definition pins"},
