@@ -26,13 +26,18 @@ import (
 // and the exclusive groups it publishes (go-kure/launcher#1711), and the
 // `derived` mark of each property it computes (go-kure/launcher#1956).
 func TestPostgresqlRule_PropertySchemaUnchanged(t *testing.T) {
-	want, err := os.ReadFile("testdata/postgresql-property-schema.json")
-	if err != nil {
-		t.Fatalf("reading the captured schema: %v", err)
-	}
 	got, err := json.MarshalIndent(components.PostgresqlRule{}.PropertySchema(), "", "  ")
 	if err != nil {
 		t.Fatalf("encoding the schema: %v", err)
+	}
+	if os.Getenv("UPDATE_GOLDEN") == "1" {
+		if err := os.WriteFile("testdata/postgresql-property-schema.json", append(got, '\n'), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile("testdata/postgresql-property-schema.json")
+	if err != nil {
+		t.Fatalf("reading the captured schema: %v", err)
 	}
 	if !bytes.Equal(append(got, '\n'), want) {
 		t.Error("the rule's schema differs from the one the former handler published")

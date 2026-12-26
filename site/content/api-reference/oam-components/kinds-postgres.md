@@ -449,6 +449,28 @@ refusing it is left to the cluster. A count that is not authored is still 3
 `instances: 0` got one pod before and gets none now (the
 `postgresql-bootstrap-external` fixture shows it).
 
+### The published schema
+
+The `postgresql` schema publishes each block to its full depth
+(go-kure/launcher#2069): the keys the block reads, with types, descriptions,
+required marks and fixed sets, and no other key. A consumer can build a form
+from it. Where a key means what a field of a CloudNativePG kind means, the text
+is that field's. The CA and credential references of both object stores,
+`endpointCA` and `s3Credentials`, are the `cnpg-objectstore` kind's, required
+marks included.
+
+The schema check runs before the build reads the values, so it now words the
+refusals: an unknown key is `unsupported field` with the list of allowed keys,
+and a wrong type, a value outside a set or a missing required field is reported
+by the schema's path.
+
+**Behavior-changing**: an `s3Credentials.sseCustomerKey` reference without `name`
+or `key`, in either object store, is refused (`"name" is required`), where the
+ObjectStore was written with the missing part empty. The ObjectStore CRD
+requires both, and `cnpg-objectstore` refused it already. A `name` or `key`
+written as `""` still passes and is written empty. Besides this and the keys a
+block does not read (under Validation), no value that built is refused.
+
 ### Outputs
 
 **A component lowering rule** (`PostgresqlRule`, `postgresql_lowering.go`), not
@@ -457,7 +479,9 @@ published schema is pinned byte for byte,
 `testdata/postgresql-property-schema.json`: the former handler's, with
 `poolerName` and `clusterObjectName` added and, since go-kure/launcher#1001,
 `backup` typed and the top-level `objectStore` and `objectStoreObjectName`
-removed, the store's name now `backup.objectStoreObjectName`) and emits the CNPG
+removed, the store's name now `backup.objectStoreObjectName`, and, since
+go-kure/launcher#2069, [every block declared key by key](#the-published-schema))
+and emits the CNPG
 kind components that build the same objects — a `cnpg-cluster` under the
 component's name, a `cnpg-objectstore` under the same name (one same-name
 sibling group) when `backup` is set, a `cnpg-pooler` `<name>-pooler` when
@@ -789,7 +813,7 @@ see (`pkg/oam`, "Name roles and the `Naming` hook").
 
 **Behavior-changing**: the former `bootstrap.recovery` is refused, whatever its
 value (`bootstrap.recovery: moved to recovery (…)`), and so is an external
-cluster's in-tree `barmanObjectStore` (`externalClusters[0].barmanObjectStore:
+cluster's in-tree `barmanObjectStore` (`externalClusters[].barmanObjectStore:
 removed (in-tree Barman Cloud, gone in CloudNativePG 1.31); use
 recovery.source`).
 

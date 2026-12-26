@@ -111,6 +111,10 @@ and so is a field marked required and left out. Build output does not change for
 still builds. Where a CRD puts no set on a field of a reused Kubernetes type (an affinity, a claim
 template, a Service template), none is published below it; the sets a kind listed before stay.
 
+`postgresql`, which lowers onto these kinds, publishes its own blocks to the full depth as well,
+with the keys it reads and no other
+([Kinds: PostgreSQL](kinds-postgres.md#the-published-schema)).
+
 Two places are not published to the full depth. A `cnpg-objectstore` declares no
 `configuration.serverName`: it refuses a non-empty one, and an empty one is not emitted. A `cnpg-pooler` declares its `template` as before, as
 an open object, which names neither `template.metadata.name` nor the pod fields the kind refuses

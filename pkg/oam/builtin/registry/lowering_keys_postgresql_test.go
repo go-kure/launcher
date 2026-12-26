@@ -54,13 +54,24 @@ func postgresqlKeyVariants() map[string][]keyVariant {
 		"storageSize":       onCluster("storage.size", map[string]any{"storageSize": "1Gi"}, "2Gi"),
 		"replicas":          onCluster("instances", none, 3),
 		"resources":         onCluster("resources", none, map[string]any{"requests": map[string]any{"cpu": "1"}, "limits": map[string]any{"cpu": "2"}}),
-		"inheritedMetadata": onCluster("inheritedMetadata", none, map[string]any{"labels": map[string]any{"team": "a"}}),
-		"monitoring":        onCluster("monitoring", none, map[string]any{"enabled": true}),
-		"affinity":          onCluster("affinity", none, map[string]any{"topologyKey": "topology.kubernetes.io/zone"}),
-		"postgresql":        onCluster("postgresql.parameters", none, map[string]any{"parameters": map[string]any{"max_connections": "200"}}),
-		"replication":       onCluster("postgresql.synchronous", none, map[string]any{"synchronous": map[string]any{"method": "any"}}),
-		"managedRoles":      onCluster("managed.roles", none, []any{map[string]any{"name": "reader"}}),
-		"externalClusters":  onCluster("externalClusters", none, []any{map[string]any{"name": "source"}}),
+		"inheritedMetadata": onCluster("inheritedMetadata", none, map[string]any{"labels": map[string]any{"team": "a"}, "annotations": map[string]any{"note": "a"}}),
+		"monitoring": onCluster("monitoring", none, map[string]any{
+			"enabled": true, "customQueries": []any{map[string]any{"name": "queries", "key": "custom.yaml"}},
+		}),
+		"affinity": onCluster("affinity", none, map[string]any{
+			"enablePodAntiAffinity": false, "topologyKey": "topology.kubernetes.io/zone",
+			"podAntiAffinityType": "required", "nodeSelector": map[string]any{"disk": "ssd"},
+		}),
+		"postgresql":  onCluster("postgresql.parameters", none, map[string]any{"parameters": map[string]any{"max_connections": "200"}}),
+		"replication": onCluster("postgresql.synchronous", none, map[string]any{"synchronous": map[string]any{"method": "any"}}),
+		"managedRoles": onCluster("managed.roles", none, []any{map[string]any{
+			"name": "reader", "ensure": "absent", "login": true, "superuser": true, "createdb": true,
+			"createrole": true, "replication": true, "inherit": false, "connectionLimit": 5,
+			"passwordSecret": "reader-password", "comment": "reads", "inRoles": []any{"pg_monitor"},
+		}}),
+		"externalClusters": onCluster("externalClusters", none, []any{map[string]any{
+			"name": "source", "connectionParameters": map[string]any{"host": "db.example.com"},
+		}}),
 		"bootstrap": {
 			{name: "initdb", base: none, value: map[string]any{"initdb": map[string]any{"database": "shop", "owner": "shop"}},
 				moves: []reportedAt{clusterAt("bootstrap")}},
@@ -120,7 +131,7 @@ func postgresqlKeyVariants() map[string][]keyVariant {
 			name: "every setting",
 			base: map[string]any{"databases": databases},
 			value: []any{map[string]any{
-				"name": "shop", "owner": "shop", "ensure": "absent", "databaseReclaimPolicy": "delete",
+				"name": "shop", "owner": "shop", "objectName": "shop-database", "ensure": "absent", "databaseReclaimPolicy": "delete",
 				"extensions": []any{map[string]any{"name": "vector"}},
 			}},
 			moves: []reportedAt{

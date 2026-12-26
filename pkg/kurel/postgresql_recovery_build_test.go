@@ -246,7 +246,7 @@ func TestBuild_PostgresqlFormerRecoveryKeysAreRefused(t *testing.T) {
 		},
 		"externalClusters[].barmanObjectStore": {
 			"        externalClusters:\n          - name: origin\n            barmanObjectStore:\n              destinationPath: s3://bucket/origin/\n",
-			"externalClusters[0].barmanObjectStore: removed (in-tree Barman Cloud, gone in CloudNativePG 1.31); use recovery.source",
+			"externalClusters[].barmanObjectStore: removed (in-tree Barman Cloud, gone in CloudNativePG 1.31); use recovery.source",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

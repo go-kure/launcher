@@ -238,48 +238,30 @@ func (r PostgresqlRule) EndpointsNamed(component *oam.Component, lctx oam.Loweri
 	return eps, nil
 }
 
-// PropertySchema declares the postgresql component's top-level user-facing
-// properties. The CNPG-shaped sub-objects (pooler, bootstrap, databases, …)
-// are deep and K8s-adjacent, so they are kept open (AdditionalProperties)
-// rather than modeled field-by-field, so a database's `objectName` is declared
-// by no entry of its own. `backup` and `recovery` are the exceptions, declared
-// key by key (schemaPostgresqlBackup, schemaPostgresqlRecovery,
-// go-kure/launcher#1001). TestPostgresqlRule_PropertySchemaUnchanged pins it
-// byte for byte.
+// PropertySchema declares the postgresql component's user-facing properties at
+// every depth: each block publishes the keys the parser reads
+// (schemaPostgresqlBlocks, schemaPostgresqlBackup, schemaPostgresqlBootstrap,
+// schemaPostgresqlRecovery; go-kure/launcher#2069).
+// TestPostgresqlRule_PropertySchemaUnchanged pins it byte for byte.
 func (PostgresqlRule) PropertySchema() map[string]oam.PropertySchema {
-	// The CNPG-shaped sub-objects are kept open; each reuses the same open shape
-	// but carries its own description, so a per-key helper supplies the prose.
-	openObj := func(desc string) oam.PropertySchema {
-		return oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: desc}
-	}
-	openArr := func(desc, itemDesc string) oam.PropertySchema {
-		return oam.PropertySchema{
-			Type:        oam.PropertyTypeArray,
-			Description: desc,
-			Items:       &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: itemDesc},
-		}
-	}
+	return derivedSchema("postgresql", postgresqlSchema)
+}
+
+// postgresqlSchema builds PostgresqlRule's schema.
+func postgresqlSchema() map[string]oam.PropertySchema {
 	schema := map[string]oam.PropertySchema{
-		"provider":          {Type: oam.PropertyTypeString, Default: "cnpg", Enum: []any{"cnpg"}, Description: "Database provider (only cnpg is supported)."},
-		"version":           {Type: oam.PropertyTypeString, Default: "16", Description: "PostgreSQL major version for the cluster image. An empty string is refused; omit the property to take the default."},
-		"storageSize":       {Type: oam.PropertyTypeString, Default: "1Gi", Description: "Persistent storage size requested for each instance."},
-		"replicas":          {Type: oam.PropertyTypeInteger, Default: 1, Description: "Number of PostgreSQL instances in the cluster."},
-		"imageName":         {Type: oam.PropertyTypeString, Description: "Override for the container image (defaults to the CloudNativePG image for the version)."},
-		"resources":         schemaResources(false),
-		"backup":            schemaPostgresqlBackup(),
-		"monitoring":        openObj("Monitoring settings, including the PodMonitor toggle and custom queries."),
-		"pooler":            openObj("PgBouncer connection pooler settings (enabled, instances, type, poolMode, parameters, image). image is the PgBouncer image, by tag or digest; when omitted the operator chooses it, which a policy registry allowlist refuses."),
-		"poolerName":        {Type: oam.PropertyTypeString, Description: "Name of the generated Pooler, used as written (default: the component name followed by -pooler); a DNS-1123 label, since CloudNativePG names the Pooler's Service after it (one starting with a digit needs RelaxedServiceNameValidation on the cluster, the default from Kubernetes 1.36). Only with pooler.enabled: true."},
-		"bootstrap":         schemaPostgresqlBootstrap(),
-		"recovery":          schemaPostgresqlRecovery(),
-		"replication":       openObj("Synchronous replication settings (method, number, dataDurability)."),
-		"postgresql":        openObj("PostgreSQL server settings, including the parameters map."),
-		"inheritedMetadata": openObj("Labels and annotations propagated to the generated resources."),
-		"affinity":          openObj("Pod affinity and anti-affinity scheduling settings."),
-		"externalClusters":  openArr("External clusters a pg_basebackup bootstrap copies from, each a name and its connectionParameters. A recovery source is recovery.source.", "A single external cluster definition."),
-		"managedRoles":      openArr("Database roles created and reconciled by the operator.", "A single managed role definition."),
-		"databases":         openArr("Databases created and reconciled within the cluster.", "A single database definition."),
+		"provider":    {Type: oam.PropertyTypeString, Default: "cnpg", Enum: []any{"cnpg"}, Description: "Database provider (only cnpg is supported)."},
+		"version":     {Type: oam.PropertyTypeString, Default: "16", Description: "PostgreSQL major version for the cluster image. An empty string is refused; omit the property to take the default."},
+		"storageSize": {Type: oam.PropertyTypeString, Default: "1Gi", Description: "Persistent storage size requested for each instance."},
+		"replicas":    {Type: oam.PropertyTypeInteger, Default: 1, Description: "Number of PostgreSQL instances in the cluster."},
+		"imageName":   {Type: oam.PropertyTypeString, Description: "Override for the container image (defaults to the CloudNativePG image for the version)."},
+		"resources":   schemaResources(false),
+		"backup":      schemaPostgresqlBackup(),
+		"poolerName":  {Type: oam.PropertyTypeString, Description: "Name of the generated Pooler, used as written (default: the component name followed by -pooler); a DNS-1123 label, since CloudNativePG names the Pooler's Service after it (one starting with a digit needs RelaxedServiceNameValidation on the cluster, the default from Kubernetes 1.36). Only with pooler.enabled: true."},
+		"bootstrap":   schemaPostgresqlBootstrap(),
+		"recovery":    schemaPostgresqlRecovery(),
 	}
+	schemaPostgresqlBlocks(schema)
 	// The name of the Cluster (go-kure/launcher#787); the ObjectStore's is
 	// backup.objectStoreObjectName.
 	schema[postgresqlClusterNameProperty] = oam.PropertySchema{Type: oam.PropertyTypeString, Description: "Name of the generated Cluster, in place of the component name, used as written; a DNS-1035 label of at most 50 characters. The Pooler's, each Database's and each ScheduledBackup's reference to the Cluster and the endpoint selector follow it; the default names of the Pooler, the Databases and the ScheduledBackups keep the component name. CloudNativePG derives the Cluster's Services and Secrets from this name, and the default backup folder (backup.serverName) moves with it. Renaming an existing Cluster creates a new one: the old one is pruned with its data unless it is protected."}
@@ -287,6 +269,7 @@ func (PostgresqlRule) PropertySchema() map[string]oam.PropertySchema {
 		postgresqlClusterNameProperty:  "The component name.",
 		"poolerName":                   "<component>-pooler, with pooler.enabled.",
 		"backup.objectStoreObjectName": "The component name.",
+		"databases[].objectName":       "<component>-<name>, with the entry's name.",
 	}, map[string]string{
 		"imageName": "ghcr.io/cloudnative-pg/postgresql:<version>.",
 	})
@@ -623,7 +606,7 @@ func (PostgresqlRule) parseAt(component *oam.Component, level oam.ImageReference
 		// The in-tree Barman Cloud source is removed: it goes in CloudNativePG
 		// 1.31, and a recovery source is `recovery.source`.
 		if _, present := ecMap["barmanObjectStore"]; present {
-			return nil, errors.Errorf("%s.barmanObjectStore: removed (in-tree Barman Cloud, gone in CloudNativePG 1.31); use recovery.source", label)
+			return nil, errors.Errorf("%s.barmanObjectStore: %s", label, postgresqlBarmanObjectStoreRemoved)
 		}
 		if err := rejectUnknownKeys(ecMap, postgresqlExternalClusterKeys, label); err != nil {
 			return nil, err
@@ -1173,6 +1156,10 @@ func schemaPostgresqlBootstrap() oam.PropertySchema {
 // postgresqlBootstrapKeys are the keys the postgresql component reads under
 // bootstrap; `recovery` is refused with its replacement before this check.
 var postgresqlBootstrapKeys = []string{"initdb", "pg_basebackup"}
+
+// postgresqlBarmanObjectStoreRemoved is what an external cluster's in-tree
+// barmanObjectStore is refused with.
+const postgresqlBarmanObjectStoreRemoved = "removed (in-tree Barman Cloud, gone in CloudNativePG 1.31); use recovery.source"
 
 // postgresqlInitdbKeys are the keys read under bootstrap.initdb. CloudNativePG's
 // BootstrapInitDB has many more (secret, encoding, postInitSQL, import, …); each

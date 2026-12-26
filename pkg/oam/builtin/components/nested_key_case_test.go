@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
+	barmanapi "github.com/cloudnative-pg/barman-cloud/pkg/api"
 	helmv2 "github.com/fluxcd/helm-controller/api/v2"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
@@ -95,8 +96,21 @@ func TestNestedKeyCase_DerivedNodesOfAKind(t *testing.T) {
 	}
 }
 
-// nestedKeyOtherTypes names the Kubernetes spec type of each component with a
-// node that reads keys in any case and no row in enumKindTypes.
+// postgresqlDecodedProperties is the part of postgresql's properties that is
+// decoded into an API type: its two object stores.
+type postgresqlDecodedProperties struct {
+	Backup struct {
+		ObjectStore barmanapi.BarmanObjectStoreConfiguration `json:"objectStore"`
+	} `json:"backup"`
+	Recovery struct {
+		Source struct {
+			ObjectStore barmanapi.BarmanObjectStoreConfiguration `json:"objectStore"`
+		} `json:"source"`
+	} `json:"recovery"`
+}
+
+// nestedKeyOtherTypes names the type of each component with a node that reads
+// keys in any case and no row in enumKindTypes.
 var nestedKeyOtherTypes = map[string]reflect.Type{
 	"hardened-cronjob":     reflect.TypeFor[batchv1.CronJobSpec](),
 	"hardened-daemonset":   reflect.TypeFor[appsv1.DaemonSetSpec](),
@@ -104,6 +118,7 @@ var nestedKeyOtherTypes = map[string]reflect.Type{
 	"hardened-job":         reflect.TypeFor[batchv1.JobSpec](),
 	"hardened-statefulset": reflect.TypeFor[appsv1.StatefulSetSpec](),
 	"helm":                 reflect.TypeFor[helmv2.HelmReleaseSpec](),
+	"postgresql":           reflect.TypeFor[postgresqlDecodedProperties](),
 	"tls-certificate":      reflect.TypeFor[certv1.CertificateSpec](),
 	// The source objects of a volume are fields of corev1.Volume.
 	"webservice": reflect.TypeFor[corev1.PodSpec](),

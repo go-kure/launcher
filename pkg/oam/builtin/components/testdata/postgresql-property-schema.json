@@ -1,8 +1,34 @@
 {
   "affinity": {
     "type": "object",
-    "description": "Pod affinity and anti-affinity scheduling settings.",
-    "additionalProperties": true
+    "description": "Pod scheduling. Writing the block, empty included, switches pod anti-affinity on, unless enablePodAntiAffinity is false.",
+    "properties": {
+      "enablePodAntiAffinity": {
+        "type": "boolean",
+        "description": "Whether the instances repel each other. Default true where affinity is written."
+      },
+      "nodeSelector": {
+        "type": "object",
+        "description": "NodeSelector is map of key-value pairs used to define the nodes on which the pods can run. More info: https://kubernetes.io/docs/concepts/configuration/assign-pod-node/",
+        "additionalProperties": true,
+        "additionalPropertiesSchema": {
+          "type": "string",
+          "description": "The value of one key."
+        }
+      },
+      "podAntiAffinityType": {
+        "type": "string",
+        "description": "Whether the anti-affinity is a preference or a requirement. Default preferred.",
+        "enum": [
+          "preferred",
+          "required"
+        ]
+      },
+      "topologyKey": {
+        "type": "string",
+        "description": "The node label the anti-affinity spreads the instances over. Default kubernetes.io/hostname."
+      }
+    }
   },
   "backup": {
     "type": "object",
@@ -18,11 +44,21 @@
             "properties": {
               "compression": {
                 "type": "string",
-                "description": "Compression of the base backup: bzip2, gzip, lz4 or snappy. Unset, none."
+                "description": "Compression of the base backup: bzip2, gzip, lz4 or snappy. Unset, none.",
+                "enum": [
+                  "bzip2",
+                  "gzip",
+                  "lz4",
+                  "snappy"
+                ]
               },
               "encryption": {
                 "type": "string",
-                "description": "Server-side encryption: AES256 or aws:kms. Unset, the bucket's policy."
+                "description": "Server-side encryption: AES256 or aws:kms. Unset, the bucket's policy.",
+                "enum": [
+                  "AES256",
+                  "aws:kms"
+                ]
               },
               "immediateCheckpoint": {
                 "type": "boolean",
@@ -41,6 +77,18 @@
           "endpointCA": {
             "type": "object",
             "description": "The CA bundle the endpoint's TLS certificate is checked against: a reference to one key of a Secret in the namespace, {name, key}.",
+            "properties": {
+              "key": {
+                "type": "string",
+                "description": "The key to select",
+                "required": true
+              },
+              "name": {
+                "type": "string",
+                "description": "Name of the referent.",
+                "required": true
+              }
+            },
             "additionalProperties": true
           },
           "endpointURL": {
@@ -50,6 +98,97 @@
           "s3Credentials": {
             "type": "object",
             "description": "Required. Exactly one way to authenticate: accessKeyId and secretAccessKey, each a reference to one key of a Secret in the namespace, {name, key} (region and sessionToken, references alike, may be set beside them), or inheritFromIAMRole: true. Decoded strictly into the Barman Cloud S3Credentials type.",
+            "properties": {
+              "accessKeyId": {
+                "type": "object",
+                "description": "The reference to the access key id",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "description": "The key to select",
+                    "required": true
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Name of the referent.",
+                    "required": true
+                  }
+                },
+                "additionalProperties": true
+              },
+              "inheritFromIAMRole": {
+                "type": "boolean",
+                "description": "Use the role based authentication without providing explicitly the keys."
+              },
+              "region": {
+                "type": "object",
+                "description": "The reference to the secret containing the region name",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "description": "The key to select",
+                    "required": true
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Name of the referent.",
+                    "required": true
+                  }
+                },
+                "additionalProperties": true
+              },
+              "secretAccessKey": {
+                "type": "object",
+                "description": "The reference to the secret access key",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "description": "The key to select",
+                    "required": true
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Name of the referent.",
+                    "required": true
+                  }
+                },
+                "additionalProperties": true
+              },
+              "sessionToken": {
+                "type": "object",
+                "description": "The references to the session key",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "description": "The key to select",
+                    "required": true
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Name of the referent.",
+                    "required": true
+                  }
+                },
+                "additionalProperties": true
+              },
+              "sseCustomerKey": {
+                "type": "object",
+                "description": "Reference to the secret holding the key for Server-Side Encryption with Customer-provided keys (SSE-C): a base64-encoded 256-bit AES key. barman-cloud uses it to encrypt the objects it uploads and to read them back. Meant for S3-compatible providers that only support SSE-C (e.g. Hetzner Object Storage). Cannot be combined with `encryption`. Works with any authentication method.",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "description": "The key to select",
+                    "required": true
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Name of the referent.",
+                    "required": true
+                  }
+                },
+                "additionalProperties": true
+              }
+            },
             "additionalProperties": true
           },
           "wal": {
@@ -58,11 +197,23 @@
             "properties": {
               "compression": {
                 "type": "string",
-                "description": "Compression of each WAL file: bzip2, gzip, lz4, snappy, xz or zstd. Unset, none."
+                "description": "Compression of each WAL file: bzip2, gzip, lz4, snappy, xz or zstd. Unset, none.",
+                "enum": [
+                  "bzip2",
+                  "gzip",
+                  "lz4",
+                  "snappy",
+                  "xz",
+                  "zstd"
+                ]
               },
               "encryption": {
                 "type": "string",
-                "description": "Server-side encryption: AES256 or aws:kms. Unset, the bucket's policy."
+                "description": "Server-side encryption: AES256 or aws:kms. Unset, the bucket's policy.",
+                "enum": [
+                  "AES256",
+                  "aws:kms"
+                ]
               },
               "maxParallel": {
                 "type": "integer",
@@ -186,16 +337,87 @@
     "items": {
       "type": "object",
       "description": "A single database definition.",
-      "additionalProperties": true
+      "properties": {
+        "databaseReclaimPolicy": {
+          "type": "string",
+          "description": "What happens to the database when the Database object is deleted: retain or delete. The operator's default (retain) applies when omitted.",
+          "enum": [
+            "retain",
+            "delete"
+          ]
+        },
+        "ensure": {
+          "type": "string",
+          "description": "Whether the database is present or absent. The operator's default (present) applies when omitted.",
+          "enum": [
+            "present",
+            "absent"
+          ]
+        },
+        "extensions": {
+          "type": "array",
+          "description": "Extensions of the database.",
+          "items": {
+            "type": "object",
+            "description": "One extension.",
+            "properties": {
+              "ensure": {
+                "type": "string",
+                "description": "Specifies whether an object (e.g schema) should be present or absent in the database. If set to `present`, the object will be created if it does not exist. If set to `absent`, the extension/schema will be removed if it exists.",
+                "enum": [
+                  "present",
+                  "absent"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "description": "Name of the object (extension, schema, FDW, server)",
+                "required": true
+              }
+            }
+          }
+        },
+        "name": {
+          "type": "string",
+          "description": "Required. Name of the database inside PostgreSQL. postgres, template0 and template1 are reserved.",
+          "required": true
+        },
+        "objectName": {
+          "type": "string",
+          "description": "Name of the generated Database object, used as written. Default \u003ccomponent\u003e-\u003cname\u003e.",
+          "derived": "\u003ccomponent\u003e-\u003cname\u003e, with the entry's name.",
+          "derivedKind": "name"
+        },
+        "owner": {
+          "type": "string",
+          "description": "Required. Role that owns the database.",
+          "required": true
+        }
+      }
     }
   },
   "externalClusters": {
     "type": "array",
-    "description": "External clusters a pg_basebackup bootstrap copies from, each a name and its connectionParameters. A recovery source is recovery.source.",
+    "description": "External clusters a pg_basebackup bootstrap copies from. A recovery source is recovery.source.",
     "items": {
       "type": "object",
       "description": "A single external cluster definition.",
-      "additionalProperties": true
+      "properties": {
+        "connectionParameters": {
+          "type": "object",
+          "description": "The list of connection parameters, such as dbname, host, username, etc",
+          "additionalProperties": true,
+          "additionalPropertiesSchema": {
+            "type": "string",
+            "description": "The value of one key."
+          }
+        },
+        "name": {
+          "type": "string",
+          "description": "The server name, required",
+          "required": true
+        }
+      }
     }
   },
   "imageName": {
@@ -210,7 +432,26 @@
   "inheritedMetadata": {
     "type": "object",
     "description": "Labels and annotations propagated to the generated resources.",
-    "additionalProperties": true
+    "properties": {
+      "annotations": {
+        "type": "object",
+        "description": "Annotations set on every object the operator creates for the Cluster.",
+        "additionalProperties": true,
+        "additionalPropertiesSchema": {
+          "type": "string",
+          "description": "The value of one key."
+        }
+      },
+      "labels": {
+        "type": "object",
+        "description": "Labels set on every object the operator creates for the Cluster.",
+        "additionalProperties": true,
+        "additionalPropertiesSchema": {
+          "type": "string",
+          "description": "The value of one key."
+        }
+      }
+    }
   },
   "managedRoles": {
     "type": "array",
@@ -218,18 +459,140 @@
     "items": {
       "type": "object",
       "description": "A single managed role definition.",
-      "additionalProperties": true
+      "properties": {
+        "comment": {
+          "type": "string",
+          "description": "Description of the role"
+        },
+        "connectionLimit": {
+          "type": "integer",
+          "description": "How many concurrent connections the role may make, -1 for no limit. 0 is refused: set login: false. The operator's default (-1) applies when omitted."
+        },
+        "createdb": {
+          "type": "boolean",
+          "description": "When set to `true`, the role being defined will be allowed to create new databases. Specifying `false` (default) will deny a role the ability to create databases."
+        },
+        "createrole": {
+          "type": "boolean",
+          "description": "Whether the role will be permitted to create, alter, drop, comment on, change the security label for, and grant or revoke membership in other roles. Default is `false`."
+        },
+        "ensure": {
+          "type": "string",
+          "description": "Ensure the role is `present` or `absent` - defaults to \"present\"",
+          "enum": [
+            "present",
+            "absent"
+          ]
+        },
+        "inRoles": {
+          "type": "array",
+          "description": "List of one or more existing roles to which this role will be immediately added as a new member. Default empty. Changes to the list are applied to an existing role through `GRANT` and `REVOKE` statements, not only at role creation.",
+          "items": {
+            "type": "string",
+            "description": "One entry of the list."
+          }
+        },
+        "inherit": {
+          "type": "boolean",
+          "description": "Whether the role inherits the privileges of the roles it is a member of. The operator's default (true) applies when omitted."
+        },
+        "login": {
+          "type": "boolean",
+          "description": "Whether the role is allowed to log in. A role having the `login` attribute can be thought of as a user. Roles without this attribute are useful for managing database privileges, but are not users in the usual sense of the word. Default is `false`."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the role",
+          "required": true
+        },
+        "passwordSecret": {
+          "type": "string",
+          "description": "The name of the Secret in the namespace that holds the role's password."
+        },
+        "replication": {
+          "type": "boolean",
+          "description": "Whether a role is a replication role. A role must have this attribute (or be a superuser) in order to be able to connect to the server in replication mode (physical or logical replication) and in order to be able to create or drop replication slots. A role having the `replication` attribute is a very highly privileged role, and should only be used on roles actually used for replication."
+        },
+        "superuser": {
+          "type": "boolean",
+          "description": "Whether the role is a `superuser` who can override all access restrictions within the database - superuser status is dangerous and should be used only when really needed. You must yourself be a superuser to create a new superuser. Defaults is `false`."
+        }
+      }
     }
   },
   "monitoring": {
     "type": "object",
     "description": "Monitoring settings, including the PodMonitor toggle and custom queries.",
-    "additionalProperties": true
+    "properties": {
+      "customQueries": {
+        "type": "array",
+        "description": "Custom metric queries, each read from a key of a ConfigMap in the namespace.",
+        "items": {
+          "type": "object",
+          "description": "One set of queries.",
+          "properties": {
+            "key": {
+              "type": "string",
+              "description": "The key of the ConfigMap that holds them.",
+              "required": true
+            },
+            "name": {
+              "type": "string",
+              "description": "The name of the ConfigMap that holds the queries.",
+              "required": true
+            }
+          }
+        }
+      },
+      "enabled": {
+        "type": "boolean",
+        "description": "true, the Cluster's monitoring is built, with a PodMonitor. Required where customQueries holds an entry."
+      }
+    }
   },
   "pooler": {
     "type": "object",
-    "description": "PgBouncer connection pooler settings (enabled, instances, type, poolMode, parameters, image). image is the PgBouncer image, by tag or digest; when omitted the operator chooses it, which a policy registry allowlist refuses.",
-    "additionalProperties": true,
+    "description": "PgBouncer connection pooler settings. Where instances, type, poolMode or image is written, or parameters holds a value, enabled must be written.",
+    "properties": {
+      "enabled": {
+        "type": "boolean",
+        "description": "true, a Pooler is emitted in front of the Cluster."
+      },
+      "image": {
+        "type": "string",
+        "description": "The PgBouncer image, by tag or digest. When omitted the operator chooses it, which a policy registry allowlist refuses."
+      },
+      "instances": {
+        "type": "integer",
+        "description": "Number of PgBouncer pods. Default 3."
+      },
+      "parameters": {
+        "type": "object",
+        "description": "Additional parameters to be passed to PgBouncer - please check the CNPG documentation for a list of options you can configure",
+        "additionalProperties": true,
+        "additionalPropertiesSchema": {
+          "type": "string",
+          "description": "The value of one key."
+        }
+      },
+      "poolMode": {
+        "type": "string",
+        "description": "The pool mode. Default: `session`.",
+        "enum": [
+          "session",
+          "transaction",
+          "statement"
+        ]
+      },
+      "type": {
+        "type": "string",
+        "description": "Service the pooler forwards to. Default rw.",
+        "enum": [
+          "rw",
+          "ro"
+        ]
+      }
+    },
     "boundedBy": [
       "registry"
     ]
@@ -242,8 +605,18 @@
   },
   "postgresql": {
     "type": "object",
-    "description": "PostgreSQL server settings, including the parameters map.",
-    "additionalProperties": true
+    "description": "PostgreSQL server settings.",
+    "properties": {
+      "parameters": {
+        "type": "object",
+        "description": "PostgreSQL configuration options (postgresql.conf)",
+        "additionalProperties": true,
+        "additionalPropertiesSchema": {
+          "type": "string",
+          "description": "The value of one key."
+        }
+      }
+    }
   },
   "provider": {
     "type": "string",
@@ -291,11 +664,21 @@
                 "properties": {
                   "compression": {
                     "type": "string",
-                    "description": "Compression of the base backup: bzip2, gzip, lz4 or snappy. Unset, none."
+                    "description": "Compression of the base backup: bzip2, gzip, lz4 or snappy. Unset, none.",
+                    "enum": [
+                      "bzip2",
+                      "gzip",
+                      "lz4",
+                      "snappy"
+                    ]
                   },
                   "encryption": {
                     "type": "string",
-                    "description": "Server-side encryption: AES256 or aws:kms. Unset, the bucket's policy."
+                    "description": "Server-side encryption: AES256 or aws:kms. Unset, the bucket's policy.",
+                    "enum": [
+                      "AES256",
+                      "aws:kms"
+                    ]
                   },
                   "immediateCheckpoint": {
                     "type": "boolean",
@@ -314,6 +697,18 @@
               "endpointCA": {
                 "type": "object",
                 "description": "The CA bundle the endpoint's TLS certificate is checked against: a reference to one key of a Secret in the namespace, {name, key}.",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "description": "The key to select",
+                    "required": true
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Name of the referent.",
+                    "required": true
+                  }
+                },
                 "additionalProperties": true
               },
               "endpointURL": {
@@ -323,6 +718,97 @@
               "s3Credentials": {
                 "type": "object",
                 "description": "Required. Exactly one way to authenticate: accessKeyId and secretAccessKey, each a reference to one key of a Secret in the namespace, {name, key} (region and sessionToken, references alike, may be set beside them), or inheritFromIAMRole: true. Decoded strictly into the Barman Cloud S3Credentials type.",
+                "properties": {
+                  "accessKeyId": {
+                    "type": "object",
+                    "description": "The reference to the access key id",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "description": "The key to select",
+                        "required": true
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "Name of the referent.",
+                        "required": true
+                      }
+                    },
+                    "additionalProperties": true
+                  },
+                  "inheritFromIAMRole": {
+                    "type": "boolean",
+                    "description": "Use the role based authentication without providing explicitly the keys."
+                  },
+                  "region": {
+                    "type": "object",
+                    "description": "The reference to the secret containing the region name",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "description": "The key to select",
+                        "required": true
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "Name of the referent.",
+                        "required": true
+                      }
+                    },
+                    "additionalProperties": true
+                  },
+                  "secretAccessKey": {
+                    "type": "object",
+                    "description": "The reference to the secret access key",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "description": "The key to select",
+                        "required": true
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "Name of the referent.",
+                        "required": true
+                      }
+                    },
+                    "additionalProperties": true
+                  },
+                  "sessionToken": {
+                    "type": "object",
+                    "description": "The references to the session key",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "description": "The key to select",
+                        "required": true
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "Name of the referent.",
+                        "required": true
+                      }
+                    },
+                    "additionalProperties": true
+                  },
+                  "sseCustomerKey": {
+                    "type": "object",
+                    "description": "Reference to the secret holding the key for Server-Side Encryption with Customer-provided keys (SSE-C): a base64-encoded 256-bit AES key. barman-cloud uses it to encrypt the objects it uploads and to read them back. Meant for S3-compatible providers that only support SSE-C (e.g. Hetzner Object Storage). Cannot be combined with `encryption`. Works with any authentication method.",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "description": "The key to select",
+                        "required": true
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "Name of the referent.",
+                        "required": true
+                      }
+                    },
+                    "additionalProperties": true
+                  }
+                },
                 "additionalProperties": true
               },
               "wal": {
@@ -331,11 +817,23 @@
                 "properties": {
                   "compression": {
                     "type": "string",
-                    "description": "Compression of each WAL file: bzip2, gzip, lz4, snappy, xz or zstd. Unset, none."
+                    "description": "Compression of each WAL file: bzip2, gzip, lz4, snappy, xz or zstd. Unset, none.",
+                    "enum": [
+                      "bzip2",
+                      "gzip",
+                      "lz4",
+                      "snappy",
+                      "xz",
+                      "zstd"
+                    ]
                   },
                   "encryption": {
                     "type": "string",
-                    "description": "Server-side encryption: AES256 or aws:kms. Unset, the bucket's policy."
+                    "description": "Server-side encryption: AES256 or aws:kms. Unset, the bucket's policy.",
+                    "enum": [
+                      "AES256",
+                      "aws:kms"
+                    ]
                   },
                   "maxParallel": {
                     "type": "integer",
@@ -426,8 +924,36 @@
   },
   "replication": {
     "type": "object",
-    "description": "Synchronous replication settings (method, number, dataDurability).",
-    "additionalProperties": true
+    "description": "Replication settings.",
+    "properties": {
+      "synchronous": {
+        "type": "object",
+        "description": "Synchronous replication.",
+        "properties": {
+          "dataDurability": {
+            "type": "string",
+            "description": "If set to \"required\", data durability is strictly enforced. Write operations with synchronous commit settings (`on`, `remote_write`, or `remote_apply`) will block if there are insufficient healthy replicas, ensuring data persistence.",
+            "enum": [
+              "required",
+              "preferred"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "description": "How the synchronous standbys are chosen: any (quorum-based) or first (priority-based).",
+            "required": true,
+            "enum": [
+              "any",
+              "first"
+            ]
+          },
+          "number": {
+            "type": "integer",
+            "description": "Number of synchronous standbys, 0 or more. Default 1."
+          }
+        }
+      }
+    }
   },
   "resources": {
     "type": "object",
