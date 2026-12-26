@@ -1,7 +1,9 @@
 package oam_test
 
 import (
+	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -249,6 +251,28 @@ func TestResolveParameters_StructuredDefault(t *testing.T) {
 	}
 }
 
+// shape is a YAML document's maps, lists and scalar texts, whatever their style
+// and tag.
+func shape(t *testing.T, data []byte) string {
+	t.Helper()
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("not valid YAML: %v\n%s", err, data)
+	}
+	var walk func(n *yaml.Node) string
+	walk = func(n *yaml.Node) string {
+		if n.Kind == yaml.ScalarNode {
+			return strconv.Quote(n.Value)
+		}
+		parts := make([]string, len(n.Content))
+		for i, c := range n.Content {
+			parts[i] = walk(c)
+		}
+		return fmt.Sprintf("%d(%s)", n.Kind, strings.Join(parts, " "))
+	}
+	return walk(&doc)
+}
+
 // A time in an array or object parameter keeps its written offset, as a value and
 // as a key, supplied or a default, in a block and in a flow mapping, whatever the
 // zone of the process.
@@ -273,13 +297,17 @@ func TestResolveParameters_StructuredValueKeepsATimeAsWritten(t *testing.T) {
 				}
 				schema := []oam.ParameterDecl{{Name: "p", PropertySchema: oam.PropertySchema{Type: typ}}}
 				withDefault := []oam.ParameterDecl{{Name: "p", PropertySchema: oam.PropertySchema{Type: typ, Default: supplied}}}
-				for _, tmpl := range []string{"x: ${p}\n", `x: {y: "${p}"}` + "\n"} {
+				for tmpl, want := range map[string]string{
+					"x: ${p}\n":             "x: " + value,
+					`x: {y: "${p}"}` + "\n": "x: {y: " + value + "}",
+				} {
 					for from, out := range map[string][]byte{
 						"supplied": resolveOK(t, tmpl, schema, map[string]any{"p": supplied}),
 						"default":  resolveOK(t, tmpl, withDefault, nil),
 					} {
-						if !strings.Contains(string(out), written) {
-							t.Errorf("%s, %s %s in %q: the offset of %s is lost:\n%s", zone, from, typ, tmpl, value, out)
+						// The same maps and lists, and every scalar as it is written.
+						if got := shape(t, out); got != shape(t, []byte(want)) {
+							t.Errorf("%s, %s %s in %q gives %s, want %s", zone, from, typ, tmpl, got, shape(t, []byte(want)))
 						}
 					}
 				}

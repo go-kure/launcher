@@ -51,9 +51,11 @@ How values and `--set` are read is in the library README,
 - `omitted: …` for each peer a generated NetworkPolicy left out;
 - `warning: …`, which names each generated NetworkPolicy left out whole, with the reason.
 
-The report holds no value of a secret. A Secret's description is printed as the package words it,
-expressions expanded, so a package must not put a secret input into one. The manifests do hold the
-values that the package or the inputs give a `secret` component or an s3-access credential.
+The report holds no value of a secret. A Secret's description is the package's text with its
+expressions expanded: where it holds a value that the build writes into a Secret, the line says that
+the description is left out. A value that the package changes first (encoded, cut, joined from parts)
+is not recognised. The manifests do hold the values that the package or the inputs give a `secret`
+component or an s3-access credential.
 
 **A build that fails** exits with 1, writes nothing to stdout and leaves the file of `-f` as it was.
 Only a stdout that cannot be written, such as a full disk behind a redirect, can leave part of the

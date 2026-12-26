@@ -99,6 +99,11 @@ func runBuild(cmd *cobra.Command, dir string, opts *buildOptions) error {
 	if err != nil {
 		return err
 	}
+	// Read before anything is written, so that a refusal here writes nothing.
+	secrets, err := secretValues(res.YAML)
+	if err != nil {
+		return err
+	}
 
 	if toFile {
 		// No objects give an empty file, never an earlier build's content.
@@ -109,7 +114,7 @@ func runBuild(cmd *cobra.Command, dir string, opts *buildOptions) error {
 		return errors.Wrap(err, "writing to stdout")
 	}
 
-	printReport(cmd.ErrOrStderr(), res)
+	printReport(cmd.ErrOrStderr(), res, secrets)
 	return nil
 }
 

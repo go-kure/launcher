@@ -1,24 +1,30 @@
 package kurel
 
 import (
+	"bytes"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
 
+	"gopkg.in/yaml.v3"
+
+	"github.com/go-kure/launcher/pkg/errors"
 	libkurel "github.com/go-kure/launcher/pkg/kurel"
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
 // printReport writes to w what a person has to know of a build that succeeded.
-// The report holds no value of a Secret; a Secret's description is the package
-// author's text and is printed as the package words it.
-func printReport(w io.Writer, res *libkurel.BuildResult) {
+// The report holds no value of a Secret, but a Secret's description is the
+// package author's text: secrets is what the build writes into its Secrets,
+// which no line may repeat.
+func printReport(w io.Writer, res *libkurel.BuildResult, secrets []string) {
 	report := res.Report
 	if report.NamespaceDefaulted {
 		printf(w, "namespace %q: no -n given\n", report.Namespace)
 	}
-	printSecrets(w, report.Secrets)
+	printSecrets(w, report.Secrets, secrets)
 	printFindings(w, "", report)
 	if len(res.Objects) == 0 {
 		printf(w, "warning: no resources generated\n")
@@ -43,7 +49,7 @@ func printFindings(w io.Writer, indent string, report libkurel.BuildReport) {
 // printSecrets writes what has to exist before the manifests are applied: the
 // keys to put in each secret store, then the Secrets to create where no store
 // is used.
-func printSecrets(w io.Writer, secrets []oam.RequiredSecret) {
+func printSecrets(w io.Writer, secrets []oam.RequiredSecret, values []string) {
 	var stores, namespaces []string
 	for _, s := range secrets {
 		switch {
@@ -62,7 +68,7 @@ func printSecrets(w io.Writer, secrets []oam.RequiredSecret) {
 			// With a store every key needs its property there, so one the
 			// application does not require may be empty, not absent.
 			keys := keyList(s.Keys, func(k oam.RequiredSecretKey) string { return k.Property }, "may be empty")
-			printf(w, "  put %s at %s in store %s%s\n", keys, s.RemoteKey, s.Store, description(s))
+			printf(w, "  put %s at %s in store %s%s\n", keys, s.RemoteKey, s.Store, description(s, values))
 		}
 	}
 	for _, namespace := range namespaces {
@@ -72,7 +78,60 @@ func printSecrets(w io.Writer, secrets []oam.RequiredSecret) {
 				continue
 			}
 			keys := keyList(s.Keys, func(k oam.RequiredSecretKey) string { return k.Key }, "optional")
-			printf(w, "  %s with %s%s\n", s.SecretName, keys, description(s))
+			printf(w, "  %s with %s%s\n", s.SecretName, keys, description(s, values))
+		}
+	}
+}
+
+// secretValues is every value that the manifests write into a Secret, also of a
+// Secret inside a list: stringData as it stands, data both as written and
+// decoded. An empty one is no value.
+func secretValues(manifests []byte) ([]string, error) {
+	var values []string
+	var walk func(object map[string]any) error
+	walk = func(object map[string]any) error {
+		items, _ := object["items"].([]any)
+		for _, item := range items {
+			if inner, ok := item.(map[string]any); ok {
+				if err := walk(inner); err != nil {
+					return err
+				}
+			}
+		}
+		if object["apiVersion"] != "v1" || object["kind"] != "Secret" {
+			return nil
+		}
+		plain, _ := object["stringData"].(map[string]any)
+		for _, v := range plain {
+			if text, ok := v.(string); ok && text != "" {
+				values = append(values, text)
+			}
+		}
+		encoded, _ := object["data"].(map[string]any)
+		for _, v := range encoded {
+			if text, ok := v.(string); ok && text != "" {
+				decoded, err := base64.StdEncoding.DecodeString(text)
+				if err != nil {
+					return errors.Wrap(err, "decoding the data of a Secret")
+				}
+				values = append(values, text, string(decoded))
+			}
+		}
+		return nil
+	}
+
+	decoder := yaml.NewDecoder(bytes.NewReader(manifests))
+	for {
+		var object map[string]any
+		err := decoder.Decode(&object)
+		if errors.Is(err, io.EOF) {
+			return values, nil
+		}
+		if err != nil {
+			return nil, errors.Wrap(err, "reading the built manifests")
+		}
+		if err := walk(object); err != nil {
+			return nil, err
 		}
 	}
 }
@@ -94,14 +153,23 @@ func keyList(keys []oam.RequiredSecretKey, name func(oam.RequiredSecretKey) stri
 	return strings.Join(names[:last], ", ") + " and " + names[last]
 }
 
-// description is the secret's description on one line, or "".
-func description(s oam.RequiredSecret) string {
-	text := strings.Join(strings.Fields(s.Description), " ")
+// description is the secret's description on one line, or "". One that holds a
+// value of a Secret is left out: the messages of a build land in logs.
+func description(s oam.RequiredSecret, values []string) string {
+	text := oneLine(s.Description)
 	if text == "" {
 		return ""
 	}
+	for _, value := range values {
+		if v := oneLine(value); v != "" && strings.Contains(text, v) {
+			return "   (description left out: it holds a value of a Secret)"
+		}
+	}
 	return "   (" + text + ")"
 }
+
+// oneLine is s with each run of white space as one space, and none around it.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // printf writes a line for a person. A stderr that cannot be written leaves no
 // place to say so.

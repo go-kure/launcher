@@ -2,8 +2,10 @@ package kurel
 
 import (
 	"bytes"
+	"encoding/base64"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -316,7 +318,7 @@ func TestBuild_FailureWritesNothing(t *testing.T) {
 // the two halves are held apart from it.
 func TestBuild_NoObjects(t *testing.T) {
 	var stderr bytes.Buffer
-	printReport(&stderr, &libkurel.BuildResult{})
+	printReport(&stderr, &libkurel.BuildResult{}, nil)
 	requireHolds(t, stderr.String(), "warning: no resources generated")
 
 	out := filepath.Join(writeFiles(t, map[string]string{"out.yaml": "earlier: build\n"}), "out.yaml")
@@ -415,6 +417,105 @@ spec:
 	requireHolds(t, stdout, "kind: Secret")
 	if strings.Contains(stderr, value) {
 		t.Errorf("stderr repeats the value:\n%s", stderr)
+	}
+}
+
+// A description is the package author's text and can hold an input. Where it
+// holds what the build writes into a Secret, the line says that it is left out.
+func TestBuild_DescriptionWithASecretValue(t *testing.T) {
+	const value = "s3cr3t-value"
+	encoded := base64.StdEncoding.EncodeToString([]byte(value))
+	pkg := func(property, input, description string) string {
+		return writeFiles(t, map[string]string{"package.yaml": `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: shop.example.org
+  version: v1.0.0
+spec:
+  inputs:
+    token: {type: string}
+    encoded: {type: string, default: ` + encoded + `}
+  components:
+    - id: credentials
+      type: secret@v1
+      properties:
+        ` + property + `: {token: "${ inputs.` + input + ` }"}
+    - id: web
+      type: webservice@v1
+      properties: {image: registry.example/web:v1}
+      traits:
+        - type: secret@v1
+          properties:
+            name: client
+            description: "` + description + `"
+            keys: [{key: id}]
+`, "profile.txt": `apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: plain
+spec:
+  networkPolicies: unenforced
+`})
+	}
+	const leftOut = "(description left out: it holds a value of a Secret)"
+
+	for name, tc := range map[string]struct{ property, input, description, want string }{
+		"stringData":        {"stringData", "token", "the token is ${ inputs.token }", leftOut},
+		"data":              {"data", "encoded", "the token is ${ inputs.token }", leftOut},
+		"split over lines":  {"stringData", "token", `the token is\n${ inputs.token }\n`, leftOut},
+		"data as written":   {"data", "encoded", "the token is ${ inputs.encoded }", leftOut},
+		"no secret in text": {"stringData", "token", "the client of the shop", "(the client of the shop)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := pkg(tc.property, tc.input, tc.description)
+			_, stderr, err := run(t, "build", dir, "--set", "token="+value, "--profile", filepath.Join(dir, "profile.txt"))
+			if err != nil {
+				t.Fatalf("build: %v", err)
+			}
+			requireHolds(t, stderr, tc.want)
+			if strings.Contains(stderr, value) || strings.Contains(stderr, encoded) {
+				t.Errorf("stderr repeats the value:\n%s", stderr)
+			}
+		})
+	}
+
+	// A refusal comes from the library, which withholds the value itself.
+	dir := pkg("data", "token", "the client of the shop")
+	_, stderr, err := run(t, "build", dir, "--set", "token="+value, "--profile", filepath.Join(dir, "profile.txt"))
+	requireError(t, err, "invalid base64")
+	if said := stderr + err.Error(); strings.Contains(said, value) {
+		t.Errorf("the refusal repeats the value:\n%s", said)
+	}
+}
+
+// A value is read from every Secret of the stream, one inside a list included,
+// and an empty one is no value.
+func TestSecretValues(t *testing.T) {
+	got, err := secretValues([]byte(`apiVersion: v1
+kind: List
+items:
+  - apiVersion: v1
+    kind: Secret
+    metadata: {name: a}
+    stringData: {one: first, none: ""}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: b}
+data: {two: c2Vjb25k}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: c}
+data: {three: third}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(got)
+	// data counts as it is written and decoded.
+	if want := []string{"c2Vjb25k", "first", "second"}; !slices.Equal(got, want) {
+		t.Errorf("values = %q, want %q", got, want)
 	}
 }
 
