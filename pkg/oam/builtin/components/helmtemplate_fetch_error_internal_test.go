@@ -61,6 +61,9 @@ func TestChartRender_StoppedWithSecretValuesKeepsTheFailedStage(t *testing.T) {
 	if !strings.Contains(err.Error(), pullSentence) || strings.Contains(err.Error(), marker) {
 		t.Errorf("error %q does not hold the fixed sentence alone", err)
 	}
+	if renders != 1 {
+		t.Errorf("the chart was rendered %d times, want 1", renders)
+	}
 }
 
 // TestChartFetchFailure_ReplacesEveryKureWrap pins the outer wrap of kure
