@@ -83,12 +83,14 @@ type SkippedComponent struct{ ID, When, ForEach string }
 // handlers and the shipped types, and no others; a caller with its own kinds
 // uses Expand and its own pipeline.
 //
-// The same input gives the same bytes. Build reads no config file and fetches
-// nothing. A model render has a wall-clock limit, and a cronjob with a timeZone
-// is checked against the host's time zone database: either can fail a build on
-// one host, neither changes the bytes of one that passes. The output holds the
-// values that the package or the inputs give a `secret` component or an
-// s3-access credential.
+// The same input gives the same bytes, with one exception: where a ConfigMap or
+// a Secret has two or more keys with digit runs of 19 digits or more, the YAML
+// can write those keys in another order (go-kure/launcher#2131). Build reads no
+// config file and fetches nothing. A model render has a wall-clock limit, and a
+// cronjob with a timeZone is checked against the host's time zone database:
+// either can fail a build on one host, neither changes the bytes of one that
+// passes. The output holds the values that the package or the inputs give a
+// `secret` component or an s3-access credential.
 //
 // ctx stops the expansion and the transform as Expand and
 // TransformContext.Cancellation do. An error gives no result. A refusal after
