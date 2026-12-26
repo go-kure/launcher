@@ -1,9 +1,10 @@
 package kurel
 
 import (
+	"fmt"
+
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	kio "github.com/go-kure/kure/pkg/io"
 	"github.com/go-kure/kure/pkg/stack"
 	"github.com/go-kure/kure/pkg/stack/layout"
 
@@ -67,79 +68,21 @@ func Render(t *oam.Transformer, in RenderInput) (*RenderResult, error) {
 	}
 	t.SetWarningHandler(warn)
 
-	profile := in.Profile.Spec
-
-	// Strictness stops at the envelope without this: ParseWithExtraTypes decodes with
-	// KnownFields(true), but every Properties field is map[string]any, so a component
-	// or trait property no handler declares was accepted and silently dropped
-	// (go-kure/launcher#408).
-	//
-	// It runs HERE, and the order is load-bearing. It follows
-	// ResolveParameters: a package-mode document authors `${...}` placeholders
-	// that are still bare strings until parameters are substituted, so checking before
-	// that point would fail an integer- or boolean-typed property on the placeholder's
-	// own type.
-	//
-	// The profile's kubernetesVersion, when it states one, makes the same pass refuse
-	// an authored field whose Kubernetes feature gate is off by default at that release
-	// (go-kure/launcher#1183), unless its spec.featureGates sets that gate on, or sets
-	// a gate off that the release would enable (go-kure/launcher#1231). A profile
-	// without a version is judged as before.
-	var target *oam.KubernetesVersion
-	if v, ok := profile.TargetVersion(); ok {
-		target = &v
-	}
-	//
-	// The validator returns the document it validated, with the nested nulls stripped
-	// and the values normalized, and leaves the input alone: Transform takes that copy, since
-	// it does not strip or normalize authored properties itself (go-kure/launcher#1282).
-	validated, err := t.ValidateAuthoredPropertiesForTargetWithGates(in.Application, target, profile.FeatureGates)
-	if err != nil {
-		return nil, errors.Wrapf(err, "validating application file %q", in.ApplicationSource)
-	}
-
-	ctx := oam.TransformContext{
+	apps, _, err := runPipeline(t, in.Application, fmt.Sprintf("application file %q", in.ApplicationSource), in.Profile.Spec, oam.TransformContext{
 		ClusterID:   in.ClusterID,
 		Namespace:   in.Namespace,
-		Classes:     profile.Classes,
-		Metrics:     profile.Metrics,
 		Domain:      kurelDomain,
 		PackageName: in.PackageName,
 		AppVersion:  in.PackageVersion,
-		// The same release the gate pass judged the authored properties by: the
-		// objects generated from them are held to it too (go-kure/launcher#1230).
-		TargetVersion: target,
-		// The profile's spec.featureGates ride with it (go-kure/launcher#1231).
-		FeatureGates: profile.FeatureGates,
-	}
-
-	cluster, err := t.Transform(validated, ctx)
+	})
 	if err != nil {
-		return nil, errors.Wrap(err, "transforming application")
-	}
-
-	if err := rejectLayoutAugmenters(cluster.Node); err != nil {
 		return nil, err
 	}
-
-	apps, err := oam.GenerateApplications(cluster)
+	objects, yaml, err := encodeObjects(apps)
 	if err != nil {
-		return nil, errors.Wrap(err, "generating manifests")
+		return nil, err
 	}
-	if err := oam.CheckInDocumentCollisions(apps); err != nil {
-		return nil, errors.Wrapf(err, "application %q", in.Application.Metadata.Name)
-	}
-	t.WarnForcedVolumes(apps)
-
-	res := &RenderResult{Applications: apps, Objects: generatedObjects(apps)}
-	if len(res.Objects) == 0 {
-		return res, nil
-	}
-	res.YAML, err = kio.EncodeObjectsToYAML(res.Objects)
-	if err != nil {
-		return nil, errors.Wrap(err, "encoding YAML output")
-	}
-	return res, nil
+	return &RenderResult{Applications: apps, Objects: objects, YAML: yaml}, nil
 }
 
 // rejectLayoutAugmenters walks the transform result and fails loudly if any

@@ -1,0 +1,86 @@
+package kurel
+
+import (
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	kio "github.com/go-kure/kure/pkg/io"
+
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
+)
+
+// runPipeline is what Render and Build share: the authored-property check, the
+// transform and the generation of app for profile. subject names the document in
+// the check's refusal. It sets ctx's classes, metrics, target version and
+// feature gates from profile; every other setting is the caller's.
+func runPipeline(t *oam.Transformer, app *oam.Application, subject string, profile oam.ClusterProfileSpec, ctx oam.TransformContext) ([]oam.GeneratedApplication, *oam.PolicyResult, error) {
+	// Strictness stops at the envelope without this: ParseWithExtraTypes decodes with
+	// KnownFields(true), but every Properties field is map[string]any, so a component
+	// or trait property no handler declares was accepted and silently dropped
+	// (go-kure/launcher#408).
+	//
+	// It runs HERE, and the order is load-bearing. It follows
+	// ResolveParameters: a package-mode document authors `${...}` placeholders
+	// that are still bare strings until parameters are substituted, so checking before
+	// that point would fail an integer- or boolean-typed property on the placeholder's
+	// own type.
+	//
+	// The profile's kubernetesVersion, when it states one, makes the same pass refuse
+	// an authored field whose Kubernetes feature gate is off by default at that release
+	// (go-kure/launcher#1183), unless its spec.featureGates sets that gate on, or sets
+	// a gate off that the release would enable (go-kure/launcher#1231). A profile
+	// without a version is judged as before.
+	var target *oam.KubernetesVersion
+	if v, ok := profile.TargetVersion(); ok {
+		target = &v
+	}
+	//
+	// The validator returns the document it validated, with the nested nulls stripped
+	// and the values normalized, and leaves the input alone: Transform takes that copy, since
+	// it does not strip or normalize authored properties itself (go-kure/launcher#1282).
+	validated, err := t.ValidateAuthoredPropertiesForTargetWithGates(app, target, profile.FeatureGates)
+	if err != nil {
+		return nil, nil, errors.Wrapf(err, "validating %s", subject)
+	}
+
+	ctx.Classes = profile.Classes
+	ctx.Metrics = profile.Metrics
+	// The same release the gate pass judged the authored properties by: the
+	// objects generated from them are held to it too (go-kure/launcher#1230).
+	ctx.TargetVersion = target
+	// The profile's spec.featureGates ride with it (go-kure/launcher#1231).
+	ctx.FeatureGates = profile.FeatureGates
+
+	cluster, result, err := t.TransformWithPolicy(validated, ctx)
+	if err != nil {
+		return nil, nil, errors.Wrap(err, "transforming application")
+	}
+
+	if err := rejectLayoutAugmenters(cluster.Node); err != nil {
+		return nil, nil, err
+	}
+
+	apps, err := oam.GenerateApplications(cluster)
+	if err != nil {
+		return nil, nil, errors.Wrap(err, "generating manifests")
+	}
+	if err := oam.CheckInDocumentCollisions(apps); err != nil {
+		return nil, nil, errors.Wrapf(err, "application %q", app.Metadata.Name)
+	}
+	t.WarnForcedVolumes(apps)
+	return apps, result, nil
+}
+
+// encodeObjects is the objects of apps in output order, and their YAML, nil when
+// there are none.
+func encodeObjects(apps []oam.GeneratedApplication) ([]*client.Object, []byte, error) {
+	objects := generatedObjects(apps)
+	if len(objects) == 0 {
+		return objects, nil, nil
+	}
+	yaml, err := kio.EncodeObjectsToYAML(objects)
+	if err != nil {
+		return nil, nil, errors.Wrap(err, "encoding YAML output")
+	}
+	return objects, yaml, nil
+}
