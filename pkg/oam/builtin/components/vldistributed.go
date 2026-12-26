@@ -33,8 +33,14 @@ func (h *VLDistributedHandler) CanHandle(componentType string) bool {
 	return componentType == "vl-distributed"
 }
 
-// PropertySchema declares every top-level VLDistributedSpec field by its json name.
+// PropertySchema declares every field of a VLDistributedSpec by its json name, to
+// the full depth.
 func (h *VLDistributedHandler) PropertySchema() map[string]oam.PropertySchema {
+	return vmDepthSchema("vl-distributed", h.declaredSchema)
+}
+
+// declaredSchema is what PropertySchema adds the fields of the API type to.
+func (h *VLDistributedHandler) declaredSchema() map[string]oam.PropertySchema {
 	return publishNestedRequired("vl-distributed", oam.DeclareBounds(
 		vmSchema("VLDistributed", reflect.TypeFor[vmv1alpha1.VLDistributedSpec](), vmDistributedNotes("a VLCluster or VLSingle (backendType), a VLAgent and the remote write")),
 		vmBounds(reflect.TypeFor[vmv1alpha1.VLDistributedSpec](), vmDistributedBoundsExtra)))

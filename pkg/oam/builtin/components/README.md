@@ -1461,12 +1461,13 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
   launcher fills nothing. A string the operator defaults when it is empty is unset to the operator
   too, so an authored `""` loses nothing.
   - `vm-single`, `vm-agent`, `vm-alert`, `vm-alertmanager`, `vm-alertmanager-config`, `vm-auth`,
-    `vm-anomaly`, `vm-cluster`, `vm-estimator`, `vl-single`, `vl-agent`, `vl-cluster`, `vt-single`,
-    `vt-agent` and `vt-cluster` publish the fields below the top level too (`withAPIDepth`), with
-    descriptions, the CRD's fixed sets, and a required mark on each published field the build
-    refuses left out. Where a CRD leaves an object open, the fields below it gain no fixed set (`TestVMKinds_KeepSetsAndMarks`).
-    `vpa` stays an open object, in a pod section too; what else has no schema is listed in
-    `testdata/full_depth_gaps.txt`.
+    `vm-anomaly`, `vm-cluster`, `vm-estimator`, `vm-distributed`, `vl-single`, `vl-agent`,
+    `vl-cluster`, `vl-distributed`, `vt-single`, `vt-agent` and `vt-cluster` publish the fields
+    below the top level too (`withAPIDepth`), with descriptions, the CRD's fixed sets, and a
+    required mark on each published field the build refuses left out. Where a CRD leaves an object
+    open, the fields below it gain no fixed set (`TestVMKinds_KeepSetsAndMarks`). `vpa` stays an
+    open object, in a pod section too; what else has no schema is named, with its reason, in
+    `fullDepthLeftOut` (`full_depth_test.go`).
   - The policy walks the decoded value: every `ResourceRequirements` (cpu and memory
     maxima), each container of `containers` and `initContainers` (image registry, privileged,
     capabilities, and a credential header in a probe or lifecycle hook where the policy forbids

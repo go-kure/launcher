@@ -65,7 +65,7 @@ value outside a fixed set at any depth, where it was left to the build or the AP
 an open derived object with no value schema it reads a declared key in any letter case, as the
 build does.
 `TestComponentSchemas_FullDepth` fails on a property tree of any Component Kind that stops short,
-unless `testdata/full_depth_gaps.txt` or its left-out list names the path.
+unless the test names the path as open for good, with its reason.
 
 The ten Gateway API kinds publish their fields to the full depth the same way. The Gateway API
 types describe nothing themselves, so the descriptions and fixed sets launcher does not state
@@ -235,17 +235,18 @@ published there.
 ### VictoriaMetrics kinds
 
 `vm-agent`, `vm-alert`, `vm-alertmanager`, `vm-alertmanager-config`, `vm-anomaly`, `vm-auth`,
-`vm-cluster`, `vm-estimator`, `vm-single`, `vl-agent`, `vl-cluster`, `vl-single`, `vt-agent`,
-`vt-cluster` and `vt-single` publish their fields to the full depth too, with descriptions and the
-fixed sets of the VictoriaMetrics operator's CRDs, and a required mark on each published field the
-build refuses left out, under an open object too.
-Some of those CRDs leave an object open: `affinity`, and the `serviceScrapeSpec` of a kind that has
-one, `vt-agent` excepted. The fields below an open object are published with their types and gain no
-fixed set from this. `vm-distributed` and `vl-distributed` declare their top-level properties and
-leave the structured ones open.
+`vm-cluster`, `vm-distributed`, `vm-estimator`, `vm-single`, `vl-agent`, `vl-cluster`,
+`vl-distributed`, `vl-single`, `vt-agent`, `vt-cluster` and `vt-single` publish their fields to the
+full depth too, with descriptions and the fixed sets of the VictoriaMetrics operator's CRDs, and a
+required mark on each published field the build refuses left out, under an open object too.
+Some of those CRDs leave an object open: `affinity`, the `serviceScrapeSpec` of a kind that has
+one (`vt-agent` excepted), and the parts of a distributed kind's zone, of its `zoneCommon` and its
+`vmauth`. The fields below an open object are published with their types and gain no fixed set
+from this.
 
-The schemas of `vm-cluster`, `vl-cluster` and `vt-cluster` are large, over 1 MiB each as compact
-JSON, and `vm-estimator`'s is over 500 kB, since each pod section carries the same fields.
+The schemas of `vm-distributed` and `vl-distributed` are large, over 4 MiB each as compact JSON,
+those of `vm-cluster`, `vl-cluster` and `vt-cluster` over 1 MiB, and `vm-estimator`'s is over
+500 kB, since each pod section carries the same fields.
 
 Build output does not change. A required field left out was refused before and is now refused by
 the schema check. A value of the wrong type is refused by the schema check at any depth. A value
@@ -256,9 +257,10 @@ check now matches a key of an open object in any letter case, so a wrong value u
 `image.PullPolicy` is refused as one under `image.pullPolicy` is, where the build took it.
 
 Some values have no schema below them. `vpa` is published as an open object, although the CRDs
-declare its fields, in a pod section of a cluster kind or of `vm-estimator` too.
-`vm-alertmanager-config`'s `route.routes` and `receivers[].jira_configs[].custom_fields`, and
-`vm-auth`'s `httpRoute.extraRules`, are not published, and the object that holds each stays open:
+declare its fields, in a pod section of a cluster or distributed kind or of `vm-estimator` too.
+`vm-alertmanager-config`'s `route.routes` and `receivers[].jira_configs[].custom_fields`, and the
+`httpRoute.extraRules` of `vm-auth` and of a distributed kind's `vmauth.spec`, are not published,
+and the object that holds each stays open:
 `routes` and `extraRules` are lists whose entries are any JSON value, and `custom_fields` is an
 object whose values are. A claim template's `status` is not published, as on every kind.
 

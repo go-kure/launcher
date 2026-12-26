@@ -2,7 +2,6 @@ package components_test
 
 import (
 	"maps"
-	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -22,12 +21,9 @@ import (
 // by its schema alone: no object without declared fields or a value schema, and
 // no list without items.
 //
-// What is still open is listed in testdata/full_depth_gaps.txt, one line per
-// component type and topmost open path. The file only shrinks: an open path it
-// does not list fails, and so does a line that is no longer open. A path that is
-// open for good is not a gap: fullDepthFree names it with its reason.
-
-const fullDepthGapFile = "testdata/full_depth_gaps.txt"
+// No path is open but one that is open for good, and each of those is named with
+// its reason: in fullDepthFree where the schema publishes it open, in
+// fullDepthLeftOut where the kind does not publish it.
 
 // fullDepthFree are the paths published open for good, per "<component> <path>".
 var fullDepthFree = map[string]string{
@@ -102,7 +98,54 @@ var fullDepthLeftOut = map[string]string{
 	"cnpg-objectstore.configuration.serverName":              "refused: the plugin's CRD forbids it on an ObjectStore",
 	"statefulset.volumeClaimTemplates[].status":              "written by the cluster",
 
+	// The status of a claim template of the VictoriaMetrics kinds (apiFields).
+	"vl-agent.claimTemplates[].status":                                                      "written by the cluster",
+	"vl-agent.storage.volumeClaimTemplate.status":                                           "written by the cluster",
+	"vl-cluster.vlstorage.claimTemplates[].status":                                          "written by the cluster",
+	"vl-cluster.vlstorage.storage.volumeClaimTemplate.status":                               "written by the cluster",
+	"vl-distributed.zoneCommon.vlagent.spec.claimTemplates[].status":                        "written by the cluster",
+	"vl-distributed.zoneCommon.vlagent.spec.storage.volumeClaimTemplate.status":             "written by the cluster",
+	"vl-distributed.zoneCommon.vlcluster.spec.vlstorage.claimTemplates[].status":            "written by the cluster",
+	"vl-distributed.zoneCommon.vlcluster.spec.vlstorage.storage.volumeClaimTemplate.status": "written by the cluster",
+	"vl-distributed.zones[].vlagent.spec.claimTemplates[].status":                           "written by the cluster",
+	"vl-distributed.zones[].vlagent.spec.storage.volumeClaimTemplate.status":                "written by the cluster",
+	"vl-distributed.zones[].vlcluster.spec.vlstorage.claimTemplates[].status":               "written by the cluster",
+	"vl-distributed.zones[].vlcluster.spec.vlstorage.storage.volumeClaimTemplate.status":    "written by the cluster",
+	"vm-agent.claimTemplates[].status":                                                      "written by the cluster",
+	"vm-agent.statefulStorage.volumeClaimTemplate.status":                                   "written by the cluster",
+	"vm-alertmanager.claimTemplates[].status":                                               "written by the cluster",
+	"vm-alertmanager.storage.volumeClaimTemplate.status":                                    "written by the cluster",
+	"vm-anomaly.claimTemplates[].status":                                                    "written by the cluster",
+	"vm-anomaly.storage.volumeClaimTemplate.status":                                         "written by the cluster",
+	"vm-cluster.vmselect.claimTemplates[].status":                                           "written by the cluster",
+	"vm-cluster.vmselect.storage.volumeClaimTemplate.status":                                "written by the cluster",
+	"vm-cluster.vmstorage.claimTemplates[].status":                                          "written by the cluster",
+	"vm-cluster.vmstorage.storage.volumeClaimTemplate.status":                               "written by the cluster",
+	"vm-distributed.zoneCommon.vmagent.spec.claimTemplates[].status":                        "written by the cluster",
+	"vm-distributed.zoneCommon.vmagent.spec.statefulStorage.volumeClaimTemplate.status":     "written by the cluster",
+	"vm-distributed.zoneCommon.vmcluster.spec.vmselect.claimTemplates[].status":             "written by the cluster",
+	"vm-distributed.zoneCommon.vmcluster.spec.vmselect.storage.volumeClaimTemplate.status":  "written by the cluster",
+	"vm-distributed.zoneCommon.vmcluster.spec.vmstorage.claimTemplates[].status":            "written by the cluster",
+	"vm-distributed.zoneCommon.vmcluster.spec.vmstorage.storage.volumeClaimTemplate.status": "written by the cluster",
+	"vm-distributed.zones[].vmagent.spec.claimTemplates[].status":                           "written by the cluster",
+	"vm-distributed.zones[].vmagent.spec.statefulStorage.volumeClaimTemplate.status":        "written by the cluster",
+	"vm-distributed.zones[].vmcluster.spec.vmselect.claimTemplates[].status":                "written by the cluster",
+	"vm-distributed.zones[].vmcluster.spec.vmselect.storage.volumeClaimTemplate.status":     "written by the cluster",
+	"vm-distributed.zones[].vmcluster.spec.vmstorage.claimTemplates[].status":               "written by the cluster",
+	"vm-distributed.zones[].vmcluster.spec.vmstorage.storage.volumeClaimTemplate.status":    "written by the cluster",
+	"vt-agent.claimTemplates[].status":                                                      "written by the cluster",
+	"vt-agent.storage.volumeClaimTemplate.status":                                           "written by the cluster",
+	"vt-cluster.storage.claimTemplates[].status":                                            "written by the cluster",
+	"vt-cluster.storage.storage.volumeClaimTemplate.status":                                 "written by the cluster",
+
 	"resourcesetinputprovider.defaultValues": leftOutAnyJSON,
+
+	// The open values of the VictoriaMetrics kinds.
+	"vl-distributed.vmauth.spec.httpRoute.extraRules":                 leftOutAnyJSON,
+	"vm-alertmanager-config.receivers[].jira_configs[].custom_fields": leftOutAnyJSON,
+	"vm-alertmanager-config.route.routes":                             leftOutAnyJSON,
+	"vm-auth.httpRoute.extraRules":                                    leftOutAnyJSON,
+	"vm-distributed.vmauth.spec.httpRoute.extraRules":                 leftOutAnyJSON,
 
 	// Published without a value type (apiUntypedMaps).
 	"fluxcd-kustomization.commonMetadata.annotations":            leftOutNullWritten,
@@ -222,8 +265,7 @@ func TestComponentSchemas_FullDepth(t *testing.T) {
 			// the Gateway API, of cert-manager, of External Secrets, of
 			// CloudNativePG, of the mariadb-operator, of the Prometheus operator,
 			// Cilium, MetalLB, the Garage operator, the VictoriaMetrics operator
-			// and VolSync; the others follow with their gaps. Some of these still
-			// have gaps too, listed in the gap file.
+			// and VolSync.
 			w.described = strings.HasPrefix(types[0].PkgPath(), "k8s.io/") || strings.HasPrefix(types[0].PkgPath(), "sigs.k8s.io/gateway-api/") ||
 				strings.HasPrefix(types[0].PkgPath(), "github.com/backube/") ||
 				strings.HasPrefix(types[0].PkgPath(), "github.com/cert-manager/") ||
@@ -274,38 +316,11 @@ func TestComponentSchemas_FullDepth(t *testing.T) {
 		}
 	}
 
-	listed := readDepthGaps(t)
 	slices.Sort(open)
 	for _, line := range open {
-		if !listed[line] {
-			t.Errorf("open: %s", line)
-		}
+		t.Errorf("open: %q; publish it, or, where it stays open for good, add a row with its reason "+
+			"to fullDepthFree (published open) or to fullDepthLeftOut as <component>.<path> (not published)", line)
 	}
-	for _, line := range slices.Sorted(maps.Keys(listed)) {
-		if _, found := slices.BinarySearch(open, line); !found {
-			t.Errorf("%s lists %q, which is not open", fullDepthGapFile, line)
-		}
-	}
-}
-
-func readDepthGaps(t *testing.T) map[string]bool {
-	t.Helper()
-	data, err := os.ReadFile(fullDepthGapFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	listed := map[string]bool{}
-	for line := range strings.Lines(string(data)) {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		if listed[line] {
-			t.Errorf("%s lists %q twice", fullDepthGapFile, line)
-		}
-		listed[line] = true
-	}
-	return listed
 }
 
 // depthWalk collects the open paths of one component type's schema. It does not

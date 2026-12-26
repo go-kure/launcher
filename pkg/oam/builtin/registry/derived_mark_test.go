@@ -698,6 +698,12 @@ var derivedExempt = map[string]string{
 	"component postgresql recovery.source.objectStore": "names the object it becomes; the block is authored",
 	"trait monitoring interval":                        "left out, nothing is written",
 	"trait monitoring path":                            "left out, nothing is written",
+
+	// The CRD's words name a default name prefix, and launcher writes nothing.
+	"component vl-distributed zoneCommon.vlcluster.spec.useLegacyNaming": "the operator's own choice of names",
+	"component vl-distributed zones[].vlcluster.spec.useLegacyNaming":    "the operator's own choice of names",
+	"component vm-distributed zoneCommon.vmcluster.spec.useLegacyNaming": "the operator's own choice of names",
+	"component vm-distributed zones[].vmcluster.spec.useLegacyNaming":    "the operator's own choice of names",
 }
 
 // A new derivation has no row yet. This catches one whose description says so.
