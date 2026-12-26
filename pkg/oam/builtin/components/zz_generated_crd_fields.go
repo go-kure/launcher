@@ -4110,7 +4110,7 @@ var crdDescriptions = map[string]map[string]string{
 	},
 	"github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.CommonConfigReloaderParams": {
 		"configReloadAuthKeySecret": "ConfigReloadAuthKeySecret defines optional secret reference authKey for /-/reload API requests. Given secret reference will be added to the application and vm-config-reloader as volume",
-		"configReloaderExtraArgs":   "ConfigReloaderExtraArgs that will be passed to the config-reloader container for example resync-interval: \"30s\". watched-dir, target-dir and rules-dir are skipped: the operator sets them.",
+		"configReloaderExtraArgs":   "ConfigReloaderExtraArgs that will be passed to the config-reloader container for example resync-interval: \"30s\". watched-dir, target-dir and rules-dir are skipped: the operator sets the reloader's directories itself.",
 		"configReloaderImage":       "ConfigReloaderImage defines image:tag for config-reloader container",
 		"configReloaderImageTag":    "ConfigReloaderImageTag defines image:tag for config-reloader container",
 		"configReloaderResources":   "ConfigReloaderResources config-reloader container resource request and limits, https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/ if not defined default resources from operator config will be used",

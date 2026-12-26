@@ -47,13 +47,14 @@ func TestDistributedKinds_BuildWhatTheyBuilt(t *testing.T) {
 			"null common argument": "zoneCommon: {" + f.agent + ": {spec: {extraArgs: {k: null}}}}\nzones:\n- name: a\n",
 			"null section": "zoneCommon: {" + f.cluster + ": {spec: {" + f.store + ": {replicaCount: 2}}}}\n" +
 				f.zone(f.cluster, "{"+f.store+": null}"),
-			"null on the load balancer": "vmauth: {spec: {nodeSelector: {k: null}}}\nzones:\n- name: a\n",
-			"other letter case":         "zones:\n- name: a\n  " + f.cluster + ":\n    Spec: {" + f.store + ": {ReplicaCount: 2}}\n",
-			"a whole float":             f.zone(f.cluster, "{"+f.store+": {replicaCount: 2.0}}"),
-			"the zone placeholder":      "zoneCommon: {" + f.agent + ": {spec: {logLevel: \"%ZONE%\", nodeSelector: {z: \"%ZONE%\"}}}}\nzones:\n- name: a\n",
-			"values outside the CRD":    f.zone(f.agent, "{logLevel: loud, logFormat: xml}"),
-			"a claim status":            f.zone(f.agent, "{claimTemplates: [{metadata: {name: d}, status: {phase: Odd}}]}"),
-			"an empty common name":      "zoneCommon: {" + f.cluster + ": {name: x}}\nzones:\n- name: a\n- name: b\n",
+			"null on the load balancer":               "vmauth: {spec: {nodeSelector: {k: null}}}\nzones:\n- name: a\n",
+			"other letter case":                       "zones:\n- name: a\n  " + f.cluster + ":\n    Spec: {" + f.store + ": {ReplicaCount: 2}}\n",
+			"a required field in another letter case": "zones:\n- Name: a\n",
+			"a whole float":                           f.zone(f.cluster, "{"+f.store+": {replicaCount: 2.0}}"),
+			"the zone placeholder":                    "zoneCommon: {" + f.agent + ": {spec: {logLevel: \"%ZONE%\", nodeSelector: {z: \"%ZONE%\"}}}}\nzones:\n- name: a\n",
+			"values outside the CRD":                  f.zone(f.agent, "{logLevel: loud, logFormat: xml}"),
+			"a claim status":                          f.zone(f.agent, "{claimTemplates: [{metadata: {name: d}, status: {phase: Odd}}]}"),
+			"an empty common name":                    "zoneCommon: {" + f.cluster + ": {name: x}}\nzones:\n- name: a\n- name: b\n",
 		} {
 			t.Run(f.kind+"/"+name, func(t *testing.T) {
 				written := buildAsWritten(t, f.kind, vmDistributedDocument(t, doc))
@@ -80,10 +81,15 @@ func TestDistributedKinds_BuildAHugeInteger(t *testing.T) {
 	}
 }
 
-// The schema check refuses these where the decode refused them, in its own words.
+// The schema check refuses these, in its own words: the first two where the decode
+// refused them, the last where only the API server did, by the set of its CRD.
 func TestDistributedKinds_RefuseAtTheSchemaCheck(t *testing.T) {
 	for _, f := range vmDistributedFamilies {
 		for name, tc := range map[string]struct{ doc, want string }{
+			"a value outside a set, the key in another letter case": {
+				doc:  "zones:\n- name: a\n  TrafficMode: sideways\n",
+				want: `component "web" (type "` + f.kind + `"): properties.zones[0].TrafficMode: value sideways not in allowed set [read-write read-only write-only maintenance ]`,
+			},
 			"a null list element": {
 				doc:  f.zone(f.agent, "{tolerations: [null]}"),
 				want: `component "web" (type "` + f.kind + `"): properties.zones[0].` + f.agent + `.spec.tolerations[0]: null is not a valid array element`,

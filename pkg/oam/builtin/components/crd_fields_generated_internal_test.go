@@ -183,8 +183,9 @@ func crdFieldRows() []crdFieldRow {
 		{component: "vl-cluster", typ: reflect.TypeFor[vmv1.VLClusterSpec](), sets: true},
 		{component: "vt-cluster", typ: reflect.TypeFor[vmv1.VTClusterSpec](), sets: true},
 		{component: "vm-estimator", typ: reflect.TypeFor[vmv1.VMEstimatorSpec](), sets: true},
-		// The CRD of a distributed kind leaves its zones' parts open, and the
-		// kind publishes no set below a part.
+		// The CRD of a distributed kind has sets in the agent and load balancer
+		// specs; the kind publishes none of them, since the build takes other
+		// values there.
 		{component: "vm-distributed", typ: reflect.TypeFor[vmv1alpha1.VMDistributedSpec]()},
 		{component: "vl-distributed", typ: reflect.TypeFor[vmv1alpha1.VLDistributedSpec]()},
 		// The serviceScrapeSpec of those kinds, which their CRDs leave open, is
@@ -930,15 +931,16 @@ var crdFieldCorrections = map[string]struct{ was, is string }{
 	// states what the operator does besides: a request load balancer's
 	// serviceSpec adds its metadata to the main Service with useAsDefault unset
 	// too (factory/build/defaults.go, addRequestsLoadBalancerDefaults), three
-	// reloader arguments are dropped (factory/build/container.go), and a
-	// DaemonSet takes no storage (factory/vlagent/vlagent.go).
+	// reloader arguments are dropped (factory/build/container.go), and the
+	// storage volume is added to the StatefulSet alone, never to a DaemonSet
+	// (factory/vlagent/vlagent.go).
 	vmTypesPrefix + "api/v1beta1.AdditionalServiceSpec.metadata": {
 		"EmbeddedObjectMetadata defines objectMeta for additional service.",
 		"Metadata of the additional Service. Where useAsDefault is true, and always in a request load balancer's serviceSpec, labels and annotations added to the main Service.",
 	},
 	vmTypesPrefix + "api/v1beta1.CommonConfigReloaderParams.configReloaderExtraArgs": {
 		"ConfigReloaderExtraArgs that will be passed to VMAuths config-reloader container for example resync-interval: \"30s\"",
-		"ConfigReloaderExtraArgs that will be passed to the config-reloader container for example resync-interval: \"30s\". watched-dir, target-dir and rules-dir are skipped: the operator sets them.",
+		"ConfigReloaderExtraArgs that will be passed to the config-reloader container for example resync-interval: \"30s\". watched-dir, target-dir and rules-dir are skipped: the operator sets the reloader's directories itself.",
 	},
 	vmTypesPrefix + "api/v1beta1.StorageSpec.emptyDir": {
 		"EmptyDirVolumeSource to be used by the Prometheus StatefulSets. If specified, used in place of any volumeClaimTemplate. More info: https://kubernetes.io/docs/concepts/storage/volumes/#emptydir",
