@@ -1,3 +1,4 @@
+warning: component "agent-http" trait "httproute": parentRefs names the Gateway, so the trait adds no NetworkPolicy rule for its traffic
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:

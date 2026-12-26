@@ -179,9 +179,11 @@ func TestRouteClass_Refusals(t *testing.T) {
 }
 
 // An httproute that names its Gateway itself takes no class: nothing of the
-// profile's reaches it, and the report says that its hosts are not checked.
+// profile's reaches it, and the report says that no NetworkPolicy rule is added
+// and, where it writes hostnames, that they are not checked.
 func TestRouteClass_OwnParentRefs(t *testing.T) {
 	const own = "parentRefs: [{name: own, namespace: edge-system}]"
+	const noPolicy = `warning: component "frontend" trait "httproute": parentRefs names the Gateway, so the trait adds no NetworkPolicy rule for its traffic`
 	for _, profile := range []struct{ name, text string }{{"with classes", gatewayDefault}, {"without", classProfileHead}} {
 		t.Run(profile.name, func(t *testing.T) {
 			docs, warnings := buildExpose(t, gatewayRoute(own+", hostnames: [app.other.test]"), profile.text)
@@ -191,15 +193,15 @@ func TestRouteClass_OwnParentRefs(t *testing.T) {
 			if policy := docOfKind(docs, "NetworkPolicy", ""); policy != nil {
 				t.Errorf("unexpected NetworkPolicy: %v", policy)
 			}
-			want := `warning: component "frontend" trait "httproute": parentRefs names the Gateway, so host names are not checked`
+			want := `warning: component "frontend" trait "httproute": parentRefs names the Gateway, so host names are not checked` + "\n" + noPolicy
 			if strings.TrimSpace(warnings) != want {
 				t.Errorf("warnings = %q, want %q", warnings, want)
 			}
 		})
 	}
-	t.Run("no hostnames, nothing to report", func(t *testing.T) {
-		if _, warnings := buildExpose(t, gatewayRoute(own), gatewayDefault); warnings != "" {
-			t.Errorf("unexpected warning: %s", warnings)
+	t.Run("no hostnames", func(t *testing.T) {
+		if _, warnings := buildExpose(t, gatewayRoute(own), gatewayDefault); strings.TrimSpace(warnings) != noPolicy {
+			t.Errorf("warnings = %q, want %q", warnings, noPolicy)
 		}
 	})
 }

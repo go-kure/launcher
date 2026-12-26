@@ -40,8 +40,15 @@ func (h *HTTPRouteHandler) Apply(trait *oam.Trait, app *stack.Application, bundl
 		if err := checkRouteClass(trait, props, class, config.Hostnames, app.Name); err != nil {
 			return err
 		}
-	} else if oam.IsNullValue(props[platformClassProperty]) && len(config.Hostnames) > 0 {
-		trait.Warnf("parentRefs names the Gateway, so host names are not checked")
+	} else if oam.IsNullValue(props[platformClassProperty]) {
+		// The author named the Gateway: no class says which hosts it accepts
+		// or where its traffic comes from.
+		if len(config.Hostnames) > 0 {
+			trait.Warnf("parentRefs names the Gateway, so host names are not checked")
+		}
+		if oam.IsNullValue(props["networkPolicy"]) {
+			trait.Warnf("parentRefs names the Gateway, so the trait adds no NetworkPolicy rule for its traffic")
+		}
 	}
 	config.selectorLabels = trait.SelectorLabels(app.Name)
 	config.component = app
