@@ -179,12 +179,21 @@ func TestCancellation_ManifestInlinesBesideALimit(t *testing.T) {
 	sc := inlineScope
 	sc.Ctx = ctx
 	tr, _ := registered(t, outputsDoc("webapp.acme.example", publishedOutputs, pgOnlyParts))
-	// The last query of the expansion cancels, and outlasts the build time.
-	_, err := compileShop(t, oneDatabase).ManifestInlines(tr, sc, func(oam.NameRequest) (string, bool) {
+	now := time.Now()
+	t.Cleanup(model.SetBuildClock(func() time.Time { return now }))
+	// A forEach entry is asked for no output, so the expansion ends well after
+	// its one component is named, and the limit is met only after that.
+	repeated := compileShop(t, `
+    - id: cm
+      type: manifests.launcher.gokure.dev@v1
+      forEach:
+        as: item
+        in: "${ ['a'] }"`+cmProps(`text`))
+	_, err := repeated.ManifestInlines(tr, sc, nil, func(name string) (string, error) {
 		cancel()
-		time.Sleep(time.Millisecond)
-		return "", false
-	}, nil, time.Nanosecond)
+		now = now.Add(time.Hour)
+		return name, nil
+	}, time.Minute)
 	wantCanceled(t, err)
 }
 
