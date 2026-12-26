@@ -52,7 +52,10 @@ const unreadInput = "no expression of the package reads this input"
 // name takes "<name>-<id>", and each name must be a DNS-1123 subdomain that no
 // other component has. The Application lists its components by id, those of one
 // forEach in the order of the list, whatever the order of the document; the
-// lines of Omitted follow that order. Its
+// lines of Omitted follow that order. Each component holds the id of its entry
+// (oam.Component.ID), which a build writes as the app.kubernetes.io/component
+// label: a caller that copies the Application into types of its own loses it,
+// and gets the component's name in the label. Its
 // policies come last, with the ids of their rules turned
 // into the component names, and after them, where a component reads another, a
 // dependency policy that states those reads. A rule that would reverse a read is

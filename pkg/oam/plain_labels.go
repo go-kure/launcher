@@ -1,6 +1,7 @@
 package oam
 
 import (
+	"cmp"
 	"strings"
 
 	"github.com/go-kure/kure/pkg/stack"
@@ -33,6 +34,19 @@ const (
 // plainLabels is what the plain labels of one transformed document are made of.
 type plainLabels struct {
 	packageName, version, application string
+	// ids is the Component.ID of each authored component that has one, by name.
+	ids map[string]string
+}
+
+// componentIDs is the ids of the components of app, by name.
+func componentIDs(app *Application) map[string]string {
+	ids := map[string]string{}
+	for _, c := range app.Spec.Components {
+		if c.ID != "" {
+			ids[c.Name] = c.ID
+		}
+	}
+	return ids
 }
 
 // of returns the plain labels of the objects the component named component owns,
@@ -48,7 +62,7 @@ func (p plainLabels) of(component string) (object, pod map[string]string) {
 	put(pod, plainLabelName, ComponentLabelValue(p.packageName))
 	put(pod, plainLabelInstance, ComponentLabelValue(p.application))
 	if component != "" {
-		put(pod, plainLabelComponent, ComponentLabelValue(component))
+		put(pod, plainLabelComponent, ComponentLabelValue(cmp.Or(p.ids[component], component)))
 	}
 	object = map[string]string{plainLabelManagedBy: plainLabelManager}
 	for key, value := range pod {

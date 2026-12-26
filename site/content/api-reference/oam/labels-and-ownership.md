@@ -85,7 +85,9 @@ the component label.
 
 **Recommended labels.** An application built from a package (`TransformContext.PackageName`;
 `kurel build` sets it from `kurel.yaml`) also carries `app.kubernetes.io/name` (the package),
-`app.kubernetes.io/instance` (the application), `app.kubernetes.io/component` (the owner),
+`app.kubernetes.io/instance` (the application), `app.kubernetes.io/component` (the id of the
+package entry that gave the owner, `oam.Component.ID`; the components of one `forEach` share it,
+and a component with no id gives its name),
 `app.kubernetes.io/version` (the package version without a leading `v`, `+` written `_`, left
 out when there is none or no label can hold it) and `app.kubernetes.io/managed-by: kurel`. Pod templates and job
 templates take name, instance and component only, so a new package version restarts no pods.
