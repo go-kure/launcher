@@ -112,7 +112,7 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
 |---|---|---|
 | `storage.k8s.io/v1/StorageClass` | none | storage |
 | `gateway.networking.k8s.io/v1/Gateway` | `namespace` (required), `tls` (required), `hostnames`, `preferred`, `trafficFrom` | route |
-| `networking.k8s.io/v1/IngressClass` | `hostnames`, `preferred`, `trafficFrom`, `auth` | route |
+| `networking.k8s.io/v1/IngressClass` | `hostnames`, `preferred`, `trafficFrom`, `auth`, `controller` | route |
 | `cert-manager.io/v1/ClusterIssuer` | `zones` | issuer |
 | `external-secrets.io/v1/ClusterSecretStore` | `keyPattern` | store |
 | `snapshot.storage.k8s.io/v1/VolumeSnapshotClass` | `copyStorageClass` | snapshot |
@@ -141,6 +141,10 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
   `https` address without a query or a fragment), `signinURL` and `responseHeaders`, one header
   name in each entry (letters, digits, `-` and `_`). **It works only with the
   ingress-nginx controller: with another controller the application stays open.**
+- `controller` names the program behind an IngressClass. The only value is `ingress-nginx`, the
+  Kubernetes project of that name; any other is refused, `nginx` included, and so is one written
+  empty. It is accepted and checked, and changes nothing in the build output yet. A later release
+  needs it for the sign-in and the HTTPS redirect, so write it on an ingress-nginx class now.
 - `copyStorageClass` is the StorageClass of the volume a `volsync` backup copies into, for a
   VolumeSnapshotClass. It names a `StorageClass` class of the same profile. Another name is
   refused, and so is one written empty.
@@ -376,6 +380,7 @@ spec:
       serves: [public]
     - name: nginx
       type: networking.k8s.io/v1/IngressClass
+      controller: ingress-nginx
       default: true
       serves: [public]
     - name: vault-backend
@@ -423,6 +428,7 @@ spec:
   classes:
     - name: traefik
       type: networking.k8s.io/v1/IngressClass
+      controller: ingress-nginx
       default: true
       serves: [public]
 ```

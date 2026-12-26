@@ -334,7 +334,9 @@ to say; and the routes of two applications.
 
 The class also says which host names it accepts (`hostnames`), where its traffic comes from
 (`trafficFrom`; without it the trait adds no NetworkPolicy rule for that traffic, and warns) and, on an
-IngressClass, which sign-in it offers (`auth`). The trait refuses these properties, each with
+IngressClass, which sign-in it offers (`auth`) and which controller runs it (`controller`, only
+`ingress-nginx`: checked, and nothing follows it yet; a later release needs it for the sign-in and
+the HTTPS redirect). The trait refuses these properties, each with
 where its value is stated: `controllerType`, `ingressClassName`, `gatewayName` and `gatewayNamespace`
 (write `class`); `certManagerClusterIssuer` (a ClusterIssuer class); `allowedHostnameWildcard`
 (`hostnames` on the class, `zones` on the ClusterIssuer); `authURL`, `authSigninURL` and

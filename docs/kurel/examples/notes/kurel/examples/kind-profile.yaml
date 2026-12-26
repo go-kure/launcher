@@ -14,6 +14,7 @@ spec:
       default: true
     - name: nginx
       type: networking.k8s.io/v1/IngressClass
+      controller: ingress-nginx
       default: true
       serves:
         - internal
