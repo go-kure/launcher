@@ -80,20 +80,23 @@ func (p *Package) dataFile(name string) ([]byte, error) {
 // writes it. No loader takes an annotation, so the one that states where a packed
 // document goes back to is left out.
 func documentData(d packageDocument) ([]byte, error) {
-	return yaml.Marshal(quoted(pruned(d.node.Content[0], "metadata", "annotations", pathAnnotation)))
+	return yaml.Marshal(plainForm(pruned(d.node.Content[0], "metadata", "annotations", pathAnnotation)))
 }
 
-// quoted returns a copy of n whose strings, and block scalars of any tag, are
-// written double-quoted: yaml.v3 writes some block scalars back with another
-// value, or as text it cannot read.
-func quoted(n *yaml.Node) *yaml.Node {
+// plainForm returns a copy of n in the one form a loader is given: no comment,
+// no flow collection, and every string, like a block scalar of any tag,
+// double-quoted. yaml.v3 writes some block scalars back with another value, or
+// as text it cannot read.
+func plainForm(n *yaml.Node) *yaml.Node {
 	out := *n
+	out.HeadComment, out.LineComment, out.FootComment = "", "", ""
 	if out.Kind == yaml.ScalarNode && (out.ShortTag() == "!!str" || out.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0) {
 		out.Style = out.Style&yaml.TaggedStyle | yaml.DoubleQuotedStyle
 	}
+	out.Style &^= yaml.FlowStyle
 	out.Content = make([]*yaml.Node, len(n.Content))
 	for i, c := range n.Content {
-		out.Content[i] = quoted(c)
+		out.Content[i] = plainForm(c)
 	}
 	return &out
 }
