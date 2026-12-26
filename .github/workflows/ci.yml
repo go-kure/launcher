@@ -675,7 +675,7 @@ jobs:
 
     # `components` is the one heavy package; `rest` is every other one, so a new package
     # lands there by itself. `go test` gives the packages listed first priority: `rest` lists
-    # `model` first, a long one that would otherwise run alone at the end.
+    # `model`, a long one, first, so that it is less likely to run alone at the end.
     - name: Run tests
       env:
         PART: ${{ matrix.part }}

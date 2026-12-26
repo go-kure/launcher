@@ -267,10 +267,10 @@ func TestResolve(t *testing.T) {
 
 A test that walks every kind and field states, in its pull request, the time it adds to
 `go test -race`: CI runs the whole suite that way, and such a walk grows with every kind.
-A slow test of that sort calls `t.Parallel`, so that the slow walks of a package share the
-runner's CPUs, when neither it nor a helper it calls changes process-wide state that another
-test reads, such as a package variable or an environment variable. Filling a cache that is
-safe for concurrent use is no such change.
+A slow test of that sort calls `t.Parallel`, so that a package's slow walks share the
+runner's CPUs. A parallel test changes no process-wide state, itself or through a helper: no
+package variable, and neither `t.Setenv` nor `t.Chdir`. Filling a concurrency-safe cache is
+no change when the value does not depend on which test fills it.
 
 ### Documentation
 
