@@ -52,39 +52,6 @@ func TestNumberKeepsItsText(t *testing.T) {
 	}
 }
 
-// bareTrait is a trait handler that declares no schema.
-type bareTrait struct{ bare }
-
-func (bareTrait) Apply(*oam.Trait, *stack.Application, *stack.Bundle) error { return nil }
-
-// TestOpenTraitTakesAnyScope pins the other side of `scope`: a trait with no
-// declared schema is an open object, and launcher still reads `scope` as a string.
-func TestOpenTraitTakesAnyScope(t *testing.T) {
-	written := map[string]any{"scope": 3}
-	if _, err := oam.ValidateTraitProperties(bareTrait{}, written); err == nil {
-		t.Fatal("validator accepts a scope that is no string")
-	}
-	tr := oam.NewTransformer(nil, nil)
-	tr.RegisterTrait("open", bareTrait{})
-	all, err := jsonschema.Types(tr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := compile(t, all.Traits["open"]).Validate(asRead(t, written)); err != nil {
-		t.Errorf("schema refuses it: %v", err)
-	}
-	// A string, or null, passes both: the difference is in neither.
-	for _, scope := range []any{"public", nil} {
-		written := map[string]any{"scope": scope}
-		if _, err := oam.ValidateTraitProperties(bareTrait{}, written); err != nil {
-			t.Errorf("validator refuses scope %v: %v", scope, err)
-		}
-		if err := compile(t, all.Traits["open"]).Validate(asRead(t, written)); err != nil {
-			t.Errorf("schema refuses scope %v: %v", scope, err)
-		}
-	}
-}
-
 // TestComponentRefIsPublished pins the key of a string that names a component,
 // on the items of an array as on any node (go-kure/launcher#2167).
 func TestComponentRefIsPublished(t *testing.T) {

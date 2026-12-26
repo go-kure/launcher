@@ -2,13 +2,11 @@ package traits
 
 import "testing"
 
-// Capability-injected fields must NOT be marked user-required in a handler's
-// PropertySchema: they are supplied by capability rendering (CapabilityRequired),
-// not by the OAM author, and are validated in ValidateAndApplyDefaults. Marking
-// them required makes a consumer's schema preflight reject every valid use of the
-// trait (regression guard for a bug shipped in v0.1.0-alpha.9 on
-// expose.controllerType).
-func TestCapabilityInjectedFieldsNotUserRequired(t *testing.T) {
+// A property the Cluster Profile's classes can fill must NOT be marked user-required in
+// a handler's PropertySchema: unwritten, it takes the default class. Marking it required
+// makes a consumer's schema preflight reject every valid use of the trait (regression
+// guard for a bug shipped in v0.1.0-alpha.9 on a filled `expose` property).
+func TestClassFilledFieldsNotUserRequired(t *testing.T) {
 	// Unwritten takes the profile's default class.
 	if (&ExposeRule{}).PropertySchema()["class"].Required {
 		t.Error("expose: class must not be user-required")

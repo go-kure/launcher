@@ -1,9 +1,7 @@
 package model_test
 
 import (
-	"encoding/json"
 	"errors"
-	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -138,9 +136,9 @@ func TestScope_SelectorInModels(t *testing.T) {
 	}
 }
 
-// The capability binding of the trait's Trait Kind merges into its inputs as the engine does
-// for any trait rule (decision 7 of the design page).
-func TestTraitRule_CapabilityBinding(t *testing.T) {
+// A trait document's inputs are what the author writes: a platform-reserved one is refused,
+// and a required one that nothing gives is refused.
+func TestTraitRule_Inputs(t *testing.T) {
 	const reserved = `  inputs:
     host:
       type: string
@@ -166,108 +164,37 @@ func TestTraitRule_CapabilityBinding(t *testing.T) {
         data:
           note: "${ inputs.note }"
 `
-	// A binding is keyed by the type the trait is registered under, which is its identity with the
-	// version in the canonical form (Trait.Key): the engine matches no other spelling.
-	bound := func(rendering map[string]any) map[string]oam.CapabilityBinding {
-		return map[string]oam.CapabilityBinding{"stamp.acme.example@v1.0.0": {Rendering: rendering}}
-	}
 	for _, tc := range []struct {
 		name  string
 		body  string
 		props map[string]any
-		caps  map[string]oam.CapabilityBinding
-		want  func(*testing.T, map[[2]string]map[string]any, error)
+		want  string // "" = the build succeeds
 	}{
-		{"reserved input authored is refused", reserved, map[string]any{"host": "a.example"}, bound(map[string]any{"host": "p.example"}),
-			func(t *testing.T, _ map[[2]string]map[string]any, err error) {
-				if !errors.Is(err, oam.ErrPlatformReserved) {
-					t.Fatalf("want ErrPlatformReserved, got %v", err)
-				}
-			}},
-		{"reserved input from the profile is accepted", reserved, nil, bound(map[string]any{"host": "p.example"}),
-			func(t *testing.T, objs map[[2]string]map[string]any, err error) {
-				if err != nil {
-					t.Fatalf("Transform: %v", err)
-				}
-				if got := prop(t, objs[[2]string{"ConfigMap", "orders-extra"}], "data", "host"); got != "p.example" {
-					t.Fatalf("host = %v, want the profile's value", got)
-				}
-			}},
-		{"reserved input given by neither is refused", reserved, nil, nil,
-			func(t *testing.T, _ map[[2]string]map[string]any, err error) {
-				if err == nil || !strings.Contains(err.Error(), "host") {
-					t.Fatalf("want a refusal naming host, got %v", err)
-				}
-			}},
-		{"no binding runs on the authored inputs", required, map[string]any{"note": "n"}, nil,
-			func(t *testing.T, objs map[[2]string]map[string]any, err error) {
-				if err != nil {
-					t.Fatalf("Transform: %v", err)
-				}
-				if got := prop(t, objs[[2]string{"ConfigMap", "orders-extra"}], "data", "note"); got != "n" {
-					t.Fatalf("note = %v, want the authored value", got)
-				}
-			}},
-		{"a top-level required key is checked after the merge", required, nil, bound(map[string]any{"note": "from-profile"}),
-			func(t *testing.T, objs map[[2]string]map[string]any, err error) {
-				if err != nil {
-					t.Fatalf("a required key the profile supplies is refused: %v", err)
-				}
-				if got := prop(t, objs[[2]string{"ConfigMap", "orders-extra"}], "data", "note"); got != "from-profile" {
-					t.Fatalf("note = %v, want the profile's value", got)
-				}
-			}},
-		{"a required key given by neither is refused", required, nil, nil,
-			func(t *testing.T, _ map[[2]string]map[string]any, err error) {
-				if err == nil || !strings.Contains(err.Error(), "note") {
-					t.Fatalf("want a refusal naming note, got %v", err)
-				}
-			}},
+		{"reserved input authored is refused", reserved, map[string]any{"host": "a.example"}, "host"},
+		{"reserved required input not written is refused", reserved, nil, "host"},
+		{"runs on the authored inputs", required, map[string]any{"note": "n"}, ""},
+		{"a required key not written is refused", required, nil, "note"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tr, _ := registeredTrait(t, traitHeader+tc.body)
-			objs, err := objectsBound(t, tr, stamped("orders", tc.props), tc.caps)
-			tc.want(t, objs, err)
+			objs, err := objects(t, tr, stamped("orders", tc.props), nil)
+			if tc.want != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("want a refusal naming %s, got %v", tc.want, err)
+				}
+				if tc.props != nil && !errors.Is(err, oam.ErrPlatformReserved) {
+					t.Fatalf("want ErrPlatformReserved, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Transform: %v", err)
+			}
+			if got := prop(t, objs[[2]string{"ConfigMap", "orders-extra"}], "data", "note"); got != "n" {
+				t.Fatalf("note = %v, want the authored value", got)
+			}
 		})
 	}
-}
-
-// objectsBound is objects under a ClusterProfile's capability bindings.
-func objectsBound(t *testing.T, tr *oam.Transformer, comps []oam.Component, caps map[string]oam.CapabilityBinding) (map[[2]string]map[string]any, error) {
-	t.Helper()
-	app := &oam.Application{
-		APIVersion: oam.SupportedAPIVersion, Kind: "Application",
-		Metadata: oam.Metadata{Name: "shop", Namespace: "demo"},
-		Spec:     oam.ApplicationSpec{Components: comps},
-	}
-	cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "demo", Capabilities: caps})
-	if err != nil {
-		return nil, err
-	}
-	apps, err := oam.GenerateApplications(cluster)
-	if err != nil {
-		return nil, err
-	}
-	out := map[[2]string]map[string]any{}
-	for _, a := range apps {
-		for _, o := range a.Objects {
-			obj := *o
-			kind := obj.GetObjectKind().GroupVersionKind().Kind
-			if kind == "" {
-				kind = reflect.TypeOf(obj).Elem().Name()
-			}
-			raw, err := json.Marshal(obj)
-			if err != nil {
-				t.Fatalf("marshal %s %s: %v", kind, obj.GetName(), err)
-			}
-			var m map[string]any
-			if err := json.Unmarshal(raw, &m); err != nil {
-				t.Fatalf("unmarshal %s %s: %v", kind, obj.GetName(), err)
-			}
-			out[[2]string{kind, obj.GetName()}] = m
-		}
-	}
-	return out, nil
 }
 
 // forbidding is a policy that forbids the Trait Kinds it lists.
@@ -332,20 +259,11 @@ func TestTraitRule_PolicyJudgesTheTraitsItAsksFor(t *testing.T) {
 	}
 }
 
-// A trait on an emitted part of a trait document is sealed at trait position, so it takes no
-// capability step: a binding of the profile is not merged into it and a missing binding is not
-// refused. This pins the engine as it is (the document says so in the model README), as the
-// trait rule does not change it; a part's trait that needs no capability (metadata) is not
-// affected.
-func TestTraitRule_PartTraitsAreSealed(t *testing.T) {
-	for name, caps := range map[string]map[string]oam.CapabilityBinding{
-		"no binding": nil,
-		"a binding":  boundCapabilities(),
-	} {
-		t.Run(name, func(t *testing.T) {
-			tr, bound := boundTransformer(t)
-			reg := model.NewRegistry(tr)
-			tt, err := model.LoadTrait([]byte(traitHeader + `  components:
+// A trait on an emitted part of a trait document is sealed at trait position, and takes its
+// class from the profile like any trait: the class is resolved, and a profile that lists none
+// refuses the trait.
+func TestTraitRule_PartTraitsResolveTheirClass(t *testing.T) {
+	const parts = `  components:
     - id: app
       name: app
       type: ` + webType + `
@@ -355,22 +273,30 @@ func TestTraitRule_PartTraitsAreSealed(t *testing.T) {
       traits:
         - type: ` + boundIdentity + `
           properties:
-            scope: internal
-`))
+            class: fast
+`
+	for name, classes := range map[string][]oam.ClusterClass{"no class": nil, "a class": boundClasses()} {
+		t.Run(name, func(t *testing.T) {
+			tr, bound := boundTransformer(t)
+			tt, err := model.LoadTrait([]byte(traitHeader + parts))
 			if err != nil {
 				t.Fatalf("LoadTrait: %v", err)
 			}
-			if err := reg.RegisterTrait(tt); err != nil {
+			if err := model.NewRegistry(tr).RegisterTrait(tt); err != nil {
 				t.Fatalf("RegisterTrait: %v", err)
 			}
-			if _, err := objectsBound(t, tr, stamped("orders", nil), caps); err != nil {
+			_, err = transformModelApp(t, tr, stamped("orders", nil), classes)
+			if classes == nil {
+				if !errors.Is(err, oam.ErrMissingClass) {
+					t.Fatalf("want ErrMissingClass, got %v", err)
+				}
+				return
+			}
+			if err != nil {
 				t.Fatalf("Transform: %v", err)
 			}
-			if bound.applied == nil {
-				t.Fatal("the part's trait was not applied")
-			}
-			if owner, merged := bound.applied["owner"]; merged {
-				t.Errorf("a binding was merged into the part's trait: owner = %v", owner)
+			if bound.applied["class"] != "platform-ssd" {
+				t.Errorf("the part's trait got %v, want the class platform-ssd", bound.applied)
 			}
 		})
 	}

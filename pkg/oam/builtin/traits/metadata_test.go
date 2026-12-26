@@ -435,11 +435,6 @@ func TestMetadata_RefusesWhatTheAPIServerRefuses(t *testing.T) {
 			t.Fatalf("null entries: %v", err)
 		}
 	})
-	t.Run("the engine-owned scope is let through", func(t *testing.T) {
-		if _, err := mdGenerate(t, oam.TransformContext{}, mdDeployment(metadataTrait(map[string]any{"scope": "x", "labels": strMap(map[string]string{"k": "v"})}))); err != nil {
-			t.Fatalf("scope: %v", err)
-		}
-	})
 }
 
 // podLabeledConfig is a component config that runs pods and reports the labels

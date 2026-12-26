@@ -642,22 +642,20 @@ func TestTraitsTo_ATraitDocumentTraitLowersOnTheTarget(t *testing.T) {
 	}
 }
 
-// An outer trait that needs a capability resolves it on the target, and a missing one is reported.
-func TestTraitsTo_AnOuterTraitThatNeedsACapability(t *testing.T) {
+// An outer trait that needs a class resolves it on the target, and a missing one is reported.
+func TestTraitsTo_AnOuterTraitThatNeedsAClass(t *testing.T) {
 	tr, _ := boundTransformer(t)
 	registerModel(t, tr, targetedDoc())
 	comps := func() []oam.Component {
-		return webapp(nil, oam.Trait{Type: boundType, Properties: map[string]any{"scope": "internal"}})
+		return webapp(nil, oam.Trait{Type: boundType, Properties: map[string]any{"class": "fast"}})
 	}
-	result, err := transformModelApp(t, tr, comps(), boundCapabilities())
+	result, err := transformModelApp(t, tr, comps(), boundClasses())
 	if err != nil {
 		t.Fatalf("Transform: %v", err)
 	}
-	if want := []string{"bound.internal"}; !reflect.DeepEqual(result.ConsumedCapabilities, want) {
-		t.Errorf("consumed %v, want %v", result.ConsumedCapabilities, want)
-	}
+	boundClass(t, result)
 	_, err = transformModelApp(t, tr, comps(), nil)
-	requireError(t, err, oam.ErrMissingCapability, "bound.internal")
+	requireError(t, err, oam.ErrMissingClass, "fast")
 }
 
 // The consumer hook tells the traits the model wrote, not the forwarded ones.

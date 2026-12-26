@@ -3,4 +3,3 @@ kind: ClusterProfile
 metadata:
   name: example
 spec:
-  capabilities: {}

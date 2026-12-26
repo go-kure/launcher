@@ -6,7 +6,6 @@ import (
 	"math"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -23,14 +22,14 @@ import (
 
 // The lowering contract (D5, docs/oam/design-lowering-engine.md) says a rule's
 // output is a function of four inputs only: the element, the enclosing
-// document, the ClusterProfile capabilities and the rule's own code. These
+// document, the ClusterProfile classes and the rule's own code. These
 // tests run each built-in rule repeatedly on identical inputs, and the whole
 // build twice, and require identical output. They catch state a rule keeps
 // between calls, the clock, randomness and map-order leaks into a slice. They
-// also compare what the rule is handed (the element, the document, the
-// enclosing component and the capability bindings, not the name allocator)
-// before and after each call, which catches a rule that writes to its inputs
-// and returns the same result anyway. They do not catch a read of something
+// also compare what the rule is handed (the element, the document and the
+// enclosing component, not the name allocator and not the classes, which only
+// the engine can set) before and after each call, which catches a rule that
+// writes to its inputs and returns the same result anyway. They do not catch a read of something
 // that never changes during a test run (an
 // environment variable, a file): `forbidigo` in .golangci.yml covers the
 // named symbols for that.
@@ -479,75 +478,11 @@ func componentPurityCall(typ string, rule oam.ComponentLoweringRule) loweringCal
 		element := doc.Spec.Components[0]
 		element.Traits = slices.Clone(element.Traits)
 		comp := &element
-		caps := profileCapabilities(t)
-		lctx := purityContext(doc, comp, "", 0).WithCapabilities(caps)
+		lctx := purityContext(doc, comp, "", 0)
 		return loweringRun{
-			inputs: []purityInput{{"element", comp}, {"document", doc}, {"capabilities", caps}},
+			inputs: []purityInput{{"element", comp}, {"document", doc}},
 			run:    func() (oam.LoweringResult, error) { return rule.LowerComponent(comp, lctx) },
 		}
-	}
-}
-
-// profileCapabilities returns the bindings these tests hand a rule through its
-// LoweringContext: one rendering with a nested map, which a rule must not write
-// through. It is built here, afresh each call, for the rules of these tests: a
-// profile's `ingress` binding is not read (go-kure/launcher#2076), and the rules
-// that change their input stand on the ingress fixture.
-func profileCapabilities(t *testing.T) map[string]oam.CapabilityBinding {
-	t.Helper()
-	return map[string]oam.CapabilityBinding{"ingress": {Rendering: map[string]any{
-		"networkPolicy": map[string]any{"trafficSources": []any{map[string]any{"namespace": "ingress-nginx"}}},
-	}}}
-}
-
-// mergedTraitProps returns the trait properties the engine hands a rule: the
-// capability's rendering as defaults under the authored values (resolveCapability
-// in pkg/oam/transform.go, which the engine runs before LowerTrait and which is
-// not exported). The rendering comes from the evaluated profile. The engine
-// deep-copies it (copyRendering) before the merge, so the trait's maps are not
-// the capability's, and the copy here is deep too; a trait with no rendering
-// keeps its authored map, as the engine returns it unchanged. The merge is the
-// top-level overlay only, which equals the engine's recursive merge as long as
-// the authored properties share no key with the rendering; that is checked, so
-// a fixture that grows an overlapping key fails instead of drifting from the
-// engine.
-func mergedTraitProps(t *testing.T, caps map[string]oam.CapabilityBinding, typ string, authored map[string]any) map[string]any {
-	t.Helper()
-	if len(caps[typ].Rendering) == 0 {
-		return authored
-	}
-	merged := deepCopyProps(caps[typ].Rendering)
-	for k, v := range authored {
-		if _, overlap := merged[k]; overlap {
-			t.Fatalf("trait %s fixture authors %q, which its capability rendering also sets: merge them as the engine does before comparing", typ, k)
-		}
-		merged[k] = v
-	}
-	return merged
-}
-
-// deepCopyProps copies the maps and slices of a rendering, which holds only
-// those and scalars.
-func deepCopyProps(m map[string]any) map[string]any {
-	out := make(map[string]any, len(m))
-	for k, v := range m {
-		out[k] = deepCopyValue(v)
-	}
-	return out
-}
-
-func deepCopyValue(v any) any {
-	switch x := v.(type) {
-	case map[string]any:
-		return deepCopyProps(x)
-	case []any:
-		out := make([]any, len(x))
-		for i := range x {
-			out[i] = deepCopyValue(x[i])
-		}
-		return out
-	default:
-		return v
 	}
 }
 
@@ -555,7 +490,7 @@ func deepCopyValue(v any) any {
 // engine lowers a host component first and forwards the trait to a member the
 // host's rule emitted (webservice forwards expose to its service); it then hands
 // the trait rule that member as the enclosing component, the authored trait
-// merged with the capability rendering as the element, and the authored
+// as the element, and the authored
 // component's identity as the Origin. The call reproduces that: it lowers the
 // host with its own rule when it has one, hands the rule the document as that
 // round leaves it (the host replaced by its members), and falls back to the host
@@ -569,7 +504,6 @@ func traitPurityCall(typ string, rule oam.TraitLoweringRule) loweringCall {
 		if fx.host != "" {
 			host, hostProps = fx.host, fx.hostProps
 		}
-		caps := profileCapabilities(t)
 		doc := parsePurityInput(t, "purity", host, hostProps, typ, fx.props)
 		authored := &doc.Spec.Components[0]
 		lctx := purityContext(doc, authored, typ, 0)
@@ -578,12 +512,11 @@ func traitPurityCall(typ string, rule oam.TraitLoweringRule) loweringCall {
 			got.Document, got.Component, got.Origin, got.Namer = lctx.Document, lctx.Component, lctx.Origin, lctx.Namer
 			lctx = got
 		}
-		lctx = lctx.WithCapabilities(caps)
 
 		member := authored
 		hostDoc := doc
 		if hostRule, ok := builtinComponentLoweringRules()[host]; ok {
-			lowered, err := hostRule.LowerComponent(authored, purityContext(doc, authored, "", 0).WithCapabilities(caps))
+			lowered, err := hostRule.LowerComponent(authored, purityContext(doc, authored, "", 0))
 			if err != nil {
 				t.Fatalf("lowering the %s host of trait %s: %v", host, typ, err)
 			}
@@ -609,10 +542,9 @@ func traitPurityCall(typ string, rule oam.TraitLoweringRule) loweringCall {
 		lctx.Component = member
 		idx := slices.IndexFunc(member.Traits, func(tr oam.Trait) bool { return tr.Type == typ })
 		resolved := member.Traits[idx]
-		resolved.Properties = mergedTraitProps(t, caps, typ, resolved.Properties)
 		return loweringRun{
 			inputs: []purityInput{
-				{"element", &resolved}, {"document", hostDoc}, {"enclosing component", member}, {"capabilities", caps},
+				{"element", &resolved}, {"document", hostDoc}, {"enclosing component", member},
 			},
 			run: func() (oam.LoweringResult, error) { return rule.LowerTrait(&resolved, lctx) },
 		}
@@ -969,25 +901,22 @@ func TestLoweringPurity_MapKeys(t *testing.T) {
 // changeRule applies change to what it is handed and returns the same result
 // every time, so only a comparison of its inputs can tell it from a pure rule.
 type changeRule struct {
-	// t is the test that runs the rule: change reports a fixture that has drifted
-	// on it, never on a parent test, which a subtest goroutine may not fail.
-	t      testing.TB
-	change func(t testing.TB, comp *oam.Component, trait *oam.Trait, lctx oam.LoweringContext)
+	change func(comp *oam.Component, trait *oam.Trait, lctx oam.LoweringContext)
 }
 
 func (changeRule) ComponentType() string { return "change" }
 func (changeRule) TraitType() string     { return "ingress" }
 func (r changeRule) LowerComponent(comp *oam.Component, lctx oam.LoweringContext) (oam.LoweringResult, error) {
-	r.change(r.t, comp, nil, lctx)
+	r.change(comp, nil, lctx)
 	return oam.LoweringResult{Components: []oam.Component{{Name: comp.Name, Type: "deployment"}}}, nil
 }
 func (r changeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.LoweringResult, error) {
-	r.change(r.t, nil, trait, lctx)
+	r.change(nil, trait, lctx)
 	return oam.LoweringResult{Components: []oam.Component{{Name: "purity", Type: "deployment"}}}, nil
 }
 
-// changeComponentCall hands a changeRule a two-component document, one trait and
-// one capability, all built afresh.
+// changeComponentCall hands a changeRule a two-component document with one
+// trait, built afresh.
 func changeComponentCall(rule changeRule) loweringCall {
 	return func(t *testing.T) loweringRun {
 		doc := &oam.Application{}
@@ -1007,10 +936,9 @@ func changeComponentCall(rule changeRule) loweringCall {
 		element := doc.Spec.Components[0]
 		element.Traits = slices.Clone(element.Traits)
 		comp := &element
-		caps := map[string]oam.CapabilityBinding{"cap": {Rendering: map[string]any{"r": 1}}}
-		lctx := purityContext(doc, comp, "", 0).WithCapabilities(caps)
+		lctx := purityContext(doc, comp, "", 0)
 		return loweringRun{
-			inputs: []purityInput{{"element", comp}, {"document", doc}, {"capabilities", caps}},
+			inputs: []purityInput{{"element", comp}, {"document", doc}},
 			run:    func() (oam.LoweringResult, error) { return rule.LowerComponent(comp, lctx) },
 		}
 	}
@@ -1021,34 +949,30 @@ func changeComponentCall(rule changeRule) loweringCall {
 // cannot see it. Each case that must be reported has a control that reads the
 // same input without writing to it.
 func TestLoweringPurity_ReportsRulesThatChangeTheirInputs(t *testing.T) {
-	type change = func(t testing.TB, comp *oam.Component, trait *oam.Trait, lctx oam.LoweringContext)
+	type change = func(comp *oam.Component, trait *oam.Trait, lctx oam.LoweringContext)
 	for _, tc := range []struct {
 		name   string
 		change change
 		report bool
 	}{
-		{"element property", func(_ testing.TB, comp *oam.Component, _ *oam.Trait, _ oam.LoweringContext) {
+		{"element property", func(comp *oam.Component, _ *oam.Trait, _ oam.LoweringContext) {
 			comp.Properties["x"] = 2
 		}, true},
-		{"nested element property", func(_ testing.TB, comp *oam.Component, _ *oam.Trait, _ oam.LoweringContext) {
+		{"nested element property", func(comp *oam.Component, _ *oam.Trait, _ oam.LoweringContext) {
 			comp.Properties["nested"].(map[string]any)["y"] = 2
 		}, true},
-		{"element trait", func(_ testing.TB, comp *oam.Component, _ *oam.Trait, _ oam.LoweringContext) {
+		{"element trait", func(comp *oam.Component, _ *oam.Trait, _ oam.LoweringContext) {
 			comp.Traits[0].Properties["a"] = 2
 		}, true},
-		{"another component of the document", func(_ testing.TB, _ *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
+		{"another component of the document", func(_ *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
 			lctx.Document.Spec.Components[1].Properties["z"] = 2
 		}, true},
-		{"component list of the document", func(_ testing.TB, _ *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
+		{"component list of the document", func(_ *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
 			lctx.Document.Spec.Components = append(lctx.Document.Spec.Components, oam.Component{Name: "extra"})
-		}, true},
-		{"capability rendering", func(_ testing.TB, _ *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
-			binding, _ := lctx.Capability("cap")
-			binding.Rendering["r"] = 2
 		}, true},
 		// The element's trait slice is a copy too: replacing a trait's Properties
 		// leaves the document's map in place.
-		{"document trait map behind a replaced trait field", func(_ testing.TB, comp *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
+		{"document trait map behind a replaced trait field", func(comp *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
 			comp.Traits[0].Properties = maps.Clone(comp.Traits[0].Properties)
 			lctx.Document.Spec.Components[0].Traits[0].Properties["scratch"] = true
 			delete(comp.Traits[0].Properties, "scratch")
@@ -1056,53 +980,49 @@ func TestLoweringPurity_ReportsRulesThatChangeTheirInputs(t *testing.T) {
 		// The element is a copy of the document's component: replacing its
 		// Properties leaves the document's map in place, and a write to that map
 		// is a change to the document even after the copy's key is deleted.
-		{"document map behind a replaced element field", func(_ testing.TB, comp *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
+		{"document map behind a replaced element field", func(comp *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
 			comp.Properties = maps.Clone(comp.Properties)
 			lctx.Document.Spec.Components[0].Properties["scratch"] = true
 			delete(comp.Properties, "scratch")
 		}, true},
 		// Controls.
-		{"reads only", func(_ testing.TB, comp *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
+		{"reads only", func(comp *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
 			_ = comp.Properties["x"]
 			_ = lctx.Document.Spec.Components[1].Name
-			_, _ = lctx.Capability("cap")
 		}, false},
-		{"writes to a copy", func(_ testing.TB, comp *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
+		{"writes to a copy", func(comp *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
 			props := maps.Clone(comp.Properties)
 			props["x"] = 2
-			binding, _ := lctx.Capability("cap")
-			rendering := maps.Clone(binding.Rendering)
-			rendering["r"] = 2
 		}, false},
-		{"allocates names", func(_ testing.TB, comp *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
+		{"allocates names", func(comp *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
 			_, _ = lctx.Namer.Name(comp.Name, "svc", lctx.Origin)
 		}, false},
 	} {
 		t.Run("component/"+tc.name, func(t *testing.T) {
 			rec := &recordingReporter{}
-			checkLoweringPurity(t, rec, tc.name, changeComponentCall(changeRule{t: t, change: tc.change}), nil)
+			checkLoweringPurity(t, rec, tc.name, changeComponentCall(changeRule{change: tc.change}), nil)
 			assertInputsReport(t, rec, tc.report)
 		})
 	}
 
-	// The trait position hands the rule a different set of inputs: the trait
-	// merged with its capability rendering, the host's member as the enclosing
-	// component, and the document as the host left it.
+	// The trait position hands the rule a different set of inputs: the trait,
+	// the host's member as the enclosing component, and the document as the host
+	// left it.
 	for _, tc := range []struct {
 		name   string
 		change change
 		report bool
 	}{
-		{"trait property", func(_ testing.TB, _ *oam.Component, trait *oam.Trait, _ oam.LoweringContext) {
+		{"trait property", func(_ *oam.Component, trait *oam.Trait, _ oam.LoweringContext) {
 			trait.Properties["rules"].([]any)[0].(map[string]any)["host"] = "changed.example.com"
 		}, true},
-		{"enclosing component", func(_ testing.TB, _ *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
+		{"enclosing component", func(_ *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
 			lctx.Component.Properties = map[string]any{"changed": true}
 		}, true},
-		{"document", func(_ testing.TB, _ *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
+		{"document", func(_ *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
 			lctx.Document.Spec.Components[0].Name = "changed"
 		}, true},
-		{"document map behind a replaced enclosing field", func(_ testing.TB, _ *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
+		{"document map behind a replaced enclosing field", func(_ *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
 			for i := range lctx.Document.Spec.Components {
 				c := &lctx.Document.Spec.Components[i]
 				if c.Name == lctx.Component.Name && c.Type == lctx.Component.Type && c.Properties != nil {
@@ -1112,88 +1032,15 @@ func TestLoweringPurity_ReportsRulesThatChangeTheirInputs(t *testing.T) {
 				}
 			}
 		}, true},
-		// The trait's maps are a deep copy of the rendering: a write to the
-		// capability's nested map stays there when the trait's copy is cleaned up.
-		{"capability nested rendering behind a trait copy", changeNestedIngressRendering, true},
-		{"capability rendering", changeIngressRendering, true},
-		{"reads only", func(_ testing.TB, _ *oam.Component, trait *oam.Trait, lctx oam.LoweringContext) {
+		{"reads only", func(_ *oam.Component, trait *oam.Trait, lctx oam.LoweringContext) {
 			_ = trait.Properties["rules"]
 			_ = lctx.Component.Name
-			_, _ = lctx.Capability("ingress")
 		}, false},
 	} {
 		t.Run("trait/"+tc.name, func(t *testing.T) {
 			rec := &recordingReporter{}
-			checkLoweringPurity(t, rec, tc.name, traitPurityCall("ingress", changeRule{t: t, change: tc.change}), nil)
+			checkLoweringPurity(t, rec, tc.name, traitPurityCall("ingress", changeRule{change: tc.change}), nil)
 			assertInputsReport(t, rec, tc.report)
-		})
-	}
-}
-
-// changeNestedIngressRendering writes to a nested map of the ingress rendering
-// that the trait also carries a copy of, and cleans the copy up. t is the subtest that
-// runs the rule.
-func changeNestedIngressRendering(t testing.TB, _ *oam.Component, trait *oam.Trait, lctx oam.LoweringContext) {
-	binding, _ := lctx.Capability("ingress")
-	for k, v := range binding.Rendering {
-		nested, ok := v.(map[string]any)
-		theirs, mine := trait.Properties[k].(map[string]any)
-		if ok && mine {
-			nested["scratch"] = true
-			delete(theirs, "scratch")
-			return
-		}
-	}
-	t.Fatal("the ingress rendering has no nested map the trait also carries")
-}
-
-// changeIngressRendering writes to the ingress rendering itself.
-func changeIngressRendering(t testing.TB, _ *oam.Component, _ *oam.Trait, lctx oam.LoweringContext) {
-	binding, ok := lctx.Capability("ingress")
-	if !ok || binding.Rendering == nil {
-		t.Fatal("the test profile binds no ingress rendering to change")
-	}
-	binding.Rendering["changed"] = true
-}
-
-// driftT stands in for the test that runs a change closure: it keeps what the
-// closure reports and stops it as t.Fatal does.
-type driftT struct {
-	testing.TB
-	reported string
-}
-
-func (d *driftT) Helper() {}
-func (d *driftT) Fatal(args ...any) {
-	d.reported = fmt.Sprint(args...)
-	runtime.Goexit()
-}
-
-// TestLoweringPurity_FixtureDriftIsReportedOnTheCallersT: a change closure that
-// finds its fixture drifted reports it on the t it is handed, with its own
-// message. It must not use a parent test's t: FailNow from a subtest goroutine is
-// refused and replaces the message with "subtest may have called FailNow on a
-// parent test".
-func TestLoweringPurity_FixtureDriftIsReportedOnTheCallersT(t *testing.T) {
-	for name, change := range map[string]func(testing.TB, *oam.Component, *oam.Trait, oam.LoweringContext){
-		"the nested rendering is gone": changeNestedIngressRendering,
-		"the rendering is gone":        changeIngressRendering,
-	} {
-		t.Run(name, func(t *testing.T) {
-			d := &driftT{TB: t}
-			done := make(chan struct{})
-			go func() {
-				defer close(done)
-				// A context with no capability: the fixture the closure expects has drifted away.
-				change(d, nil, &oam.Trait{Properties: map[string]any{}}, oam.LoweringContext{})
-			}()
-			<-done
-			if d.reported == "" {
-				t.Fatal("the closure reported no fixture drift on the t it was handed")
-			}
-			if !strings.Contains(d.reported, "ingress") {
-				t.Errorf("drift message = %q, want the closure's own", d.reported)
-			}
 		})
 	}
 }

@@ -12,14 +12,13 @@ import (
 
 // notWritten holds the fields that are not in the output, each with its reason.
 var notWritten = map[string]string{
-	"PropertySchema.GoValue":                  "says how a handler decodes a value; no keyword states the letter case it reads (README)",
-	"TypeCatalogEntry.Position":               "it is where the entry sits in TypeSchemas",
-	"TypeCatalogEntry.Key":                    "it is where the entry sits in TypeSchemas",
-	"TypeCatalogEntry.ShortName":              "it is the leading label of the qualified name",
-	"ContractMetadata.RequiredCapabilityKeys": "names capability bindings, which the kurel rebuild removes",
-	"ContractMetadata.Prerequisites":          "a fact of a build, not of the type's properties",
-	"ContractMetadata.Readiness":              "a fact of a build, not of the type's properties",
-	"PlatformNeed.Capability":                 "the group of its Kinds, which are written",
+	"PropertySchema.GoValue":         "says how a handler decodes a value; no keyword states the letter case it reads (README)",
+	"TypeCatalogEntry.Position":      "it is where the entry sits in TypeSchemas",
+	"TypeCatalogEntry.Key":           "it is where the entry sits in TypeSchemas",
+	"TypeCatalogEntry.ShortName":     "it is the leading label of the qualified name",
+	"ContractMetadata.Prerequisites": "a fact of a build, not of the type's properties",
+	"ContractMetadata.Readiness":     "a fact of a build, not of the type's properties",
+	"PlatformNeed.Capability":        "the group of its Kinds, which are written",
 }
 
 type contractProbe struct{ md oam.ContractMetadata }

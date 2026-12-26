@@ -11,10 +11,10 @@ import (
 // ADR-035 D3 correction exists for. Declaring networkPolicy platform-reserved must not
 // reach IngressHandler.Apply / HTTPRouteHandler.Apply: the pre-existing tests in
 // networkpolicy_auto_test.go and domain_resolution_test.go author networkPolicy
-// straight onto the trait, deliberately bypassing any ClusterProfile, so netpol
-// synthesis can be exercised without a capability round-trip. Reservation is enforced
-// where capability rendering is merged in, not by the handler — which is why marking
-// the shared fragment reserved leaves this pattern intact.
+// straight onto the trait, deliberately bypassing the engine, so netpol synthesis
+// can be exercised on its own. Reservation is enforced by the engine's check of an
+// authored trait, not by the handler — which is why marking the shared fragment
+// reserved leaves this pattern intact.
 func TestHandlers_ReservedNetworkPolicy_StillAppliesDirectly(t *testing.T) {
 	netpolProps := map[string]any{
 		"trafficSources": []any{map[string]any{"namespace": "ingress-nginx"}},

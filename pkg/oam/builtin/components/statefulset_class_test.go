@@ -32,7 +32,7 @@ func stsClaimSpec(props map[string]any, i int) (map[string]any, bool) {
 // (absent or null) takes the cluster's default StorageClass class; an
 // authored value, "" included, wins, and a cluster with no default fills
 // nothing.
-func TestStatefulsetHandler_FillCapabilityDefaults(t *testing.T) {
+func TestStatefulsetHandler_FillClassDefaults(t *testing.T) {
 	platform := defaultStorage("platform-ssd")
 	const absent = "<absent>"
 	// spec builds the entry's spec afresh, so the input and the copy kept to check
@@ -66,9 +66,9 @@ func TestStatefulsetHandler_FillCapabilityDefaults(t *testing.T) {
 			props := map[string]any{"volumeClaimTemplates": []any{tc.entry()}}
 			before := map[string]any{"volumeClaimTemplates": []any{tc.entry()}}
 
-			got, err := (&components.StatefulsetHandler{}).FillCapabilityDefaults(props, classContext(tc.classes))
+			got, err := (&components.StatefulsetHandler{}).FillClassDefaults(props, classContext(tc.classes))
 			if err != nil {
-				t.Fatalf("FillCapabilityDefaults: %v", err)
+				t.Fatalf("FillClassDefaults: %v", err)
 			}
 			if !reflect.DeepEqual(props, before) {
 				t.Errorf("input mutated: %#v, was %#v", props, before)
@@ -96,7 +96,7 @@ func TestStatefulsetHandler_FillCapabilityDefaults(t *testing.T) {
 
 // Each entry is filled on its own: one entry's authored class does not stop
 // the next entry from taking the platform class.
-func TestStatefulsetHandler_FillCapabilityDefaults_PerEntry(t *testing.T) {
+func TestStatefulsetHandler_FillClassDefaults_PerEntry(t *testing.T) {
 	entry := func(name string, class ...any) map[string]any {
 		spec := map[string]any{}
 		if len(class) > 0 {
@@ -109,9 +109,9 @@ func TestStatefulsetHandler_FillCapabilityDefaults_PerEntry(t *testing.T) {
 		entry("wal"),
 		entry("logs", ""),
 	}}
-	got, err := (&components.StatefulsetHandler{}).FillCapabilityDefaults(props, classContext(defaultStorage("platform-ssd")))
+	got, err := (&components.StatefulsetHandler{}).FillClassDefaults(props, classContext(defaultStorage("platform-ssd")))
 	if err != nil {
-		t.Fatalf("FillCapabilityDefaults: %v", err)
+		t.Fatalf("FillClassDefaults: %v", err)
 	}
 	var classes []any
 	for i := range got["volumeClaimTemplates"].([]any) {
@@ -127,7 +127,7 @@ func TestStatefulsetHandler_FillCapabilityDefaults_PerEntry(t *testing.T) {
 // `StorageClassName` are authored spellings. The fill works under the spelling
 // the document used: it never adds a second spelling of a field the document
 // has (the decode refuses two), and an authored value in any spelling wins.
-func TestStatefulsetHandler_FillCapabilityDefaults_AnySpelling(t *testing.T) {
+func TestStatefulsetHandler_FillClassDefaults_AnySpelling(t *testing.T) {
 	classes := defaultStorage("platform-ssd")
 	storage := map[string]any{"requests": map[string]any{"storage": "1Gi"}}
 	cases := map[string]struct {
@@ -157,9 +157,9 @@ func TestStatefulsetHandler_FillCapabilityDefaults_AnySpelling(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			tc.entry["metadata"] = map[string]any{"name": "data"}
 			props := map[string]any{"volumeClaimTemplates": []any{tc.entry}}
-			got, err := (&components.StatefulsetHandler{}).FillCapabilityDefaults(props, classContext(classes))
+			got, err := (&components.StatefulsetHandler{}).FillClassDefaults(props, classContext(classes))
 			if err != nil {
-				t.Fatalf("FillCapabilityDefaults: %v", err)
+				t.Fatalf("FillClassDefaults: %v", err)
 			}
 			out := got["volumeClaimTemplates"].([]any)[0].(map[string]any)
 			for k := range out {
@@ -185,7 +185,7 @@ func TestStatefulsetHandler_FillCapabilityDefaults_AnySpelling(t *testing.T) {
 // leave the entry as it is, never write the platform class under the null one:
 // that would set the field twice and the decode would refuse the author for a
 // value the fill wrote.
-func TestStatefulsetHandler_FillCapabilityDefaults_NullBesideASetSpelling(t *testing.T) {
+func TestStatefulsetHandler_FillClassDefaults_NullBesideASetSpelling(t *testing.T) {
 	classes := defaultStorage("platform-ssd")
 	for name, tc := range map[string]struct {
 		spec     map[string]any
@@ -200,9 +200,9 @@ func TestStatefulsetHandler_FillCapabilityDefaults_NullBesideASetSpelling(t *tes
 			props := map[string]any{"volumeClaimTemplates": []any{map[string]any{
 				"metadata": map[string]any{"name": "data"}, "spec": tc.spec,
 			}}}
-			got, err := (&components.StatefulsetHandler{}).FillCapabilityDefaults(props, classContext(classes))
+			got, err := (&components.StatefulsetHandler{}).FillClassDefaults(props, classContext(classes))
 			if err != nil {
-				t.Fatalf("FillCapabilityDefaults: %v", err)
+				t.Fatalf("FillClassDefaults: %v", err)
 			}
 			out := got["volumeClaimTemplates"].([]any)[0].(map[string]any)["spec"].(map[string]any)
 			var set []string
@@ -223,7 +223,7 @@ func TestStatefulsetHandler_FillCapabilityDefaults_NullBesideASetSpelling(t *tes
 
 // A shape the parser refuses is left alone by the fill: the parse refuses it in
 // its own words.
-func TestStatefulsetHandler_FillCapabilityDefaults_LeavesRefusedShapesToTheParse(t *testing.T) {
+func TestStatefulsetHandler_FillClassDefaults_LeavesRefusedShapesToTheParse(t *testing.T) {
 	platform := classContext(defaultStorage("platform-ssd"))
 	for name, props := range map[string]map[string]any{
 		"no claim templates":         {},
@@ -234,9 +234,9 @@ func TestStatefulsetHandler_FillCapabilityDefaults_LeavesRefusedShapesToTheParse
 		"an empty list":              {"volumeClaimTemplates": []any{}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := (&components.StatefulsetHandler{}).FillCapabilityDefaults(props, platform)
+			got, err := (&components.StatefulsetHandler{}).FillClassDefaults(props, platform)
 			if err != nil {
-				t.Fatalf("FillCapabilityDefaults: %v", err)
+				t.Fatalf("FillClassDefaults: %v", err)
 			}
 			if !reflect.DeepEqual(got, props) {
 				t.Errorf("props changed: %#v, was %#v", got, props)
@@ -245,7 +245,7 @@ func TestStatefulsetHandler_FillCapabilityDefaults_LeavesRefusedShapesToTheParse
 	}
 }
 
-// The engine calls FillCapabilityDefaults (ComponentCapabilityFiller), so
+// The engine calls FillClassDefaults (ComponentClassFiller), so
 // TransformWithPolicy lists a class resolution exactly when the statefulset
 // takes the default class for a claim template, and the template carries it.
 func TestStatefulsetHandler_DefaultClassIsReported(t *testing.T) {

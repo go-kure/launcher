@@ -22,25 +22,14 @@ type probe struct {
 	properties map[string]oam.PropertySchema
 	exclusive  []oam.ExclusiveGroup
 	atLeastOne []oam.AtLeastOneGroup
-	defaulted  []string
 }
 
 func (p probe) CanHandle(string) bool                         { return true }
 func (p probe) PropertySchema() map[string]oam.PropertySchema { return p.properties }
 func (p probe) ExclusiveProperties() []oam.ExclusiveGroup     { return p.exclusive }
 func (p probe) AtLeastOneProperties() []oam.AtLeastOneGroup   { return p.atLeastOne }
-func (p probe) CapabilityDefaults() (key string, properties []string) {
-	return "probe", p.defaulted
-}
 func (p probe) ToApplicationConfig(*oam.Component, string) (stack.ApplicationConfig, error) {
 	return nil, nil
-}
-
-type traitProbe struct{ probe }
-
-func (p traitProbe) CanHandle(string) bool { return true }
-func (p traitProbe) Apply(*oam.Trait, *stack.Application, *stack.Bundle) error {
-	return nil
 }
 
 // TestSchemaAgainstValidator holds the schema and the check of an authored
@@ -121,7 +110,6 @@ func TestSchemaAgainstValidator(t *testing.T) {
 		{"wrong type", one(str), value(1), false, false, ""},
 		{"nested required key left out", one(object(map[string]S{"a": requiredStr})), value(map[string]any{}), false, false, ""},
 		{"top-level required key left out", one(requiredStr), map[string]any{}, false, false, ""},
-		{"required key a capability fills", probe{properties: map[string]S{"p": requiredStr}, defaulted: []string{"p"}}, map[string]any{}, true, false, stricterAll},
 		{"required exclusive group at top level, none set", probe{properties: ab, exclusive: []oam.ExclusiveGroup{requiredGroup}}, map[string]any{}, true, false, stricterAll},
 		{"at-least-one at top level, none set", probe{properties: ab, atLeastOne: []oam.AtLeastOneGroup{{Keys: []string{"a", "b"}}}}, map[string]any{}, true, false, stricterAll},
 		{"exclusive group at top level, both set", probe{properties: ab, exclusive: []oam.ExclusiveGroup{group}}, map[string]any{"a": "1", "b": "2"}, false, false, ""},
@@ -205,23 +193,6 @@ func TestSchemaAgainstValidator(t *testing.T) {
 	}
 }
 
-// TestSchemaRefusesUndeclaredScope pins the one engine key the schema does not
-// carry: launcher reads `scope` on any trait, to pick a capability binding.
-func TestSchemaRefusesUndeclaredScope(t *testing.T) {
-	handler := traitProbe{probe{properties: map[string]oam.PropertySchema{"a": {Type: oam.PropertyTypeString}}}}
-	written := map[string]any{"scope": "public"}
-	if _, err := oam.ValidateTraitProperties(handler, written); err != nil {
-		t.Fatalf("validator: %v", err)
-	}
-	document, err := jsonschema.Object(handler.properties, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if compile(t, document).Validate(asRead(t, written)) == nil {
-		t.Error("schema accepts an undeclared scope")
-	}
-}
-
 // TestSchemaAcceptsGatedProperty pins the version gates: the build refuses a
 // property whose gate is off on the target, and the schema takes no target.
 func TestSchemaAcceptsGatedProperty(t *testing.T) {
@@ -230,7 +201,7 @@ func TestSchemaAcceptsGatedProperty(t *testing.T) {
 	tr := oam.NewTransformer(nil, nil)
 	tr.RegisterComponent("probe", handler)
 	app := &oam.Application{Spec: oam.ApplicationSpec{Components: []oam.Component{{Name: "c", Type: "probe", Properties: written}}}}
-	_, err := tr.ValidateAuthoredPropertiesForTarget(app, nil, &oam.KubernetesVersion{Major: 1, Minor: 34})
+	_, err := tr.ValidateAuthoredPropertiesForTarget(app, &oam.KubernetesVersion{Major: 1, Minor: 34})
 	if err == nil {
 		t.Fatal("the build takes a property whose gate is off")
 	}
@@ -239,7 +210,7 @@ func TestSchemaAcceptsGatedProperty(t *testing.T) {
 			t.Errorf("the refusal does not name %q: %v", named, err)
 		}
 	}
-	if _, err := tr.ValidateAuthoredPropertiesForTarget(app, nil, &oam.KubernetesVersion{Major: 1, Minor: 35}); err != nil {
+	if _, err := tr.ValidateAuthoredPropertiesForTarget(app, &oam.KubernetesVersion{Major: 1, Minor: 35}); err != nil {
 		t.Errorf("the build refuses it with the gate on: %v", err)
 	}
 	document, err := jsonschema.Object(handler.properties, nil, nil)

@@ -415,7 +415,7 @@ func requiredSecrets(t *testing.T, doc, profile, values string) []oam.RequiredSe
 	spec := secretProfile(t, profile).Profile.Spec
 	_, result, err := NewBuiltinTransformer().TransformWithPolicy(got.Application, oam.TransformContext{
 		ClusterID: "local", Namespace: "prod", Domain: kurelDomain,
-		Capabilities: spec.Capabilities, Classes: spec.Classes,
+		Classes: spec.Classes,
 	})
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)

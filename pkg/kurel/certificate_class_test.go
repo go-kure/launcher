@@ -143,18 +143,6 @@ func issuerClasses() []oam.ClusterClass {
 }
 
 func TestClass_CertificateTransformContextBuiltInGo(t *testing.T) {
-	t.Run("a certificate binding is refused and says what to write", func(t *testing.T) {
-		for _, key := range []string{"certificate", "certificate.internal"} {
-			_, err := transformClass(t, certificateApp(""), oam.TransformContext{
-				Classes:      issuerClasses(),
-				Capabilities: map[string]oam.CapabilityBinding{key: {Rendering: map[string]any{"issuerRef": map[string]any{"name": "x"}}}},
-			})
-			want := `ClusterProfile capability "` + key + `" is not read: state the cluster's ClusterIssuers under spec.classes, as entries of type cert-manager.io/v1/ClusterIssuer`
-			if err == nil || !strings.Contains(err.Error(), want) {
-				t.Errorf("%s: err = %v, want %q", key, err, want)
-			}
-		}
-	})
 	t.Run("issuerRef and scope are refused without the document check", func(t *testing.T) {
 		for _, props := range []string{", issuerRef: {name: x}", ", scope: internal"} {
 			_, err := transformClass(t, certificateApp(props), oam.TransformContext{Classes: issuerClasses()})

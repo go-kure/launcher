@@ -9,8 +9,8 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-// buildFixtureYAML runs the same pipeline runBuild uses (parse -> EvaluateProfile ->
-// Transform -> collect -> encode) against a fixture's app.yaml and the given profile
+// buildFixtureYAML runs the same pipeline runBuild uses (parse -> Transform ->
+// collect -> encode) against a fixture's app.yaml and the given profile
 // bytes, and returns the encoded manifest YAML. Unlike the spike's version, this
 // calls transformer.Transform (not TransformAll, which does not exist on this
 // branch): ExposeRule is a trait-position lowering rule, so it can only ever settle
@@ -31,11 +31,7 @@ func buildFixtureYAML(t *testing.T, appPath string, profileData []byte) []byte {
 	if err != nil {
 		t.Fatalf("parsing profile: %v", err)
 	}
-	evaluatedProfile, err := transformer.EvaluateProfile(profile)
-	if err != nil {
-		t.Fatalf("evaluating profile: %v", err)
-	}
-	ctx := oam.TransformContext{Capabilities: evaluatedProfile.Spec.Capabilities, Classes: evaluatedProfile.Spec.Classes, Domain: kurelDomain}
+	ctx := oam.TransformContext{Classes: profile.Spec.Classes, Domain: kurelDomain}
 	cluster, err := transformer.Transform(app, ctx)
 	if err != nil {
 		t.Fatalf("Transform: %v", err)

@@ -202,16 +202,6 @@ func storageClasses() []oam.ClusterClass {
 }
 
 func TestClass_TransformContextBuiltInGo(t *testing.T) {
-	t.Run("a pvc binding is refused", func(t *testing.T) {
-		for _, key := range []string{"pvc", "pvc.fast"} {
-			_, err := transformClass(t, claimTrait(""), oam.TransformContext{
-				Capabilities: map[string]oam.CapabilityBinding{key: {Rendering: map[string]any{"storageClassName": "x"}}},
-			})
-			if err == nil || !strings.Contains(err.Error(), "classes") || !strings.Contains(err.Error(), `"`+key+`"`) {
-				t.Errorf("%s: err = %v, want a refusal naming the key and classes", key, err)
-			}
-		}
-	})
 	t.Run("authored storageClassName is refused without the document check", func(t *testing.T) {
 		_, err := transformClass(t, claimTrait(", storageClassName: standard"), oam.TransformContext{Classes: storageClasses()})
 		if err == nil || !strings.Contains(err.Error(), "class") {
@@ -338,4 +328,17 @@ spec:
 		}
 		t.Fatal("no StatefulSet in the output")
 	})
+}
+
+// A profile states no capabilities: the field is refused, an empty one too.
+func TestBuild_ProfileCapabilitiesRefused(t *testing.T) {
+	for name, written := range map[string]string{
+		"empty":   "  capabilities: {}\n",
+		"binding": "  capabilities:\n    expose: {rendering: {ingressClassName: nginx}}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := buildPVCDocsWithProfile(t, exposeTrait("hostnames: [app.example.com]"), routeProfile+written)
+			requireRefused(t, err, "spec.capabilities", "states no capabilities", "spec.classes")
+		})
+	}
 }

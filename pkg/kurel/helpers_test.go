@@ -93,7 +93,7 @@ func modelApp(typ, props string) string {
 	return strings.NewReplacer("%TYPE%", typ, "%PROPS%", props).Replace(testModelAppYAML)
 }
 
-// emptyProfilePath is a ClusterProfile with no capability binding.
+// emptyProfilePath is a ClusterProfile that states nothing.
 const emptyProfilePath = "testdata/empty-profile.yaml"
 
 func requireBuilt(t *testing.T, out string, err error, want ...string) {

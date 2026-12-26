@@ -95,18 +95,13 @@ func transformDocument(appData, profileData []byte, fluxNamespace string) (*stac
 	if err != nil {
 		return nil, err
 	}
-	evaluated, err := transformer.EvaluateProfile(profile)
-	if err != nil {
-		return nil, err
-	}
-	validated, err := transformer.ValidateAuthoredPropertiesWithCapabilities(app, evaluated.Spec.Capabilities)
+	validated, err := transformer.ValidateAuthoredProperties(app)
 	if err != nil {
 		return nil, err
 	}
 	return transformer.Transform(validated, oam.TransformContext{
 		ClusterID:     "local",
-		Capabilities:  evaluated.Spec.Capabilities,
-		Classes:       evaluated.Spec.Classes,
+		Classes:       profile.Spec.Classes,
 		Domain:        kurelDomain,
 		FluxNamespace: fluxNamespace,
 		Policy:        permissivePolicy{&oam.NoopPolicy{}},

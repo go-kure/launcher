@@ -114,19 +114,6 @@ func TestExternalSecretStoreFromClasses(t *testing.T) {
 		}
 	})
 
-	t.Run("an external-secret binding is refused and says what to write", func(t *testing.T) {
-		for _, key := range []string{"external-secret", "external-secret.team"} {
-			_, err := transformClass(t, externalSecretApp(""), oam.TransformContext{
-				Classes:      storeClasses(),
-				Capabilities: map[string]oam.CapabilityBinding{key: {Rendering: map[string]any{"secretStoreRef": map[string]any{"name": "x"}}}},
-			})
-			want := `ClusterProfile capability "` + key + `" is not read: state the cluster's ClusterSecretStores under spec.classes, as entries of type external-secrets.io/v1/ClusterSecretStore, and write refreshInterval on the trait`
-			if err == nil || !strings.Contains(err.Error(), want) {
-				t.Errorf("%s: err = %v, want %q", key, err, want)
-			}
-		}
-	})
-
 	t.Run("the old properties are refused without the document check", func(t *testing.T) {
 		for _, props := range []string{", secretStoreRef: {name: x}", ", provider: x", ", scope: team"} {
 			_, err := transformClass(t, externalSecretApp(props), oam.TransformContext{Classes: storeClasses()})

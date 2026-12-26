@@ -153,7 +153,7 @@ func TestClass_VolsyncTraitRefusals(t *testing.T) {
 		{name: "classes and no default", profile: noDefaultSnapshotProfile, want: []string{"no default VolumeSnapshotClass", "`volumeSnapshotClassName`"}},
 		// No object takes a snapshot class here, and the profile is still asked.
 		{name: "Direct and no default", props: ", copyMethod: Direct", profile: noDefaultSnapshotProfile, want: []string{"no default VolumeSnapshotClass"}},
-		{name: "a scope picks no binding", props: ", scope: team", profile: snapshotProfile, want: []string{"scope:", "`volumeSnapshotClassName`"}},
+		{name: "a scope picks no binding", props: ", scope: team", profile: snapshotProfile, want: []string{`"scope"`, "`volumeSnapshotClassName`"}},
 		{name: "the restore's name on the trait", props: ", volumeSnapshotClassName: unlisted, restore: {capacity: 1Gi, volumeSnapshotClassName: unlisted}", profile: snapshotProfile, want: []string{`"unlisted"`}},
 	}
 	for _, tc := range cases {
@@ -199,18 +199,6 @@ func TestClass_VolsyncTransformContextBuiltInGo(t *testing.T) {
 		}
 		if len(result.Classes) != 1 {
 			t.Errorf("Classes = %+v, want the snapshot class alone", result.Classes)
-		}
-	})
-	t.Run("a volsync binding is refused and says what to write", func(t *testing.T) {
-		for _, key := range []string{"volsync", "volsync.team"} {
-			_, err := transformClass(t, volsyncApp(""), oam.TransformContext{
-				Classes:      snapshotClasses(),
-				Capabilities: map[string]oam.CapabilityBinding{key: {Rendering: map[string]any{"storageClassName": "x"}}},
-			})
-			want := `ClusterProfile capability "` + key + `" is not read: state the cluster's VolumeSnapshotClasses under spec.classes, as entries of type ` + snapshotClassType
-			if err == nil || !strings.Contains(err.Error(), want) {
-				t.Errorf("%s: err = %v, want %q", key, err, want)
-			}
 		}
 	})
 }

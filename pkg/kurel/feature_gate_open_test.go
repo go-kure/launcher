@@ -303,7 +303,7 @@ func TestFeatureGates_OpenSchemasRefusedBelowAcceptedAtAndAbove(t *testing.T) {
 }
 
 // TestFeatureGates_OpenSchemasChangeNoOutput: the gate pass only refuses. The
-// validated document of an accepted target is the one the capability variant (which
+// validated document of an accepted target is the one the variant without a target (which
 // consults no gate) returns, so no version stated and a version at or above the gate
 // leave it unchanged. This is the control that the open-schema annotation does not
 // reach property validation.
@@ -322,17 +322,17 @@ func TestFeatureGates_OpenSchemasChangeNoOutput(t *testing.T) {
 					}
 					return app
 				}
-				want, err := transformer.ValidateAuthoredPropertiesWithCapabilities(parse(), nil)
+				want, err := transformer.ValidateAuthoredProperties(parse())
 				if err != nil {
-					t.Fatalf("capability variant: %v", err)
+					t.Fatalf("variant without a target: %v", err)
 				}
 				for _, target := range []*oam.KubernetesVersion{nil, &above} {
-					got, err := transformer.ValidateAuthoredPropertiesForTarget(parse(), nil, target)
+					got, err := transformer.ValidateAuthoredPropertiesForTarget(parse(), target)
 					if err != nil {
 						t.Fatalf("target %v: %v", target, err)
 					}
 					if !reflect.DeepEqual(got, want) {
-						t.Errorf("target %v: validated document differs from the capability variant's", target)
+						t.Errorf("target %v: validated document differs from the variant without a target's", target)
 					}
 				}
 			})
@@ -369,11 +369,11 @@ func TestFeatureGates_GoBuiltPodSpecRefusedBelow(t *testing.T) {
 				return app
 			}
 			for _, target := range []*oam.KubernetesVersion{nil, &on} {
-				if _, err := transformer.ValidateAuthoredPropertiesForTarget(build(), nil, target); err != nil {
+				if _, err := transformer.ValidateAuthoredPropertiesForTarget(build(), target); err != nil {
 					t.Errorf("target %v: want accepted, got %v", target, err)
 				}
 			}
-			_, err := transformer.ValidateAuthoredPropertiesForTarget(build(), nil, &below)
+			_, err := transformer.ValidateAuthoredPropertiesForTarget(build(), &below)
 			if err == nil {
 				t.Fatalf("at %s: want template.spec.hostnameOverride refused", below)
 			}

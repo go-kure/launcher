@@ -26,7 +26,7 @@ func (*allowHostPathPolicy) AllowHostPathVolumes() bool { return true }
 
 // generatePods transforms comp under policy (nil for none) and generates it, and returns the
 // pod spec of every Deployment and StatefulSet as "<Kind>/<name>".
-func generatePods(t *testing.T, comp oam.Component, policy oam.EnvironmentPolicy, capabilities map[string]oam.CapabilityBinding) (map[string]corev1.PodSpec, error) {
+func generatePods(t *testing.T, comp oam.Component, policy oam.EnvironmentPolicy) (map[string]corev1.PodSpec, error) {
 	t.Helper()
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
@@ -34,7 +34,7 @@ func generatePods(t *testing.T, comp oam.Component, policy oam.EnvironmentPolicy
 		Metadata:   oam.Metadata{Name: "pkg", Namespace: "default"},
 		Spec:       oam.ApplicationSpec{Components: []oam.Component{comp}},
 	}
-	ctx := oam.TransformContext{Namespace: "default", Capabilities: capabilities}
+	ctx := oam.TransformContext{Namespace: "default"}
 	if policy != nil {
 		ctx.Policy = policy
 	}
@@ -115,7 +115,7 @@ func TestVolumeTrait_AddsEachSourceOnceWithItsMount(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			pods, err := generatePods(t, webComponent(nil, volumeTrait(tc.props)), nil, nil)
+			pods, err := generatePods(t, webComponent(nil, volumeTrait(tc.props)), nil)
 			if err != nil {
 				t.Fatalf("transform: %v", err)
 			}
@@ -146,7 +146,7 @@ func TestVolumeTrait_MountsTheVolumeInEachNamedContainerOfOnePod(t *testing.T) {
 		"name": "shared", "type": "emptyDir", "mountPath": "/shared",
 		"container": []any{"web", "side", "prep"},
 	}))
-	pods, err := generatePods(t, comp, nil, nil)
+	pods, err := generatePods(t, comp, nil)
 	if err != nil {
 		t.Fatalf("transform: %v", err)
 	}
@@ -165,7 +165,7 @@ func TestVolumeTrait_LeavesTheContainersItDoesNotNameAlone(t *testing.T) {
 	comp := webComponent(map[string]any{
 		"sidecars": []any{map[string]any{"name": "side", "image": "ghcr.io/org/side:v1"}},
 	}, volumeTrait(map[string]any{"name": "scratch", "type": "emptyDir", "mountPath": "/scratch", "container": "side"}))
-	pods, err := generatePods(t, comp, nil, nil)
+	pods, err := generatePods(t, comp, nil)
 	if err != nil {
 		t.Fatalf("transform: %v", err)
 	}
@@ -182,12 +182,12 @@ func TestVolumeTrait_HostPathFollowsThePolicy(t *testing.T) {
 	comp := func() oam.Component {
 		return webComponent(nil, volumeTrait(map[string]any{"name": "host", "type": "hostPath", "mountPath": "/host", "path": "/var/log"}))
 	}
-	_, err := generatePods(t, comp(), &oam.NoopPolicy{}, nil)
+	_, err := generatePods(t, comp(), &oam.NoopPolicy{})
 	var violation *oam.ViolationError
 	if err == nil || !errors.As(err, &violation) || violation.Class != oam.RefusalHostPath {
 		t.Fatalf("error = %v, want a hostPath policy violation", err)
 	}
-	pods, err := generatePods(t, comp(), &allowHostPathPolicy{}, nil)
+	pods, err := generatePods(t, comp(), &allowHostPathPolicy{})
 	if err != nil {
 		t.Fatalf("transform under a policy that allows hostPath: %v", err)
 	}
@@ -219,7 +219,7 @@ func TestVolumeTrait_RefusesAClaimAndAnImageByName(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := generatePods(t, webComponent(nil, volumeTrait(tc.props)), nil, nil)
+			_, err := generatePods(t, webComponent(nil, volumeTrait(tc.props)), nil)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error = %v, want %q", err, tc.want)
 			}
@@ -239,7 +239,7 @@ func TestVolumeTrait_RefusesARepeatedVolumeName(t *testing.T) {
 		),
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := generatePods(t, comp, nil, nil)
+			_, err := generatePods(t, comp, nil)
 			if err == nil || !strings.Contains(err.Error(), `volume "data" already exists on the workload`) {
 				t.Fatalf("error = %v, want the repeated volume refused", err)
 			}
@@ -263,7 +263,7 @@ func TestVolumeTrait_RefusesARepeatedMountPath(t *testing.T) {
 		),
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := generatePods(t, comp, nil, nil)
+			_, err := generatePods(t, comp, nil)
 			if err == nil || !strings.Contains(err.Error(), `mountPath "/data" is already used`) {
 				t.Fatalf("error = %v, want the repeated mount path refused", err)
 			}
@@ -277,7 +277,7 @@ func TestVolumeTrait_ChecksTheMountPathOfEveryNamedContainer(t *testing.T) {
 	comp := webComponent(map[string]any{
 		"sidecars": []any{map[string]any{"name": "side", "image": "ghcr.io/org/side:v1", "volumeMounts": []any{map[string]any{"name": "x", "mountPath": "/data"}}}},
 	}, volumeTrait(map[string]any{"name": "other", "type": "emptyDir", "mountPath": "/data", "container": []any{"web", "side"}}))
-	if _, err := generatePods(t, comp, nil, nil); err == nil || !strings.Contains(err.Error(), `container "side"`) {
+	if _, err := generatePods(t, comp, nil); err == nil || !strings.Contains(err.Error(), `container "side"`) {
 		t.Fatalf("error = %v, want the sidecar's mount path refused, naming it", err)
 	}
 }
@@ -285,7 +285,7 @@ func TestVolumeTrait_ChecksTheMountPathOfEveryNamedContainer(t *testing.T) {
 func TestVolumeTrait_RefusesABidirectionalMountOnAContainerThatIsNotPrivileged(t *testing.T) {
 	_, err := generatePods(t, webComponent(nil, volumeTrait(map[string]any{
 		"name": "host", "type": "emptyDir", "mountPath": "/host", "mountPropagation": "Bidirectional",
-	})), nil, nil)
+	})), nil)
 	if err == nil || !strings.Contains(err.Error(), "Bidirectional is available only to a container with securityContext.privileged: true") {
 		t.Fatalf("error = %v, want the Bidirectional refusal", err)
 	}
@@ -304,11 +304,11 @@ func TestVolumeTrait_RefusesANameTakenByAClaimTemplateOfTheTargetStatefulSet(t *
 			})},
 		}
 	}
-	_, err := generatePods(t, statefulset("data"), nil, nil)
+	_, err := generatePods(t, statefulset("data"), nil)
 	if err == nil || !strings.Contains(err.Error(), `volume "data" already exists on the workload as a claim template of StatefulSet "db"`) {
 		t.Fatalf("error = %v, want the claim template refusal", err)
 	}
-	pods, err := generatePods(t, statefulset("scratch"), nil, nil)
+	pods, err := generatePods(t, statefulset("scratch"), nil)
 	if err != nil {
 		t.Fatalf("a volume the claim templates do not name: %v", err)
 	}
@@ -349,35 +349,12 @@ func TestVolumeTrait_AClaimTemplateOfAnotherStatefulSetDoesNotBlockIt(t *testing
 	}
 }
 
-func TestVolumeTrait_RefusesAStrayKeyFromARendering(t *testing.T) {
-	_, err := generatePods(t,
-		webComponent(nil, volumeTrait(map[string]any{"name": "scratch", "type": "emptyDir"})), nil,
-		map[string]oam.CapabilityBinding{"volume": {Rendering: map[string]any{
-			"mountPath": "/scratch", "emptyDir": map[string]any{"medium": "Memory", "stray": true},
-		}}})
-	if err == nil || !strings.Contains(err.Error(), "stray") {
-		t.Fatalf("error = %v, want the stray key refused by name", err)
-	}
-}
-
-func TestVolumeTrait_TakesMountPathFromARendering(t *testing.T) {
-	pods, err := generatePods(t,
-		webComponent(nil, volumeTrait(map[string]any{"name": "scratch", "type": "emptyDir"})), nil,
-		map[string]oam.CapabilityBinding{"volume": {Rendering: map[string]any{"mountPath": "/scratch"}}})
-	if err != nil {
-		t.Fatalf("transform: %v", err)
-	}
-	if got := mountsOf(t, pods["Deployment/web"], "web"); len(got) != 1 || got[0].MountPath != "/scratch" {
-		t.Errorf("mounts = %+v, want one at /scratch", got)
-	}
-}
-
-// A null counts as absent, so a rendering that holds a declared key as null is not read as a
-// key the source does not take.
+// A null counts as absent, so a declared key written as null is not read as a key the
+// source does not take.
 func TestVolumeTrait_ReadsANullPropertyAsAbsent(t *testing.T) {
 	pods, err := generatePods(t, webComponent(nil, volumeTrait(map[string]any{
 		"name": "scratch", "type": "emptyDir", "mountPath": "/scratch", "secretName": nil, "readOnly": nil,
-	})), nil, nil)
+	})), nil)
 	if err != nil {
 		t.Fatalf("transform: %v", err)
 	}
@@ -386,13 +363,11 @@ func TestVolumeTrait_ReadsANullPropertyAsAbsent(t *testing.T) {
 	}
 }
 
-// A typed nil a rendering holds is null too: the capability checks read it so.
-func TestVolumeTrait_ReadsATypedNilFromARenderingAsAbsent(t *testing.T) {
-	pods, err := generatePods(t,
-		webComponent(nil, volumeTrait(map[string]any{"name": "scratch", "type": "emptyDir"})), nil,
-		map[string]oam.CapabilityBinding{"volume": {Rendering: map[string]any{
-			"mountPath": "/scratch", "secret": map[string]any(nil), "container": []string(nil),
-		}}})
+// A typed nil a Go caller writes is null too: the source checks read it so.
+func TestVolumeTrait_ReadsATypedNilAsAbsent(t *testing.T) {
+	pods, err := generatePods(t, webComponent(nil, volumeTrait(map[string]any{
+		"name": "scratch", "type": "emptyDir", "mountPath": "/scratch", "secret": map[string]any(nil), "container": []string(nil),
+	})), nil)
 	if err != nil {
 		t.Fatalf("transform: %v", err)
 	}
@@ -402,7 +377,7 @@ func TestVolumeTrait_ReadsATypedNilFromARenderingAsAbsent(t *testing.T) {
 }
 
 func TestVolumeTrait_RefusesAMissingMountPathByName(t *testing.T) {
-	_, err := generatePods(t, webComponent(nil, volumeTrait(map[string]any{"name": "scratch", "type": "emptyDir"})), nil, nil)
+	_, err := generatePods(t, webComponent(nil, volumeTrait(map[string]any{"name": "scratch", "type": "emptyDir"})), nil)
 	if err == nil || !strings.Contains(err.Error(), "mountPath") {
 		t.Fatalf("error = %v, want the missing mountPath named", err)
 	}
@@ -411,7 +386,7 @@ func TestVolumeTrait_RefusesAMissingMountPathByName(t *testing.T) {
 func TestVolumeTrait_RefusesAnUnknownProperty(t *testing.T) {
 	_, err := generatePods(t, webComponent(nil, volumeTrait(map[string]any{
 		"name": "scratch", "type": "emptyDir", "mountPath": "/scratch", "mountpath": "/typo",
-	})), nil, nil)
+	})), nil)
 	if err == nil || !strings.Contains(err.Error(), "mountpath") {
 		t.Fatalf("error = %v, want the unknown property named", err)
 	}
@@ -420,7 +395,7 @@ func TestVolumeTrait_RefusesAnUnknownProperty(t *testing.T) {
 func TestVolumeTrait_RefusesAComponentWithNoWorkload(t *testing.T) {
 	_, err := generatePods(t, chartComponent("cm", "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm\n",
 		volumeTrait(map[string]any{"name": "scratch", "type": "emptyDir", "mountPath": "/scratch"}),
-	), nil, nil)
+	), nil)
 	if err == nil || !strings.Contains(err.Error(), "generates no workload") {
 		t.Fatalf("error = %v, want the no-workload refusal", err)
 	}

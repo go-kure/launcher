@@ -25,7 +25,6 @@ kind: ClusterProfile
 metadata:
   name: test-cluster
 spec:
-  capabilities: {}
 `
 
 // nullMapValueApp returns an Application whose one webservice component
