@@ -3,12 +3,14 @@ package kurel
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"os"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"unicode/utf16"
 )
 
 const ownHeader = "apiVersion: launcher.gokure.dev/v1alpha1\nkind: "
@@ -188,6 +190,43 @@ func TestBuild_PackageDocumentRefusalNamesTheLine(t *testing.T) {
 	_, err := buildOwn(t, loadFiles(t, map[string]string{"package.yaml": stream}))
 	requireRefused(t, err, "package shop.example.org", fmt.Sprintf(`document "package.yaml line %d"`, strings.Count(first, "\n")+2),
 		fmt.Sprintf("line %d: field colour not found", line))
+}
+
+// A stream is cut where YAML counts its lines, and in the encodings YAML reads,
+// so each loader gets its own document.
+func TestBuild_PackageDocumentsOfAStreamInAnyEncoding(t *testing.T) {
+	stream := ownPackage(greeter) + "---\n" + ownModel("greeter.example.org")
+	utf16Of := func(order binary.ByteOrder) string {
+		units := utf16.Encode([]rune("\ufeff" + stream))
+		out := make([]byte, 2*len(units))
+		for i, u := range units {
+			order.PutUint16(out[2*i:], u)
+		}
+		return string(out)
+	}
+	for name, written := range map[string]string{
+		"carriage returns":        strings.ReplaceAll(stream, "\n", "\r"),
+		"carriage and line feeds": strings.ReplaceAll(stream, "\n", "\r\n"),
+		"next line":               strings.ReplaceAll(stream, "\n", "\u0085"),
+		"line separator":          strings.ReplaceAll(stream, "\n", "\u2028"),
+		"a byte order mark":       "\ufeff" + stream,
+		"UTF-16 little endian":    utf16Of(binary.LittleEndian),
+		"UTF-16 big endian":       utf16Of(binary.BigEndian),
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, err := buildOwn(t, loadFiles(t, map[string]string{"package.yaml": written}))
+			requireYAML(t, res, err, "greeting: greeter.example.org")
+		})
+	}
+}
+
+// A document with the path annotation is written again without it, so the name
+// of a refusal says that the line it gives is not one of the file.
+func TestBuild_PackageDocumentRefusalOfAnAnnotatedDocument(t *testing.T) {
+	bad := strings.Replace(ownModel("greeter.example.org"), "version: v1}", "version: v1, annotations: {launcher.gokure.dev/path: models/greeter.yaml}}", 1)
+	bad = strings.Replace(bad, "  outputs: {}\n", "  outputs: {}\n  colour: red\n", 1)
+	_, err := buildOwn(t, loadFiles(t, map[string]string{"package.yaml": ownPackage(greeter), "m.yaml": bad}))
+	requireRefused(t, err, `document "m.yaml line 1, read without its path annotation"`, "field colour not found")
 }
 
 func TestBuild_PackageDocumentRefusals(t *testing.T) {

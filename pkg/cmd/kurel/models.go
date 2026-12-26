@@ -31,13 +31,14 @@ func loadModels(t *oam.Transformer, dir string, paths []string, ships *shipped.S
 	}
 	files = append(files, paths...)
 
-	docs := make([]register.Document, len(files))
-	for i, file := range files {
+	var docs []register.Document
+	for _, file := range files {
 		data, err := os.ReadFile(file)
 		if err != nil {
-			return errors.Wrapf(err, "reading model file %q", file)
+			docs = append(docs, register.Document{Name: file, Err: errors.Wrapf(err, "reading model file %q", file)})
+			break
 		}
-		docs[i] = register.Document{Name: file, Data: data}
+		docs = append(docs, register.Document{Name: file, Data: data})
 	}
 	return register.Models(t, ships, "model file", docs)
 }

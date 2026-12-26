@@ -24,6 +24,9 @@ func registerDocuments(t *oam.Transformer, pkg *Package) ([]Warning, error) {
 	var definitions []register.Definition
 	for _, d := range pkg.documents {
 		at := fmt.Sprintf("%s line %d", d.path, d.line)
+		if rewritten(d) {
+			at += ", read without its path annotation"
+		}
 		switch d.kind {
 		case model.Kind, model.TraitKind:
 			data, err := documentData(d)
@@ -77,10 +80,14 @@ func (p *Package) dataFile(name string) ([]byte, error) {
 // annotation, so a document that states where a packed one goes back to is
 // written again without it, and a line its loader names counts in that text.
 func documentData(d packageDocument) ([]byte, error) {
-	content := d.node.Content[0]
-	annotations := field(field(content, "metadata"), "annotations")
-	if annotations == nil || field(annotations, pathAnnotation) == nil {
+	if !rewritten(d) {
 		return d.source, nil
 	}
-	return yaml.Marshal(pruned(content, "metadata", "annotations", pathAnnotation))
+	return yaml.Marshal(pruned(d.node.Content[0], "metadata", "annotations", pathAnnotation))
+}
+
+// rewritten reports whether documentData writes d again.
+func rewritten(d packageDocument) bool {
+	annotations := field(field(d.node.Content[0], "metadata"), "annotations")
+	return annotations != nil && field(annotations, pathAnnotation) != nil
 }

@@ -7,7 +7,8 @@ an error quotes that name.
 - `Models(t, ships, what, docs)` takes `kind: Model` and `kind: Trait` documents and
   registers each after the documents its components, their traits and its carrier
   traits name (go-kure/launcher#1873). Otherwise the documents keep the order given.
-  Documents that name each other in a cycle are refused.
+  Documents that name each other in a cycle are refused. A caller that cannot read a
+  document sets its `Err`, which `Models` returns when it comes to it.
 - `Definitions(t, ships, what, defs, hint)` takes loaded `ComponentDefinition`
   handlers, orders them so that a type name another definition's identity answers to is
   registered first, and gives each hint of a definition to `hint`.
