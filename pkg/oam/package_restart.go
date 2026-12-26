@@ -63,6 +63,8 @@ type contentRef struct{ kind, name string }
 
 // builtContent is one ConfigMap or Secret the build writes.
 type builtContent struct {
+	// name is the object's own name, from which its annotation key is built.
+	name     string
 	checksum string
 	withheld bool
 }
@@ -127,7 +129,8 @@ func SetRestartChecksums(apps []GeneratedApplication, declared []RequiredSecret)
 		if err != nil {
 			return RestartReport{}, errors.Errorf("component %q: %s: its content cannot be encoded for its checksum", o.component, o.where(o.contentWithheld()))
 		}
-		built[contentRef{o.kind, o.object.GetName()}] = builtContent{sum, o.contentWithheld()}
+		name := o.object.GetName()
+		built[contentRef{o.kind, name}] = builtContent{name, sum, o.contentWithheld()}
 	}
 
 	// The Secrets to report, each with the readers a change does not restart.
@@ -352,13 +355,13 @@ func templateChecksums(o restartObject, path []string, reads []contentRef, built
 			continue
 		}
 		named := content.withheld
-		part := read.name
+		part := content.name
 		other := contentRef{"ConfigMap", read.name}
 		if read.kind == "ConfigMap" {
 			other.kind = "Secret"
 		}
 		if second, both := built[other]; both && slices.Contains(reads, other) {
-			part = map[string]string{"ConfigMap": "configmap.", "Secret": "secret."}[read.kind] + read.name
+			part = map[string]string{"ConfigMap": "configmap.", "Secret": "secret."}[read.kind] + content.name
 			// The prefix tells that both have the name.
 			named = named || second.withheld
 		}
