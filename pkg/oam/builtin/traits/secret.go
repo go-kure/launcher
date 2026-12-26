@@ -296,10 +296,8 @@ func readSecret(trait *oam.Trait, application, namespace string, props map[strin
 			return refuse("remoteKey is empty: write the key in the store, or leave the property out")
 		}
 		source.remoteKey = v
-	} else if class.KeyPattern != "" {
-		source.remoteKey = strings.NewReplacer("{namespace}", namespace, "{name}", application, "{secret}", source.name).Replace(class.KeyPattern)
 	} else {
-		source.remoteKey = application + "/" + source.name
+		source.remoteKey = class.RemoteKey(namespace, application, source.name)
 	}
 	properties, _ := props["properties"].(map[string]any)
 	for _, key := range slices.Sorted(maps.Keys(properties)) {

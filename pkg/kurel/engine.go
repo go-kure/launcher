@@ -109,6 +109,31 @@ func sortByID(components []oam.Component, ids []string) ([]oam.Component, []stri
 	return sorted, sortedIDs
 }
 
+// compilePackage compiles the expressions of pkg, whose secrets are decls.
+func compilePackage(pkg *Package, decls map[string]secretDecl) (*model.Package, error) {
+	// A data file is text where its bytes are UTF-8, however it was written: two
+	// packages of one digest expand alike (docs/kurel/design.md §9 item 7).
+	text := make(map[string]bool, len(pkg.Files))
+	for file, content := range pkg.Files {
+		text[file] = utf8.Valid(content)
+	}
+	optional := make(map[string]bool, len(decls))
+	for secret, decl := range decls {
+		optional[secret] = decl.optional
+	}
+	return model.CompilePackage(model.PackageDocument{
+		Secrets:    optional,
+		Files:      text,
+		Name:       pkg.Metadata.Name,
+		Version:    pkg.Metadata.Version,
+		Inputs:     pkg.Spec.Inputs,
+		Exclusive:  pkg.Spec.Exclusive,
+		Locals:     pkg.Spec.Locals,
+		Checks:     pkg.Spec.Checks,
+		Components: pkg.Spec.Components,
+	})
+}
+
 func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespace string, values Values, profile ProfileSource) (*expanded, error) {
 	if t == nil {
 		return nil, errors.New("expanding: no transformer")
@@ -132,31 +157,11 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 	if err != nil {
 		return nil, errors.Errorf("package %s: %w", pkg.Metadata.Name, err)
 	}
-	// A data file is text where its bytes are UTF-8, however it was written: two
-	// packages of one digest expand alike (docs/kurel/design.md §9 item 7).
-	text := make(map[string]bool, len(pkg.Files))
-	for file, content := range pkg.Files {
-		text[file] = utf8.Valid(content)
-	}
 	decls, err := packageSecrets(t, pkg)
 	if err != nil {
 		return nil, err
 	}
-	optional := make(map[string]bool, len(decls))
-	for secret, decl := range decls {
-		optional[secret] = decl.optional
-	}
-	compiled, err := model.CompilePackage(model.PackageDocument{
-		Secrets:    optional,
-		Files:      text,
-		Name:       pkg.Metadata.Name,
-		Version:    pkg.Metadata.Version,
-		Inputs:     pkg.Spec.Inputs,
-		Exclusive:  pkg.Spec.Exclusive,
-		Locals:     pkg.Spec.Locals,
-		Checks:     pkg.Spec.Checks,
-		Components: pkg.Spec.Components,
-	})
+	compiled, err := compilePackage(pkg, decls)
 	if err != nil {
 		return nil, err
 	}
