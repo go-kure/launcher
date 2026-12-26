@@ -9,8 +9,9 @@ import (
 //
 // components holds the components' names and, for a handler whose
 // PropertySchema marks a property ComponentRef, the name of a component lowering
-// left only parts of where the policy holds it there. What the result records
-// under such a name is recorded for the parts.
+// left only parts of where the policy holds it there. A tier override or a
+// dependency edge the result records under such a name is recorded for the
+// parts, a generated source excepted; Extensions is left as written.
 //
 // The transform returns an error from Apply as `policy "<name>": <error>`, so a
 // handler says what is wrong and does not name the policy itself.

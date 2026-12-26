@@ -1659,8 +1659,8 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 // A policy may write the name of a component that lowering replaced by parts
 // (go-kure/launcher#2080). A handler is told such a name beside the components'
 // own where its policy holds it at a property the handler's schema marks as
-// naming a component, and what is recorded under it is then recorded for the
-// parts.
+// naming a component, and a tier override or dependency edge recorded under it
+// is then recorded for the parts.
 func (t *Transformer) applyPolicies(app *Application, entries []componentEntry) (*PolicyResult, error) {
 	result := NewPolicyResult()
 	if len(app.Spec.Policies) == 0 {
@@ -1717,8 +1717,10 @@ func loweredNames(entries []componentEntry) map[string][]string {
 	return parts
 }
 
-// writtenNames returns, sorted, the names of parts that properties holds where
-// schema marks a string as naming a component (PropertySchema.ComponentRef).
+// writtenNames returns, sorted, the lowered names (the keys of parts) that
+// properties holds where schema marks a string as naming a component
+// (PropertySchema.ComponentRef). It reads properties as a parsed document holds
+// them: strings, []any and map[string]any, under the declared names exactly.
 func writtenNames(schema map[string]PropertySchema, properties map[string]any, parts map[string][]string) []string {
 	found := make(map[string]bool)
 	var walk func(PropertySchema, any)
