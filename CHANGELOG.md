@@ -1,6 +1,73 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.26] - 2026-12-26
+
+### Added
+
+- A caller can stop a transform with a context
+
+### CI
+
+- List the model package first in the rest test part
+
+### Document Format
+
+- Add path to expose and refuse an address claimed twice
+- Report that an httproute with its own parentRefs gets no policy rule
+- Read a route's address as the API and the controller do
+- Count a rule-less default backend as "/" of every host name
+- **Breaking:** Refuse a key a postgresql block does not read
+- **Breaking:** Publish every block of the postgresql schema
+- **Breaking:** Remove the capability API from the library
+- Correct two class statements and tighten two tests
+- Apply an app.yaml secret trait's ExternalSecret ahead of every group
+- Add storage.class and credentialsSecret to app.yaml postgresql
+- Answer the review findings on postgresql storage and login
+- Publish the open blocks of launcher's own types
+- State exactly what stays open and unchanged
+- Ask for one certificate per hostname on an IngressClass
+- Report a path left open beside a sign-in
+- Share only what the managed certificate entry really names
+- State what a wrapper changes, what a canary moves and one limit
+- Correct the wrapper contract and who refuses a hostname
+- Accept a controller on a Cluster Profile IngressClass class
+- Say which class type takes a controller and fix the examples
+- Correct the class settings row
+
+### Documentation
+
+- Link the route claim section in the form the site renders
+- Drop the pins of two removed sections
+- Keep the cancel sentences of the model README together
+- Say that the OCI archive of an HTTP chart repository is not stopped
+
+### Fixed
+
+- Answer the review findings on the capability removal
+- Name the trait the author wrote in a name collision
+- State precisely how a name collision names a trait
+- Narrow two statements about how a trait is named
+- Answer the review findings on stopping a transform
+- Look at the caller's context between a model's components
+- Stop before the next trait, query or render after a cancel
+- Say what a cancel is looked at before, and keep a failed render's cost
+
+### Testing
+
+- Run the slow component tests side by side
+- Read one trait schema per row in the derived bound test
+- State the parallel rule and the package order precisely
+- Tighten the parallel rule and the order comment
+- Cover expose path in the declared places and keep two routes apart
+- Pin the build output of every postgresql key
+- Hold every published postgresql key to being read
+- Write the postgresql-every-key profile without capabilities
+- Adapt pkg/oam's tests to a profile without bindings
+- Adapt the other tests and drop `capabilities: {}`
+- Pin the build output of the oci, helm, pooler and derived keys
+- Reach the line that reports a cancel beside a build limit
+
 ## [0.2.0-beta.25] - 2026-12-26
 
 ### Added
