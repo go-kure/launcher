@@ -14,7 +14,9 @@ import (
 	"sync"
 
 	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	utiljson "k8s.io/apimachinery/pkg/util/json"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
@@ -37,10 +39,14 @@ const restartAnnotationPrefix = "checksum/"
 type WorkloadRef struct{ Kind, Name string }
 
 // UnrestartedSecret is a Secret whose change restarts no pod of the workloads
-// listed. Workloads is empty when launcher reads no workload that names it.
+// listed.
 type UnrestartedSecret struct {
 	SecretName string
-	Workloads  []WorkloadRef
+	// Workloads are the Deployments, StatefulSets, DaemonSets, Pods,
+	// ReplicaSets and ReplicationControllers that read the Secret and do not
+	// restart, empty when launcher reads none. A Job or CronJob that reads it
+	// is in RestartReport.ReadsEachRun.
+	Workloads []WorkloadRef
 }
 
 // RestartReport says what a change to a ConfigMap or Secret does not restart.
@@ -63,8 +69,12 @@ type builtContent struct {
 
 // restartObject is one object of the build, as Flux applies it.
 type restartObject struct {
-	object          client.Object
-	written         map[string]any
+	object  client.Object
+	written map[string]any
+	// entry is where the application holds the object, or the list it is a
+	// member of; root is what stands there once an annotation is written.
+	entry           *client.Object
+	root            client.Object
 	component       string
 	group, kind     string
 	position        int
@@ -83,13 +93,15 @@ func (o restartObject) where(withheld bool) string {
 // SetRestartChecksums writes a `checksum/<name>` annotation on the pod template
 // of each Deployment, StatefulSet and DaemonSet of apps for every ConfigMap and
 // Secret of apps that the template reads, and reports what a change does not
-// restart. declared are the Secrets filled outside the build.
+// restart. declared are the Secrets of the `secret` traits.
 //
-// It changes the objects of apps, so it runs after every check of them and
-// before they are encoded. References are matched by name: the caller has held
-// apps to one namespace (CheckPackageObjects). It refuses a template that
-// already holds an annotation it would write, and a template where two objects
-// need one key; no refusal quotes what an object holds.
+// It changes apps, so it runs after every check of them and before they are
+// encoded: a typed workload gets the annotation on itself, and an entry written
+// as it stands, or a list, is replaced by the unstructured form it is written
+// in. References are matched by name: the caller has held apps to one namespace
+// (CheckPackageObjects). It refuses a template that already holds an annotation
+// it would write, and a template where two objects need one key, and then
+// changes nothing; no refusal quotes what an object holds.
 //
 // Not read, so neither restarted nor reported: a custom resource, a
 // PodTemplate, and any kind but Deployment, StatefulSet, DaemonSet, Job,
@@ -104,6 +116,11 @@ func SetRestartChecksums(apps []GeneratedApplication, declared []RequiredSecret)
 		if o.group != "" || (o.kind != "ConfigMap" && o.kind != "Secret") {
 			continue
 		}
+		// The cluster fills a service account token, so the build does not know
+		// its content.
+		if o.kind == "Secret" && o.written["type"] == string(corev1.SecretTypeServiceAccountToken) {
+			continue
+		}
 		sum, err := contentChecksum(o.kind, o.written)
 		if err != nil {
 			return RestartReport{}, errors.Errorf("component %q: %s: its content cannot be encoded for its checksum", o.component, o.where(o.contentWithheld()))
@@ -111,16 +128,22 @@ func SetRestartChecksums(apps []GeneratedApplication, declared []RequiredSecret)
 		built[contentRef{o.kind, o.object.GetName()}] = builtContent{sum, o.contentWithheld()}
 	}
 
-	// The Secrets to report, and by name the readers a change does not restart.
-	listed := map[string]bool{}
+	// The Secrets to report, each with the readers a change does not restart.
+	unrestarted := map[string][]WorkloadRef{}
 	for _, secret := range declared {
-		listed[secret.SecretName] = true
+		if _, written := built[contentRef{"Secret", secret.SecretName}]; !written {
+			unrestarted[secret.SecretName] = nil
+		}
 	}
-	readers := map[string][]WorkloadRef{}
+	type stamp struct {
+		object restartObject
+		add    map[string]string
+	}
+	var stamps []stamp
 	var eachRun []WorkloadRef
 	var refusals []error
 	for _, o := range objects {
-		path, rolls, runs := podSpecPath(o.group, o.kind)
+		path, stamped, runs := podSpecPath(o.group, o.kind)
 		if path == nil {
 			continue
 		}
@@ -129,31 +152,40 @@ func SetRestartChecksums(apps []GeneratedApplication, declared []RequiredSecret)
 		if runs && len(reads) > 0 {
 			eachRun = append(eachRun, ref)
 		}
+		// OnDelete keeps the pods until somebody deletes them.
+		restarts := stamped && nested(o.written, "spec", "updateStrategy")["type"] != string(appsv1.OnDeleteStatefulSetStrategyType)
 		for _, read := range reads {
-			// A Secret the build writes restarts what rolls, by its annotation,
-			// and a Job reads it anew.
-			if _, written := built[read]; read.kind != "Secret" || written && (rolls || runs) {
+			// A Job or CronJob reads the content at each run: ReadsEachRun
+			// names it.
+			if read.kind != "Secret" || runs {
 				continue
 			}
-			readers[read.name] = append(readers[read.name], ref)
-			// A Job alone does not list a Secret: ReadsEachRun names the Job.
-			if !runs {
-				listed[read.name] = true
+			if _, written := built[read]; written && restarts {
+				continue
 			}
+			unrestarted[read.name] = append(unrestarted[read.name], ref)
 		}
-		if rolls {
-			if err := stampChecksums(o, path, reads, built); err != nil {
-				refusals = append(refusals, err)
-			}
+		if !stamped {
+			continue
+		}
+		add, err := templateChecksums(o, path, reads, built)
+		if err != nil {
+			refusals = append(refusals, err)
+		} else if len(add) > 0 {
+			stamps = append(stamps, stamp{o, add})
 		}
 	}
 	if err := stderrors.Join(refusals...); err != nil {
 		return RestartReport{}, err
 	}
+	for _, s := range stamps {
+		annotate(s.object.object, s.add)
+		*s.object.entry = s.object.root
+	}
 
 	report := RestartReport{ReadsEachRun: sortedWorkloads(eachRun)}
-	for _, name := range slices.Sorted(maps.Keys(listed)) {
-		report.UnrestartedSecrets = append(report.UnrestartedSecrets, UnrestartedSecret{SecretName: name, Workloads: sortedWorkloads(readers[name])})
+	for _, name := range slices.Sorted(maps.Keys(unrestarted)) {
+		report.UnrestartedSecrets = append(report.UnrestartedSecrets, UnrestartedSecret{SecretName: name, Workloads: sortedWorkloads(unrestarted[name])})
 	}
 	return report, nil
 }
@@ -165,9 +197,11 @@ func sortedWorkloads(refs []WorkloadRef) []WorkloadRef {
 	return slices.Compact(refs)
 }
 
-// restartObjects returns every object of apps as Flux applies it: a list by
-// itself and its members. An entry's kind that cannot be told is no kind the
-// pass reads.
+// restartObjects returns the objects of apps that Flux applies: a list stands
+// for its members, and what kustomize's build drops is left out
+// (keyedObjects). An entry written as it stands, or a list, is read from a copy
+// of the form it is written in, which shares nothing with apps. An object
+// whose kind cannot be told is none the pass reads.
 func restartObjects(apps []GeneratedApplication) ([]restartObject, error) {
 	var out []restartObject
 	positions := map[string]int{}
@@ -185,18 +219,28 @@ func restartObjects(apps []GeneratedApplication) ([]restartObject, error) {
 			if entry == nil || isNullValue(*entry) {
 				continue
 			}
-			for _, obj := range AppliedSelfAndMembers(*entry) {
+			root := *entry
+			var written map[string]any
+			data, err := json.Marshal(root)
+			if err == nil {
+				err = utiljson.Unmarshal(data, &written)
+			}
+			if err != nil {
+				o := restartObject{object: root, kind: root.GetObjectKind().GroupVersionKind().Kind, position: positions[component]}
+				return nil, errors.Errorf("component %q: %s cannot be encoded", component, o.where(withheld()))
+			}
+			_, list := written["items"]
+			if _, asItStands := root.(*unstructured.Unstructured); asItStands || list {
+				root = &unstructured.Unstructured{Object: written}
+			}
+			for _, obj := range keyedObjects(root) {
 				gvk, ok := objectGroupVersionKind(obj)
 				if !ok {
 					continue
 				}
-				o := restartObject{object: obj, component: component, group: gvk.Group, kind: gvk.Kind, position: positions[component], contentWithheld: withheld}
-				data, err := json.Marshal(obj)
-				if err == nil {
-					err = json.Unmarshal(data, &o.written)
-				}
-				if err != nil {
-					return nil, errors.Errorf("component %q: %s cannot be encoded", component, o.where(withheld()))
+				o := restartObject{object: obj, written: written, entry: entry, root: root, component: component, group: gvk.Group, kind: gvk.Kind, position: positions[component], contentWithheld: withheld}
+				if member, ok := obj.(*unstructured.Unstructured); ok {
+					o.written = member.Object
 				}
 				out = append(out, o)
 			}
@@ -206,9 +250,9 @@ func restartObjects(apps []GeneratedApplication) ([]restartObject, error) {
 }
 
 // podSpecPath returns where an object of the kind holds its pod spec, nil for a
-// kind that is not read. rolls says its controller replaces the pods when the
+// kind that is not read. stamped says its controller replaces the pods when the
 // template changes, runs that each run reads the content anew.
-func podSpecPath(group, kind string) (path []string, rolls, runs bool) {
+func podSpecPath(group, kind string) (path []string, stamped, runs bool) {
 	template := []string{"spec", "template", "spec"}
 	switch group + "/" + kind {
 	case "apps/Deployment", "apps/StatefulSet", "apps/DaemonSet":
@@ -245,8 +289,9 @@ func each(m map[string]any, key string, f func(map[string]any)) {
 
 // podReads returns the ConfigMaps and Secrets whose content the pods of spec
 // read, each once: through envFrom, env.valueFrom and a configMap, secret or
-// projected volume, `optional` ones too. An image pull secret and a volume
-// driver's secret reference are not content a pod reads.
+// projected volume, `optional` ones too. A volume counts whether or not a
+// container of spec mounts it: a container injected later may. An image pull
+// secret and a volume driver's secret reference are not content a pod reads.
 func podReads(spec map[string]any) []contentRef {
 	var out []contentRef
 	add := func(kind string, source map[string]any, key string) {
@@ -277,12 +322,17 @@ func podReads(spec map[string]any) []contentRef {
 	return out
 }
 
-// stampChecksums writes on the pod template of o a checksum of everything in
-// built that reads names. path is where o holds its pod spec.
-func stampChecksums(o restartObject, path []string, reads []contentRef, built map[contentRef]builtContent) error {
+// templateChecksums returns the annotations that o's pod template gets: a
+// checksum of everything in built that reads names. path is where o holds its
+// pod spec.
+func templateChecksums(o restartObject, path []string, reads []contentRef, built map[contentRef]builtContent) (map[string]string, error) {
 	present := nested(o.written, append(slices.Clone(path[:len(path)-1]), "metadata", "annotations")...)
+	type owner struct {
+		contentRef
+		withheld bool
+	}
 	add := map[string]string{}
-	owners := map[string]contentRef{}
+	owners := map[string]owner{}
 	for _, read := range reads {
 		content, ok := built[read]
 		if !ok {
@@ -299,30 +349,27 @@ func stampChecksums(o restartObject, path []string, reads []contentRef, built ma
 		}
 		key := restartAnnotationPrefix + ShortenName(part, ShortenLimitLabel)
 		if first, taken := owners[key]; taken {
-			if withheld {
-				return errors.Errorf("component %q: %s: two objects its pod template reads need one checksum annotation; their names are withheld", o.component, o.where(true))
+			if withheld || first.withheld {
+				return nil, errors.Errorf("component %q: %s: two objects its pod template reads need one checksum annotation; their names are withheld", o.component, o.where(o.contentWithheld()))
 			}
-			return errors.Errorf("component %q: %s: %s %q and %s %q both need the annotation %q on its pod template; rename one", o.component, o.where(false), first.kind, first.name, read.kind, read.name, key)
+			return nil, errors.Errorf("component %q: %s: %s %q and %s %q both need the annotation %q on its pod template; rename one", o.component, o.where(false), first.kind, first.name, read.kind, read.name, key)
 		}
 		if _, set := present[key]; set {
 			if withheld {
-				return errors.Errorf("component %q: %s already has a checksum annotation that a package build writes; remove it (the key is withheld)", o.component, o.where(true))
+				return nil, errors.Errorf("component %q: %s already has a checksum annotation that a package build writes; remove it (the key is withheld)", o.component, o.where(o.contentWithheld()))
 			}
-			return errors.Errorf("component %q: %s: its pod template already has the annotation %q, which a package build writes for %s %q; remove it", o.component, o.where(false), key, read.kind, read.name)
+			return nil, errors.Errorf("component %q: %s: its pod template already has the annotation %q, which a package build writes for %s %q; remove it", o.component, o.where(false), key, read.kind, read.name)
 		}
-		owners[key] = read
+		owners[key] = owner{read, content.withheld}
 		add[key] = content.checksum
 	}
-	if len(add) == 0 {
-		return nil
-	}
-	annotate(o.object, add)
-	return nil
+	return add, nil
 }
 
 // annotate adds add to the pod template of a Deployment, StatefulSet or
-// DaemonSet. Every map it writes to is copied first, so no other object that
-// shares one changes.
+// DaemonSet. A typed one's annotations are copied first, so no other object
+// that shares the map changes; an unstructured one is a copy already
+// (restartObjects).
 func annotate(object client.Object, add map[string]string) {
 	merged := func(held map[string]string) map[string]string {
 		out := maps.Clone(add)
@@ -337,20 +384,21 @@ func annotate(object client.Object, add map[string]string) {
 	case *appsv1.DaemonSet:
 		o.Spec.Template.Annotations = merged(o.Spec.Template.Annotations)
 	case *unstructured.Unstructured:
-		// A list shares a member's map with its items, so the member's map is
-		// written to and every map below it is copied.
-		cloned := func(m map[string]any, key string) map[string]any {
-			held, _ := m[key].(map[string]any)
-			out := maps.Clone(held)
-			if out == nil {
-				out = map[string]any{}
+		m := o.Object
+		for _, key := range []string{"spec", "template", "metadata", "annotations"} {
+			next, ok := m[key].(map[string]any)
+			if !ok {
+				// A value that is no map is left for the API server to refuse.
+				if m[key] != nil {
+					return
+				}
+				next = map[string]any{}
+				m[key] = next
 			}
-			m[key] = out
-			return out
+			m = next
 		}
-		annotations := cloned(cloned(cloned(cloned(o.Object, "spec"), "template"), "metadata"), "annotations")
 		for key, value := range add {
-			annotations[key] = value
+			m[key] = value
 		}
 	}
 }
@@ -364,28 +412,34 @@ func contentChecksum(kind string, written map[string]any) (string, error) {
 		BinaryData map[string]any `json:"binaryData"`
 		Data       map[string]any `json:"data"`
 	}{map[string]any{}, map[string]any{}}
-	// base64 text is written one way, however the object spells it.
-	canonical := func(into map[string]any, from string) {
+	// put copies the map at from. A null is no text and no bytes.
+	put := func(into map[string]any, from string, as func(string) string) {
 		for key, value := range nested(written, from) {
+			if value == nil {
+				value = ""
+			}
 			if text, ok := value.(string); ok {
-				if decoded, err := base64.StdEncoding.DecodeString(text); err == nil {
-					value = base64.StdEncoding.EncodeToString(decoded)
-				}
+				value = as(text)
 			}
 			into[key] = value
 		}
 	}
-	if kind == "Secret" {
-		canonical(content.Data, "data")
-		for key, value := range nested(written, "stringData") {
-			if text, ok := value.(string); ok {
-				value = base64.StdEncoding.EncodeToString([]byte(text))
-			}
-			content.Data[key] = value
+	text := func(s string) string { return s }
+	encoded := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+	// base64 text is written one way, however the object spells it.
+	canonical := func(s string) string {
+		decoded, err := base64.StdEncoding.DecodeString(s)
+		if err != nil {
+			return s
 		}
+		return base64.StdEncoding.EncodeToString(decoded)
+	}
+	if kind == "Secret" {
+		put(content.Data, "data", canonical)
+		put(content.Data, "stringData", encoded)
 	} else {
-		maps.Copy(content.Data, nested(written, "data"))
-		canonical(content.BinaryData, "binaryData")
+		put(content.Data, "data", text)
+		put(content.BinaryData, "binaryData", canonical)
 	}
 	var buf bytes.Buffer
 	encoder := json.NewEncoder(&buf)

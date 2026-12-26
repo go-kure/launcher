@@ -315,14 +315,16 @@ build as it stops `Expand` and as `oam.TransformContext.Cancellation` stops a tr
 
 **Restart on change.** A Deployment, StatefulSet or DaemonSet that reads a ConfigMap or Secret of the same
 build gets `checksum/<object name>` on its pod template (`docs/kurel/design.md` §8.4), so a changed value
-restarts its pods. The annotation is an unsalted SHA-256 of the whole object: whoever can read the workload can
-test guesses at a Secret's content against it. A value that can be guessed belongs in a `secret` trait, whose
-Secret is filled outside the build and never hashed.
+restarts its pods (not under `OnDelete`, and not while a rollout is paused or partitioned). The annotation is an
+unsalted SHA-256 of all the object's values: whoever can read the workload can test guesses at a Secret's values
+against it. A value that can be guessed belongs in a `secret` trait, with no component of the package writing that
+Secret: it is then filled outside the build and never hashed.
 
 **The report** (`BuildReport`) holds the components built, by `id`, those of one `forEach` in list order, and
 the entries that gave none; the class each class property got; the API kinds of the objects; the Secrets or
-store keys to fill; in `UnrestartedSecrets` each Secret whose change restarts no pod, with the workloads that
-read it; in `ReadsEachRun` the Jobs and CronJobs, which read the current content at each run; the generated
+store keys to fill; in `UnrestartedSecrets` each Secret whose change restarts no pod of a workload that reads it,
+with those workloads, and every `secret` trait's Secret; in `ReadsEachRun` the Jobs and CronJobs that read a
+ConfigMap or Secret, which read the current content at each run; the generated
 NetworkPolicies and peers left out; and the warnings. No field is a copy of the
 values given, but for the answer to a fact that a values file or a `--set` path states: `ValueSources` names the
 values files and the paths set. A field that the package writes from an input can include that input's value: a name, a secret's
