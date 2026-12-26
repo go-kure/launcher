@@ -51,7 +51,7 @@ func TestShippedDefinitionsPublishTheirCRDsDepth(t *testing.T) {
 			}
 			var differences []string
 			for _, name := range names {
-				walkDepth(name, node.Properties[name], published[name], slices.Contains(node.Required, name), &differences)
+				walkDepth(name, node.Properties[name], published[name], slices.Contains(node.Required, name), 0, &differences)
 			}
 			if len(differences) > 0 {
 				slices.Sort(differences)
@@ -97,8 +97,9 @@ func definitionCRDRoot(t *testing.T, dir, name string) apiextensionsv1.JSONSchem
 }
 
 // walkDepth records where got, published at path, differs from the node the CRD
-// declares there.
-func walkDepth(path string, node apiextensionsv1.JSONSchemaProps, got oam.PropertySchema, required bool, differences *[]string) {
+// declares there. level is 0 for a property of the spec, 1 for an item of one, and
+// higher below.
+func walkDepth(path string, node apiextensionsv1.JSONSchemaProps, got oam.PropertySchema, required bool, level int, differences *[]string) {
 	differ := func(fact string, published, declared any) {
 		if !reflect.DeepEqual(published, declared) {
 			*differences = append(*differences, fmt.Sprintf("%s: %s %v, the CRD says %v", path, fact, published, declared))
@@ -106,10 +107,11 @@ func walkDepth(path string, node apiextensionsv1.JSONSchemaProps, got oam.Proper
 	}
 	differ("description", got.Description, node.Description)
 	differ("required", got.Required, required)
-	differ("nullable", got.Nullable, node.Nullable)
+	// From the second level a node of no type takes a null.
+	differ("nullable", got.Nullable, node.Nullable || node.Type == "" && !node.XIntOrString && level >= 2)
 
 	var set []string
-	if node.Type != "object" && node.Type != "array" {
+	if node.Type == "string" || node.Type == "boolean" || node.Type == "integer" {
 		for _, member := range node.Enum {
 			if string(member.Raw) != "null" {
 				set = append(set, strings.Trim(string(member.Raw), `"`))
@@ -131,20 +133,21 @@ func walkDepth(path string, node apiextensionsv1.JSONSchemaProps, got oam.Proper
 	differ("declared fields", slices.Sorted(maps.Keys(got.Properties)), slices.Sorted(maps.Keys(node.Properties)))
 	for name, child := range node.Properties {
 		if field, ok := got.Properties[name]; ok {
-			walkDepth(path+"."+name, child, field, slices.Contains(node.Required, name), differences)
+			walkDepth(path+"."+name, child, field, slices.Contains(node.Required, name), 2, differences)
 		}
 	}
 
 	hasItems := node.Items != nil && node.Items.Schema != nil
 	differ("has items", got.Items != nil, hasItems)
 	if hasItems && got.Items != nil {
-		walkDepth(path+"[]", *node.Items.Schema, *got.Items, false, differences)
+		walkDepth(path+"[]", *node.Items.Schema, *got.Items, false, level+1, differences)
 	}
 
-	hasValues := node.AdditionalProperties != nil && node.AdditionalProperties.Schema != nil
+	// Map values are read on an object only.
+	hasValues := node.Type == "object" && node.AdditionalProperties != nil && node.AdditionalProperties.Schema != nil
 	differ("has a value schema", got.AdditionalPropertiesSchema != nil, hasValues)
 	if hasValues && got.AdditionalPropertiesSchema != nil {
-		walkDepth(path+".*", *node.AdditionalProperties.Schema, *got.AdditionalPropertiesSchema, false, differences)
+		walkDepth(path+".*", *node.AdditionalProperties.Schema, *got.AdditionalPropertiesSchema, false, 2, differences)
 	}
 	differ("open", got.AdditionalProperties, node.Type == "object" && !hasValues)
 }

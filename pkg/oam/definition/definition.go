@@ -689,13 +689,26 @@ func ownFields(root *apiext.JSONSchemaProps) apiext.JSONSchemaProps {
 	return out
 }
 
+// depth says where a node is below the spec. It decides how the node's null is
+// published, where the node states no type (nodeSchema).
+type depth int
+
+const (
+	// atProperty is a property of the spec, and atItem an item of one that is a
+	// list. The property check read their nulls before it looked deeper.
+	atProperty depth = iota
+	atItem
+	// deeper is every other node: a null there was the CRD validator's to answer.
+	deeper
+)
+
 // declaredProperties publishes the properties node declares, each to its full depth
 // (go-kure/launcher#2069), all from the CRD: the property check answers from them
 // before the CRD validator, which stays the check of the whole object.
-func declaredProperties(node apiext.JSONSchemaProps) map[string]oam.PropertySchema {
+func declaredProperties(node apiext.JSONSchemaProps, at depth) map[string]oam.PropertySchema {
 	out := make(map[string]oam.PropertySchema, len(node.Properties))
 	for name, p := range node.Properties {
-		field := nodeSchema(p)
+		field := nodeSchema(p, at)
 		field.Required = slices.Contains(node.Required, name)
 		out[name] = field
 	}
@@ -704,12 +717,16 @@ func declaredProperties(node apiext.JSONSchemaProps) map[string]oam.PropertySche
 
 // nodeSchema publishes one node. An object is published open, declared fields or
 // not, so that pruning answers a field the CRD does not declare. A node of no
-// declared type (x-kubernetes-preserve-unknown-fields) accepts any value. A set is
-// published for a scalar only, without a null member: the CRD validator refuses a
-// null under any set.
-func nodeSchema(p apiext.JSONSchemaProps) oam.PropertySchema {
-	s := oam.PropertySchema{Description: p.Description, Nullable: p.Nullable}
-	if p.Type != "object" && p.Type != "array" {
+// declared type (x-kubernetes-preserve-unknown-fields) accepts any value, a null
+// included below the top level, where the CRD validator takes one. Map values are
+// published for an object, the only node the property check reads them on. A set is
+// published for a string, a boolean or an integer, without a null member: the CRD
+// validator compares a number with a set after converting it to the member's Go
+// type, so it takes 1.5 under [1], and refuses a null under any set.
+func nodeSchema(p apiext.JSONSchemaProps, at depth) oam.PropertySchema {
+	untyped := p.Type == "" && !p.XIntOrString
+	s := oam.PropertySchema{Description: p.Description, Nullable: p.Nullable || untyped && at == deeper}
+	if p.Type == "string" || p.Type == "boolean" || p.Type == "integer" {
 		for _, v := range p.Enum {
 			if any(v) != nil {
 				s.Enum = append(s.Enum, any(v))
@@ -722,17 +739,19 @@ func nodeSchema(p apiext.JSONSchemaProps) oam.PropertySchema {
 	}
 	s.Type = oam.PropertyType(p.Type)
 	if len(p.Properties) > 0 {
-		s.Properties = declaredProperties(p)
+		s.Properties = declaredProperties(p, deeper)
 	}
 	if p.Items != nil && p.Items.Schema != nil {
-		item := nodeSchema(*p.Items.Schema)
+		item := nodeSchema(*p.Items.Schema, min(at+1, deeper))
 		s.Items = &item
 	}
-	switch {
-	case p.AdditionalProperties != nil && p.AdditionalProperties.Schema != nil:
-		value := nodeSchema(*p.AdditionalProperties.Schema)
+	if p.Type != "object" {
+		return s
+	}
+	if p.AdditionalProperties != nil && p.AdditionalProperties.Schema != nil {
+		value := nodeSchema(*p.AdditionalProperties.Schema, deeper)
 		s.AdditionalPropertiesSchema = &value
-	case p.Type == "object":
+	} else {
 		s.AdditionalProperties = true
 	}
 	return s
@@ -784,7 +803,7 @@ func (h *Handler) CanHandle(componentType string) bool { return componentType ==
 // change: the handler may be shared (see Handler). The classes sit on the top-level
 // property that holds a path: a consumer reads them there, whatever the node below.
 func (h *Handler) PropertySchema() map[string]oam.PropertySchema {
-	return oam.DeclareBounds(declaredProperties(h.spec), h.bounds)
+	return oam.DeclareBounds(declaredProperties(h.spec, atProperty), h.bounds)
 }
 
 // object is the custom resource the component authors: its properties as the spec, or, for a

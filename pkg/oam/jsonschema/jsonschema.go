@@ -201,7 +201,13 @@ func convert(s oam.PropertySchema) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(rules) > 0 {
+	switch {
+	case len(rules) == 0:
+	case s.Nullable:
+		// A rule about keys holds of a null, which has none, and could refuse it.
+		out["if"] = map[string]any{"type": "object"}
+		out["then"] = map[string]any{"allOf": rules}
+	default:
 		out["allOf"] = rules
 	}
 	writeFacts(out, s)
@@ -228,7 +234,12 @@ func writeClass(out map[string]any, s oam.PropertySchema) error {
 		return err
 	}
 	out["type"] = string(oam.PropertyTypeString)
-	out["enum"] = list(aliases)
+	members := list(aliases)
+	if s.Nullable {
+		// allowNull adds the type; the set has to hold the null too.
+		members = append(members, nil)
+	}
+	out["enum"] = members
 	return nil
 }
 

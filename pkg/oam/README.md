@@ -508,8 +508,8 @@ declared one and left as written (go-kure/launcher#2044).
 `Nullable` (published as `nullable`) says a `null` written at the node is a value: the property check keeps
 it, does not count it as missing, and leaves the answer to the handler. A component definition sets it where
 its CRD says `nullable: true` (go-kure/launcher#2069). With a set (`Enum`), a `null` is refused. A component a
-lowering rule emits still leaves an optional top-level `null` out. A kurel parameter and a model input refuse
-the key.
+lowering rule emits still leaves an optional top-level `null` out. A model input and a package input
+refuse `nullable: true`.
 
 `BoundedBy` (published as `boundedBy`) names the refusal classes an authored value at a property
 can cause under the environment policy, and never the limit. Nothing reads it to accept or refuse

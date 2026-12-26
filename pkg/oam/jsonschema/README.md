@@ -99,11 +99,12 @@ On a property:
 | `x-launcher-enabled-by-default` | `EnabledByDefault`: the object is a feature that its `enabled` property switches, and the value is the switch while nobody writes it |
 
 `Nullable` has no key of its own: the node's `type` also lists `"null"`, the node is not refused a `null`
-where it is required or a list item, and a `null` written there counts as the key being set.
+where it is required or a list item, and a `null` written there counts as the key being set. The
+key groups of a `Nullable` object hold only where an object is written.
 
 Two rules read more than what is written. An exclusive group counts a feature while it is on: written
 `enabled: true`, or on by default and not written `enabled: false`. A conditional requirement whose `const` is the key's default holds
-while the key is not written, or is written `null`.
+while the key is not written, or is written `null` where it is not `Nullable`.
 
 A number in `default`, `enum` or a condition's `const` is a `json.Number`, so that it keeps its exact text. A caller
 that writes the schema as YAML uses `sigs.k8s.io/yaml`, which goes through JSON and writes a number (an integer
