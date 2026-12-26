@@ -159,17 +159,6 @@ func TestLoweringError_OriginNamesTheRefusedElement(t *testing.T) {
 			once: `policy "p1"` + docTail,
 		},
 		{
-			name: "trait rule needs a capability the profile lacks",
-			tr: func() *Transformer {
-				tr := NewTransformer(nil, nil)
-				tr.RegisterTraitLowering(capAwareTraitLoweringRuleWithVAD{capAwareTraitLoweringRule{typ: "needs-cap"}})
-				return tr
-			},
-			app:  func() *Application { return originProbeApp("Application", "webservice", "needs-cap", "") },
-			want: Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", Component: "web", ComponentType: "webservice", TraitType: "needs-cap", Position: PositionTrait},
-			once: `trait "needs-cap" on component "web"` + docTail,
-		},
-		{
 			name: "policy rule refuses",
 			tr: func() *Transformer {
 				tr := NewTransformer(nil, nil)
@@ -236,36 +225,14 @@ func TestLoweringError_OriginKeepsTheCauseReachable(t *testing.T) {
 	}
 
 	tr = NewTransformer(nil, nil)
-	tr.RegisterTraitLowering(capAwareTraitLoweringRuleWithVAD{capAwareTraitLoweringRule{typ: "needs-cap"}})
-	_, err = lowerForOrigin(t, tr, originProbeApp("Application", "webservice", "needs-cap", ""))
-	var ce *CapabilityError
-	if !stderrors.Is(err, ErrMissingCapability) || !stderrors.As(err, &ce) || ce.Capability == "" {
-		t.Errorf("err = %v, want ErrMissingCapability and a *CapabilityError naming the key", err)
-	}
-}
-
-// The strict-capabilities refusal (no CapabilityDefinition loaded for a custom trait the
-// profile resolved) is its own wrap site, apart from the missing-capability one.
-func TestLoweringError_StrictCapabilitiesNamesTheTrait(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	tr.RegisterTraitLowering(capAwareTraitLoweringRuleWithVAD{capAwareTraitLoweringRule{typ: "needs-cap"}})
-	tr.SetStrictCapabilities(true)
-	app := originProbeApp("Application", "webservice", "needs-cap", "")
-	caps := map[string]CapabilityBinding{"needs-cap": {Rendering: map[string]any{"key": "value"}}}
-	_, err := tr.lower(app, TransformContext{Capabilities: caps})
-	var le *LoweringError
-	if !stderrors.As(err, &le) {
-		t.Fatalf("err = %T %v, want a *LoweringError", err, err)
-	}
-	want := Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", Component: "web", ComponentType: "webservice", TraitType: "needs-cap", Position: PositionTrait}
-	if le.Origin != want {
-		t.Errorf("Origin\n got: %+v\nwant: %+v", le.Origin, want)
-	}
-	if !strings.Contains(err.Error(), "no CapabilityDefinition found for custom trait") {
-		t.Errorf("err = %v, want the missing-definition refusal", err)
-	}
-	if once := `trait "needs-cap" on component "web"`; strings.Count(err.Error(), once) != 1 {
-		t.Errorf("the origin %q is not printed once in: %v", once, err)
+	var got any
+	tr.RegisterTraitLowering(volumeRule{&got})
+	app := originProbeApp("Application", "webservice", "volume", "")
+	app.Spec.Components[0].Traits[0].Properties = map[string]any{"class": "shared"}
+	_, err = tr.lower(app, TransformContext{Classes: []ClusterClass{{Name: "standard", Type: storageClassKind, Default: true}}})
+	var missing *MissingClassError
+	if !stderrors.Is(err, ErrMissingClass) || !stderrors.As(err, &missing) || missing.Name != "shared" {
+		t.Errorf("err = %v, want ErrMissingClass and a *MissingClassError naming the alias", err)
 	}
 }
 

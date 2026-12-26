@@ -62,7 +62,7 @@ func (r renderingDocRule) LowerDocument(doc *Application, lctx LoweringContext) 
 // map so a test may edit it without touching the capability.
 func renderNetpol(comp *Component, _ *Application, lctx LoweringContext) error {
 	return comp.RenderReserved("networkPolicy", map[string]any{
-		"trafficSources": renderedNetworkPolicy(lctx)["trafficSources"],
+		"trafficSources": ruleNetworkPolicy()["trafficSources"],
 	})
 }
 
@@ -87,21 +87,21 @@ func emptyDoc(kind string) *Application {
 
 func expectRenderedNetpol(t *testing.T, sink *capturingReservedSink) {
 	t.Helper()
-	want := netpolCapability().Capabilities["netpol"].Rendering
+	want := ruleNetworkPolicy()
 	if got := sink.props["networkPolicy"]; !reflect.DeepEqual(got, want) {
 		t.Fatalf("expected the rendered networkPolicy %#v to reach the handler, got %#v", want, got)
 	}
 }
 
 // TestTransform_DocumentRuleRenderedReservedIsAccepted: a document rule that renders
-// the reserved value from LoweringContext.Capability through RenderReserved has it
+// the reserved value through RenderReserved has it
 // accepted end to end, and the value reaches the handler.
 func TestTransform_DocumentRuleRenderedReservedIsAccepted(t *testing.T) {
 	tr, sink := capturingSinkTransformer()
 	tr.RegisterDocumentLowering(renderingDocRule{kind: "Rendering", typ: "reserved-sink", fill: renderNetpol})
 
 	app := singleComponentApp("Rendering", "reserved-sink", map[string]any{"image": "nginx"})
-	if _, err := tr.Transform(app, netpolCapability()); err != nil {
+	if _, err := tr.Transform(app, TransformContext{}); err != nil {
 		t.Fatalf("a rendered reserved value must be accepted, got: %v", err)
 	}
 	expectRenderedNetpol(t, sink)
@@ -113,7 +113,7 @@ func TestTransform_EmptyDocumentRuleRenderedReservedIsAccepted(t *testing.T) {
 	tr, sink := capturingSinkTransformer()
 	tr.RegisterDocumentLowering(renderingDocRule{kind: "Rendering", typ: "reserved-sink", fill: renderNetpol})
 
-	if _, err := tr.Transform(emptyDoc("Rendering"), netpolCapability()); err != nil {
+	if _, err := tr.Transform(emptyDoc("Rendering"), TransformContext{}); err != nil {
 		t.Fatalf("a rendered reserved value from an empty document must be accepted, got: %v", err)
 	}
 	expectRenderedNetpol(t, sink)
@@ -199,7 +199,7 @@ func TestTransform_DocumentRuleCopiedReservedIsRejected(t *testing.T) {
 					comp.Properties["networkPolicy"] = src.read(doc)
 					return nil
 				}})
-				_, err := tr.Transform(sourcedApp("Copying"), netpolCapability())
+				_, err := tr.Transform(sourcedApp("Copying"), TransformContext{})
 				expectPlatformReserved(t, err)
 			})
 		}
@@ -232,7 +232,7 @@ func TestTransform_DocumentRuleEditedRenderedReservedIsRejected(t *testing.T) {
 				}
 				return edit(comp)
 			}})
-			_, err := tr.Transform(emptyDoc("Editing"), netpolCapability())
+			_, err := tr.Transform(emptyDoc("Editing"), TransformContext{})
 			expectPlatformReserved(t, err)
 		})
 	}
@@ -248,7 +248,7 @@ func TestLower_RenderedReservedSurvivesIntoAComponentRule(t *testing.T) {
 	tr.RegisterComponentLowering(next)
 	tr.RegisterDocumentLowering(renderingDocRule{kind: "Rendering", typ: next.ComponentType(), fill: renderNetpol})
 
-	if _, err := tr.lower(emptyDoc("Rendering"), netpolCapability()); err != nil {
+	if _, err := tr.lower(emptyDoc("Rendering"), TransformContext{}); err != nil {
 		t.Fatalf("a rendered reserved value must survive into the next round's rule, got: %v", err)
 	}
 	if next.seen["networkPolicy"] == nil {
@@ -276,7 +276,7 @@ func TestTransform_RenderedReservedSurvivesALaterDocumentRule(t *testing.T) {
 			tr.RegisterDocumentLowering(renderingDocRule{kind: "Rendering", out: "Later", typ: "reserved-sink", fill: renderNetpol})
 			tr.RegisterDocumentLowering(tc.later)
 
-			_, err := tr.Transform(emptyDoc("Rendering"), netpolCapability())
+			_, err := tr.Transform(emptyDoc("Rendering"), TransformContext{})
 			if !tc.accept {
 				expectPlatformReserved(t, err)
 				return
@@ -580,7 +580,7 @@ func (r traitRenderingDocRule) LowerDocument(doc *Application, lctx LoweringCont
 // renderTraitNetpol is renderNetpol for a trait.
 func renderTraitNetpol(trait *Trait, _ *Application, lctx LoweringContext) error {
 	return trait.RenderReserved("networkPolicy", map[string]any{
-		"trafficSources": renderedNetworkPolicy(lctx)["trafficSources"],
+		"trafficSources": ruleNetworkPolicy()["trafficSources"],
 	})
 }
 
@@ -610,7 +610,7 @@ func (r rebuildingTraitsDocRule) LowerDocument(doc *Application, _ LoweringConte
 
 func expectRenderedTraitNetpol(t *testing.T, h *capturingReservedTrait) {
 	t.Helper()
-	want := netpolCapability().Capabilities["netpol"].Rendering
+	want := ruleNetworkPolicy()
 	if got := h.props["networkPolicy"]; !reflect.DeepEqual(got, want) {
 		t.Fatalf("expected the rendered networkPolicy %#v to reach the trait handler, got %#v", want, got)
 	}
@@ -624,7 +624,7 @@ func expectReservedTraitRefused(t *testing.T, err error) {
 }
 
 // TestTransform_DocumentRuleRenderedReservedTraitIsAccepted: a trait a document rule
-// builds, with the reserved value rendered from LoweringContext.Capability through
+// builds, with the reserved value written by the rule through
 // Trait.RenderReserved, is accepted end to end, and the value reaches the handler.
 func TestTransform_DocumentRuleRenderedReservedTraitIsAccepted(t *testing.T) {
 	inputs := map[string]*Application{
@@ -636,7 +636,7 @@ func TestTransform_DocumentRuleRenderedReservedTraitIsAccepted(t *testing.T) {
 			tr, h := capturingTraitTransformer()
 			tr.RegisterDocumentLowering(traitRenderingDocRule{kind: "Rendering", fill: renderTraitNetpol})
 
-			if _, err := tr.Transform(app, netpolCapability()); err != nil {
+			if _, err := tr.Transform(app, TransformContext{}); err != nil {
 				t.Fatalf("a rendered reserved trait value must be accepted, got: %v", err)
 			}
 			expectRenderedTraitNetpol(t, h)
@@ -666,7 +666,7 @@ func TestTransform_DocumentRuleCopiedReservedTraitIsRejected(t *testing.T) {
 					trait.Properties["networkPolicy"] = src.read(doc)
 					return nil
 				}})
-				_, err := tr.Transform(sourcedApp("Copying"), netpolCapability())
+				_, err := tr.Transform(sourcedApp("Copying"), TransformContext{})
 				expectReservedTraitRefused(t, err)
 			})
 		}
@@ -698,7 +698,7 @@ func TestTransform_DocumentRuleEditedRenderedReservedTraitIsRejected(t *testing.
 				}
 				return edit(trait)
 			}})
-			_, err := tr.Transform(emptyDoc("Editing"), netpolCapability())
+			_, err := tr.Transform(emptyDoc("Editing"), TransformContext{})
 			expectReservedTraitRefused(t, err)
 		})
 	}
@@ -713,7 +713,7 @@ func TestLower_RenderedReservedTraitSurvivesIntoATraitRule(t *testing.T) {
 	tr.RegisterTraitLowering(next)
 	tr.RegisterDocumentLowering(traitRenderingDocRule{kind: "Rendering", traitType: next.TraitType(), fill: renderTraitNetpol})
 
-	if _, err := tr.lower(emptyDoc("Rendering"), netpolCapability()); err != nil {
+	if _, err := tr.lower(emptyDoc("Rendering"), TransformContext{}); err != nil {
 		t.Fatalf("a rendered reserved trait value must survive into the next round's rule, got: %v", err)
 	}
 	if next.seen["networkPolicy"] == nil {
@@ -759,7 +759,7 @@ func TestTransform_RenderedReservedTraitSurvivesALaterRule(t *testing.T) {
 			tr.RegisterDocumentLowering(traitRenderingDocRule{kind: "Rendering", out: out, compType: tc.compType, fill: renderTraitNetpol})
 			tc.register(tr)
 
-			_, err := tr.Transform(emptyDoc("Rendering"), netpolCapability())
+			_, err := tr.Transform(emptyDoc("Rendering"), TransformContext{})
 			if !tc.accept {
 				expectReservedTraitRefused(t, err)
 				return
@@ -770,24 +770,6 @@ func TestTransform_RenderedReservedTraitSurvivesALaterRule(t *testing.T) {
 			expectRenderedTraitNetpol(t, h)
 		})
 	}
-}
-
-// TestTransform_CapabilityMergeDoesNotExemptAnAuthoredTraitValue: applyTraits checks
-// an unsealed trait before it merges the capability rendering in, against the trait's
-// own record. An authored reserved value equal to what the capability renders for
-// the same key is still authored, and refused.
-func TestTransform_CapabilityMergeDoesNotExemptAnAuthoredTraitValue(t *testing.T) {
-	rendering := map[string]any{"networkPolicy": map[string]any{"mode": "platform"}}
-	app := singleComponentApp("Application", "reserved-sink", map[string]any{"image": "nginx"})
-	app.Spec.Components[0].Traits = []Trait{{Type: "reserved-trait", Properties: map[string]any{
-		"networkPolicy": map[string]any{"mode": "platform"},
-	}}}
-	tr, _ := capturingTraitTransformer()
-
-	_, err := tr.Transform(app, TransformContext{Capabilities: map[string]CapabilityBinding{
-		"reserved-trait": {Rendering: rendering},
-	}})
-	expectReservedTraitRefused(t, err)
 }
 
 // TestTraitRenderReserved_WritesRecordsAndCopiesOnWrite: Trait.RenderReserved shares

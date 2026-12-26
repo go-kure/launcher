@@ -161,7 +161,7 @@ func TestExclusive_SchemaErrors(t *testing.T) {
 		t.Run(tc.name+", before a missing Required key", func(t *testing.T) {
 			p := map[string]any{"o": map[string]any{}}
 			wantError(t, validateProperties(tc.schema, p, "properties"), tc.want)
-			wantError(t, checkNestedRequired(tc.schema, keyGroups{}, p, "properties", ""), tc.want)
+			wantError(t, checkNestedRequired(tc.schema, keyGroups{}, p, "properties"), tc.want)
 		})
 	}
 
@@ -277,131 +277,36 @@ func TestExclusive_Authored(t *testing.T) {
 	}
 }
 
-// TestExclusive_AuthoredWithCapabilities: a bound trait's nested exactly-one is
-// checked on the properties merged with the rendering, and at most one at every
-// level.
-func TestExclusive_AuthoredWithCapabilities(t *testing.T) {
-	binding := func(rendering map[string]any) map[string]CapabilityBinding {
-		return map[string]CapabilityBinding{"oneof": {Rendering: rendering}}
-	}
-	tests := []struct {
-		name      string
-		props     map[string]any
-		rendering map[string]any
-		unbound   bool
-		want      string
-	}{
-		{
-			name:      "the rendering supplies the nested required key: accepted",
-			props:     map[string]any{"inline": "x", "source": map[string]any{"tag": "v1"}},
-			rendering: map[string]any{"source": map[string]any{"git": "repo"}},
-		},
-		{
-			name:      "neither side sets the nested required key",
-			props:     map[string]any{"inline": "x", "source": map[string]any{"tag": "v1"}},
-			rendering: map[string]any{"source": map[string]any{"digest": "sha"}},
-			want:      `properties.source: exactly one of "git" and "oci" is required; neither the trait nor capability "oneof"'s rendering sets one`,
-		},
-		{
-			name:      "the author and the rendering set one each of a nested pair",
-			props:     map[string]any{"inline": "x", "source": map[string]any{"git": "a"}},
-			rendering: map[string]any{"source": map[string]any{"oci": "b"}},
-			want:      `properties.source: "git" and "oci" are mutually exclusive; the trait merged with capability "oneof"'s rendering sets them together`,
-		},
-		{
-			name:      "the author and the rendering set one each of the top-level pair",
-			props:     map[string]any{"inline": "x", "source": map[string]any{"git": "a"}},
-			rendering: map[string]any{"url": "y"},
-			want:      `properties: "inline" and "url" are mutually exclusive; the trait merged with capability "oneof"'s rendering sets them together`,
-		},
-		{
-			name:    "no binding matches: the nested pair is checked as written",
-			props:   map[string]any{"inline": "x", "source": map[string]any{"tag": "v1"}},
-			unbound: true,
-			want:    `properties.source: exactly one of "git" and "oci" is required`,
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			tr := oneOfTransformer(&oneOfTrait{})
-			caps := binding(tc.rendering)
-			if tc.unbound {
-				caps = map[string]CapabilityBinding{"other": {Rendering: map[string]any{"source": map[string]any{"git": "repo"}}}}
-			}
-			app := authoredApp("webservice", map[string]any{}, Trait{Type: "oneof", Properties: tc.props})
-			_, err := tr.ValidateAuthoredPropertiesWithCapabilities(app, caps)
-			if tc.want == "" {
-				if err != nil {
-					t.Fatalf("unexpected error: %v", err)
-				}
-				return
-			}
-			wantError(t, err, tc.want)
-			if tc.unbound && strings.Contains(err.Error(), "capability") {
-				t.Errorf("an unbound trait's refusal must not name a capability: %v", err)
-			}
-		})
-	}
-}
-
-// TestExclusive_DoesNotMutateHandlerSchema pins the clone in relaxObjectRequired: a
-// handler returning a shared schema map keeps its groups' Required.
-func TestExclusive_DoesNotMutateHandlerSchema(t *testing.T) {
-	shared := oneOfSchema()
-	tr := NewTransformer(
-		map[string]ComponentHandler{"webservice": schemaComponent{typ: "webservice"}},
-		map[string]TraitHandler{"oneof": sharedSchemaTrait{typ: "oneof", schema: shared}},
-	)
-	app := authoredApp("webservice", map[string]any{"image": "nginx"},
-		Trait{Type: "oneof", Properties: map[string]any{"source": map[string]any{"tag": "v1"}}})
-	caps := map[string]CapabilityBinding{"oneof": {Rendering: map[string]any{"source": map[string]any{"git": "repo"}}}}
-	if _, err := tr.ValidateAuthoredPropertiesWithCapabilities(app, caps); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !shared["source"].Exclusive[0].Required {
-		t.Error("relaxObjectRequired cleared a group's Required in the handler's own schema map")
-	}
-}
-
-// TestExclusive_TransformAfterMerge: Transform checks the groups on the merged
-// properties at both trait merge sites.
-func TestExclusive_TransformAfterMerge(t *testing.T) {
+// TestExclusive_Transform: Transform checks an authored trait's groups, whether a
+// handler or a lowering rule takes the trait.
+func TestExclusive_Transform(t *testing.T) {
 	for _, traitType := range []string{"oneof", "oneof-rule"} {
 		t.Run(traitType, func(t *testing.T) {
-			caps := func(rendering map[string]any) map[string]CapabilityBinding {
-				return map[string]CapabilityBinding{traitType: {Rendering: rendering}}
+			for name, tc := range map[string]struct {
+				props map[string]any
+				want  string // "" accepts
+			}{
+				"one of each pair": {props: map[string]any{"inline": "x", "source": map[string]any{"git": "repo"}}},
+				"both of the top-level pair": {
+					props: map[string]any{"inline": "x", "url": "y", "source": map[string]any{"git": "a"}},
+					want:  `properties: "inline" and "url" are mutually exclusive`,
+				},
+				"neither of the nested required pair": {
+					props: map[string]any{"inline": "x", "source": map[string]any{"tag": "v1"}},
+					want:  `properties.source: exactly one of "git" and "oci" is required`,
+				},
+			} {
+				t.Run(name, func(t *testing.T) {
+					app := storeApp(Component{Name: "web", Type: "webservice", Traits: []Trait{{Type: traitType, Properties: tc.props}}})
+					_, err := oneOfTransformer(&oneOfTrait{}).Transform(app, TransformContext{})
+					switch {
+					case tc.want == "" && err != nil:
+						t.Fatalf("Transform: %v", err)
+					case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+						t.Fatalf("error = %v, want it to contain %q", err, tc.want)
+					}
+				})
 			}
-			app := func(props map[string]any) *Application {
-				return storeApp(Component{Name: "web", Type: "webservice", Traits: []Trait{{Type: traitType, Properties: props}}})
-			}
-
-			t.Run("the rendering supplies the nested required key: built", func(t *testing.T) {
-				tr := oneOfTransformer(&oneOfTrait{})
-				props := map[string]any{"inline": "x", "source": map[string]any{"tag": "v1"}}
-				if _, err := tr.Transform(app(props), TransformContext{Capabilities: caps(map[string]any{"source": map[string]any{"git": "repo"}})}); err != nil {
-					t.Fatalf("Transform: %v", err)
-				}
-			})
-
-			t.Run("the author and the rendering set one each of the top-level pair: refused", func(t *testing.T) {
-				tr := oneOfTransformer(&oneOfTrait{})
-				props := map[string]any{"inline": "x", "source": map[string]any{"git": "a"}}
-				_, err := tr.Transform(app(props), TransformContext{Capabilities: caps(map[string]any{"url": "y"})})
-				want := `properties: "inline" and "url" are mutually exclusive; the trait merged with capability "` + traitType + `"'s rendering sets them together`
-				if err == nil || !strings.Contains(err.Error(), want) {
-					t.Fatalf("error = %v, want it to contain %q", err, want)
-				}
-			})
-
-			t.Run("neither side sets the nested required key: refused", func(t *testing.T) {
-				tr := oneOfTransformer(&oneOfTrait{})
-				props := map[string]any{"inline": "x", "source": map[string]any{"tag": "v1"}}
-				_, err := tr.Transform(app(props), TransformContext{Capabilities: caps(map[string]any{"source": map[string]any{"digest": "sha"}})})
-				want := `properties.source: exactly one of "git" and "oci" is required; neither the trait nor capability "` + traitType + `"'s rendering sets one`
-				if err == nil || !strings.Contains(err.Error(), want) {
-					t.Fatalf("error = %v, want it to contain %q", err, want)
-				}
-			})
 		})
 	}
 }
@@ -478,78 +383,6 @@ func TestHandlerSchemas_Exclusive(t *testing.T) {
 			t.Errorf("JSON = %s, want %s", out, want)
 		}
 	})
-}
-
-// oneOfDefaultsComponent is oneOfComponent taking "url" from the "store"
-// capability as a default; it records the properties it was handed.
-type oneOfDefaultsComponent struct {
-	oneOfComponent
-	got map[string]any
-}
-
-func (h *oneOfDefaultsComponent) CapabilityDefaults() (string, []string) {
-	return "store", []string{"url"}
-}
-
-func (h *oneOfDefaultsComponent) ToApplicationConfig(c *Component, _ string) (stack.ApplicationConfig, error) {
-	h.got = c.Properties
-	return &stubAppConfig{}, nil
-}
-
-// TestExclusive_ComponentCapabilityDefaults: a capability default that fills one
-// key of a top-level group beside an authored one is refused, naming the
-// capability; a default that fills the only key set, or that an authored key
-// overrides, passes.
-func TestExclusive_ComponentCapabilityDefaults(t *testing.T) {
-	caps := map[string]CapabilityBinding{"store": {Rendering: map[string]any{"url": "https://example.com/x.yaml"}}}
-	cases := []struct {
-		name    string
-		props   map[string]any
-		wantErr string
-		wantURL any
-	}{
-		{name: "fill beside an authored key", props: map[string]any{"inline": "x"},
-			wantErr: `capability "store" defaults: properties: "inline" and "url" are mutually exclusive`},
-		{name: "fill alone", props: map[string]any{}, wantURL: "https://example.com/x.yaml"},
-		{name: "authored key wins", props: map[string]any{"url": "https://example.com/mine.yaml"}, wantURL: "https://example.com/mine.yaml"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			h := &oneOfDefaultsComponent{oneOfComponent: oneOfComponent{typ: "store"}}
-			tr := NewTransformer(map[string]ComponentHandler{"store": h}, nil)
-			app := storeApp(Component{Name: "data", Type: "store", Properties: tc.props})
-			validated, err := tr.ValidateAuthoredProperties(app)
-			if err != nil {
-				t.Fatalf("ValidateAuthoredProperties: %v", err)
-			}
-			_, _, err = tr.TransformWithPolicy(validated, TransformContext{Capabilities: caps})
-			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Fatalf("TransformWithPolicy error = %v, want it to contain %q", err, tc.wantErr)
-				}
-				if h.got != nil {
-					t.Errorf("handler ran with %v", h.got)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("TransformWithPolicy: %v", err)
-			}
-			if h.got["url"] != tc.wantURL {
-				t.Errorf("handler got url %v, want %v", h.got["url"], tc.wantURL)
-			}
-		})
-	}
-}
-
-// requiredInGroupComponent is oneOfDefaultsComponent with "inline" declared Required
-// inside its inline/url group: a malformed schema.
-type requiredInGroupComponent struct{ oneOfDefaultsComponent }
-
-func (h *requiredInGroupComponent) PropertySchema() map[string]PropertySchema {
-	s := oneOfSchema()
-	s["inline"] = PropertySchema{Type: PropertyTypeString, Required: true}
-	return s
 }
 
 // requiredInNestedGroupTrait is oneOfTrait with "source.git" declared Required
@@ -644,97 +477,61 @@ type schemaOverrideComponent struct {
 
 func (h *schemaOverrideComponent) PropertySchema() map[string]PropertySchema { return h.schema }
 
-// TestExclusive_SchemaErrorsBeforeCapabilities: a malformed group is reported as the
-// schema's error where capabilities fill, relax or merge, before any value is
-// checked: a component's capability defaults, a capability-bound trait's relaxed
-// nested Required, an object only the rendering supplies, both Transform trait merge
-// sites, and array items only the rendering supplies.
-func TestExclusive_SchemaErrorsBeforeCapabilities(t *testing.T) {
-	t.Run("a component's capability default", func(t *testing.T) {
-		h := &requiredInGroupComponent{oneOfDefaultsComponent{oneOfComponent: oneOfComponent{typ: "store"}}}
-		tr := NewTransformer(map[string]ComponentHandler{"store": h}, nil)
-		caps := map[string]CapabilityBinding{"store": {Rendering: map[string]any{"url": 123}}}
-		_, _, err := tr.TransformWithPolicy(storeApp(Component{Name: "data", Type: "store", Properties: map[string]any{}}), TransformContext{Capabilities: caps})
-		want := `capability "store" defaults: properties: schema declares exclusive key "inline" Required; a group's keys are optional, and the group's Required says one is set`
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Fatalf("TransformWithPolicy error = %v, want it to contain %q", err, want)
-		}
-	})
+// TestExclusive_SchemaErrorsBeforeValues: a malformed group is reported as the
+// schema's error before any value is checked, by the authored check and by
+// Transform at a handler's trait and a lowering rule's.
+func TestExclusive_SchemaErrorsBeforeValues(t *testing.T) {
+	webservice := func() map[string]ComponentHandler {
+		return map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}}
+	}
+	requiredKey := `properties.source: schema declares exclusive key "git" Required; a group's keys are optional, and the group's Required says one is set`
 
-	caps := map[string]CapabilityBinding{"oneof": {Rendering: map[string]any{"source": map[string]any{"tag": "v1"}}}}
 	for _, tc := range []struct {
 		name   string
 		source map[string]any
 	}{
-		{name: "a relaxed Required key, beside a value of the wrong type", source: map[string]any{"git": 123}},
-		{name: "a relaxed Required key, beside two keys of the group", source: map[string]any{"git": "a", "oci": "b"}},
+		{name: "beside a value of the wrong type", source: map[string]any{"git": 123}},
+		{name: "beside two keys of the group", source: map[string]any{"git": "a", "oci": "b"}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			tr := NewTransformer(
-				map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-				map[string]TraitHandler{"oneof": &requiredInNestedGroupTrait{}},
-			)
+		t.Run("a Required key, "+tc.name, func(t *testing.T) {
+			tr := NewTransformer(webservice(), map[string]TraitHandler{"oneof": &requiredInNestedGroupTrait{}})
 			app := authoredApp("webservice", map[string]any{}, Trait{Type: "oneof", Properties: map[string]any{"inline": "x", "source": tc.source}})
-			want := `properties.source: schema declares exclusive key "git" Required; a group's keys are optional, and the group's Required says one is set`
-			_, err := tr.ValidateAuthoredPropertiesWithCapabilities(app, caps)
-			wantError(t, err, want)
+			_, err := tr.ValidateAuthoredProperties(app)
+			wantError(t, err, requiredKey)
 		})
 	}
 
-	t.Run("an object only the rendering supplies", func(t *testing.T) {
-		want := `properties.source: schema declares exclusive key "git", which is not a declared property`
-		tr := NewTransformer(
-			map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-			map[string]TraitHandler{"oneof": &emptyObjectGroupTrait{}},
-		)
-		app := authoredApp("webservice", map[string]any{}, Trait{Type: "oneof", Properties: map[string]any{"inline": "x"}})
-		rendered := map[string]CapabilityBinding{"oneof": {Rendering: map[string]any{"source": map[string]any{}}}}
-		_, err := tr.ValidateAuthoredPropertiesWithCapabilities(app, rendered)
-		wantError(t, err, want)
-		// The merged properties' own check, which applyTraits and the lowering
-		// fixpoint run, reports it too.
+	t.Run("an object with no declared properties", func(t *testing.T) {
 		schema := (&emptyObjectGroupTrait{}).PropertySchema()
-		wantError(t, checkNestedRequired(schema, keyGroups{}, map[string]any{"source": map[string]any{}}, "properties", ""), want)
+		wantError(t, checkNestedRequired(schema, keyGroups{}, map[string]any{"source": map[string]any{}}, "properties"),
+			`properties.source: schema declares exclusive key "git", which is not a declared property`)
 	})
 
-	// Transform with no prior authored check: the top-level pair the merge sets
-	// together is the document's error, and the nested group's shape comes first.
 	for _, traitType := range []string{"oneof", "oneof-rule"} {
-		t.Run("Transform, "+traitType+", before the merge's top-level pair", func(t *testing.T) {
-			tr := NewTransformer(
-				map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-				map[string]TraitHandler{
-					"oneof":      &requiredInNestedGroupTrait{},
-					"oneof-done": &recordingTraitHandler{typ: "oneof-done"},
-				},
-			)
+		t.Run("Transform, "+traitType, func(t *testing.T) {
+			tr := NewTransformer(webservice(), map[string]TraitHandler{
+				"oneof":      &requiredInNestedGroupTrait{},
+				"oneof-done": &recordingTraitHandler{typ: "oneof-done"},
+			})
 			tr.RegisterTraitLowering(requiredInNestedGroupRule{})
 			app := storeApp(Component{Name: "web", Type: "webservice", Traits: []Trait{{
 				Type: traitType, Properties: map[string]any{"inline": "x", "source": map[string]any{"git": "a"}},
 			}}})
-			caps := map[string]CapabilityBinding{traitType: {Rendering: map[string]any{"url": "y"}}}
-			_, err := tr.Transform(app, TransformContext{Capabilities: caps})
-			want := `properties.source: schema declares exclusive key "git" Required; a group's keys are optional, and the group's Required says one is set`
-			if err == nil || !strings.Contains(err.Error(), want) {
-				t.Fatalf("Transform error = %v, want it to contain %q", err, want)
+			if _, err := tr.Transform(app, TransformContext{}); err == nil || !strings.Contains(err.Error(), requiredKey) {
+				t.Fatalf("Transform error = %v, want it to contain %q", err, requiredKey)
 			}
 		})
 	}
 
-	t.Run("array items only the rendering supplies", func(t *testing.T) {
+	t.Run("items of an omitted array", func(t *testing.T) {
 		want := `properties.list[]: schema declares exclusive groups on a non-object node; they name keys of an object`
 		h := &scalarItemsGroupTrait{}
-		tr := NewTransformer(
-			map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-			map[string]TraitHandler{"oneof": h},
-		)
+		tr := NewTransformer(webservice(), map[string]TraitHandler{"oneof": h})
 		props := map[string]any{"inline": "x"}
-		rendered := map[string]CapabilityBinding{"oneof": {Rendering: map[string]any{"list": []any{"x"}}}}
-		app := authoredApp("webservice", map[string]any{}, Trait{Type: "oneof", Properties: props})
-		_, valErr := tr.ValidateAuthoredPropertiesWithCapabilities(app, rendered)
-		wantError(t, valErr, want)
+		_, err := tr.ValidateAuthoredProperties(authoredApp("webservice", map[string]any{}, Trait{Type: "oneof", Properties: props}))
+		wantError(t, err, want)
 		built := storeApp(Component{Name: "web", Type: "webservice", Traits: []Trait{{Type: "oneof", Properties: props}}})
-		if _, err := tr.Transform(built, TransformContext{Capabilities: rendered}); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := tr.Transform(built, TransformContext{}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("Transform error = %v, want it to contain %q", err, want)
 		}
 		if h.got != nil {

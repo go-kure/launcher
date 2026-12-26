@@ -3,6 +3,7 @@ package oam
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack"
@@ -10,27 +11,33 @@ import (
 
 // ctxSnapshot is what the LoweringContext of one lowering call holds of the fields
 // the engine sets: the element being lowered, where it is, the allocator, the
-// capability a rule reads and the two reference levels.
+// classes a rule reads and the two reference levels.
 type ctxSnapshot struct {
 	document, component, origin, namer bool
-	capabilityFound                    bool
+	classFound                         bool
 	image, source                      ImageReferenceLevel
 }
 
-// carrySeen records one snapshot per position. Each position reads a capability
-// key of its own, so the consumed set shows which positions recorded their read.
+// carrySeen records one snapshot per position. Each position asks for a class
+// under a path of its own, so the reported list shows which positions recorded it.
 type carrySeen map[string]ctxSnapshot
 
 func (s carrySeen) note(position string, lctx LoweringContext) {
-	_, found := lctx.Capability("cap-" + position)
+	// A filler asks for the default claim class; a rule resolves one.
+	var found bool
+	if strings.HasPrefix(position, "filler") {
+		_, found = lctx.DefaultStorageClass(position)
+	} else {
+		_, found, _ = lctx.ResolveClass(position, []string{storageClassKind}, "")
+	}
 	s[position] = ctxSnapshot{
-		document:        lctx.Document != nil,
-		component:       lctx.Component != nil,
-		origin:          !reflect.ValueOf(lctx.Origin).IsZero(),
-		namer:           lctx.Namer != nil,
-		capabilityFound: found,
-		image:           lctx.ImageLevel(),
-		source:          lctx.SourceLevel(),
+		document:   lctx.Document != nil,
+		component:  lctx.Component != nil,
+		origin:     !reflect.ValueOf(lctx.Origin).IsZero(),
+		namer:      lctx.Namer != nil,
+		classFound: found,
+		image:      lctx.ImageLevel(),
+		source:     lctx.SourceLevel(),
 	}
 }
 
@@ -84,7 +91,7 @@ func (r carryRawRule) LowerDocument(_ any, lctx LoweringContext) (LoweringResult
 	}}}, nil
 }
 
-// carryFillerHandler is a handler whose capability filler is asked for every
+// carryFillerHandler is a handler whose class filler is asked for every
 // widget. It records under the position it was given, so the two branches of the
 // filler (provenance off and on) are told apart.
 type carryFillerHandler struct {
@@ -96,7 +103,7 @@ func (carryFillerHandler) CanHandle(t string) bool { return t == "widget" }
 func (carryFillerHandler) ToApplicationConfig(_ *Component, _ string) (stack.ApplicationConfig, error) {
 	return &imagedConfig{}, nil
 }
-func (h carryFillerHandler) FillCapabilityDefaults(props map[string]any, lctx LoweringContext) (map[string]any, error) {
+func (h carryFillerHandler) FillClassDefaults(props map[string]any, lctx LoweringContext) (map[string]any, error) {
 	h.seen.note(*h.position, lctx)
 	return props, nil
 }
@@ -121,14 +128,10 @@ func TestLoweringContext_PositionsCarryTheirFields(t *testing.T) {
 	tr.RegisterRawDocumentLowering(carryRawRule{seen})
 
 	positions := []string{"document", "component", "trait", "policy", "raw", "filler", "filler (provenance)"}
-	caps := map[string]CapabilityBinding{}
-	for _, p := range positions {
-		caps["cap-"+p] = CapabilityBinding{Rendering: map[string]any{"at": p}}
-	}
 	// The levels differ from each other and from the defaults, so one cannot stand in
 	// for the other and a lost field reads as the default.
 	newCtx := func() TransformContext {
-		return TransformContext{Capabilities: caps, Policy: bothLevelsPolicy{&NoopPolicy{}, ImageLevelDigest, ImageLevelVersion}}
+		return TransformContext{Classes: []ClusterClass{{Name: "standard", Type: storageClassKind, Default: true}}, Policy: bothLevelsPolicy{&NoopPolicy{}, ImageLevelDigest, ImageLevelVersion}}
 	}
 
 	app := makeApp("myapp", makeComponent("web", "probe"), makeComponent("tr", "widget"))
@@ -139,9 +142,9 @@ func TestLoweringContext_PositionsCarryTheirFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TransformWithPolicy: %v", err)
 	}
-	consumed := map[string]bool{}
-	for _, k := range res.ConsumedCapabilities {
-		consumed[k] = true
+	reported := map[string]bool{}
+	for _, c := range res.Classes {
+		reported[c.Path] = true
 	}
 
 	doc := makeApp("doc", makeComponent("w", "widget"))
@@ -150,8 +153,8 @@ func TestLoweringContext_PositionsCarryTheirFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TransformWithPolicy of a document the document rule lowers: %v", err)
 	}
-	for _, k := range docRes.ConsumedCapabilities {
-		consumed[k] = true
+	for _, c := range docRes.Classes {
+		reported[c.Path] = true
 	}
 
 	// The second branch of the filler runs when provenance is recorded.
@@ -162,24 +165,20 @@ func TestLoweringContext_PositionsCarryTheirFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TransformWithProvenance: %v", err)
 	}
-	for _, k := range provRes.ConsumedCapabilities {
-		consumed[k] = true
+	for _, c := range provRes.Classes {
+		reported[c.Path] = true
 	}
 
-	// A raw rule's read is not recorded: LowerRaws returns no PolicyResult. Hand it a
-	// consumed set to see that nothing is written to it.
-	rawConsumed := map[string]struct{}{}
-	rawCtx := newCtx()
-	rawCtx.consumedCapabilities = rawConsumed
+	// A raw rule's class is not reported: LowerRaws returns no PolicyResult.
 	rawJSON, _ := json.Marshal(map[string]any{
 		"apiVersion": SupportedAPIVersion, "kind": "RawProbe", "metadata": map[string]any{"name": "r"},
 	})
-	if _, err := tr.LowerRaws([]json.RawMessage{rawJSON}, rawCtx); err != nil {
+	if _, err := tr.LowerRaws([]json.RawMessage{rawJSON}, newCtx()); err != nil {
 		t.Fatalf("LowerRaws: %v", err)
 	}
 
 	fields := func(document, component bool) ctxSnapshot {
-		return ctxSnapshot{document: document, component: component, origin: true, namer: true, capabilityFound: true, image: ImageLevelDigest, source: ImageLevelVersion}
+		return ctxSnapshot{document: document, component: component, origin: true, namer: true, classFound: true, image: ImageLevelDigest, source: ImageLevelVersion}
 	}
 	want := map[string]ctxSnapshot{
 		"document":  fields(true, false),
@@ -188,8 +187,8 @@ func TestLoweringContext_PositionsCarryTheirFields(t *testing.T) {
 		"policy":    fields(true, false),
 		"raw":       fields(false, false),
 		// The filler is handed a context with no element and no allocator.
-		"filler":              {capabilityFound: true, image: ImageLevelDigest, source: ImageLevelVersion},
-		"filler (provenance)": {capabilityFound: true, image: ImageLevelDigest, source: ImageLevelVersion},
+		"filler":              {classFound: true, image: ImageLevelDigest, source: ImageLevelVersion},
+		"filler (provenance)": {classFound: true, image: ImageLevelDigest, source: ImageLevelVersion},
 	}
 	for _, p := range positions {
 		got, ok := seen[p]
@@ -202,17 +201,11 @@ func TestLoweringContext_PositionsCarryTheirFields(t *testing.T) {
 		}
 	}
 
-	// Every position but the raw one records the capability it read, in the set the
-	// result reports; the raw one writes nothing, whatever the transform context holds.
+	// Every position but the raw one records the class it asked for, in the list
+	// the result reports.
 	for _, p := range positions {
-		if p == "raw" {
-			continue
+		if p != "raw" && !reported[p] {
+			t.Errorf("position %q: the class it asked for is not in PolicyResult.Classes", p)
 		}
-		if !consumed["cap-"+p] {
-			t.Errorf("position %q: the capability it read is not in PolicyResult.ConsumedCapabilities", p)
-		}
-	}
-	if len(rawConsumed) != 0 {
-		t.Errorf("the raw position recorded its capability read in the consumed set: %v", rawConsumed)
 	}
 }

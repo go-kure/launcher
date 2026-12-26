@@ -11,7 +11,7 @@ const perrGolden = "testdata/property_error_messages.golden"
 // perrMessage runs one case through the public entry point and returns the error text.
 func perrMessage(t *testing.T, tc perrCase) string {
 	t.Helper()
-	_, err := newPerrTransformer().ValidateAuthoredPropertiesWithCapabilities(tc.app, tc.caps)
+	_, err := newPerrTransformer().ValidateAuthoredProperties(tc.app)
 	if err == nil {
 		t.Fatalf("%s: the document was accepted, want a refusal", tc.name)
 	}

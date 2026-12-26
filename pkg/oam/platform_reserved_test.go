@@ -141,9 +141,7 @@ func TestEnforcePlatformReserved_ReportsTheSameViolationEveryRun(t *testing.T) {
 // --- C5 engine proofs: the trait-lowering call site ------------------------
 
 // reservingRule is a trait-position lowering rule that declares one platform-reserved
-// property, so the engine's D3 check has something to enforce. It records the
-// properties it was handed, which is how the capability-supplied case proves the value
-// still arrives — enforcement runs on what was AUTHORED, before the merge.
+// property, so the engine's D3 check has something to enforce.
 type reservingRule struct{ seen map[string]any }
 
 func (r *reservingRule) TraitType() string { return "reserving-trait" }
@@ -155,7 +153,7 @@ func (r *reservingRule) PropertySchema() map[string]PropertySchema {
 	}
 }
 
-func (r *reservingRule) LowerTrait(trait *Trait, lctx LoweringContext) (LoweringResult, error) {
+func (r *reservingRule) LowerTrait(trait *Trait, _ LoweringContext) (LoweringResult, error) {
 	r.seen = trait.Properties
 	return LoweringResult{Traits: []Trait{{Type: "expose", Properties: map[string]any{}}}}, nil
 }
@@ -202,37 +200,8 @@ func TestLower_RejectsAuthoredPlatformReservedTraitProperty(t *testing.T) {
 	}
 }
 
-// TestLower_AllowsPlatformSuppliedReservedTraitProperty is the other half, and the
-// reason the check runs where it does: the platform's own value for the very same
-// property is accepted, because it arrives through capability rendering AFTER the
-// authored document has been checked.
-func TestLower_AllowsPlatformSuppliedReservedTraitProperty(t *testing.T) {
-	rule := &reservingRule{}
-	tr := NewTransformer(nil, nil)
-	tr.RegisterTraitLowering(rule)
-
-	ctx := TransformContext{Capabilities: map[string]CapabilityBinding{
-		"reserving-trait": {Rendering: map[string]any{
-			"networkPolicy": map[string]any{
-				"trafficSources": []any{map[string]any{"namespace": "ingress-nginx"}},
-			},
-		}},
-	}}
-
-	if _, err := tr.lower(reservingApp(map[string]any{"hostname": "shop.example.com"}), ctx); err != nil {
-		t.Fatalf("a platform-supplied reserved property must be accepted, got: %v", err)
-	}
-	if rule.seen["networkPolicy"] == nil {
-		t.Fatalf("expected the capability-supplied reserved value to reach the rule, got properties: %#v", rule.seen)
-	}
-	if rule.seen["hostname"] != "shop.example.com" {
-		t.Errorf("expected the authored unreserved property to survive the merge, got: %#v", rule.seen)
-	}
-}
-
 // TestLower_UnreservedTraitPropertiesStayAuthorable pins the scope of the check: only
-// properties a schema marks reserved are refused, not every property a capability
-// could also supply.
+// properties a schema marks reserved are refused.
 func TestLower_UnreservedTraitPropertiesStayAuthorable(t *testing.T) {
 	tr := NewTransformer(nil, nil)
 	tr.RegisterTraitLowering(&reservingRule{})

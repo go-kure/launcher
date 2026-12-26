@@ -28,24 +28,13 @@ func (reservedSinkHandler) PropertySchema() map[string]PropertySchema {
 	}
 }
 
-// renderedNetworkPolicy is the reserved value a rule writes from the capability
-// rendering it was handed.
-func renderedNetworkPolicy(lctx LoweringContext) map[string]any {
-	binding, _ := lctx.Capability("netpol")
-	return binding.Rendering
-}
-
-func netpolCapability() TransformContext {
-	return TransformContext{Capabilities: map[string]CapabilityBinding{
-		"netpol": {Rendering: map[string]any{
-			"trafficSources": []any{map[string]any{"namespace": "ingress-nginx"}},
-		}},
-	}}
+// ruleNetworkPolicy is the reserved value a rule writes itself.
+func ruleNetworkPolicy() map[string]any {
+	return map[string]any{"trafficSources": []any{map[string]any{"namespace": "ingress-nginx"}}}
 }
 
 // rendersReservedComponentRule lowers a "renders-reserved" component into the
-// Component Kind named by target, writing the reserved property itself from the
-// capability rendering — the case createApplications' former KNOWN LIMITATION named.
+// Component Kind named by target, writing the reserved property itself — the case createApplications' former KNOWN LIMITATION named.
 // It declares a schema, so its authored input is checked before it runs and its
 // output counts as synthesized.
 type rendersReservedComponentRule struct{ target string }
@@ -56,22 +45,22 @@ func (rendersReservedComponentRule) PropertySchema() map[string]PropertySchema {
 	return map[string]PropertySchema{}
 }
 
-func (r rendersReservedComponentRule) LowerComponent(comp *Component, lctx LoweringContext) (LoweringResult, error) {
+func (r rendersReservedComponentRule) LowerComponent(comp *Component, _ LoweringContext) (LoweringResult, error) {
 	return LoweringResult{Components: []Component{{
 		Name:       comp.Name,
 		Type:       r.target,
-		Properties: map[string]any{"image": "nginx", "networkPolicy": renderedNetworkPolicy(lctx)},
+		Properties: map[string]any{"image": "nginx", "networkPolicy": ruleNetworkPolicy()},
 	}}}, nil
 }
 
 // rendersReservedDocRule is the same at document position: it constructs a new
-// component and writes the reserved property from the capability rendering, by plain
+// component and writes the reserved property, by plain
 // assignment. Unlike the component and trait cases, its output stays authored.
 type rendersReservedDocRule struct{}
 
 func (rendersReservedDocRule) Kind() string { return "Rendering" }
 
-func (rendersReservedDocRule) LowerDocument(doc *Application, lctx LoweringContext) (LoweringResult, error) {
+func (rendersReservedDocRule) LowerDocument(doc *Application, _ LoweringContext) (LoweringResult, error) {
 	return LoweringResult{Documents: []Application{{
 		APIVersion: SupportedAPIVersion,
 		Kind:       terminalDocumentKind,
@@ -79,7 +68,7 @@ func (rendersReservedDocRule) LowerDocument(doc *Application, lctx LoweringConte
 		Spec: ApplicationSpec{Components: []Component{{
 			Name:       "web",
 			Type:       "reserved-sink",
-			Properties: map[string]any{"image": "nginx", "networkPolicy": renderedNetworkPolicy(lctx)},
+			Properties: map[string]any{"image": "nginx", "networkPolicy": ruleNetworkPolicy()},
 		}}},
 	}}}, nil
 }
@@ -113,11 +102,11 @@ func (rendersReservedTraitRule) PropertySchema() map[string]PropertySchema {
 	return map[string]PropertySchema{}
 }
 
-func (rendersReservedTraitRule) LowerTrait(_ *Trait, lctx LoweringContext) (LoweringResult, error) {
+func (rendersReservedTraitRule) LowerTrait(_ *Trait, _ LoweringContext) (LoweringResult, error) {
 	return LoweringResult{Components: []Component{{
 		Name:       "sidecar",
 		Type:       "reserved-sink",
-		Properties: map[string]any{"image": "envoy", "networkPolicy": renderedNetworkPolicy(lctx)},
+		Properties: map[string]any{"image": "envoy", "networkPolicy": ruleNetworkPolicy()},
 	}}}, nil
 }
 
@@ -232,7 +221,7 @@ func TestTransform_ComponentRuleMayWriteReservedProperty(t *testing.T) {
 	tr.RegisterComponentLowering(rendersReservedComponentRule{target: "reserved-sink"})
 
 	app := singleComponentApp("Application", "renders-reserved", map[string]any{})
-	if _, err := tr.Transform(app, netpolCapability()); err != nil {
+	if _, err := tr.Transform(app, TransformContext{}); err != nil {
 		t.Fatalf("a rule-written reserved property must be accepted, got: %v", err)
 	}
 }
@@ -246,7 +235,7 @@ func TestTransform_DocumentRuleWrittenReservedPropertyIsRejected(t *testing.T) {
 	tr.RegisterDocumentLowering(rendersReservedDocRule{})
 
 	app := &Application{APIVersion: SupportedAPIVersion, Kind: "Rendering", Metadata: Metadata{Name: "myapp", Namespace: "test"}}
-	_, err := tr.Transform(app, netpolCapability())
+	_, err := tr.Transform(app, TransformContext{})
 	expectPlatformReserved(t, err)
 }
 
@@ -272,7 +261,7 @@ func TestTransform_TraitRuleMayWriteReservedComponentProperty(t *testing.T) {
 
 	app := singleComponentApp("Application", "reserved-sink", map[string]any{"image": "nginx"})
 	app.Spec.Components[0].Traits = []Trait{{Type: "renders-reserved-sidecar", Properties: map[string]any{}}}
-	if _, err := tr.Transform(app, netpolCapability()); err != nil {
+	if _, err := tr.Transform(app, TransformContext{}); err != nil {
 		t.Fatalf("a trait-rule-written reserved component property must be accepted, got: %v", err)
 	}
 }
@@ -288,7 +277,7 @@ func TestLower_SynthesizedComponentSkipsTheNextRulesReservedCheck(t *testing.T) 
 	tr.RegisterComponentLowering(next)
 
 	app := singleComponentApp("Application", "renders-reserved", map[string]any{})
-	if _, err := tr.lower(app, netpolCapability()); err != nil {
+	if _, err := tr.lower(app, TransformContext{}); err != nil {
 		t.Fatalf("a synthesized component must not be checked as authored by the next rule, got: %v", err)
 	}
 	if next.seen["networkPolicy"] == nil {

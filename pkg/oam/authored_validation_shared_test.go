@@ -72,9 +72,6 @@ func TestValidateAuthoredProperties_NeverWritesThroughAPointerOrStruct(t *testin
 		"ValidateAuthoredProperties": func(tr *Transformer, app *Application) (*Application, error) {
 			return tr.ValidateAuthoredProperties(app)
 		},
-		"ValidateAuthoredPropertiesWithCapabilities": func(tr *Transformer, app *Application) (*Application, error) {
-			return tr.ValidateAuthoredPropertiesWithCapabilities(app, nil)
-		},
 	}
 	for entry, validate := range entries {
 		t.Run(entry, func(t *testing.T) {

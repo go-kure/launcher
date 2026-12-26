@@ -6,110 +6,6 @@ import (
 	"testing"
 )
 
-// A profile that gives a typed collection, normalized by a handler to map[string]any
-// or []any, keeps the profile as the origin of every element the handler left alone;
-// only an element it added or changed is the handler's.
-func TestProvenance_TypedCollectionElementsKeepOrigin(t *testing.T) {
-	profile := map[string]any{
-		"issuerRef": map[string]string{"name": "myissuer", "kind": "Issuer"},
-		"tags":      []string{"a", "b"},
-		"nested":    map[string][]string{"zones": {"x"}},
-	}
-	steps := defaultSteps{profile: indexOf(profile)}
-	steps.schema = steps.profile
-
-	final := map[string]any{
-		"issuerRef": map[string]any{"name": "myissuer", "kind": "ClusterIssuer", "group": "g"},
-		"tags":      []any{"a", "b", "c"},
-		"nested":    map[string]any{"zones": []any{"x"}},
-	}
-	got := steps.detail(final)
-	want := map[string]string{
-		"issuerRef.name":  detailProfile,
-		"issuerRef.kind":  detailHandlerDefault,
-		"issuerRef.group": detailHandlerDefault,
-		"tags[0]":         detailProfile,
-		"tags[1]":         detailProfile,
-		"tags[2]":         detailHandlerDefault,
-		"nested.zones[0]": detailProfile,
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("detail = %v, want %v", got, want)
-	}
-
-	// Negative control: with no snapshot of the typed value, the same final leaves are
-	// all the handler's, so the test above fails if the elements are not consulted.
-	bare := defaultSteps{}
-	for path, d := range bare.detail(final) {
-		if d != detailHandlerDefault {
-			t.Fatalf("detail[%s] = %q without a snapshot, want %q", path, d, detailHandlerDefault)
-		}
-	}
-}
-
-// A handler may return the outer typed collection as a map[string]any that still holds
-// the inner one typed. The final leaf is then the inner collection itself, and it keeps
-// the profile's origin when unchanged and is the handler's when it differs.
-func TestProvenance_PartiallyNormalizedCollectionKeepsOrigin(t *testing.T) {
-	profile := map[string]any{
-		"nested": map[string][]string{"zones": {"x"}, "other": {"a"}},
-	}
-	steps := defaultSteps{profile: indexOf(profile)}
-	steps.schema = steps.profile
-
-	final := map[string]any{
-		"nested": map[string]any{
-			"zones": []string{"x"},
-			"other": []string{"a", "b"},
-		},
-	}
-	got := steps.detail(final)
-	want := map[string]string{
-		"nested.zones": detailProfile,
-		"nested.other": detailHandlerDefault,
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("detail = %v, want %v", got, want)
-	}
-}
-
-// A NaN is not equal to itself under reflect.DeepEqual, but a leaf nobody touched is
-// still the same value: it keeps the origin of the step that supplied it, also when it
-// sits in a typed collection, and a different value is still the handler's.
-func TestProvenance_UnchangedNaNKeepsOrigin(t *testing.T) {
-	profile := map[string]any{
-		"threshold": math.NaN(),
-		"ratios":    []float64{1, math.NaN()},
-		"nested":    map[string][]float64{"w": {math.NaN()}},
-		"plain":     "v",
-	}
-	steps := defaultSteps{profile: indexOf(profile)}
-	steps.schema = steps.profile
-
-	got := steps.detail(profile)
-	for path, d := range got {
-		if d != detailProfile {
-			t.Errorf("detail[%s] = %q, want %q", path, d, detailProfile)
-		}
-	}
-	if len(got) == 0 {
-		t.Fatal("detail has no entries")
-	}
-
-	changed := map[string]any{
-		"threshold": 1.5,
-		"ratios":    []float64{1, 2},
-		"nested":    map[string][]float64{"w": {math.NaN(), 3}},
-		"plain":     "v",
-	}
-	got = steps.detail(changed)
-	for _, path := range []string{"threshold", "ratios", "nested"} {
-		if got[path] != detailHandlerDefault {
-			t.Errorf("detail[%s] = %q for a changed value, want %q", path, got[path], detailHandlerDefault)
-		}
-	}
-}
-
 // The comparison used for leaves ends on a self-referential value and treats NaN as
 // equal to NaN only where DeepEqual would otherwise find the values equal.
 func TestProvenance_SameLeafValue(t *testing.T) {
@@ -229,15 +125,15 @@ func TestProvenance_SelfReferentialValuesDoNotLoop(t *testing.T) {
 				t.Fatalf("eachLeaf paths = %v, want %v", seen, tc.wantPaths)
 			}
 
-			steps := defaultSteps{profile: indexOf(props)}
-			steps.schema = steps.profile
-			got := steps.detail(props)
-			if len(got) != len(tc.wantPaths) {
-				t.Fatalf("detail = %v, want %d entries", got, len(tc.wantPaths))
+			rec := &ownerRecorder{entries: map[string]Source{}}
+			rec.authored(props)
+			rec.nestedFill(indexOf(props), props, Source{Kind: SourceClass})
+			if len(rec.entries) != len(tc.wantPaths) {
+				t.Fatalf("sources = %v, want %d entries", rec.entries, len(tc.wantPaths))
 			}
 			for _, p := range tc.wantPaths {
-				if got[p] != detailProfile {
-					t.Fatalf("detail[%s] = %q, want %q", p, got[p], detailProfile)
+				if rec.entries[p].Kind != SourceAuthored {
+					t.Fatalf("sources[%s] = %q, want authored", p, rec.entries[p].Kind)
 				}
 			}
 		})

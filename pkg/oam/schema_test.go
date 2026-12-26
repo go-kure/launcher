@@ -233,7 +233,7 @@ type contractTrait struct{ typ string }
 func (h contractTrait) CanHandle(t string) bool                               { return t == h.typ }
 func (h contractTrait) Apply(*Trait, *stack.Application, *stack.Bundle) error { return nil }
 func (h contractTrait) ContractMetadata() ContractMetadata {
-	return ContractMetadata{Family: "pvc", Version: "v2", RequiredCapabilityKeys: []string{"storage"}}
+	return ContractMetadata{Family: "pvc", Version: "v2"}
 }
 
 func TestHandlerContracts(t *testing.T) {
@@ -265,7 +265,7 @@ func TestHandlerContracts(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected trait 'pvc' contract metadata, got %v", set.Traits)
 	}
-	if traitGot.Family != "pvc" || traitGot.Version != "v2" || len(traitGot.RequiredCapabilityKeys) != 1 || traitGot.RequiredCapabilityKeys[0] != "storage" {
+	if traitGot.Family != "pvc" || traitGot.Version != "v2" {
 		t.Errorf("pvc contract metadata = %+v", traitGot)
 	}
 
@@ -409,7 +409,7 @@ func (r contractComponentLoweringRule) LowerComponent(*Component, LoweringContex
 	return LoweringResult{}, nil
 }
 func (r contractComponentLoweringRule) ContractMetadata() ContractMetadata {
-	return ContractMetadata{Family: "widget", Version: "v1", RequiredCapabilityKeys: []string{"widget-backend"}}
+	return ContractMetadata{Family: "widget", Version: "v1"}
 }
 
 // TestHandlerContracts_IncludesComponentLoweringRules is the component-position
@@ -425,7 +425,7 @@ func TestHandlerContracts_IncludesComponentLoweringRules(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected component-lowering-rule 'widget' contract metadata in set.Components, got %v", set.Components)
 	}
-	if len(got.RequiredCapabilityKeys) != 1 || got.RequiredCapabilityKeys[0] != "widget-backend" {
-		t.Errorf("widget contract metadata = %+v, want RequiredCapabilityKeys=[widget-backend]", got)
+	if got.Family != "widget" || got.Version != "v1" {
+		t.Errorf("widget contract metadata = %+v", got)
 	}
 }

@@ -14,7 +14,7 @@ func TestAuthoredPropertyRefusalsAreTyped(t *testing.T) {
 	var kinds []string
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := newPerrTransformer().ValidateAuthoredPropertiesWithCapabilities(tc.app, tc.caps)
+			_, err := newPerrTransformer().ValidateAuthoredProperties(tc.app)
 			var pe *PropertyError
 			if !errors.As(err, &pe) {
 				t.Fatalf("error %T %v is not a *PropertyError", err, err)

@@ -3,10 +3,8 @@ package oam
 import (
 	"encoding/json"
 	"errors"
-	"testing"
-
-	"github.com/go-kure/kure/pkg/stack"
 	"sigs.k8s.io/yaml"
+	"testing"
 )
 
 // RequiredWhen (go-kure/launcher#1625): PropertySchema.RequiredWhen makes one
@@ -81,7 +79,7 @@ func TestRequiredWhen_SchemaErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p := map[string]any{"o": map[string]any{"type": "emptyDir"}}
 			wantError(t, validateProperties(tc.schema, p, "properties"), tc.want)
-			wantError(t, checkNestedRequired(tc.schema, keyGroups{}, p, "properties", ""), tc.want)
+			wantError(t, checkNestedRequired(tc.schema, keyGroups{}, p, "properties"), tc.want)
 			// A malformed rule is the schema's error, reported before the document's.
 			q := map[string]any{"o": map[string]any{"type": "csi", "devicePath": "/x"}}
 			wantError(t, validateProperties(tc.schema, q, "properties"), tc.want)
@@ -163,7 +161,7 @@ func TestRequiredWhen_Validate(t *testing.T) {
 	t.Run("the check follows the same set test after a merge", func(t *testing.T) {
 		for _, tc := range tests {
 			p := map[string]any{"o": tc.obj}
-			err := checkNestedRequired(schema, keyGroups{}, p, "properties", "")
+			err := checkNestedRequired(schema, keyGroups{}, p, "properties")
 			if tc.want == "" {
 				if err != nil {
 					t.Fatalf("%s: unexpected error: %v", tc.name, err)
@@ -174,11 +172,6 @@ func TestRequiredWhen_Validate(t *testing.T) {
 		}
 	})
 
-	t.Run("the refusal names the capability after a merge", func(t *testing.T) {
-		p := map[string]any{"o": map[string]any{"type": "csi"}}
-		err := checkNestedRequired(schema, keyGroups{}, p, "properties", "store")
-		wantError(t, err, `properties.o: "csi" is required when "type" is "csi"; neither the trait nor capability "store"'s rendering sets it`)
-	})
 }
 
 // TestRequiredWhen_ArrayItems: the rule is read per item.
@@ -194,7 +187,7 @@ func TestRequiredWhen_ArrayItems(t *testing.T) {
 	}}
 	want := `properties.vols[1]: "csi" is required when "type" is "csi"`
 	wantError(t, validateProperties(schema, p, "properties"), want)
-	wantError(t, checkNestedRequired(schema, keyGroups{}, p, "properties", ""), want)
+	wantError(t, checkNestedRequired(schema, keyGroups{}, p, "properties"), want)
 
 	ok := map[string]any{"vols": []any{map[string]any{"type": "csi", "csi": "d"}, map[string]any{}}}
 	if err := validateProperties(schema, ok, "properties"); err != nil {
@@ -213,27 +206,10 @@ func TestRequiredWhen_TopLevel(t *testing.T) {
 	if err := validateProperties(schema, map[string]any{"kind": "other"}, "properties"); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	// An authored document's top level enforces it as it enforces Required, and the
-	// relaxed schema of a capability-bound trait does not: the rendering may supply it.
+	// An authored document's top level enforces it as it enforces Required.
 	want := `properties: "name" is required when "kind" is "named"`
 	wantError(t, validateAuthoredTopLevel(schema, keyGroups{}, map[string]any{"kind": "named"}, "properties"), want)
-	if err := validateAuthoredTopLevel(relaxObjectRequired(schema), keyGroups{}, map[string]any{"kind": "named"}, "properties"); err != nil {
-		t.Fatalf("a relaxed schema must not enforce requiredWhen: %v", err)
-	}
-	wantError(t, checkNestedRequired(schema, keyGroups{}, map[string]any{"kind": "named"}, "properties", ""), want)
-}
-
-// TestRequiredWhen_Relaxation: relaxation clears the rule on a copy and never
-// mutates the handler's own schema.
-func TestRequiredWhen_Relaxation(t *testing.T) {
-	shared := volumeLikeObject()
-	relaxed := relaxObjectRequired(shared)
-	if rw := relaxed["o"].Properties["csi"].RequiredWhen; rw != nil {
-		t.Errorf("relaxObjectRequired left RequiredWhen %+v on the copy", rw)
-	}
-	if shared["o"].Properties["csi"].RequiredWhen == nil {
-		t.Error("relaxObjectRequired cleared RequiredWhen in the handler's own schema map")
-	}
+	wantError(t, checkNestedRequired(schema, keyGroups{}, map[string]any{"kind": "named"}, "properties"), want)
 }
 
 // TestRequiredWhen_Serialisation: the field round-trips through JSON and YAML under
@@ -288,36 +264,6 @@ func TestRequiredWhen_EqualsAgainstTheKey(t *testing.T) {
 		wantError(t, validateProperties(schema, valid, "properties"),
 			`properties.o: schema declares requiredWhen on "b" with a string equals, but key "a" is declared integer/boolean`)
 	})
-}
-
-// whenDefaultsComponent takes "class" from a capability as a default.
-type whenDefaultsComponent struct{ schema map[string]PropertySchema }
-
-func (whenDefaultsComponent) CanHandle(t string) bool { return t == "wd" }
-func (whenDefaultsComponent) ToApplicationConfig(*Component, string) (stack.ApplicationConfig, error) {
-	return &stubAppConfig{}, nil
-}
-func (h whenDefaultsComponent) PropertySchema() map[string]PropertySchema { return h.schema }
-func (whenDefaultsComponent) CapabilityDefaults() (string, []string) {
-	return "store", []string{"class"}
-}
-
-// TestRequiredWhen_ComponentCapabilityDefaults: a key a capability fills is not
-// required of the author, as for Required, but a malformed rule on it is still the
-// schema's error.
-func TestRequiredWhen_ComponentCapabilityDefaults(t *testing.T) {
-	schema := func(key string) map[string]PropertySchema {
-		return map[string]PropertySchema{
-			"mode":  {Type: PropertyTypeString},
-			"class": {Type: PropertyTypeString, RequiredWhen: &RequiredWhen{Key: key}},
-		}
-	}
-	h := func(key string) ComponentHandler { return whenDefaultsComponent{schema: schema(key)} }
-	if err := validateAuthoredComponentAgainst(h("mode"), map[string]any{"mode": "x"}, "properties"); err != nil {
-		t.Fatalf("a defaulted key is not required of the author: %v", err)
-	}
-	wantError(t, validateAuthoredComponentAgainst(h("missing"), map[string]any{"mode": "x"}, "properties"),
-		`properties: schema declares requiredWhen on "class" naming key "missing", which is not a declared property`)
 }
 
 // TestCheckSchemaNodeNotProperty: a rule on a node with no sibling is refused, in the

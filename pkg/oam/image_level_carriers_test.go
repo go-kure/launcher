@@ -95,9 +95,9 @@ func (h seenHandler) Outputs(c *Component, lctx LoweringContext) ([]OutputDecl, 
 	return nil, nil
 }
 
-// FillCapabilityDefaults is asked for every component of the build.
-func (h seenHandler) FillCapabilityDefaults(props map[string]any, lctx LoweringContext) (map[string]any, error) {
-	h.seen.note("capability filler", lctx)
+// FillClassDefaults is asked for every component of the build.
+func (h seenHandler) FillClassDefaults(props map[string]any, lctx LoweringContext) (map[string]any, error) {
+	h.seen.note("class filler", lctx)
 	return props, nil
 }
 func (h seenHandler) EndpointsNamed(_ *Component, lctx LoweringContext) ([]netpol.Endpoint, error) {
@@ -227,7 +227,7 @@ func TestImageLevel_ReachesEveryCarrier(t *testing.T) {
 			// A provider reads the level off its context or off the component it is
 			// handed: in the outputs query of a build, of a rule and of a handler,
 			// both are the policy's level.
-			for _, carrier := range []string{"component rule", "trait rule", "policy rule", "document rule", "raw document rule", "handler outputs", "handler outputs, component", "rule outputs, component", "rule outputs, context", "capability filler"} {
+			for _, carrier := range []string{"component rule", "trait rule", "policy rule", "document rule", "raw document rule", "handler outputs", "handler outputs, component", "rule outputs, component", "rule outputs, context", "class filler"} {
 				if got, ok := seen[carrier]; !ok {
 					t.Errorf("%s was not asked", carrier)
 				} else if got != tc.want {
@@ -235,7 +235,7 @@ func TestImageLevel_ReachesEveryCarrier(t *testing.T) {
 				}
 			}
 			// The source level reaches the same contexts.
-			for _, carrier := range []string{"component rule", "trait rule", "policy rule", "document rule", "raw document rule", "handler outputs", "rule outputs, context", "capability filler"} {
+			for _, carrier := range []string{"component rule", "trait rule", "policy rule", "document rule", "raw document rule", "handler outputs", "rule outputs, context", "class filler"} {
 				if got, ok := seen[carrier+" (source)"]; !ok {
 					t.Errorf("%s was not asked", carrier)
 				} else if got != tc.wantSource {

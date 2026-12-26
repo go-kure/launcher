@@ -778,8 +778,8 @@ func (r rawRuleWithNestedTrait) LowerDocument(doc any, lctx LoweringContext) (Lo
 // contract (go-kure/launcher#357): a raw rule rewrites authored input, it does not
 // lower. A trait it writes into an emitted component is therefore left unsealed —
 // exactly what re-parsing LowerRaws' output yields anyway, since Trait.sealed is
-// unexported and never serialized — so Transform gives it the one capability merge
-// and platform-reserved check an authored trait gets. Sealing it here would be lost
+// unexported and never serialized — so Transform gives it the one
+// platform-reserved check an authored trait gets. Sealing it here would be lost
 // on the round-trip and would only mislead a caller that inspects lowerRawOnce's
 // output directly.
 func TestLowerRaws_NestedTraitInRawDocumentRuleOutput_IsNotSealed(t *testing.T) {
@@ -810,7 +810,7 @@ func TestLowerRaws_NestedTraitInRawDocumentRuleOutput_IsNotSealed(t *testing.T) 
 
 // reservedIntentRule is a TraitLoweringRule whose schema marks one property
 // platform-reserved — the shape of expose, whose controller fields may only come from
-// ClusterProfile capability rendering. It lowers to the terminal "final" trait.
+// the platform. It lowers to the terminal "final" trait.
 type reservedIntentRule struct{}
 
 func (reservedIntentRule) TraitType() string { return "reserved-intent" }
