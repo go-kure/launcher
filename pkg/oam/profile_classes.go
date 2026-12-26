@@ -174,7 +174,7 @@ func validateClusterClasses(classes []ClusterClass) error {
 				return refuse("controller", "%q is not one launcher knows: write %q for the Kubernetes project of that name; "+
 					"the NGINX Ingress Controller of F5 is another program with other settings", c.Controller, IngressControllerNginx)
 			}
-			return refuse("controller", "%q is not one launcher knows: write %q, or leave the key out",
+			return refuse("controller", "%q is not one launcher knows: write %q, or leave the key out (a class with auth needs it)",
 				c.Controller, IngressControllerNginx)
 		}
 		// Only ingress-nginx reads the sign-in annotations: under another

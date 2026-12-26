@@ -119,7 +119,7 @@ func (ExposeRule) PropertySchema() map[string]oam.PropertySchema {
 	return oam.DeclareDerived(map[string]oam.PropertySchema{
 		"class":         {Type: oam.PropertyTypeClass, Of: []string{gatewayClassType, ingressClassType}, Description: "Where the route attaches. Unwritten takes the Cluster Profile's default Gateway or IngressClass class; with no default the build fails. Where a Gateway and an IngressClass both serve the alias, the default route class's type decides, unless `classType` names one."},
 		"classType":     {Type: oam.PropertyTypeString, Enum: []any{"ingress", "gateway"}, Description: "Takes `class` among the IngressClasses or the Gateways alone, so that where both serve an alias this exposure takes that type, whatever the default route class is. It names a type, never a class."},
-		"httpsRedirect": {Type: oam.PropertyTypeBoolean, Default: true, Description: "Whether an Ingress with TLS sends plain HTTP to HTTPS. Written as annotations on an IngressClass with `controller: ingress-nginx`; another IngressClass gets none and its controller decides. On a Gateway the listener decides."},
+		"httpsRedirect": {Type: oam.PropertyTypeBoolean, Default: true, Description: "Whether an Ingress with TLS sends plain HTTP to HTTPS. Written as annotations on the Ingress where its class has `controller: ingress-nginx`; under another IngressClass launcher writes none and the controller decides. On a Gateway the listener decides."},
 		"secretName":    {Type: oam.PropertyTypeString, Description: "Overrides the default name of the Secret of an Ingress that a ClusterIssuer signs for."},
 		"annotations":   {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Additional annotations to set on the generated resource."},
 		"rules":         {Type: oam.PropertyTypeArray, Description: "Routing rules, in the form of the class's type: an `ingress` rule (`host`, `paths`) on an IngressClass, an `httproute` rule (`name`, `matches`, `backendRefs`, `filters`, `timeouts`, `retry`) on a Gateway. A key of the other form is refused; `hostnames` alone builds on both.", Items: &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "A single rule of the form the class's type calls for."}},
@@ -791,7 +791,7 @@ var keptInQuery = strings.NewReplacer("%3A", ":", "%2F", "/")
 func redirectNotWritten(redirect, written bool) string {
 	switch {
 	case !written:
-		return "no HTTPS redirect annotation is written and the controller decides"
+		return "launcher writes no HTTPS redirect annotation and the controller decides"
 	case redirect:
 		return "httpsRedirect: true is not written and the controller decides"
 	}

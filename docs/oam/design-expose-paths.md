@@ -103,8 +103,9 @@ change.
 
 The same field guards the sign-in. Under another controller than ingress-nginx the sign-in annotations would leave the
 application open with no error, so a class with `auth` and no `controller` is refused when the classes are checked, at load
-and at every build. A profile whose IngressClass has `auth` names its controller. The HTTPS redirect is written for a known
-controller only; otherwise the build report says, once for each route, that it was left out.
+and at every build. A profile whose IngressClass has `auth` names its controller. On an Ingress with TLS, launcher writes
+the HTTPS redirect for a known controller only; otherwise the build report says, once for each route, that it was left
+out.
 
 ### The ingress-nginx translation
 

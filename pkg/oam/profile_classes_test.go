@@ -109,6 +109,8 @@ func TestParseClusterProfile_Refusals(t *testing.T) {
 		{"null auth", "classes: [{name: a, type: " + icType + ", auth: null}]", "spec", nullRefusal},
 
 		{"controller launcher does not know", "classes: [{name: a, type: " + icType + ", controller: traefik}]", "spec.classes[0].controller", `write "ingress-nginx"`},
+		// Leaving the key out would refuse the sign-in next, and the message says so.
+		{"controller launcher does not know, with sign-in", "classes: [{name: a, type: " + icType + ", controller: traefik, auth: {url: 'https://a.example.com/x'}}]", "spec.classes[0].controller", "a class with auth needs it"},
 		{"controller of another program named nginx", "classes: [{name: a, type: " + icType + ", controller: nginx}]", "spec.classes[0].controller", "F5"},
 		{"controller in another case", "classes: [{name: a, type: " + icType + ", controller: Ingress-Nginx}]", "spec.classes[0].controller", "not one launcher knows"},
 		{"controller on a Gateway", "classes: [{name: a, " + gwOK + ", controller: ingress-nginx}]", "spec.classes[0].controller", "takes no controller"},
