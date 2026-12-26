@@ -538,6 +538,16 @@ type ClusterClass struct {
 	CopyStorageClass string `yaml:"copyStorageClass,omitempty" json:"copyStorageClass,omitempty"`
 }
 
+// RemoteKey is the key in a secret store for secret of application in namespace,
+// where no key is written: the class's keyPattern filled in, else
+// "<application>/<secret>", which is also what the zero class gives.
+func (c ClusterClass) RemoteKey(namespace, application, secret string) string {
+	if c.KeyPattern == "" {
+		return application + "/" + secret
+	}
+	return strings.NewReplacer("{namespace}", namespace, "{name}", application, "{secret}", secret).Replace(c.KeyPattern)
+}
+
 // ClusterAuth is the external sign-in (nginx external auth) of an IngressClass
 // class. It works only with the ingress-nginx controller, which reads it from
 // annotations, so the class states `controller: ingress-nginx`.

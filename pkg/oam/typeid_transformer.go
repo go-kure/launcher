@@ -394,6 +394,26 @@ func (t *Transformer) TraitPropertySchema(ref string) map[string]PropertySchema 
 	return nil
 }
 
+// TraitClassTypes returns the class types that the written properties of the
+// trait ref narrow its class property to (ClassTypeNarrower), as `classType` of
+// `expose` does, and nil where they narrow nothing. A narrowing property that is
+// no legal value is refused.
+func (t *Transformer) TraitClassTypes(ref, property string, properties map[string]any) ([]string, error) {
+	key, _, err := resolveRef(t.traitTypes, ref, byKey)
+	if err != nil {
+		return nil, err
+	}
+	narrower, ok := t.traitLoweringRules[key].(ClassTypeNarrower)
+	if !ok {
+		return nil, nil
+	}
+	kinds, by, err := narrower.ClassTypes(property, properties)
+	if err != nil || by == "" {
+		return nil, err
+	}
+	return kinds, nil
+}
+
 // typeForm is the text a resolved type reference is rewritten to.
 type typeForm int
 

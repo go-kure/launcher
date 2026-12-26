@@ -141,6 +141,11 @@ type site struct {
 	// the site is exactly, or nil.
 	files []fileRead
 	file  *fileRead
+	// questions are, for a package, the platform questions of the site's
+	// expressions, and possible what the site can come to where it is one
+	// expression (static.go).
+	questions []Question
+	possible  possibility
 }
 
 // Compiled is a model whose expression sites are compiled and typed. It is safe for
@@ -580,6 +585,10 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 		if w.isPackage() {
 			if questions, err = platformCallsOf(path, ast, w.inputs); err != nil {
 				return nil, err
+			}
+			s.questions = append(s.questions, questionsOf(ast)...)
+			if s.single {
+				s.possible = possibilityOf(ast.NativeRep().Expr(), w.inputs)
 			}
 			reads, err := fileReadsOf(path, ast, w.data)
 			if err != nil {

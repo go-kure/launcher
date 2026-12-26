@@ -151,7 +151,7 @@ func schemaPostgresqlBlocks(schema map[string]oam.PropertySchema) {
 		schema["recovery"].Properties["source"].Properties["objectStore"],
 	} {
 		for _, name := range []string{"endpointCA", "s3Credentials"} {
-			ref := cloneSchema(configuration.Properties[name])
+			ref := configuration.Properties[name].Clone()
 			ref.Description = objectStore.Properties[name].Description
 			ref.Required = objectStore.Properties[name].Required
 			objectStore.Properties[name] = ref
