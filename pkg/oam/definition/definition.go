@@ -105,8 +105,11 @@ type Handler struct {
 	clusterScoped bool
 	// noSpec says the CRD has no spec: the component's properties are the fields of the object's
 	// top level, and are emitted there (go-kure/launcher#1821).
-	noSpec     bool
-	properties map[string]oam.PropertySchema
+	noSpec bool
+	// spec is the node the properties are published from, and bounds the refusal
+	// classes by the top-level property that holds them (PropertySchema).
+	spec   apiext.JSONSchemaProps
+	bounds map[string][]oam.RefusalClass
 	// podSpecs are the paths of the pod spec nodes, as the document declares them.
 	podSpecs []string
 	// markers is what the document says about the fields of the kind: the classes it
@@ -305,9 +308,7 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 		return nil, errors.Errorf("the CRD's %s is open (additionalProperties or x-kubernetes-preserve-unknown-fields), and a component definition publishes the %s's declared properties only; declare them in the CRD", what, what)
 	}
 
-	properties := topLevelProperties(spec)
-	// The classes sit on the top-level property that holds a path: a consumer
-	// sees the spec's top level only, whatever the node below it.
+	// The classes sit on the top-level property that holds a path.
 	bounds := map[string][]oam.RefusalClass{}
 	// The pod specs the author lists, and those recognition finds in the schema.
 	podSpecs := slices.Clone(doc.Spec.PodSpecs)
@@ -332,7 +333,6 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 	}
 	addRecognizedMarkers(s, markers, rec.Markers, podSpecs, bounds)
 	hints := hintsOf(s, rec, podSpecs, markers)
-	properties = oam.DeclareBounds(properties, bounds)
 
 	defaulted := s.DeepCopy()
 	if err := defaulting.PruneDefaults(defaulted); err != nil {
@@ -346,7 +346,8 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 		kind:          doc.Spec.Emits.Kind,
 		clusterScoped: crd.Spec.Scope == apiextv1.ClusterScoped,
 		noSpec:        noSpec,
-		properties:    properties,
+		spec:          spec,
+		bounds:        bounds,
 		podSpecs:      podSpecs,
 		markers:       markers,
 		hints:         hints,
@@ -688,25 +689,53 @@ func ownFields(root *apiext.JSONSchemaProps) apiext.JSONSchemaProps {
 	return out
 }
 
-// topLevelProperties publishes the top level of the CRD's spec. The nested shape is
-// left open here and checked in full by the CRD validator. A property of no declared
-// type (the CRD leaves it to x-kubernetes-preserve-unknown-fields) is published as
-// one that accepts any value.
-func topLevelProperties(spec apiext.JSONSchemaProps) map[string]oam.PropertySchema {
-	out := make(map[string]oam.PropertySchema, len(spec.Properties))
-	for name, p := range spec.Properties {
-		field := oam.PropertySchema{Description: p.Description, Required: slices.Contains(spec.Required, name)}
-		switch {
-		case p.XIntOrString:
-			field.Types = []oam.PropertyType{oam.PropertyTypeString, oam.PropertyTypeInteger}
-		case p.Type == "object":
-			field.Type, field.AdditionalProperties = oam.PropertyTypeObject, true
-		default:
-			field.Type = oam.PropertyType(p.Type)
-		}
+// declaredProperties publishes the properties node declares, each to its full depth
+// (go-kure/launcher#2069), all from the CRD: the property check answers from them
+// before the CRD validator, which stays the check of the whole object.
+func declaredProperties(node apiext.JSONSchemaProps) map[string]oam.PropertySchema {
+	out := make(map[string]oam.PropertySchema, len(node.Properties))
+	for name, p := range node.Properties {
+		field := nodeSchema(p)
+		field.Required = slices.Contains(node.Required, name)
 		out[name] = field
 	}
 	return out
+}
+
+// nodeSchema publishes one node. An object is published open, declared fields or
+// not, so that pruning answers a field the CRD does not declare. A node of no
+// declared type (x-kubernetes-preserve-unknown-fields) accepts any value. A set is
+// published for a scalar only, without a null member: the CRD validator refuses a
+// null under any set.
+func nodeSchema(p apiext.JSONSchemaProps) oam.PropertySchema {
+	s := oam.PropertySchema{Description: p.Description, Nullable: p.Nullable}
+	if p.Type != "object" && p.Type != "array" {
+		for _, v := range p.Enum {
+			if any(v) != nil {
+				s.Enum = append(s.Enum, any(v))
+			}
+		}
+	}
+	if p.XIntOrString {
+		s.Types = []oam.PropertyType{oam.PropertyTypeString, oam.PropertyTypeInteger}
+		return s
+	}
+	s.Type = oam.PropertyType(p.Type)
+	if len(p.Properties) > 0 {
+		s.Properties = declaredProperties(p)
+	}
+	if p.Items != nil && p.Items.Schema != nil {
+		item := nodeSchema(*p.Items.Schema)
+		s.Items = &item
+	}
+	switch {
+	case p.AdditionalProperties != nil && p.AdditionalProperties.Schema != nil:
+		value := nodeSchema(*p.AdditionalProperties.Schema)
+		s.AdditionalPropertiesSchema = &value
+	case p.Type == "object":
+		s.AdditionalProperties = true
+	}
+	return s
 }
 
 // TypeName is the component type the document declares.
@@ -750,18 +779,12 @@ func (h *Handler) DeclaredKindScope() (schema.GroupKind, apiextv1.ResourceScope)
 // CanHandle claims the definition's own type.
 func (h *Handler) CanHandle(componentType string) bool { return componentType == h.typeName }
 
-// PropertySchema is the published top level of the CRD's spec, or of the object for a CRD with
-// no spec. Each call returns a copy, which
-// is the caller's to change: the handler may be shared (see Handler).
+// PropertySchema is the published schema of the CRD's spec, or of the object's own
+// fields for a CRD with no spec. Each call builds it anew, so it is the caller's to
+// change: the handler may be shared (see Handler). The classes sit on the top-level
+// property that holds a path: a consumer reads them there, whatever the node below.
 func (h *Handler) PropertySchema() map[string]oam.PropertySchema {
-	out := maps.Clone(h.properties)
-	// Types and BoundedBy are the references a property holds.
-	for name, p := range out {
-		p.Types = slices.Clone(p.Types)
-		p.BoundedBy = slices.Clone(p.BoundedBy)
-		out[name] = p
-	}
-	return out
+	return oam.DeclareBounds(declaredProperties(h.spec), h.bounds)
 }
 
 // object is the custom resource the component authors: its properties as the spec, or, for a

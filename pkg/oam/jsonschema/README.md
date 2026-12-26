@@ -98,6 +98,9 @@ On a property:
 | `x-launcher-of-optional` | `OfOptional`, on a `string` with `of`: the trait can do without the class. Unwritten on a profile that lists no class of the kind, the property stays out; a written name, and classes with no default, are held as without it |
 | `x-launcher-enabled-by-default` | `EnabledByDefault`: the object is a feature that its `enabled` property switches, and the value is the switch while nobody writes it |
 
+`Nullable` has no key of its own: the node's `type` also lists `"null"`, the node is not refused a `null`
+where it is required or a list item, and a `null` written there counts as the key being set.
+
 Two rules read more than what is written. An exclusive group counts a feature while it is on: written
 `enabled: true`, or on by default and not written `enabled: false`. A conditional requirement whose `const` is the key's default holds
 while the key is not written, or is written `null`.
@@ -116,7 +119,7 @@ The schema **refuses** what launcher accepts:
 
 | Written | Why |
 |---|---|
-| `null` at an optional key that has a type or an enum, or under a map key whose value schema has one | launcher treats it as not written |
+| `null` at an optional key that has a type or an enum, or under a map key whose value schema has one, where the node is not `Nullable` | launcher treats it as not written |
 | a required key, or a feature's `enabled: false` beside another key of its exclusive group, in another letter case, on an open object a handler decodes into an API type | launcher reads it as the declared key; JSON Schema has no case-insensitive names |
 | no key of a required exclusive group, or of an at-least-one group, at the top level of a type | the schema describes the whole element; the document check leaves these to the handler |
 | a Go time handed in at a field that takes no string, decoded into an API type and declaring no enum | only authored validation accepts it, and the handler's decode refuses it, as the schema does |

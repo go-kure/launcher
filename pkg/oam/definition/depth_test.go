@@ -140,6 +140,11 @@ func TestDepth_Nulls(t *testing.T) {
 		{"a number stays exact", with(m{"nested": m{"plain": int64(9007199254740993)}}),
 			`{"nested":{"plain":9007199254740993},` + base + `}`, `{"nested":{"plain":9007199254740993},` + base + `}`},
 		{"a key in another letter case", with(m{"nested": m{"Plain": 1}}), `Plain`, `Plain`},
+		// What the published depth newly accepts.
+		{"required nullable null", with(m{"requiredNullable": nil}),
+			`{"required":"s","requiredNullable":null}`, `{"required":"s","requiredNullable":null}`},
+		{"nullable array element", with(m{"items": []any{"a", nil}}), `{"items":["a",null],` + base + `}`, `{"items":["a",null],` + base + `}`},
+		{"nested null", with(m{"nested": m{"plain": nil}}), `{"nested":{},` + base + `}`, `{"nested":{},` + base + `}`},
 	}
 	for _, c := range cases {
 		for _, route := range []struct {

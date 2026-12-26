@@ -70,6 +70,10 @@ type PropertySchema struct {
 	Description string `json:"description,omitempty" yaml:"description,omitempty"`
 	// Required marks the property as mandatory.
 	Required bool `json:"required,omitempty" yaml:"required,omitempty"`
+	// Nullable says a null written here is a value: the property check keeps it and
+	// does not count it as missing, and the handler answers it. A definition sets it
+	// where its CRD says nullable: true. With a set (Enum), a null is refused.
+	Nullable bool `json:"nullable,omitempty" yaml:"nullable,omitempty"`
 	// Default is the value applied when the property is absent.
 	Default any `json:"default,omitempty" yaml:"default,omitempty"`
 	// Enum, when non-empty, constrains the value to this set.

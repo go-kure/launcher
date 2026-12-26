@@ -42,7 +42,10 @@ func TestEveryFieldReachesTheOutput(t *testing.T) {
 		return out
 	}
 	checkFields(t, oam.PropertySchema{}, func(t *testing.T, v oam.PropertySchema) any {
-		return object(t, map[string]oam.PropertySchema{"p": v}, nil, nil)
+		// r is a required copy: there Nullable shows on a node of no type too.
+		required := v
+		required.Required = true
+		return object(t, map[string]oam.PropertySchema{"p": v, "r": required}, nil, nil)
 	})
 	checkFields(t, oam.RequiredWhen{Key: "a", Equals: "b"}, func(t *testing.T, v oam.RequiredWhen) any {
 		return object(t, map[string]oam.PropertySchema{"p": {RequiredWhen: &v}}, nil, nil)
