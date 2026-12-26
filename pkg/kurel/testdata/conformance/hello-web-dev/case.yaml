@@ -1,0 +1,5 @@
+package: ../../../../../docs/kurel/examples/hello-web/kurel
+name: hello
+namespace: hello-dev
+profile: ../../../../../docs/kurel/examples/profiles/dev.yaml
+expect: ../../reference/hello-web-dev/expect.yaml

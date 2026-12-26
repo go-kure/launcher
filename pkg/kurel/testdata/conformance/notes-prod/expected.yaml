@@ -1,0 +1,354 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  labels:
+    app.kubernetes.io/instance: notes
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: notes.example.org
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: notes
+  name: notes-db
+  namespace: notes-prod
+spec:
+  data:
+  - remoteRef:
+      key: apps/notes-prod/notes/db
+      property: password
+    secretKey: password
+  - remoteRef:
+      key: apps/notes-prod/notes/db
+      property: username
+    secretKey: username
+  refreshInterval: 1h0m0s
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: vault
+  target:
+    name: notes-db
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  labels:
+    app.kubernetes.io/instance: notes
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: notes.example.org
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: notes
+  name: notes-app
+  namespace: notes-prod
+spec:
+  data:
+  - remoteRef:
+      key: apps/notes-prod/notes/app
+      property: sessionKey
+    secretKey: sessionKey
+  refreshInterval: 1h0m0s
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: vault
+  target:
+    name: notes-app
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  labels:
+    app.kubernetes.io/component: db
+    app.kubernetes.io/instance: notes
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: notes.example.org
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: notes
+    launcher.gokure.dev/component: notes-db
+    launcher.gokure.dev/part: notes-db
+  name: notes-db
+  namespace: notes-prod
+spec:
+  affinity: {}
+  bootstrap:
+    initdb:
+      secret:
+        name: notes-db
+  enablePDB: true
+  imageName: ghcr.io/cloudnative-pg/postgresql:17
+  instances: 3
+  postgresql:
+    syncReplicaElectionConstraint:
+      enabled: false
+  primaryUpdateStrategy: unsupervised
+  resources: {}
+  storage:
+    size: 50Gi
+    storageClass: ssd
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/component: app
+    app.kubernetes.io/instance: notes
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: notes.example.org
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: notes
+    launcher.gokure.dev/component: notes-app
+    launcher.gokure.dev/part: notes-app
+  name: notes-app
+  namespace: notes-prod
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      launcher.gokure.dev/application: notes
+      launcher.gokure.dev/component: notes-app
+      launcher.gokure.dev/part: notes-app
+  strategy: {}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: app
+        app.kubernetes.io/instance: notes
+        app.kubernetes.io/name: notes.example.org
+        launcher.gokure.dev/application: notes
+        launcher.gokure.dev/component: notes-app
+        launcher.gokure.dev/part: notes-app
+    spec:
+      containers:
+      - env:
+        - name: BASE_URL
+          value: https://notes.example.com
+        - name: DATABASE_HOST
+          value: notes-db-rw
+        - name: DATABASE_NAME
+          value: app
+        - name: DATABASE_PORT
+          value: "5432"
+        - name: DATABASE_SSLMODE
+          value: disable
+        - name: STORAGE_PATH
+          value: /var/lib/notes
+        - name: DATABASE_USER
+          valueFrom:
+            secretKeyRef:
+              key: username
+              name: notes-db
+        - name: DATABASE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: password
+              name: notes-db
+        - name: SESSION_SECRET
+          valueFrom:
+            secretKeyRef:
+              key: sessionKey
+              name: notes-app
+        image: ghcr.io/example/notes:3.2.0
+        name: notes-app
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        resources:
+          limits:
+            memory: 256Mi
+          requests:
+            cpu: 100m
+            memory: 256Mi
+        volumeMounts:
+        - mountPath: /var/lib/notes
+          name: attachments
+      serviceAccountName: notes-app
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            launcher.gokure.dev/application: notes
+            launcher.gokure.dev/component: notes-app
+            launcher.gokure.dev/part: notes-app
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+      volumes:
+      - name: attachments
+        persistentVolumeClaim:
+          claimName: notes-app-attachments
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/component: app
+    app.kubernetes.io/instance: notes
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: notes.example.org
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: notes
+    launcher.gokure.dev/component: notes-app
+    launcher.gokure.dev/part: notes-app
+  name: notes-app
+  namespace: notes-prod
+spec:
+  ports:
+  - name: http
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    launcher.gokure.dev/application: notes
+    launcher.gokure.dev/component: notes-app
+    launcher.gokure.dev/part: notes-app
+  type: ClusterIP
+---
+apiVersion: v1
+automountServiceAccountToken: false
+kind: ServiceAccount
+metadata:
+  labels:
+    app.kubernetes.io/component: app
+    app.kubernetes.io/instance: notes
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: notes.example.org
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: notes
+    launcher.gokure.dev/component: notes-app
+    launcher.gokure.dev/part: notes-app
+  name: notes-app
+  namespace: notes-prod
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  labels:
+    app.kubernetes.io/component: app
+    app.kubernetes.io/instance: notes
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: notes.example.org
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: notes
+    launcher.gokure.dev/component: notes-app
+    launcher.gokure.dev/part: notes-app
+  name: notes-app-attachments
+  namespace: notes-prod
+spec:
+  accessModes:
+  - ReadWriteMany
+  resources:
+    requests:
+      storage: 100Gi
+  storageClassName: cephfs
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  labels:
+    app.kubernetes.io/component: app
+    app.kubernetes.io/instance: notes
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: notes.example.org
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: notes
+    launcher.gokure.dev/component: notes-app
+    launcher.gokure.dev/part: notes-app
+  name: notes-app
+  namespace: notes-prod
+spec:
+  hostnames:
+  - notes.example.com
+  parentRefs:
+  - name: public
+    namespace: gateway-system
+  rules:
+  - backendRefs:
+    - name: notes-app
+      port: 8080
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMServiceScrape
+metadata:
+  labels:
+    app.kubernetes.io/component: app
+    app.kubernetes.io/instance: notes
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: notes.example.org
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: notes
+    launcher.gokure.dev/component: notes-app
+    launcher.gokure.dev/part: notes-app
+  name: notes-app
+  namespace: notes-prod
+spec:
+  endpoints:
+  - path: /metrics
+    port: http
+  selector:
+    matchLabels:
+      launcher.gokure.dev/application: notes
+      launcher.gokure.dev/component: notes-app
+      launcher.gokure.dev/part: notes-app
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  labels:
+    app.kubernetes.io/component: app
+    app.kubernetes.io/instance: notes
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: notes.example.org
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: notes
+    launcher.gokure.dev/component: notes-app
+    launcher.gokure.dev/part: notes-app
+  name: notes-app-allow-ingress-traffic
+  namespace: notes-prod
+spec:
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: gateway-system
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: envoy
+    ports:
+    - port: 8080
+      protocol: TCP
+  podSelector:
+    matchLabels:
+      launcher.gokure.dev/application: notes
+      launcher.gokure.dev/component: notes-app
+  policyTypes:
+  - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  labels:
+    app.kubernetes.io/component: app
+    app.kubernetes.io/instance: notes
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: notes.example.org
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: notes
+    launcher.gokure.dev/component: notes-app
+    launcher.gokure.dev/part: notes-app
+  name: notes-app-allow-metrics
+  namespace: notes-prod
+spec:
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: vmagent
+    ports:
+    - port: 8080
+      protocol: TCP
+  podSelector:
+    matchLabels:
+      launcher.gokure.dev/application: notes
+      launcher.gokure.dev/component: notes-app
+      launcher.gokure.dev/part: notes-app
+  policyTypes:
+  - Ingress

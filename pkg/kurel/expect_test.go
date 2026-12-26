@@ -4,6 +4,7 @@ package kurel
 // renders and on mutated renders. expect_checker_test.go holds the checker.
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,6 +19,8 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 	"sigs.k8s.io/yaml"
+
+	"github.com/go-kure/launcher/pkg/oam"
 )
 
 const referenceDir = "testdata/reference"
@@ -287,7 +290,7 @@ func TestReferenceRefusals(t *testing.T) {
 		ProfileWithout string   `json:"profileWithout,omitempty"`
 		Values         string   `json:"values,omitempty"`
 		Set            []string `json:"set,omitempty"`
-		Error          string   `json:"error"`
+		Error          []string `json:"error"`
 	}
 	data, err := os.ReadFile(filepath.Join(referenceDir, "refusals.yaml"))
 	if err != nil {
@@ -307,20 +310,63 @@ func TestReferenceRefusals(t *testing.T) {
 				t.Fatal(err)
 			}
 			flat := strings.Join(strings.Fields(string(report)), " ")
-			if refusal.Error == "" || !strings.Contains(flat, refusal.Error) {
-				t.Errorf("the report carries no refusal %q", refusal.Error)
+			if len(refusal.Error) == 0 {
+				t.Fatal("the case names nothing the refusal has to hold")
 			}
 			for _, set := range refusal.Set {
 				if !strings.Contains(flat, "--set "+set) {
 					t.Errorf("the report runs no build with --set %s", set)
 				}
 			}
-			for _, file := range []string{refusal.Profile, refusal.Values} {
-				if file == "" {
-					continue
+			read := func(name string) []byte {
+				data, err := os.ReadFile(filepath.Join(examples, name))
+				if err != nil {
+					t.Fatal(err)
 				}
-				if _, err := os.Stat(filepath.Join(examples, file)); err != nil {
-					t.Error(err)
+				return data
+			}
+			pkg, err := Load(context.Background(), os.DirFS(filepath.Join(examples, refusal.Package, "kurel")))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var document map[string]any
+			if err := yaml.Unmarshal(read(refusal.Profile), &document); err != nil {
+				t.Fatal(err)
+			}
+			if section := refusal.ProfileWithout; section != "" {
+				spec, _ := document["spec"].(map[string]any)
+				if _, present := spec[section]; !present {
+					t.Fatalf("%s has no spec.%s to leave out", refusal.Profile, section)
+				}
+				delete(spec, section)
+			}
+			data, err := yaml.Marshal(document)
+			if err != nil {
+				t.Fatal(err)
+			}
+			profile, err := oam.ParseClusterProfile(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in := BuildInput{
+				Package: pkg, Name: refusal.Package, Namespace: refusal.Package,
+				Values:  Values{Set: refusal.Set},
+				Profile: ProfileSource{Name: filepath.Base(refusal.Profile), Profile: profile},
+			}
+			if refusal.Values != "" {
+				in.Values.Files = []ValuesFile{{Name: filepath.Base(refusal.Values), Data: read(refusal.Values)}}
+			}
+			_, err = Build(context.Background(), in)
+			if err == nil {
+				t.Fatal("Build did not refuse")
+			}
+			t.Log(err)
+			for _, part := range refusal.Error {
+				if !strings.Contains(err.Error(), part) {
+					t.Errorf("Build gave %v, want a refusal holding %q", err, part)
+				}
+				if !strings.Contains(flat, part) {
+					t.Errorf("the report carries no %q", part)
 				}
 			}
 		})

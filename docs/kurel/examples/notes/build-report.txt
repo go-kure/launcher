@@ -45,16 +45,17 @@ Objects (6)  Cluster notes-db, ServiceAccount notes-app, Deployment notes-app, S
              PersistentVolumeClaim notes-app-attachments, Ingress notes-app
 
 $ kurel build ./notes/kurel --profile profiles/dev.yaml --set replicas=2 -n notes-dev
-error: app / pvc attachments: class "shared" (ReadWriteMany) is served by no StorageClass of profile dev-1;
-       it has: local-path (default). A single-pod class cannot do it (5.1).
+error: transforming application: component "notes-app" trait "pvc": property "class": no StorageClass class
+       of the Cluster Profile serves "shared", and the default does not stand in: a single-pod class
+       cannot do it
 
 $ kurel build ./notes/kurel --profile profiles/dev.yaml --set externalDatabase.enabled=true \
       --set externalDatabase.host=pg.example.org -n notes-dev
-error: exclusive [database, externalDatabase]: exactly one may be enabled; both are
-       (database is on by default: set database.enabled=false)
+error: inputs: "database" and "externalDatabase" are mutually exclusive; "database" is on unless
+       database.enabled is false (externalDatabase from --set externalDatabase.host)
 
 $ kurel build ./notes/kurel --profile prod-without-metrics.yaml --values notes/values/prod.yaml -n notes-prod
   (prod-without-metrics.yaml: profiles/prod.yaml without its metrics section)
-error: app / monitoring: component notes-app carries monitoring and its pods get a NetworkPolicy
-       (notes-app-allow-ingress-traffic), but profile prod-eu-1 has no metrics.trafficFrom: the policy
-       would block scraping. Add metrics.trafficFrom to the profile (5.1).
+error: transforming application: component notes-app carries monitoring and its pods get a NetworkPolicy,
+       but the profile has no metrics.trafficFrom: the policy would block scraping. Add
+       metrics.trafficFrom to the profile.

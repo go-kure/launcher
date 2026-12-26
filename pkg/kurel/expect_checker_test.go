@@ -100,8 +100,8 @@ type referenceExternalSecret struct {
 	Data  map[string]string `json:"data,omitempty"`
 }
 
-// referenceReport holds report lines. Only SecretsToCreate follows from objects; the step that adds
-// Build compares the other two with its report.
+// referenceReport holds report lines. Only SecretsToCreate follows from objects; the conformance suite
+// compares the other two with the report of Build.
 type referenceReport struct {
 	SecretsToCreate map[string][]string `json:"secretsToCreate,omitempty"`
 	OmittedPolicies []string            `json:"omittedPolicies,omitempty"`
