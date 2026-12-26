@@ -384,9 +384,9 @@ func TestVMDepth_RefusesNewSets(t *testing.T) {
 	}
 }
 
-// TestVMDepth_RefusesScalarVPA holds that a section's vpa, which its CRD says is
-// an object, is refused as a value of another type, and that a null one builds
-// what leaving it out builds.
+// TestVMDepth_RefusesScalarVPA holds that a section's vpa, which the operator
+// reads as an object, is refused as a value of another type, and that a null one
+// builds what leaving it out builds.
 func TestVMDepth_RefusesScalarVPA(t *testing.T) {
 	zoned := func(cluster, store string) func(map[string]any) map[string]any {
 		return func(section map[string]any) map[string]any {
