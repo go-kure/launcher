@@ -69,7 +69,7 @@ func validateTrait(t *Trait) error {
 // spec.components and no other carrier trait has, and each `type` is a full identity. Whether it
 // names a declared Trait Kind is for the registration, as for an entry.
 func validateCarrierTraits(carriers []CarrierTrait, components []Component) error {
-	seen := make(map[string]bool, len(components)+len(carriers))
+	seen := make(map[string]bool, len(components))
 	for _, p := range components {
 		seen[p.ID] = true
 	}

@@ -116,7 +116,7 @@ func compileModel(m *Model) (*compiledModel, error) {
 // `self.application` and `self.selector` to their CEL types. A qualified name is one
 // variable, so a comprehension over `inputs.tags` sees the type of the schema.
 func scopeTypes(m *Model) map[string]*cel.Type {
-	declared := make(map[string]*cel.Type, len(m.Spec.Inputs)+3)
+	declared := make(map[string]*cel.Type, len(m.Spec.Inputs))
 	for name, schema := range m.Spec.Inputs {
 		declared["inputs."+name] = inputType(schema)
 		if schema.EnabledByDefault != nil {

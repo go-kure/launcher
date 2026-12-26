@@ -59,7 +59,7 @@ func expandSettingsGroup(s oam.PropertySchema) oam.PropertySchema {
 		return s
 	}
 	on := *s.EnabledByDefault
-	properties := make(map[string]oam.PropertySchema, len(s.Properties)+1)
+	properties := make(map[string]oam.PropertySchema, len(s.Properties))
 	needsField := false
 	for name, field := range s.Properties {
 		if field.Required {
