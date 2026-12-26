@@ -509,5 +509,4 @@ kurel build <package-dir> \
 Output is static Kubernetes manifests on stdout (YAML, multi-document). Pipe into
 `kubectl apply`, a GitOps repo, or a CI artifact store.
 
-A profile is required: `--profile`, or `--environment`, which names one that replaces it.
-`kurel build` refuses a run with neither before any transform.
+Without `--profile`, `kurel build` uses the empty profile, which states nothing.

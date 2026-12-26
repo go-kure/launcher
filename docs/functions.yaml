@@ -17,11 +17,20 @@ functions:
     proof: pkg/cmd/kurel/build_test.go:TestBuild_HelloWebOnBothReferenceProfiles
   - id: package-format
     name: Write a package
-    does: Write a package as one Package document with typed inputs, expressions and checks, and build its examples.
+    does: Start a package and write it as one Package document with typed inputs, expressions and checks, and build its examples.
     read: 2026-12-26
     surfaces:
+      - /init
       - /validate
     proof: pkg/cmd/kurel/validate_test.go:TestValidate_ReportsEveryExample
+    # also: pkg/cmd/kurel/init_test.go:TestInit_WritesAPackageThatBuilds (starting a package)
+  - id: inspect-package
+    name: Inspect a package
+    does: List the container images a package uses with your values.
+    read: 2026-12-26
+    surfaces:
+      - /images
+    proof: pkg/cmd/kurel/images_test.go:TestImages_Example
   - id: workloads
     name: Workloads
     does: Describe a web service, worker, job, replicated store or pod template, and add env vars or containers to it.

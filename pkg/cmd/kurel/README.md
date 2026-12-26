@@ -17,12 +17,50 @@ This package defines the `kurel` command tree (`NewKurelCommand`) and entry poin
 ```
 kurel
 ├── build <package>                         Build a package into Kubernetes manifests
+├── images <package>                        List the images a package uses
+├── init <dir>                              Start a package in an empty directory
 ├── validate <package>                      Build the examples of a package and report what fails
 ├── completion [bash|zsh|fish|powershell]   Generate a shell completion script
 └── version                                 Print version information
 ```
 
 There are no global flags and no config file.
+
+## `kurel init`
+
+```bash
+kurel init ./hello --name hello.example.org
+```
+
+Writes the smallest package into the directory: `package.yaml` with one `image` input and one
+`webservice` component, `values.yaml` with an image, and `profile.yaml`, the empty platform file of
+the one example. `kurel validate ./hello` passes, and `kurel build ./hello --values ./hello/values.yaml`
+builds it; stderr prints both commands. `--name` is required.
+
+The directory is made where there is none. One that holds an entry that is not hidden is refused, so
+no file is written over; `.git` and `.gitignore` of a new repository do not count.
+
+## `kurel images`
+
+```bash
+kurel images ./notes
+kurel images ./notes --values prod.yaml --set image.tag=3.3.0 --profile prod-cluster.yaml -o yaml
+```
+
+Prints each image of the package once, one reference per line, sorted: what its `image` inputs give
+after the values, and what the type of a component chooses, such as the database image of
+`postgresql`. A component that is switched off is left out. An image that a component writes itself,
+not read from an image input, is **not** listed.
+
+| Flag | Description |
+|------|-------------|
+| `--values` | A values file. Repeatable, applied in order. |
+| `--set path=value` | Set one value. Repeatable, applied after the files. |
+| `--profile` | The platform file. Without it, a package that asks the platform for something it gives no default for is refused. |
+| `-o yaml` | Each image with its `registry`, `repository`, `tag` and `digest`, the `inputs` that give it and the `models` (type and component) that choose it. |
+
+The command builds no manifests. It takes no `--name` and `-n`: it reads the package as the default
+name in the namespace `default`.
 
 ## `kurel build`
 

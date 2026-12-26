@@ -15,7 +15,7 @@ import (
 
 // oldPackageHint follows a refusal of what the command built before it took a
 // package.
-const oldPackageHint = `An app.yaml, with or without kurel.yaml, is not built any more. A package is a directory with one Package document; "kurel init" will write one (not built yet).`
+const oldPackageHint = `An app.yaml, with or without kurel.yaml, is not built any more. A package is a directory with one Package document; "kurel init" writes one.`
 
 type buildOptions struct {
 	name, namespace string
