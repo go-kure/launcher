@@ -50,9 +50,6 @@ type packageDocument struct {
 	path       string
 	line       int
 	node       *yaml.Node
-	// source is the document as its stream writes it, after as many empty lines
-	// as stand before it there. The Package document has none.
-	source []byte
 }
 
 // PackageMetadata names a package. Name is `<name>.<domain>` and Version is

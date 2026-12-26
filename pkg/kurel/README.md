@@ -194,9 +194,9 @@ after the documents it names, whatever file holds it, and documents that name ea
 - A type with the identity of a built-in or of a shipped type is refused, and so is one with the name of a
   shipped definition. A model whose short name is a built-in's is taken: the short name then names two
   types, and a reference by it is refused as ambiguous.
-- A refusal names the document by its file and the line it starts at, and the lines it gives are the
-  file's. A document with the path annotation is written again without it first, and the refusal says so:
-  its other lines count in that text.
+- A refusal names the document by its file and the line it starts at. The loader of its kind reads a
+  rewritten copy of it, and the refusal says so: any other line it gives counts in that copy, not in the
+  file.
 - The objects of such a type are checked as any other object of a package build.
 - Use a fresh Transformer for each package. A second call on one, for a package with such documents, is
   refused; an error of such a package can leave the Transformer with some of its types.
