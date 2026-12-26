@@ -433,7 +433,8 @@ func refuseEmptySettings(data []byte) error {
 		}{
 			{"keyPattern", "a pattern", c.KeyPattern},
 			{"copyStorageClass", "a StorageClass of the profile", c.CopyStorageClass},
-			{"controller", strconv.Quote(IngressControllerNginx), c.Controller},
+			// The class type is not read here, so the hint says which takes it.
+			{"controller", strconv.Quote(IngressControllerNginx) + " on an IngressClass", c.Controller},
 		} {
 			if setting.value != nil && *setting.value == "" {
 				field := fmt.Sprintf("spec.classes[%d].%s", i, setting.name)
