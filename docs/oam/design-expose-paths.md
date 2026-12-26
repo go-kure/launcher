@@ -123,12 +123,18 @@ IngressClass has `auth` must name its controller. The HTTPS redirect is then wri
   where `/api` does, which a Gateway does not do, and a `Prefix` `/docs/` also takes `/docs`, as the Kubernetes API says
   and ingress-nginx did not. It cannot see another application on the same hostname, where a path `/x` then takes `/xyz`
   too; the build report says that the hostname is read as patterns.
-- On that hostname these stop the build: an `ImplementationSpecific` path other than `/`; a `rewrite-target` or
-  `use-regex` annotation written by hand (other than a copy of one the platform writes); `affinity: cookie` without
-  `session-cookie-path` written in the same place; two paths that differ in case and would take each other's requests; a
-  path redirect whose target, without regard to case, is redirected again; and, on a path other than a `Prefix` `/`, an
-  Ingress with no `ingressClassName` or a route launcher cannot write the paths of.
+- On that hostname these stop the build: an `ImplementationSpecific` path other than `/` or an empty one; a
+  `rewrite-target` or `use-regex` annotation written by hand (other than a copy of one the platform writes);
+  `affinity: cookie` without `session-cookie-path` written in the same place; two paths that differ in case and would
+  take each other's requests; a path redirect whose target, without regard to case, is redirected again; an Ingress
+  with no `ingressClassName` that has a path other than a `Prefix` `/` or an `ImplementationSpecific` `/` or empty one;
+  and a route launcher cannot write the paths of, on a path other than a `Prefix` `/`. The two annotation stops read an
+  Ingress that names the class.
 - `stripPath` on a canary stops the build: the canary is handed requests as the route it shadows rewrites them.
+- A canary that sends to the same Service and port as the route that strips its path can take that route away, and the
+  other paths of the hostname written as patterns then stop answering, unless another rewrite on the hostname is still
+  there. Launcher does not stop such a build; give the canary a Service of its own. Read in the controller's source
+  (v1.15.1), not measured.
 
 ## Build order
 

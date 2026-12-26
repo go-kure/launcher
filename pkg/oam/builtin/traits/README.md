@@ -344,16 +344,18 @@ on both, and so does `hostnames` with `path`.
   A `Prefix` path written with a last `/` also takes the path without it, as the Kubernetes API
   says; ingress-nginx did not send that one there before.
 
-  On such a host name these stop the build: an `ImplementationSpecific` path other than `/`; a
-  `rewrite-target` or `use-regex` annotation written by hand (other than a copy of one the
-  platform writes); `affinity: cookie` without `session-cookie-path` written in the same place
-  (for an `ingress` component, its `annotations` or its `metadata` trait, not one in each); two
-  paths that differ in case and would take each other's requests; a path redirect whose target,
-  without regard to case, is redirected again (`/old` to `/OLD` would never end); and, on a path
-  other than a `Prefix` `/`, an Ingress with no `ingressClassName` (the controller may take it by
-  its class annotation or as the cluster's default), and a route of a config that does not
-  implement `oam.PathPatternRoute`. `stripPath` on a canary stops the build on every host name:
-  the canary is handed requests as the route it shadows rewrites them.
+  On such a host name these stop the build: an `ImplementationSpecific` path other than `/` or an
+  empty one; a `rewrite-target` or `use-regex` annotation written by hand (other than a copy of
+  one the platform writes); `affinity: cookie` without `session-cookie-path` written in the same
+  place (for an `ingress` component, its `annotations` or its `metadata` trait, not one in each);
+  two paths that differ in case and would take each other's requests; a path redirect whose
+  target, without regard to case, is redirected again (`/old` to `/OLD` would never end); an
+  Ingress with no `ingressClassName` (the controller may take it by its class annotation or as
+  the cluster's default) that has a path other than a `Prefix` `/` or an `ImplementationSpecific`
+  `/` or empty one; and a route of a config that does not implement `oam.PathPatternRoute`, on a
+  path other than a `Prefix` `/`. The two annotation stops read an Ingress that names the class;
+  one with no `ingressClassName` is held to its paths alone. `stripPath` on a canary stops the
+  build on every host name: the canary is handed requests as the route it shadows rewrites them.
 
   Launcher writes the paths of the Ingresses it builds itself, from `expose`, the `ingress`
   trait and the `ingress` component. It does not reach an Ingress carried by a `manifests` or
@@ -361,6 +363,12 @@ on both, and so does `hostnames` with `path`.
   the same controller. The controller settings `no-auth-locations` and
   `no-tls-redirect-locations` are compared with the path as written here, so an entry for a path
   with a `.` or another character of a regular expression stops matching.
+
+  A canary that sends to the same Service and port as the route that strips its path can take that
+  route away: ingress-nginx leaves the route out where it reads the canary first, and the other
+  paths of the host name that are written as patterns then stop answering, unless another rewrite
+  on that host name is still there. Launcher does not stop such a build. Give the canary a Service
+  of its own. This is read in the controller's source (v1.15.1), not measured.
 
 - **`redirectTo`** (go-kure/launcher#2168) sends visitors on instead of serving them. A full
   host name keeps the request's path, and a value that starts with `/` sends everything under
