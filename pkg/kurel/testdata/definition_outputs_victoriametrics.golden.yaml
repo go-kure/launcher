@@ -1,0 +1,56 @@
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  labels:
+    launcher.gokure.dev/application: shop
+    launcher.gokure.dev/component: pods
+    launcher.gokure.dev/part: pods
+  name: pods
+  namespace: default
+spec:
+  podMetricsEndpoints:
+  - bearerTokenSecret: null
+    interval: 30s
+    params:
+      module:
+      - a
+      - b
+    port: metrics
+    relabelConfigs:
+    - action: replace
+      regex: (.*)
+      sourceLabels:
+      - a
+      targetLabel: app
+    - action: keep
+      regex:
+      - a
+      - b
+    targetPort: 9100
+  sampleLimit: 9007199254740993
+  selector:
+    matchLabels:
+      app: shop
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMScrapeConfig
+metadata:
+  labels:
+    launcher.gokure.dev/application: shop
+    launcher.gokure.dev/component: targets
+    launcher.gokure.dev/part: targets
+  name: targets
+  namespace: default
+spec:
+  httpSDConfigs:
+  - url: http://sd.example/targets
+  interval: 10s
+  relabelConfigs:
+  - action: labeldrop
+    regex: pod
+  staticConfigs:
+  - labels:
+      env: prod
+    targets:
+    - a:9100
+    - b:9100

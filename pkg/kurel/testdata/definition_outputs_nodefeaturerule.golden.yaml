@@ -1,0 +1,23 @@
+apiVersion: nfd.k8s-sigs.io/v1alpha1
+kind: NodeFeatureRule
+metadata:
+  labels:
+    launcher.gokure.dev/application: shop
+    launcher.gokure.dev/component: avx
+    launcher.gokure.dev/part: avx
+  name: avx
+spec:
+  rules:
+  - labels:
+      example.com/avx2: "true"
+    matchFeatures:
+    - feature: cpu.cpuid
+      matchExpressions:
+        AVX2:
+          op: Exists
+        SSE4:
+          op: In
+          value:
+          - "1"
+          - "2"
+    name: avx2
