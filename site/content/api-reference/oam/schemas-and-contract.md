@@ -1082,7 +1082,8 @@ class, which no property states, so both traits' places are listed.
 `Unchanged` are the places under the key's own name. A listed place is where the value
 can land, not a promise that the trait holds it: `managedTLS` is built only where a
 ClusterIssuer class signs for the route; `httpsRedirect` writes nothing on an Ingress
-without TLS or on a Gateway; `allowedGroups` needs a class with `auth`; and `hostnames`
+without TLS, under an IngressClass class with no `controller`, or on a Gateway;
+`allowedGroups` needs a class with `auth`; and `hostnames`
 build `rules` only where `rules` is left out. `platformAnnotations` is one path for
 these annotations. A place names no trait index, so two traits of one emitted type on
 one component are not told apart.

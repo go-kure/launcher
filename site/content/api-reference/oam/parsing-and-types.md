@@ -12,7 +12,7 @@ The implementation, history and tests of each section below are on the
 |----------|---------|
 | `Parse` / `ParseMulti` / `MustParse` | Parse one / many Application documents. |
 | `ParsePackage` | Parse a `Package` (the `kurel.yaml` parameter declarations; the application is read separately). |
-| `ParseClusterProfile` | Parse a `ClusterProfile`. `spec.kubernetesVersion`, when set, must be `1.N`, `v1.N` or `v1.N.P`; see `ValidateAuthoredPropertiesForTarget`. `spec.featureGates` (gate name to bool) overrides a gate's state; a name the gate table lacks is refused, and the map needs `spec.kubernetesVersion`; see `ValidateAuthoredPropertiesForTargetWithGates`. An IngressClass class may name its `controller`: only `ingress-nginx`, any other value is refused. |
+| `ParseClusterProfile` | Parse a `ClusterProfile`. `spec.kubernetesVersion`, when set, must be `1.N`, `v1.N` or `v1.N.P`; see `ValidateAuthoredPropertiesForTarget`. `spec.featureGates` (gate name to bool) overrides a gate's state; a name the gate table lacks is refused, and the map needs `spec.kubernetesVersion`; see `ValidateAuthoredPropertiesForTargetWithGates`. An IngressClass class may name its `controller`: only `ingress-nginx`, any other value is refused, and a class with `auth` must name it. |
 | `ParseWithExtraTraitTypes` | Parse allowing additional (custom) Trait Kinds. |
 | `ParseWithExtraTypes` | Parse allowing custom Trait Kinds **and** a `LowerableTypes` set — the document kinds, Component Kinds, Trait Kinds and Policy Kinds claimed by a transformer's registered lowering rules, the Policy Kinds it has a handler for, and the Component Kinds it was given with `RegisterAuthoredComponent`. |
 

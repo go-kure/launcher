@@ -101,9 +101,10 @@ own.
 message names the class and the field. Another controller is one more word with its translation, and applications do not
 change.
 
-The same field guards the sign-in. Today a class with `auth` on another controller than ingress-nginx leaves the application
-open, with no error. Once the sign-in follows the field, `allowedGroups` stops the build where the class names no controller. So a profile whose
-IngressClass has `auth` must name its controller. The HTTPS redirect is then written for a known controller; otherwise the build report says that it was left out.
+The same field guards the sign-in. Under another controller than ingress-nginx the sign-in annotations would leave the
+application open with no error, so a class with `auth` and no `controller` is refused when the classes are checked, at load
+and at every build. A profile whose IngressClass has `auth` names its controller. The HTTPS redirect is written for a known
+controller only; otherwise the build report says, once for each route, that it was left out.
 
 ### The ingress-nginx translation
 
@@ -143,8 +144,7 @@ alone, except step 1, which is two.
 1. `path`, with one check over the whole application, on the finished routes: `expose` is lowered one trait at a time, and a
    component model can add more. The check covers a path claimed twice, the sign-in report line, and
    one certificate per hostname. **Built.**
-2. The `controller` field of an IngressClass class, with the sign-in and the HTTPS redirect following it. The field is
-   **built**: it is accepted and checked. The sign-in and the HTTPS redirect following it: **not built.**
+2. The `controller` field of an IngressClass class, with the sign-in and the HTTPS redirect following it. **Built.**
 3. `redirectTo`. **Built**: on a Gateway class the rule is written with an empty `backendRefs`, so no Service is filled
    in; on an ingress-nginx class as below.
 4. `stripPath`. **Built**: on a Gateway class the standard filter; on an ingress-nginx class as below.

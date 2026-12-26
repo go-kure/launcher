@@ -140,11 +140,13 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
 - `auth` is the external sign-in of an IngressClass: `url` (required: an absolute `http` or
   `https` address without a query or a fragment), `signinURL` and `responseHeaders`, one header
   name in each entry (letters, digits, `-` and `_`). **It works only with the
-  ingress-nginx controller: with another controller the application stays open.**
+  ingress-nginx controller, so a class with `auth` states `controller: ingress-nginx`**; without it
+  the class is refused.
 - `controller` names the program behind an IngressClass. The only value is `ingress-nginx`, the
   Kubernetes project of that name; any other is refused, `nginx` included, and so is one written
-  empty. It is accepted and checked, and changes nothing in the build output yet. A later release
-  needs it for the sign-in and the HTTPS redirect, so write it on an ingress-nginx class now.
+  empty. The word is believed, not checked against the cluster. `auth` needs it, and so do
+  `expose` with `redirectTo` or `stripPath`. Without it an Ingress with TLS gets no HTTPS redirect
+  annotation, and the build report says so.
 - `copyStorageClass` is the StorageClass of the volume a `volsync` backup copies into, for a
   VolumeSnapshotClass. It names a `StorageClass` class of the same profile. Another name is
   refused, and so is one written empty.

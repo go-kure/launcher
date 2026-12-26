@@ -16,7 +16,7 @@ import (
 // certProfile has two IngressClasses; nginx serves both aliases, so a route
 // picks its issuer with `class`, and the default issuer signs without one.
 const certProfile = classProfileHead + `  classes:
-    - {name: nginx, type: networking.k8s.io/v1/IngressClass, default: true, serves: [public, internal],
+    - {name: nginx, type: networking.k8s.io/v1/IngressClass, controller: ingress-nginx, default: true, serves: [public, internal],
        hostnames: ["*.example.com"], trafficFrom: [{namespace: ingress-nginx}],
        auth: {url: "https://auth.example.com/oauth2/auth", signinURL: "https://auth.example.com/oauth2/start"}}
     - {name: other, type: networking.k8s.io/v1/IngressClass, hostnames: ["*.example.com"], trafficFrom: [{namespace: other}]}
