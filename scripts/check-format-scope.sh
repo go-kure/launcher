@@ -237,6 +237,9 @@ LEFT_OUT_PATHS=(
   # What Go code alone reads or sets on a trait, such as the helm rule's literal values
   # (go-kure/launcher#2078): it reads no document and refuses none.
   pkg/oam/trait_secret.go
+  # A copy of a property schema for a Go caller (go-kure/launcher#2081): it reads no document and
+  # refuses none.
+  pkg/oam/schema_clone.go
 )
 
 # The builtin component, trait and policy handlers refuse and build in one method, and their
