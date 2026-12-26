@@ -317,8 +317,8 @@ build as it stops `Expand` and as `oam.TransformContext.Cancellation` stops a tr
 build gets `checksum/<object name>` on its pod template (`docs/kurel/design.md` §8.4), so a changed value
 restarts its pods (not under `OnDelete`, and not while a rollout is paused or partitioned). A
 `kubernetes.io/service-account-token` Secret is the exception: the cluster fills it, so it is not hashed. The annotation is an
-unsalted SHA-256 of all the values under the object's `data`, `binaryData` and `stringData`: whoever can read the workload can test guesses at a Secret's values
-against it. A value that can be guessed belongs in a `secret` trait, with no component of the package writing that
+unsalted SHA-256 of all the values the object holds under `data` and `binaryData`, a Secret's `stringData` taking
+the place of `data` under one key: whoever can read the workload can test guesses at a Secret's values against it. A value that can be guessed belongs in a `secret` trait, with no component of the package writing that
 Secret: it is then filled outside the build and never hashed.
 
 **The report** (`BuildReport`) holds the components built, by `id`, those of one `forEach` in list order, and

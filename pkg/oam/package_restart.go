@@ -72,9 +72,10 @@ type restartObject struct {
 	object  client.Object
 	written map[string]any
 	// entry is where the application holds the object, or the list it is a
-	// member of; root is what stands there once an annotation is written.
+	// member of; root is the JSON form of what it holds, and written is root or
+	// a member map of it.
 	entry           *client.Object
-	root            client.Object
+	root            map[string]any
 	component       string
 	group, kind     string
 	position        int
@@ -98,8 +99,8 @@ func (o restartObject) where(withheld bool) string {
 //
 // It changes apps, so it runs after every check of them and before they are
 // encoded: a typed workload gets the annotation on itself, and an entry written
-// as it stands, or a list, that gets one is replaced by the unstructured form it
-// is written in. References are matched by name: the caller has held apps to one namespace
+// as it stands, or a list, that gets one is replaced by an unstructured copy
+// (annotate). References are matched by name: the caller has held apps to one namespace
 // (CheckPackageObjects). It refuses a template that already holds an annotation
 // it would write, and a template where two objects need one key, and then
 // changes nothing; no refusal quotes what an object holds.
@@ -180,8 +181,7 @@ func SetRestartChecksums(apps []GeneratedApplication, declared []RequiredSecret)
 		return RestartReport{}, err
 	}
 	for _, s := range stamps {
-		annotate(s.object.object, s.add)
-		*s.object.entry = s.object.root
+		annotate(s.object, s.add)
 	}
 
 	report := RestartReport{ReadsEachRun: sortedWorkloads(eachRun)}
@@ -200,9 +200,9 @@ func sortedWorkloads(refs []WorkloadRef) []WorkloadRef {
 
 // restartObjects returns the objects of apps that Flux applies: a list stands
 // for its members, and what kustomize's build drops is left out
-// (keyedObjects). An entry written as it stands, or a list, is read from a copy
-// of the form it is written in, which shares nothing with apps. An object
-// whose kind cannot be told is none the pass reads.
+// (keyedObjects). Each is read from a copy of the JSON its entry is written as,
+// which shares nothing with apps. An object whose kind cannot be told is none
+// the pass reads.
 func restartObjects(apps []GeneratedApplication) ([]restartObject, error) {
 	var out []restartObject
 	positions := map[string]int{}
@@ -220,26 +220,26 @@ func restartObjects(apps []GeneratedApplication) ([]restartObject, error) {
 			if entry == nil || isNullValue(*entry) {
 				continue
 			}
-			root := *entry
+			read := *entry
 			var written map[string]any
-			data, err := json.Marshal(root)
+			data, err := json.Marshal(read)
 			if err == nil {
 				written, err = decodeWritten(data)
 			}
 			if err != nil {
-				o := restartObject{object: root, kind: root.GetObjectKind().GroupVersionKind().Kind, position: positions[component]}
+				o := restartObject{object: read, kind: read.GetObjectKind().GroupVersionKind().Kind, position: positions[component]}
 				return nil, errors.Errorf("component %q: %s cannot be encoded", component, o.where(withheld()))
 			}
 			_, list := written["items"]
-			if _, asItStands := root.(*unstructured.Unstructured); asItStands || list {
-				root = &unstructured.Unstructured{Object: written}
+			if _, asItStands := read.(*unstructured.Unstructured); asItStands || list {
+				read = &unstructured.Unstructured{Object: written}
 			}
-			for _, obj := range keyedObjects(root) {
+			for _, obj := range keyedObjects(read) {
 				gvk, ok := objectGroupVersionKind(obj)
 				if !ok {
 					continue
 				}
-				o := restartObject{object: obj, written: written, entry: entry, root: root, component: component, group: gvk.Group, kind: gvk.Kind, position: positions[component], contentWithheld: withheld}
+				o := restartObject{object: obj, written: written, entry: entry, root: written, component: component, group: gvk.Group, kind: gvk.Kind, position: positions[component], contentWithheld: withheld}
 				if member, ok := obj.(*unstructured.Unstructured); ok {
 					o.written = member.Object
 				}
@@ -250,8 +250,8 @@ func restartObjects(apps []GeneratedApplication) ([]restartObject, error) {
 	return out, nil
 }
 
-// decodeWritten decodes the JSON an object is written as, its numbers as
-// typeNumbers says.
+// decodeWritten decodes the JSON an object is written as, each number kept as
+// the literal it is.
 func decodeWritten(data []byte) (map[string]any, error) {
 	var written map[string]any
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -259,43 +259,7 @@ func decodeWritten(data []byte) (map[string]any, error) {
 	if err := decoder.Decode(&written); err != nil {
 		return nil, errors.Wrap(err, "decoding the object")
 	}
-	if _, err := typeNumbers(written); err != nil {
-		return nil, err
-	}
 	return written, nil
-}
-
-// typeNumbers replaces each number literal in v: by an int64, by a float64
-// where that is written as the same text again, and otherwise by the literal
-// itself, so that no digit is lost. A number no float64 can hold is an error.
-func typeNumbers(v any) (any, error) {
-	var err error
-	switch t := v.(type) {
-	case map[string]any:
-		for key, value := range t {
-			if t[key], err = typeNumbers(value); err != nil {
-				return nil, err
-			}
-		}
-	case []any:
-		for i, value := range t {
-			if t[i], err = typeNumbers(value); err != nil {
-				return nil, err
-			}
-		}
-	case json.Number:
-		if i, err := t.Int64(); err == nil {
-			return i, nil
-		}
-		f, err := t.Float64()
-		if err != nil {
-			return nil, errors.Wrap(err, "a number is out of range")
-		}
-		if text, err := json.Marshal(f); err == nil && string(text) == t.String() {
-			return f, nil
-		}
-	}
-	return v, nil
 }
 
 // podSpecPath returns where an object of the kind holds its pod spec, nil for a
@@ -387,15 +351,18 @@ func templateChecksums(o restartObject, path []string, reads []contentRef, built
 		if !ok {
 			continue
 		}
-		withheld := o.contentWithheld() || content.withheld
+		named := content.withheld
 		part := read.name
 		other := contentRef{"ConfigMap", read.name}
 		if read.kind == "ConfigMap" {
 			other.kind = "Secret"
 		}
-		if _, both := built[other]; both && slices.Contains(reads, other) {
+		if second, both := built[other]; both && slices.Contains(reads, other) {
 			part = map[string]string{"ConfigMap": "configmap.", "Secret": "secret."}[read.kind] + read.name
+			// The prefix tells that both have the name.
+			named = named || second.withheld
 		}
+		withheld := o.contentWithheld() || named
 		key := restartAnnotationPrefix + ShortenName(part, ShortenLimitLabel)
 		if first, taken := owners[key]; taken {
 			if withheld || first.withheld {
@@ -409,47 +376,111 @@ func templateChecksums(o restartObject, path []string, reads []contentRef, built
 			}
 			return nil, errors.Errorf("component %q: %s: its pod template already has the annotation %q, which a package build writes for %s %q; remove it", o.component, o.where(false), key, read.kind, read.name)
 		}
-		owners[key] = owner{read, content.withheld}
+		owners[key] = owner{read, named}
 		add[key] = content.checksum
 	}
 	return add, nil
 }
 
 // annotate adds add to the pod template of a Deployment, StatefulSet or
-// DaemonSet. A typed one's annotations are copied first, so no other object
-// that shares the map changes; an unstructured one is a copy already
-// (restartObjects).
-func annotate(object client.Object, add map[string]string) {
+// DaemonSet. A typed one is changed itself, its annotations copied first so no
+// other object that shares the map changes. Any other entry is replaced by an
+// unstructured copy in which only the maps and lists on the way to the
+// annotation are new: every other value is the one the application holds, but
+// for a typed value on that way, which its written form replaces.
+func annotate(o restartObject, add map[string]string) {
 	merged := func(held map[string]string) map[string]string {
 		out := maps.Clone(add)
 		maps.Copy(out, held)
 		return out
 	}
-	switch o := object.(type) {
+	switch t := (*o.entry).(type) {
 	case *appsv1.Deployment:
-		o.Spec.Template.Annotations = merged(o.Spec.Template.Annotations)
+		t.Spec.Template.Annotations = merged(t.Spec.Template.Annotations)
 	case *appsv1.StatefulSet:
-		o.Spec.Template.Annotations = merged(o.Spec.Template.Annotations)
+		t.Spec.Template.Annotations = merged(t.Spec.Template.Annotations)
 	case *appsv1.DaemonSet:
-		o.Spec.Template.Annotations = merged(o.Spec.Template.Annotations)
-	case *unstructured.Unstructured:
-		m := o.Object
-		for _, key := range []string{"spec", "template", "metadata", "annotations"} {
-			next, ok := m[key].(map[string]any)
-			if !ok {
-				// A value that is no map is left for the API server to refuse.
-				if m[key] != nil {
-					return
-				}
-				next = map[string]any{}
-				m[key] = next
-			}
-			m = next
+		t.Spec.Template.Annotations = merged(t.Spec.Template.Annotations)
+	default:
+		var held any = t
+		if u, ok := t.(*unstructured.Unstructured); ok {
+			held = u.Object
 		}
-		for key, value := range add {
-			m[key] = value
+		out, found := annotated(held, o.root, o.written, add)
+		if m, ok := out.(map[string]any); ok && found {
+			*o.entry = &unstructured.Unstructured{Object: m}
 		}
 	}
+}
+
+// annotated returns held with add on the pod template of target, and true, where
+// target is written itself or a member, at any depth, of the list written is.
+// written is the JSON form of held, and stands for it where held is no map.
+func annotated(held any, written, target map[string]any, add map[string]string) (any, bool) {
+	if sameMap(written, target) {
+		return withEntries(held, written, []string{"spec", "template", "metadata", "annotations"}, add), true
+	}
+	m, ok := held.(map[string]any)
+	if !ok {
+		m = written
+	}
+	items, _ := written["items"].([]any)
+	list := heldItems(m["items"], items)
+	for i, item := range items {
+		member, ok := item.(map[string]any)
+		if !ok || i >= len(list) {
+			continue
+		}
+		if with, found := annotated(list[i], member, target, add); found {
+			list[i] = with
+			out := maps.Clone(m)
+			out["items"] = list
+			return out, true
+		}
+	}
+	return held, false
+}
+
+// heldItems returns a new slice of the members held holds, or of written where
+// held is a slice of another type.
+func heldItems(held any, written []any) []any {
+	switch items := held.(type) {
+	case []any:
+		return slices.Clone(items)
+	case []map[string]any:
+		out := make([]any, len(items))
+		for i := range items {
+			out[i] = items[i]
+		}
+		return out
+	}
+	return slices.Clone(written)
+}
+
+// withEntries returns held with add among the entries at path, copying only the
+// maps on the way. written is the JSON form of held, and stands for it where
+// held is no map; a value that is written as no map is left for the API server
+// to refuse.
+func withEntries(held, written any, path []string, add map[string]string) any {
+	w, ok := written.(map[string]any)
+	if !ok && written != nil {
+		return held
+	}
+	m, ok := held.(map[string]any)
+	if !ok {
+		m = w
+	}
+	out := map[string]any{}
+	maps.Copy(out, m)
+	if len(path) > 0 {
+		key, rest := path[0], path[1:]
+		out[key] = withEntries(m[key], w[key], rest, add)
+		return out
+	}
+	for key, value := range add {
+		out[key] = value
+	}
+	return out
 }
 
 // contentChecksum is the SHA-256 of compact JSON with sorted keys of what a
@@ -461,12 +492,10 @@ func contentChecksum(kind string, written map[string]any) (string, error) {
 		BinaryData map[string]any `json:"binaryData"`
 		Data       map[string]any `json:"data"`
 	}{map[string]any{}, map[string]any{}}
-	// put copies the map at from. A null is no text and no bytes.
+	// put copies the map at from. A null stays one: a key set to null is not a
+	// key with an empty value.
 	put := func(into map[string]any, from string, as func(string) string) {
 		for key, value := range nested(written, from) {
-			if value == nil {
-				value = ""
-			}
 			if text, ok := value.(string); ok {
 				value = as(text)
 			}
