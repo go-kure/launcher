@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
+	"github.com/go-kure/launcher/pkg/oam/builtin/traits"
 )
 
 // These tests pin that the certificate two Ingresses of one host name share
@@ -20,11 +21,12 @@ import (
 // built-in handlers.
 
 // consumedIngress is the ingress handler as a consumer wraps it: before writes
-// into a component's trait, and the config it leaves remembers what it first
-// generated.
+// into a component's trait, after changes the application the handler added, and
+// the config it leaves remembers what it first generated.
 type consumedIngress struct {
 	oam.TraitHandler
 	before func(component string, properties map[string]any)
+	after  func(component string, added *stack.Application)
 }
 
 func (h consumedIngress) Apply(trait *oam.Trait, app *stack.Application, bundle *stack.Bundle) error {
@@ -38,6 +40,9 @@ func (h consumedIngress) Apply(trait *oam.Trait, app *stack.Application, bundle 
 		return err
 	}
 	for _, sub := range bundle.Applications[count:] {
+		if h.after != nil {
+			h.after(app.Name, sub)
+		}
 		sub.Config = &rememberedConfig{inner: sub.Config}
 	}
 	return nil
@@ -64,7 +69,7 @@ func (c *rememberedConfig) WrappedApplicationConfig() stack.ApplicationConfig { 
 // consumedCertificates builds web and api, each with one expose trait of the
 // given host names, api on /api, and says what each Ingress asks for and what
 // the report says of certificates.
-func consumedCertificates(t *testing.T, webHosts, apiHosts []any, before func(string, map[string]any), naming func(oam.NameRequest) (string, bool)) (map[string]string, []string) {
+func consumedCertificates(t *testing.T, webHosts, apiHosts []any, before func(string, map[string]any), after func(string, *stack.Application), naming func(oam.NameRequest) (string, bool)) (map[string]string, []string) {
 	t.Helper()
 	tr := oam.NewTransformer(registry.ComponentHandlers(), nil)
 	for _, r := range registry.ComponentLoweringRules() {
@@ -72,7 +77,7 @@ func consumedCertificates(t *testing.T, webHosts, apiHosts []any, before func(st
 	}
 	for name, h := range registry.TraitHandlers() {
 		if name == "ingress" {
-			h = consumedIngress{TraitHandler: h, before: before}
+			h = consumedIngress{TraitHandler: h, before: before, after: after}
 		}
 		tr.RegisterBuiltinTrait(name, h)
 	}
@@ -144,13 +149,27 @@ func TestCertificateSharing_ThroughAConsumer(t *testing.T) {
 			properties["tls"] = []any{map[string]any{"hosts": []any{"d.example.com"}, "secretName": "extra"}}
 		}
 	}
+	// The same entry on web and on api, each with a Secret of its own.
+	extraOnBoth := func(component string, properties map[string]any) {
+		properties["tls"] = []any{map[string]any{"hosts": []any{"d.example.com"}, "secretName": "extra-" + component}}
+	}
 	naming := func(r oam.NameRequest) (string, bool) {
 		return r.Component + "-certificate", r.Role == oam.NameRoleTLSSecret
 	}
+	// onWeb changes the config the handler built for web.
+	onWeb := func(change func(*traits.IngressConfig)) func(string, *stack.Application) {
+		return func(component string, added *stack.Application) {
+			if component == "web" {
+				change(added.Config.(*traits.IngressConfig))
+			}
+		}
+	}
+	two := `hostname "a.example.com" gets two certificates (component "web", component "api"); to make them one, `
 	cases := []struct {
 		name     string
 		web, api []any
 		before   func(string, map[string]any)
+		after    func(string, *stack.Application)
 		naming   func(oam.NameRequest) (string, bool)
 		want     map[string]string
 		lines    []string
@@ -172,7 +191,47 @@ func TestCertificateSharing_ThroughAConsumer(t *testing.T) {
 				"web": "extra(d.example.com) web-tls(a.example.com) asks le",
 				"api": "api-tls(a.example.com b.example.com) asks le",
 			},
-			lines: []string{`hostname "a.example.com" gets two certificates (component "web", component "api"); to make them one, remove the other tls entries of component "web"`},
+			lines: []string{two + `give component "web" all their hostnames`},
+		},
+		{
+			name: "that remedy keeps the other entry", web: both, api: a, before: extraOnWeb,
+			want: map[string]string{
+				"web": "extra(d.example.com) web-tls(a.example.com b.example.com) asks le",
+				"api": "web-tls(a.example.com)",
+			},
+		},
+		{
+			name: "two with another TLS entry", web: a, api: a, before: extraOnBoth,
+			want: map[string]string{
+				"web": "extra-web(d.example.com) web-tls(a.example.com) asks le",
+				"api": "extra-api(d.example.com) api-tls(a.example.com) asks le",
+			},
+			lines: []string{two + "leave the other tls entries to one of them only, and give that one all their hostnames"},
+		},
+		{
+			name: "a wrapper that clears the TLS entries", web: a, api: a,
+			after: onWeb(func(c *traits.IngressConfig) { c.TLS = nil }),
+			want:  map[string]string{"web": "asks le", "api": "api-tls(a.example.com) asks le"},
+		},
+		{
+			name: "a wrapper that appends a TLS entry", web: a, api: a,
+			after: onWeb(func(c *traits.IngressConfig) {
+				c.TLS = append(c.TLS, traits.IngressTLS{Hosts: []string{"d.example.com"}, SecretName: "extra"})
+			}),
+			want: map[string]string{
+				"web": "web-tls(a.example.com) extra(d.example.com) asks le",
+				"api": "web-tls(a.example.com)",
+			},
+		},
+		{
+			name: "a wrapper that moves one Ingress to another namespace", web: a, api: a,
+			after: func(component string, added *stack.Application) {
+				if component == "api" {
+					added.Namespace = "other"
+				}
+			},
+			want:  map[string]string{"web": "web-tls(a.example.com) asks le", "api": "api-tls(a.example.com) asks le"},
+			lines: []string{two + "generate them in one namespace"},
 		},
 		{
 			name: "a name the Naming hook gave is replaced", web: a, api: a, naming: naming,
@@ -181,7 +240,7 @@ func TestCertificateSharing_ThroughAConsumer(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, lines := consumedCertificates(t, tc.web, tc.api, tc.before, tc.naming)
+			got, lines := consumedCertificates(t, tc.web, tc.api, tc.before, tc.after, tc.naming)
 			if !maps.Equal(got, tc.want) {
 				t.Errorf("certificates = %v, want %v", got, tc.want)
 			}

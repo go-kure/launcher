@@ -33,16 +33,21 @@ type IngressCertificate struct {
 	// OwnAnnotations says that the Ingress carries cert-manager annotations beside
 	// the platform's issuer: its certificate is its own, and nobody joins it.
 	OwnAnnotations bool
-	// Canary says that the Ingress is marked canary. It asks last, so that
-	// removing it moves no certificate.
+	// Canary says that the Ingress is marked canary. One with neither a written
+	// SecretName nor other entries asks last, so that removing it moves no
+	// certificate.
 	Canary bool
 	// Root says that the Ingress takes "/".
 	Root bool
+	// namespace is where the Ingress is generated, and so its Secret.
+	namespace string
 }
 
 // CertificateSharer is implemented by a config that generates an Ingress with a
 // managed TLS entry. A config that wraps another one and is no ConfigWrapper
-// forwards both methods, or its Ingress keeps its certificate.
+// forwards both methods, or its Ingress keeps its certificate. A ConfigWrapper
+// is read through, so one whose Generate changes the Ingress's TLS entries or
+// adds cert-manager annotations implements both methods itself.
 type CertificateSharer interface {
 	// ManagedCertificate returns the entry, and false where the Ingress has none
 	// that asks an issuer of the platform.
@@ -72,13 +77,13 @@ func (c IngressCertificate) fixed() bool { return c.Written || c.OtherEntries }
 
 // covers says that the certificate of c serves every host name of other.
 func (c IngressCertificate) covers(other IngressCertificate) bool {
-	return !c.OwnAnnotations && c.Issuer == other.Issuer &&
+	return !c.OwnAnnotations && c.Issuer == other.Issuer && c.namespace == other.namespace &&
 		!slices.ContainsFunc(other.Hosts, func(h string) bool { return !slices.Contains(c.Hosts, h) })
 }
 
 // askingOrder sorts the Ingresses: the one that asks a certificate the others
-// can name comes first. Ingress names are unique, so the order of the document
-// plays no part.
+// can name comes first. An Ingress's namespace and name are its own, so the order
+// of the document plays no part.
 func askingOrder(a, b IngressCertificate) int {
 	first := func(x, y bool) int {
 		switch {
@@ -97,6 +102,7 @@ func askingOrder(a, b IngressCertificate) int {
 		first(a.Root, b.Root),
 		cmp.Compare(a.Component, b.Component),
 		cmp.Compare(a.Ingress, b.Ingress),
+		cmp.Compare(a.namespace, b.namespace),
 	)
 }
 
@@ -124,6 +130,7 @@ func shareCertificates(cluster *stack.Cluster, componentMap map[string]component
 			return
 		}
 		cert.Component = authoredName(componentMap, cert.Component)
+		cert.namespace = app.Namespace
 		all = append(all, ingress{cert, sharer})
 	})
 	// A transform with no such Ingress allocates nothing here.
@@ -169,32 +176,39 @@ func askedTwice(host string, certs []IngressCertificate) string {
 	for _, c := range certs {
 		ofComponent[c.Component]++
 	}
-	var names, own, entries, hosts []string
-	issuers := map[string]bool{}
-	written, canaries := false, 0
+	var names, own, hosts []string
+	// The Ingresses that can name no other Secret, and their names.
+	var fixed []IngressCertificate
+	var fixedNames []string
+	issuers, namespaces := map[string]bool{}, map[string]bool{}
+	written, entries, canaries := false, false, 0
 	for _, c := range certs {
 		name := "component " + strconv.Quote(c.Component)
 		if c.OwnAnnotations {
 			own = append(own, name)
 		}
-		if c.OtherEntries {
-			entries = append(entries, name)
-		}
 		if ofComponent[c.Component] > 1 {
 			name += " (Ingress " + strconv.Quote(c.Ingress) + ")"
 		}
 		names = append(names, name)
+		if c.fixed() {
+			fixed = append(fixed, c)
+			fixedNames = append(fixedNames, name)
+		}
 		issuers[c.Issuer] = true
+		namespaces[c.namespace] = true
 		hosts = append(hosts, c.Hosts...)
 		written = written || c.Written
+		entries = entries || c.OtherEntries
 		if c.Canary {
 			canaries++
 		}
 	}
-	// One that lists every host name and can be the one asked.
 	all := len(distinct(hosts))
+	listsAll := func(c IngressCertificate) bool { return len(distinct(c.Hosts)) == all }
+	// One that lists every host name and can be the one asked.
 	listed := slices.ContainsFunc(certs, func(c IngressCertificate) bool {
-		return len(distinct(c.Hosts)) == all && (!c.Canary || canaries == len(certs))
+		return listsAll(c) && (!c.Canary || canaries == len(certs))
 	})
 
 	var steps []string
@@ -204,12 +218,25 @@ func askedTwice(host string, certs []IngressCertificate) string {
 	if len(issuers) > 1 {
 		steps = append(steps, "sign them with one ClusterIssuer")
 	}
-	if len(entries) > 0 {
-		steps = append(steps, "remove the other tls entries of "+strings.Join(distinct(entries), " and "))
+	if len(namespaces) > 1 {
+		steps = append(steps, "generate them in one namespace")
 	}
 	switch {
-	case written:
-		steps = append(steps, "leave secretName out on all but one of them, and give that one all their hostnames")
+	case len(fixed) > 1:
+		keep := "leave secretName out on all but one of them"
+		switch {
+		case written && entries:
+			keep = "leave secretName and the other tls entries to one of them only"
+		case entries:
+			keep = "leave the other tls entries to one of them only"
+		}
+		steps = append(steps, keep+", and give that one all their hostnames")
+	case len(fixed) == 1:
+		// The others can name its Secret once it lists their hostnames; no
+		// entry of it has to go.
+		if !listsAll(fixed[0]) {
+			steps = append(steps, "give "+fixedNames[0]+" all their hostnames")
+		}
 	case len(steps) > 0 && listed:
 	case canaries > 0 && canaries < len(certs):
 		steps = append(steps, "give one that is no canary all their hostnames")

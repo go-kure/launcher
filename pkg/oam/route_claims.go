@@ -89,13 +89,16 @@ func checkRouteClaims(cluster *stack.Cluster, componentMap map[string]componentE
 	return refusal
 }
 
-// openPaths returns a line for each host name of an IngressClass on which one
-// route asks for a sign-in and a path is open without one.
+// openPaths returns a line for each host name of an IngressClass on which the
+// route of one component asks for a sign-in and another component's path is open
+// without one.
 func openPaths(cluster *stack.Cluster, componentMap map[string]componentEntry) []string {
 	type address struct{ host, class string }
 	type open struct{ path, component string }
-	// Both maps stay nil, and nothing is allocated, where no route is an Ingress.
-	var signed map[address][]string
+	// The maps stay nil, and nothing is allocated, where no route is an Ingress.
+	// signed holds the components that ask for a sign-in, exact the paths they
+	// ask it on for that path alone.
+	var signed, exact map[address][]string
 	var unsigned map[address][]open
 	walkRoutes(cluster, func(app *stack.Application) {
 		for _, claim := range RouteClaimsOf(app.Config) {
@@ -103,12 +106,15 @@ func openPaths(cluster *stack.Cluster, componentMap map[string]componentEntry) [
 				continue
 			}
 			if signed == nil {
-				signed, unsigned = map[address][]string{}, map[address][]open{}
+				signed, exact, unsigned = map[address][]string{}, map[address][]string{}, map[address][]open{}
 			}
 			at := address{claim.Host, claim.Class}
 			component := authoredName(componentMap, claim.Component)
 			if claim.SignIn {
-				signed[at] = append(signed[at], "component "+strconv.Quote(component))
+				signed[at] = append(signed[at], component)
+				if strings.HasSuffix(claim.Match, " (exact)") {
+					exact[at] = append(exact[at], claim.Path)
+				}
 				continue
 			}
 			unsigned[at] = append(unsigned[at], open{claim.Path, component})
@@ -120,17 +126,30 @@ func openPaths(cluster *stack.Cluster, componentMap map[string]componentEntry) [
 	byAddress := func(a, b address) int { return cmp.Or(cmp.Compare(a.host, b.host), cmp.Compare(a.class, b.class)) }
 	var lines []string
 	for _, at := range slices.SortedFunc(maps.Keys(signed), byAddress) {
-		if len(unsigned[at]) == 0 {
-			continue
-		}
 		slices.SortFunc(unsigned[at], func(a, b open) int {
 			return cmp.Or(cmp.Compare(a.path, b.path), cmp.Compare(a.component, b.component))
 		})
+		who := slices.Compact(slices.Sorted(slices.Values(signed[at])))
 		var paths []string
 		for _, o := range slices.Compact(unsigned[at]) {
-			paths = append(paths, strconv.Quote(o.path)+" (component "+strconv.Quote(o.component)+")")
+			// What a component that asks for a sign-in leaves open is its own
+			// choice.
+			if slices.Contains(who, o.component) {
+				continue
+			}
+			path := strconv.Quote(o.path)
+			// The path itself asks; what is below it does not.
+			if slices.Contains(exact[at], o.path) {
+				path = "below " + path
+			}
+			paths = append(paths, path+" (component "+strconv.Quote(o.component)+")")
 		}
-		who := slices.Compact(slices.Sorted(slices.Values(signed[at])))
+		if len(paths) == 0 {
+			continue
+		}
+		for i, component := range who {
+			who[i] = "component " + strconv.Quote(component)
+		}
 		verb := " asks"
 		if len(who) > 1 {
 			verb = " ask"

@@ -59,7 +59,8 @@ The example shows the whole design. Today `path` builds; `redirectTo` and `strip
   - one hostname, class and path claimed twice in the application.
 - One hostname on an IngressClass and on a Gateway is two addresses, which do not clash (go-kure/launcher#2170).
 - Where one component on a hostname of an IngressClass asks for a sign-in and another does not, the build report says
-  which path is open. A sign-in is an `auth-url`, `auth-type` or `auth-tls-secret` annotation of ingress-nginx.
+  which path is open. A sign-in is an `auth-url` or `auth-type` annotation of ingress-nginx. A client certificate
+  (`auth-tls-secret`) does not count: ingress-nginx asks for it on the whole hostname, so it leaves no path open.
 - A redirect is permanent (301). One exception: a hostname redirect on ingress-nginx is temporary (302), because its permanent
   redirect cannot keep the rest of the address.
 - The hostname in `redirectTo` is only a target, so it need not be one the class accepts.
@@ -125,21 +126,21 @@ Then a consumer takes the new launcher release, and an example application moves
 ## One certificate per hostname
 
 On an IngressClass, one Ingress asks for the certificate of a hostname. Others with the same issuer, whose hostnames it
-all lists, name its Secret and ask for none, also across two IngressClasses. The one that asks is the one with a written `secretName` or with TLS entries
-beside the managed one; else one that is no canary, then the one with the most hostnames, then the one that takes `/`,
-then the first component name. A canary asks last, so that removing it moves no certificate. An Ingress with cert-manager
-annotations of its own keeps its certificate. Where a hostname still gets two certificates, the build report says so and
-says what would make them one.
+all lists, name its Secret and ask for none, also across two IngressClasses. The one that asks is the one with a written
+`secretName` or with TLS entries beside the managed one; else one that is no canary, then the one with the most
+hostnames, then the one that takes `/`, then the first component name. So a canary with neither asks last, and removing
+it moves no certificate. An Ingress with cert-manager annotations of its own keeps its certificate. Where a hostname
+still gets two certificates, the build report says so and says what would make them one.
 
 **A running application:** the asking Ingress keeps its Secret, and the others switch to that Secret, which already lists
 their hostnames. A gap remains only where the asking Ingress is new, gains a hostname in the same release, or never had
 its certificate issued. The old Certificate of an Ingress that stops asking stays, owned by that Ingress, until the
 Ingress is deleted.
 
-**A certificate moves later**, to another Secret, when a new Ingress that is no canary covers the same hostnames with
-more of them, or with as many and takes `/` or sorts first, or when the asking one is removed, becomes a canary, or
-changes its hostnames, issuer, `secretName` or cert-manager annotations. The hostname then has no valid certificate until
-the new one is issued. A written `secretName` pins it.
+**An Ingress switches to another Secret later** when a new Ingress that is no canary covers the same hostnames with
+more of them, or with as many and takes `/` or sorts first, or when the one it shares from is removed, becomes a canary,
+changes its `secretName`, or no longer covers it (other hostnames, issuer or cert-manager annotations). Where that
+Secret holds no certificate yet, the hostname has no valid one until it is issued. A written `secretName` pins it.
 
 ## To settle in the build
 
