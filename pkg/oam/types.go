@@ -215,9 +215,11 @@ type Trait struct {
 	// handed, keeps the place it had there.
 	order *int
 	// written is the type and the place the author wrote the trait with, for a
-	// trait written in the document and for one a trait rule lowered from it. nil
-	// for a trait a rule constructed or changed, and for every trait of a
-	// transform with no lowering rules, whose type and place are the written ones.
+	// trait written in the document and for one a trait rule lowered from it; a
+	// type written as a declared identity is held as its name, which the transform
+	// resolved before lowering. nil for a trait a rule constructed, or copied with
+	// another type or properties, and for every trait of a transform with no
+	// lowering rules, whose type and place are the written ones.
 	// Only the names and errors a trait is reported by read it. Unlike
 	// authoredIndex and order it says nothing of forwarding: authoredIndex is set
 	// once a component rule forwards a trait, order is the place among the traits

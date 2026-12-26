@@ -9,8 +9,8 @@ import (
 )
 
 // renameTraitRule lowers a "from" trait to one "to" trait per sub-application
-// name in subs, each naming one object. With copyInput it keeps the input's
-// type for the outputs' types, so a "from" of "hop" can lead to a second rule.
+// name in subs, each naming one object. Rules chain: "hop" lowers to "one",
+// which lowers to "named".
 type renameTraitRule struct {
 	from, to string
 	subs     []string
@@ -44,10 +44,10 @@ func (twoTypesRule) LowerTrait(*Trait, LoweringContext) (LoweringResult, error) 
 }
 
 // authoredTransformer has component "a", the "named" and "other" traits, the
-// trait rules "one" (to one "named"), "two" (to two "named"), "both" (to a
-// "named" and an "other"), "pairnamed" (to two "named" under one object name,
-// through "one"), "split" (to two "named" of other objects) and component rule
-// "solo", which adds the traits added before the authored ones.
+// trait rules "one" (to one "named"), "hop" (to one "one"), "two" (to two
+// "named"), "both" (to a "named" and an "other") and "split" (to two "named" of
+// other objects), and component rule "solo", which adds the traits added before
+// the authored ones.
 func authoredTransformer(added ...Trait) *Transformer {
 	tr := NewTransformer(map[string]ComponentHandler{"a": stubHandler("a", 0)},
 		map[string]TraitHandler{"named": namedTrait{}, "other": otherNamedTrait{}})
@@ -186,7 +186,8 @@ func TestNameCollision_ARuleCopyOfAWrittenTraitIsTheRules(t *testing.T) {
 }
 
 // A written trait a component rule forwarded to a sibling group member is named
-// by its written type, also when it is written by its identity.
+// by its written type. Written as a declared identity, it reads as the
+// identity's name, as in every error.
 func TestNameCollision_AForwardedTraitByIdentity(t *testing.T) {
 	tr := namingGroupTransformer(nil, nil)
 	if err := tr.DeclareTraitTypes(map[string]TypeID{"two": mustID(t, "two.acme.example@v1")}); err != nil {
