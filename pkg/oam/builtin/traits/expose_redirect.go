@@ -2,7 +2,6 @@ package traits
 
 import (
 	"fmt"
-	"net"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -104,13 +103,19 @@ func atOrBelow(path, prefix string) bool {
 // isFullHostName says that name is a lower-case DNS name with a dot, and no IP
 // address. The dot tells a host name from a path written without its "/".
 func isFullHostName(name string) bool {
+	labels := strings.Split(name, ".")
 	// A subdomain is held to its whole length alone, so each label is read too.
-	for label := range strings.SplitSeq(name, ".") {
+	for _, label := range labels {
 		if len(label) > validation.DNS1123LabelMaxLength {
 			return false
 		}
 	}
-	return strings.Contains(name, ".") && net.ParseIP(name) == nil && len(validation.IsDNS1123Subdomain(name)) == 0
+	if len(labels) < 2 || len(validation.IsDNS1123Subdomain(name)) != 0 {
+		return false
+	}
+	// A browser reads a name that ends in a number as an IPv4 address ("127.1").
+	last := labels[len(labels)-1]
+	return last[0] < '0' || last[0] > '9'
 }
 
 // redirectFilter is the Gateway API filter that redirects to target, for good:

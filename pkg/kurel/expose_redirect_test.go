@@ -115,6 +115,7 @@ func TestExposeRedirect_Refusals(t *testing.T) {
 		{"upper case", host + `redirectTo: WWW.example.com`, form},
 		{"one label", host + `redirectTo: new`, form},
 		{"address", host + `redirectTo: 192.0.2.1`, form},
+		{"short address", host + `redirectTo: "127.1"`, form},
 		{"not a string", host + "redirectTo: 7", "properties.redirectTo: expected string"},
 		{"path with a query", host + `path: /old, redirectTo: "/new?a=1"`, `redirectTo "/new?a=1": a path starts with "/"`},
 		{"two slashes", host + "path: /old, redirectTo: //www.example.com", `no "//", "." or ".." segment`},
@@ -171,7 +172,7 @@ func TestExposeRedirect_Chains(t *testing.T) {
 	}{
 		{"two hosts",
 			routeApp(routeComponent("web", redirect("x", a, b)), routeComponent("api", redirect("y", b, c))),
-			`components "web" and "api": "web" writes redirectTo "b.example.com", which is redirected again; write the final address`},
+			`components "web" and "api": "web" writes redirectTo "b.example.com", which is redirected again; change one of the two so that no request is redirected twice`},
 		{"one component",
 			routeApp(routeComponent("web", redirect("x", a, b), redirect("y", b, c))),
 			`component "web": one of its routes writes redirectTo "b.example.com", which another of them redirects again`},
