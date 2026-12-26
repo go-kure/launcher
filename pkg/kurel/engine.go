@@ -80,6 +80,7 @@ type expanded struct {
 	inputs      map[string]any
 	warnings    []Warning
 	omitted     []string
+	questions   []PlatformQuestion
 }
 
 // sortByID puts components in the order of their ids, the elements of one
@@ -166,7 +167,8 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 	}
 
 	used := map[string]bool{}
-	build := model.PackageBuild{Name: name, Namespace: namespace, Inputs: resolved.written, Files: pkg.Files, Platform: newCluster(profile, resolved.facts), Secrets: named}
+	platform := newAsked(newCluster(profile, resolved.facts))
+	build := model.PackageBuild{Name: name, Namespace: namespace, Inputs: resolved.written, Files: pkg.Files, Platform: platform, Secrets: named}
 	components, ids, err := compiled.Expand(ctx, t, build, func(component string) (string, error) {
 		// Neither refusal quotes the name: an input may have gone into it.
 		if len(validation.IsDNS1123Subdomain(component)) > 0 {
@@ -200,7 +202,7 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 	for _, path := range compiled.UnreadInputs() {
 		warnings = append(warnings, Warning{Path: path, Text: unreadInput})
 	}
-	return &expanded{ids: ids, inputs: resolved.inputs, warnings: warnings, omitted: omitted, application: &oam.Application{
+	return &expanded{ids: ids, inputs: resolved.inputs, warnings: warnings, omitted: omitted, questions: platform.list(), application: &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
 		Kind:       "Application",
 		Metadata:   oam.Metadata{Name: name, Namespace: namespace},

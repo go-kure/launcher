@@ -2720,9 +2720,8 @@ What a service can rely on:
    Secret or store key to fill, every Secret whose change restarts no pod, every preset path skipped,
    every synthesized NetworkPolicy written or omitted. `kurel describe` with values and a profile
    prints this report (§10), so the command and a service read the same answers. `Build`'s report
-   holds these today except the platform questions (go-kure/launcher#2080), the Secrets whose change
-   restarts no pod (go-kure/launcher#2078) and the preset paths (presets are not built); a written
-   policy is in the objects.
+   holds these today except the Secrets whose change restarts no pod (go-kure/launcher#2078) and
+   the preset paths (presets are not built); a written policy is in the objects.
 
 **A library option, not part of the package format: a consumer's own API group.** The package
 format and the kurel command accept `launcher.gokure.dev` only. A service that uses launcher as a

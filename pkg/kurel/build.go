@@ -37,9 +37,10 @@ type BuildResult struct {
 }
 
 // BuildReport says what a build decided, as data. No field is a copy of the
-// values given. A field that the package writes from an input holds that input's
-// value: a name, a secret's description, a class alias, a warning that quotes a
-// property. No secret value is in it.
+// values given, but for the answer to a fact that a values file states. A field
+// that the package writes from an input can include that input's value: a name,
+// a secret's description, a class alias, a warning that quotes a property. No
+// secret value is in it.
 type BuildReport struct {
 	PackageName, PackageVersion string
 	// Profile is the name of the profile source.
@@ -56,6 +57,10 @@ type BuildReport struct {
 	NotBuilt []SkippedComponent
 	// Classes is the class each class property got.
 	Classes []oam.ClassResolution
+	// Questions are what the expressions asked the platform, each once, by
+	// function and then by what they named. A question that no expression ran to,
+	// such as one behind a condition that was false, is not listed.
+	Questions []PlatformQuestion
 	// APIs are the distinct apiVersion and kind of the objects, sorted. They are
 	// read from the objects, not from what the types declare they may need.
 	APIs []string
@@ -156,6 +161,7 @@ func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
 		ValueSources:           valueSources(in.Values),
 		NotBuilt:               notBuilt(in.Package.Spec.Components, got.ids),
 		Classes:                result.Classes,
+		Questions:              got.questions,
 		APIs:                   apiKinds(objects),
 		Secrets:                result.Secrets,
 		OmittedNetworkPolicies: result.OmittedNetworkPolicies,
