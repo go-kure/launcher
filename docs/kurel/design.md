@@ -2710,8 +2710,9 @@ carries its `of` list. A consumer adds its own facts by walking the output, unde
 What a service can rely on:
 
 1. **Same inputs, same output, through `Build`.** A conformance suite pins it: each case is a
-   package, values, a profile and the expected YAML or error. One exception today: two or more keys of one
-   mapping of an object with digit runs of 19 digits or more can be written in another order
+   package, values, a profile and the expected YAML or error. One exception today: the YAML library does
+   not order all keys that hold digits consistently (`x001`, `x00a` and `x01`, or digit runs of 19 digits
+   or more), so such keys of one mapping of an object can be written in another order
    (go-kure/launcher#2131).
 2. **`Expand` gives the same OAM Application.** A service that runs it through its own pipeline
    changes the objects only by its own settings. The refusals of §9 (network, Helm) belong to
