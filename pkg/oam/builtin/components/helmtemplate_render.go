@@ -98,8 +98,9 @@ type chartSource struct {
 // "chart fetch refused: <reason>".
 //
 // s.Cancellation, when set, stops the render as helm.WithContext does: between
-// its steps and during an OCI pull, not during an HTTP repository download or
-// the rendering of a template.
+// its steps and during the pull of an OCI chart, not during an HTTP repository
+// download (of an OCI archive its index names too) or the rendering of a
+// template.
 func (s chartSource) renderOptions() []helm.RenderOption {
 	opts := []helm.RenderOption{
 		helm.WithAddressCheck(s.checkAddress),
@@ -440,7 +441,7 @@ func (r *chartRender) render(renderFn renderChartFunc, componentType, name strin
 		// A refusal by the render's own checks holds a host and a class and
 		// nothing the chart wrote, so it is returned as it is: a second render
 		// to diagnose it could be answered differently and lose it.
-		// So does a render the caller stopped: what renderChartGroups says of
+		// So is a render the caller stopped: what renderChartGroups says of
 		// it holds nothing of the chart, and a second render would not run.
 		var refusal *chartRefusal
 		if len(src.SecretValues) > 0 && !errors.As(err, &refusal) && !stoppedByCaller(src, err) {
