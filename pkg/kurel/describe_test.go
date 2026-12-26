@@ -181,9 +181,9 @@ func TestDescribe_Classes(t *testing.T) {
 	d := describeShop(t, DescribeInput{})
 	route := []string{gatewayKind, ingressKind}
 	cases := map[string]ClassUse{
-		"inputs.exposure":    {Input: "exposure", Kinds: route, Written: "internal", Aliases: []string{"public", "internal"}, Bounded: true},
-		"app expose class":   {Component: "app", Trait: "expose@v1", Property: "class", Kinds: route, Written: "${ inputs.exposure }", Aliases: []string{"public", "internal"}, Bounded: true},
-		"admin expose class": {Component: "admin", Trait: "expose@v1", Property: "class", Kinds: route, Bounded: true, MayBeUnset: true},
+		"inputs.exposure":       {Input: "exposure", Kinds: route, Written: "internal", Aliases: []string{"public", "internal"}, Bounded: true},
+		"app expose@v1 class":   {Component: "app", Trait: "expose@v1", Property: "class", Kinds: route, Written: "${ inputs.exposure }", Aliases: []string{"public", "internal"}, Bounded: true},
+		"admin expose@v1 class": {Component: "admin", Trait: "expose@v1", Property: "class", Kinds: route, Bounded: true, MayBeUnset: true},
 	}
 	for key, want := range cases {
 		if got := classUse(t, d, key); !reflect.DeepEqual(got, want) {
@@ -215,16 +215,16 @@ func TestDescribe_ClassChoices(t *testing.T) {
 	}
 	public := choice("public", "gw-public", gatewayKind, oam.ClassServes, "*.example.com")
 	internal := choice("internal", "gw-internal", gatewayKind, oam.ClassServes, "*.apps.example.internal")
-	for _, key := range []string{"inputs.exposure", "app expose class"} {
+	for _, key := range []string{"inputs.exposure", "app expose@v1 class"} {
 		if got, want := classUse(t, d, key).Choices, []ClassChoice{public, internal}; !reflect.DeepEqual(got, want) {
 			t.Errorf("%s = %+v, want %+v", key, got, want)
 		}
 	}
 	unwritten := choice("", "gw-internal", gatewayKind, oam.ClassDefaulted, "*.apps.example.internal")
-	if got, want := classUse(t, d, "admin expose class").Choices, []ClassChoice{unwritten}; !reflect.DeepEqual(got, want) {
+	if got, want := classUse(t, d, "admin expose@v1 class").Choices, []ClassChoice{unwritten}; !reflect.DeepEqual(got, want) {
 		t.Errorf("unwritten = %+v, want %+v", got, want)
 	}
-	pvc := classUse(t, d, "app pvc class").Choices
+	pvc := classUse(t, d, "app pvc@v1 class").Choices
 	if len(pvc) != 2 || pvc[0].Alias != "shared" || pvc[0].Class != "" || pvc[0].Refusal == "" {
 		t.Errorf("no class serves shared, and it has no fallback: %+v", pvc)
 	}
@@ -244,7 +244,7 @@ spec:
     - {name: corp-ca, type: cert-manager.io/v1/ClusterIssuer, default: true, serves: [internal], zones: [example.internal]}
 `
 	d := describeShop(t, DescribeInput{Profile: secretProfile(t, profile)})
-	got := classUse(t, d, "app expose class").Choices
+	got := classUse(t, d, "app expose@v1 class").Choices
 	if len(got) != 2 || got[0].Refusal == "" {
 		t.Fatalf("choices = %+v", got)
 	}
@@ -273,9 +273,10 @@ func TestDescribe_ClassInMap(t *testing.T) {
 	doc := strings.Replace(secretPkgHead, "  components:\n",
 		"  inputs:\n    disks:\n      type: object\n      additionalPropertiesSchema: {type: class, of: ["+storageKind+"]}\n"+
 			"  components:\n", 1) +
-		"    - {id: data, type: pvc, properties: {size: 1Gi, storageClass: '${ inputs.disks.data }'}}\n"
+		secretPkgComponent("web", "") +
+		"      traits:\n        - {type: pvc@v1, properties: {name: data, size: 1Gi, mountPath: /data, class: '${ inputs.disks.data }'}}\n"
 	d := describeDocs(t, map[string]string{"package.yaml": doc}, DescribeInput{})
-	got := classUse(t, d, "data  storageClass")
+	got := classUse(t, d, "web pvc@v1 class")
 	if !got.Bounded || !got.MayBeUnset || len(got.Aliases) == 0 {
 		t.Errorf("use = %+v", got)
 	}
