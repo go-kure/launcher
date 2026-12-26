@@ -145,6 +145,13 @@ func (c Component) Origin() (Origin, bool) {
 	return *c.origin, true
 }
 
+// writtenTrait is Trait.written: the type the author wrote, and the index in the
+// component's traits in the document.
+type writtenTrait struct {
+	typ   string
+	index int
+}
+
 // Trait represents an operational behavior attached to a component.
 type Trait struct {
 	Type       string         `yaml:"type"`
@@ -207,6 +214,16 @@ type Trait struct {
 	// rule takes from LoweringContext.Document, not from the component it was
 	// handed, keeps the place it had there.
 	order *int
+	// written is the type and the place the author wrote the trait with, for a
+	// trait written in the document and for one a trait rule lowered from it. nil
+	// for a trait a rule constructed or changed, and for every trait of a
+	// transform with no lowering rules, whose type and place are the written ones.
+	// Only the names and errors a trait is reported by read it. Unlike
+	// authoredIndex and order it says nothing of forwarding: authoredIndex is set
+	// once a component rule forwards a trait, order is the place among the traits
+	// the last rule was handed, and written.index is the place in the document,
+	// taken before the first rule runs.
+	written *writtenTrait
 	// naming is what ResolveName resolves a name with (naming.go): the transform's
 	// resolver and where this trait stands. The engine sets it on the copy it
 	// hands a handler's Apply; nil on any other trait, whose ResolveName then

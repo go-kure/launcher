@@ -10,9 +10,12 @@ import (
 
 // forTrait returns what the engine attaches to trait before applying it for
 // component, on the sibling group member of type member when the component is a
-// group. The trait's slot is its authored index when an authored trait stands
-// behind it, else position, its place among the traits of the component it is
-// applied on. Each call is one trait applied: two calls never give one owner,
+// group. A trait the author wrote, or one lowered from it, takes the type and
+// the slot it was written with (Trait.written). Any other takes its applied
+// type, and for its slot its authored index when a component rule forwarded it,
+// else position, its place among the traits of the component it is applied on.
+// The outputs of one place are numbered by that type and slot. Each call is one
+// trait applied: two calls never give one owner,
 // whatever their slots. A nil resolver attaches nothing: the trait then
 // resolves as one built outside a transform does.
 func (r *nameResolver) forTrait(component, member string, trait Trait, position int) *traitNaming {
@@ -21,13 +24,18 @@ func (r *nameResolver) forTrait(component, member string, trait Trait, position 
 	}
 	r.applied++
 	naming := &traitNaming{resolver: r, component: component, member: member, slot: position, apply: r.applied}
+	traitType := trait.Type
 	if trait.authoredIndex != nil {
 		naming.slot, naming.authored = *trait.authoredIndex, true
+	}
+	if w := trait.written; w != nil {
+		traitType, naming.writtenType = w.typ, w.typ
+		naming.slot, naming.authored = w.index, true
 	}
 	if r.outputs == nil {
 		r.outputs = make(map[traitPlace]int)
 	}
-	place := traitPlace{component: component, member: member, trait: trait.Type, slot: naming.slot, authored: naming.authored}
+	place := traitPlace{component: component, member: member, trait: traitType, slot: naming.slot, authored: naming.authored}
 	r.outputs[place]++
 	naming.nth = r.outputs[place]
 	return naming

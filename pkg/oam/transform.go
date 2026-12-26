@@ -1881,6 +1881,18 @@ func entryAppRefusal(component, traitType string, step entryAppStep) (by, contra
 	return by, entryAppContract
 }
 
+// reportedTraitType is the type the prefix of an error from trait's Apply names
+// it by. A name collision names a written trait by the type the author wrote
+// (Trait.written), so the prefix does too; any other cause keeps the type the
+// trait is applied as.
+func reportedTraitType(trait Trait, cause error) string {
+	var collision *NameCollisionError
+	if trait.written != nil && errors.As(cause, &collision) {
+		return trait.written.typ
+	}
+	return trait.Type
+}
+
 // groupSubApp is a sub-application a trait on a sibling group member created,
 // with that member's type.
 type groupSubApp struct {
@@ -2147,7 +2159,7 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			configBefore := entry.app.Config
 			if err := handler.Apply(&resolved, entry.app, bundle); err != nil {
 				return nil, &TransformError{
-					Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
+					Message: fmt.Sprintf("component %q trait %q", entry.component.Name, reportedTraitType(trait, err)),
 					Cause:   err,
 				}
 			}
@@ -2279,7 +2291,7 @@ func decorateSubApplications(decorations []subAppDecoration) error {
 			configBefore := subApp.Config
 			if err := d.handler.Apply(&d.trait, subApp, d.bundle); err != nil {
 				return &TransformError{
-					Message: fmt.Sprintf("component %q trait %q on sub-application %q", d.component, d.trait.Type, subAppName),
+					Message: fmt.Sprintf("component %q trait %q on sub-application %q", d.component, reportedTraitType(d.trait, err), subAppName),
 					Cause:   err,
 				}
 			}

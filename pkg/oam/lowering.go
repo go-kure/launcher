@@ -1573,6 +1573,7 @@ func (t *Transformer) lower(app *Application, ctx TransformContext) ([]*Applicat
 	}
 
 	appCopy := *app // shallow: never index-mutate a shared slice element; always rebuild via new slices
+	appCopy.Spec.Components = recordWritten(app.Spec.Components)
 	seed := []loweringDoc{{
 		doc:    &appCopy,
 		origin: Origin{Document: app.Metadata.Name, DocumentKind: app.Kind, Namespace: app.Metadata.Namespace},
@@ -1587,6 +1588,21 @@ func (t *Transformer) lower(app *Application, ctx TransformContext) ([]*Applicat
 		out[i] = settled[i].doc
 	}
 	return out, nil
+}
+
+// recordWritten returns a copy of components in which each trait records the type
+// and the place the author wrote it with (Trait.written). The caller's document
+// is not written to.
+func recordWritten(components []Component) []Component {
+	out := slices.Clone(components)
+	for i := range out {
+		traits := slices.Clone(out[i].Traits)
+		for k := range traits {
+			traits[k].written = &writtenTrait{typ: traits[k].Type, index: k}
+		}
+		out[i].Traits = traits
+	}
+	return out
 }
 
 // lowerDocumentOnce performs ONE round's worth of lowering for a single document: if
@@ -2121,6 +2137,9 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				// sibling group still applies it in order (applyEntryTraits).
 				result.Traits[j].authoredIndex = trait.authoredIndex
 				result.Traits[j].order = trait.order
+				// And what the author wrote, for the names and errors it is
+				// reported by (go-kure/launcher#2187).
+				result.Traits[j].written = trait.written
 				names[j] = result.Traits[j].Type
 				if err := t.validateEmittedTrait(&result.Traits[j]); err != nil {
 					return false, steps, atOrigin(err, traitOrigin)
@@ -2358,6 +2377,8 @@ func (t *Transformer) markNestedTraits(comp *Component, parentOrigin Origin, sea
 		// earlier rule emitted carries that rule's input, which says nothing of what
 		// this rule did, so the provenance report renders every leaf of the trait.
 		trait.ruleInput = nil
+		// Nor is it a trait the author wrote, a changed copy of one included.
+		trait.written = nil
 		trait.sealed = seal
 		trait.synthesized = seal && synthesized
 		validate := t.validateEmittedTrait
