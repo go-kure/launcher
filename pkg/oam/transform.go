@@ -1414,6 +1414,10 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 			return cluster, policyResult, nil
 		}
 	}
+	// Two route objects must not take one address (go-kure/launcher#2168).
+	if err := checkRouteClaims(cluster, componentMap); err != nil {
+		return nil, nil, err
+	}
 	scope := ctx.selectorScope(app.Metadata.Name)
 	// A peer key that names an emitted entry of one component and the authored name of another
 	// would give the peers to the wrong pods (go-kure/launcher#1829).

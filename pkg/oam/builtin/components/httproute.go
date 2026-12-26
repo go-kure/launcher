@@ -7,6 +7,7 @@ import (
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/internal/routeclaim"
 )
 
 // HTTPRouteHandler handles OAM httproute components: the kind-named projection
@@ -121,6 +122,11 @@ type HTTPRouteConfig struct {
 // restricts routing restricts the component types it registers.
 func (c *HTTPRouteConfig) ApplyPolicy(oam.EnvironmentPolicy) error {
 	return nil
+}
+
+// RouteClaims implements oam.RouteClaimer: the addresses the HTTPRoute takes.
+func (c *HTTPRouteConfig) RouteClaims() []oam.RouteClaim {
+	return routeclaim.HTTPRoute(c.Name, c.Namespace, c.Spec)
 }
 
 // Generate emits the HTTPRoute: kure's identity-only constructor plus a deep

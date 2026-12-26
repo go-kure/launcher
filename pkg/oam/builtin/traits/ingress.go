@@ -17,6 +17,7 @@ import (
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin"
+	"github.com/go-kure/launcher/pkg/oam/internal/routeclaim"
 	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
 
@@ -761,6 +762,23 @@ func (c *IngressConfig) BackendPorts() []intstr.IntOrString { return c.ports }
 // OwnServiceName implements the cluster-level ownServiceReporter contract: the Service BackendPorts
 // addresses, which the synthesis attributes to that Service's owner.
 func (c *IngressConfig) OwnServiceName() string { return c.ownServiceName }
+
+// RouteClaims implements oam.RouteClaimer: the addresses the Ingress takes.
+func (c *IngressConfig) RouteClaims() []oam.RouteClaim {
+	spec := networkingv1.IngressSpec{IngressClassName: &c.IngressClassName}
+	for _, rule := range c.Rules {
+		paths := make([]networkingv1.HTTPIngressPath, len(rule.Paths))
+		for i, p := range rule.Paths {
+			pathType := toPathType(p.PathType)
+			paths[i] = networkingv1.HTTPIngressPath{Path: p.Path, PathType: &pathType}
+		}
+		spec.Rules = append(spec.Rules, networkingv1.IngressRule{
+			Host:             rule.Host,
+			IngressRuleValue: networkingv1.IngressRuleValue{HTTP: &networkingv1.HTTPIngressRuleValue{Paths: paths}},
+		})
+	}
+	return routeclaim.Ingress(c.componentName, c.annotations(), spec)
+}
 
 // PlatformAnnotations returns the annotations the Ingress carries from the
 // platform's input, not from the document: what the trait's platformAnnotations

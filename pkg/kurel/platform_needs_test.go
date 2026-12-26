@@ -544,7 +544,7 @@ spec:
 			// The httproute component and the httproute trait declare one group.
 			name: "the group a component and its trait both declare",
 			app: header + "      traits:\n" + route +
-				"    - name: web-route\n      type: httproute\n      properties:\n        parentRefs:\n          - name: gw\n        rules:\n          - backendRefs:\n              - name: api\n                port: 9090\n",
+				"    - name: web-route\n      type: httproute\n      properties:\n        parentRefs:\n          - name: gw\n        hostnames: [web.example.com]\n        rules:\n          - backendRefs:\n              - name: api\n                port: 9090\n",
 			want: []string{"gateway.networking.k8s.io"},
 		},
 		{
