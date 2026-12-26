@@ -114,6 +114,10 @@ packages:
     readme: pkg/oam/internal/fluxduration/README.md
     mounted: false
     reason: "Internal Flux duration check used by the Flux components."
+  - path: pkg/oam/internal/ingressnginx
+    readme: pkg/oam/internal/ingressnginx/README.md
+    mounted: false
+    reason: "Internal ingress-nginx path patterns used by the routing traits, the ingress component and Transform."
   - path: pkg/oam/internal/requiredfields
     readme: pkg/oam/internal/requiredfields/README.md
     mounted: false

@@ -39,6 +39,7 @@ Every directory under `pkg/` and `cmd/` that holds Go source has one row. A test
 | `pkg/oam/builtin/registry` | Every built-in handler and lowering rule as a map. `kurel` registers exactly these. | | [README](pkg/oam/builtin/registry/README.md) |
 | `pkg/oam/builtin/probe` | Probe documents and checks that compare a run's fill report with what a document triggers. | | [README](pkg/oam/builtin/probe/README.md) |
 | `pkg/oam/internal/fluxduration` | The check for Flux's duration form. | Be imported outside `pkg/oam`. | [README](pkg/oam/internal/fluxduration/README.md) |
+| `pkg/oam/internal/ingressnginx` | How ingress-nginx reads the paths of a host name on which one Ingress rewrites: the pattern for a path, and the annotations refused beside patterns. | Be imported outside `pkg/oam`. | [README](pkg/oam/internal/ingressnginx/README.md) |
 | `pkg/oam/internal/requiredfields` | The check that refuses a required field a document left out. | Be imported outside `pkg/oam`. | [README](pkg/oam/internal/requiredfields/README.md) |
 | `pkg/oam/internal/routeclaim` | The addresses an Ingress or an HTTPRoute takes (`oam.RouteClaim`), which `Transform` compares across an application. | Be imported outside `pkg/oam`. | [README](pkg/oam/internal/routeclaim/README.md) |
 | `pkg/patch` | Standalone JSONPath patching of Kubernetes resources (TOML and YAML). | Be part of `kurel build`; no other package here imports it. | [README](pkg/patch/README.md) |
