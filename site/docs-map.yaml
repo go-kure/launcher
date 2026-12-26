@@ -93,7 +93,7 @@ packages:
   - path: pkg/kurel
     readme: pkg/kurel/README.md
     mounted: false
-    reason: "The build pipeline and the package loader as a library, with the end-to-end tests of the library. The build entry point is transitional (a later Build may replace it), so it is not published yet."
+    reason: "The build pipeline and the package loader as a library, with the end-to-end tests of the library. The package format behind Load and Build is not released (go-kure/launcher#2081 moves the command to it), so it is not published yet."
   - path: pkg/oam/builtin
     readme: pkg/oam/builtin/README.md
     mounted: false

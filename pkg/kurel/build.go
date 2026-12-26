@@ -1,0 +1,217 @@
+package kurel
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"strings"
+
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/model"
+	"github.com/go-kure/launcher/pkg/oam/shipped"
+)
+
+// BuildInput is what Build builds from. It holds no path and no flag: reading
+// files and resolving flags is the caller's.
+type BuildInput struct {
+	Package *Package
+	// Name is the application's name. Namespace "" is "default".
+	Name, Namespace string
+	Values          Values
+	Profile         ProfileSource
+	// Domain is the label and annotation domain of the output, "" kurel's.
+	Domain string
+}
+
+// BuildResult is what a package build generated.
+type BuildResult struct {
+	// Objects are every generated object, in output order
+	// (docs/kurel/design.md §9 item 6).
+	Objects []*client.Object
+	// YAML is Objects encoded; nil when there are none.
+	YAML   []byte
+	Report BuildReport
+}
+
+// BuildReport says what a build decided, as data. No field holds a value of an
+// input as given. Names that derive from inputs, such as component, object and
+// Secret names, are in it.
+type BuildReport struct {
+	PackageName, PackageVersion string
+	// Profile is the name of the profile source.
+	Profile         string
+	Name, Namespace string
+	// NamespaceDefaulted says the input named no namespace.
+	NamespaceDefaulted bool
+	// ValueSources names the values files and then the paths set, never a value.
+	ValueSources []string
+	// Components are the components of the application in output order.
+	Components []BuiltComponent
+	// NotBuilt are the entries of the package that gave no component, by id.
+	NotBuilt []SkippedComponent
+	// Classes is the class each class property got.
+	Classes []oam.ClassResolution
+	// APIs are the distinct apiVersion and kind of the objects, sorted. They are
+	// read from the objects, not from what the types declare they may need.
+	APIs []string
+	// Secrets are the Secrets or store keys to fill.
+	Secrets []oam.RequiredSecret
+	// OmittedNetworkPolicies are the generated policies left out.
+	OmittedNetworkPolicies []oam.OmittedNetworkPolicy
+	// OmittedPeers says what the values took out of the NetworkPolicy rules
+	// (Expansion.Omitted).
+	OmittedPeers []string
+	// Warnings are the unread inputs and the lines of the transform, sorted by
+	// path and then text.
+	Warnings []Warning
+}
+
+// BuiltComponent is one component of the built application.
+type BuiltComponent struct{ ID, Name, Type string }
+
+// SkippedComponent is an entry of the package that gave no component, with the
+// condition and the list it declares.
+type SkippedComponent struct{ ID, When, ForEach string }
+
+// Build expands a package and builds it as a package build: what `kurel build`
+// is to print for it, with a report of what was decided. It uses the built-in
+// handlers and the shipped types, and no others; a caller with its own kinds
+// uses Expand and its own pipeline.
+//
+// The same input gives the same bytes. Build reads no config file and fetches
+// nothing. A model render has a wall-clock limit, and a cronjob with a timeZone
+// is checked against the host's time zone database: either can fail a build on
+// one host, neither changes the bytes of one that passes. The output holds the
+// values that the package or the inputs give a `secret` component or an
+// s3-access credential.
+//
+// ctx stops the expansion and the transform as Expand and
+// TransformContext.Cancellation do. An error gives no result. A refusal after
+// the expansion can quote what a property holds (go-kure/launcher#2131).
+func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
+	t := NewBuiltinTransformer()
+	if _, err := shipped.Load(t); err != nil {
+		return nil, errors.Wrap(err, "loading the shipped types")
+	}
+	var warnings []Warning
+	t.SetWarningHandler(func(line string) { warnings = append(warnings, Warning{Text: line}) })
+
+	namespace := cmp.Or(in.Namespace, "default")
+	domain := cmp.Or(in.Domain, kurelDomain)
+	got, err := expandPackage(ctx, t, in.Package, in.Name, namespace, in.Values, in.Profile)
+	if err != nil {
+		return nil, err
+	}
+	if err := refuseTier(got.application, domain); err != nil {
+		return nil, err
+	}
+
+	var profile oam.ClusterProfileSpec
+	if in.Profile.Profile != nil {
+		profile = in.Profile.Profile.Spec
+	}
+	metadata := in.Package.Metadata
+	apps, result, err := runPipeline(t, got.application, "package "+metadata.Name, profile, oam.TransformContext{
+		Cancellation:    ctx,
+		Namespace:       namespace,
+		Domain:          domain,
+		PackageName:     metadata.Name,
+		AppVersion:      metadata.Version,
+		PackageBuild:    true,
+		NetworkPolicies: profile.NetworkPolicies,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := t.CheckPackageObjects(apps, namespace, profile); err != nil {
+		return nil, err
+	}
+	objects, yaml, err := encodeObjects(apps)
+	if err != nil {
+		return nil, err
+	}
+	// Generation takes no context: a caller that stopped meanwhile gets no result.
+	if err := ctx.Err(); err != nil {
+		return nil, errors.Wrap(err, "package build stopped")
+	}
+
+	warnings = append(warnings, got.warnings...)
+	slices.SortFunc(warnings, func(a, b Warning) int {
+		return cmp.Or(strings.Compare(a.Path, b.Path), strings.Compare(a.Text, b.Text))
+	})
+	report := BuildReport{
+		PackageName:            metadata.Name,
+		PackageVersion:         metadata.Version,
+		Profile:                in.Profile.Name,
+		Name:                   in.Name,
+		Namespace:              namespace,
+		NamespaceDefaulted:     in.Namespace == "",
+		ValueSources:           valueSources(in.Values),
+		NotBuilt:               notBuilt(in.Package.Spec.Components, got.ids),
+		Classes:                result.Classes,
+		APIs:                   apiKinds(objects),
+		Secrets:                result.Secrets,
+		OmittedNetworkPolicies: result.OmittedNetworkPolicies,
+		OmittedPeers:           got.omitted,
+		Warnings:               warnings,
+	}
+	for i, c := range got.application.Spec.Components {
+		report.Components = append(report.Components, BuiltComponent{ID: got.ids[i], Name: c.Name, Type: c.Type})
+	}
+	return &BuildResult{Objects: objects, YAML: yaml, Report: report}, nil
+}
+
+// refuseTier refuses the tier annotation on the expanded components: a package
+// orders its components by what they read and declare. The transform's own
+// refusal reads the lowered document, which no longer carries the annotation of
+// a component a model expands.
+func refuseTier(app *oam.Application, domain string) error {
+	key := oam.TierAnnotationKey(domain)
+	for _, c := range app.Spec.Components {
+		if _, set := c.Annotations[key]; set {
+			return errors.Errorf("component %q: the annotation %q is refused in a package build: a package orders its components by what they read and declare, not by a tier", c.Name, key)
+		}
+	}
+	return nil
+}
+
+func valueSources(values Values) []string {
+	var out []string
+	for _, f := range values.Files {
+		out = append(out, f.Name)
+	}
+	for _, entry := range values.Set {
+		path, _, _ := strings.Cut(entry, "=")
+		out = append(out, setPrefix+path)
+	}
+	return out
+}
+
+func notBuilt(declared []model.Component, built []string) []SkippedComponent {
+	var out []SkippedComponent
+	for _, c := range declared {
+		if slices.Contains(built, c.ID) {
+			continue
+		}
+		skipped := SkippedComponent{ID: c.ID, When: c.When}
+		if c.ForEach != nil {
+			skipped.ForEach = c.ForEach.In
+		}
+		out = append(out, skipped)
+	}
+	slices.SortFunc(out, func(a, b SkippedComponent) int { return strings.Compare(a.ID, b.ID) })
+	return out
+}
+
+func apiKinds(objects []*client.Object) []string {
+	var out []string
+	for _, o := range objects {
+		apiVersion, kind := (*o).GetObjectKind().GroupVersionKind().ToAPIVersionAndKind()
+		out = append(out, apiVersion+"/"+kind)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}

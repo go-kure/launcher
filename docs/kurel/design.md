@@ -1933,7 +1933,7 @@ traits:
   for its upstream: one read, one peer, no cycle.
 - On a cluster with `networkPolicies: unenforced` the synthesized policies are omitted and an
   authored one fails the build unless its `when` switches it off (§5.1).
-- A synthesized policy comes after the objects of the component it selects (§9 item 6);
+- A synthesized policy comes after the objects of its level (§9 item 6);
   `<component>-allow-metrics` comes last, after `<component>-allow-ingress-traffic`.
 
 **A trait whose controller connects to the pods brings its own allowance.** A NetworkPolicy that selects a pod for ingress refuses every connection it does not name.
@@ -2485,9 +2485,8 @@ does not generate itself.
 
 ## 9. Build guarantees
 
-These are guarantees of the package build (`Build`, row 10 of §12.1), which is not built. The
-library has the checks of items 2, 3 and 4 for it to call (`pkg/oam/package_build.go`,
-go-kure/launcher#2080). They settle these points too:
+These are guarantees of the package build, `kurel.Build` (`pkg/kurel/build.go`, row 10 of §12.1).
+`kurel build` does not call it yet (go-kure/launcher#2081). They settle these points too:
 
 - A package build refuses the `placement` policy and the `<domain>/tier` annotation: components are
   ordered by what they read and declare (item 6).
@@ -2505,8 +2504,6 @@ switched off (§6.4).
 `Transform` also writes `<component>-allow-metrics` (§6.4) from `TransformContext.Metrics`, which
 `kurel build` passes from the profile.
 
-Still to come: `Build` itself, the check of route hosts, the build report and the order of item 6.
-
 1. **A pure function.** A build depends only on the package, the merged values, the Cluster
    Profile, the application name, the namespace and, through the library, the label domain
    (item 9). No config file, no environment variable.
@@ -2518,16 +2515,30 @@ Still to come: `Build` itself, the check of route hosts, the build report and th
    Helm API (HelmRelease, HelmRepository, HelmChart), whatever wrote it, raw YAML included.
 4. **One namespace.** Every namespaced object is in the build's namespace; an object that carries
    another one is an error. Cluster-scoped objects are allowed.
-5. **Deterministic limits.** A cost and size budget, not a clock, bounds a build.
-6. **Stable order.** The edges are the reads of
-   `components.<id>` (§3.5) and the declared dependencies (§3.6). The output order is a topological
-   sort over those edges: at each step, of the components whose predecessors are all placed, the
-   one with the smallest `id` comes next. The entries of one `forEach` share an `id` and come in the
-   order of the list. Document order and file paths never count: a `PackagePart` has no name, and
-   moving a component to another file must not change the output. Inside a component, its objects come in the order its code writes them, and a test pins
-   that order; a synthesized NetworkPolicy comes after the objects of the component it selects. An
-   object two components share (one `ExternalSecret` for one secret) goes with the first component
-   that declares it, in build order.
+5. **Deterministic limits.** A cost and size budget bounds a build. Two things depend on the host:
+   a model render has a wall-clock limit as well, and a `cronjob` with a `timeZone` is checked
+   against the host's time zone database. Either can fail a build on one host that passes on
+   another; neither changes the bytes of a build that passes.
+6. **Stable order.** The edges are the reads of `components.<id>` (§3.5), the declared dependencies
+   (§3.6) and the order a lowering rule sets. Document order and file paths never count: a
+   `PackagePart` has no name, and moving a component to another file must not change the output.
+   The objects come in this order:
+   - first, the sources a lowering rule generates that something waits for;
+   - then the components by level: one that waits for nothing is at level 0, any other is one above
+     the highest level it waits for;
+   - within a level, by package `id`; the entries of one `forEach` in the order of the list; the
+     parts one entry lowers into in the order its rule emits them;
+   - the objects of a component's traits follow its own, in the order the traits are written. Inside
+     a component, its objects come in the order its code writes them, and a test pins that order.
+
+   Two kinds of object stand apart. The one `ExternalSecret` that several `secret` traits share
+   belongs to no component. In a build of one level with no generated source it stands with the
+   first component, in output order, that declares it, at that trait's place. In any other build it
+   comes after the generated sources and before level 0; several of them by the level of the first
+   component that declares each, then that component's place, then the order of its traits. A
+   synthesized NetworkPolicy comes after the objects of its level, and in a build of one level after
+   all objects. The order of several policies of one level is fixed, and no short rule reads it from
+   the package.
 7. **A package digest.** SHA-256 over sorted lines, each ending in a newline: one line
    `doc <kind> <name> <sha256 of the document as compact JSON with sorted keys>` per package
    document (a `PackagePart`, which has no name, writes `-` as its name), without the
@@ -2706,7 +2717,10 @@ What a service can rely on:
    class property and the class it got (by `serves` or by fallback), every API kind needed, every
    Secret or store key to fill, every Secret whose change restarts no pod, every preset path skipped,
    every synthesized NetworkPolicy written or omitted. `kurel describe` with values and a profile
-   prints this report (§10), so the command and a service read the same answers.
+   prints this report (§10), so the command and a service read the same answers. `Build`'s report
+   holds these today except the platform questions (go-kure/launcher#2080), the Secrets whose change
+   restarts no pod (go-kure/launcher#2078) and the preset paths (presets are not built); a written
+   policy is in the objects.
 
 **A library option, not part of the package format: a consumer's own API group.** The package
 format and the kurel command accept `launcher.gokure.dev` only. A service that uses launcher as a
@@ -2730,9 +2744,9 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 5 | Models | `spec.traitsTo`; forward outer traits; object-wide traits to every component of any model. A code comment at the routing site names the routing table per trait kind as the planned extension (§6.2). | built (go-kure/launcher#2058), `pkg/oam/model/traits.go` |
 | 6 | Profile | Add `apis` (three precisions) and `facts` (well-known, and `custom`); replace `capabilities` by `classes`, a list of entries with `name`, full `type`, `serves`, `default` and the type's settings (`namespace`, `tls`, `hostnames` on a Gateway; `zones` on an issuer; `keyPattern` on a store); a class's type counts as a served API; the `reloader` section; the `metrics` section with `trafficFrom`; remove `gitopsEngine`. | partly: `apis`, `facts`, `classes` and `metrics` are built and `capabilities` is gone; `gitopsEngine` is still accepted (`pkg/oam/profile.go`, `profile_classes.go`) |
 | 7 | Traits, schema | The schema type `class` with `of`, on trait properties, model properties and package inputs. Each built-in trait declares its class property this way; `scope` and the `CapabilityDefaults` key lists go. Aliases from the vocabulary per API kind; the fallback table; an alias outside the list is a load error. Alias `shared` sets ReadWriteMany unless `accessModes` is written. The `pvc` trait gains `mountPath` and mounts its claim, as `configmap` does. `postgresql` gains `storage.class`. | the class properties of the built-in traits (go-kure/launcher#2076) and `storage.class` of `postgresql` (go-kure/launcher#2079) are built, and `scope` and the key lists are gone, `pkg/oam/class.go`; `pkg/oam/transform.go`, `pkg/oam/builtin/components/persistentvolumeclaim.go`; the `pvc` trait's mount is in `pkg/oam/builtin/traits/pvc_mount.go` |
-| 8 | Build | Check final objects against `apis` and the class types; one namespace; refuse fetches, the Helm kinds and Flux's Helm objects in a package build; check each route host against the Gateway class's `hostnames` or the issuer class's `zones`, by TLS mode. | partly: the checks a package build will call are in `pkg/oam/package_build.go`; no command runs them, and the route host check is new |
+| 8 | Build | Check final objects against `apis` and the class types; one namespace; refuse fetches, the Helm kinds and Flux's Helm objects in a package build; check each route host against the Gateway class's `hostnames` or the issuer class's `zones`, by TLS mode. | built for `Build` (`pkg/oam/package_build.go`, `pkg/oam/builtin/traits/expose_rule.go`); no command calls `Build` yet (go-kure/launcher#2081) |
 | 9 | Package | The new `Package` document; the any-layout loader; the `platform.hasAPI`, `platform.hasClass` (API kind and alias), `platform.domain` and `platform.fact` functions with literal arguments; `files` (text and base64, inline and on disk), `examples` (with profile, name and namespace), `self.*`; preset groups selected by the value `presets`, with the no-overlap check, and presets that fill only enabled features; the `secrets` value with `store`, `secretName`, `remoteKey` and `properties`; the `facts` value, which may add a fact the profile does not state and is refused for a fact the profile states, with the source of each fact in the report. | `pkg/oam/package.go` |
-| 10 | Library | `Load` (with the digest, row 25), `LoadDocuments`, `Describe`, `Expand`, `Build`, the report, the conformance suite; the fill check. `kurel describe` consumes `Describe` and the report. | `pkg/kurel/render.go` |
+| 10 | Library | `Load` (with the digest, row 25), `LoadDocuments`, `Describe`, `Expand`, `Build`, the report, the conformance suite; the fill check. `kurel describe` consumes `Describe` and the report. | partly: `Load`, `LoadDocuments`, `Expand`, `Build` with its report and the fill check are built (`pkg/kurel`, `pkg/oam/canfill.go`); `Describe` and the conformance suite are new |
 | 11 | Command | `build` takes a package only; new `validate`, `describe` (with `--name`, `-n`), `explain`, `init`. | `pkg/cmd/kurel/` |
 | 12 | Removed | `${name}` substitution into `app.yaml` (`pkg/oam/resolver.go`), the two-file package, `kind: EnvironmentSet` and `--environment`, `--model`, `--capability-def`, `kurel config`; a component's `annotations` field. | |
 | 13 | Docs | A terms page with the names of §2; `EnvironmentPolicy`, `base` and `composite` as names in code. | the page exists (`docs/terms.md`) and marks the names of this design as not built; `oam.EnvironmentPolicy` is the Go name |

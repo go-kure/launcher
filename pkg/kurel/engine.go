@@ -3,6 +3,8 @@ package kurel
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -28,7 +30,8 @@ type Expansion struct {
 
 // Warning is one remark on a package.
 type Warning struct {
-	// Path names what the warning is about, such as `inputs.database.size`.
+	// Path names what the warning is about, such as `inputs.database.size`; ""
+	// for a line of the transform in a build report.
 	Path string
 	// Text says what is the matter with it.
 	Text string
@@ -47,7 +50,9 @@ const unreadInput = "no expression of the package reads this input"
 // and checks then run, every failing check reported, and its components, each
 // after what it reads and otherwise in document order: a component that states no
 // name takes "<name>-<id>", and each name must be a DNS-1123 subdomain that no
-// other component has. Its policies come last, with the ids of their rules turned
+// other component has. The Application lists its components by id, those of one
+// forEach in the order of the list, whatever the order of the document. Its
+// policies come last, with the ids of their rules turned
 // into the component names, and after them, where a component reads another, a
 // dependency policy that states those reads. A rule that would reverse a read is
 // refused.
@@ -74,6 +79,22 @@ type expanded struct {
 	inputs      map[string]any
 	warnings    []Warning
 	omitted     []string
+}
+
+// sortByID puts components in the order of their ids, the elements of one
+// forEach staying in the order of their list, so that the order of the document
+// does not count.
+func sortByID(components []oam.Component, ids []string) ([]oam.Component, []string) {
+	order := make([]int, len(ids))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return strings.Compare(ids[a], ids[b]) })
+	sorted, sortedIDs := make([]oam.Component, len(ids)), make([]string, len(ids))
+	for i, from := range order {
+		sorted[i], sortedIDs[i] = components[from], ids[from]
+	}
+	return sorted, sortedIDs
 }
 
 func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespace string, values Values, profile ProfileSource) (*expanded, error) {
@@ -159,6 +180,8 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 	if err != nil {
 		return nil, err
 	}
+	// Before the secrets and the peers, so that their lines follow this order too.
+	components, ids = sortByID(components, ids)
 	// Not wrapped: it is a refusal of the values, as resolveValues words one.
 	if err := fillSecrets(t, components, resolved.decls, resolved.secrets, resolved.values); err != nil {
 		return nil, err

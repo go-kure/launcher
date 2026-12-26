@@ -338,8 +338,8 @@ See [Transform, extension and lowering](/site/content/api-reference/oam/transfor
 
 ## Package build refusals
 
-A library caller can ask for what a package build refuses (go-kure/launcher#2080). The package
-build's `Build`, which does not exist yet, is the caller these are written for; no command asks.
+A library caller can ask for what a package build refuses (go-kure/launcher#2080). `kurel.Build`
+(`pkg/kurel/README.md`, "Building a package") asks for all of it; no command does.
 
 1. **Before generation.** With `TransformContext.PackageBuild`, `Transform` asks every component,
    trait and policy handler that implements `PackageBuildRefuser`, after lowering and before any handler

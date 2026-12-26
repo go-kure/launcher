@@ -1,4 +1,4 @@
-# Kurel package format, design docs/kurel/design.md: launcher does not build this yet.
+# Kurel package format, design docs/kurel/design.md: the profile the example packages build against.
 # No metrics section: no collector runs here (no VMServiceScrape API), so nothing needs one.
 # Platform file of a small dev cluster: flannel (no NetworkPolicy enforcement, and the profile says so),
 # ingress-nginx, cert-manager with a private CA, one StorageClass, CloudNativePG, no monitoring,

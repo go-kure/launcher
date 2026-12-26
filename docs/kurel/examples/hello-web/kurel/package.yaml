@@ -1,4 +1,4 @@
-# Kurel package format, design docs/kurel/design.md: launcher does not build this yet.
+# Kurel package format, design docs/kurel/design.md: the library's kurel.Build builds it, `kurel build` does not yet.
 # Reference package 1: a simple web application with exposure and configuration.
 # Uses only first-release features (design section 14).
 apiVersion: launcher.gokure.dev/v1alpha1
