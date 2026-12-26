@@ -19,6 +19,7 @@ import (
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin"
+	"github.com/go-kure/launcher/pkg/oam/internal/ingressnginx"
 	"github.com/go-kure/launcher/pkg/oam/internal/routeclaim"
 	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
@@ -227,6 +228,10 @@ func (h *IngressHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type: oam.PropertyTypeString, PlatformReserved: true,
 			Description: "Platform-reserved: where an Ingress that only redirects sends requests (expose redirectTo).",
 		},
+		platformStripPathProperty: {
+			Type: oam.PropertyTypeBoolean, PlatformReserved: true,
+			Description: "Platform-reserved: the Ingress cuts the path of its rules off before a request reaches the component (expose stripPath).",
+		},
 		"servicePort":   {Type: oam.PropertyTypeInteger, Description: "Service port to route to when the component does not expose one (e.g. a Helm chart)."},
 		"serviceName":   {Type: oam.PropertyTypeString, Description: "Service name to route to; requires servicePort to also be set."},
 		"name":          {Type: oam.PropertyTypeString, Description: "Overrides the sub-application name, allowing multiple ingress traits per component."},
@@ -418,6 +423,7 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 	// Nothing reaches the backend of an Ingress that only redirects, so the
 	// component need have no Service: the path still has to name one.
 	config.redirectTo, _ = props[platformRedirectProperty].(string)
+	config.stripPath, _ = props[platformStripPathProperty].(bool)
 	if config.redirectTo != "" {
 		if defaultPort <= 0 {
 			defaultPort = redirectBackendPort
@@ -500,6 +506,14 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 			}
 			config.platformAnnotations[k] = v
 		}
+	}
+
+	// ingress-nginx takes the rewrite of a location from the Ingress a canary
+	// shadows, never from the canary.
+	if config.stripPath && routeclaim.IsCanary(config.annotations()) {
+		_, err := refuseExpose(app.Name, "stripPath", "stripPath cannot be set on a canary: it is handed requests as the "+
+			"route it shadows rewrites them; remove stripPath here and set it on that route")
+		return nil, err
 	}
 
 	class, chosen, err := platformClassOf(props)
@@ -746,6 +760,12 @@ type IngressConfig struct {
 	// redirectTo is where an Ingress that only redirects sends requests, as an
 	// expose rule wrote it (platformRedirectProperty); "" for every other.
 	redirectTo string
+	// stripPath says that an expose rule cuts the path of the rules off
+	// (platformStripPathProperty).
+	stripPath bool
+	// patterns holds, for each host name read as patterns, how its paths are
+	// written (RewritePaths).
+	patterns map[string]oam.PathWriter
 
 	// sources/ports are populated in parseProperties from the platform-reserved
 	// networkPolicy.trafficSources rendering; they drive auto-NetworkPolicy synthesis.
@@ -806,6 +826,56 @@ func (c *IngressConfig) RouteClaims() []oam.RouteClaim {
 		claims[i].TakesHost = redirectsHost(c.redirectTo)
 	}
 	return claims
+}
+
+// StrippedHosts implements oam.PathPatternRoute.
+func (c *IngressConfig) StrippedHosts() (string, []string) {
+	if !c.stripPath {
+		return c.IngressClassName, nil
+	}
+	hosts := make([]string, len(c.Rules))
+	for i, rule := range c.Rules {
+		hosts[i] = rule.Host
+	}
+	return c.IngressClassName, hosts
+}
+
+// RewritePaths implements oam.PathPatternRoute.
+func (c *IngressConfig) RewritePaths(class, host string, write oam.PathWriter) error {
+	if c.IngressClassName != class && c.IngressClassName != "" {
+		return nil
+	}
+	found := false
+	for _, rule := range c.Rules {
+		if rule.Host != host {
+			continue
+		}
+		if c.IngressClassName == "" {
+			for _, p := range rule.Paths {
+				if err := ingressnginx.CheckClassless(p.Path, string(toPathType(p.PathType))); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		for _, p := range rule.Paths {
+			if _, _, err := write(p.Path, string(toPathType(p.PathType))); err != nil {
+				return err
+			}
+			found = true
+		}
+	}
+	if !found {
+		return nil
+	}
+	if err := ingressnginx.CheckAnnotations(c.Annotations, c.platformAnnotations); err != nil {
+		return err
+	}
+	if c.patterns == nil {
+		c.patterns = map[string]oam.PathWriter{}
+	}
+	c.patterns[host] = write
+	return nil
 }
 
 // managedEntry is the index in TLS of the managed entry, or -1 where there is
@@ -937,7 +1007,14 @@ func (c *IngressConfig) Generate(app *stack.Application) ([]*client.Object, erro
 	for _, rule := range c.Rules {
 		ingressRule := &networkingv1.IngressRule{Host: rule.Host}
 		for _, p := range rule.Paths {
-			pathType := toPathType(p.PathType)
+			path, pathType := p.Path, toPathType(p.PathType)
+			if write := c.patterns[rule.Host]; write != nil {
+				written, writtenType, err := write(path, string(pathType))
+				if err != nil {
+					return nil, err
+				}
+				path, pathType = written, networkingv1.PathType(writtenType)
+			}
 			var servicePort networkingv1.ServiceBackendPort
 			if p.Port > 0 {
 				servicePort = networkingv1.ServiceBackendPort{Number: p.Port}
@@ -949,7 +1026,7 @@ func (c *IngressConfig) Generate(app *stack.Application) ([]*client.Object, erro
 				serviceName = c.ServiceName
 			}
 			kubernetes.AddIngressRulePath(ingressRule, networkingv1.HTTPIngressPath{
-				Path:     p.Path,
+				Path:     path,
 				PathType: &pathType,
 				Backend: networkingv1.IngressBackend{
 					Service: &networkingv1.IngressServiceBackend{

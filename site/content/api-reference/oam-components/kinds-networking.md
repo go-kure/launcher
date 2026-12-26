@@ -22,6 +22,12 @@ No field is required by the decode and none is filled: an Ingress with neither a
 `defaultBackend` nor a rule, a path without a `pathType` and the API's other
 value rules are left to the API server.
 
+**One case changes its paths.** Where an `expose` trait strips a path on an
+ingress-nginx class and this Ingress has the same `ingressClassName` and host
+name, ingress-nginx reads every path of that host name as a pattern, so this one
+is written as a pattern too, and some paths and annotations stop the build
+([the expose trait](/pkg/oam/builtin/traits/README.md#the-expose-trait)).
+
 **It is an authored object, not the `ingress` trait**, although the two share
 the type name. The trait attaches to a component and routes to that component's
 Service; this kind is a component of its own, and a backend is a Service

@@ -259,6 +259,25 @@ func (d decoratorBase) ComponentName() string {
 // check that no address is claimed twice.
 func (d decoratorBase) RouteClaims() []oam.RouteClaim { return oam.RouteClaimsOf(d.Inner) }
 
+// StrippedHosts forwards the hosts the inner route strips a path of
+// (oam.PathPatternRoute), none where it is no such route.
+func (d decoratorBase) StrippedHosts() (string, []string) {
+	if r, ok := oam.PathPatternRouteOf(d.Inner); ok {
+		return r.StrippedHosts()
+	}
+	return "", nil
+}
+
+// RewritePaths forwards the writer of a host name's patterns to the inner route.
+// Where that is none, write is not called, and the engine judges the route by
+// its claims.
+func (d decoratorBase) RewritePaths(class, host string, write oam.PathWriter) error {
+	if r, ok := oam.PathPatternRouteOf(d.Inner); ok {
+		return r.RewritePaths(class, host, write)
+	}
+	return nil
+}
+
 // EnvWriters forwards the env variables the env traits wrapped inside this config
 // write (envWriterReporter), or none when the inner config carries no env trait. An env
 // trait adds its own entry on top of what this returns.
@@ -384,6 +403,7 @@ type decoratedConfig interface {
 	envWriterReporter
 	networkPolicyWriter
 	oam.RouteClaimer
+	oam.PathPatternRoute
 }
 
 // augmentingDecorator adds AugmentLayout to an outer decorator only when the

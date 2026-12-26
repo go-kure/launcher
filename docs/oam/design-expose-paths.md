@@ -10,8 +10,7 @@ An application says once which component answers which part of a hostname. It bu
 Gateway, whichever the Cluster Profile's class is. Before, a path had to be written in `rules`, in the words of one of
 the two.
 
-The example shows the whole design. Today `path` and `redirectTo` build; `stripPath` builds on a Gateway class and not yet
-on an IngressClass.
+The example shows the whole design.
 
     components:
       - name: web
@@ -63,7 +62,8 @@ on an IngressClass.
   - `stripPath` without `path`;
   - one hostname, class and path claimed twice in the application;
   - on ingress-nginx, where the translation asks for more: a host name redirect with a `path`, or with another route of
-    the application on its hostname and class; a path redirect with two hostnames or a wildcard hostname.
+    the application on its hostname and class; a path redirect with two hostnames or a wildcard hostname;
+  - on ingress-nginx, on a hostname and class where a route has `stripPath`: what "The ingress-nginx translation" lists.
 - One hostname on an IngressClass and on a Gateway is two addresses, which do not clash (go-kure/launcher#2170).
 - Where one component on a hostname of an IngressClass asks for a sign-in and another does not, the build report says
   which path is open. A sign-in is an `auth-url` or `auth-type` annotation of ingress-nginx. A client certificate
@@ -112,11 +112,23 @@ IngressClass has `auth` must name its controller. The HTTPS redirect is then wri
   path `/(.*)`. The controller refuses a variable in `permanent-redirect`. It takes the whole hostname.
 - An Ingress path must name a Service, whether or not it exists: the component's (its own name where it has none,
   `redirect-backend` where that can be no Service's) and the port launcher routes to on it, else 80.
-- `stripPath`: the `rewrite-target` annotation.
-- `rewrite-target` makes ingress-nginx read every path of the hostname as a pattern, also those of other Ingresses. A
-  hostname redirect takes the whole hostname in the application, so nothing of it is read differently there. One
-  `stripPath` makes launcher write all paths of that hostname in the application as exact patterns. It cannot see
-  another application on the same hostname; the build report says so.
+- `stripPath`: the path `/api(/|$)(.*)` and `rewrite-target: /$2`.
+- `rewrite-target` makes ingress-nginx read every path of the hostname as a pattern, also those of other Ingresses,
+  **those of other applications too**: the patterns are matched from the start of the address, without regard to upper
+  and lower case, the longest first. A hostname redirect takes the whole hostname in the application, so nothing of it
+  is read differently there.
+- One `stripPath` makes launcher write all paths of that hostname and IngressClass in the application as patterns: a
+  `Prefix` path `/x` as `/x(/|$)(.*)`, an `Exact` path as `/x(?:$)(?:$)`, one character longer so that it is tried first;
+  `/` stays unless it is `Exact`. So they take the requests they took before, with two differences: `/API` now matches
+  where `/api` does, which a Gateway does not do, and a `Prefix` `/docs/` also takes `/docs`, as the Kubernetes API says
+  and ingress-nginx did not. It cannot see another application on the same hostname, where a path `/x` then takes `/xyz`
+  too; the build report says that the hostname is read as patterns.
+- On that hostname these stop the build: an `ImplementationSpecific` path other than `/`; a `rewrite-target` or
+  `use-regex` annotation written by hand (other than a copy of one the platform writes); `affinity: cookie` without
+  `session-cookie-path` written in the same place; two paths that differ in case and would take each other's requests; a
+  path redirect whose target, without regard to case, is redirected again; and, on a path other than a `Prefix` `/`, an
+  Ingress with no `ingressClassName` or a route launcher cannot write the paths of.
+- `stripPath` on a canary stops the build: the canary is handed requests as the route it shadows rewrites them.
 
 ## Build order
 
@@ -130,7 +142,7 @@ alone, except step 1, which is two.
    **built**: it is accepted and checked. The sign-in and the HTTPS redirect following it: **not built.**
 3. `redirectTo`. **Built**: on a Gateway class the rule is written with an empty `backendRefs`, so no Service is filled
    in; on an ingress-nginx class as below.
-4. `stripPath`. **Built** on a Gateway class. On an IngressClass: **not built**, so `stripPath: true` stops the build.
+4. `stripPath`. **Built**: on a Gateway class the standard filter; on an ingress-nginx class as below.
 
 Then a consumer takes the new launcher release, and an example application moves from hand-written `rules` to the new fields.
 
@@ -154,10 +166,6 @@ more of them, or with as many and takes `/` or sorts first, or when the one it s
 changes its `secretName`, or no longer covers it (other hostnames, issuer or cert-manager annotations). Where that
 Secret holds no certificate yet, the hostname has no valid one until it is issued. A written `secretName` pins it.
 
-## To settle in the build
-
-- Step 4: the ingress-nginx patterns ignore upper and lower case, so `/API` also matches there and not on a Gateway.
-
 ## Not solved
 
 - Closing a path, such as `/admin`. A rule to a Service with nothing behind it closes the plain address, but other spellings
@@ -175,6 +183,11 @@ Secret holds no certificate yet, the hostname has no valid one until it is issue
   is to list them does not accept one, `expose` refuses it, and that class needs it too.
 - The sign-in line reads the Ingress annotations only, not a sign-in set in the controller's configuration.
 - A component with `stripPath` that does not know its prefix sends visitors to `/login` instead of `/api/login`.
+- Beside a `stripPath` on ingress-nginx, not reached: an Ingress carried by a `manifests` or `passthrough` component or
+  rendered by a chart, another IngressClass of the same controller, and an issuer set to edit an existing Ingress for its
+  challenge.
+- The controller settings `no-auth-locations` and `no-tls-redirect-locations` are compared with the written pattern, so
+  an entry for a path with a `.` or another character of a regular expression stops matching.
 
 ## Test
 

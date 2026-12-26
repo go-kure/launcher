@@ -7,6 +7,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/internal/ingressnginx"
 )
 
 // platformRedirectProperty is how an expose rule tells the route it emits that
@@ -16,7 +17,7 @@ const platformRedirectProperty = "platformRedirect"
 const (
 	// rewriteTargetAnnotation redirects where its value is an address: every
 	// request of the path gets that address, "$1" being what the path captured.
-	rewriteTargetAnnotation = "nginx.ingress.kubernetes.io/rewrite-target"
+	rewriteTargetAnnotation = ingressnginx.RewriteTargetAnnotation
 	// permanentRedirectAnnotation sends every request of the Ingress to one
 	// address, with status 301 and without the request's query.
 	permanentRedirectAnnotation = "nginx.ingress.kubernetes.io/permanent-redirect"

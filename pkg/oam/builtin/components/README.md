@@ -1335,7 +1335,9 @@ Opening lines of an entry:
   is filled: an Ingress with neither a `defaultBackend` nor a rule, a path
   without a `pathType` and the API's other value rules are left to the API
   server. A null list element (`rules: [null]`, a null path or TLS entry) is
-  refused by its path.
+  refused by its path. Beside an `expose` that strips a path on ingress-nginx,
+  on the same class and host name, its paths are written as patterns (see
+  [the expose trait](/pkg/oam/builtin/traits/README.md#the-expose-trait)).
 
 Full entry: [Kinds: networking](/site/content/api-reference/oam-components/kinds-networking.md).
 

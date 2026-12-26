@@ -5,6 +5,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"sync/atomic"
 
 	"github.com/go-kure/kure/pkg/stack"
 	appsv1 "k8s.io/api/apps/v1"
@@ -18,6 +19,7 @@ import (
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/components"
+	"github.com/go-kure/launcher/pkg/oam/internal/ingressnginx"
 	"github.com/go-kure/launcher/pkg/oam/internal/routeclaim"
 )
 
@@ -199,6 +201,21 @@ func (c *metadataConfig) Generate(app *stack.Application) ([]*client.Object, err
 // trait adds say.
 func (c *metadataConfig) RouteClaims() []oam.RouteClaim {
 	return routeclaim.Annotate(c.decoratorBase.RouteClaims(), c.object.Annotations)
+}
+
+// RewritePaths forwards to the inner route, and where that takes a path of host,
+// holds the annotations the trait adds to what a pattern allows.
+func (c *metadataConfig) RewritePaths(class, host string, write oam.PathWriter) error {
+	// The inner route keeps the writer for Generate, which a caller may run at once.
+	var takes atomic.Bool
+	err := c.decoratorBase.RewritePaths(class, host, func(path, pathType string) (string, string, error) {
+		takes.Store(true)
+		return write(path, pathType)
+	})
+	if err != nil || !takes.Load() {
+		return err
+	}
+	return ingressnginx.CheckAnnotations(c.object.Annotations, nil)
 }
 
 // PodTemplateLabels reports the labels the pod template carries once the trait

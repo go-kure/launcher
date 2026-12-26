@@ -1319,9 +1319,16 @@ func (t *Transformer) transformSteps(app *Application, ctx TransformContext, hoo
 	if err := checkRouteClaims(cluster, componentMap); err != nil {
 		return nil, nil, err
 	}
+	// Where a route cuts a path off on ingress-nginx, the other Ingresses of its
+	// host name are read as patterns, and are written as patterns too.
+	patterned, err := writePathPatterns(cluster, componentMap)
+	if err != nil {
+		return nil, nil, err
+	}
 	// The Ingresses of one host name ask for one certificate where one can serve
 	// them, and the report names a path left open beside a sign-in.
-	for _, line := range append(shareCertificates(cluster, componentMap), openPaths(cluster, componentMap)...) {
+	lines := append(shareCertificates(cluster, componentMap), openPaths(cluster, componentMap)...)
+	for _, line := range append(patterned, lines...) {
 		if ctx.warn != nil {
 			ctx.warn(line)
 		}

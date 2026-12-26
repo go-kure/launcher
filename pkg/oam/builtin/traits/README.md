@@ -308,11 +308,59 @@ on both, and so does `hostnames` with `path`.
 
 - **`stripPath: true`** (go-kure/launcher#2168) cuts `path` off before a request reaches the
   component: with `path: /api`, the component receives `/users` for `/api/users` and `/` for
-  `/api`. It needs `path` and is not written beside `redirectTo` or `rules`. On a **Gateway** class the
-  route's rule gets a `URLRewrite` filter with `ReplacePrefixMatch: /`, which changes the path
-  and not the query string. An **IngressClass** class refuses it for now, whatever `controller`
-  it names. A component that does not know its prefix links to `/login` where the visitor needs
+  `/api`. It needs `path` and is not written beside `redirectTo` or `rules`. It builds on a Gateway
+  class, and on an IngressClass whose `controller` is `ingress-nginx`; another IngressClass refuses
+  it. A component that does not know its prefix links to `/login` where the visitor needs
   `/api/login`.
+
+  On a **Gateway** class the route's rule gets a `URLRewrite` filter with `ReplacePrefixMatch: /`,
+  which changes the path and not the query string.
+
+  On an **ingress-nginx** class, `stripPath` changes how the whole host name is read, **also for
+  other applications on it**: the controller then reads every path of the host name as a pattern,
+  matched from the start of the address without regard to upper and lower case. Launcher writes
+  the paths of this application so that they take the requests they took before, case aside. It
+  does not see another application's, where a path `/x` then takes `/xyz` and `/X` too. The build
+  report says that the host name is read so, once for each IngressClass and host name. Here `api` receives `/users` for `/api/users`:
+
+      - name: web
+        traits:
+          - {type: expose, properties: {class: public, hostnames: [www.example.com]}}
+      - name: api
+        traits:
+          - {type: expose, properties: {class: public, hostnames: [www.example.com], path: /api, stripPath: true}}
+
+  The Ingress of `api` gets the path `/api(/|$)(.*)`, of type `ImplementationSpecific`, and the
+  annotation `rewrite-target: /$2`. Every other Ingress of the application with that host name and
+  IngressClass, from `expose`, the `ingress` trait or an `ingress` component, gets its paths
+  written too:
+
+  | Written | Becomes |
+  |---|---|
+  | `Prefix` `/x` or `/x/` | `/x(/\|$)(.*)` |
+  | `Exact` `/x` | `/x(?:$)(?:$)` |
+  | `/`, unless `Exact` | unchanged |
+
+  A `Prefix` path written with a last `/` also takes the path without it, as the Kubernetes API
+  says; ingress-nginx did not send that one there before.
+
+  On such a host name these stop the build: an `ImplementationSpecific` path other than `/`; a
+  `rewrite-target` or `use-regex` annotation written by hand (other than a copy of one the
+  platform writes); `affinity: cookie` without `session-cookie-path` written in the same place
+  (for an `ingress` component, its `annotations` or its `metadata` trait, not one in each); two
+  paths that differ in case and would take each other's requests; a path redirect whose target,
+  without regard to case, is redirected again (`/old` to `/OLD` would never end); and, on a path
+  other than a `Prefix` `/`, an Ingress with no `ingressClassName` (the controller may take it by
+  its class annotation or as the cluster's default), and a route of a config that does not
+  implement `oam.PathPatternRoute`. `stripPath` on a canary stops the build on every host name:
+  the canary is handed requests as the route it shadows rewrites them.
+
+  Launcher writes the paths of the Ingresses it builds itself, from `expose`, the `ingress`
+  trait and the `ingress` component. It does not reach an Ingress carried by a `manifests` or
+  `passthrough` component or rendered by a chart, another application, or another IngressClass of
+  the same controller. The controller settings `no-auth-locations` and
+  `no-tls-redirect-locations` are compared with the path as written here, so an entry for a path
+  with a `.` or another character of a regular expression stops matching.
 
 - **`redirectTo`** (go-kure/launcher#2168) sends visitors on instead of serving them. A full
   host name keeps the request's path, and a value that starts with `/` sends everything under

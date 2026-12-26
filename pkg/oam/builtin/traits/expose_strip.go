@@ -45,15 +45,19 @@ func checkStripPath(props map[string]any, component string) error {
 	return nil
 }
 
+// platformStripPathProperty is how an expose rule tells the Ingress it emits
+// that it cuts the path of its rules off.
+const platformStripPathProperty = "platformStripPath"
+
 // checkClassStripPath refuses a stripPath that class cannot build. Gateway API
-// has a filter for it; an Ingress has no field, and the translation for a
-// controller is not built.
+// has a filter for it; an Ingress has no field, so its controller has to be one
+// launcher knows the words of.
 func checkClassStripPath(class oam.ClusterClass, strip bool, component string) error {
-	if !strip || class.Type == gatewayClassType {
+	if !strip || class.Type == gatewayClassType || class.Controller == oam.IngressControllerNginx {
 		return nil
 	}
-	_, err := refuseExpose(component, "stripPath", fmt.Sprintf(
-		"stripPath is not built for an IngressClass yet: choose a Gateway class, or leave stripPath out (class %q)", class.Name))
+	_, err := refuseExpose(component, "stripPath", fmt.Sprintf("the class %q names no controller that launcher can strip a path with; "+
+		"state controller: %s on the IngressClass under spec.classes", class.Name, oam.IngressControllerNginx))
 	return err
 }
 

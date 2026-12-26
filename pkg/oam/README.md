@@ -321,6 +321,16 @@ adds cert-manager annotations is not seen through: it implements both methods it
 the Ingress to another namespace returns false from `ManagedCertificate`, because the namespace
 compared is the application's.
 
+Where a route cuts its path off on ingress-nginx (`expose` `stripPath`), that controller reads
+every path of its host name as a pattern, so `Transform` has the paths of the application's other
+Ingresses of that class and host name written as patterns too, and reports the host name (see
+[the traits README](/pkg/oam/builtin/traits/README.md#the-expose-trait)). A config that generates
+an Ingress implements `PathPatternRoute`: `StrippedHosts` says where it strips, and `RewritePaths`
+takes the `PathWriter` it applies in `Generate`, after calling it once at once for its refusal. It
+is read through every `ConfigWrapper`. A route config that does not implement it builds as before,
+and is refused where it claims a path other than a prefix `/` of such a host name. A canary claims none, so
+a config of a canary has to implement it.
+
 A caller stops a transform or a lowering with a context in `TransformContext.Cancellation`
 (go-kure/launcher#1559): the call returns no result and an error that matches the context's own.
 See [Stopping a transform](/site/content/api-reference/oam/pipeline.md#stopping-a-transform), which
