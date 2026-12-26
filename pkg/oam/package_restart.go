@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 	"sync"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -251,9 +250,8 @@ func restartObjects(apps []GeneratedApplication) ([]restartObject, error) {
 	return out, nil
 }
 
-// decodeWritten decodes the JSON an object is written as. Numbers are int64 or
-// float64, as the object's callers read them, except an integer above int64,
-// which a float64 would round: that one keeps its digits.
+// decodeWritten decodes the JSON an object is written as, its numbers as
+// typeNumbers says.
 func decodeWritten(data []byte) (map[string]any, error) {
 	var written map[string]any
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -261,32 +259,43 @@ func decodeWritten(data []byte) (map[string]any, error) {
 	if err := decoder.Decode(&written); err != nil {
 		return nil, errors.Wrap(err, "decoding the object")
 	}
-	typeNumbers(written)
+	if _, err := typeNumbers(written); err != nil {
+		return nil, err
+	}
 	return written, nil
 }
 
-// typeNumbers replaces each number literal in v as decodeWritten says.
-func typeNumbers(v any) any {
+// typeNumbers replaces each number literal in v: by an int64, by a float64
+// where that is written as the same text again, and otherwise by the literal
+// itself, so that no digit is lost. A number no float64 can hold is an error.
+func typeNumbers(v any) (any, error) {
+	var err error
 	switch t := v.(type) {
 	case map[string]any:
 		for key, value := range t {
-			t[key] = typeNumbers(value)
+			if t[key], err = typeNumbers(value); err != nil {
+				return nil, err
+			}
 		}
 	case []any:
 		for i, value := range t {
-			t[i] = typeNumbers(value)
+			if t[i], err = typeNumbers(value); err != nil {
+				return nil, err
+			}
 		}
 	case json.Number:
 		if i, err := t.Int64(); err == nil {
-			return i
+			return i, nil
 		}
-		if strings.ContainsAny(t.String(), ".eE") {
-			if f, err := t.Float64(); err == nil {
-				return f
-			}
+		f, err := t.Float64()
+		if err != nil {
+			return nil, errors.Wrap(err, "a number is out of range")
+		}
+		if text, err := json.Marshal(f); err == nil && string(text) == t.String() {
+			return f, nil
 		}
 	}
-	return v
+	return v, nil
 }
 
 // podSpecPath returns where an object of the kind holds its pod spec, nil for a

@@ -390,7 +390,7 @@ another object's text.
 StatefulSet and DaemonSet for every ConfigMap and Secret of `apps` that the template reads (not a
 `kubernetes.io/service-account-token` Secret, which the cluster fills), and returns a
 `RestartReport`: in `UnrestartedSecrets` the Secrets whose change restarts no pod of a workload that reads them
-(and each of `declared`, the `secret` traits' Secrets, that `apps` does not write), in `ReadsEachRun` the Jobs
+(and each of `declared`, the `secret` traits' Secrets, that `apps` does not write or that is not hashed), in `ReadsEachRun` the Jobs
 and CronJobs that read a ConfigMap or Secret (`docs/kurel/design.md` §8.4). It reads the objects Flux applies. It
 changes `apps`, so it runs after every check of them and before they are encoded: a typed workload gets the
 annotation on itself, and an unstructured entry, or a list, that gets one is replaced by the unstructured form

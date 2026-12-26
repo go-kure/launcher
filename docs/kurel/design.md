@@ -2479,7 +2479,7 @@ changed checksum would make the next apply fail:
 
 | Kind | `checksum/...` | Reloader annotation | Build report |
 |---|---|---|---|
-| Deployment, StatefulSet, DaemonSet | yes | yes | Secrets the build does not write |
+| Deployment, StatefulSet, DaemonSet | yes | yes | Secrets the build does not write or does not hash; under `OnDelete`, every Secret |
 | Job, CronJob | no | no | "each run reads the current content" |
 | Pod, ReplicaSet, ReplicationController | no | no | "Secrets whose change restarts nothing" |
 | Any other kind (an operator's object) | no | no | not read: of what it reads, only a `secret` trait's Secret is in the report |
