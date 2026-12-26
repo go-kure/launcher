@@ -139,11 +139,8 @@ func purityEntries() map[string]func(*Transformer, *Application) (*Application, 
 		"ValidateAuthoredProperties": func(tr *Transformer, app *Application) (*Application, error) {
 			return tr.ValidateAuthoredProperties(app)
 		},
-		"ValidateAuthoredPropertiesWithCapabilities": func(tr *Transformer, app *Application) (*Application, error) {
-			return tr.ValidateAuthoredPropertiesWithCapabilities(app, nil)
-		},
 		"ValidateAuthoredPropertiesForTarget": func(tr *Transformer, app *Application) (*Application, error) {
-			return tr.ValidateAuthoredPropertiesForTarget(app, nil, &KubernetesVersion{1, 34})
+			return tr.ValidateAuthoredPropertiesForTarget(app, &KubernetesVersion{1, 34})
 		},
 	}
 }
@@ -248,7 +245,7 @@ func TestValidateAuthoredProperties_NilDocument(t *testing.T) {
 	if v, err := tr.ValidateAuthoredProperties(nil); v != nil || err != nil {
 		t.Errorf("ValidateAuthoredProperties(nil) = %v, %v; want nil, nil", v, err)
 	}
-	if v, err := tr.ValidateAuthoredPropertiesForTarget(nil, nil, &KubernetesVersion{1, 34}); v != nil || err != nil {
+	if v, err := tr.ValidateAuthoredPropertiesForTarget(nil, &KubernetesVersion{1, 34}); v != nil || err != nil {
 		t.Errorf("ValidateAuthoredPropertiesForTarget(nil) = %v, %v; want nil, nil", v, err)
 	}
 }

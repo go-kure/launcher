@@ -128,7 +128,7 @@ type fillingKind struct {
 	called, sawProperty bool
 }
 
-func (f *fillingKind) FillCapabilityDefaults(props map[string]any, _ LoweringContext) (map[string]any, error) {
+func (f *fillingKind) FillClassDefaults(props map[string]any, _ LoweringContext) (map[string]any, error) {
 	f.called = true
 	_, f.sawProperty = props[ObjectNameProperty]
 	filled := map[string]any{"size": "filled"}
@@ -139,9 +139,9 @@ func (f *fillingKind) FillCapabilityDefaults(props map[string]any, _ LoweringCon
 }
 
 // The engine takes `objectName` out before any of the handler's code runs on
-// the properties: a handler that fills capability defaults is not handed it
+// the properties: a handler that fills class defaults is not handed it
 // either, and the name still reaches ToApplicationConfig with what was filled.
-func TestObjectName_TakenOutBeforeTheCapabilityFiller(t *testing.T) {
+func TestObjectName_TakenOutBeforeTheClassFiller(t *testing.T) {
 	h := &fillingKind{kindStubHandler: kindStub("widget", widgetKind, ObjectScopeNamespaced)}
 	seen := map[string]any{}
 	tr := NewTransformer(map[string]ComponentHandler{"widget": schemaSeeing{fillingKind: h, seen: seen}}, nil)
@@ -149,10 +149,10 @@ func TestObjectName_TakenOutBeforeTheCapabilityFiller(t *testing.T) {
 		t.Fatalf("transform: %v", err)
 	}
 	if !h.called {
-		t.Fatal("the capability filler was not called")
+		t.Fatal("the class filler was not called")
 	}
 	if h.sawProperty {
-		t.Error("the capability filler was handed the objectName property; the engine takes it out first")
+		t.Error("the class filler was handed the objectName property; the engine takes it out first")
 	}
 	if got := h.names["web"]; got != "authored" {
 		t.Errorf("the handler was handed object name %q, want the authored one", got)

@@ -53,7 +53,7 @@ func emitsRenderedTrait(traitType string, lctx LoweringContext) LoweringResult {
 		Name:       "main",
 		Type:       "reserved-sink",
 		Properties: map[string]any{"image": "nginx"},
-		Traits:     []Trait{{Type: traitType, Properties: map[string]any{"image": "envoy", "networkPolicy": renderedNetworkPolicy(lctx)}}},
+		Traits:     []Trait{{Type: traitType, Properties: map[string]any{"image": "envoy", "networkPolicy": ruleNetworkPolicy()}}},
 	}}}
 }
 
@@ -104,7 +104,7 @@ func (rendersTraitTraitRule) PropertySchema() map[string]PropertySchema {
 }
 
 func (rendersTraitTraitRule) LowerTrait(_ *Trait, lctx LoweringContext) (LoweringResult, error) {
-	return LoweringResult{Traits: []Trait{{Type: "reserved-trait", Properties: map[string]any{"networkPolicy": renderedNetworkPolicy(lctx)}}}}, nil
+	return LoweringResult{Traits: []Trait{{Type: "reserved-trait", Properties: map[string]any{"networkPolicy": ruleNetworkPolicy()}}}}, nil
 }
 
 // rendersNestedTraitTraitRule declares a schema and emits a component carrying a
@@ -188,7 +188,7 @@ func TestTransform_SchemalessComponentRuleRenderedTraitIsRejected(t *testing.T) 
 	tr := reservedTraitTransformer()
 	tr.RegisterComponentLowering(schemalessRendersTraitComponentRule{})
 
-	_, err := tr.Transform(singleComponentApp("Application", "renders-trait", map[string]any{}), netpolCapability())
+	_, err := tr.Transform(singleComponentApp("Application", "renders-trait", map[string]any{}), TransformContext{})
 	expectReservedTraitRejected(t, err, `trait "reserved-trait" of component "main" emitted by rule component/renders-trait:`)
 }
 
@@ -199,7 +199,7 @@ func TestTransform_ComponentRuleMayWriteReservedTraitProperty(t *testing.T) {
 	tr := reservedTraitTransformer()
 	tr.RegisterComponentLowering(rendersTraitComponentRule{traitType: "reserved-trait"})
 
-	if _, err := tr.Transform(singleComponentApp("Application", "renders-trait", map[string]any{}), netpolCapability()); err != nil {
+	if _, err := tr.Transform(singleComponentApp("Application", "renders-trait", map[string]any{}), TransformContext{}); err != nil {
 		t.Fatalf("a rule-written reserved trait property must be accepted, got: %v", err)
 	}
 }
@@ -225,7 +225,7 @@ func TestTransform_TraitRuleMayWriteReservedTraitProperty(t *testing.T) {
 
 	app := singleComponentApp("Application", "reserved-sink", map[string]any{"image": "nginx"})
 	app.Spec.Components[0].Traits = []Trait{{Type: "renders-trait-wrapper", Properties: map[string]any{}}}
-	if _, err := tr.Transform(app, netpolCapability()); err != nil {
+	if _, err := tr.Transform(app, TransformContext{}); err != nil {
 		t.Fatalf("a rule-written reserved trait property must be accepted, got: %v", err)
 	}
 }
@@ -238,7 +238,7 @@ func TestTransform_TraitRuleMayWriteReservedNestedTraitProperty(t *testing.T) {
 
 	app := singleComponentApp("Application", "reserved-sink", map[string]any{"image": "nginx"})
 	app.Spec.Components[0].Traits = []Trait{{Type: "renders-nested-trait", Properties: map[string]any{}}}
-	if _, err := tr.Transform(app, netpolCapability()); err != nil {
+	if _, err := tr.Transform(app, TransformContext{}); err != nil {
 		t.Fatalf("a rule-written reserved trait property must be accepted, got: %v", err)
 	}
 }
@@ -251,7 +251,7 @@ func TestTransform_SynthesizedTraitStaysSynthesizedThroughSchemalessTraitRule(t 
 	tr.RegisterComponentLowering(rendersTraitComponentRule{traitType: "trait-wrapper"})
 	tr.RegisterTraitLowering(traitEmittingTraitRule{})
 
-	if _, err := tr.Transform(singleComponentApp("Application", "renders-trait", map[string]any{}), netpolCapability()); err != nil {
+	if _, err := tr.Transform(singleComponentApp("Application", "renders-trait", map[string]any{}), TransformContext{}); err != nil {
 		t.Fatalf("a reserved value carried from a synthesized trait must be accepted, got: %v", err)
 	}
 }
@@ -265,7 +265,7 @@ func TestTransform_TraitRuleOverSynthesizedTraitEmitsSynthesizedComponent(t *tes
 	tr.RegisterComponentLowering(rendersTraitComponentRule{traitType: "pass-through-sidecar"})
 	tr.RegisterTraitLowering(schemaPassThroughTraitRule{})
 
-	if _, err := tr.Transform(singleComponentApp("Application", "renders-trait", map[string]any{}), netpolCapability()); err != nil {
+	if _, err := tr.Transform(singleComponentApp("Application", "renders-trait", map[string]any{}), TransformContext{}); err != nil {
 		t.Fatalf("a reserved value carried from a synthesized trait must be accepted, got: %v", err)
 	}
 }
@@ -280,7 +280,7 @@ func TestTransform_TraitRuleOverUnsynthesizedSealedTraitEmitsAuthoredComponent(t
 	tr.RegisterComponentLowering(sidecarEmittingComponentRule{traitType: "renders-reserved-sidecar"})
 	tr.RegisterTraitLowering(rendersReservedTraitRule{})
 
-	_, err := tr.Transform(singleComponentApp("Application", "sidecar-emitting", map[string]any{}), netpolCapability())
+	_, err := tr.Transform(singleComponentApp("Application", "sidecar-emitting", map[string]any{}), TransformContext{})
 	expectReservedTraitRejected(t, err, `component "sidecar"`)
 }
 
@@ -293,6 +293,6 @@ func TestTransform_DocumentRuleRenderedTraitIsRejected(t *testing.T) {
 	tr.RegisterDocumentLowering(rendersTraitDocRule{})
 
 	app := &Application{APIVersion: SupportedAPIVersion, Kind: "TraitRendering", Metadata: Metadata{Name: "myapp", Namespace: "test"}}
-	_, err := tr.Transform(app, netpolCapability())
+	_, err := tr.Transform(app, TransformContext{})
 	expectReservedTraitRejected(t, err, `trait "reserved-trait" of component "main" emitted by rule document/TraitRendering:`)
 }

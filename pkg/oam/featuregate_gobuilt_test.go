@@ -101,7 +101,7 @@ func TestValidateAuthoredPropertiesForTarget_GoBuiltStructs(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			tr := goBuiltTransformer()
-			_, err := tr.ValidateAuthoredPropertiesForTarget(goBuiltPolicyApp(c.props), nil, &KubernetesVersion{1, 34})
+			_, err := tr.ValidateAuthoredPropertiesForTarget(goBuiltPolicyApp(c.props), &KubernetesVersion{1, 34})
 			if c.refused == nil {
 				if err != nil {
 					t.Errorf("1.34: want accepted, got %v", err)
@@ -117,7 +117,7 @@ func TestValidateAuthoredPropertiesForTarget_GoBuiltStructs(t *testing.T) {
 				}
 			}
 			for _, target := range []*KubernetesVersion{{1, 35}, nil} {
-				if _, err := tr.ValidateAuthoredPropertiesForTarget(goBuiltPolicyApp(c.props), nil, target); err != nil {
+				if _, err := tr.ValidateAuthoredPropertiesForTarget(goBuiltPolicyApp(c.props), target); err != nil {
 					t.Errorf("target %v: want accepted, got %v", target, err)
 				}
 			}
@@ -133,7 +133,7 @@ func TestValidateAuthoredPropertiesForTarget_GoBuiltStructDoesNotEncode(t *testi
 		return map[string]any{"template": map[string]any{"spec": unencodableSpec{C: make(chan int)}}}
 	}
 	tr := goBuiltTransformer()
-	_, err := tr.ValidateAuthoredPropertiesForTarget(goBuiltPolicyApp(props()), nil, &KubernetesVersion{1, 34})
+	_, err := tr.ValidateAuthoredPropertiesForTarget(goBuiltPolicyApp(props()), &KubernetesVersion{1, 34})
 	if err == nil {
 		t.Fatal("1.34: want a struct that does not encode refused")
 	}
@@ -143,7 +143,7 @@ func TestValidateAuthoredPropertiesForTarget_GoBuiltStructDoesNotEncode(t *testi
 		}
 	}
 	for _, target := range []*KubernetesVersion{{1, 35}, nil} {
-		if _, err := tr.ValidateAuthoredPropertiesForTarget(goBuiltPolicyApp(props()), nil, target); err != nil {
+		if _, err := tr.ValidateAuthoredPropertiesForTarget(goBuiltPolicyApp(props()), target); err != nil {
 			t.Errorf("target %v: want accepted, got %v", target, err)
 		}
 	}
@@ -155,7 +155,7 @@ func TestValidateAuthoredPropertiesForTarget_GoBuiltStructDoesNotEncode(t *testi
 // the gate pass runs; either way the value does not pass a below-release check.
 func TestValidateAuthoredPropertiesForTarget_GoBuiltDeclaredItems(t *testing.T) {
 	props := map[string]any{"containers": []corev1.Container{{Name: "c", Env: []corev1.EnvVar{{Name: "A"}}}}}
-	_, err := goBuiltTransformer().ValidateAuthoredPropertiesForTarget(goBuiltPolicyApp(props), nil, &KubernetesVersion{1, 34})
+	_, err := goBuiltTransformer().ValidateAuthoredPropertiesForTarget(goBuiltPolicyApp(props), &KubernetesVersion{1, 34})
 	if err == nil {
 		t.Fatal("a struct element under a declared object Items schema must not pass at 1.34")
 	}

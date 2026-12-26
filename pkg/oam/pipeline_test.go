@@ -19,8 +19,8 @@ func TestNewPolicyResult_Defaults(t *testing.T) {
 	if r.Extensions == nil {
 		t.Error("Extensions should be initialised, got nil")
 	}
-	if r.ConsumedCapabilities != nil {
-		t.Errorf("ConsumedCapabilities should be nil, got %v", r.ConsumedCapabilities)
+	if r.Classes != nil {
+		t.Errorf("Classes should be nil, got %v", r.Classes)
 	}
 }
 

@@ -178,101 +178,23 @@ func TestAtLeastOne_Authored(t *testing.T) {
 	}
 }
 
-// TestAtLeastOne_AuthoredWithCapabilities: a bound trait's nested group is checked on
-// the properties merged with the rendering; its top level is not checked there.
-func TestAtLeastOne_AuthoredWithCapabilities(t *testing.T) {
-	tests := []struct {
-		name      string
-		props     map[string]any
-		rendering map[string]any
-		unbound   bool
-		want      string
-	}{
-		{
-			name:      "the rendering supplies a nested key",
-			props:     map[string]any{"source": map[string]any{"tag": "v1"}},
-			rendering: map[string]any{"source": map[string]any{"name": "a"}},
-		},
-		{
-			name:      "the rendering supplies the sibling of an authored empty array",
-			props:     map[string]any{"source": map[string]any{"names": []any{}}},
-			rendering: map[string]any{"source": map[string]any{"name": "a"}},
-		},
-		{
-			name:      "neither side sets a nested key",
-			props:     map[string]any{"source": map[string]any{"tag": "v1"}},
-			rendering: map[string]any{"source": map[string]any{"names": []any{}}},
-			want:      atLeastNestedRefusal + `; neither the trait nor capability "alo"'s rendering sets one`,
-		},
-		{
-			name:      "neither of the top-level pair: accepted",
-			props:     map[string]any{},
-			rendering: map[string]any{"source": map[string]any{"name": "a"}},
-		},
-		{
-			name:    "no binding matches: the nested pair is checked as written",
-			props:   map[string]any{"source": map[string]any{"tag": "v1"}},
-			unbound: true,
-			want:    atLeastNestedRefusal,
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			caps := map[string]CapabilityBinding{"alo": {Rendering: tc.rendering}}
-			if tc.unbound {
-				caps = map[string]CapabilityBinding{"other": {Rendering: map[string]any{"source": map[string]any{"name": "a"}}}}
-			}
-			app := authoredApp("webservice", map[string]any{}, Trait{Type: "alo", Properties: tc.props})
-			_, err := atLeastTransformer().ValidateAuthoredPropertiesWithCapabilities(app, caps)
-			if tc.want == "" {
-				if err != nil {
-					t.Fatalf("unexpected error: %v", err)
-				}
-				return
-			}
-			wantError(t, err, tc.want)
-		})
-	}
-}
-
-// TestAtLeastOne_DoesNotMutateHandlerSchema: relaxing a bound trait's schema leaves a
-// handler's shared schema map with its groups.
-func TestAtLeastOne_DoesNotMutateHandlerSchema(t *testing.T) {
-	shared := atLeastSchema()
-	tr := NewTransformer(
-		map[string]ComponentHandler{"webservice": schemaComponent{typ: "webservice"}},
-		map[string]TraitHandler{"alo": sharedSchemaTrait{typ: "alo", schema: shared}},
-	)
-	app := authoredApp("webservice", map[string]any{"image": "nginx"},
-		Trait{Type: "alo", Properties: map[string]any{"source": map[string]any{"tag": "v1"}}})
-	caps := map[string]CapabilityBinding{"alo": {Rendering: map[string]any{"source": map[string]any{"name": "a"}}}}
-	if _, err := tr.ValidateAuthoredPropertiesWithCapabilities(app, caps); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(shared["source"].AtLeastOne) != 1 {
-		t.Error("relaxObjectRequired dropped a group from the handler's own schema map")
-	}
-}
-
-// TestAtLeastOne_TransformAfterMerge: Transform checks the nested group on the merged
-// properties at both trait merge sites.
-func TestAtLeastOne_TransformAfterMerge(t *testing.T) {
+// TestAtLeastOne_Transform: Transform checks an authored trait's nested group,
+// whether a handler or a lowering rule takes the trait.
+func TestAtLeastOne_Transform(t *testing.T) {
 	for _, traitType := range []string{"alo", "alo-rule"} {
 		t.Run(traitType, func(t *testing.T) {
-			build := func(rendering map[string]any) error {
+			build := func(source map[string]any) error {
 				app := storeApp(Component{Name: "web", Type: "webservice", Traits: []Trait{{
-					Type: traitType, Properties: map[string]any{"source": map[string]any{"tag": "v1"}},
+					Type: traitType, Properties: map[string]any{"source": source},
 				}}})
-				caps := map[string]CapabilityBinding{traitType: {Rendering: rendering}}
-				_, err := atLeastTransformer().Transform(app, TransformContext{Capabilities: caps})
+				_, err := atLeastTransformer().Transform(app, TransformContext{})
 				return err
 			}
-			if err := build(map[string]any{"source": map[string]any{"name": "a"}}); err != nil {
-				t.Fatalf("the rendering supplies a nested key: %v", err)
+			if err := build(map[string]any{"name": "a"}); err != nil {
+				t.Fatalf("one of the nested pair is set: %v", err)
 			}
-			want := atLeastNestedRefusal + `; neither the trait nor capability "` + traitType + `"'s rendering sets one`
-			if err := build(map[string]any{}); err == nil || !strings.Contains(err.Error(), want) {
-				t.Fatalf("error = %v, want it to contain %q", err, want)
+			if err := build(map[string]any{"tag": "v1"}); err == nil || !strings.Contains(err.Error(), atLeastNestedRefusal) {
+				t.Fatalf("error = %v, want it to contain %q", err, atLeastNestedRefusal)
 			}
 		})
 	}
@@ -345,7 +267,7 @@ func TestAtLeastOne_SchemaErrors(t *testing.T) {
 		p := map[string]any{"o": map[string]any{}}
 		want := `properties.o: schema declares at-least-one group 0 with 1 key(s); a group needs at least two`
 		wantError(t, validateProperties(schema, p, "properties"), want)
-		wantError(t, checkNestedRequired(schema, keyGroups{}, p, "properties", ""), want)
+		wantError(t, checkNestedRequired(schema, keyGroups{}, p, "properties"), want)
 	})
 
 	t.Run("a malformed top-level group", func(t *testing.T) {
@@ -353,19 +275,9 @@ func TestAtLeastOne_SchemaErrors(t *testing.T) {
 		want := `properties: schema declares at-least-one key "nope", which is not a declared property`
 		wantError(t, validateTopLevelProperties(atLeastSchema(), top, map[string]any{}, "properties"), want)
 		wantError(t, validateAuthoredTopLevel(atLeastSchema(), top, map[string]any{}, "properties"), want)
-		wantError(t, checkNestedRequired(atLeastSchema(), top, map[string]any{}, "properties", ""), want)
+		wantError(t, checkNestedRequired(atLeastSchema(), top, map[string]any{}, "properties"), want)
 	})
 
-	t.Run("before a capability relaxes the schema", func(t *testing.T) {
-		tr := NewTransformer(
-			map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-			map[string]TraitHandler{"alo": sharedSchemaTrait{typ: "alo", schema: object(AtLeastOneGroup{Keys: []string{"a", "req"}})}},
-		)
-		app := authoredApp("webservice", map[string]any{}, Trait{Type: "alo", Properties: map[string]any{"o": map[string]any{"a": 1}}})
-		caps := map[string]CapabilityBinding{"alo": {Rendering: map[string]any{}}}
-		_, err := tr.ValidateAuthoredPropertiesWithCapabilities(app, caps)
-		wantError(t, err, `properties.o: schema declares at-least-one key "req" Required; a group's keys are optional, and the group says one is set`)
-	})
 }
 
 // TestHandlerSchemas_AtLeastOne: top-level groups are published by position and type

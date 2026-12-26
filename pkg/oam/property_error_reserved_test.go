@@ -11,7 +11,7 @@ import (
 // location for the public entry point. This file holds the routes: the entry point,
 // the wrapper the refusal comes back in, and the sites that make it.
 
-const reservedRefusalText = `is platform-reserved and may only be set via ClusterProfile capability rendering: oam: property is platform-reserved`
+const reservedRefusalText = `is platform-reserved and may not be authored: oam: property is platform-reserved`
 
 type reservedRoute struct {
 	name    string
@@ -33,7 +33,7 @@ func reservedValidate(tr *Transformer, app *Application) error {
 }
 
 func reservedTransform(tr *Transformer, app *Application) error {
-	_, err := tr.Transform(app, netpolCapability())
+	_, err := tr.Transform(app, TransformContext{})
 	return err
 }
 
@@ -190,7 +190,7 @@ func TestReservationRefusalOnAnEmittedElementHasNoPosition(t *testing.T) {
 			tr := reservedTraitTransformer()
 			tr.RegisterDocumentLowering(rendersTraitDocRule{})
 			app := &Application{APIVersion: SupportedAPIVersion, Kind: "TraitRendering", Metadata: Metadata{Name: "myapp", Namespace: "test"}}
-			_, err := tr.Transform(app, netpolCapability())
+			_, err := tr.Transform(app, TransformContext{})
 			return err
 		},
 	}

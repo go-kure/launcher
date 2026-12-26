@@ -179,35 +179,26 @@ func (featureTrait) ExclusiveProperties() []ExclusiveGroup {
 
 func (featureTrait) AtLeastOneProperties() []AtLeastOneGroup { return nil }
 
-// TestFeature_CapabilityMaySwitchItOff: the check of what the author wrote does not
-// count a feature that only its default has on, since a rendering may switch it off.
-// The check of the merged properties does.
-func TestFeature_CapabilityMaySwitchItOff(t *testing.T) {
-	tr := NewTransformer(
-		nil,
-		map[string]TraitHandler{"mail": featureTrait{}},
-	)
-	app := storeApp(Component{Name: "web", Type: "webservice", Traits: []Trait{{Type: "mail", Properties: map[string]any{"url": "u"}}}})
-	off := map[string]CapabilityBinding{"mail": {Rendering: map[string]any{"smtp": map[string]any{"enabled": false}}}}
-	if _, err := tr.ValidateAuthoredPropertiesWithCapabilities(app, off); err != nil {
-		t.Fatalf("refused: %v", err)
-	}
-	silent := map[string]CapabilityBinding{"mail": {Rendering: map[string]any{}}}
-	_, err := tr.ValidateAuthoredPropertiesWithCapabilities(app, silent)
-	if err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
-		t.Fatalf("error = %v, want the two refused together", err)
-	}
-}
-
-// TestFeature_SwitchThatIsNoBoolean: only a boolean switches, so anything else leaves
-// the default in force, a rendering's included.
-func TestFeature_SwitchThatIsNoBoolean(t *testing.T) {
+// TestFeature_DefaultOnIsCounted: the check of what the author
+// wrote does not count a feature that only its default has on. The check a handler
+// runs on the properties it is given does.
+func TestFeature_DefaultOnIsCounted(t *testing.T) {
 	tr := NewTransformer(nil, map[string]TraitHandler{"mail": featureTrait{}})
-	app := storeApp(Component{Name: "web", Type: "webservice", Traits: []Trait{{Type: "mail", Properties: map[string]any{"url": "u"}}}})
-	text := map[string]CapabilityBinding{"mail": {Rendering: map[string]any{"smtp": map[string]any{"enabled": "false"}}}}
-	_, err := tr.ValidateAuthoredPropertiesWithCapabilities(app, text)
-	if err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
-		t.Fatalf("error = %v, want the two refused together", err)
+	check := func(props map[string]any) (error, error) {
+		app := storeApp(Component{Name: "web", Type: "webservice", Traits: []Trait{{Type: "mail", Properties: props}}})
+		_, authored := tr.ValidateAuthoredProperties(app)
+		_, handler := ValidateTraitProperties(featureTrait{}, props)
+		return authored, handler
+	}
+	authored, handler := check(map[string]any{"url": "u"})
+	for _, err := range []error{authored, handler} {
+		if err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
+			t.Fatalf("error = %v, want the two refused together", err)
+		}
+	}
+	authored, handler = check(map[string]any{"url": "u", "smtp": map[string]any{"enabled": false}})
+	if authored != nil || handler != nil {
+		t.Fatalf("switched off, refused: %v, %v", authored, handler)
 	}
 }
 
@@ -309,16 +300,14 @@ func (offFeatureTrait) PropertySchema() map[string]PropertySchema {
 	return map[string]PropertySchema{"url": {Type: PropertyTypeString}, "smtp": featureOf(false)}
 }
 
-// TestFeature_CapabilityPathNamesBothForms: the check of the merged properties words
-// a missing switch as the check of the authored ones does.
-func TestFeature_CapabilityPathNamesBothForms(t *testing.T) {
-	tr := NewTransformer(nil, map[string]TraitHandler{"mail": offFeatureTrait{}})
-	app := storeApp(Component{Name: "web", Type: "webservice", Traits: []Trait{{Type: "mail", Properties: map[string]any{"smtp": map[string]any{}}}}})
-	_, err := tr.ValidateAuthoredPropertiesWithCapabilities(app, map[string]CapabilityBinding{"mail": {Rendering: map[string]any{}}})
+// TestFeature_MissingSwitchNamesBothForms: a written group without its switch is
+// refused, and the refusal names both values the switch takes.
+func TestFeature_MissingSwitchNamesBothForms(t *testing.T) {
+	_, err := ValidateTraitProperties(offFeatureTrait{}, map[string]any{"smtp": map[string]any{}})
 	if err == nil {
 		t.Fatal("accepted a written group without its switch")
 	}
-	for _, named := range []string{"enabled: true", "enabled: false", `neither the trait nor capability "mail"'s rendering sets it`} {
+	for _, named := range []string{"enabled: true", "enabled: false"} {
 		if !strings.Contains(err.Error(), named) {
 			t.Errorf("the refusal does not name %q: %v", named, err)
 		}
@@ -352,29 +341,4 @@ func TestFeature_UnionItemsRefused(t *testing.T) {
 			}
 		})
 	}
-}
-
-// scopeGroupTrait groups its own key with the engine's "scope", which it declares not.
-type scopeGroupTrait struct{ groupedTrait }
-
-func (scopeGroupTrait) PropertySchema() map[string]PropertySchema {
-	return map[string]PropertySchema{"a": {Type: PropertyTypeString}}
-}
-
-func (scopeGroupTrait) ExclusiveProperties() []ExclusiveGroup {
-	return []ExclusiveGroup{{Keys: []string{"a", "scope"}}}
-}
-
-func (scopeGroupTrait) AtLeastOneProperties() []AtLeastOneGroup {
-	return []AtLeastOneGroup{{Keys: []string{"a", "scope"}}}
-}
-
-// TestFeature_ValidateTraitPropertiesScopeGroup: the check of merged properties knows
-// "scope" as the check of the document does.
-func TestFeature_ValidateTraitPropertiesScopeGroup(t *testing.T) {
-	if _, err := ValidateTraitProperties(scopeGroupTrait{}, map[string]any{"a": "x"}); err != nil {
-		t.Fatalf("refused: %v", err)
-	}
-	_, err := ValidateTraitProperties(scopeGroupTrait{}, map[string]any{})
-	wantError(t, err, `properties: at least one of "a" and "scope" is required`)
 }

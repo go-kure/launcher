@@ -3,8 +3,8 @@ entries:
 - component: filled
   path: class
   source:
-    kind: capability
-    ref: store
+    detail: default
+    kind: class
 - component: filled
   path: size
   source:
@@ -20,5 +20,5 @@ entries:
 - component: nulled
   path: class
   source:
-    kind: capability
-    ref: store
+    detail: default
+    kind: class

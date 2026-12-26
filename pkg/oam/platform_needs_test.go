@@ -214,7 +214,7 @@ func TestPlatformNeeds_NotEnforced(t *testing.T) {
 	plain := NewTransformer(map[string]ComponentHandler{
 		"x": &pipelineComponentHandler{typ: "x"},
 	}, nil)
-	ctx := TransformContext{Capabilities: map[string]CapabilityBinding{}}
+	ctx := TransformContext{}
 
 	withNeed, _, err := needy.TransformWithPolicy(singleComponentApp(terminalDocumentKind, "x", nil), ctx)
 	if err != nil {

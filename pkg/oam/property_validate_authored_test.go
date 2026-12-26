@@ -67,9 +67,7 @@ func TestValidateAuthoredProperties(t *testing.T) {
 			}),
 		},
 
-		// Required: enforced at the top level and nested. A trait a capability binding
-		// matches is the exception at the top level; top_level_required_test.go pins
-		// that (go-kure/launcher#1463).
+		// Required: enforced at the top level and nested.
 		{
 			name:    "omitted top-level Required is rejected on a component",
 			app:     authoredApp("webservice", map[string]any{}),
@@ -191,8 +189,7 @@ func TestValidateAuthoredProperties_Policies(t *testing.T) {
 				Properties: map[string]any{"components": []any{"api", "web"}}}),
 		},
 		{
-			// Same top-level rule as components, as written: a policy has no
-			// capability merge.
+			// Same top-level rule as components, as written.
 			name:    "omitted top-level Required is rejected on a policy",
 			app:     policyApp(ApplicationPolicy{Name: "order", Type: "dependency", Properties: map[string]any{}}),
 			wantErr: `policy "order" (type "dependency"): properties: "components" is required`,
@@ -278,10 +275,7 @@ func TestValidateAuthoredProperties_WritesNormalizedValuesBack(t *testing.T) {
 }
 
 // sharedSchemaTrait returns the SAME schema map on every call, the way a handler
-// caching or returning a package-level map would. schemaTrait builds a fresh map
-// each call, so it cannot detect the engine-property merge writing into a handler's
-// own schema; this one can. Used only by
-// TestValidateAuthoredProperties_EngineScopeDoesNotMutateHandlerSchema.
+// caching or returning a package-level map would.
 type sharedSchemaTrait struct {
 	typ    string
 	schema map[string]PropertySchema
@@ -291,162 +285,21 @@ func (h sharedSchemaTrait) CanHandle(t string) bool                             
 func (h sharedSchemaTrait) Apply(*Trait, *stack.Application, *stack.Bundle) error { return nil }
 func (h sharedSchemaTrait) PropertySchema() map[string]PropertySchema             { return h.schema }
 
-// TestValidateAuthoredProperties_EngineScopeIsAcceptedOnAnyTrait is the regression
-// test for the defect this check introduced and then had to fix: `scope` is read by
-// the transform ENGINE off every authored trait (buildCapabilityKey builds
-// "<type>.<scope>" for every Trait Kind), not by the trait's handler, so validating a
-// trait against its handler's schema alone rejected documents that build correctly.
-//
-// The gap was invisible in the existing tests because the only traits exercised with
-// a `scope` (transform_test.go's ingress cases) belong to the three handlers —
-// expose, ingress, httproute — that happen to declare `scope` themselves, for the
-// unrelated purpose of disambiguating sub-application names. Every other Trait Kind
-// was broken.
-func TestValidateAuthoredProperties_EngineScopeIsAcceptedOnAnyTrait(t *testing.T) {
-	// The pvc handler declares size and accessModes, and no `scope`.
-	app := authoredApp("webservice", map[string]any{"image": "nginx"},
-		Trait{Type: "pvc", Properties: map[string]any{"size": "1Gi", "scope": "fast"}})
-	if _, err := newSchemaTransformer().ValidateAuthoredProperties(app); err != nil {
-		t.Errorf("engine-read `scope` must be accepted on a trait whose handler does not declare it, got: %v", err)
-	}
-
-	// Same for a trait claimed by a lowering rule rather than a terminal handler:
-	// resolveCapability runs in the lowering fixpoint too, so the property is just as
-	// legal there.
+// The engine reads no property off a trait of its own, so `scope` is a key like
+// any other: a trait whose handler or rule declares a schema without it refuses it
+// (go-kure/launcher#2074).
+func TestValidateAuthoredProperties_ScopeOnATraitIsAnUnknownProperty(t *testing.T) {
 	tr := newSchemaTransformer()
 	tr.RegisterTraitLowering(schemaTraitLoweringRule{typ: "route"})
-	app = authoredApp("webservice", map[string]any{"image": "nginx"},
-		Trait{Type: "route", Properties: map[string]any{"hostnames": []any{"a"}, "scope": "public"}})
-	if _, err := tr.ValidateAuthoredProperties(app); err != nil {
-		t.Errorf("engine-read `scope` must be accepted on a lowering-rule trait, got: %v", err)
-	}
 
-	// Typed, not merely tolerated. buildCapabilityKey type-asserts to string, so a
-	// non-string `scope` is silently ignored today — the exact class of silent drop
-	// this whole check exists to eliminate.
-	app = authoredApp("webservice", map[string]any{"image": "nginx"},
-		Trait{Type: "pvc", Properties: map[string]any{"size": "1Gi", "scope": 3}})
-	_, err := tr.ValidateAuthoredProperties(app)
-	if err == nil || !strings.Contains(err.Error(), "expected string, got int") {
-		t.Errorf("a non-string `scope` must be rejected, got: %v", err)
-	}
-
-	// The allowed-list in the rejection message must name it, or the message tells an
-	// author to delete a property that is in fact legal.
-	app = authoredApp("webservice", map[string]any{"image": "nginx"},
-		Trait{Type: "pvc", Properties: map[string]any{"scop": "fast"}})
-	_, err = tr.ValidateAuthoredProperties(app)
-	if err == nil || !strings.Contains(err.Error(), "allowed: accessModes, scope, size") {
-		t.Errorf("the allowed list must name `scope`, got: %v", err)
-	}
-
-	// Trait position only. Nothing reads a `scope` off a COMPONENT — the two
-	// resolveCapability call sites both take a Trait — so accepting it there would
-	// re-open the silent drop for a property that does nothing.
-	_, err = tr.ValidateAuthoredProperties(authoredApp("webservice", map[string]any{"image": "nginx", "scope": "fast"}))
-	if err == nil || !strings.Contains(err.Error(), `unsupported field "scope"`) {
-		t.Errorf("`scope` is a trait-level property and must not be accepted on a component, got: %v", err)
-	}
-}
-
-// TestValidateAuthoredProperties_EngineScopeDoesNotMutateHandlerSchema pins the copy
-// in withEngineTraitProperties. PropertySchema() may return a shared or cached map,
-// and writing `scope` into it would leak the addition into HandlerSchemas() and every
-// other consumer of that handler's schema — a `kurel schema`-style listing would then
-// advertise `scope` as a property the handler itself declares.
-func TestValidateAuthoredProperties_EngineScopeDoesNotMutateHandlerSchema(t *testing.T) {
-	shared := map[string]PropertySchema{"size": {Type: PropertyTypeString}}
-	tr := NewTransformer(
-		map[string]ComponentHandler{"webservice": schemaComponent{typ: "webservice"}},
-		map[string]TraitHandler{"pvc": sharedSchemaTrait{typ: "pvc", schema: shared}},
-	)
-
-	app := authoredApp("webservice", map[string]any{"image": "nginx"},
-		Trait{Type: "pvc", Properties: map[string]any{"size": "1Gi", "scope": "fast"}})
-	if _, err := tr.ValidateAuthoredProperties(app); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	if _, leaked := shared["scope"]; leaked {
-		t.Error("withEngineTraitProperties wrote into the handler's own schema map")
-	}
-}
-
-// TestIsEngineTraitProperty pins the exported view of engineTraitProperties that a
-// handler outside this package uses to let engine-owned keys through: every key of
-// the map, and nothing else.
-func TestIsEngineTraitProperty(t *testing.T) {
-	for key := range engineTraitProperties {
-		if !IsEngineTraitProperty(key) {
-			t.Errorf("IsEngineTraitProperty(%q) = false, want true", key)
-		}
-	}
-	for _, key := range []string{"", "Scope", "size", "maxSkew"} {
-		if IsEngineTraitProperty(key) {
-			t.Errorf("IsEngineTraitProperty(%q) = true, want false", key)
-		}
-	}
-}
-
-// TestWithEngineTraitProperties_HandlerDeclarationWins covers the three handlers that
-// declare `scope` themselves (expose, ingress, httproute): their own description and
-// constraints must survive the merge, so the engine default never silently overrides
-// a handler that documented the property for its own purpose.
-func TestWithEngineTraitProperties_HandlerDeclarationWins(t *testing.T) {
-	own := PropertySchema{Type: PropertyTypeString, Description: "the handler's own wording"}
-	in := map[string]PropertySchema{"scope": own}
-
-	out := withEngineTraitProperties(in)
-
-	if out["scope"].Description != own.Description {
-		t.Errorf("scope = %+v, want the handler's own declaration preserved", out["scope"])
-	}
-	// Nothing to add, so the input map is returned as-is rather than copied.
-	if len(out) != len(in) {
-		t.Errorf("len(out) = %d, want %d — no key should have been added", len(out), len(in))
-	}
-}
-
-// TestValidateAuthoredProperties_EngineScopeCheckedWithoutHandlerSchema is
-// go-kure/launcher#426. PropertySchemaProvider is optional, and a trait whose handler
-// or lowering rule declares no schema used to skip the authored check entirely —
-// including `scope`, which the ENGINE reads off every trait (buildCapabilityKey)
-// whatever the handler declares. A non-string `scope` there was silently ignored and
-// the trait resolved against the unscoped capability binding.
-//
-// No built-in reaches this (TestNewBuiltinTransformer_HandlerSchemaParity in
-// pkg/cmd/kurel fails on a built-in without a schema), so both registrations go through
-// the exported API an external consumer uses: RegisterTrait and RegisterTraitLowering.
-func TestValidateAuthoredProperties_EngineScopeCheckedWithoutHandlerSchema(t *testing.T) {
-	tr := newSchemaTransformer()
-	tr.RegisterTrait("custom", &stubTraitHandler{typ: "custom"})
-	tr.RegisterTraitLowering(stubTraitLoweringRule{typ: "custom-rule"})
-
-	for _, traitType := range []string{"custom", "custom-rule"} {
-		t.Run(traitType, func(t *testing.T) {
-			// Half one: the engine-owned key is still type-checked.
-			app := authoredApp("webservice", map[string]any{"image": "nginx"},
-				Trait{Type: traitType, Properties: map[string]any{"scope": 3}})
-			_, err := tr.ValidateAuthoredProperties(app)
-			want := `component "web": trait "` + traitType + `": properties.scope: expected string, got int`
-			if err == nil || !strings.Contains(err.Error(), want) {
-				t.Errorf("a non-string `scope` on a schema-less trait must be rejected with %q, got: %v", want, err)
-			}
-
-			// Half two: handler-owned keys stay unchecked — there is no schema to
-			// check them against, so an undeclared key must not become an error here.
-			app = authoredApp("webservice", map[string]any{"image": "nginx"},
-				Trait{Type: traitType, Properties: map[string]any{"scope": "fast", "anything": 1, "nested": map[string]any{"x": true}}})
-			if _, err := tr.ValidateAuthoredProperties(app); err != nil {
-				t.Errorf("handler-owned keys on a schema-less trait must stay accepted, got: %v", err)
-			}
-
-			// An explicit null is absent, exactly as on a trait whose handler declares
-			// a schema — it resolves the unscoped binding like omitting the key does.
-			app = authoredApp("webservice", map[string]any{"image": "nginx"},
-				Trait{Type: traitType, Properties: map[string]any{"scope": nil}})
-			if _, err := tr.ValidateAuthoredProperties(app); err != nil {
-				t.Errorf("an explicit null `scope` must stay accepted, got: %v", err)
+	for name, trait := range map[string]Trait{
+		"handler": {Type: "pvc", Properties: map[string]any{"size": "1Gi", "scope": "fast"}},
+		"rule":    {Type: "route", Properties: map[string]any{"hostnames": []any{"a"}, "scope": "public"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := tr.ValidateAuthoredProperties(authoredApp("webservice", map[string]any{"image": "nginx"}, trait))
+			if err == nil || !strings.Contains(err.Error(), `unsupported field "scope"`) {
+				t.Errorf("err = %v, want `scope` refused as an unsupported field", err)
 			}
 		})
 	}

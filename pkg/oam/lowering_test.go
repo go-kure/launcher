@@ -4,8 +4,6 @@ import (
 	stderrors "errors"
 	"strings"
 	"testing"
-
-	"github.com/go-kure/kure/pkg/stack"
 )
 
 // TestLower_EmptyRegistry_ReturnsSamePointer is the bit-identity proof for the
@@ -533,21 +531,15 @@ func TestLower_RuleIdentity_UntouchedComponent_EmptyRule(t *testing.T) {
 
 // --- F3: validateSettled must not drop a registered custom trait handler ---
 
-// TestLower_ValidateSettled_AcceptsHandlerRegisteredCustomTraitWithNoCapabilityDef is
-// the regression test for the Codex review finding F3: validateSettled built its
-// settled-validation allowlist solely from t.capabilityDefs, so a custom Trait Kind
-// accepted via a registered TraitHandler (RegisterTrait) but with NO
-// CapabilityDefinition loaded for it was rejected purely because some OTHER lowering
-// rule happened to be registered on the same Transformer — hasLoweringRules() is what
-// routes execution through validateSettled at all.
-func TestLower_ValidateSettled_AcceptsHandlerRegisteredCustomTraitWithNoCapabilityDef(t *testing.T) {
+// TestLower_ValidateSettled_AcceptsHandlerRegisteredCustomTrait: a custom Trait Kind
+// accepted by a registered TraitHandler is still accepted when some other lowering
+// rule is registered on the same Transformer — hasLoweringRules() is what routes
+// execution through validateSettled at all.
+func TestLower_ValidateSettled_AcceptsHandlerRegisteredCustomTrait(t *testing.T) {
 	tr := NewTransformer(
 		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
 		map[string]TraitHandler{"custom-trait": &stubTraitHandler{typ: "custom-trait"}},
 	)
-	// No SetCapabilityDefs call: "custom-trait" has a registered handler but no loaded
-	// CapabilityDefinition.
-	//
 	// Register an unrelated lowering rule purely so hasLoweringRules() is true and
 	// lower() actually exercises the fixpoint (and therefore validateSettled) —
 	// without any rule registered anywhere, lower() short-circuits to the bit-identity
@@ -577,22 +569,14 @@ func TestLower_ValidateSettled_AcceptsHandlerRegisteredCustomTraitWithNoCapabili
 	}
 }
 
-// TestLower_ValidateSettled_AcceptsHandlerRegisteredCustomComponentWithNoCapabilityDef
-// is the component-side mirror of the F3 regression test above, for a second-round
-// Codex review finding: validateSettled built its ComponentTypes widening from an
-// empty LowerableTypes, so a custom Component Kind accepted via a registered
-// ComponentHandler (RegisterComponent) but with NO CapabilityDefinition loaded for it
-// was rejected purely because some OTHER lowering rule happened to be registered on
-// the same Transformer — the exact same routing-through-validateSettled cause as F3,
-// just on the component position instead of the trait position.
-func TestLower_ValidateSettled_AcceptsHandlerRegisteredCustomComponentWithNoCapabilityDef(t *testing.T) {
+// TestLower_ValidateSettled_AcceptsHandlerRegisteredCustomComponent is the same at
+// the component position: validateSettled must widen the Component Kinds by the
+// registered ComponentHandlers.
+func TestLower_ValidateSettled_AcceptsHandlerRegisteredCustomComponent(t *testing.T) {
 	tr := NewTransformer(
 		map[string]ComponentHandler{"custom-component": &pipelineComponentHandler{typ: "custom-component"}},
 		nil,
 	)
-	// No SetCapabilityDefs call: "custom-component" has a registered handler but no
-	// loaded CapabilityDefinition.
-	//
 	// Register an unrelated lowering rule purely so hasLoweringRules() is true and
 	// lower() actually exercises the fixpoint (and therefore validateSettled) —
 	// without any rule registered anywhere, lower() short-circuits to the bit-identity
@@ -773,190 +757,6 @@ func TestRegisterPolicyLowering_RejectsEmptyType(t *testing.T) {
 	})
 }
 
-// --- RegisterTraitLowering: CapabilityAware⇒ValidateAndApplyDefaults guard --------
-//
-// RegisterTrait (transform.go) panics at registration time if a dispatchable
-// TraitHandler implements CapabilityAware without also implementing
-// ValidateAndApplyDefaults, because EvaluateProfile's dispatch needs
-// ValidateAndApplyDefaults to validate/default a capability-rendered binding before
-// use. RegisterTraitLowering must enforce the identical guard for a TraitLoweringRule,
-// since EvaluateProfile's trait-lowering-rule fallback (transform.go) has the same
-// need and the same silent-unvalidated-acceptance failure mode otherwise.
-
-// capAwareTraitLoweringRule implements TraitLoweringRule + CapabilityAware, but NOT
-// ValidateAndApplyDefaults — the shape RegisterTraitLowering must now reject.
-type capAwareTraitLoweringRule struct{ typ string }
-
-func (r capAwareTraitLoweringRule) TraitType() string { return r.typ }
-func (r capAwareTraitLoweringRule) LowerTrait(trait *Trait, lctx LoweringContext) (LoweringResult, error) {
-	return LoweringResult{Traits: []Trait{{Type: "endpoint", Properties: map[string]any{}}}}, nil
-}
-func (r capAwareTraitLoweringRule) CapabilityRequired() bool { return true }
-
-// capAwareTraitLoweringRuleWithVAD adds ValidateAndApplyDefaults to the above — the
-// shape RegisterTraitLowering must continue to accept, exactly as ExposeRule does today.
-type capAwareTraitLoweringRuleWithVAD struct {
-	capAwareTraitLoweringRule
-}
-
-func (r capAwareTraitLoweringRuleWithVAD) ValidateAndApplyDefaults(rendering map[string]any) (map[string]any, error) {
-	return rendering, nil
-}
-
-func TestRegisterTraitLowering_PanicsIfCapabilityAwareWithoutVAD(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	mustPanicContaining(t, "implements CapabilityAware but not ValidateAndApplyDefaults", func() {
-		tr.RegisterTraitLowering(capAwareTraitLoweringRule{typ: "reserving-trait"})
-	})
-}
-
-func TestRegisterTraitLowering_CapabilityAwareWithVAD_OK(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	r := capAwareTraitLoweringRuleWithVAD{capAwareTraitLoweringRule{typ: "reserving-trait"}}
-	tr.RegisterTraitLowering(r)
-	if _, ok := tr.traitLoweringRules["reserving-trait"]; !ok {
-		t.Fatal("expected the rule to be registered")
-	}
-}
-
-// TestLower_StrictCapabilities_MissingDefinitionRejected is the round-7 Codex
-// regression test (lowering.go:815): applyTraits (transform.go) errors, under
-// SetStrictCapabilities(true), when a custom (non-built-in) trait's capability
-// rendering resolved in the profile but no CapabilityDefinition was loaded for it —
-// but a TraitLoweringRule dispatch never runs through applyTraits, so it had no
-// equivalent check and silently accepted the same situation. Register a custom
-// CapabilityAware TraitLoweringRule, resolve its capability via the profile, enable
-// strict mode, and load no CapabilityDefinition for the type: expect a rejection, not
-// a silent merge.
-func TestLower_StrictCapabilities_MissingDefinitionRejected(t *testing.T) {
-	traitRule := capAwareTraitLoweringRuleWithVAD{capAwareTraitLoweringRule{typ: "needs-cap"}}
-
-	tr := NewTransformer(
-		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-		nil,
-	)
-	tr.RegisterTraitLowering(traitRule)
-	tr.SetStrictCapabilities(true)
-	// Deliberately no SetCapabilityDefs call: no CapabilityDefinition is loaded for
-	// "needs-cap", the exact gap this test proves is now rejected.
-
-	comp := Component{
-		Name:   "web",
-		Type:   "webservice",
-		Traits: []Trait{{Type: "needs-cap", Properties: map[string]any{}}},
-	}
-	app := makeApp("myapp", comp)
-	app.APIVersion = SupportedAPIVersion
-	app.Kind = terminalDocumentKind
-
-	caps := map[string]CapabilityBinding{
-		"needs-cap": {Rendering: map[string]any{"key": "value"}},
-	}
-
-	_, err := tr.lower(app, TransformContext{Capabilities: caps})
-	if err == nil {
-		t.Fatal("expected a strict-capabilities rejection for a custom trait with no loaded CapabilityDefinition")
-	}
-	if !strings.Contains(err.Error(), "no CapabilityDefinition found for custom trait") {
-		t.Fatalf("expected a missing-CapabilityDefinition error, got: %v", err)
-	}
-}
-
-// --- Pipeline: PolicyResult.ConsumedCapabilities, lowering path (go-kure/launcher#290) ---
-
-// consumedCapNoopEndpointHandler is a trivial no-op TraitHandler for "endpoint" —
-// capAwareTraitLoweringRule.LowerTrait unconditionally emits a terminal
-// {Type: "endpoint"} trait, so applyTraits needs a registered handler for it or
-// TransformWithPolicy fails with "no handler for Trait Kind" before ever
-// returning a PolicyResult.
-type consumedCapNoopEndpointHandler struct{}
-
-func (h *consumedCapNoopEndpointHandler) CanHandle(t string) bool { return t == "endpoint" }
-func (h *consumedCapNoopEndpointHandler) Apply(_ *Trait, _ *stack.Application, _ *stack.Bundle) error {
-	return nil
-}
-
-// TestConsumedCapabilities_LoweringPath proves ctx.consumedCapabilities is
-// genuinely shared across both resolveCapability call sites: the pre-lowering
-// "needs-cap" trait is resolved inside lowerDocumentBody, not a private copy.
-func TestConsumedCapabilities_LoweringPath(t *testing.T) {
-	traitRule := capAwareTraitLoweringRuleWithVAD{capAwareTraitLoweringRule{typ: "needs-cap"}}
-
-	tr := NewTransformer(
-		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-		map[string]TraitHandler{"endpoint": &consumedCapNoopEndpointHandler{}},
-	)
-	tr.RegisterTraitLowering(traitRule)
-
-	comp := Component{
-		Name:   "web",
-		Type:   "webservice",
-		Traits: []Trait{{Type: "needs-cap", Properties: map[string]any{}}},
-	}
-	app := makeApp("myapp", comp)
-	app.APIVersion = SupportedAPIVersion
-	app.Kind = terminalDocumentKind
-
-	caps := map[string]CapabilityBinding{
-		"needs-cap": {Rendering: map[string]any{"key": "value"}},
-		"endpoint":  {Rendering: map[string]any{"host": "example.com"}},
-	}
-
-	_, result, err := tr.TransformWithPolicy(app, TransformContext{Capabilities: caps})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	found := false
-	for _, k := range result.ConsumedCapabilities {
-		if k == "needs-cap" {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("expected %q in ConsumedCapabilities, got %v", "needs-cap", result.ConsumedCapabilities)
-	}
-}
-
-// TestConsumedCapabilities_LoweringPath_SealedNotDoubleCounted is the
-// sealed-trait companion to TestConsumedCapabilities_LoweringPath: the terminal
-// "endpoint" trait carries sealed = true, so applyTraits must skip
-// resolveCapability for it even though a matching "endpoint" capability exists —
-// guards against applyTraits' !trait.sealed check regressing into
-// double-invoking resolveCapability.
-func TestConsumedCapabilities_LoweringPath_SealedNotDoubleCounted(t *testing.T) {
-	traitRule := capAwareTraitLoweringRuleWithVAD{capAwareTraitLoweringRule{typ: "needs-cap"}}
-
-	tr := NewTransformer(
-		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-		map[string]TraitHandler{"endpoint": &consumedCapNoopEndpointHandler{}},
-	)
-	tr.RegisterTraitLowering(traitRule)
-
-	comp := Component{
-		Name:   "web",
-		Type:   "webservice",
-		Traits: []Trait{{Type: "needs-cap", Properties: map[string]any{}}},
-	}
-	app := makeApp("myapp", comp)
-	app.APIVersion = SupportedAPIVersion
-	app.Kind = terminalDocumentKind
-
-	caps := map[string]CapabilityBinding{
-		"needs-cap": {Rendering: map[string]any{"key": "value"}},
-		"endpoint":  {Rendering: map[string]any{"host": "example.com"}},
-	}
-
-	_, result, err := tr.TransformWithPolicy(app, TransformContext{Capabilities: caps})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	for _, k := range result.ConsumedCapabilities {
-		if k == "endpoint" {
-			t.Errorf(`expected sealed "endpoint" trait to NOT be recorded, got %v`, result.ConsumedCapabilities)
-		}
-	}
-}
-
 // TestLowerableTypes_ExcludesRawRegisteredKinds proves the other half of the mutual
 // exclusion: a raw-registered kind has no LowerableTypes entry, so ParseWithExtraTypes
 // can never be pointed at it and the in-transform parse gate cannot admit it.
@@ -1013,84 +813,6 @@ func TestLower_DepthExceeded_NamesTheDocument(t *testing.T) {
 	}
 }
 
-// --- G1: sealed traits must not be re-merged with capability rendering ------
-
-// twoStageTraitRule is a TraitLoweringRule that claims fromType and emits a trait of
-// toType, optionally capturing the trait it actually received so a test can assert
-// whether capability rendering was merged into it.
-type twoStageTraitRule struct {
-	fromType, toType string
-	emitProperties   map[string]any
-	captured         *Trait
-}
-
-func (r *twoStageTraitRule) TraitType() string { return r.fromType }
-
-func (r *twoStageTraitRule) LowerTrait(trait *Trait, lctx LoweringContext) (LoweringResult, error) {
-	if r.captured != nil {
-		*r.captured = *trait
-	}
-	return LoweringResult{Traits: []Trait{{Type: r.toType, Properties: r.emitProperties}}}, nil
-}
-
-// TestLower_SealedTrait_NotReMergedWithCapabilityRendering is the regression test for
-// G1 (Codex-bot wave 2): the trait-lowering-rule dispatch path in lowering.go merged
-// capability rendering into a trait's Properties unconditionally, even when that trait
-// had already been sealed by an earlier lowering round — violating the same D5
-// information-closure invariant applyTraits (transform.go) already enforces for a
-// dispatchable TraitHandler. A first rule emits a sealed trait of a type a SECOND rule
-// claims; a capability is registered for that second type. The second rule must
-// receive the trait's ORIGINAL properties, never capability-rendering-merged a second
-// time.
-func TestLower_SealedTrait_NotReMergedWithCapabilityRendering(t *testing.T) {
-	var captured Trait
-	stage1 := &twoStageTraitRule{
-		fromType:       "stage1",
-		toType:         "stage2",
-		emitProperties: map[string]any{"orig": "value"},
-	}
-	stage2 := &twoStageTraitRule{
-		fromType:       "stage2",
-		toType:         "final",
-		emitProperties: map[string]any{},
-		captured:       &captured,
-	}
-
-	tr := NewTransformer(
-		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-		map[string]TraitHandler{"final": &stubTraitHandler{typ: "final"}},
-	)
-	tr.RegisterTraitLowering(stage1)
-	tr.RegisterTraitLowering(stage2)
-
-	comp := Component{
-		Name:   "web",
-		Type:   "webservice",
-		Traits: []Trait{{Type: "stage1", Properties: map[string]any{}}},
-	}
-	app := makeApp("myapp", comp)
-	app.APIVersion = SupportedAPIVersion
-	app.Kind = terminalDocumentKind
-
-	caps := map[string]CapabilityBinding{
-		"stage2": {Rendering: map[string]any{"injected": "leaked"}},
-	}
-
-	if _, err := tr.lower(app, TransformContext{Capabilities: caps}); err != nil {
-		t.Fatalf("lower: %v", err)
-	}
-
-	if _, leaked := captured.Properties["injected"]; leaked {
-		t.Fatalf("stage2 rule received capability-rendering-merged properties on a sealed trait: %+v", captured.Properties)
-	}
-	if got, want := captured.Properties["orig"], "value"; got != want {
-		t.Fatalf(`stage2 rule's captured trait.Properties["orig"] = %v, want %v`, got, want)
-	}
-	if !captured.sealed {
-		t.Fatal("expected the trait passed to stage2 to be sealed=true (emitted by stage1's lowering round)")
-	}
-}
-
 // componentWithNestedTraitRule is a component-position rule that emits a Component
 // carrying an already-populated nested Trait — the shape a real rule uses when it
 // hard-codes a terminal trait's final properties into the component it constructs,
@@ -1114,11 +836,10 @@ func (r componentWithNestedTraitRule) LowerComponent(comp *Component, lctx Lower
 // round-5 Codex finding (lowering.go:712): a component-position rule cannot set the
 // unexported Trait.sealed field itself (different package), so a terminal trait it
 // hard-codes into an emitted component was, before this fix, indistinguishable from
-// an authored one — leaving it to pick up a second, redundant capability-rendering
-// merge in applyTraits (transform.go) if no TraitLoweringRule ever claims its type.
-// Proves the engine now seals it itself, at emission, exactly as it already does for
-// a trait a TraitLoweringRule returns directly (TestLower_SealedTrait_
-// NotReMergedWithCapabilityRendering above).
+// an authored one and held to what only an authored trait is, if no
+// TraitLoweringRule ever claims its type. Proves the engine now seals it itself, at
+// emission, exactly as it already does for a trait a TraitLoweringRule returns
+// directly.
 func TestLower_NestedTraitInEmittedComponent_IsSealed(t *testing.T) {
 	tr := NewTransformer(
 		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
@@ -1183,8 +904,7 @@ func (r documentWithNestedTraitRule) LowerDocument(doc *Application, lctx Loweri
 // regression test (lowering.go:717): a DocumentLoweringRule emits a whole
 // *Application, and — before this fix — only the document itself got an origin
 // stamp; a terminal trait the rule hard-coded into one of the document's components
-// was left unsealed, indistinguishable from an authored one, and would pick up a
-// second, redundant capability-rendering merge in applyTraits (transform.go) if no
+// was left unsealed, indistinguishable from an authored one, if no
 // TraitLoweringRule ever claimed its type. Proves the engine now seals it at
 // document-rule emission too, exactly as TestLower_NestedTraitInEmittedComponent_
 // IsSealed above proves for component-position emission.
@@ -1226,8 +946,7 @@ func TestLower_NestedTraitInDocumentRuleOutput_IsSealed(t *testing.T) {
 }
 
 // requiredSchemaTraitHandler is a terminal TraitHandler that also declares a
-// PropertySchema with a required field — one the platform's own capability
-// rendering is meant to supply later, in applyTraits, never authored directly.
+// PropertySchema with a required field.
 type requiredSchemaTraitHandler struct {
 	stubTraitHandler
 }
@@ -1264,12 +983,10 @@ func (r forwardingDocRule) LowerDocument(doc *Application, lctx LoweringContext)
 // emission validation for forwarded traits"): validateEmittedDocument validated
 // every nested trait against its handler's full PropertySchema before
 // sealNestedTraitsInDocument had determined which traits were forwarded from an
-// authored component rather than freshly synthesized by the rule. A forwarded
-// trait has not gone through capability rendering yet, so a property capability
-// rendering is meant to supply later is legitimately absent at this point — the
-// premature check rejected it with a spurious "is required" error. Proves lower()
-// now succeeds: the forwarded trait is validated only by the forwarding-aware pass
-// (sealNestedTraitsInDocument -> sealNestedTraits), which correctly exempts it.
+// authored component rather than freshly synthesized by the rule, so an authored
+// trait was held to what only an emitted one is. The forwarded trait is validated
+// only by the forwarding-aware pass (sealNestedTraitsInDocument ->
+// sealNestedTraits), which exempts it.
 func TestLower_DocumentRuleEmission_DoesNotPrematurelyValidateForwardedTrait(t *testing.T) {
 	tr := NewTransformer(
 		nil,
@@ -1526,42 +1243,26 @@ func (r forwardingComponentRule) LowerComponent(comp *Component, lctx LoweringCo
 // TestLower_ForwardedAuthoredTrait_NotSealed is the round-7 Codex regression test
 // (lowering.go:945): a component-position rule that preserves attached authored
 // traits via `Traits: comp.Traits` must not have those traits swept up by
-// sealEmittedNestedTraits. Sealing skips ALL capability processing — both the
-// engine's own CapabilityAware/ErrMissingCapability check here (lowering.go) and
-// applyTraits' capability-rendering merge (transform.go) — so a forwarded
-// CapabilityAware trait such as expose would silently never receive its
-// ClusterProfile rendering or its required-capability enforcement.
-//
-// Proof: register the forwarded trait's Trait Kind against a CapabilityAware
-// TraitLoweringRule with no matching capability in the context. Before the fix, the
-// forwarded trait is sealed at round 0, so round 1's CapabilityRequired check is
-// skipped entirely and lower() succeeds. After the fix, the trait is left unsealed,
-// the check runs, and lower() fails with ErrMissingCapability.
+// sealEmittedNestedTraits. A sealed trait is exempt from what an authored one is
+// held to.
 func TestLower_ForwardedAuthoredTrait_NotSealed(t *testing.T) {
-	traitRule := capAwareTraitLoweringRuleWithVAD{capAwareTraitLoweringRule{typ: "needs-cap"}}
-
-	tr := NewTransformer(
-		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-		nil,
-	)
+	tr := NewTransformer(nil, nil)
 	tr.RegisterComponentLowering(forwardingComponentRule{fromType: "wrapper", toType: "webservice"})
-	tr.RegisterTraitLowering(traitRule)
 
-	comp := Component{
+	app := makeApp("myapp", Component{
 		Name:   "app",
 		Type:   "wrapper",
-		Traits: []Trait{{Type: "needs-cap", Properties: map[string]any{}}},
-	}
-	app := makeApp("myapp", comp)
+		Traits: []Trait{{Type: "configmap", Properties: map[string]any{"k": "v"}}},
+	})
 	app.APIVersion = SupportedAPIVersion
 	app.Kind = terminalDocumentKind
 
-	_, err := tr.lower(app, TransformContext{}) // no capabilities registered
-	if err == nil {
-		t.Fatal("expected ErrMissingCapability: a forwarded authored trait must still undergo normal capability enforcement, not be silently sealed past it")
+	settled, err := tr.lower(app, TransformContext{})
+	if err != nil {
+		t.Fatalf("lower: %v", err)
 	}
-	if !stderrors.Is(err, ErrMissingCapability) {
-		t.Fatalf("expected ErrMissingCapability, got: %v", err)
+	if got := settled[0].Spec.Components[0].Traits[0]; got.sealed || got.forwardedFrom != nil {
+		t.Errorf("forwarded trait = %+v, want unsealed with no forwarding mark", got)
 	}
 }
 
@@ -1591,34 +1292,6 @@ func (r prependingForwardingComponentRule) LowerComponent(comp *Component, lctx 
 		Properties: map[string]any{"image": "nginx"},
 		Traits:     traits,
 	}}}, nil
-}
-
-// TestLower_ForwardedTraitCopy_NotSealed extends TestLower_ForwardedAuthoredTrait_NotSealed
-// to a rule that forwards the authored traits by value inside a new slice
-// (prependingForwardingComponentRule). Pointer identity alone cannot see those
-// copies, so before forwardableTraits/Trait.forwardedFrom they were sealed as
-// synthesized, and a forwarded CapabilityAware trait silently skipped its
-// required-capability check.
-func TestLower_ForwardedTraitCopy_NotSealed(t *testing.T) {
-	tr := NewTransformer(
-		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-		nil,
-	)
-	tr.RegisterComponentLowering(prependingForwardingComponentRule{fromType: "wrapper", toType: "webservice"})
-	tr.RegisterTraitLowering(capAwareTraitLoweringRuleWithVAD{capAwareTraitLoweringRule{typ: "needs-cap"}})
-
-	app := makeApp("myapp", Component{
-		Name:   "app",
-		Type:   "wrapper",
-		Traits: []Trait{{Type: "needs-cap", Properties: map[string]any{}}},
-	})
-	app.APIVersion = SupportedAPIVersion
-	app.Kind = terminalDocumentKind
-
-	_, err := tr.lower(app, TransformContext{}) // no capabilities registered
-	if !stderrors.Is(err, ErrMissingCapability) {
-		t.Fatalf("expected ErrMissingCapability for the forwarded copy, got: %v", err)
-	}
 }
 
 // TestLower_ForwardedTraitCopy_SealsOnlySynthesized pins the classification itself:

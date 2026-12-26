@@ -11,7 +11,7 @@ import (
 
 // The library path `kurel build` takes, in order: register the builtins and
 // declare their type identities, parse the Application and the ClusterProfile,
-// evaluate the profile, validate the authored properties, transform, generate,
+// validate the authored properties, transform, generate,
 // and check the generated objects against each other. A bare Transform skips
 // the validation and the collision check. The site's library quickstart quotes
 // this function, so change the two together.
@@ -53,7 +53,7 @@ spec: {}
 		log.Fatal(err)
 	}
 
-	// Parse the two inputs and evaluate the profile.
+	// Parse the two inputs.
 	app, err := oam.ParseWithExtraTypes(appYAML, nil, t.LowerableTypes())
 	if err != nil {
 		log.Fatal(err)
@@ -62,26 +62,20 @@ spec: {}
 	if err != nil {
 		log.Fatal(err)
 	}
-	evaluated, err := t.EvaluateProfile(profile)
-	if err != nil {
-		log.Fatal(err)
-	}
-
 	// Validate the authored properties. Transform takes the copy this returns.
 	var target *oam.KubernetesVersion
-	if v, ok := evaluated.Spec.TargetVersion(); ok {
+	if v, ok := profile.Spec.TargetVersion(); ok {
 		target = &v
 	}
-	validated, err := t.ValidateAuthoredPropertiesForTarget(app, evaluated.Spec.Capabilities, target)
+	validated, err := t.ValidateAuthoredPropertiesForTarget(app, target)
 	if err != nil {
 		log.Fatal(err)
 	}
 
 	// Transform, generate the objects and check them against each other.
 	cluster, err := t.Transform(validated, oam.TransformContext{
-		ClusterID:    "local",
-		Capabilities: evaluated.Spec.Capabilities,
-		Classes:      evaluated.Spec.Classes,
+		ClusterID: "local",
+		Classes:   profile.Spec.Classes,
 	})
 	if err != nil {
 		log.Fatal(err)

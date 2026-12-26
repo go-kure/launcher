@@ -87,7 +87,7 @@ func TestParseWithExtraTypes_PositionIsolation(t *testing.T) {
 // --- C4b: additive, not a replacement --------------------------------------
 
 // TestParseWithExtraTypes_CapabilityAndLoweringTraitTypesCombine proves the two trait
-// channels stack: a CapabilityDefinition-supplied type and a lowering-claimed type are
+// channels stack: a caller-supplied type and a lowering-claimed type are
 // both accepted in one document, and dropping either one re-rejects that half.
 func TestParseWithExtraTypes_CapabilityAndLoweringTraitTypesCombine(t *testing.T) {
 	const doc = `apiVersion: launcher.gokure.dev/v1alpha1

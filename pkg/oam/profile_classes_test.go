@@ -134,7 +134,6 @@ func TestParseClusterProfile_Refusals(t *testing.T) {
 		{"null source", "metrics: {trafficFrom: [{namespace: a}, null]}", "spec", nullRefusal},
 		{"null fact name", "facts: {null: production}", "spec", nullRefusal},
 		{"null custom fact", "facts: {custom: {a: null}}", "spec", nullRefusal},
-		{"null under an alias", "capabilities: {expose: {rendering: {a: &none null}}}\napis: [*none]", "spec", nullRefusal},
 		{"null under a merge key", "classes: [{<<: {tls: null}, name: a, type: " + scType + "}]", "spec", nullRefusal},
 		{"null fact name under a merge key", "facts: {<<: {null: production}}", "spec", nullRefusal},
 		{"null key over an unhashable merge key", "facts:\n  null:\n    1: x\n    <<:\n      ? [a]\n      : b", "spec", nullRefusal},

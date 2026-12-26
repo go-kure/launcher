@@ -12,14 +12,12 @@ import (
 // object, not a copy.
 func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 	carried := map[string]bool{
-		"Capabilities":         true,
-		"consumedCapabilities": true,
-		"imageLevel":           true,
-		"sourceLevel":          true,
-		"reservedKeys":         true,
-		"Classes":              true,
-		"classResolutions":     true,
-		"warn":                 true,
+		"imageLevel":       true,
+		"sourceLevel":      true,
+		"reservedKeys":     true,
+		"Classes":          true,
+		"classResolutions": true,
+		"warn":             true,
 	}
 	notRead := map[string]string{
 		"ClusterID":                "generation input; LoweringContext has no accessor for it",
@@ -81,7 +79,6 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 
 	// Each carried field arrives with its own value. Reflection cannot set an
 	// unexported field, so the values are set directly.
-	consumed := map[string]struct{}{}
 	reserved, err := parseReservedMetadataKeys([]string{"platform.example/"})
 	if err != nil {
 		t.Fatalf("parsing the reserved keys: %v", err)
@@ -89,28 +86,18 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 	var resolutions []ClassResolution
 	var lines []string
 	ctx := TransformContext{
-		classResolutions:     &resolutions,
-		warn:                 func(line string) { lines = append(lines, line) },
-		Capabilities:         map[string]CapabilityBinding{"cap": {Rendering: map[string]any{"k": "v"}}},
-		consumedCapabilities: consumed,
-		imageLevel:           ImageLevelDigest,
-		sourceLevel:          ImageLevelVersion,
-		reservedKeys:         reserved,
-		Classes:              []ClusterClass{{Name: "standard", Type: storageClassKind, Default: true}},
+		classResolutions: &resolutions,
+		warn:             func(line string) { lines = append(lines, line) },
+		imageLevel:       ImageLevelDigest,
+		sourceLevel:      ImageLevelVersion,
+		reservedKeys:     reserved,
+		Classes:          []ClusterClass{{Name: "standard", Type: storageClassKind, Default: true}},
 	}
 	lctx := ctx.loweringContext()
 	if got, ok := lctx.DefaultStorageClass("storageClassName"); !ok || got != "standard" {
 		t.Errorf("Classes not carried: DefaultStorageClass = %q, %v", got, ok)
 	}
 
-	binding, ok := lctx.Capability("cap")
-	if !ok || binding.Rendering["k"] != "v" {
-		t.Errorf("Capabilities not carried: Capability(cap) = %v, %v", binding, ok)
-	}
-	// The consumed set is the same map: a copy would lose every read a rule makes.
-	if _, ok := consumed["cap"]; !ok {
-		t.Error("consumedCapabilities not carried as the same map: a read through the context did not reach it")
-	}
 	if got := lctx.ImageLevel(); got != ImageLevelDigest {
 		t.Errorf("imageLevel not carried: got %q, want %q", got, ImageLevelDigest)
 	}

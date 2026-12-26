@@ -266,7 +266,7 @@ func TestValidateAuthoredPropertiesForTarget_ValueGates(t *testing.T) {
 	}
 
 	t.Run("gated value below the release", func(t *testing.T) {
-		_, err := newTransformer("EnvFiles").ValidateAuthoredPropertiesForTarget(newApp("on"), nil, &KubernetesVersion{1, 34})
+		_, err := newTransformer("EnvFiles").ValidateAuthoredPropertiesForTarget(newApp("on"), &KubernetesVersion{1, 34})
 		if err == nil {
 			t.Fatal("a value gated on EnvFiles must be refused at 1.34")
 		}
@@ -278,30 +278,30 @@ func TestValidateAuthoredPropertiesForTarget_ValueGates(t *testing.T) {
 	})
 	t.Run("gated value at the release and with no version", func(t *testing.T) {
 		tr := newTransformer("EnvFiles")
-		if _, err := tr.ValidateAuthoredPropertiesForTarget(newApp("on"), nil, &KubernetesVersion{1, 35}); err != nil {
+		if _, err := tr.ValidateAuthoredPropertiesForTarget(newApp("on"), &KubernetesVersion{1, 35}); err != nil {
 			t.Errorf("at 1.35: want accepted, got %v", err)
 		}
-		if _, err := tr.ValidateAuthoredPropertiesForTarget(newApp("on"), nil, nil); err != nil {
+		if _, err := tr.ValidateAuthoredPropertiesForTarget(newApp("on"), nil); err != nil {
 			t.Errorf("no version stated: want accepted, got %v", err)
 		}
 	})
 	t.Run("sibling value is never refused", func(t *testing.T) {
-		if _, err := newTransformer("EnvFiles").ValidateAuthoredPropertiesForTarget(newApp("off"), nil, &KubernetesVersion{1, 1}); err != nil {
+		if _, err := newTransformer("EnvFiles").ValidateAuthoredPropertiesForTarget(newApp("off"), &KubernetesVersion{1, 1}); err != nil {
 			t.Errorf("an ungated value must pass any version, got %v", err)
 		}
 	})
 	t.Run("unknown gate", func(t *testing.T) {
 		tr := newTransformer("NoSuchGate")
-		_, err := tr.ValidateAuthoredPropertiesForTarget(newApp("on"), nil, &KubernetesVersion{1, 40})
+		_, err := tr.ValidateAuthoredPropertiesForTarget(newApp("on"), &KubernetesVersion{1, 40})
 		if err == nil || !strings.Contains(err.Error(), "NoSuchGate") {
 			t.Errorf("a value gate the table lacks must be an error naming it, got %v", err)
 		}
-		if _, err := tr.ValidateAuthoredPropertiesForTarget(newApp("on"), nil, nil); err != nil {
+		if _, err := tr.ValidateAuthoredPropertiesForTarget(newApp("on"), nil); err != nil {
 			t.Errorf("no version stated: nothing is consulted, got %v", err)
 		}
 	})
 	t.Run("wrong shape is not this pass's business", func(t *testing.T) {
-		if _, err := newTransformer("EnvFiles").ValidateAuthoredPropertiesForTarget(newApp(7), nil, &KubernetesVersion{1, 34}); err != nil && strings.Contains(err.Error(), "EnvFiles") {
+		if _, err := newTransformer("EnvFiles").ValidateAuthoredPropertiesForTarget(newApp(7), &KubernetesVersion{1, 34}); err != nil && strings.Contains(err.Error(), "EnvFiles") {
 			t.Errorf("a non-string value must not trip a value gate, got %v", err)
 		}
 	})
@@ -355,7 +355,7 @@ func TestValidateAuthoredPropertiesForTarget_Policies(t *testing.T) {
 		t.Run(name+"/below the release", func(t *testing.T) {
 			tr := NewTransformer(nil, nil)
 			register(tr, "EnvFiles")
-			_, err := tr.ValidateAuthoredPropertiesForTarget(newApp(), nil, &KubernetesVersion{1, 34})
+			_, err := tr.ValidateAuthoredPropertiesForTarget(newApp(), &KubernetesVersion{1, 34})
 			if err == nil {
 				t.Fatal("a policy property gated on EnvFiles must be refused at 1.34")
 			}
@@ -369,10 +369,10 @@ func TestValidateAuthoredPropertiesForTarget_Policies(t *testing.T) {
 		t.Run(name+"/at the release and with no version", func(t *testing.T) {
 			tr := NewTransformer(nil, nil)
 			register(tr, "EnvFiles")
-			if _, err := tr.ValidateAuthoredPropertiesForTarget(newApp(), nil, &KubernetesVersion{1, 35}); err != nil {
+			if _, err := tr.ValidateAuthoredPropertiesForTarget(newApp(), &KubernetesVersion{1, 35}); err != nil {
 				t.Errorf("at 1.35: want accepted, got %v", err)
 			}
-			if _, err := tr.ValidateAuthoredPropertiesForTarget(newApp(), nil, nil); err != nil {
+			if _, err := tr.ValidateAuthoredPropertiesForTarget(newApp(), nil); err != nil {
 				t.Errorf("no version stated: want accepted, got %v", err)
 			}
 		})
@@ -380,11 +380,11 @@ func TestValidateAuthoredPropertiesForTarget_Policies(t *testing.T) {
 		t.Run(name+"/unknown gate", func(t *testing.T) {
 			tr := NewTransformer(nil, nil)
 			register(tr, "NoSuchGate")
-			_, err := tr.ValidateAuthoredPropertiesForTarget(newApp(), nil, &KubernetesVersion{1, 40})
+			_, err := tr.ValidateAuthoredPropertiesForTarget(newApp(), &KubernetesVersion{1, 40})
 			if err == nil || !strings.Contains(err.Error(), "NoSuchGate") {
 				t.Errorf("an unknown gate on a policy must be an error naming it, got %v", err)
 			}
-			if _, err := tr.ValidateAuthoredPropertiesForTarget(newApp(), nil, nil); err != nil {
+			if _, err := tr.ValidateAuthoredPropertiesForTarget(newApp(), nil); err != nil {
 				t.Errorf("no version stated: no gate is consulted, got %v", err)
 			}
 		})

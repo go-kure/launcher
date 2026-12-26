@@ -70,23 +70,6 @@ func TestClusterProfile_FeatureGates(t *testing.T) {
 	})
 }
 
-// TestEvaluateProfile_KeepsFeatureGates: evaluating a profile returns its
-// featureGates, so the build reads them from the evaluated profile as it reads the
-// version.
-func TestEvaluateProfile_KeepsFeatureGates(t *testing.T) {
-	p, err := parseProfileSpec("  kubernetesVersion: \"1.34\"\n  featureGates:\n    EnvFiles: true\n  capabilities:\n    nothing: {}\n")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := NewTransformer(nil, nil).EvaluateProfile(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !got.Spec.FeatureGates["EnvFiles"] {
-		t.Errorf("evaluated FeatureGates = %v, want EnvFiles true", got.Spec.FeatureGates)
-	}
-}
-
 // TestValidateAuthoredPropertiesForTargetWithGates: an override wins over the
 // release in both directions, for a gated property and for a gated value, and no
 // override is the existing check.
@@ -115,12 +98,12 @@ func TestValidateAuthoredPropertiesForTargetWithGates(t *testing.T) {
 	on, off := map[string]bool{"EnvFiles": true}, map[string]bool{"EnvFiles": false}
 
 	t.Run("override on, below the release", func(t *testing.T) {
-		if _, err := gatedTransformer("EnvFiles").ValidateAuthoredPropertiesForTargetWithGates(gatedApp(), nil, v134, on); err != nil {
+		if _, err := gatedTransformer("EnvFiles").ValidateAuthoredPropertiesForTargetWithGates(gatedApp(), v134, on); err != nil {
 			t.Errorf("a gate set on must accept the field at 1.34, got %v", err)
 		}
 	})
 	t.Run("override off, above the release", func(t *testing.T) {
-		_, err := gatedTransformer("EnvFiles").ValidateAuthoredPropertiesForTargetWithGates(gatedApp(), nil, v136, off)
+		_, err := gatedTransformer("EnvFiles").ValidateAuthoredPropertiesForTargetWithGates(gatedApp(), v136, off)
 		if err == nil {
 			t.Fatal("a gate set off must refuse the field at 1.36")
 		}
@@ -134,35 +117,35 @@ func TestValidateAuthoredPropertiesForTargetWithGates(t *testing.T) {
 		}
 	})
 	t.Run("an override of another gate changes nothing", func(t *testing.T) {
-		_, err := gatedTransformer("EnvFiles").ValidateAuthoredPropertiesForTargetWithGates(gatedApp(), nil, v134, map[string]bool{"HostnameOverride": true})
+		_, err := gatedTransformer("EnvFiles").ValidateAuthoredPropertiesForTargetWithGates(gatedApp(), v134, map[string]bool{"HostnameOverride": true})
 		if err == nil || !strings.Contains(err.Error(), "kubernetesVersion is 1.34") {
 			t.Errorf("got %v, want the unchanged version refusal", err)
 		}
 	})
 	t.Run("no override is the existing check, byte for byte", func(t *testing.T) {
 		tr := gatedTransformer("EnvFiles")
-		_, want := tr.ValidateAuthoredPropertiesForTarget(gatedApp(), nil, v134)
-		_, got := tr.ValidateAuthoredPropertiesForTargetWithGates(gatedApp(), nil, v134, nil)
+		_, want := tr.ValidateAuthoredPropertiesForTarget(gatedApp(), v134)
+		_, got := tr.ValidateAuthoredPropertiesForTargetWithGates(gatedApp(), v134, nil)
 		if want == nil || got == nil || got.Error() != want.Error() {
 			t.Errorf("with nil gates: got %v, want %v", got, want)
 		}
-		_, got = tr.ValidateAuthoredPropertiesForTargetWithGates(gatedApp(), nil, v134, map[string]bool{})
+		_, got = tr.ValidateAuthoredPropertiesForTargetWithGates(gatedApp(), v134, map[string]bool{})
 		if got == nil || got.Error() != want.Error() {
 			t.Errorf("with empty gates: got %v, want %v", got, want)
 		}
 	})
 	t.Run("a gated value", func(t *testing.T) {
 		tr := valueTransformer("EnvFiles")
-		if _, err := tr.ValidateAuthoredPropertiesForTargetWithGates(valueApp(), nil, v134, on); err != nil {
+		if _, err := tr.ValidateAuthoredPropertiesForTargetWithGates(valueApp(), v134, on); err != nil {
 			t.Errorf("a value gate set on must accept the value at 1.34, got %v", err)
 		}
-		_, err := tr.ValidateAuthoredPropertiesForTargetWithGates(valueApp(), nil, v136, off)
+		_, err := tr.ValidateAuthoredPropertiesForTargetWithGates(valueApp(), v136, off)
 		if err == nil || !strings.Contains(err.Error(), `value "on"`) || !strings.Contains(err.Error(), "spec.featureGates") {
 			t.Errorf("a value gate set off must refuse the value naming spec.featureGates, got %v", err)
 		}
 	})
 	t.Run("no version, nothing is checked", func(t *testing.T) {
-		if _, err := gatedTransformer("EnvFiles").ValidateAuthoredPropertiesForTargetWithGates(gatedApp(), nil, nil, off); err != nil {
+		if _, err := gatedTransformer("EnvFiles").ValidateAuthoredPropertiesForTargetWithGates(gatedApp(), nil, off); err != nil {
 			t.Errorf("no version stated: nothing is consulted, got %v", err)
 		}
 	})

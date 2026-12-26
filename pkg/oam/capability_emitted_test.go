@@ -2,6 +2,7 @@ package oam
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -401,11 +402,10 @@ func listTransformer(t *testing.T, only, normal map[string]string, extra ...stri
 func wantIdentityOnlyRefusal(t *testing.T, err error, entry string, names []string, absent ...string) {
 	t.Helper()
 	wantTraitCapabilityRefusal(t, err)
-	var ce *CapabilityError
-	if !errors.As(err, &ce) || ce.Capability != entry {
-		t.Fatalf("want a CapabilityError for %q, got %v", entry, err)
-	}
 	msg, at := err.Error(), 0
+	if !strings.Contains(msg, strconv.Quote(entry)) {
+		t.Fatalf("the refusal should name the entry %q: %v", entry, err)
+	}
 	if !strings.Contains(msg, "identity-only") {
 		t.Fatalf("the refusal should say the type is identity-only: %v", err)
 	}

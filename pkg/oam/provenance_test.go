@@ -3,6 +3,7 @@ package oam
 import (
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -52,14 +53,67 @@ type provRetained struct {
 
 func (*provRetained) Generate(*stack.Application) ([]*client.Object, error) { return nil, nil }
 
-// provStoreHandler takes "class" from the "store" capability, as a top-level fill.
+// provStoreHandler fills "class" with the default StorageClass class, as a
+// component's class filler does.
 type provStoreHandler struct {
 	provComponentHandler
 }
 
-func (provStoreHandler) CapabilityDefaults() (string, []string) { return "store", []string{"class"} }
 func (provStoreHandler) PropertySchema() map[string]PropertySchema {
 	return map[string]PropertySchema{"size": {Type: PropertyTypeString}, "class": {}}
+}
+
+func (provStoreHandler) FillClassDefaults(props map[string]any, lctx LoweringContext) (map[string]any, error) {
+	if props["class"] != nil {
+		return props, nil
+	}
+	name, ok := lctx.DefaultStorageClass("class")
+	if !ok {
+		return props, nil
+	}
+	filled := maps.Clone(props)
+	if filled == nil {
+		filled = map[string]any{}
+	}
+	filled["class"] = name
+	return filled, nil
+}
+
+// storeLoweringRule declares a schema, so the "store" component it emits counts as
+// synthesized.
+type storeLoweringRule struct{ props map[string]any }
+
+func (storeLoweringRule) ComponentType() string { return "store-rule" }
+
+func (storeLoweringRule) PropertySchema() map[string]PropertySchema {
+	return map[string]PropertySchema{}
+}
+
+func (r storeLoweringRule) LowerComponent(comp *Component, _ LoweringContext) (LoweringResult, error) {
+	return LoweringResult{Components: []Component{{Name: comp.Name, Type: "store", Properties: r.props}}}, nil
+}
+
+// claimSchema is a trait with a class property, which the engine resolves from
+// the Cluster Profile.
+func claimSchema() map[string]PropertySchema {
+	return map[string]PropertySchema{
+		"size":   {Type: PropertyTypeString},
+		"volume": {Type: PropertyTypeClass, Of: []string{storageClassKind}},
+	}
+}
+
+type provClaimHandler struct{ provTraitHandler }
+
+func (provClaimHandler) PropertySchema() map[string]PropertySchema { return claimSchema() }
+
+// provClaimRule is a trait lowering rule that is handed a resolved class and
+// passes it on.
+type provClaimRule struct{ fnTraitRule }
+
+func (provClaimRule) PropertySchema() map[string]PropertySchema { return claimSchema() }
+
+func provClasses() []ClusterClass {
+	return []ClusterClass{{Name: "platform", Type: storageClassKind, Default: true}}
 }
 
 type provTraitHandler struct {
@@ -86,6 +140,7 @@ func provTransformer(c *provCapture) *Transformer {
 		map[string]TraitHandler{
 			"endpoint": provTraitHandler{typ: "endpoint", c: c},
 			"publish":  provTraitHandler{typ: "publish", c: c},
+			"claim":    provClaimHandler{provTraitHandler{typ: "claim", c: c}},
 		})
 }
 
@@ -97,12 +152,10 @@ func provApp(components ...Component) *Application {
 }
 
 type provScenario struct {
-	name string
-	app  func() *Application
-	caps map[string]CapabilityBinding
+	name    string
+	app     func() *Application
+	classes []ClusterClass
 }
-
-func rend(m map[string]any) CapabilityBinding { return CapabilityBinding{Rendering: m} }
 
 func provScenarios() []provScenario {
 	return []provScenario{
@@ -111,75 +164,34 @@ func provScenarios() []provScenario {
 				Properties: map[string]any{"image": "nginx", "env": map[string]any{"A": "1"}},
 				Traits:     []Trait{{Type: "publish", Properties: map[string]any{"port": 80}}}})
 		}},
-		{name: "02-nested-override", app: func() *Application {
-			return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{},
-				Traits: []Trait{{Type: "endpoint", Properties: map[string]any{"tls": map[string]any{"enabled": false}}}}})
-		}, caps: map[string]CapabilityBinding{
-			"endpoint": rend(map[string]any{"tls": map[string]any{"enabled": true, "issuer": "letsencrypt"}}),
-		}},
-		{name: "03-null-over-rendered", app: func() *Application {
-			return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{},
-				Traits: []Trait{{Type: "endpoint", Properties: map[string]any{"host": nil, "path": "/"}}}})
-		}, caps: map[string]CapabilityBinding{
-			"endpoint": rend(map[string]any{"host": "example.com"}),
-		}},
-		{name: "04-list-replaces-list", app: func() *Application {
-			return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{},
-				Traits: []Trait{{Type: "publish", Properties: map[string]any{"ports": []any{8080}}}}})
-		}, caps: map[string]CapabilityBinding{
-			"publish": rend(map[string]any{"ports": []any{80, 443}}),
-		}},
-		{name: "05-scoped-and-bare-key", app: func() *Application {
-			return provApp(
-				Component{Name: "internal", Type: "web", Properties: map[string]any{},
-					Traits: []Trait{{Type: "endpoint", Properties: map[string]any{"scope": "internal"}}}},
-				Component{Name: "external", Type: "web", Properties: map[string]any{},
-					Traits: []Trait{{Type: "endpoint", Properties: map[string]any{"scope": "external"}}}})
-		}, caps: map[string]CapabilityBinding{
-			"endpoint.internal": rend(map[string]any{"class": "internal-nginx"}),
-			"endpoint":          rend(map[string]any{"class": "public-nginx"}),
-		}},
-		{name: "06-empty-rendering-and-no-binding", app: func() *Application {
-			return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{},
-				Traits: []Trait{
-					{Type: "publish", Properties: map[string]any{"port": 80, "opts": map[string]any{"a": 1}}},
-					{Type: "endpoint", Properties: map[string]any{"host": "h"}},
-				}})
-		}, caps: map[string]CapabilityBinding{"publish": rend(map[string]any{})}},
 		{name: "07-component-top-level-fill", app: func() *Application {
 			return provApp(
 				Component{Name: "filled", Type: "store", Properties: map[string]any{"size": "1Gi"}},
 				Component{Name: "kept", Type: "store", Properties: map[string]any{"size": "2Gi", "class": "mine"}},
 				Component{Name: "nulled", Type: "store", Properties: map[string]any{"class": nil}})
-		}, caps: map[string]CapabilityBinding{
-			"store": rend(map[string]any{"class": "platform", "extra": "never-copied"}),
-		}},
-		{name: "13-untouched-rendering-key-and-empty-object", app: func() *Application {
-			return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{},
-				Traits: []Trait{{Type: "endpoint", Properties: map[string]any{
-					"options": map[string]any{"enabled": true},
-					"labels":  map[string]any{},
-				}}}})
-		}, caps: map[string]CapabilityBinding{
-			"endpoint": rend(map[string]any{
-				"class":   "nginx",
-				"options": map[string]any{},
-				"labels":  map[string]any{},
-				"empty":   []any{},
-			}),
+		}, classes: provClasses()},
+		{name: "08-trait-class", app: func() *Application {
+			return provApp(
+				Component{Name: "defaulted", Type: "web", Properties: map[string]any{},
+					Traits: []Trait{{Type: "claim", Properties: map[string]any{"size": "1Gi"}}}},
+				Component{Name: "aliased", Type: "web", Properties: map[string]any{},
+					Traits: []Trait{{Type: "claim", Properties: map[string]any{"volume": "fast"}}}})
+		}, classes: []ClusterClass{
+			{Name: "platform", Type: storageClassKind, Default: true},
+			{Name: "ssd", Type: storageClassKind, Serves: []string{"fast"}},
 		}},
 		{name: "13a-no-fill-hook", app: func() *Application {
 			return provApp(
 				Component{Name: "plain", Type: "web", Properties: map[string]any{"image": "nginx", "env": map[string]any{"A": "1"}}},
 				Component{Name: "unmatched", Type: "store", Properties: map[string]any{"size": "1Gi"}})
-		}, caps: map[string]CapabilityBinding{"other": rend(map[string]any{"x": 1})}},
+		}},
 	}
 }
 
 func runProvenance(t *testing.T, s provScenario) (*Provenance, *provCapture) {
 	t.Helper()
 	c := newProvCapture()
-	_, _, prov, err := provTransformer(c).TransformWithProvenance(s.app(), TransformContext{Capabilities: s.caps})
+	_, _, prov, err := provTransformer(c).TransformWithProvenance(s.app(), TransformContext{Classes: s.classes})
 	if err != nil {
 		t.Fatalf("%s: TransformWithProvenance: %v", s.name, err)
 	}
@@ -239,25 +251,24 @@ func entriesFor(p *Provenance, component, member, trait string) map[string]Sourc
 	return out
 }
 
-// TestProvenance_SynthesizedComponentSkipsFill: a component a checked rule
-// synthesized takes no capability fill, so the report holds none for it (test 11).
-func TestProvenance_SynthesizedComponentSkipsFill(t *testing.T) {
+// TestProvenance_SynthesizedComponentTakesTheDefaultClass: a component a checked
+// rule synthesized takes the default class as an authored one does, and the report
+// says so (test 11).
+func TestProvenance_SynthesizedComponentTakesTheDefaultClass(t *testing.T) {
 	c := newProvCapture()
 	tr := provTransformer(c)
 	tr.RegisterComponentLowering(storeLoweringRule{props: map[string]any{"size": "1Gi"}})
 	app := provApp(Component{Name: "data", Type: "store-rule", Properties: map[string]any{}})
-	caps := map[string]CapabilityBinding{"store": rend(map[string]any{"class": "platform"})}
-	_, _, prov, err := tr.TransformWithProvenance(app, TransformContext{Capabilities: caps})
+	_, _, prov, err := tr.TransformWithProvenance(app, TransformContext{Classes: provClasses()})
 	if err != nil {
 		t.Fatalf("TransformWithProvenance: %v", err)
 	}
-	for _, e := range prov.Entries {
-		if e.Source.Kind == SourceCapability {
-			t.Errorf("synthesized component carries a capability entry: %+v", e)
-		}
+	want := Source{Kind: SourceClass, Detail: string(ClassDefaulted)}
+	if got := entriesFor(prov, "data", "", "")["class"]; got != want {
+		t.Errorf("source of class = %+v, want %+v", got, want)
 	}
-	if _, filled := c.components["data/store"]["class"]; filled {
-		t.Errorf("the synthesized component was filled: %v", c.components["data/store"])
+	if got := c.components["data/store"]["class"]; got != "platform" {
+		t.Errorf("class = %v, want the default class platform", got)
 	}
 }
 
@@ -274,71 +285,51 @@ func TestProvenance_SiblingGroup(t *testing.T) {
 			{Name: c.Name, Type: "store", Properties: map[string]any{"size": "1Gi"}, Traits: c.Traits},
 		}
 	}})
-	caps := map[string]CapabilityBinding{"publish": rend(map[string]any{"proto": "tcp"})}
 	app := siblingDoc(Component{Name: "grp", Type: "pair",
-		Traits: []Trait{{Type: "publish", Properties: map[string]any{"port": 80}}}})
-	_, _, prov, err := tr.TransformWithProvenance(app, TransformContext{Capabilities: caps})
+		Traits: []Trait{{Type: "claim", Properties: map[string]any{"size": "1Gi"}}}})
+	_, _, prov, err := tr.TransformWithProvenance(app, TransformContext{Classes: provClasses()})
 	if err != nil {
 		t.Fatalf("TransformWithProvenance: %v", err)
 	}
 	checkComplete(t, prov, c, provExpect{
 		groups: map[string]bool{"grp": true},
-		traits: map[string][]provOwner{"grp/publish": {{member: "web"}, {member: "store"}}},
+		traits: map[string][]provOwner{"grp/claim": {{member: "web"}, {member: "store"}}},
 	})
 	for _, member := range []string{"web", "store"} {
-		got := entriesFor(prov, "grp", member, "publish")
-		if len(got) != 2 || got["port"].Kind != SourceAuthored || got["proto"] != (Source{Kind: SourceCapability, Ref: "publish"}) {
-			t.Errorf("member %s trait entries = %+v, want port authored and proto capability", member, got)
+		got := entriesFor(prov, "grp", member, "claim")
+		if len(got) != 2 || got["size"].Kind != SourceAuthored || got["volume"] != (Source{Kind: SourceClass, Detail: string(ClassDefaulted)}) {
+			t.Errorf("member %s trait entries = %+v, want size authored and volume from the class", member, got)
 		}
 		for _, e := range prov.Entries {
-			if e.Trait == "publish" && e.Member == member && e.TraitIndex != 0 {
+			if e.Trait == "claim" && e.Member == member && e.TraitIndex != 0 {
 				t.Errorf("member %s: trait index %d, want 0", member, e.TraitIndex)
 			}
 		}
 	}
-	if got := entriesFor(prov, "grp", "", "publish"); len(got) != 0 {
+	if got := entriesFor(prov, "grp", "", "claim"); len(got) != 0 {
 		t.Errorf("group trait entries under an empty Member: %+v", got)
 	}
 }
 
-// provEqualityFixtures are the apps test 14 compares: every scenario, a nested
-// filler, a component rule and a same-name sibling group. Each handler keeps the
-// final properties of its component and traits in the config it returns
+// provEqualityFixtures are the apps test 14 compares: every scenario, a
+// component rule and a same-name sibling group. Each handler keeps the final
+// properties of its component and traits in the config it returns
 // (provRetained), so a cluster comparison sees any effective value that differs.
-func provEqualityFixtures() []struct {
-	name string
-	tr   func(*provCapture) *Transformer
-	app  func() *Application
-	caps map[string]CapabilityBinding
-} {
-	type fixture = struct {
-		name string
-		tr   func(*provCapture) *Transformer
-		app  func() *Application
-		caps map[string]CapabilityBinding
-	}
-	var out []fixture
+func provEqualityFixtures() []provFixture {
+	var out []provFixture
 	for _, s := range provScenarios() {
-		out = append(out, fixture{s.name, provTransformer, s.app, s.caps})
+		out = append(out, provFixture{s.name, provTransformer, s.app, s.classes})
 	}
-	out = append(out,
-		fixture{"nested-filler", provMixedTransformer,
-			func() *Application {
-				return provApp(Component{Name: "m", Type: "mixed", Properties: map[string]any{"size": "1Gi"}})
-			},
-			map[string]CapabilityBinding{
-				"store": rend(map[string]any{"class": map[string]any{"name": "platform", "kind": "Default"}}),
-				"vol":   rend(map[string]any{"storageClassName": "ssd"}),
-			}},
-		fixture{"component-rule", func(c *provCapture) *Transformer {
+	return append(out,
+		provFixture{"component-rule", func(c *provCapture) *Transformer {
 			tr := provTransformer(c)
 			tr.RegisterComponentLowering(storeLoweringRule{props: map[string]any{"size": "1Gi"}})
 			return tr
 		}, func() *Application {
 			return provApp(Component{Name: "data", Type: "store-rule", Properties: map[string]any{},
-				Traits: []Trait{{Type: "publish", Properties: map[string]any{"port": 80}}}})
-		}, map[string]CapabilityBinding{"publish": rend(map[string]any{"proto": "tcp"})}},
-		fixture{"sibling-group", func(c *provCapture) *Transformer {
+				Traits: []Trait{{Type: "claim", Properties: map[string]any{"size": "1Gi"}}}})
+		}, provClasses()},
+		provFixture{"sibling-group", func(c *provCapture) *Transformer {
 			tr := provTransformer(c)
 			tr.RegisterComponentLowering(emitRule{"pair", func(c *Component) []Component {
 				return []Component{
@@ -349,10 +340,16 @@ func provEqualityFixtures() []struct {
 			return tr
 		}, func() *Application {
 			return siblingDoc(Component{Name: "grp", Type: "pair",
-				Traits: []Trait{{Type: "publish", Properties: map[string]any{"port": 80}}}})
-		}, map[string]CapabilityBinding{"publish": rend(map[string]any{"proto": "tcp"})}},
+				Traits: []Trait{{Type: "claim", Properties: map[string]any{"size": "1Gi"}}}})
+		}, provClasses()},
 	)
-	return out
+}
+
+type provFixture struct {
+	name    string
+	tr      func(*provCapture) *Transformer
+	app     func() *Application
+	classes []ClusterClass
 }
 
 // TestProvenance_OutputEquality: TransformWithProvenance returns the cluster and
@@ -361,11 +358,11 @@ func provEqualityFixtures() []struct {
 func TestProvenance_OutputEquality(t *testing.T) {
 	for _, f := range provEqualityFixtures() {
 		t.Run(f.name, func(t *testing.T) {
-			wantCluster, wantResult, err := f.tr(newProvCapture()).TransformWithPolicy(f.app(), TransformContext{Capabilities: f.caps})
+			wantCluster, wantResult, err := f.tr(newProvCapture()).TransformWithPolicy(f.app(), TransformContext{Classes: f.classes})
 			if err != nil {
 				t.Fatalf("TransformWithPolicy: %v", err)
 			}
-			gotCluster, gotResult, prov, err := f.tr(newProvCapture()).TransformWithProvenance(f.app(), TransformContext{Capabilities: f.caps})
+			gotCluster, gotResult, prov, err := f.tr(newProvCapture()).TransformWithProvenance(f.app(), TransformContext{Classes: f.classes})
 			if err != nil {
 				t.Fatalf("TransformWithProvenance: %v", err)
 			}
@@ -399,40 +396,37 @@ func TestProvenance_OutputEqualityDetectsDifference(t *testing.T) {
 }
 
 // transformWithPolicyAllocs is testing.AllocsPerRun of TransformWithPolicy on
-// provAllocApp, measured on origin/main before this change (test 15), plus the one
-// map the transform keeps for the pod check (podLayers), which this test binary
-// registers through the built-in traits its external tests link, less the two
-// that resolving a component label key cost, plus the one slice the transform
-// keeps for PolicyResult.Classes (go-kure/launcher#2074), plus one net
-// allocation for part selection (go-kure/launcher#2075).
-const transformWithPolicyAllocs = 81
+// provAllocApp (test 15). It includes the map the transform keeps for the pod check
+// (podLayers), which this test binary registers through the built-in traits its
+// external tests link, and the slice it keeps for PolicyResult.Classes. It was 81
+// while this test also merged a profile binding into the trait; without one that
+// code allocated 55, and the binding's removal (go-kure/launcher#2074) left 51.
+const transformWithPolicyAllocs = 51
 
 func provAllocApp() *Application {
 	return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{"image": "nginx"},
 		Traits: []Trait{{Type: "endpoint", Properties: map[string]any{"tls": map[string]any{"enabled": false}}}}})
 }
 
-// TestProvenance_ZeroCostOff: the plain path allocates what it did before the
-// recorder existed (test 15). The handlers are ones that exist on origin/main, so
-// this same test body measured the baseline there. The race detector changes
-// allocation counts, so the exact count is checked only in a build without it.
+// TestProvenance_ZeroCostOff: the plain path allocates no more for the recorder
+// existing (test 15). The race detector changes allocation counts, so the exact
+// count is checked only in a build without it.
 func TestProvenance_ZeroCostOff(t *testing.T) {
 	if raceEnabled {
 		t.Skip("allocation counts differ under the race detector")
 	}
-	caps := map[string]CapabilityBinding{"endpoint": rend(map[string]any{"tls": map[string]any{"enabled": true, "issuer": "x"}})}
 	tr := NewTransformer(
 		map[string]ComponentHandler{"web": &pipelineComponentHandler{typ: "web"}},
 		map[string]TraitHandler{"endpoint": &stubTraitHandler{typ: "endpoint"}})
 	app := provAllocApp()
-	ctx := TransformContext{Capabilities: caps}
+	ctx := TransformContext{}
 	got := testing.AllocsPerRun(50, func() {
 		if _, _, err := tr.TransformWithPolicy(app, ctx); err != nil {
 			t.Fatal(err)
 		}
 	})
 	if got != transformWithPolicyAllocs {
-		t.Errorf("TransformWithPolicy allocates %v per run, the baseline on origin/main is %v", got, float64(transformWithPolicyAllocs))
+		t.Errorf("TransformWithPolicy allocates %v per run, the baseline is %v", got, float64(transformWithPolicyAllocs))
 	}
 }
 
@@ -452,7 +446,7 @@ func TestProvenance_Deterministic(t *testing.T) {
 	}
 }
 
-// TestProvenance_NoMutation: the Application and the profile are as they were (test 17).
+// TestProvenance_NoMutation: the Application and the classes are as they were (test 17).
 func TestProvenance_NoMutation(t *testing.T) {
 	for _, s := range provScenarios() {
 		t.Run(s.name, func(t *testing.T) {
@@ -462,71 +456,18 @@ func TestProvenance_NoMutation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				b, err := yaml.Marshal(s.caps)
+				b, err := yaml.Marshal(s.classes)
 				if err != nil {
 					t.Fatal(err)
 				}
 				return string(a) + "\n--\n" + string(b)
 			}
 			before := snapshot()
-			if _, _, _, err := provTransformer(newProvCapture()).TransformWithProvenance(app, TransformContext{Capabilities: s.caps}); err != nil {
+			if _, _, _, err := provTransformer(newProvCapture()).TransformWithProvenance(app, TransformContext{Classes: s.classes}); err != nil {
 				t.Fatal(err)
 			}
 			if after := snapshot(); after != before {
 				t.Errorf("input changed:\n%s\n---\n%s", before, after)
-			}
-		})
-	}
-}
-
-// TestProvenance_MergeRuleCoupling feeds the merge rule's cases through
-// mergeRenderedProperties with a recorder and checks each leaf's kind against the
-// origin of the merged value (test 18). A change to the merge that the recorder
-// does not follow breaks this.
-func TestProvenance_MergeRuleCoupling(t *testing.T) {
-	cases := map[string]struct{ rendered, authored map[string]any }{
-		"scalar override":        {map[string]any{"a": 1, "b": 2}, map[string]any{"a": 9}},
-		"null over rendered":     {map[string]any{"a": 1}, map[string]any{"a": nil}},
-		"null under absent key":  {map[string]any{"a": 1}, map[string]any{"b": nil}},
-		"nested override":        {map[string]any{"o": map[string]any{"x": 1, "y": 2}}, map[string]any{"o": map[string]any{"x": 9}}},
-		"list replaces list":     {map[string]any{"l": []any{1, 2, 3}}, map[string]any{"l": []any{9}}},
-		"object over scalar":     {map[string]any{"o": 1}, map[string]any{"o": map[string]any{"x": 1}}},
-		"scalar over object":     {map[string]any{"o": map[string]any{"x": 1}}, map[string]any{"o": 7}},
-		"empty object expansion": {map[string]any{"o": map[string]any{}}, map[string]any{"o": map[string]any{"e": true}}},
-		"empty over empty":       {map[string]any{"o": map[string]any{}}, map[string]any{"o": map[string]any{}}},
-		"empty over full":        {map[string]any{"o": map[string]any{"x": 1}}, map[string]any{"o": map[string]any{}}},
-		"dotted key":             {map[string]any{"a.b": 1, "c": map[string]any{"d[0]": 2}}, map[string]any{"c": map[string]any{"d[0]": 3}}},
-		"untouched rendering":    {map[string]any{"a": 1, "z": map[string]any{"q": []any{1, map[string]any{"r": 2}}}}, map[string]any{"a": 2}},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			rendLeaves := leafValues(copyRendering(tc.rendered))
-			authLeaves := leafValues(tc.authored)
-			o := &ownerRecorder{entries: map[string]Source{}}
-			o.bind("k", nil)
-			rendered := copyRendering(tc.rendered)
-			o.seedCapability(rendered)
-			merged := mergeRenderedProperties(rendered, tc.authored, o, "")
-			mergedLeaves := leafValues(merged)
-			if got, want := sortedKeys(o.entries), sortedKeys(mergedLeaves); !slices.Equal(got, want) {
-				t.Fatalf("reported paths %v, merged leaf paths %v", got, want)
-			}
-			for p, src := range o.entries {
-				switch src.Kind {
-				case SourceAuthored:
-					if v, ok := authLeaves[p]; !ok || !reflect.DeepEqual(v, mergedLeaves[p]) {
-						t.Errorf("%s reported authored, but the merged value %v is not the authored one %v", p, mergedLeaves[p], authLeaves[p])
-					}
-				case SourceCapability:
-					if v, ok := rendLeaves[p]; !ok || !reflect.DeepEqual(v, mergedLeaves[p]) {
-						t.Errorf("%s reported capability, but the merged value %v is not the rendered one %v", p, mergedLeaves[p], rendLeaves[p])
-					}
-					if src.Ref != "k" {
-						t.Errorf("%s: Ref = %q, want k", p, src.Ref)
-					}
-				default:
-					t.Errorf("%s: kind %q", p, src.Kind)
-				}
 			}
 		})
 	}
@@ -780,16 +721,10 @@ func TestSealNestedTraits_DropsInheritedRuleInput(t *testing.T) {
 
 // TestProvenance_LoweredElements: what a lowering rule emits is reported as copied
 // (a value its input held at the same path) or rendered (any other), with the rule's
-// identity as Ref; a capability fill on an emitted component no rule synthesized
-// stays capability (test 9).
+// identity as Ref; a class fill on an emitted component no rule synthesized
+// stays a class value (test 9).
 func TestProvenance_LoweredElements(t *testing.T) {
-	caps := map[string]CapabilityBinding{
-		"store":   rend(map[string]any{"class": "platform"}),
-		"publish": rend(map[string]any{"proto": "tcp"}),
-		// expose-src is the type a trait rule claims, so its rule is handed the
-		// capability rendering merged under the authored properties.
-		"expose-src": rend(map[string]any{"proto": "tcp"}),
-	}
+	filled := Source{Kind: SourceClass, Detail: string(ClassDefaulted)}
 	cases := []struct {
 		name      string
 		register  func(*Transformer)
@@ -810,7 +745,7 @@ func TestProvenance_LoweredElements(t *testing.T) {
 		component: "data",
 		want: map[string]Source{
 			"size":  {Kind: SourceRendered, Ref: "component/plain-rule"},
-			"class": {Kind: SourceCapability, Ref: "store"},
+			"class": filled,
 		},
 	}, {
 		name:      "document rule",
@@ -819,7 +754,7 @@ func TestProvenance_LoweredElements(t *testing.T) {
 		component: "web",
 		want: map[string]Source{
 			"size":  {Kind: SourceRendered, Ref: "document/ProvDoc"},
-			"class": {Kind: SourceCapability, Ref: "store"},
+			"class": filled,
 		},
 	}, {
 		name: "synthesized component",
@@ -828,7 +763,10 @@ func TestProvenance_LoweredElements(t *testing.T) {
 		},
 		app:       func() *Application { return provApp(Component{Name: "data", Type: "store-rule"}) },
 		component: "data",
-		want:      map[string]Source{"size": {Kind: SourceRendered, Ref: "component/store-rule"}},
+		want: map[string]Source{
+			"class": {Kind: SourceClass, Detail: string(ClassDefaulted)},
+			"size":  {Kind: SourceRendered, Ref: "component/store-rule"},
+		},
 	}, {
 		name: "trait the rule hard-codes",
 		register: func(tr *Transformer) {
@@ -845,22 +783,22 @@ func TestProvenance_LoweredElements(t *testing.T) {
 	}, {
 		// A rule that writes authored traits (AuthoredTraitEmitter): the trait is not
 		// sealed, so it is reported as an authored trait is: its own value as authored,
-		// the merged capability rendering as capability.
+		// the resolved class as a class value.
 		name: "trait an authored-trait rule hard-codes",
 		register: func(tr *Transformer) {
 			tr.RegisterComponentLowering(authoredFnRule{emitRule{"authored", func(c *Component) []Component {
 				return []Component{{Name: c.Name, Type: "web", Properties: map[string]any{"image": "a"},
-					Traits: []Trait{{Type: "publish", Properties: map[string]any{"port": 80}}}}}
+					Traits: []Trait{{Type: "claim", Properties: map[string]any{"size": "1Gi"}}}}}
 			}}})
 		},
 		app:       func() *Application { return provApp(Component{Name: "web", Type: "authored"}) },
 		component: "web",
-		trait:     "publish",
+		trait:     "claim",
 		want: map[string]Source{
-			"port":  {Kind: SourceAuthored},
-			"proto": {Kind: SourceCapability, Ref: "publish"},
+			"size":   {Kind: SourceAuthored},
+			"volume": filled,
 		},
-		owners: map[string][]provOwner{"web/publish": {{}}},
+		owners: map[string][]provOwner{"web/claim": {{}}},
 	}, {
 		name: "component rule passes an authored value through",
 		register: func(tr *Transformer) {
@@ -874,7 +812,7 @@ func TestProvenance_LoweredElements(t *testing.T) {
 		component: "data",
 		want: map[string]Source{
 			"size":  {Kind: SourceCopied, Ref: "component/copier", From: SourceAuthored},
-			"class": {Kind: SourceCapability, Ref: "store"},
+			"class": filled,
 		},
 	}, {
 		name: "component rule changes an authored value",
@@ -889,29 +827,29 @@ func TestProvenance_LoweredElements(t *testing.T) {
 		component: "data",
 		want: map[string]Source{
 			"size":  {Kind: SourceRendered, Ref: "component/changer"},
-			"class": {Kind: SourceCapability, Ref: "store"},
+			"class": filled,
 		},
 	}, {
-		name: "trait rule passes authored and capability values through and adds its own",
+		name: "trait rule passes authored and class values through and adds its own",
 		register: func(tr *Transformer) {
-			tr.RegisterTraitLowering(fnTraitRule{"expose-src", func(t *Trait) []Trait {
+			tr.RegisterTraitLowering(provClaimRule{fnTraitRule{"expose-src", func(t *Trait) []Trait {
 				props := map[string]any{"host": "h"}
 				for k, v := range t.Properties {
 					props[k] = v
 				}
 				return []Trait{{Type: "endpoint", Properties: props}}
-			}})
+			}}})
 		},
 		app: func() *Application {
 			return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{"image": "a"},
-				Traits: []Trait{{Type: "expose-src", Properties: map[string]any{"port": 80}}}})
+				Traits: []Trait{{Type: "expose-src", Properties: map[string]any{"size": "1Gi"}}}})
 		},
 		component: "web",
 		trait:     "endpoint",
 		want: map[string]Source{
-			"port":  {Kind: SourceCopied, Ref: "trait/expose-src", From: SourceAuthored},
-			"proto": {Kind: SourceCopied, Ref: "trait/expose-src", From: SourceCapability},
-			"host":  {Kind: SourceRendered, Ref: "trait/expose-src"},
+			"size":   {Kind: SourceCopied, Ref: "trait/expose-src", From: SourceAuthored},
+			"volume": {Kind: SourceCopied, Ref: "trait/expose-src", From: SourceClass, Detail: string(ClassDefaulted)},
+			"host":   {Kind: SourceRendered, Ref: "trait/expose-src"},
 		},
 		owners: map[string][]provOwner{"web/endpoint": {{}}},
 	}, {
@@ -928,7 +866,7 @@ func TestProvenance_LoweredElements(t *testing.T) {
 		component: "data",
 		want: map[string]Source{
 			"size":  {Kind: SourceCopied, Ref: "trait/src", From: SourceAuthored},
-			"class": {Kind: SourceCapability, Ref: "store"},
+			"class": filled,
 		},
 	}, {
 		name: "collection handed back in another Go type",
@@ -950,7 +888,7 @@ func TestProvenance_LoweredElements(t *testing.T) {
 			c := newProvCapture()
 			tr := provTransformer(c)
 			tc.register(tr)
-			_, _, prov, err := tr.TransformWithProvenance(tc.app(), TransformContext{Capabilities: caps})
+			_, _, prov, err := tr.TransformWithProvenance(tc.app(), TransformContext{Classes: provClasses()})
 			if err != nil {
 				t.Fatalf("TransformWithProvenance: %v", err)
 			}
@@ -967,12 +905,12 @@ func TestProvenance_LoweredElements(t *testing.T) {
 // keeps the kind it had there; any other leaf is rendered, and so is every leaf when
 // no input was kept.
 func TestRuleInput_Attribute(t *testing.T) {
-	capSrc := Source{Kind: SourceCapability, Ref: "publish", Detail: "profile"}
+	classSrc := Source{Kind: SourceClass, Ref: "fast", Detail: "declared"}
 	in := newRuleInput(
 		map[string]any{"port": 80, "proto": "tcp", "tls": map[string]any{"secret": "s"}, "gone": "x"},
 		map[string]Source{
 			"port":       {Kind: SourceAuthored},
-			"proto":      capSrc,
+			"proto":      classSrc,
 			"tls.secret": {Kind: SourceCopied, Ref: "trait/earlier", From: SourceAuthored},
 			"gone":       {Kind: SourceRendered, Ref: "component/earlier"},
 		})
@@ -995,10 +933,10 @@ func TestRuleInput_Attribute(t *testing.T) {
 		t.Errorf("attribute = %+v, want %+v", got, want)
 	}
 
-	// A capability leaf copied unchanged keeps its Detail; a rendered one chains as From.
+	// A class leaf copied unchanged keeps its Detail; a rendered one chains as From.
 	same := map[string]any{"proto": "tcp", "gone": "x"}
 	got := in.attribute(same, "r")
-	if w := (Source{Kind: SourceCopied, Ref: "r", From: SourceCapability, Detail: capSrc.Detail}); !reflect.DeepEqual(got["proto"], w) {
+	if w := (Source{Kind: SourceCopied, Ref: "r", From: SourceClass, Detail: classSrc.Detail}); !reflect.DeepEqual(got["proto"], w) {
 		t.Errorf("proto = %+v, want %+v", got["proto"], w)
 	}
 	if w := (Source{Kind: SourceCopied, Ref: "r", From: SourceRendered}); !reflect.DeepEqual(got["gone"], w) {
@@ -1018,12 +956,12 @@ func TestRuleInput_Attribute(t *testing.T) {
 func TestNearestSource(t *testing.T) {
 	sources := map[string]Source{
 		"a":   {Kind: SourceAuthored},
-		"a.b": {Kind: SourceCapability, Ref: "x"},
+		"a.b": {Kind: SourceClass, Ref: "x"},
 	}
 	for path, want := range map[string]SourceKind{
 		"a":     SourceAuthored,
-		"a.b":   SourceCapability,
-		"a.b.c": SourceCapability,
+		"a.b":   SourceClass,
+		"a.b.c": SourceClass,
 		"a.d":   SourceAuthored,
 		"a[0]":  SourceAuthored,
 	} {
@@ -1039,11 +977,11 @@ func TestNearestSource(t *testing.T) {
 	// A collection the rule handed back as one leaf, held by its input as several: the
 	// entries under it stand for it when they agree, and name no source when they do not.
 	items := map[string]Source{
-		"tags[0]": {Kind: SourceCapability, Detail: "profile"},
-		"tags[1]": {Kind: SourceCapability, Detail: "profile"},
+		"tags[0]": {Kind: SourceClass, Detail: "declared"},
+		"tags[1]": {Kind: SourceClass, Detail: "declared"},
 	}
-	if got, ok := nearestSource(items, "tags"); !ok || got.Kind != SourceCapability || got.Detail != "profile" {
-		t.Errorf("nearestSource(tags) = %+v, %v; want the capability source the items agree on", got, ok)
+	if got, ok := nearestSource(items, "tags"); !ok || got.Kind != SourceClass || got.Detail != "declared" {
+		t.Errorf("nearestSource(tags) = %+v, %v; want the class source the items agree on", got, ok)
 	}
 	items["tags[1]"] = Source{Kind: SourceAuthored}
 	if got, ok := nearestSource(items, "tags"); ok {

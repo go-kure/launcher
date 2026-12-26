@@ -12,11 +12,10 @@ kind: ClusterProfile
 metadata:
   name: test-cluster
 spec:
-  capabilities:
-    expose:
-      rendering:
-        controllerType: ingress
-        ingressClassName: nginx
+  classes:
+  - name: standard
+    type: storage.k8s.io/v1/StorageClass
+    default: true
 `)
 	got, err := ParseClusterProfile(data)
 	if err != nil {
@@ -25,12 +24,25 @@ spec:
 	if got.Metadata.Name != "test-cluster" {
 		t.Errorf("expected name 'test-cluster', got %q", got.Metadata.Name)
 	}
-	cap, ok := got.Spec.Capabilities["expose"]
-	if !ok {
-		t.Fatal("expected 'expose' capability")
+	if len(got.Spec.Classes) != 1 || got.Spec.Classes[0].Name != "standard" || !got.Spec.Classes[0].Default {
+		t.Errorf("Classes = %+v, want the default StorageClass", got.Spec.Classes)
 	}
-	if cap.Rendering["controllerType"] != "ingress" {
-		t.Errorf("expected controllerType 'ingress', got %v", cap.Rendering["controllerType"])
+}
+
+// A profile states no capabilities: any spelling of the key is refused, naming
+// what to write instead (go-kure/launcher#2074).
+func TestParseClusterProfile_CapabilitiesRefused(t *testing.T) {
+	for name, written := range map[string]string{
+		"a binding":    "\n    expose:\n      rendering:\n        ingressClassName: nginx",
+		"an empty map": " {}",
+		"a null":       "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ParseClusterProfile([]byte("apiVersion: launcher.gokure.dev/v1alpha1\nkind: ClusterProfile\nmetadata:\n  name: c\nspec:\n  capabilities:" + written + "\n"))
+			if err == nil || !strings.Contains(err.Error(), "spec.capabilities (line ") || !strings.Contains(err.Error(), "spec.classes") {
+				t.Errorf("err = %v, want spec.capabilities refused, naming spec.classes", err)
+			}
+		})
 	}
 }
 
@@ -68,7 +80,7 @@ metadata:
 	}
 }
 
-func TestParseClusterProfile_EmptyCapabilities(t *testing.T) {
+func TestParseClusterProfile_NoSpec(t *testing.T) {
 	data := []byte(`
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: ClusterProfile
@@ -79,8 +91,8 @@ metadata:
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(got.Spec.Capabilities) != 0 {
-		t.Errorf("expected no capabilities, got %d", len(got.Spec.Capabilities))
+	if len(got.Spec.Classes) != 0 {
+		t.Errorf("expected no classes, got %d", len(got.Spec.Classes))
 	}
 }
 

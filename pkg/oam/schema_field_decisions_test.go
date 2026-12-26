@@ -7,13 +7,11 @@ import (
 )
 
 // flatSiteDecision is the recorded decision for one PropertySchema field at the
-// two flat call sites (flatschema.go): whether a kurel parameter and a capability
-// rendering property accept its key. sample is a YAML line that sets the key, for
-// a key a site refuses.
+// flat call site (flatschema.go): whether a kurel parameter accepts its key.
+// sample is a YAML line that sets the key, for a key the site refuses.
 type flatSiteDecision struct {
-	kurel      bool
-	capability bool
-	sample     string
+	kurel  bool
+	sample string
 }
 
 // flatSiteDecisions holds a decision for every field of PropertySchema, by its
@@ -21,10 +19,10 @@ type flatSiteDecision struct {
 // fails until one is recorded: a field is never accepted or refused at a flat
 // site by accident (go-kure/launcher#1580).
 var flatSiteDecisions = map[string]flatSiteDecision{
-	"type":                       {kurel: true, capability: true},
-	"description":                {kurel: true, capability: true},
-	"required":                   {kurel: true, capability: true},
-	"default":                    {kurel: true, capability: true},
+	"type":                       {kurel: true},
+	"description":                {kurel: true},
+	"required":                   {kurel: true},
+	"default":                    {kurel: true},
 	"types":                      {sample: `types: [string, integer]`},
 	"enum":                       {sample: `enum: []`},
 	"properties":                 {sample: `properties: {}`},
@@ -76,16 +74,13 @@ func TestPropertySchemaFields_FlatSiteDecisions(t *testing.T) {
 		fields[key] = true
 		d, ok := flatSiteDecisions[key]
 		if !ok {
-			t.Errorf("PropertySchema key %q has no decision in flatSiteDecisions: say whether a kurel parameter and a capability rendering property accept it", key)
+			t.Errorf("PropertySchema key %q has no decision in flatSiteDecisions: say whether a kurel parameter accepts it", key)
 			continue
 		}
 		if _, allowed := kurelParamKeys[key]; allowed != d.kurel {
 			t.Errorf("key %q: kurelParamKeys accepts it = %v, the recorded decision says %v", key, allowed, d.kurel)
 		}
-		if _, allowed := capabilityPropKeys[key]; allowed != d.capability {
-			t.Errorf("key %q: capabilityPropKeys accepts it = %v, the recorded decision says %v", key, allowed, d.capability)
-		}
-		if (!d.kurel || !d.capability) && d.sample == "" {
+		if !d.kurel && d.sample == "" {
 			t.Errorf("key %q is refused at a flat site and has no sample line to prove it", key)
 		}
 	}
@@ -105,14 +100,6 @@ func TestPropertySchemaFields_FlatSiteDecisions(t *testing.T) {
 				_, err := ParsePackage([]byte(packageWithParamField(d.sample)))
 				if err == nil || !strings.Contains(err.Error(), `unsupported field "`+key+`"`) {
 					t.Errorf("err = %v, want the parameter refused for the unsupported field %q", err, key)
-				}
-			})
-		}
-		if !d.capability {
-			t.Run("capability rendering property/"+key, func(t *testing.T) {
-				_, err := loadCapDef(t, "  rendering:\n    properties:\n      mode:\n        type: string\n        "+d.sample+"\n")
-				if err == nil || !strings.Contains(err.Error(), `unsupported field "`+key+`"`) {
-					t.Errorf("err = %v, want the property refused for the unsupported field %q", err, key)
 				}
 			})
 		}

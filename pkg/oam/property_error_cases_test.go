@@ -16,7 +16,6 @@ import (
 type perrCase struct {
 	name  string
 	app   *Application
-	caps  map[string]CapabilityBinding
 	kind  string // a PropertyErrorKind value
 	pos   string // "component", "trait" or "policy"
 	comp  string
@@ -191,18 +190,13 @@ func with(extra map[string]any) map[string]any {
 	return out
 }
 
-var (
-	perrCapRequired = map[string]CapabilityBinding{"perr-trait": {Rendering: map[string]any{"count": 1}}}
-	perrCapSetsEx2  = map[string]CapabilityBinding{"perr-trait": {Rendering: map[string]any{"ex2": "y"}}}
-)
-
 func perrCases() []perrCase {
 	big := uint64(math.MaxInt64) + 1
 	comp := func(name, kind, field string, props map[string]any) perrCase {
 		return perrCase{name: name, app: perrApp(props), kind: kind, pos: "component", comp: "web", field: field}
 	}
-	trait := func(name, kind, field, typ string, props map[string]any, caps map[string]CapabilityBinding) perrCase {
-		return perrCase{name: name, app: perrWithTrait(typ, props), caps: caps, kind: kind, pos: "trait", comp: "web", trait: typ, field: field}
+	trait := func(name, kind, field, typ string, props map[string]any) perrCase {
+		return perrCase{name: name, app: perrWithTrait(typ, props), kind: kind, pos: "trait", comp: "web", trait: typ, field: field}
 	}
 	pol := func(name, kind, field string, props map[string]any) perrCase {
 		return perrCase{name: name, app: perrPolicyApp("order", props), kind: kind, pos: "policy", pol: "order", field: field}
@@ -215,7 +209,7 @@ func perrCases() []perrCase {
 		comp("component unsupported top", "unsupported-field", "nope", with(map[string]any{"nope": 1})),
 		comp("component unsupported nested", "unsupported-field", "obj.bad", with(map[string]any{"obj": map[string]any{"bad": 1}})),
 		comp("component unsupported in array element", "unsupported-field", "objs[1].zz", with(map[string]any{"objs": []any{map[string]any{"x": "1"}, map[string]any{"x": "1", "zz": 2}}})),
-		trait("trait unsupported top", "unsupported-field", "nope", "perr-trait", with(map[string]any{"nope": 1}), nil),
+		trait("trait unsupported top", "unsupported-field", "nope", "perr-trait", with(map[string]any{"nope": 1})),
 		pol("policy unsupported top", "unsupported-field", "nope", with(map[string]any{"nope": 1})),
 
 		{name: "component unsupported top with a hint", app: perrNamedApp("web", "perr-hint", with(map[string]any{"nope": 1})),
@@ -223,21 +217,17 @@ func perrCases() []perrCase {
 		{name: "component unsupported nested with a hint", app: perrNamedApp("web", "perr-hint", with(map[string]any{"obj": map[string]any{"bad": 1}})),
 			kind: "unsupported-field", pos: "component", comp: "web", field: "obj.bad"},
 
-		// required: PV:118 nested, :239 plain, :241 with a capability.
+		// required: PV:118 nested, :239 plain.
 		comp("component required top", "required", "name", map[string]any{"rq1": "x"}),
 		comp("component required nested", "required", "obj.deep.k", with(map[string]any{"obj": map[string]any{"deep": map[string]any{}}})),
 		comp("component required in array element", "required", "objs[0].x", with(map[string]any{"objs": []any{map[string]any{"y": "1"}}})),
-		trait("trait required top", "required", "name", "perr-trait", map[string]any{"rq1": "x"}, nil),
-		trait("trait required top with capability", "required", "name", "perr-trait", map[string]any{"rq1": "x"}, perrCapRequired),
-		trait("trait required nested with capability", "required", "obj.deep.k", "perr-trait", with(map[string]any{"obj": map[string]any{"deep": map[string]any{}}}), perrCapRequired),
+		trait("trait required top", "required", "name", "perr-trait", map[string]any{"rq1": "x"}),
 		pol("policy required top", "required", "name", map[string]any{"rq1": "x"}),
 
-		// exclusive: PV:322 and :328 plain, :324 and :330 with a capability.
+		// exclusive: PV:322 and :328.
 		comp("component exclusive nested mutual", "exclusive", "grp", with(map[string]any{"grp": map[string]any{"g1": "a", "g2": "b", "h1": "c"}})),
 		comp("component exclusive nested exactly one", "exclusive", "grp", with(map[string]any{"grp": map[string]any{"g1": "a"}})),
 		comp("component exclusive top mutual", "exclusive", "", with(map[string]any{"ex1": "a", "ex2": "b"})),
-		trait("trait exclusive top mutual with capability", "exclusive", "", "perr-trait", with(map[string]any{"ex1": "a"}), perrCapSetsEx2),
-		trait("trait exclusive nested exactly one with capability", "exclusive", "grp", "perr-trait", with(map[string]any{"grp": map[string]any{"g1": "a"}}), perrCapRequired),
 
 		// type: PV:516 string, :521 boolean, :526 integer, :535 number, :541 array,
 		// :577 object, :706 union.
@@ -249,8 +239,7 @@ func perrCases() []perrCase {
 		comp("component type object", "type", "obj", with(map[string]any{"obj": "x"})),
 		comp("component type union", "type", "u", with(map[string]any{"u": true})),
 		comp("component type array element", "type", "list[0]", with(map[string]any{"list": []any{1}})),
-		trait("trait type engine key on a schema handler", "type", "scope", "perr-trait", with(map[string]any{"scope": 3}), nil),
-		trait("trait type engine key on a handler with no schema", "type", "scope", "perr-trait-bare", map[string]any{"scope": 3}, nil),
+		trait("trait scope is an unknown property", "unsupported-field", "scope", "perr-trait", with(map[string]any{"scope": "x"})),
 		pol("policy type string", "type", "name", with(map[string]any{"name": 5})),
 
 		// enum PV:650, range PV:934, null element PV:562. PV:926 needs a named integer

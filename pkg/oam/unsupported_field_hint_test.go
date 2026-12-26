@@ -37,9 +37,8 @@ func (hintingTraitRule) UnsupportedFieldHint(key string) string { return legacyO
 // TestValidateAuthoredProperties_UnsupportedFieldHintPositions pins where the
 // document check appends a handler's hint to its refusal of an undeclared
 // top-level key (go-kure/launcher#790): at the component lowering rule, and at
-// the trait position for a handler and for a lowering rule, on both of that
-// position's paths (with a ClusterProfile's capabilities and without). The
-// terminal component handler position is the helmchart's, pinned beside it.
+// the trait position for a handler and for a lowering rule. The terminal
+// component handler position is the helmchart's, pinned beside it.
 //
 // The refusal itself is unchanged: the hint follows it after "; ". A key the
 // hinter has no hint for, a type that is no hinter, and an error that refuses
@@ -57,10 +56,6 @@ func TestValidateAuthoredProperties_UnsupportedFieldHintPositions(t *testing.T) 
 	onTrait := func(traitType string, props map[string]any) *Application {
 		return authoredApp("webservice", map[string]any{"image": "nginx"}, Trait{Type: traitType, Properties: props})
 	}
-	// Any binding sends the trait position down its capability path; none of
-	// these matches a trait below.
-	bindings := map[string]CapabilityBinding{"unrelated": {}}
-
 	cases := []struct {
 		name string
 		app  *Application
@@ -125,37 +120,29 @@ func TestValidateAuthoredProperties_UnsupportedFieldHintPositions(t *testing.T) 
 		},
 	}
 	for _, tc := range cases {
-		for _, path := range []struct {
-			name     string
-			bindings map[string]CapabilityBinding
-		}{
-			{"without capabilities", nil},
-			{"with capabilities", bindings},
-		} {
-			t.Run(tc.name+", "+path.name, func(t *testing.T) {
-				_, err := newTransformer().ValidateAuthoredPropertiesWithCapabilities(tc.app, path.bindings)
-				if err == nil {
-					t.Fatal("the document was accepted, want it refused")
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := newTransformer().ValidateAuthoredProperties(tc.app)
+			if err == nil {
+				t.Fatal("the document was accepted, want it refused")
+			}
+			got := err.Error()
+			if tc.other != "" {
+				if !strings.Contains(got, tc.other) || strings.Contains(got, legacyHint) {
+					t.Fatalf("error = %q, want it to contain %q and no hint", got, tc.other)
 				}
-				got := err.Error()
-				if tc.other != "" {
-					if !strings.Contains(got, tc.other) || strings.Contains(got, legacyHint) {
-						t.Fatalf("error = %q, want it to contain %q and no hint", got, tc.other)
-					}
-					return
-				}
-				if !strings.HasPrefix(got, tc.refusal) {
-					t.Fatalf("error = %q, want it to begin with the refusal %q", got, tc.refusal)
-				}
-				hinted := strings.HasSuffix(got, "; "+legacyHint)
-				if hinted != tc.wantHint || strings.Count(got, legacyHint) > 1 {
-					t.Errorf("error = %q, hint appended = %v, want %v and at most once", got, hinted, tc.wantHint)
-				}
-				if !tc.wantHint && !strings.HasSuffix(got, ")") {
-					t.Errorf("error = %q, want the refusal to end with its allowed list, as before", got)
-				}
-			})
-		}
+				return
+			}
+			if !strings.HasPrefix(got, tc.refusal) {
+				t.Fatalf("error = %q, want it to begin with the refusal %q", got, tc.refusal)
+			}
+			hinted := strings.HasSuffix(got, "; "+legacyHint)
+			if hinted != tc.wantHint || strings.Count(got, legacyHint) > 1 {
+				t.Errorf("error = %q, hint appended = %v, want %v and at most once", got, hinted, tc.wantHint)
+			}
+			if !tc.wantHint && !strings.HasSuffix(got, ")") {
+				t.Errorf("error = %q, want the refusal to end with its allowed list, as before", got)
+			}
+		})
 	}
 }
 
@@ -289,26 +276,18 @@ func TestValidateAuthoredProperties_NestedUnsupportedFieldHint(t *testing.T) {
 		},
 	}
 	for _, tc := range cases {
-		for _, path := range []struct {
-			name     string
-			bindings map[string]CapabilityBinding
-		}{
-			{"without capabilities", nil},
-			{"with capabilities", map[string]CapabilityBinding{"unrelated": {}}},
-		} {
-			t.Run(tc.name+", "+path.name, func(t *testing.T) {
-				_, err := newTransformer().ValidateAuthoredPropertiesWithCapabilities(tc.app, path.bindings)
-				if err == nil {
-					t.Fatal("the document was accepted, want it refused")
-				}
-				want := tc.refusal
-				if tc.hint != "" {
-					want += "; " + tc.hint
-				}
-				if got := err.Error(); got != want {
-					t.Errorf("error = %q\nwant      %q", got, want)
-				}
-			})
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := newTransformer().ValidateAuthoredProperties(tc.app)
+			if err == nil {
+				t.Fatal("the document was accepted, want it refused")
+			}
+			want := tc.refusal
+			if tc.hint != "" {
+				want += "; " + tc.hint
+			}
+			if got := err.Error(); got != want {
+				t.Errorf("error = %q\nwant      %q", got, want)
+			}
+		})
 	}
 }
