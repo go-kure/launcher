@@ -260,9 +260,10 @@ func CheckSecretSize(data map[string][]byte) error {
 
 // ValidateSecretKey refuses a key the API server refuses in a Secret
 // (IsConfigMapKey, which ValidateSecret applies to a Secret's keys too).
-// The key is written only when it reads as a name (requiredfields.Readable) and
-// is no longer than a key may be: a secret value pasted where the name goes must
-// not reach the message.
+// The refusal writes the key only when it reads as a name
+// (requiredfields.Readable) and is no longer than a key may be. A secret value
+// pasted where the key goes often fails one of the two; one that passes both is
+// written.
 func ValidateSecretKey(field, key string) error {
 	if errs := validation.IsConfigMapKey(key); len(errs) > 0 {
 		shown := requiredfields.UnreadableKey

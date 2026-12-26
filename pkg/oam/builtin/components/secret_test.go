@@ -206,8 +206,8 @@ func TestSecretHandler_AtTheSizeLimit(t *testing.T) {
 }
 
 // A key that does not read as a name is not written: a value pasted where the
-// name goes holds such a character, as an access key with a "/" does, or is
-// longer than any key, as a token is.
+// name goes can hold such a character, as an access key with a "/" does, or be
+// longer than any key, as a token can be.
 func TestSecretHandler_PastedKeyNotWritten(t *testing.T) {
 	for name, pasted := range map[string]string{
 		"a character no name has": "wJalrXUtnFEMI/K7MDENG",
