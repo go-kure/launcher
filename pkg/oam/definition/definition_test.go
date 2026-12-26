@@ -18,7 +18,7 @@ import (
 )
 
 // exampleDefinitions is the definitions directory of the example a user starts from.
-const exampleDefinitions = "../../../examples/custom-component/definitions"
+const exampleDefinitions = "../../kurel/testdata/documents/custom-component/definitions"
 
 var digestLine = regexp.MustCompile(`sha256: [0-9a-f]{64}`)
 

@@ -1,0 +1,27 @@
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Trait
+metadata:
+  name: redis.example.org
+  version: v1
+spec:
+  # The trait fits a webservice, which builds one workload, so the sidecar below needs no
+  # `workload`: it goes to that Deployment.
+  supports: [webservice]
+  inputs:
+    image:
+      type: string
+      default: docker.io/library/redis:7.4-alpine
+    maxMemory:
+      type: string
+      default: 64mb
+  # The trait adds no object of its own. It asks the carrier for a `sidecar` trait, which adds
+  # the cache container to the carrier's pod.
+  carrierTraits:
+    - id: cache
+      type: sidecar.launcher.gokure.dev@v1
+      properties:
+        name: redis
+        image: "${ inputs.image }"
+        args: ["--maxmemory", "${ inputs.maxMemory }"]
+        ports:
+          - {name: redis, containerPort: 6379}

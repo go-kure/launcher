@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -245,6 +246,37 @@ func TestResolveParameters_StructuredDefault(t *testing.T) {
 	_, err := oam.ResolveParameters([]byte("env: ${env}\n"), schema, nil)
 	if err == nil || !strings.Contains(err.Error(), "is a string, not a list") {
 		t.Fatalf("expected a string-default refusal, got %v", err)
+	}
+}
+
+// A time in an array or object parameter keeps its written offset, as a value and
+// as a key, whatever the zone of the process.
+func TestResolveParameters_StructuredValueKeepsATimeAsWritten(t *testing.T) {
+	const written = "2026-03-28T00:00:00+01:00"
+	machine := time.Local
+	t.Cleanup(func() { time.Local = machine })
+	for _, zone := range []string{"UTC", "Europe/Brussels"} {
+		loaded, err := time.LoadLocation(zone)
+		if err != nil {
+			t.Fatalf("load %s: %v", zone, err)
+		}
+		time.Local = loaded
+		for typ, text := range map[oam.PropertyType][]string{
+			"object": {"{since: " + written + "}", "{byDate: {" + written + ": x}}"},
+			"array":  {"[" + written + "]", "[{" + written + ": x}]"},
+		} {
+			for _, value := range text {
+				var supplied any
+				if err := yaml.Unmarshal([]byte(value), &supplied); err != nil {
+					t.Fatalf("read %s: %v", value, err)
+				}
+				schema := []oam.ParameterDecl{{Name: "p", PropertySchema: oam.PropertySchema{Type: typ}}}
+				out := resolveOK(t, "x: ${p}\n", schema, map[string]any{"p": supplied})
+				if !strings.Contains(string(out), written) {
+					t.Errorf("%s, %s: the offset of %s is lost:\n%s", zone, typ, value, out)
+				}
+			}
+		}
 	}
 }
 
