@@ -83,6 +83,10 @@ func runInit(cmd *cobra.Command, dir, name string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return errors.Wrapf(err, "making %q", dir)
 	}
+	// Again: "a/missing/.." names nothing before missing is made, and a after.
+	if err := checkInitTarget(dir); err != nil {
+		return err
+	}
 	out := cmd.ErrOrStderr()
 	for _, file := range []string{"package.yaml", "values.yaml", "profile.yaml"} {
 		path := fileIn(dir, file)
@@ -104,7 +108,7 @@ func fileIn(dir, name string) string {
 }
 
 // plainWord is a word a shell takes as it is written.
-var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)
 
 // shellWord is the path s as one word of a command to copy. A leading dash
 // would be read as a flag.
