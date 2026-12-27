@@ -3,6 +3,7 @@ package kurel
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -194,6 +195,103 @@ func TestDescribe_DomainOnce(t *testing.T) {
 		if q.Args[0] == "internal" && (q.HasDefault || q.Input != "") {
 			t.Errorf("internal = %+v", q)
 		}
+	}
+}
+
+// A default stands in for an input that is left unset, also one its `enum` does
+// not list: a build checks what values give, not the default.
+func TestDescribe_DefaultOutsideEnum(t *testing.T) {
+	inputs := "  inputs:\n    exposure: {type: class, of: [" + gatewayKind + ", " + ingressKind + "], enum: [internal], default: public}\n"
+	d := boundsDescribe(t, boundsDoc(inputs, secretPkgComponent("web", "${ platform.domain(inputs.exposure) }")), DescribeInput{})
+	got := classUse(t, d, "inputs.exposure").Aliases
+	if !slices.Contains(got, "public") || !slices.Contains(got, "internal") {
+		t.Errorf("aliases = %v", got)
+	}
+	if len(d.Questions) != 2 {
+		t.Errorf("questions = %+v", d.Questions)
+	}
+}
+
+// A property's declared default stands in where an expression comes to nothing,
+// and an omitted object's default gives the properties it holds.
+func TestDescribe_DefaultStandsIn(t *testing.T) {
+	class := "{type: class, of: [" + gatewayKind + ", " + ingressKind + "]"
+	model := `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Model
+metadata: {name: front.acme.example, version: v1}
+spec:
+  inputs:
+    exposure: ` + class + `, default: public}
+    route:
+      type: object
+      default: {exposure: public}
+      properties:
+        exposure: ` + class + `}
+  outputs: {}
+  components:
+    - id: web
+      type: webservice@v1
+      properties: {image: "ghcr.io/example/web:1", port: 8080}
+      traits:
+        - type: expose@v1
+          properties: {class: "${ inputs.exposure }", hostnames: [a.example.com]}
+`
+	inputs := "  inputs:\n    x: " + class + ", enum: [internal]}\n"
+	doc := boundsDoc(inputs, "    - {id: front, type: front.acme.example@v1, properties: {exposure: '${ inputs.x }'}}\n")
+	d := describeDocs(t, map[string]string{"package.yaml": doc, "models/front.yaml": model}, DescribeInput{})
+	got := classUse(t, d, "front  exposure")
+	if got.MayBeUnset || !slices.Contains(got.Aliases, "public") || !slices.Contains(got.Aliases, "internal") {
+		t.Errorf("exposure = %+v", got)
+	}
+	if got := classUse(t, d, "front  route.exposure").Aliases; !slices.Equal(got, []string{"public"}) {
+		t.Errorf("route.exposure = %v", got)
+	}
+}
+
+func TestDescribe_StarKey(t *testing.T) {
+	inputs := "  inputs:\n    disks:\n      type: object\n      properties:\n        \"*\": {type: class, of: [" + gatewayKind + "]}\n" +
+		"      additionalPropertiesSchema: {type: class, of: [" + storageKind + "]}\n"
+	d := boundsDescribe(t, boundsDoc(inputs, secretPkgComponent("web", "")), DescribeInput{})
+	if got := classUse(t, d, "inputs.disks.*").Kinds; !slices.Equal(got, []string{storageKind}) {
+		t.Errorf("entries = %v", got)
+	}
+	if got := classUse(t, d, `inputs.disks["*"]`).Kinds; !slices.Equal(got, []string{gatewayKind}) {
+		t.Errorf("the key = %v", got)
+	}
+}
+
+// A `classType` that comes to nothing narrows nothing, and then an alias that
+// two types serve is refused.
+func TestDescribe_ClassTypeToNothing(t *testing.T) {
+	profile := strings.Replace(bothRoutesProfile, " default: true,", "", 1)
+	doc := boundsDoc("", boundsTrait(`{type: expose@v1, properties: {class: public, classType: "${ null }", hostnames: [a.example.com]}}`))
+	if err := boundsBuild(t, doc, profile); err == nil {
+		t.Fatal("the build passed")
+	}
+	got := classUse(t, boundsDescribe(t, doc, DescribeInput{Profile: secretProfile(t, profile)}), "web expose@v1 class")
+	if !slices.ContainsFunc(got.Choices, func(c ClassChoice) bool { return c.Refusal != "" }) {
+		t.Errorf("choices = %+v", got.Choices)
+	}
+}
+
+// The order of the keys, how they are delivered, and a declaration that values
+// can leave out make no conflict.
+func TestDescribe_AgreeingSecrets(t *testing.T) {
+	one := "name: db, keys: [{key: a, env: A}, {key: b, env: B}]"
+	other := "name: db, keys: [{key: b, file: /etc/b}, {key: a, env: C, required: true}]"
+	optional := "name: db, optional: true, keys: [{key: a, env: A}]"
+	optionalOther := "name: db, optional: true, keys: [{key: b, env: B}]"
+	for name, traits := range map[string][2]string{"order": {one, other}, "optional": {optional, optionalOther}} {
+		t.Run(name, func(t *testing.T) {
+			doc := boundsDoc("", secretPkgComponent("web", "", traits[0])+secretPkgComponent("job", "", traits[1]))
+			if err := boundsBuild(t, doc, describeProfile); err != nil {
+				t.Fatalf("the build: %v", err)
+			}
+			got := boundsDescribe(t, doc, DescribeInput{}).Secrets
+			if len(got) != 1 || got[0].Refusal != "" {
+				t.Errorf("secrets = %+v", got)
+			}
+		})
 	}
 }
 
