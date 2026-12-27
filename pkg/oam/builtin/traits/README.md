@@ -471,15 +471,17 @@ where its value is stated: `controllerType`, `ingressClassName`, `gatewayName` a
 A component that needs both an Ingress and an HTTPRoute on one host writes `expose` with a
 class that is an IngressClass, and an `httproute` trait with its own `parentRefs`.
 
-The build also names these ways past what a class states (go-kure/launcher#2131):
+The build also names these ways past what a class states (go-kure/launcher#2131). A class
+restricts host names where it states `hostnames` and `"*"` is not one of them.
 
-- **No host name, on a Gateway.** A route that names none, on a class that states `hostnames`,
+- **No host name, on a Gateway.** A route that names none, on a class that restricts host names,
   answers every host name its listener takes. The build report says so, for `expose` and for the
   `httproute` trait.
-- **Server aliases.** Each name of an authored `nginx.ingress.kubernetes.io/server-alias`
-  annotation is held to the class's `hostnames` like any other host, on `expose` and on the
-  `ingress` trait. A pattern (`~…` or `name.*`) is refused where the class states `hostnames`,
-  because it cannot be compared with them.
+- **Server aliases, on an IngressClass.** Where the class restricts host names, each name of an
+  authored `nginx.ingress.kubernetes.io/server-alias` annotation is held to its `hostnames` like
+  any other host, on `expose` and on the `ingress` trait; `.example.com` counts as `example.com`
+  and `*.example.com`. A pattern (`~…` or `name.*`) is refused there, because it cannot be
+  compared with them.
 - **A second issuer.** Where a ClusterIssuer class signs for `expose`, an authored
   `cert-manager.io/issuer`, `cert-manager.io/issuer-kind` or `cert-manager.io/issuer-group` is
   refused: cert-manager issues no certificate for an Ingress that has one of them beside

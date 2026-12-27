@@ -7,6 +7,7 @@ import (
 
 	networkingv1 "k8s.io/api/networking/v1"
 
+	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 	"github.com/go-kure/launcher/pkg/oam/builtin/traits"
@@ -70,28 +71,33 @@ func withIssuer(classes []oam.ClusterClass) []oam.ClusterClass {
 }
 
 func TestRouteWithoutHostNameIsReported(t *testing.T) {
-	const line = `the class "office" states hostnames (*.example.com) and the route names none, ` +
-		`so it answers every host name its listener takes`
+	const end = ` and the route names none, so it answers every host name its listener takes`
 	for _, traitType := range []string{"httproute", "expose"} {
 		for _, tc := range []struct {
-			name  string
-			class []string
-			props obj
-			want  bool
+			name   string
+			class  []string
+			props  obj
+			stated string // the hostnames the report line names; "" is no line
 		}{
-			{"no host name", []string{"*.example.com"}, obj{"rules": list{obj{}}}, true},
-			{"a host name", []string{"*.example.com"}, obj{"rules": list{obj{}}, "hostnames": list{"app.example.com"}}, false},
-			{"a class of every host", []string{"*"}, obj{"rules": list{obj{}}}, false},
-			{"a class of no hostnames", nil, obj{"rules": list{obj{}}}, false},
+			{"no host name", []string{"*.example.com"}, obj{"rules": list{obj{}}}, "*.example.com"},
+			// An empty entry names no host: the class still restricts.
+			{"an empty entry", []string{"", "*.example.com"}, obj{"rules": list{obj{}}}, ", *.example.com"},
+			{"a host name", []string{"*.example.com"}, obj{"rules": list{obj{}}, "hostnames": list{"app.example.com"}}, ""},
+			{"a class of every host", []string{"*"}, obj{"rules": list{obj{}}}, ""},
+			{"a class of no hostnames", nil, obj{"rules": list{obj{}}}, ""},
 		} {
 			t.Run(traitType+"/"+tc.name, func(t *testing.T) {
 				warnings, _, err := silentRoute(hostClasses(gatewayClasses(), tc.class...), traitType, tc.props)
 				if err != nil {
 					t.Fatal(err)
 				}
-				want := `component "web" trait "` + traitType + `": ` + line
-				if got := slices.Contains(warnings, want); got != tc.want {
-					t.Errorf("reported = %v, want %v; report:\n%q", got, tc.want, warnings)
+				want := `component "web" trait "` + traitType + `": the class "office" states hostnames (` + tc.stated + `)` + end
+				reported := slices.ContainsFunc(warnings, func(w string) bool { return strings.Contains(w, "route names none") })
+				switch {
+				case tc.stated == "" && reported:
+					t.Errorf("reported, want no line; report:\n%q", warnings)
+				case tc.stated != "" && !slices.Contains(warnings, want):
+					t.Errorf("report:\n%q\nwant the line %q", warnings, want)
 				}
 			})
 		}
@@ -138,6 +144,12 @@ func TestServerAliasOutsideClassHostnamesIsRefused(t *testing.T) {
 			{" api.example.com ,, *.example.com,", []string{"*.example.com"}, ""},
 			{"~.*", []string{"*"}, ""},
 			{"web.other.org", nil, ""},
+			// An empty entry names no host: the class still restricts.
+			{"web.other.org", []string{"", "*.example.com"}, `host "web.other.org" is not one the class "nginx" accepts`},
+			// ".name" is nginx for name and every name below it.
+			{".example.com", []string{"example.com", "*.example.com"}, ""},
+			{".example.com", []string{"*.example.com"}, outside("example.com")},
+			{".example.com", []string{"example.com", "app.example.com"}, `host "*.example.com" is not one the class "nginx" accepts`},
 		} {
 			t.Run(traitType+"/"+tc.alias, func(t *testing.T) {
 				classes := hostClasses(ingressClasses(), tc.class...)
@@ -149,6 +161,11 @@ func TestServerAliasOutsideClassHostnamesIsRefused(t *testing.T) {
 					t.Errorf("annotation = %q, want %q as written", annotations[aliasKey], tc.alias)
 				case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
 					t.Errorf("error = %v\nwant it to contain %s", err, tc.want)
+				case tc.want != "":
+					var refusal *errors.ValidationError
+					if !errors.As(err, &refusal) || refusal.Field != "annotations."+aliasKey {
+						t.Errorf("error = %#v\nwant the field annotations.%s", err, aliasKey)
+					}
 				}
 			})
 		}
