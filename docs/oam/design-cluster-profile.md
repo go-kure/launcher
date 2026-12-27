@@ -28,7 +28,6 @@ call `Transformer.CheckPackageObjects` reads `apis`, `classes` and `networkPolic
 `networkPolicies` from its caller. `kurel.Build`, which `kurel build`, `describe` and `validate` run, makes the
 object check, answers the `platform.` functions and is such a caller; no command calls `CanFill` or
 `CheckValues`.
-`gitopsEngine` leaves the format later, so build nothing new on it.
 `spec.capabilities` is not part of the format: a profile that writes it, empty included, is
 refused, and the refusal names `spec.classes`. The whole design is in
 [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md), §5.1.
@@ -211,7 +210,6 @@ stays an empty string.
 | Field | Type | Description |
 |---|---|---|
 | `metadata.name` | string | Identifies the cluster; referenced in build tooling |
-| `spec.gitopsEngine` | string | GitOps engine whose delivery CRs the built-in components emit. Accepted: `"fluxcd"` (default, optional). |
 | `spec.kubernetesVersion` | string | The Kubernetes release the cluster runs, optional: `1.35`, `v1.35` or `v1.35.2`, the forms `helm template --kube-version` takes; a patch level is read and ignored, and only major `1` is accepted. When set, `kurel build` refuses an authored property whose Kubernetes feature gate is off by default at that release (see "Target Kubernetes version" below). Absent means unknown: nothing is checked and the build is what it was before the field existed. A release newer than the `k8s.io/api` version launcher is built against is a valid target and reads as every known gate on. |
 | `spec.featureGates` | map of string to bool | Optional. Overrides, per gate, the state `spec.kubernetesVersion` implies, for a cluster that sets a gate other than the release default. A gate set `true` is on and a gate set `false` is off, at any version. A name outside the gate table (see "Target Kubernetes version" below) is refused with the known names, and the field needs `spec.kubernetesVersion`: a profile that sets one without the other is refused with `spec.featureGates needs spec.kubernetesVersion`. |
 | `spec.apis` | list of strings | Optional. The APIs a controller on the cluster acts on (above). |
@@ -340,11 +338,6 @@ Those fields are downstream-specific and must not appear in a launcher `cluster.
 - component-catalog / artifact-registry references
 - downstream component-variant selection
 
-Note: `spec.gitopsEngine` (a single string field) is launcher-specific and IS present in
-launcher ClusterProfiles. It names the GitOps engine whose delivery CRs are emitted by
-the built-in components. It is not the same as a downstream runtime's full delivery-wiring
-block, which stays in that runtime only.
-
 ---
 
 ## 3. Class Resolution
@@ -466,8 +459,7 @@ profile says of a cluster's instances goes under `spec.classes`.
 
 Everything else — delivery-layer wiring, catalog/registry references, component-variant
 selection — is out of scope for a launcher
-`cluster.yaml` and stays in the downstream runtime. `spec.gitopsEngine` is a launcher-only
-addition with no upstream equivalent.
+`cluster.yaml` and stays in the downstream runtime.
 
 The concrete field-by-field mapping and migration steps for a specific downstream runtime
 live in that runtime's own documentation, not here.
