@@ -3,6 +3,7 @@ package model
 import (
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"cel.dev/cel-go/cel"
@@ -25,8 +26,8 @@ type Question struct {
 	// alias, "" for none; the alias of a domain; or a fact, a custom one as
 	// custom/<name>. A default that the call gives is not part of them.
 	Args []string
-	// Input is the input of type class that names the alias of a domain, with the
-	// fields below it, or "". Args then holds "".
+	// Input is the path of the input of type class that names the alias of a
+	// domain, as Possible writes one, or "". Args then holds "".
 	Input string
 	// HasDefault says that every call of the question gives a default.
 	HasDefault bool
@@ -53,7 +54,7 @@ func questionsOf(ast *cel.Ast) []Question {
 		if literal, ok := stringLiteral(args[0]); ok {
 			q.Args[0] = literal
 		} else {
-			q.Input = strings.Join(inputPathOfExpr(args[0]), ".")
+			q.Input = joinInputPath(inputPathOfExpr(args[0]))
 		}
 		switch name {
 		case hasClassName:
@@ -123,7 +124,7 @@ func possibilityOf(e celast.Expr, inputs map[string]oam.PropertySchema) possibil
 		return possibility{values: union(then.values, other.values), inputs: union(then.inputs, other.inputs), bounded: true}
 	}
 	if fields := inputPathOfExpr(e); fields != nil && inputSchema(fields, inputs).Type == oam.PropertyTypeClass {
-		return possibility{inputs: []string{strings.Join(fields, ".")}, bounded: true}
+		return possibility{inputs: []string{joinInputPath(fields)}, bounded: true}
 	}
 	return possibility{}
 }
@@ -154,12 +155,88 @@ func inputSchema(fields []string, inputs map[string]oam.PropertySchema) oam.Prop
 	return schema
 }
 
-// InputSchema is the declaration of the input at path, the input and then the
-// fields below it written with dots, as Possible and Question name one. A key of
-// an open map has the map's entry schema. It is the zero schema where nothing is
-// declared there.
+// joinInputPath writes an input and the fields below it with dots, a key that
+// holds a dot or a bracket quoted in brackets, so that two inputs never share a
+// path.
+func joinInputPath(fields []string) string {
+	if len(fields) == 0 {
+		return ""
+	}
+	out := fields[0]
+	for _, key := range fields[1:] {
+		if strings.ContainsAny(key, ".[") {
+			out += "[" + strconv.Quote(key) + "]"
+		} else {
+			out += "." + key
+		}
+	}
+	return out
+}
+
+// splitInputPath undoes joinInputPath.
+func splitInputPath(path string) []string {
+	var fields []string
+	for path != "" {
+		if rest, ok := strings.CutPrefix(path, "["); ok {
+			quoted, err := strconv.QuotedPrefix(rest)
+			if err != nil {
+				return nil
+			}
+			key, err := strconv.Unquote(quoted)
+			if err != nil {
+				return nil
+			}
+			fields = append(fields, key)
+			path = strings.TrimPrefix(rest[len(quoted):], "]")
+		} else {
+			i := strings.IndexAny(path, ".[")
+			if i < 0 {
+				return append(fields, path)
+			}
+			fields = append(fields, path[:i])
+			path = path[i:]
+		}
+		path = strings.TrimPrefix(path, ".")
+	}
+	return fields
+}
+
+// InputSchema is a copy of the declaration of the input at path, as Possible and
+// Question write one. A key of an open map has the map's entry schema. It is the
+// zero schema where nothing is declared there.
 func (p *Package) InputSchema(path string) oam.PropertySchema {
-	return inputSchema(strings.Split(path, "."), p.inputs).Clone()
+	fields := splitInputPath(path)
+	if len(fields) == 0 {
+		return oam.PropertySchema{}
+	}
+	return inputSchema(fields, p.inputs).Clone()
+}
+
+// ClassInputs are copies of the declarations of type class among the inputs, at
+// any depth, by path. The items of a list are written "[]" after it, and the
+// entries of an open map ".*".
+func (p *Package) ClassInputs() map[string]oam.PropertySchema {
+	out := map[string]oam.PropertySchema{}
+	var walk func(path string, s oam.PropertySchema)
+	walk = func(path string, s oam.PropertySchema) {
+		if s.Type == oam.PropertyTypeClass {
+			out[path] = s.Clone()
+			return
+		}
+		for key, child := range s.Properties {
+			walk(joinInputPath([]string{path, key}), child)
+		}
+		if s.Items != nil {
+			walk(path+"[]", *s.Items)
+		}
+		if s.AdditionalPropertiesSchema != nil {
+			walk(path+".*", *s.AdditionalPropertiesSchema)
+		}
+	}
+	for name, s := range p.inputs {
+		walk(name, s)
+	}
+	return out
 }
 
 // Possible is what the expression at path can come to, as far as its shape says:

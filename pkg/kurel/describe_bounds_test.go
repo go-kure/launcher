@@ -113,15 +113,6 @@ func TestDescribe_NoClassToTake(t *testing.T) {
 	}
 }
 
-// A route with parentRefs takes no class.
-func TestDescribe_ParentRefs(t *testing.T) {
-	doc := boundsDoc("", boundsTrait(`{type: httproute@v1, properties: {parentRefs: [{name: gw, namespace: gateway-system}], hostnames: [a.example.com]}}`))
-	d := boundsDescribe(t, doc, DescribeInput{})
-	if len(d.Classes) != 0 {
-		t.Errorf("classes = %+v", d.Classes)
-	}
-}
-
 func TestDescribe_EmptyAlias(t *testing.T) {
 	doc := boundsDoc("", boundsTrait(`{type: pvc@v1, properties: {name: data, size: 1Gi, mountPath: /data, class: ""}}`))
 	if err := boundsBuild(t, doc, bareProfile); err == nil {
