@@ -125,7 +125,12 @@ func (c *OCIRepositoryConfig) validate() error {
 	if err := checkFluxSourceURL("ocirepository", "url", c.Spec.URL, "oci://"); err != nil {
 		return err
 	}
-	return refuseHostedFieldUserinfo("ocirepository", "url", c.Spec.URL, fluxSourceURLUserinfoRemedy("OCIRepository"))
+	return refuseOCIRepositoryUserinfo(&c.Spec)
+}
+
+// refuseOCIRepositoryUserinfo refuses a user or password in `url`.
+func refuseOCIRepositoryUserinfo(spec *sourcev1.OCIRepositorySpec) error {
+	return refuseHostedFieldUserinfo("ocirepository", "url", spec.URL, fluxSourceURLUserinfoRemedy("OCIRepository"))
 }
 
 // ApplyPolicy rejects a url whose registry host is not in the policy's allowed

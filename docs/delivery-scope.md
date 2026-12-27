@@ -818,6 +818,7 @@ be closed at build time.
      component of its kind (`enforceRenderedFluxSource`, go-kure/launcher#2234). While the
      policy lists a registry, one in another API version than that component reads
      (`source.toolkit.fluxcd.io/v1beta2`, `helm.toolkit.fluxcd.io/v2beta2`) is refused.
+     A render is not read for a user or password in these addresses.
    - **Limits:** a workload, claim or PersistentVolume that cannot be decoded typed (an API
      version kure's scheme does not register) is refused, inside a list as outside one; a
      custom resource's pods, and the host of the archive a Helm repository
@@ -2693,6 +2694,10 @@ list and the disposition of every item:
   (`enforceRenderedObjectPolicy`, `helmtemplate_policy.go`): the image, pod security,
   resource, storage and replica rules, on every kind that check reads, and the allowed
   registries on the address of a Flux source or HelmRelease (§5.2, go-kure/launcher#2234).
+  Under a policy that forbids explicit secrets, both also refuse a user or password in
+  that address by the refusal of the component of its kind (of an `ssh://` url of a
+  GitRepository a password only), Bucket excepted, whose component refuses none
+  (go-kure/launcher#2235).
   - `passthrough` (`PassthroughConfig.ApplyPolicy`, `passthrough.go`): an object of a
     kind kure's scheme registers is decoded as that kind for the check alone
     (`policyObject`); what is emitted is the authored object's document, in the types of
