@@ -113,7 +113,7 @@ func TestDescribe_Sections(t *testing.T) {
 		"  web  webservice@v1  shop-a  forEach ${ inputs.list }, when ${ inputs.on }\n",
 		"Not built\n  db  when ${ inputs.db }\n",
 		"  platform.domain()      (none)\n",
-		"  platform.fact(region)  eu      (from p.yaml)\n",
+		"  platform.fact(region)  eu  (from p.yaml)\n",
 		"A change to these Secrets restarts no pod; restart the workload yourself\n"+
 			"  shop-db  read by Deployment a, StatefulSet b\n"+
 			"  x        read by no workload that launcher sees\n",

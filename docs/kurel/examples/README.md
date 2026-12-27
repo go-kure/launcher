@@ -16,4 +16,4 @@ Each package directory holds:
 |---|---|
 | `kurel/` | The package: `package.yaml`, and under `examples/` the values and profile that `kurel validate` builds. |
 | `values/` | What a user writes to install the package on each of the two clusters. |
-| `build-report.txt` | The expected build reports, refusals included. |
+| `build-report.txt` | What `kurel describe` prints for an install on each cluster, run by a test, and the refusals. |

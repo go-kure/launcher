@@ -126,7 +126,9 @@ It takes the flags of `build` but `-f`, and one of `--values`, `--set` or `--def
 install with the package's defaults only, and goes with neither of the other two. A build that is refused is
 refused here with the same words, and nothing goes to stdout.
 
-The sections, each left out where it has nothing to say:
+The sections, each left out where it has nothing to say (examples:
+[notes](https://github.com/go-kure/launcher/blob/main/docs/kurel/examples/notes/build-report.txt),
+[hello-web](https://github.com/go-kure/launcher/blob/main/docs/kurel/examples/hello-web/build-report.txt)):
 
 - the package and its version, the install name and namespace, the platform file and the value sources;
 - `Components`: each one built, by `id`, with its type, its name, and the `forEach` and `when` its entry
