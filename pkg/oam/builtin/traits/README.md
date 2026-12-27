@@ -731,14 +731,16 @@ writes on an entry means parts of that model (go-kure/launcher#2209):
   no pods, those of the one part beside it, as a budget does.
 - A switched-off entry is left out of the peers with a warning, and a rule left
   with no peer is left out too. The policy still lists its direction.
-- Where a part runs pods launcher labels beside pods it cannot tell the labels
-  of, the peer and the policy select the labelled ones only, as on a component.
+- Pods launcher cannot tell the labels of, beside pods it labels, are selected by
+  neither the peer nor the policy, as on a component. Where a part is a model and
+  such pods come from a second entry of that model, the part has two sets of
+  pods, so a policy on it is refused.
 - A list the model computes that comes out empty is an empty `from` or `to`,
   which allows every source or destination, as a written one does.
 - Refused: a name that is no id of an entry of the model (the name of a
-  component of the application is looked up there too), and a policy on a part that is a model of more than one part with pods,
-  on one whose pods launcher cannot tell, or on one whose pods carry no launcher
-  label. The last would select nothing. Such pods also need the operator's own
+  component of the application is looked up there too), and a policy on a part
+  that is a model of more than one part with pods, on one whose pods launcher
+  cannot tell, or on one whose pods carry no launcher label. The last would select nothing. Such pods also need the operator's own
   traffic let in, which this rule does not know: write a component of kind
   `networkpolicy` with the operator's labels.
 - A component of the application is let in with a rule written on the model's

@@ -121,14 +121,14 @@ func (s peerSource) below(authored, name string) ([]string, error) {
 	var names []string
 	for _, e := range s.entries {
 		c := e.component
-		if authoredComponent(c) != authored || !slices.Contains(c.lineage, name) || slices.Contains(names, c.Name) {
+		if authoredComponent(c) != authored || !slices.Contains(c.lineage, name) {
 			continue
 		}
 		var got peerPods
 		if err := s.add(&got, e, c.Name); err != nil {
 			return nil, err
 		}
-		if got.labelled || got.unknown || len(got.declared) > 0 {
+		if (got.labelled || got.unknown || len(got.declared) > 0) && !slices.Contains(names, c.Name) {
 			names = append(names, c.Name)
 		}
 	}
@@ -136,12 +136,14 @@ func (s peerSource) below(authored, name string) ([]string, error) {
 }
 
 // partPods is what the part named name runs: the emitted component of that name,
-// and every one lowered from it. labelled are the names of those whose pods
-// launcher labels.
+// and every one lowered from it. A component a trait rule added has no lineage, so
+// one named like a part is not taken for it. labelled are the names of those whose
+// pods launcher labels.
 func (s peerSource) partPods(authored, name string) (got peerPods, labelled []string, err error) {
 	for _, e := range s.entries {
 		c := e.component
-		if authoredComponent(c) != authored || c.Name != name && !slices.Contains(c.lineage, name) {
+		named := c.Name == name && len(c.lineage) > 0
+		if authoredComponent(c) != authored || !named && !slices.Contains(c.lineage, name) {
 			continue
 		}
 		var one peerPods
