@@ -37,7 +37,8 @@ type RouteError struct {
 	Component        string
 	OtherApplication string
 	OtherComponent   string
-	// Class is where the routes attach, as RouteClaim.Class writes it.
+	// Class is where the routes attach, as RouteClaim.Class writes it, and ""
+	// where the route that cannot stay claims nothing.
 	Class string
 	// Host is the host name, "" for every host name.
 	Host string
