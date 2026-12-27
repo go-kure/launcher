@@ -58,7 +58,7 @@ not read from an image input, is **not** listed.
 | `--values` | A values file. Repeatable, applied in order. |
 | `--set path=value` | Set one value. Repeatable, applied after the files. |
 | `--profile` | The platform file. Without it, a package that asks the platform for something it gives no default for is refused. |
-| `-o yaml` | Each image with its `registry`, `repository`, `tag` and `digest`, the `inputs` that give it and the `models` (type and component) that choose it. |
+| `-o, --output yaml` | Each image with its `registry`, `repository`, `tag` and `digest`, the `inputs` that give it and the `models` (type and component) that choose it. |
 
 The command builds no manifests. It takes no `--name` and `-n`: it reads the package as the default
 name in the namespace `default`.
