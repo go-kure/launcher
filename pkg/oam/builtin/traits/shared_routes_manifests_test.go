@@ -78,6 +78,8 @@ func TestUnwrittenIngressLine(t *testing.T) {
 		{"in a list", list, true},
 		{"the root", ingressYAML("nginx", "", "/", "Prefix"), false},
 		{"another class", ingressYAML("traefik", "", "/api", "Prefix"), false},
+		{"another class by its annotation", ingressYAML("", `kubernetes.io/ingress.class: traefik`, "/api", "Prefix"), false},
+		{"the class by its annotation", ingressYAML("", `kubernetes.io/ingress.class: nginx`, "/api", "Prefix"), true},
 		{"a canary", ingressYAML("nginx", canary, "/api", "Prefix"), false},
 		{"an object that is no Ingress", "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\n", false},
 	} {
