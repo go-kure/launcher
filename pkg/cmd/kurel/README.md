@@ -117,18 +117,45 @@ object writes an empty file, so the file never keeps an earlier build's manifest
 ## `kurel describe`
 
 ```bash
+kurel describe ./hello
+kurel describe ./hello --profile prod.yaml
 kurel describe ./hello --profile prod.yaml --values values/prod.yaml -n hello
 kurel describe ./hello --profile dev.yaml --defaults
 ```
 
-Builds the package as `build` does and writes to stdout what that build decided, in place of the manifests.
-It takes the flags of `build` but `-f`, and one of `--values`, `--set` or `--defaults`; `--defaults` is the
-install with the package's defaults only, and goes with neither of the other two. What the library refuses to
-build is refused here with the same words, and nothing goes to stdout.
-
-The sections, each left out where it has nothing to say (examples:
+It takes the flags of `build` but `-f`, and `--defaults`. Without `--values`, `--set` or `--defaults` it says
+what the package can do; with one of them, what one install produces. It writes no manifests, and a refusal
+writes nothing to stdout. Examples of both:
 [notes](https://github.com/go-kure/launcher/blob/main/docs/kurel/examples/notes/build-report.txt),
-[hello-web](https://github.com/go-kure/launcher/blob/main/docs/kurel/examples/hello-web/build-report.txt)):
+[hello-web](https://github.com/go-kure/launcher/blob/main/docs/kurel/examples/hello-web/build-report.txt).
+
+### What a package can do
+
+Without values nothing is built and no expression is run. The sections, each left out where it has nothing
+to say:
+
+- the package, its version and description, and the platform file;
+- `Inputs`: each setting and feature with its type, its default or whether a feature is on, its allowed
+  values and description, and the groups of which one, or at most one, is switched on;
+- `Classes`: each place that takes a class alias, its API kinds and aliases. With `--profile`, below each
+  place, what each alias gets on that cluster, and what a place with no alias gets: the class, its kind, the
+  rule, and the host names it takes;
+- `Depends on a condition`: the components and traits with a `forEach` or a `when`, as written;
+- `Secrets`: each Secret a build can ask to fill, its keys, the store entry that holds it, and what reads it;
+- `Platform questions`, with the answers of the platform file;
+- warnings, and the package's documents.
+
+`--name` and `-n` fill in the Secret names and store keys; a part not given stays `{name}` or `{namespace}`.
+A line `if needed, a build says: ...` is the refusal a build gives where it needs that class or store: only
+a build says whether it does. The descriptions, defaults and conditions are the package's own text, as
+written.
+
+### What one install produces
+
+The package is built as `build` builds it, and what that build decided is written in place of the manifests.
+`--defaults` is the install with the package's defaults only, and goes with neither `--values` nor `--set`.
+What the library refuses to build is refused here with the same words. The sections, each left out where it
+has nothing to say:
 
 - the package and its version, the install name and namespace, the platform file and the value sources;
 - `Components`: each one built, by `id`, with its type, its name, and the `forEach` and `when` its entry
@@ -145,8 +172,7 @@ It does not print the features, the checks, the hosts, what reads a Secret to fi
 decided a condition: the build report does not hold them. A description, a condition or the answer to a fact
 that holds a value the build writes into a Secret is left out, with the limit of `build`'s messages: a value
 that the package changes first or spells another way, as with an escape in a condition, is not recognised, and
-names and paths are not checked. The mode without
-values, which lists what a package can do, is not built.
+names and paths are not checked.
 
 ## `kurel validate`
 

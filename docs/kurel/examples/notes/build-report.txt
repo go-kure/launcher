@@ -3,6 +3,119 @@ Each `kurel describe` block is what the command writes; a test runs it and compa
 blocks are written by hand. Run from docs/kurel/examples.
 =================================================================================================
 
+$ kurel describe ./notes/kurel
+Package      notes.example.org v1.0.0
+Description  A team notes service - one web process, PostgreSQL, file attachments, metrics.
+Profile      none given
+
+Inputs
+  attachments       object
+    size            string   default 10Gi
+  database          feature  on by default
+    instances       integer  default 1
+    size            string   default 5Gi
+    version         string   default 17
+  exposure          class    default internal
+  externalDatabase  feature  off by default
+    host            string   required
+    name            string   default notes
+    port            integer  default 5432
+    sslMode         string   default require                      one of disable, require, verify-full
+  host              string   no default                           Host name; default notes.<domain of the exposure>
+  image             image    default ghcr.io/example/notes:3.2.0
+  memory            string   default 256Mi
+  metrics           boolean  default true                         Scrape /metrics where the cluster runs VictoriaMetrics
+  replicas          integer  default 1
+  Exactly one of: database, externalDatabase
+
+Classes
+  inputs  exposure         Gateway or IngressClass  public, internal
+  db      storage.class    StorageClass             fast
+  app     pvc@v1 class     StorageClass             shared, bulk      = ${ inputs.replicas > 1 ? 'shared' : 'bulk' }
+  app     expose@v1 class  Gateway or IngressClass  public, internal  = ${ inputs.exposure }
+
+Depends on a condition
+  db                 when ${ inputs.database.enabled }
+  app monitoring@v1  when ${ inputs.metrics && platform.hasAPI('operator.victoriametrics.com/v1beta1/VMServiceScrape') }
+
+Secrets
+  {name}-app  Session signing key
+    keys sessionKey
+    store key {name}/app
+    read by app
+  {name}-db  Login for the database; with the bundled PostgreSQL the username must be app
+    keys password and username
+    store key {name}/db
+    read by app
+
+Platform questions
+  platform.domain(public)    has a default
+  platform.domain(internal)  has a default
+  platform.hasAPI(operator.victoriametrics.com/v1beta1/VMServiceScrape)
+
+Documents
+  Package  notes.example.org  package.yaml
+
+$ kurel describe ./notes/kurel --profile profiles/prod.yaml
+Package      notes.example.org v1.0.0
+Description  A team notes service - one web process, PostgreSQL, file attachments, metrics.
+Profile      profiles/prod.yaml
+
+Inputs
+  attachments       object
+    size            string   default 10Gi
+  database          feature  on by default
+    instances       integer  default 1
+    size            string   default 5Gi
+    version         string   default 17
+  exposure          class    default internal
+  externalDatabase  feature  off by default
+    host            string   required
+    name            string   default notes
+    port            integer  default 5432
+    sslMode         string   default require                      one of disable, require, verify-full
+  host              string   no default                           Host name; default notes.<domain of the exposure>
+  image             image    default ghcr.io/example/notes:3.2.0
+  memory            string   default 256Mi
+  metrics           boolean  default true                         Scrape /metrics where the cluster runs VictoriaMetrics
+  replicas          integer  default 1
+  Exactly one of: database, externalDatabase
+
+Classes
+  inputs  exposure         Gateway or IngressClass  public, internal
+      public    -> public    Gateway  serves  hosts *.example.com
+      internal  -> internal  Gateway  serves  hosts *.apps.example.internal
+  db      storage.class    StorageClass             fast
+      fast  -> ssd  StorageClass  serves
+  app     pvc@v1 class     StorageClass             shared, bulk      = ${ inputs.replicas > 1 ? 'shared' : 'bulk' }
+      shared  -> cephfs  StorageClass  serves
+      bulk    -> hdd     StorageClass  serves
+  app     expose@v1 class  Gateway or IngressClass  public, internal  = ${ inputs.exposure }
+      public    -> public    Gateway  serves  hosts *.example.com
+      internal  -> internal  Gateway  serves  hosts *.apps.example.internal
+
+Depends on a condition
+  db                 when ${ inputs.database.enabled }
+  app monitoring@v1  when ${ inputs.metrics && platform.hasAPI('operator.victoriametrics.com/v1beta1/VMServiceScrape') }
+
+Secrets
+  {name}-app  Session signing key
+    keys sessionKey
+    in store vault at apps/{namespace}/{name}/app
+    read by app
+  {name}-db  Login for the database; with the bundled PostgreSQL the username must be app
+    keys password and username
+    in store vault at apps/{namespace}/{name}/db
+    read by app
+
+Platform questions
+  platform.domain(public)                                                example.com            has a default
+  platform.domain(internal)                                              apps.example.internal  has a default
+  platform.hasAPI(operator.victoriametrics.com/v1beta1/VMServiceScrape)  true
+
+Documents
+  Package  notes.example.org  package.yaml
+
 $ kurel describe ./notes/kurel --profile profiles/prod.yaml --values notes/values/prod.yaml -n notes-prod
 Package      notes.example.org v1.0.0
 Application  notes in namespace notes-prod
