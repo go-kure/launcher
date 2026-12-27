@@ -1,29 +1,73 @@
-kurel build reports for hello-web
-Expected build report, written by hand. `kurel build` prints only part of it to stderr; the whole report is `kurel describe`'s, which is not built yet.
-Run from docs/kurel/examples.
+kurel describe reports for hello-web
+Each `kurel describe` block is what the command writes; a test runs it and compares. Refusals and other
+blocks are written by hand. Run from docs/kurel/examples.
 =================================================================================================
 
-$ kurel build ./hello-web/kurel --profile profiles/prod.yaml --values hello-web/values/prod.yaml -n hello-prod
-Package      hello.example.org v1.0.0     application hello, namespace hello-prod, profile prod-eu-1
-Values       defaults; hello-web/values/prod.yaml (exposure public, replicas 2)
-Classes      web / expose   Gateway  public  -> public   serves (mode gateway: HTTPRoute only)
-Hosts        hello.example.com    matches *.example.com: ok   (platform.domain(inputs.exposure), exposure public)
-Restart      checksum/hello-web-config on hello-web
-NetworkPolicies  hello-web-allow-ingress-traffic   synthesized for the route; peers from trafficFrom of class public
-Objects (6)  ServiceAccount hello-web, ConfigMap hello-web-config, Deployment hello-web, Service hello-web,
-             HTTPRoute hello-web, NetworkPolicy hello-web-allow-ingress-traffic
+$ kurel describe ./hello-web/kurel --profile profiles/prod.yaml --values hello-web/values/prod.yaml -n hello-prod
+Package      hello.example.org v1.0.0
+Application  hello in namespace hello-prod
+Profile      profiles/prod.yaml
+Values       defaults, then hello-web/values/prod.yaml
 
-$ kurel build ./hello-web/kurel --profile profiles/dev.yaml -n hello-dev
-Package      hello.example.org v1.0.0     application hello, namespace hello-dev, profile dev-1
-Values       defaults only
-Classes      web / expose   IngressClass  internal -> nginx  serves (Ingress; cert-manager makes the certificate)
-             web / expose   ClusterIssuer internal -> office-ca  serves
-Hosts        hello.dev.example.internal  (platform.domain(inputs.exposure), exposure internal: the only wildcard of class nginx)
-Restart      checksum/hello-web-config on hello-web
-NetworkPolicies  none for the route: class nginx has no trafficFrom
-Objects (5)  ServiceAccount hello-web, ConfigMap hello-web-config, Deployment hello-web, Service hello-web,
-             Ingress hello-web
+Components
+  web  webservice@v1  hello-web
+
+Classes
+  hello-web  expose class  Gateway  public  -> public  serves
+
+Platform questions
+  platform.domain(public)  example.com
+
+API kinds
+  apps/v1/Deployment
+  gateway.networking.k8s.io/v1/HTTPRoute
+  networking.k8s.io/v1/NetworkPolicy
+  v1/ConfigMap
+  v1/Service
+  v1/ServiceAccount
+
+Objects (6)
+  Deployment hello-web
+  Service hello-web
+  ServiceAccount hello-web
+  ConfigMap hello-web-config
+  HTTPRoute hello-web
+  NetworkPolicy hello-web-allow-ingress-traffic
+
+$ kurel describe ./hello-web/kurel --profile profiles/dev.yaml --defaults -n hello-dev
+Package      hello.example.org v1.0.0
+Application  hello in namespace hello-dev
+Profile      profiles/dev.yaml
+Values       defaults
+
+Components
+  web  webservice@v1  hello-web
+
+Classes
+  hello-web  expose class   IngressClass   internal  -> nginx      serves
+  hello-web  expose issuer  ClusterIssuer  internal  -> office-ca  serves
+
+Platform questions
+  platform.domain(internal)  dev.example.internal
+
+Warnings
+  component "hello-web" trait "expose": the class "nginx" states no trafficFrom, so the trait adds no NetworkPolicy rule for its traffic
+
+API kinds
+  apps/v1/Deployment
+  networking.k8s.io/v1/Ingress
+  v1/ConfigMap
+  v1/Service
+  v1/ServiceAccount
+
+Objects (5)
+  Deployment hello-web
+  Service hello-web
+  ServiceAccount hello-web
+  ConfigMap hello-web-config
+  Ingress hello-web
 
 $ kurel validate ./hello-web/kurel
-example laptop   profile kind, 5 objects   ok   (host hello.localtest.me: class nginx has no hostnames)
-every input is read by an expression: ok
+example laptop: ok, 5 objects
+  warning: component "hello-web" trait "expose": the class "nginx" states no hostnames and the ClusterIssuer "selfsigned" no zones, so host names are not checked
+  warning: component "hello-web" trait "expose": the class "nginx" states no trafficFrom, so the trait adds no NetworkPolicy rule for its traffic

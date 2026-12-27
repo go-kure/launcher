@@ -1,5 +1,6 @@
 # What a build of notes on the dev profile has to do, written by hand from
-# docs/kurel/examples/notes/build-report.txt and helm.yaml beside this file.
+# helm.yaml beside this file and the report that docs/kurel/examples/notes/build-report.txt
+# held before it became the output of `kurel describe`.
 uncounted: [NetworkPolicy]
 # The class of a claim that names none: the dev profile's default.
 defaultStorageClass: local-path

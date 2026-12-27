@@ -1,5 +1,6 @@
 # What a build of hello-web on the prod profile has to do, written by hand from
-# docs/kurel/examples/hello-web/build-report.txt and helm.yaml beside this file.
+# helm.yaml beside this file and the report that docs/kurel/examples/hello-web/build-report.txt
+# held before it became the output of `kurel describe`.
 uncounted: [NetworkPolicy]
 objects: {ConfigMap: 1, Deployment: 1, HTTPRoute: 1, Service: 1, ServiceAccount: 1}
 workloads:
