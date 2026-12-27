@@ -313,6 +313,19 @@ func authoredName(componentMap map[string]componentEntry, component string) stri
 	return component
 }
 
+// routeHosts are the host names of claims by the component the document names,
+// each once, sorted.
+func routeHosts(claims []namedClaim) []RouteHost {
+	var out []RouteHost
+	for _, c := range claims {
+		out = append(out, RouteHost{Component: c.name.component, Host: c.Host})
+	}
+	slices.SortFunc(out, func(a, b RouteHost) int {
+		return cmp.Or(strings.Compare(a.Component, b.Component), strings.Compare(a.Host, b.Host))
+	})
+	return slices.Compact(out)
+}
+
 // hostText names a claim's host name in a refusal or a report line.
 func hostText(host string) string {
 	if host == "" {

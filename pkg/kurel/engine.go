@@ -91,6 +91,7 @@ type expanded struct {
 	warnings    []Warning
 	omitted     []string
 	questions   []PlatformQuestion
+	features    []BuiltFeature
 }
 
 // sortByID puts components in the order of their ids, the elements of one
@@ -149,7 +150,8 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 	}
 	// The declarations are checked before the compile, in the words CheckValues
 	// refuses them with.
-	if _, err := checkPackageInputs(pkg); err != nil {
+	declared, err := checkPackageInputs(pkg)
+	if err != nil {
 		return nil, err
 	}
 	// The package's own types, before anything reads the type of a component.
@@ -223,7 +225,7 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 		warnings = append(warnings, Warning{Path: path, Text: unreadInput})
 	}
 	slices.SortStableFunc(warnings, func(a, b Warning) int { return strings.Compare(a.Path, b.Path) })
-	return &expanded{ids: ids, inputs: resolved.inputs, warnings: warnings, omitted: omitted, questions: platform.list(), application: &oam.Application{
+	return &expanded{ids: ids, inputs: resolved.inputs, warnings: warnings, omitted: omitted, questions: platform.list(), features: builtFeatures(declared, resolved), application: &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
 		Kind:       "Application",
 		Metadata:   oam.Metadata{Name: name, Namespace: namespace},

@@ -71,6 +71,20 @@ type PolicyResult struct {
 	// an `external-secret` trait or an ExternalSecret component reads is in it.
 	// Nil when there is none.
 	Secrets []RequiredSecret
+	// Hosts are the host names the application's routes claim, by component,
+	// each once, sorted by Component and then Host. Those are the routes of
+	// ingress and httproute traits and components, and of a decorating trait on
+	// one; a route that another object writes, such as a manifests component's,
+	// is not read. Nil when there is none.
+	Hosts []RouteHost
+}
+
+// RouteHost is a host name that a component's route answers on.
+type RouteHost struct {
+	// Component is the component as the application's document names it.
+	Component string
+	// Host is the host name, "" for every host name.
+	Host string
 }
 
 // NewPolicyResult creates an empty PolicyResult with initialised maps.
@@ -109,6 +123,11 @@ type RequiredSecret struct {
 	RemoteKey string
 	// Keys are the keys the Secret holds, sorted by Key.
 	Keys []RequiredSecretKey
+	// ReadBy are the components that declare the secret, as the application's
+	// document names them, sorted, each once. A component that reads the Secret
+	// without declaring it, such as a database taking its credentials from it, is
+	// not among them.
+	ReadBy []string
 }
 
 // RequiredSecretKey is one key of a RequiredSecret.
@@ -124,13 +143,28 @@ type RequiredSecretKey struct {
 }
 
 // AddRequiredSecret adds a secret to PolicyResult.Secrets. A handler calls it
-// once for each secret of the application, however many traits declare it. It
-// does nothing on any trait but the one a handler's Apply is handed.
+// for every declaration of a secret: the first of a Name gives the entry its
+// fields, and each adds the trait's component to ReadBy, whatever secret.ReadBy
+// holds. It does nothing on any trait but the one a handler's Apply is handed.
 func (t Trait) AddRequiredSecret(secret RequiredSecret) {
-	if t.requiredSecrets != nil {
+	if t.requiredSecrets == nil {
+		return
+	}
+	i := slices.IndexFunc(*t.requiredSecrets, func(s RequiredSecret) bool { return s.Name == secret.Name })
+	if i < 0 {
 		// The result keeps no memory of the caller's.
 		secret.Keys = slices.Clone(secret.Keys)
+		secret.ReadBy = nil
+		i = len(*t.requiredSecrets)
 		*t.requiredSecrets = append(*t.requiredSecrets, secret)
+	}
+	component := t.selectors.component
+	if component == "" {
+		return
+	}
+	readers := &(*t.requiredSecrets)[i].ReadBy
+	if at, found := slices.BinarySearch(*readers, component); !found {
+		*readers = slices.Insert(*readers, at, component)
 	}
 }
 

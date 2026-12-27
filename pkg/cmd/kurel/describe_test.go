@@ -115,6 +115,19 @@ func TestDescribe_Sections(t *testing.T) {
 			},
 			OmittedPeers: []string{"peer"},
 			Warnings:     []libkurel.Warning{{Path: "spec", Text: "one"}, {Text: "two"}},
+			Features: []libkurel.BuiltFeature{
+				{Name: "cache", Source: "default"},
+				{Name: "database", On: true, Source: "--set database.enabled"},
+			},
+			Hosts: []oam.RouteHost{
+				{Component: "admin"},
+				{Component: "web", Host: "a.example.com"},
+				{Component: "web", Host: "hunter2.example.com"},
+			},
+			Secrets: []oam.RequiredSecret{
+				{Name: "db", Namespace: "prod", SecretName: "db", ReadBy: []string{"api", "web"}},
+				{Name: "key", Namespace: "prod", SecretName: "key", Store: "vault", RemoteKey: "k", ReadBy: []string{"hunter2"}},
+			},
 		},
 	}, []string{"hunter2"})
 
@@ -142,8 +155,12 @@ func TestDescribe_Sections(t *testing.T) {
 		"Left out of the NetworkPolicy rules\n  peer\n",
 		"Warnings\n  spec: one\n  two\n",
 		"Objects (0)",
+		"Features\n  cache     off  default\n  database  on   --set database.enabled\n",
+		"Hosts\n  admin  every host name\n  web    a.example.com\n  web    (left out: it holds a value of a Secret)\n",
+		"  db with    read by api, web\n",
+		"  put  at k in store vault   read by (left out: it holds a value of a Secret)\n",
 	)
-	if rows := strings.Count(got, "secret store"); rows != 1 {
+	if rows := strings.Count(got, "a/v1/Store  -  "); rows != 1 {
 		t.Errorf("%d rows for one class said twice:\n%s", rows, got)
 	}
 }

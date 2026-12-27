@@ -438,17 +438,20 @@ func TestTransform_RequiredSecrets(t *testing.T) {
 		{
 			Name: "api-key", Namespace: "prod", SecretName: "shop-api-key",
 			Store: "vault", RemoteKey: "apps/prod/shop/api-key",
-			Keys: []oam.RequiredSecretKey{{Key: "token", Property: "token", Required: true}},
+			Keys:   []oam.RequiredSecretKey{{Key: "token", Property: "token", Required: true}},
+			ReadBy: []string{"shop-api"},
 		},
 		{
 			Name: "db", Description: "Login for the database", Namespace: "prod", SecretName: "shop-db",
 			Store: "vault", RemoteKey: "apps/prod/shop/db",
-			Keys: []oam.RequiredSecretKey{{Key: "ca.crt", Property: "ca.crt"}, {Key: "password", Property: "password", Required: true}},
+			Keys:   []oam.RequiredSecretKey{{Key: "ca.crt", Property: "ca.crt"}, {Key: "password", Property: "password", Required: true}},
+			ReadBy: []string{"shop-api", "shop-worker"},
 		},
 		{
 			Name: "smtp", Optional: true, Namespace: "prod", SecretName: "mail",
 			Store: "vault-team-a", RemoteKey: "shared/mail",
-			Keys: []oam.RequiredSecretKey{{Key: "password", Property: "pass", Required: true}},
+			Keys:   []oam.RequiredSecretKey{{Key: "password", Property: "pass", Required: true}},
+			ReadBy: []string{"shop-worker"},
 		},
 	}
 	got := requiredSecrets(t, doc, secretTraitProfile, "secrets: {smtp: {secretName: mail, store: vault-team-a, remoteKey: shared/mail, properties: {password: pass}}}\n")
