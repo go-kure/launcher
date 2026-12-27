@@ -103,7 +103,8 @@ The `bundle` and `group` defaults carry no namespace: two applications of one na
 order gives the same group name, get the same bundle names wherever they are deployed. Keeping
 them apart across applications is the consumer's job, through the `Naming` hook.
 
-The object a `configmap`, `secret`, `pvc`, `certificate` or `cilium-networkpolicy` trait
+A `secret` trait's Secret is named `<application>-<name>`, so components that declare it share
+one. The object a `configmap`, `pvc`, `certificate` or `cilium-networkpolicy` trait
 creates is named `<component>-<name>`, from the component's name and the trait's required
 `name` (the Certificate and the Secret it writes both), shortened with a digest when it is too
 long (go-kure/launcher#2075). So, for names that fit without shortening, two components with

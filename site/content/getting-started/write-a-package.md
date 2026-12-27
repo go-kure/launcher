@@ -6,8 +6,9 @@ weight: 4
 A package is one application, written once and built for any cluster. This page starts with the
 smallest package and ends with one that has settings, a switch, a Secret and a public address.
 
-Writing and building a package is a **published prerelease**, from `v0.2.0-beta.29` on (see the
-[status words](../../#status-words)). The [install page](install/) shows how to get `kurel`.
+Writing and building a package is a **published prerelease** (see the
+[status words](../../#status-words)). Use `kurel` from `v0.2.0-beta.29` or later; the
+[install page](install/) shows how to get it.
 
 ## 1. Start a package
 
@@ -97,8 +98,9 @@ it. A person changes it in a values file, or with `--set`:
 kurel build hello --values hello/values.yaml --set replicas=2
 ```
 
-A file of your own works the same way: `--values prod.yaml`, with `replicas: 3` in it. Values are
-applied in this order: the defaults, the `--values` files in the order given, then `--set`.
+A file of your own works the same way. Put `replicas: 3` in `prod.yaml` and add it:
+`--values hello/values.yaml --values prod.yaml`. Values are applied in this order: the defaults,
+the `--values` files in the order given, then `--set`.
 
 A name the package does not declare is an error:
 
@@ -110,6 +112,9 @@ Error: inputs: unsupported field "replica" (allowed: image, replicas) (--set rep
 
 With a default, the package builds with no values at all. An image is written in parts, so that a
 person can change only the tag (`--set image.tag=1.0.1`), and tools can list it (`kurel images`).
+
+This is the package, apart from `examples`: keep that block at the end of `spec`, as `init` wrote
+it.
 
 ```yaml {check="build" profile="examples/cluster-profiles/minimal.yaml"}
 apiVersion: launcher.gokure.dev/v1alpha1
@@ -138,8 +143,8 @@ spec:
         replicas: "${ inputs.replicas }"
 ```
 
-`values.yaml` still sets the image, and wins over the default. To use the default, `values.yaml`
-must not set `image`: an empty file is fine.
+`kurel build hello` now needs no `--values`. A values file that sets `image` still wins over the
+default.
 
 ## 4. Add a part that can be switched on
 
@@ -147,10 +152,12 @@ A group of settings with `enabledByDefault` is a **feature**: a person switches 
 `enabled`. A component with `when` is built only when the expression is true. A **check** is a
 rule the values must meet.
 
-Add this to `spec`:
+Add `worker` under `inputs`, beside `image` and `replicas`, and add `checks` under `spec`:
 
 ```yaml {check="snippet"}
+spec:
   inputs:
+    # image and replicas stay here
     worker:
       type: object
       enabledByDefault: false
@@ -163,7 +170,7 @@ Add this to `spec`:
       message: "replicas must be at least 1"
 ```
 
-and this to `spec.components`:
+Add this to `spec.components`:
 
 ```yaml {check="snippet"}
     - id: worker
@@ -281,7 +288,8 @@ says little about its ingress class.
 
 ### Names
 
-`kurel` names the objects, so two installs of one package do not collide:
+`kurel` names the objects after the application, so two installs with different names in one
+namespace do not collide:
 
 - a component is `<application>-<id>`: `hello-web`, `hello-worker`;
 - a Secret is `<application>-<secret name>`: `hello-api`.
@@ -302,7 +310,7 @@ The example that `init` wrote now fails, because its platform file is empty and 
 for a `public` class:
 
 ```text
-example default: failed: ... no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable
+example default: failed: transforming application: lowering trait "expose" on component "hello-web" in document "hello" (kind "Application"): property "class": no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable
 ...
 Error: 1 of 1 examples failed
 ```
