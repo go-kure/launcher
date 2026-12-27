@@ -707,8 +707,9 @@ that cannot stay as written: not the redirect of a whole host name, and not the 
 off. Where neither is more to blame, it is the one that sorts later, by application and then
 component. For a redirect that is redirected again only once case matches alike, the first pair names
 that redirect, and the other one the route that cuts a path off, or the redirect that takes it where
-only that one is of another application. `Transform` returns the same type, with both application
-fields empty.
+only that one is of another application. `Class` is empty where the route that cannot stay claims
+nothing, as a canary Ingress does. `Transform` returns the same type, with both application fields
+empty.
 
 **Not covered yet** (go-kure/launcher#2213). A route that cuts a path off (`expose` `stripPath`) on
 ingress-nginx makes the controller read every path of its host name as a pattern, those of other

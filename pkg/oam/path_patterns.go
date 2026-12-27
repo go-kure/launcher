@@ -229,8 +229,9 @@ func writeRoutePatterns(app *stack.Application, at strippedHost, patterns *ingre
 			return patterns.WriteBy(own, path, pathType)
 		}
 		if err := route.RewritePaths(at.class, at.host, write); err != nil {
-			first, other, attached := refused, by.name, class
-			// The claims of one route name one class, or none.
+			first, other, attached := refused, by.name, ""
+			// The claims of one route name one class, or none. A route that
+			// claims nothing names no class.
 			if len(claims) > 0 {
 				attached = claims[0].Class
 			}
@@ -241,6 +242,10 @@ func writeRoutePatterns(app *stack.Application, at strippedHost, patterns *ingre
 				if recorded, ok := collision.By.(namedClaim); ok && recorded.name != refused {
 					a, b := blameFirst(own, recorded)
 					first, other = a.name, b.name
+					if first != refused {
+						// The other one wrote into the patterns of this class.
+						attached = class
+					}
 				}
 			}
 			return refuse(first, other, attached, ", so "+err.Error())

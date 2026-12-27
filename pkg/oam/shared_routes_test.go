@@ -69,6 +69,17 @@ func (r unclaimedStrip) StrippedHosts() (string, []string) { return "nginx", []s
 
 func (unclaimedStrip) RewritePaths(string, string, PathWriter) error { return nil }
 
+// unclaimedRefusal takes patterns, claims no address and cannot write its paths.
+type unclaimedRefusal struct{}
+
+func (unclaimedRefusal) Generate(*stack.Application) ([]*client.Object, error) { return nil, nil }
+
+func (unclaimedRefusal) StrippedHosts() (string, []string) { return "nginx", nil }
+
+func (unclaimedRefusal) RewritePaths(string, string, PathWriter) error {
+	return errors.New("its paths cannot be written")
+}
+
 // patternedRoute takes patterns and cuts nothing off.
 type patternedRoute struct{ claimingRoute }
 
@@ -472,6 +483,14 @@ func TestRouteError_PatternRefusals(t *testing.T) {
 			apps: []*stack.Application{api, app("x", route("x", "no class", "/web"))},
 			want: RouteError{Component: "x", OtherComponent: "api", Class: "no class"},
 			text: `names no IngressClass`,
+		},
+		{
+			// A route that claims nothing names no class of its own: a canary
+			// Ingress is one, with a class or without.
+			name: "a refused route that claims nothing",
+			apps: []*stack.Application{api, app("lib", unclaimedRefusal{})},
+			want: RouteError{Component: "lib", OtherComponent: "api"},
+			text: `component "lib": host name "www.example.com" is read as patterns, because component "api" strips`,
 		},
 	}
 	for _, c := range cases {
