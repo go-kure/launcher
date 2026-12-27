@@ -2854,8 +2854,8 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 32 | Profile, build | `spec.networkPolicies: unenforced`; the five cases of §5.1 (synthesized omitted with a report line, authored an error, neither an error, both a profile error); `platform.hasAPI` false under `unenforced`. | built (`pkg/oam/package_build.go`) |
 | 33 | Profile, traits | `trafficFrom` on Gateway and IngressClass classes, replacing the trait setting `networkPolicy.trafficSources`; `discover` writes it (§5.1, §5.5); peers by `component: <id>` in the `networkpolicy` trait (§6.4). | partly: the class field and the component peers are built, `discover` is not (`pkg/oam/profile_classes.go`) |
 | 34 | Model engine | `components.<id>` readable from locals; the implied order edge of a read, none from own traits or peers; the read-cycle error; the four guard places (§3.3, §3.5). | built in a package (go-kure/launcher#2073), `pkg/oam/model/order.go`, `pkg/kurel/order.go` |
-| 35 | Build | Every failing check reported (§3.6); the shared Secret's labels (§7.1); the `expose` object and listener names (§3.4); `app.kubernetes.io/version` from the package version (§9 item 9). | |
-| 36 | Inputs | `enabledByDefault` on the input only, refused in a `Schema` (§3.3.2); an image string replaces every part (§3.3.1); `kurel images` lists a built-in model's own image (§3.3.1). | |
+| 35 | Build | Every failing check reported (§3.6); the shared Secret's labels (§7.1); the `expose` object and listener names (§3.4); `app.kubernetes.io/version` from the package version (§9 item 9). | partly: every failing check of a document is reported (`pkg/oam/model/checks.go`), the shared Secret carries the application labels only (`pkg/oam/component_ownership.go`), the `expose` objects take the names of §3.4 (`pkg/oam/builtin/traits/expose_rule.go`) and the version label is written (`pkg/oam/plain_labels.go`); the listener names come with mode `listenerSet` (row 28) |
+| 36 | Inputs | `enabledByDefault` on the input only, refused in a `Schema` (§3.3.2); an image string replaces every part (§3.3.1); `kurel images` lists a built-in model's own image (§3.3.1). | partly: `enabledByDefault` below an input is refused (`pkg/oam/model/load.go`), an image string replaces every part and `kurel images` lists a built-in model's own image (`pkg/kurel/images.go`); there is no `Schema` kind yet (row 23) |
 | 37 | Traits, build | The `monitoring` trait selects by the selector labels; the synthesized `<component>-allow-metrics` from the profile's `metrics.trafficFrom` on the scrape's pod port, wherever a written NetworkPolicy selects the component's pods; omitted with a report line under `unenforced`; a build error without `metrics.trafficFrom`; `trafficFrom: []` a profile error (§5.1, §6.3, §6.4). | `pkg/oam/builtin/traits/monitoring.go`, `pkg/oam/netpol_metrics.go` |
 | 38 | Package | `platform.domain` takes a class input as its first argument; `describe` lists it once per alias (§5.3). | built (`pkg/oam/model/platform.go`) |
 | 39 | Library | The JSON Schema conversion with its `x-launcher-*` keys (§11). The class step adds `x-launcher-of` for a class property's `of` and `x-launcher-api-kinds` for a trait's API kinds, and the fill check `Transformer.CanFill`. | built (`pkg/oam/jsonschema/jsonschema.go`) |
@@ -2920,9 +2920,9 @@ Each line is decided in the pull request that builds it, against the code.
 
 The test for each feature is the rule at the top of this page. A second test makes "useful"
 concrete: the first release must build the two reference packages, a simple web application with
-exposure and configuration ([`hello-web`](https://github.com/go-kure/launcher/tree/main/docs/kurel/examples/hello-web))
+exposure and configuration ([`hello-web`](https://github.com/go-kure/launcher/tree/main/examples/hello-web))
 and a realistic application with a database, persistent storage, secrets and monitoring
-([`notes`](https://github.com/go-kure/launcher/tree/main/docs/kurel/examples/notes)). The `shop`
+([`notes`](https://github.com/go-kure/launcher/tree/main/examples/notes)). The `shop`
 application in this page's examples is not the measure: it uses every feature on purpose, and a
 normal package uses a subset.
 

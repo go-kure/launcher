@@ -54,19 +54,19 @@ The package and the platform file give a Deployment, a Service and a ServiceAcco
 
 ## 4. A fuller package: hello-web
 
-[`docs/kurel/examples/hello-web`](https://github.com/go-kure/launcher/tree/main/docs/kurel/examples/hello-web)
+[`examples/hello-web`](https://github.com/go-kure/launcher/tree/main/examples/hello-web)
 adds inputs, a configuration file and a route, and builds on two reference platforms. From a checkout:
 
 ```bash
-kurel build docs/kurel/examples/hello-web/kurel \
-  --profile docs/kurel/examples/profiles/dev.yaml -n hello-dev
+kurel build examples/hello-web/kurel \
+  --profile examples/cluster-profiles/dev.yaml -n hello-dev
 
-kurel build docs/kurel/examples/hello-web/kurel \
-  --profile docs/kurel/examples/profiles/prod.yaml \
-  --values docs/kurel/examples/hello-web/values/prod.yaml -n hello-prod
+kurel build examples/hello-web/kurel \
+  --profile examples/cluster-profiles/prod.yaml \
+  --values examples/hello-web/values/prod.yaml -n hello-prod
 
 # Build every example the package holds
-kurel validate docs/kurel/examples/hello-web/kurel
+kurel validate examples/hello-web/kurel
 ```
 
 Tested version: CI builds the package of step 1, and hello-web on both platforms, from the same

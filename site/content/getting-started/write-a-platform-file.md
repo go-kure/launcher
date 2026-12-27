@@ -305,7 +305,8 @@ A package can give its own default (`platform.fact('region', 'unknown')`), or sk
 
 - `kurel describe <package> --profile <file>` shows what each alias the package asks for gets on your
   cluster.
-- [`docs/kurel/examples/profiles`](https://github.com/go-kure/launcher/tree/main/docs/kurel/examples/profiles):
+- [`dev.yaml`](https://github.com/go-kure/launcher/blob/main/examples/cluster-profiles/dev.yaml) and
+  [`prod.yaml`](https://github.com/go-kure/launcher/blob/main/examples/cluster-profiles/prod.yaml):
   a small development cluster and a production cluster.
 - Every field of a platform file, with the reasons:
   [Kurel Design, the platform file](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md#5-the-platform-file).

@@ -453,7 +453,7 @@ helpers in `build_helpers_test.go`), not the command. `TestFixtures` builds ever
 identity, naming, object ownership, the kind lists) sit here too, and so do the tests of the shipped
 workload, datastore and s3-access models that build one application document. The tests of flags, files,
 exit codes and output destinations stay in `pkg/cmd/kurel`. `load_test.go` tests `Load` and `LoadDocuments` on packages built in
-memory and on the two example packages under `docs/kurel/examples/`; `digest_test.go` tests the digest,
+memory and on `examples/hello-web` and `examples/notes`; `digest_test.go` tests the digest,
 `values_test.go` tests `CheckValues`, `engine_test.go` tests `Expand`, `build_test.go` tests `Build`,
 `describe_test.go` tests `Describe` and `image_list_test.go` tests `InputImages` and `Images`.
 

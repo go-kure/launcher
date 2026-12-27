@@ -39,7 +39,7 @@ func TestExpand_UnreadInputWarnings(t *testing.T) {
 func TestExpand_ExamplesWarnOfNothing(t *testing.T) {
 	for _, name := range []string{"hello-web", "notes"} {
 		t.Run(name, func(t *testing.T) {
-			pkg, err := kurel.Load(context.Background(), os.DirFS("../../docs/kurel/examples/"+name+"/kurel"))
+			pkg, err := kurel.Load(context.Background(), os.DirFS("../../examples/"+name+"/kurel"))
 			if err != nil {
 				t.Fatalf("Load: %v", err)
 			}

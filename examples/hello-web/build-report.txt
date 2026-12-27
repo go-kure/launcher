@@ -1,6 +1,6 @@
 kurel describe reports for hello-web
 Each `kurel describe` block is what the command writes; a test runs it and compares. Refusals and other
-blocks are written by hand. Run from docs/kurel/examples.
+blocks are written by hand. Run from the examples/ folder.
 =================================================================================================
 
 $ kurel describe ./hello-web/kurel
@@ -28,10 +28,10 @@ Platform questions
 Documents
   Package  hello.example.org  package.yaml
 
-$ kurel describe ./hello-web/kurel --profile profiles/prod.yaml
+$ kurel describe ./hello-web/kurel --profile cluster-profiles/prod.yaml
 Package      hello.example.org v1.0.0
 Description  A small web application with its configuration and one route.
-Profile      profiles/prod.yaml
+Profile      cluster-profiles/prod.yaml
 
 Inputs
   exposure  class    default internal                     Who reaches the application (public or internal)
@@ -57,10 +57,10 @@ Platform questions
 Documents
   Package  hello.example.org  package.yaml
 
-$ kurel describe ./hello-web/kurel --profile profiles/prod.yaml --values hello-web/values/prod.yaml -n hello-prod
+$ kurel describe ./hello-web/kurel --profile cluster-profiles/prod.yaml --values hello-web/values/prod.yaml -n hello-prod
 Package      hello.example.org v1.0.0
 Application  hello in namespace hello-prod
-Profile      profiles/prod.yaml
+Profile      cluster-profiles/prod.yaml
 Values       defaults, then hello-web/values/prod.yaml
 
 Components
@@ -91,10 +91,10 @@ Objects (6)
   HTTPRoute hello-web
   NetworkPolicy hello-web-allow-ingress-traffic
 
-$ kurel describe ./hello-web/kurel --profile profiles/dev.yaml --defaults -n hello-dev
+$ kurel describe ./hello-web/kurel --profile cluster-profiles/dev.yaml --defaults -n hello-dev
 Package      hello.example.org v1.0.0
 Application  hello in namespace hello-dev
-Profile      profiles/dev.yaml
+Profile      cluster-profiles/dev.yaml
 Values       defaults
 
 Components

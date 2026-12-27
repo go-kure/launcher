@@ -359,7 +359,7 @@ func TestReferenceRefusals(t *testing.T) {
 	if len(refusals) != 3 {
 		t.Fatalf("refusals.yaml holds %d cases, want 3", len(refusals))
 	}
-	examples := filepath.Join("..", "..", "docs", "kurel", "examples")
+	examples := filepath.Join("..", "..", "examples")
 	for _, refusal := range refusals {
 		t.Run(refusal.Name, func(t *testing.T) {
 			report, err := os.ReadFile(filepath.Join(examples, refusal.Package, "build-report.txt"))

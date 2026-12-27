@@ -1,6 +1,6 @@
 # Expected results of the reference packages
 
-What a build of the two reference packages (`docs/kurel/examples`) has to do, written by hand, and
+What a build of the two reference packages (`examples/hello-web`, `examples/notes`) has to do, written by hand, and
 the manifests of two Helm charts that do the same job. `../../expect_checker_test.go` compares a set
 of Kubernetes objects with an expectation by behaviour, not by bytes; `../../expect_test.go` shows it
 on the Helm renders and on mutated renders, and `../../conformance_test.go` holds the output of

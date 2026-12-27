@@ -1,19 +1,19 @@
 # Builds of notes that must be refused. `error` lists what the refusal has to name, for the author to act
-# on; docs/kurel/examples/notes/build-report.txt carries each of them. Paths are relative to
-# docs/kurel/examples.
+# on; examples/notes/build-report.txt carries each of them. Paths are relative to
+# the examples/ folder.
 - name: two replicas with no StorageClass that serves ReadWriteMany
   package: notes
-  profile: profiles/dev.yaml
+  profile: cluster-profiles/dev.yaml
   set: [replicas=2]
   error: ['component "notes-app" trait "pvc"', 'property "class"', 'serves "shared"', a single-pod class]
 - name: own database and external database both on
   package: notes
-  profile: profiles/dev.yaml
+  profile: cluster-profiles/dev.yaml
   set: [externalDatabase.enabled=true, externalDatabase.host=pg.example.org]
   error: ['"database" and "externalDatabase" are mutually exclusive']
 - name: monitoring behind a NetworkPolicy with no metrics source
   package: notes
-  profile: profiles/prod.yaml
+  profile: cluster-profiles/prod.yaml
   profileWithout: metrics
   values: notes/values/prod.yaml
   error: [has no metrics.trafficFrom, would block scraping]

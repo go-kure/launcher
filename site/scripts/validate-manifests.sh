@@ -9,7 +9,8 @@
 # which use the models that ship in the binary: Application documents, rendered
 # through the library by internal/tools/renderapp. Then the packages
 # examples/custom-component, custom-model, custom-trait and redis-trait, built
-# with `kurel build`. One is deliberately excluded, and echoed below:
+# with `kurel build`, and examples/hello-web and notes on the dev and prod
+# profiles. One is deliberately excluded, and echoed below:
 #   - 12-daemonset.yaml: mounts a hostPath volume, which is default-deny. No
 #     EnvironmentPolicy is supplied, transform normalizes that to NoopPolicy
 #     (pkg/oam/transform.go), and NoopPolicy.AllowHostPathVolumes() is false
@@ -120,6 +121,22 @@ for pkg in custom-component custom-model custom-trait redis-trait; do
     echo "ERROR: kurel build failed for examples/$pkg" >&2
     fail=1
   fi
+done
+
+# The reference packages install on the two shared profiles, the production one
+# with the values a user writes for it.
+for pkg in hello-web notes; do
+  for env in dev prod; do
+    values=()
+    if [[ "$env" == prod ]]; then
+      values=(--values "examples/$pkg/values/prod.yaml")
+    fi
+    echo "Building the package examples/$pkg (profile: $env)..."
+    if ! "$KUREL_BIN" build "examples/$pkg/kurel" --profile "examples/cluster-profiles/$env.yaml" "${values[@]}" -f "$OUTDIR/$pkg-$env.yaml"; then
+      echo "ERROR: kurel build failed for examples/$pkg (profile: $env)" >&2
+      fail=1
+    fi
+  done
 done
 
 if [[ "$fail" -ne 0 ]]; then

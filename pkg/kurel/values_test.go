@@ -693,7 +693,7 @@ func TestCheckValues_ReferencePackages(t *testing.T) {
 		"hello-web": "ghcr.io/example/hello:1.4.0",
 		"notes":     "ghcr.io/example/notes:3.2.0",
 	} {
-		dir := "../../docs/kurel/examples/" + name + "/"
+		dir := "../../examples/" + name + "/"
 		pkg, err := Load(context.Background(), os.DirFS(dir+"kurel"))
 		if err != nil {
 			t.Fatalf("%s: Load: %v", name, err)
