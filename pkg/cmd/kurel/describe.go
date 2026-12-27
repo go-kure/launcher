@@ -5,8 +5,10 @@ import (
 	"cmp"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"text/tabwriter"
+	"unicode"
 
 	"github.com/spf13/cobra"
 
@@ -86,10 +88,10 @@ func describe(res *libkurel.BuildResult, secrets []string) string {
 	report := res.Report
 	sections := []string{
 		describeHead(report),
-		section("Components", componentRows(report.Components)),
-		section("Not built", notBuiltRows(report.NotBuilt)),
+		section("Components", componentRows(report.Components, secrets)),
+		section("Not built", notBuiltRows(report.NotBuilt, secrets)),
 		section("Classes", classRows(report)),
-		section("Platform questions", questionRows(report.Questions)),
+		section("Platform questions", questionRows(report.Questions, secrets)),
 	}
 
 	var filled, unrestarted bytes.Buffer
@@ -102,10 +104,10 @@ func describe(res *libkurel.BuildResult, secrets []string) string {
 	}
 	for _, w := range report.Warnings {
 		if w.Path != "" {
-			warnings = append(warnings, w.Path+": "+w.Text)
+			warnings = append(warnings, cell(w.Path+": "+w.Text))
 			continue
 		}
-		warnings = append(warnings, w.Text)
+		warnings = append(warnings, cell(w.Text))
 	}
 	for _, o := range res.Objects {
 		objects = append(objects, (*o).GetObjectKind().GroupVersionKind().Kind+" "+(*o).GetName())
@@ -158,11 +160,11 @@ func section(heading string, rows []string) string {
 	return out.String()
 }
 
-func componentRows(components []libkurel.BuiltComponent) []string {
+func componentRows(components []libkurel.BuiltComponent, secrets []string) []string {
 	var rows []string
 	for _, c := range components {
 		row := c.ID + "\t" + c.Type + "\t" + c.Name
-		if condition := condition(c.When, c.ForEach); condition != "" {
+		if condition := condition(c.When, c.ForEach, secrets); condition != "" {
 			row += "\t" + condition
 		}
 		rows = append(rows, row)
@@ -170,24 +172,42 @@ func componentRows(components []libkurel.BuiltComponent) []string {
 	return rows
 }
 
-func notBuiltRows(skipped []libkurel.SkippedComponent) []string {
+func notBuiltRows(skipped []libkurel.SkippedComponent, secrets []string) []string {
 	var rows []string
 	for _, c := range skipped {
-		rows = append(rows, c.ID+"\t"+condition(c.When, c.ForEach))
+		rows = append(rows, c.ID+"\t"+condition(c.When, c.ForEach, secrets))
 	}
 	return rows
 }
 
 // condition is what an entry of a package declares about being built.
-func condition(when, forEach string) string {
+func condition(when, forEach string, secrets []string) string {
 	var parts []string
 	if forEach != "" {
-		parts = append(parts, "forEach "+oneLine(forEach))
+		parts = append(parts, "forEach "+shown(forEach, secrets))
 	}
 	if when != "" {
-		parts = append(parts, "when "+oneLine(when))
+		parts = append(parts, "when "+shown(when, secrets))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// shown is text that the package or a person wrote, as a cell, or a note that it
+// is left out where it holds a value of a Secret, by the rule of description.
+func shown(text string, secrets []string) string {
+	if holdsSecret(text, secrets) {
+		return "(left out: it holds a value of a Secret)"
+	}
+	return cell(strings.TrimSpace(text))
+}
+
+// cell is s as one cell of a table: quoted where it would break the line or the
+// columns.
+func cell(s string) string {
+	if strings.ContainsFunc(s, unicode.IsControl) {
+		return strconv.Quote(s)
+	}
+	return s
 }
 
 // classRows are the class each class property got, a row that says the same as
@@ -215,16 +235,25 @@ func classRows(report libkurel.BuildReport) []string {
 	return rows
 }
 
-func questionRows(questions []libkurel.PlatformQuestion) []string {
+func questionRows(questions []libkurel.PlatformQuestion, secrets []string) []string {
 	var rows []string
 	for _, q := range questions {
-		args := q.Args
+		args := slices.Clone(q.Args)
+		// A domain asked with no alias is that of the default class; a class
+		// type asked with no alias is written as the call with one argument.
+		if q.Function == "domain" && len(args) == 1 && args[0] == "" {
+			args[0] = "the default class"
+		}
 		for len(args) > 0 && args[len(args)-1] == "" {
 			args = args[:len(args)-1]
 		}
 		answer := q.Answer
-		if answer == "" {
+		switch {
+		case answer == "":
 			answer = "(none)"
+		case q.Function == "fact":
+			// A fact is what a person stated, so it can be a value of a Secret.
+			answer = shown(answer, secrets)
 		}
 		row := "platform." + q.Function + "(" + strings.Join(args, ", ") + ")\t" + answer
 		if q.Source != "" {

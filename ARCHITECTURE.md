@@ -82,7 +82,8 @@ runs the same build once and prints its report and the names of its objects inst
    before any handler renders or fetches; `Transformer.CheckPackageObjects` on the result of
    step 5; and `oam.SetRestartChecksums`, which writes the restart checksums on the objects and refuses two
    contents that need one annotation, or an annotation that is already there. `kurel.Build` does all three
-   before it encodes the objects.
+   before it encodes the objects, and refuses the tier annotation also on the expanded application, before
+   lowering can drop it from a component that a model expands.
 
 ## Rules the code keeps
 

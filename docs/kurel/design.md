@@ -2119,11 +2119,11 @@ a build say it in plain words:
 ```
 # no secret store in the platform file
 Create these Secrets in namespace prod before you apply (no secret store in the platform file):
-  shop-db with password and ca.crt (optional)   (Login for the database)
+  shop-db with ca.crt (optional) and password   (Login for the database)
 
 # with the secret store "vault"
 Put these values in store "vault" before you apply:
-  put password and ca.crt (may be empty) at apps/prod/shop/db in store vault   (Login for the database)
+  put ca.crt (may be empty) and password at apps/prod/shop/db in store vault   (Login for the database)
 ```
 
 `kurel describe` takes `--name` and `-n`, as `build` does, with the same defaults where it has values.
@@ -2466,7 +2466,7 @@ pods. kurel does this itself, where it can.
 | What the workload reads | Who knows the content | What the build does |
 |---|---|---|
 | A ConfigMap or Secret the same build generates (a `configmap` trait, a component, a data file) | kurel | Adds `checksum/<object name>: <sha256>` to the pod template of each Deployment, StatefulSet and DaemonSet that reads it (a Secret the cluster fills excepted, below). No author work. |
-| A Secret of a `secret` trait (§7), created by the user or by the External Secrets operator | Nobody at build time | Where the profile has a `reloader` section, adds its `annotation` to each workload that reads the Secret, with the value its `value` field names (§5.1). Otherwise the build report says that a change to shop-db restarts no pod, and names each workload that reads it. The `reloader` section is not built yet (§14), so today the report says it under every profile. |
+| A Secret of a `secret` trait (§7), created by the user or by the External Secrets operator | Nobody at build time | Where the profile has a `reloader` section, adds its `annotation` to each workload that reads the Secret, with the value its `value` field names (§5.1). Otherwise the build report says that a change to shop-db does not restart a workload, and names each such workload. The `reloader` section is not built yet (§14), so today the report says it under every profile. |
 | Anything else (a ConfigMap made outside the package) | Nobody | Nothing; the author may write a `checksum/...` annotation with `sha256(...)` where the content is known. A Secret made outside the package is in the report where a workload of a kind below, a Job or CronJob excepted, reads it. |
 
 **What reads content.** `envFrom` and `env.valueFrom` in containers and init containers, and
@@ -2722,7 +2722,8 @@ defaults only. `describe` without one of the three is refused: the mode without 
 
 Today `describe` prints the package and version, the install name and namespace, the platform file and
 the value sources; each component built, with its type, its name and the `when` and `forEach` of its
-entry, and each entry not built with the same; the class of each class property and its rule; the
+entry, and each entry not built, by `id`, with its `when` and `forEach`; the class of each class property
+and its rule; the
 platform questions with their answers, and who states a fact; the Secrets or store keys to fill; the
 Secrets whose change restarts nothing; the Jobs and CronJobs that read at each run; the peers left
 out, the warnings, the API kinds, and the objects by kind and name. The report does not hold the
@@ -2775,7 +2776,7 @@ What a service can rely on:
    `Build`; such a service decides them for itself.
 3. **The report says what the build depended on:** every platform question with its answer, every
    class property and the class it got (by `serves` or by fallback), every API kind needed, every
-   Secret or store key to fill, every Secret whose change restarts no pod, every preset path skipped,
+   Secret or store key to fill, every Secret whose change does not restart a workload that reads it, every preset path skipped,
    every synthesized NetworkPolicy written or omitted. `kurel describe` with values and a profile
    prints this report (§10), so the command and a service read the same answers. `Build`'s report
    holds these today except the preset paths (presets are not built); a written policy is in the
