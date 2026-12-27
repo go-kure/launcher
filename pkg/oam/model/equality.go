@@ -55,6 +55,8 @@ type compareBudget struct {
 	filled *filled
 	// platform is what the evaluation asks its questions of (platform.go).
 	platform Platform
+	// asked takes the questions and their answers, nil to record none.
+	asked *[]ConditionRead
 }
 
 func newCompareBudget() *compareBudget { return &compareBudget{left: maxCompareSteps} }

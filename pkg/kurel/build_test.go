@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -306,10 +307,11 @@ func TestBuild_Report(t *testing.T) {
 	if want := []string{"a.yaml", "--set mail"}; !slices.Equal(got.ValueSources, want) {
 		t.Errorf("value sources = %q, want %q", got.ValueSources, want)
 	}
-	if want := []BuiltComponent{{ID: "web", Name: "shop-web", Type: "webservice@v1"}}; !slices.Equal(got.Components, want) {
+	if want := []BuiltComponent{{ID: "web", Name: "shop-web", Type: "webservice@v1"}}; !reflect.DeepEqual(got.Components, want) {
 		t.Errorf("components = %+v, want %+v", got.Components, want)
 	}
-	if want := []SkippedComponent{{ID: "mailer", When: "${ inputs.mail }"}}; !slices.Equal(got.NotBuilt, want) {
+	mail := []ConditionRead{{Name: "inputs.mail", Value: "false"}}
+	if want := []SkippedComponent{{ID: "mailer", When: "${ inputs.mail }", Reads: mail}}; !reflect.DeepEqual(got.NotBuilt, want) {
 		t.Errorf("not built = %+v, want %+v", got.NotBuilt, want)
 	}
 	wantAPIs := []string{"apps/v1/Deployment", "external-secrets.io/v1/ExternalSecret", "v1/Service", "v1/ServiceAccount"}
@@ -337,8 +339,9 @@ func TestBuild_ReportsTheConditionOfABuiltComponent(t *testing.T) {
 
 	got := mustBuild(t, buildInput(t, doc)).Report.Components
 
-	want := []BuiltComponent{{ID: "mailer", Name: "mail-a", Type: "webservice@v1", When: "${ inputs.mail }", ForEach: "${ ['a'] }"}}
-	if !slices.Equal(got, want) {
+	want := []BuiltComponent{{ID: "mailer", Name: "mail-a", Type: "webservice@v1", When: "${ inputs.mail }", ForEach: "${ ['a'] }",
+		Reads: []ConditionRead{{Name: "inputs.mail", Value: "true"}}}}
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("components = %+v, want %+v", got, want)
 	}
 }

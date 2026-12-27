@@ -34,9 +34,10 @@ settings and features, the class aliases it uses, the Secrets it wants and what
 it asks the platform, and with --profile what each alias gets on that cluster.
 
 With one of them it says what one install produces: it builds as build does and
-lists the components, the class each class property got, the platform's answers,
-the Secrets or store keys to fill and the objects by name. --defaults is the
-install with the package's defaults only.
+lists the components and what decided each condition, the checks that passed,
+the class each class property got, the platform's answers, the Secrets or store
+keys to fill and the objects by name. --defaults is the install with the
+package's defaults only.
 
 It writes no manifests, and a refusal writes nothing to stdout.`,
 		Args: cobra.ExactArgs(1),
@@ -104,6 +105,7 @@ func describe(res *libkurel.BuildResult, secrets []string) string {
 		section("Features", featureRows(report.Features, secrets)),
 		section("Components", componentRows(report.Components, secrets)),
 		section("Not built", notBuiltRows(report.NotBuilt, secrets)),
+		section("Checks", checkRows(report.Checks, secrets)),
 		section("Classes", classRows(report)),
 		section("Platform questions", questionRows(report.Questions, secrets)),
 		section("Hosts", hostRows(report.Hosts, secrets)),
@@ -204,14 +206,27 @@ func hostRows(hosts []oam.RouteHost, secrets []string) []string {
 	return rows
 }
 
+// componentRows are each component, and under it the traits of its entry that
+// have a condition, added or left out.
 func componentRows(components []libkurel.BuiltComponent, secrets []string) []string {
 	var rows []string
 	for _, c := range components {
 		row := c.ID + "\t" + c.Type + "\t" + c.Name
 		if condition := condition(c.When, c.ForEach, secrets); condition != "" {
-			row += "\t" + condition
+			row += "\t" + condition + because(c.Reads, secrets)
 		}
 		rows = append(rows, row)
+		for _, t := range c.Traits {
+			name := cell(t.Type)
+			if t.Nth > 0 {
+				name += " #" + strconv.Itoa(t.Nth)
+			}
+			state := "left out"
+			if t.Added {
+				state = "added"
+			}
+			rows = append(rows, "\t"+name+"\t"+state+"\t"+condition(t.When, "", secrets)+because(t.Reads, secrets))
+		}
 	}
 	return rows
 }
@@ -219,9 +234,31 @@ func componentRows(components []libkurel.BuiltComponent, secrets []string) []str
 func notBuiltRows(skipped []libkurel.SkippedComponent, secrets []string) []string {
 	var rows []string
 	for _, c := range skipped {
-		rows = append(rows, c.ID+"\t"+condition(c.When, c.ForEach, secrets))
+		rows = append(rows, c.ID+"\t"+condition(c.When, c.ForEach, secrets)+because(c.Reads, secrets))
 	}
 	return rows
+}
+
+// checkRows are the checks of the package: a report holds those that passed.
+func checkRows(checks []libkurel.PassedCheck, secrets []string) []string {
+	var rows []string
+	for _, c := range checks {
+		rows = append(rows, shown(c.Message, secrets)+"\tpassed")
+	}
+	return rows
+}
+
+// because is what the conditions of a row read, or "".
+func because(reads []libkurel.ConditionRead, secrets []string) string {
+	if len(reads) == 0 {
+		return ""
+	}
+	parts := make([]string, len(reads))
+	for i, r := range reads {
+		parts[i] = shown(r.Name+" = "+r.Value, secrets)
+	}
+	// And the list as a whole: reads together can spell a value.
+	return ", because " + shown(strings.Join(parts, ", "), secrets)
 }
 
 // condition is what an entry of a package declares about being built.

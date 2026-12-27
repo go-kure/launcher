@@ -346,19 +346,29 @@ the place of `data` under one key: whoever can read the workload can test guesse
 Secret: it is then filled outside the build and never hashed.
 
 **The report** (`BuildReport`) holds the components built, by `id`, those of one `forEach` in list order, each
-with the `when` and `forEach` its entry declares, and the entries that gave none; in `Features` each feature of the
+with the `when` and `forEach` its entry declares and what they read, each component with the traits of its entry
+that have a `when`, added or left out, and the entries that gave none; in `Checks` the package's `spec.checks`, all
+of which held, those inside its own `Model` and `Trait` documents not among them; in `Features` each feature of the
 package, on or off, with the values file or `--set` path that wrote its `enabled`, else `default`; the class each class
 property got; in `Objects` each object as it is applied, the members of a `kind: List` in place of the list, and their
-API kinds; in `Hosts` the host names the `ingress` and `httproute` routes answer on, by component; the Secrets or
+API kinds; in `Hosts` the host names the `ingress` and `httproute` routes answer on, by component, to which a
+consumer's own `RouteClaimer` adds its names too; the Secrets or
 store keys to fill, each with the components that declare it; in `UnrestartedSecrets` each Secret whose change restarts no pod of a workload that reads it,
 with those workloads, and every `secret` trait's Secret that the build does not write or does not hash; in `ReadsEachRun` the Jobs and CronJobs that read a
 ConfigMap or Secret, which read the current content at each run; the generated
 NetworkPolicies and peers left out; and the warnings. No field is a copy of the
-values given, but for whether a feature is on and the answer to a fact that a values file or a `--set` path states: `ValueSources` names the
+values given, but for whether a feature is on, the answer to a fact that a values file or a `--set` path states and
+what a condition read: `ValueSources` names the
 values files and the paths set. A field that the package writes from an input can include that input's value: a name, a secret's
 description, a class alias, a warning that quotes a property. The `When` and `ForEach` of an entry are its expressions
 as the package writes them, so a value written into one of those is in the report. A fact is listed as stated, so it is
 no place for a secret.
+
+**What a condition read** (`Reads`, a `ConditionRead` each: a name and the value as it prints) is each `inputs.` and
+`locals.` name the text of a `when` or `forEach.in` holds, and each platform question it ran to. A boolean, a number,
+an `enum` value, a class alias and a platform answer, a domain or a fact included, are shown; a value that is null or
+absent is `not set`; a list or a map gives its number of entries; every other text, a local's included, is `(text)` or
+`(empty text)`. A secret given as a number or a boolean is shown. Reads of `self` and of `components` are not listed.
 
 `Questions` lists what the expressions asked the platform, each question once, by function and then by what it
 named: the function, its arguments without a default, the answer, whether the platform had one, and for a fact

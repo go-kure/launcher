@@ -2,6 +2,7 @@ package model
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"cel.dev/cel-go/cel"
@@ -219,7 +220,29 @@ func (e *platformAsk) Eval(a interpreter.Activation) ref.Val {
 }
 
 func (e *platformAsk) Exec(f *interpreter.ExecutionFrame) ref.Val {
-	return execCall(f, e, func(vals []ref.Val) ref.Val { return e.answer(budgetOf(f).platform, vals) })
+	return execCall(f, e, func(vals []ref.Val) ref.Val {
+		budget := budgetOf(f)
+		out := e.answer(budget.platform, vals)
+		e.note(budget.asked, out)
+		return out
+	})
+}
+
+// note adds the answer to asked, where that is given. A refusal is no answer.
+func (e *platformAsk) note(asked *[]ConditionRead, answer ref.Val) {
+	if asked == nil {
+		return
+	}
+	read := ConditionRead{Name: e.text}
+	switch v := answer.(type) {
+	case types.Bool:
+		read.Value = strconv.FormatBool(bool(v))
+	case types.String:
+		read.Value = "'" + string(v) + "'"
+	default:
+		return
+	}
+	*asked = append(*asked, read)
 }
 
 // answer asks p, which is nil for a cluster that states nothing. A domain and a

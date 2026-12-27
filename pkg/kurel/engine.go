@@ -92,6 +92,7 @@ type expanded struct {
 	omitted     []string
 	questions   []PlatformQuestion
 	features    []BuiltFeature
+	decided     *model.Decisions
 }
 
 // sortByID puts components in the order of their ids, the elements of one
@@ -190,7 +191,8 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 
 	used := map[string]bool{}
 	platform := newAsked(newCluster(profile, resolved.facts))
-	build := model.PackageBuild{Name: name, Namespace: namespace, Inputs: resolved.written, Files: pkg.Files, Platform: platform, Secrets: named}
+	decided := &model.Decisions{}
+	build := model.PackageBuild{Name: name, Namespace: namespace, Inputs: resolved.written, Files: pkg.Files, Platform: platform, Secrets: named, Decided: decided}
 	components, ids, err := compiled.Expand(ctx, t, build, func(component string) (string, error) {
 		// Neither refusal quotes the name: an input may have gone into it.
 		if len(validation.IsDNS1123Subdomain(component)) > 0 {
@@ -225,7 +227,7 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 		warnings = append(warnings, Warning{Path: path, Text: unreadInput})
 	}
 	slices.SortStableFunc(warnings, func(a, b Warning) int { return strings.Compare(a.Path, b.Path) })
-	return &expanded{ids: ids, inputs: resolved.inputs, warnings: warnings, omitted: omitted, questions: platform.list(), features: builtFeatures(declared, resolved), application: &oam.Application{
+	return &expanded{decided: decided, ids: ids, inputs: resolved.inputs, warnings: warnings, omitted: omitted, questions: platform.list(), features: builtFeatures(declared, resolved), application: &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
 		Kind:       "Application",
 		Metadata:   oam.Metadata{Name: name, Namespace: namespace},

@@ -91,6 +91,9 @@ func (c *Compiled) runChecks(sc Scope, localErr error) error {
 			line += ": " + strings.TrimPrefix(err.Error(), "model: ")
 			refused.causes = append(refused.causes, err)
 		} else if ok, _ := val.(bool); ok {
+			if sc.decided != nil {
+				sc.decided.Checks = append(sc.decided.Checks, PassedCheck{Path: path, Message: check.Message})
+			}
 			continue
 		}
 		refused.lines = append(refused.lines, line)

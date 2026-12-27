@@ -128,7 +128,11 @@ Features
 
 Components
   app  webservice@v1  notes-app
-  db   postgresql@v1  notes-db  when ${ inputs.database.enabled }
+       monitoring@v1  added     when ${ inputs.metrics && platform.hasAPI('operator.victoriametrics.com/v1beta1/VMServiceScrape') }, because inputs.metrics = true, platform.hasAPI('operator.victoriametrics.com/v1beta1/VMServiceScrape') = true
+  db   postgresql@v1  notes-db  when ${ inputs.database.enabled }, because inputs.database.enabled = true
+
+Checks
+  database.size must be at least 5Gi  passed
 
 Classes
   notes-db   storage.class  StorageClass        fast    -> ssd     serves
@@ -187,7 +191,11 @@ Features
 
 Components
   app  webservice@v1  notes-app
-  db   postgresql@v1  notes-db  when ${ inputs.database.enabled }
+       monitoring@v1  left out  when ${ inputs.metrics && platform.hasAPI('operator.victoriametrics.com/v1beta1/VMServiceScrape') }, because inputs.metrics = true, platform.hasAPI('operator.victoriametrics.com/v1beta1/VMServiceScrape') = false
+  db   postgresql@v1  notes-db  when ${ inputs.database.enabled }, because inputs.database.enabled = true
+
+Checks
+  database.size must be at least 5Gi  passed
 
 Classes
   notes-db   storage.class  StorageClass   fast      -> local-path  fallback
