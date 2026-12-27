@@ -366,7 +366,8 @@ no place for a secret.
 
 **What a condition read** (`Reads`, a `ConditionRead` each: a name and the value as it prints) is each `inputs.` and
 `locals.` name the text of a `when` or `forEach.in` holds, a member as it is selected (`locals.cfg.enabled`), and
-each platform question it ran to, `(none)` for one with no answer. A boolean, a number,
+each platform question it ran to, with what the call gave, a default of the call included (`Questions` says whether
+the platform had an answer), or `(none)` where it gave nothing. A boolean, a number,
 an `enum` value, a class alias and a platform answer, a domain or a fact included, are shown; a value that is null or
 absent is `not set`; a list or a map gives its number of entries; every other text, a local's included, is `(text)` or
 `(empty text)`. A secret given as a number or a boolean is shown. Reads of `self` and of `components` are not listed.

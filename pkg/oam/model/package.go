@@ -62,8 +62,8 @@ type PackageBuild struct {
 	// build, by the secret's name.
 	Secrets map[string]string
 	// Decided, where set, takes what decided each condition and which checks
-	// passed. Expand empties it first, and it holds that of a whole expansion only
-	// where Expand succeeds.
+	// passed. Expand empties it first; where Expand fails, what it holds may be
+	// partial and is not to be used.
 	Decided *Decisions
 }
 
@@ -72,7 +72,7 @@ type PackageBuild struct {
 type packageSelf struct {
 	name, version string
 	secrets       []string
-	// inputs are the declarations, which say how a read value prints.
+	// inputs are a copy of the declarations, which say how a read value prints.
 	inputs map[string]oam.PropertySchema
 }
 
@@ -135,7 +135,7 @@ func CompilePackage(d PackageDocument) (*Package, error) {
 		return nil, packageError(doc, err)
 	}
 	compiled.doc = doc
-	compiled.pkg = &packageSelf{name: d.Name, version: d.Version, secrets: slices.Sorted(maps.Keys(d.Secrets)), inputs: m.Spec.Inputs}
+	compiled.pkg = &packageSelf{name: d.Name, version: d.Version, secrets: slices.Sorted(maps.Keys(d.Secrets)), inputs: oam.PropertySchema{Properties: m.Spec.Inputs}.Clone().Properties}
 	var reads []fileRead
 	for _, path := range slices.Sorted(maps.Keys(compiled.sites)) {
 		reads = append(reads, compiled.sites[path].files...)

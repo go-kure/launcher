@@ -49,9 +49,10 @@ func TestPackage_Expand(t *testing.T) {
 // A record holds one expansion, each component and check once, and prints by the
 // declarations the package was compiled with.
 func TestPackage_ExpandFillsTheRecordAnew(t *testing.T) {
-	inputs := map[string]oam.PropertySchema{"token": {Type: oam.PropertyTypeString, Default: "private"}}
+	token := map[string]oam.PropertySchema{"token": {Type: oam.PropertyTypeString, Default: "private"}}
+	inputs := map[string]oam.PropertySchema{"db": {Type: oam.PropertyTypeObject, Properties: token}}
 	entry := configMapEntry("cfg", "", "v")
-	entry.When = "${ inputs.token != '' }"
+	entry.When = "${ inputs.db.token != '' }"
 	each := configMapEntry("each", "each-${ w }", "v")
 	each.ForEach = &model.ForEach{As: "w", In: "${ ['a', 'b'] }"}
 	p, err := compilePackage(t, model.PackageDocument{
@@ -62,7 +63,7 @@ func TestPackage_ExpandFillsTheRecordAnew(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompilePackage: %v", err)
 	}
-	inputs["token"] = oam.PropertySchema{Type: oam.PropertyTypeString, Enum: []any{"private"}}
+	token["token"] = oam.PropertySchema{Type: oam.PropertyTypeString, Default: "private", Enum: []any{"private"}}
 	decided := &model.Decisions{}
 	for range 2 {
 		b := model.PackageBuild{Name: "shop", Namespace: "apps", Decided: decided}
@@ -72,7 +73,7 @@ func TestPackage_ExpandFillsTheRecordAnew(t *testing.T) {
 	}
 	want := &model.Decisions{
 		Components: []model.DecidedComponent{
-			{ID: "cfg", Name: "shop-cfg", Reads: []model.ConditionRead{{Name: "inputs.token", Value: "(text)"}}},
+			{ID: "cfg", Name: "shop-cfg", Reads: []model.ConditionRead{{Name: "inputs.db.token", Value: "(text)"}}},
 			{ID: "each", Name: "each-a"}, {ID: "each", Name: "each-b"},
 		},
 		Checks: []model.PassedCheck{{Path: "spec.checks[0]", Message: "holds"}},

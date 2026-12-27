@@ -48,8 +48,8 @@ type DecidedTrait struct {
 
 // ConditionRead is one thing a condition read. Name is an input, a local, a
 // member of either or a platform question, as the expression writes it. Value is
-// how it prints: a boolean, a number, `not set`, a platform answer (`(none)`
-// where there is none), and a text that is one of the
+// how it prints: a boolean, a number, `not set`, what a platform question gave,
+// its default included (`(none)` where it gave nothing), and a text that is one of the
 // input's `enum` values or class aliases are printed; any other text is `(text)`
 // or `(empty text)`, and a list or a map is its number of entries.
 type ConditionRead struct{ Name, Value string }
