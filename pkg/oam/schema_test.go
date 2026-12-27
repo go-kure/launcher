@@ -1,6 +1,7 @@
 package oam
 
 import (
+	"maps"
 	"slices"
 	"testing"
 
@@ -198,6 +199,32 @@ func TestHandlerSchemas_IncludesPolicies(t *testing.T) {
 		}
 		if _, ok := set.Traits[name]; ok {
 			t.Errorf("policy schema %q leaked into Traits", name)
+		}
+	}
+}
+
+// TestComponentSchema: one component type's schema by its registered name. A handler
+// that declares an object takes the object properties and a lowering rule does not, as
+// in HandlerSchemas. A type with no schema and an unknown name answer false.
+func TestComponentSchema(t *testing.T) {
+	tr := NewTransformer(map[string]ComponentHandler{
+		"object": kindStub("object", widgetKind, ObjectScopeNamespaced),
+		"plain":  plainComponent{typ: "plain"},
+	}, nil)
+	tr.RegisterComponentLowering(schemaComponentLoweringRule{typ: "widget"})
+
+	for name, want := range map[string][]string{
+		"object": {"annotations", "labels", "objectName", "size"},
+		"widget": {"replicas"},
+	} {
+		got, ok := tr.ComponentSchema(name)
+		if keys := slices.Sorted(maps.Keys(got)); !ok || !slices.Equal(keys, want) {
+			t.Errorf("ComponentSchema(%q) = %v, %v; want %v, true", name, keys, ok, want)
+		}
+	}
+	for _, name := range []string{"plain", "unknown"} {
+		if got, ok := tr.ComponentSchema(name); ok || got != nil {
+			t.Errorf("ComponentSchema(%q) = %v, %v; want nil, false", name, got, ok)
 		}
 	}
 }

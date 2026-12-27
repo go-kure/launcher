@@ -513,6 +513,10 @@ default for that comparison; see "Property schemas" in the API reference) and `E
 meaningful only for handler properties: kurel parameters reject them at decode time, so unifying the
 type does not widen what a parameter accepts.
 
+`Transformer.HandlerSchemas()` returns the schemas of every registered type.
+`Transformer.ComponentSchema(componentType)` returns those of one component type, by its registered
+name, and builds no other type's. The caller must not change what it returns.
+
 `EnabledByDefault` (published as `enabledByDefault`) makes an object property a feature: a group of
 settings that its boolean property `enabled` switches, with the field's value while `enabled` is not
 written (go-kure/launcher#2072). The schema declares `enabled` itself: `Required` where the feature is
