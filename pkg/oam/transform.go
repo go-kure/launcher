@@ -1316,7 +1316,8 @@ func (t *Transformer) transformSteps(app *Application, ctx TransformContext, hoo
 		return nil, nil, err
 	}
 	// Two route objects must not take one address (go-kure/launcher#2168).
-	if err := checkRouteClaims(cluster, componentMap); err != nil {
+	claims := namedClaims(cluster, nameInDocument(componentMap))
+	if err := checkRouteClaims(claims); err != nil {
 		return nil, nil, err
 	}
 	// Where a route cuts a path off on ingress-nginx, the other Ingresses of its
@@ -1327,7 +1328,7 @@ func (t *Transformer) transformSteps(app *Application, ctx TransformContext, hoo
 	}
 	// The Ingresses of one host name ask for one certificate where one can serve
 	// them, and the report names a path left open beside a sign-in.
-	lines := append(shareCertificates(cluster, componentMap), openPaths(cluster, componentMap)...)
+	lines := append(shareCertificates(cluster, componentMap), openPaths(claims, false)...)
 	for _, line := range append(patterned, lines...) {
 		if ctx.warn != nil {
 			ctx.warn(line)

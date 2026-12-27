@@ -321,6 +321,12 @@ redirect of its kind (host name or path) takes again through the same class. A c
 `TakesHost` is set takes every path of its host name, so `Transform` refuses another route object
 of that class on the host name.
 
+`Transform` sees one application. A caller that puts several separately transformed applications on
+one cluster hands all their clusters to `SettleSharedRoutes`, which refuses the same across them and
+reports a host name signed in by one and open in another (go-kure/launcher#2213; see
+[Applications that share a cluster](/site/content/api-reference/oam/pipeline.md#applications-that-share-a-cluster),
+also for what it does not cover yet). A refusal about two routes, from either call, is a `*RouteError`.
+
 `Transform` then has the Ingresses of one host name ask for one certificate where one serves them
 (see [One certificate per hostname](/pkg/oam/builtin/traits/README.md#the-expose-trait)), and reports
 a host name that is signed in on one path and open on another. A config that generates an Ingress

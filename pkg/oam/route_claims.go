@@ -8,8 +8,6 @@ import (
 	"strings"
 
 	"github.com/go-kure/kure/pkg/stack"
-
-	"github.com/go-kure/launcher/pkg/errors"
 )
 
 // RouteClaim is one address a route takes on a cluster: the requests of Match,
@@ -66,70 +64,54 @@ func RouteClaimsOf(cfg stack.ApplicationConfig) []RouteClaim {
 	return nil
 }
 
-// checkRouteClaims refuses an application two of whose route objects take one
-// address: which of the two answers would be the controller's choice. One object
-// may list an address twice. It refuses a route beside one that takes its whole
-// host name, and a chain of redirects, too.
-func checkRouteClaims(cluster *stack.Cluster, componentMap map[string]componentEntry) error {
+// checkRouteClaims refuses claims two route objects of which take one address:
+// which of the two answers would be the controller's choice. One object may list
+// an address twice. It refuses a route beside one that takes its whole host name,
+// and a chain of redirects, too.
+func checkRouteClaims(claims []namedClaim) error {
 	// address is a claim without its component.
 	type address struct{ class, host, match string }
-	type holder struct {
-		route     *stack.Application
-		component string
-	}
-	held := map[address]holder{}
-	var claims []RouteClaim
-	// routes holds, for each claim, the route object it is of.
-	var routes []*stack.Application
-	var refusal error
-	walkRoutes(cluster, func(route *stack.Application) {
-		for _, claim := range RouteClaimsOf(route.Config) {
-			if refusal != nil {
-				return
-			}
-			component := authoredName(componentMap, claim.Component)
-			named := claim
-			named.Component = component
-			claims = append(claims, named)
-			routes = append(routes, route)
-			at := address{claim.Class, claim.Host, claim.Match}
-			first, taken := held[at]
-			switch {
-			case !taken:
-				held[at] = holder{route, component}
-			case first.route != route:
-				refusal = claimedTwice(first.component, component, claim)
-			}
+	held := map[address]namedClaim{}
+	for _, claim := range claims {
+		at := address{claim.Class, claim.Host, claim.Match}
+		first, taken := held[at]
+		switch {
+		case !taken:
+			held[at] = claim
+		case !first.sameRoute(claim):
+			return claimedTwice(first, claim)
 		}
-	})
-	if refusal != nil {
-		return refusal
 	}
-	if err := besideWholeHost(claims, routes); err != nil {
+	if err := besideWholeHost(claims); err != nil {
 		return err
 	}
 	return redirectChain(claims)
 }
 
 // besideWholeHost refuses a route object beside another that takes its whole host
-// name through the same class: that one answers every path of it. routes holds
-// the route object of each claim; claims name their components as the document
-// does.
-func besideWholeHost(claims []RouteClaim, routes []*stack.Application) error {
-	for i, whole := range claims {
+// name through the same class: that one answers every path of it.
+func besideWholeHost(claims []namedClaim) error {
+	for _, whole := range claims {
 		if !whole.TakesHost {
 			continue
 		}
-		for j, other := range claims {
-			if routes[j] == routes[i] || other.Class != whole.Class || other.Host != whole.Host {
+		for _, other := range claims {
+			if whole.sameRoute(other) || other.Class != whole.Class || other.Host != whole.Host {
 				continue
 			}
-			if whole.Component == other.Component {
-				return errors.Errorf("component %q: %s, %s, is redirected as a whole by one of its routes, so no other of them takes a path of it",
-					whole.Component, hostText(whole.Host), whole.Class)
+			if whole.name == other.name {
+				return routeError(other.name, whole.name, whole.Class, whole.Host,
+					"%s: %s, %s, is redirected as a whole by one of its routes, so no other of them takes a path of it",
+					whole.name, hostText(whole.Host), whole.Class)
 			}
-			return errors.Errorf("components %q and %q: %s, %s, is redirected as a whole, so no other route takes a path of it",
-				whole.Component, other.Component, hostText(whole.Host), whole.Class)
+			// The route beside the redirect is the one that cannot stay.
+			at, redirect := other.name, whole.name
+			if other.TakesHost {
+				at, redirect = laterFirst(at, redirect)
+			}
+			return routeError(at, redirect, whole.Class, whole.Host,
+				"%s: %s, %s, is redirected as a whole, so no other route takes a path of it",
+				bothNames(whole.name, other.name), hostText(whole.Host), whole.Class)
 		}
 	}
 	return nil
@@ -137,23 +119,25 @@ func besideWholeHost(claims []RouteClaim, routes []*stack.Application) error {
 
 // redirectChain refuses a redirect whose request another redirect of its kind
 // takes again, through the same class: the request is redirected twice, and such
-// a chain can close into a loop. claims name their components as the document
-// does.
-func redirectChain(claims []RouteClaim) error {
+// a chain can close into a loop.
+func redirectChain(claims []namedClaim) error {
 	for _, first := range claims {
 		if first.RedirectTo == "" {
 			continue
 		}
 		next, chained := redirectedAgain(first, claims)
-		switch {
-		case !chained:
-		case first.Component == next.Component:
-			return errors.Errorf("component %q: one of its routes writes redirectTo %q, which another of them redirects again; change one of the two so that no request is redirected twice",
-				first.Component, first.RedirectTo)
-		default:
-			return errors.Errorf("components %q and %q: %q writes redirectTo %q, which is redirected again; change one of the two so that no request is redirected twice",
-				first.Component, next.Component, first.Component, first.RedirectTo)
+		if !chained {
+			continue
 		}
+		at, other := laterFirst(first.name, next.name)
+		if first.name == next.name {
+			return routeError(at, other, first.Class, first.Host,
+				"%s: one of its routes writes redirectTo %q, which another of them redirects again; change one of the two so that no request is redirected twice",
+				first.name, first.RedirectTo)
+		}
+		return routeError(at, other, first.Class, first.Host,
+			"%s: %s writes redirectTo %q, which is redirected again; change one of the two so that no request is redirected twice",
+			bothNames(first.name, next.name), first.name.bare(), first.RedirectTo)
 	}
 	return nil
 }
@@ -162,7 +146,7 @@ func redirectChain(claims []RouteClaim) error {
 // redirected, among those of its kind. A path redirect sends every request to
 // one path of its own host name. A host name redirect keeps the request's path,
 // so each path that first answers is looked up on the target host name.
-func redirectedAgain(first RouteClaim, claims []RouteClaim) (RouteClaim, bool) {
+func redirectedAgain(first namedClaim, claims []namedClaim) (namedClaim, bool) {
 	if strings.HasPrefix(first.RedirectTo, "/") {
 		next, ok := answering(claims, first.Class, first.Host, first.RedirectTo)
 		return next, ok && strings.HasPrefix(next.RedirectTo, "/")
@@ -176,12 +160,12 @@ func redirectedAgain(first RouteClaim, claims []RouteClaim) (RouteClaim, bool) {
 			return next, true
 		}
 	}
-	return RouteClaim{}, false
+	return namedClaim{}, false
 }
 
 // samplePaths returns paths that meet every way the claims of class on two host
 // names can answer: each claim's path, and one below it that no claim names.
-func samplePaths(claims []RouteClaim, class, from, to string) []string {
+func samplePaths(claims []namedClaim, class, from, to string) []string {
 	var paths []string
 	for _, c := range claims {
 		if c.Class == class && (c.Host == from || c.Host == to) {
@@ -194,8 +178,8 @@ func samplePaths(claims []RouteClaim, class, from, to string) []string {
 // answering returns the claim of class and host that takes a request for path
 // and states nothing but a path: one that takes the whole host name, else an
 // exact one of that path, else the one of the longest prefix.
-func answering(claims []RouteClaim, class, host, path string) (RouteClaim, bool) {
-	var best RouteClaim
+func answering(claims []namedClaim, class, host, path string) (namedClaim, bool) {
+	var best namedClaim
 	found := false
 	for _, c := range claims {
 		if c.Class != class || c.Host != host {
@@ -223,36 +207,39 @@ func takesPath(prefix, path string) bool {
 
 // openPaths returns a line for each host name of an IngressClass on which the
 // route of one component asks for a sign-in and another component's path is open
-// without one.
-func openPaths(cluster *stack.Cluster, componentMap map[string]componentEntry) []string {
+// without one. Where claims are of several applications (across), a line names
+// only what is open beside the sign-in of another application: each application's
+// transform has reported the rest.
+func openPaths(claims []namedClaim, across bool) []string {
 	type address struct{ host, class string }
-	type open struct{ path, component string }
+	type open struct {
+		path string
+		name routeName
+	}
 	// The maps stay nil, and nothing is allocated, where no route is an Ingress.
 	// signed holds the components that ask for a sign-in, exact the paths they
 	// ask it on for that path alone.
-	var signed, exact map[address][]string
+	var signed map[address][]routeName
+	var exact map[address][]string
 	var unsigned map[address][]open
-	walkRoutes(cluster, func(app *stack.Application) {
-		for _, claim := range RouteClaimsOf(app.Config) {
-			// A redirect serves nothing, so it leaves no path open.
-			if !claim.Ingress || claim.RedirectTo != "" {
-				continue
-			}
-			if signed == nil {
-				signed, exact, unsigned = map[address][]string{}, map[address][]string{}, map[address][]open{}
-			}
-			at := address{claim.Host, claim.Class}
-			component := authoredName(componentMap, claim.Component)
-			if claim.SignIn {
-				signed[at] = append(signed[at], component)
-				if strings.HasSuffix(claim.Match, " (exact)") {
-					exact[at] = append(exact[at], claim.Path)
-				}
-				continue
-			}
-			unsigned[at] = append(unsigned[at], open{claim.Path, component})
+	for _, claim := range claims {
+		// A redirect serves nothing, so it leaves no path open.
+		if !claim.Ingress || claim.RedirectTo != "" {
+			continue
 		}
-	})
+		if signed == nil {
+			signed, exact, unsigned = map[address][]routeName{}, map[address][]string{}, map[address][]open{}
+		}
+		at := address{claim.Host, claim.Class}
+		if claim.SignIn {
+			signed[at] = append(signed[at], claim.name)
+			if strings.HasSuffix(claim.Match, " (exact)") {
+				exact[at] = append(exact[at], claim.Path)
+			}
+			continue
+		}
+		unsigned[at] = append(unsigned[at], open{claim.Path, claim.name})
+	}
 	if len(signed) == 0 {
 		return nil
 	}
@@ -260,14 +247,17 @@ func openPaths(cluster *stack.Cluster, componentMap map[string]componentEntry) [
 	var lines []string
 	for _, at := range slices.SortedFunc(maps.Keys(signed), byAddress) {
 		slices.SortFunc(unsigned[at], func(a, b open) int {
-			return cmp.Or(cmp.Compare(a.path, b.path), cmp.Compare(a.component, b.component))
+			return cmp.Or(cmp.Compare(a.path, b.path), compareNames(a.name, b.name))
 		})
-		who := slices.Compact(slices.Sorted(slices.Values(signed[at])))
+		who := slices.Compact(slices.SortedFunc(slices.Values(signed[at]), compareNames))
 		var paths []string
 		for _, o := range slices.Compact(unsigned[at]) {
 			// What a component that asks for a sign-in leaves open is its own
 			// choice.
-			if slices.Contains(who, o.component) {
+			if slices.Contains(who, o.name) {
+				continue
+			}
+			if across && !slices.ContainsFunc(who, func(n routeName) bool { return n.application != o.name.application }) {
 				continue
 			}
 			path := strconv.Quote(o.path)
@@ -275,19 +265,20 @@ func openPaths(cluster *stack.Cluster, componentMap map[string]componentEntry) [
 			if slices.Contains(exact[at], o.path) {
 				path = "below " + path
 			}
-			paths = append(paths, path+" (component "+strconv.Quote(o.component)+")")
+			paths = append(paths, path+" ("+o.name.String()+")")
 		}
 		if len(paths) == 0 {
 			continue
 		}
-		for i, component := range who {
-			who[i] = "component " + strconv.Quote(component)
+		names := make([]string, len(who))
+		for i, name := range who {
+			names[i] = name.String()
 		}
 		verb := " asks"
-		if len(who) > 1 {
+		if len(names) > 1 {
 			verb = " ask"
 		}
-		lines = append(lines, hostText(at.host)+": "+strings.Join(who, " and ")+verb+
+		lines = append(lines, hostText(at.host)+": "+strings.Join(names, " and ")+verb+
 			" for a sign-in; open without one: "+strings.Join(paths, ", "))
 	}
 	// Two classes can read alike.
@@ -297,6 +288,12 @@ func openPaths(cluster *stack.Cluster, componentMap map[string]componentEntry) [
 // walkRoutes calls visit for every application of cluster that can hold a
 // route: those of each bundle, a sibling group's members in place of the group.
 func walkRoutes(cluster *stack.Cluster, visit func(*stack.Application)) {
+	walkOwnedRoutes(cluster, func(_, route *stack.Application) { visit(route) })
+}
+
+// walkOwnedRoutes is walkRoutes, handing visit the bundle's application that
+// holds each route too: the one the transform's ownership wrapper is on.
+func walkOwnedRoutes(cluster *stack.Cluster, visit func(owner, route *stack.Application)) {
 	walkBundles(cluster.Node, func(bundle *stack.Bundle) {
 		for _, app := range bundle.Applications {
 			routes := []*stack.Application{app}
@@ -304,7 +301,7 @@ func walkRoutes(cluster *stack.Cluster, visit func(*stack.Application)) {
 				routes = group.members
 			}
 			for _, route := range routes {
-				visit(route)
+				visit(app, route)
 			}
 		}
 	})
@@ -329,10 +326,13 @@ func hostText(host string) string {
 
 // claimedTwice is the refusal of an address that the routes of first and second
 // both take.
-func claimedTwice(first, second string, claim RouteClaim) error {
-	address := hostText(claim.Host) + ", " + claim.Class + ", " + claim.Match
-	if first == second {
-		return errors.Errorf("component %q: %s is claimed by two of its routes; give each its own path", first, address)
+func claimedTwice(first, second namedClaim) error {
+	address := hostText(second.Host) + ", " + second.Class + ", " + second.Match
+	at, other := laterFirst(first.name, second.name)
+	if first.name == second.name {
+		return routeError(at, other, second.Class, second.Host,
+			"%s: %s is claimed by two of its routes; give each its own path", first.name, address)
 	}
-	return errors.Errorf("components %q and %q: %s is claimed twice; give each its own path", first, second, address)
+	return routeError(at, other, second.Class, second.Host,
+		"%s: %s is claimed twice; give each its own path", bothNames(first.name, second.name), address)
 }

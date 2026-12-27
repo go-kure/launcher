@@ -320,7 +320,7 @@ on both, and so does `hostnames` with `path`.
   other applications on it**: the controller then reads every path of the host name as a pattern,
   matched from the start of the address without regard to upper and lower case. Launcher writes
   the paths of this application so that they take the requests they took before, case aside. It
-  does not see another application's, where a path `/x` then takes `/xyz` and `/X` too. The build
+  does not write another application's, where a path `/x` then takes `/xyz` and `/X` too. The build
   report says that the host name is read so, once for each IngressClass and host name. Here `api` receives `/users` for `/api/users`:
 
       - name: web
@@ -442,7 +442,9 @@ Not compared: one route object that lists an address twice; an Ingress annotated
 beside another one on purpose (the annotation says nothing on an HTTPRoute); two parent
 references that reach one listener in two wordings (one naming `sectionName`, one not); a default
 Gateway and the same Gateway named as a parent, since which Gateway is a default is the cluster's
-to say; and the routes of two applications.
+to say. The build of one application does not compare its routes with another's; a caller that
+transforms several applications of a cluster does so with
+[`oam.SettleSharedRoutes`](/site/content/api-reference/oam/pipeline.md#applications-that-share-a-cluster).
 
 The class also says which host names it accepts (`hostnames`), where its traffic comes from
 (`trafficFrom`; without it the trait adds no NetworkPolicy rule for that traffic, and warns; a

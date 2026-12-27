@@ -186,6 +186,7 @@ ACCEPT_PATHS=(
   pkg/oam/policy.go
   pkg/oam/route_claims.go
   pkg/oam/path_patterns.go
+  pkg/oam/shared_routes.go
   pkg/oam/scaler_targets.go
   pkg/oam/schema.go
   pkg/oam/shorten_name.go
