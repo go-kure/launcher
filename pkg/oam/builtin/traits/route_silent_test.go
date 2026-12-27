@@ -1,6 +1,7 @@
 package traits_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -66,6 +67,35 @@ func withIssuer(classes []oam.ClusterClass) []oam.ClusterClass {
 	return append(classes, oam.ClusterClass{
 		Name: "letsencrypt", Type: "cert-manager.io/v1/ClusterIssuer", Default: true, Serves: []string{"public"},
 	})
+}
+
+func TestRouteWithoutHostNameIsReported(t *testing.T) {
+	const line = `the class "office" states hostnames (*.example.com) and the route names none, ` +
+		`so it answers every host name its listener takes`
+	for _, traitType := range []string{"httproute", "expose"} {
+		for _, tc := range []struct {
+			name  string
+			class []string
+			props obj
+			want  bool
+		}{
+			{"no host name", []string{"*.example.com"}, obj{"rules": list{obj{}}}, true},
+			{"a host name", []string{"*.example.com"}, obj{"rules": list{obj{}}, "hostnames": list{"app.example.com"}}, false},
+			{"a class of every host", []string{"*"}, obj{"rules": list{obj{}}}, false},
+			{"a class of no hostnames", nil, obj{"rules": list{obj{}}}, false},
+		} {
+			t.Run(traitType+"/"+tc.name, func(t *testing.T) {
+				warnings, _, err := silentRoute(hostClasses(gatewayClasses(), tc.class...), traitType, tc.props)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := `component "web" trait "` + traitType + `": ` + line
+				if got := slices.Contains(warnings, want); got != tc.want {
+					t.Errorf("reported = %v, want %v; report:\n%q", got, tc.want, warnings)
+				}
+			})
+		}
+	}
 }
 
 // appRules is the rules of an ingress trait for app.example.com.

@@ -104,10 +104,21 @@ func checkRouteClass(trait *oam.Trait, props map[string]any, class oam.ClusterCl
 	if len(hosts) > 0 && len(class.Hostnames) == 0 {
 		trait.Warnf("the class %q states no hostnames, so host names are not checked", class.Name)
 	}
+	reportNoHostName(class, hosts, trait.Warnf)
 	if oam.IsNullValue(props["networkPolicy"]) {
 		trait.Warnf("the class %q states no trafficFrom, so the trait adds no NetworkPolicy rule for its traffic", class.Name)
 	}
 	return nil
+}
+
+// reportNoHostName reports a Gateway route that names no host name on a class
+// that states hostnames: nothing holds it to them (go-kure/launcher#2131).
+func reportNoHostName(class oam.ClusterClass, hosts []string, warnf func(string, ...any)) {
+	anyHost, _ := class.AcceptsHost("")
+	if class.Type == gatewayClassType && len(hosts) == 0 && !anyHost {
+		warnf("the class %q states hostnames (%s) and the route names none, so it answers every host name its listener takes",
+			class.Name, strings.Join(class.Hostnames, ", "))
+	}
 }
 
 // serverAliasAnnotation is the ingress-nginx annotation that adds host names to

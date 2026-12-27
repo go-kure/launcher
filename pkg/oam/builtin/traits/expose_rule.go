@@ -244,6 +244,7 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 		if len(hosts) > 0 && len(class.Hostnames) == 0 {
 			lctx.Warnf("the class %q states no hostnames, so host names are not checked", class.Name)
 		}
+		reportNoHostName(class, hosts, lctx.Warnf)
 		if _, written := trait.Properties["secretName"]; written {
 			return refuseExpose(component, "secretName", fmt.Sprintf(
 				"secretName is not used on the Gateway %q: the Gateway holds its certificates", class.Name))

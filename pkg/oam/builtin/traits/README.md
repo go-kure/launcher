@@ -473,6 +473,9 @@ class that is an IngressClass, and an `httproute` trait with its own `parentRefs
 
 The build also names these ways past what a class states (go-kure/launcher#2131):
 
+- **No host name, on a Gateway.** A route that names none, on a class that states `hostnames`,
+  answers every host name its listener takes. The build report says so, for `expose` and for the
+  `httproute` trait.
 - **Server aliases.** Each name of an authored `nginx.ingress.kubernetes.io/server-alias`
   annotation is held to the class's `hostnames` like any other host, on `expose` and on the
   `ingress` trait. A pattern (`~…` or `name.*`) is refused where the class states `hostnames`,
