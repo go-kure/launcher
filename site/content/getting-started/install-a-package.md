@@ -85,7 +85,7 @@ build: ok, 6 objects
 
 ## 4. Write a values file
 
-Every setting of `notes` has a default, so a values file is optional. Save this as
+`notes` builds with no values at all, so here a values file is optional. Save this as
 `../../notes-install/my-values.yaml`:
 
 ```yaml {check="snippet"}
@@ -173,7 +173,7 @@ kubectl api-resources --api-group=postgresql.cnpg.io
 ```
 
 An empty list means the operator is missing. `kurel` installs no operator. This check does not show
-that the classes named in the platform file exist on the cluster.
+that the operator runs, or that the classes named in the platform file exist on the cluster.
 
 ## 9. Apply
 
@@ -200,11 +200,13 @@ kurel build ./notes/kurel --profile cluster-profiles/dev.yaml \
 
 A `--set` that you leave out is gone at the next build. Write a lasting change in the values file.
 
-A change to a Secret does not restart the application. After you change one, restart it:
+A change to these two Secrets does not restart the application. After you change one, restart it:
 
 ```bash
 kubectl rollout restart deployment notes-app -n notes-dev
 ```
+
+The database takes a new password when the operator next checks the `Cluster`, not at once.
 
 ### What a change removes
 
@@ -223,8 +225,9 @@ externalDatabase:
 ```
 
 Then build with the command of step 6. The new output holds no `Cluster`, the object of the database. The `Cluster` `notes-db` stays on the
-cluster with its data until you delete it. No step here copies data to the other server, and the
-`notes-db` Secret must then hold the login of that server.
+cluster with its data until you delete it. No step here copies data to the other server. The
+`notes-db` Secret must then hold the login of that server, and the old `Cluster` still reads that
+Secret, so copy the data you need before you change it.
 
 **A GitOps tool that deletes what left the folder, often called pruning, deletes the `Cluster`.**
 Deleting a `Cluster` deletes its volumes too, and the data is lost unless the storage class keeps
@@ -233,7 +236,8 @@ released volumes.
 ## A production cluster
 
 `cluster-profiles/prod.yaml` has a secret store, and `notes/values/prod.yaml` holds the settings
-for that cluster: two copies of the application and a larger database.
+for that cluster: two copies of the application on a public address, and three database instances
+with more storage.
 
 ```bash
 kurel describe ./notes/kurel --profile cluster-profiles/prod.yaml \
@@ -255,12 +259,13 @@ kurel build ./notes/kurel --profile cluster-profiles/prod.yaml \
 ```
 
 Put the values in the store with the store's own tool. The output holds an `ExternalSecret` for each
-Secret, so you create none by hand. Check the kinds as in step 8, then apply as in step 9.
+Secret, so you create none by hand. Check the kinds as in step 8, create the namespace `notes-prod`,
+then apply as in step 9.
 
 ## Other commands
 
 - `kurel init` starts a new package: see [Write a package](write-a-package/).
 - `kurel completion bash` prints a shell completion script; `zsh`, `fish` and `powershell` work too.
 
-The [kurel CLI reference](../api-reference/kurel-cli/) has every flag, and what goes to the terminal
-and what to the file.
+The [kurel CLI reference](../api-reference/kurel-cli/) describes each command that works on a
+package: its flags, and what goes to the terminal and what to the file.
