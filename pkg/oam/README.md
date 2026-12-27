@@ -613,7 +613,13 @@ required exclusive group and an at-least-one group, which the document check lea
 `ValidateInputValues(schema, groups, values)` does the same for the values a user gives a package: `values` against
 its input declarations and exclusive groups, required groups included. A refusal is a `*PropertyError` whose path
 starts at `inputs`, and its text holds no value: where a value is refused it says what the schema takes, because a
-credential written in the wrong place would otherwise reach a log (go-kure/launcher#1878).
+credential written in the wrong place would otherwise reach a log (go-kure/launcher#1878). Where a schema takes
+an integer and no number, a whole number outside the 64-bit range is refused.
+
+`ValidateInputDefault(schema, value, path)` holds the default of one declaration to the types of its schema and to
+that integer range, each value by the rule a written one is held to, with a refusal that names `path`. It asks
+nothing else: a default may stand outside its `enum`, and may hold keys the schema does not declare and a `null`
+in a list.
 
 ### What an explicit `null` means on the emitted path
 

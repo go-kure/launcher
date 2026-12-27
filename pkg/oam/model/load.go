@@ -359,6 +359,9 @@ func checkDefaults(path string, s oam.PropertySchema, left *int) error {
 		if err := expandDefault(path+".default", s, s.Default, left); err != nil {
 			return err
 		}
+		if err := oam.ValidateInputDefault(s, s.Default, path+".default"); err != nil {
+			return errors.Errorf("%w: %s", ErrInvalid, err.Error())
+		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(s.Properties)) {
 		if err := checkDefaults(path+".properties."+k, s.Properties[k], left); err != nil {
