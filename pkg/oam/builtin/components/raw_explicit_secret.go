@@ -204,6 +204,17 @@ func rawChecksByKind(rows ...rawExplicitSecretCheck) map[schema.GroupKind]rawExp
 	return out
 }
 
+// explicitSecretRow is the explicit-secret check of a group and kind: the row of
+// rawExplicitSecretChecks, else the secret check of a Flux source or HelmRelease
+// (renderedFluxSourceChecks, go-kure/launcher#2235).
+func explicitSecretRow(gk schema.GroupKind) (rawExplicitSecretCheck, bool) {
+	if row, ok := rawExplicitSecretChecks[gk]; ok {
+		return row, true
+	}
+	row := renderedFluxSourceChecks[gk].secret
+	return row, row.check != nil
+}
+
 // enforceTypedExplicitSecret holds a raw object a document carries (the
 // passthrough component's object, each object a manifests source yields) to the
 // explicit-secret check of the typed kind of its group and kind, under a policy
@@ -238,7 +249,7 @@ func enforceTypedExplicitSecret(obj client.Object, p oam.EnvironmentPolicy) erro
 		}
 		gvk = kinds[0]
 	}
-	row, ok := rawExplicitSecretChecks[gvk.GroupKind()]
+	row, ok := explicitSecretRow(gvk.GroupKind())
 	if !ok {
 		return nil
 	}

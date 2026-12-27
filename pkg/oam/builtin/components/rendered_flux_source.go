@@ -3,6 +3,7 @@ package components
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 
 	fluxoperatorv1 "github.com/controlplaneio-fluxcd/flux-operator/api/v1"
 	helmv2 "github.com/fluxcd/helm-controller/api/v2"
@@ -27,6 +28,10 @@ type renderedFluxSourceCheck struct {
 	version schema.GroupVersion
 	// check holds the spec of an object of the kind to the component's check.
 	check func(spec map[string]any, p oam.EnvironmentPolicy) error
+	// secret is the component's refusal of a credential in the address, run on a
+	// manifests or passthrough object under a policy that forbids explicit
+	// secrets; a zero check where the component has none.
+	secret rawExplicitSecretCheck
 }
 
 // renderedFluxSourceRow is the row of one kind: its spec decoded into the
@@ -49,33 +54,76 @@ func renderedFluxSourceRow[T any](component string, version schema.GroupVersion,
 	}}
 }
 
+// withSecretCheck returns row with the secret check of its kind: refuse, the
+// component's own refusal of a credential in the address, run as rawCheck runs
+// a typed kind's check. It decodes strictly, unlike the registry check: a
+// second spelling of the address field, which the exact decode drops, is
+// emitted with an object written as authored.
+func withSecretCheck[T any](kind string, row renderedFluxSourceCheck, refuse func(*T) error) renderedFluxSourceCheck {
+	free := &policyFreeKind[T]{upstream: row.version.String() + " " + kind + "Spec"}
+	row.secret = rawCheck(row.component, kind, free, func(spec *T, _ oam.EnvironmentPolicy) error {
+		if err := refuse(spec); err != nil {
+			// The component refuses this under every policy, a raw object only
+			// under this one, so the text says which.
+			return oam.NewPolicyRefusal(oam.RefusalExplicitSecret, err.Error()+", and the environment policy forbids explicit secrets")
+		}
+		return nil
+	})
+	return row
+}
+
+// unread returns row with key left out of the spec its secret check reads:
+// free-form content, where that check reads the address only and its strict
+// decode refuses a null inside a list. The object emitted keeps it.
+func unread(key string, row renderedFluxSourceCheck) renderedFluxSourceCheck {
+	check := row.secret.check
+	row.secret.check = func(spec map[string]any, p oam.EnvironmentPolicy) error {
+		read := maps.Clone(spec)
+		delete(read, key)
+		return check(read, p)
+	}
+	return row
+}
+
 // renderedFluxSourceChecks are the kinds whose component holds an address of the
-// spec to the allowed registries, by the group and kind of an object.
+// spec to the allowed registries, by the group and kind of an object. Each has
+// the component's secret check too, but Bucket: the bucket component takes a
+// user and a password in `endpoint`.
 var renderedFluxSourceChecks = map[schema.GroupKind]renderedFluxSourceCheck{
-	{Group: sourcev1.GroupVersion.Group, Kind: sourcev1.HelmRepositoryKind}: renderedFluxSourceRow("helmrepository", sourcev1.GroupVersion,
-		func(s sourcev1.HelmRepositorySpec, p oam.EnvironmentPolicy) error {
-			return (&HelmRepositoryConfig{Spec: s}).ApplyPolicy(p)
-		}),
-	{Group: sourcev1.GroupVersion.Group, Kind: sourcev1.OCIRepositoryKind}: renderedFluxSourceRow("ocirepository", sourcev1.GroupVersion,
-		func(s sourcev1.OCIRepositorySpec, p oam.EnvironmentPolicy) error {
-			return (&OCIRepositoryConfig{Spec: s}).ApplyPolicy(p)
-		}),
-	{Group: sourcev1.GroupVersion.Group, Kind: sourcev1.GitRepositoryKind}: renderedFluxSourceRow("gitrepository", sourcev1.GroupVersion,
-		func(s sourcev1.GitRepositorySpec, p oam.EnvironmentPolicy) error {
-			return (&GitRepositoryConfig{Spec: s}).ApplyPolicy(p)
-		}),
+	{Group: sourcev1.GroupVersion.Group, Kind: sourcev1.HelmRepositoryKind}: withSecretCheck(sourcev1.HelmRepositoryKind,
+		renderedFluxSourceRow("helmrepository", sourcev1.GroupVersion,
+			func(s sourcev1.HelmRepositorySpec, p oam.EnvironmentPolicy) error {
+				return (&HelmRepositoryConfig{Spec: s}).ApplyPolicy(p)
+			}),
+		refuseHelmRepositoryUserinfo),
+	{Group: sourcev1.GroupVersion.Group, Kind: sourcev1.OCIRepositoryKind}: withSecretCheck(sourcev1.OCIRepositoryKind,
+		renderedFluxSourceRow("ocirepository", sourcev1.GroupVersion,
+			func(s sourcev1.OCIRepositorySpec, p oam.EnvironmentPolicy) error {
+				return (&OCIRepositoryConfig{Spec: s}).ApplyPolicy(p)
+			}),
+		refuseOCIRepositoryUserinfo),
+	{Group: sourcev1.GroupVersion.Group, Kind: sourcev1.GitRepositoryKind}: withSecretCheck(sourcev1.GitRepositoryKind,
+		renderedFluxSourceRow("gitrepository", sourcev1.GroupVersion,
+			func(s sourcev1.GitRepositorySpec, p oam.EnvironmentPolicy) error {
+				return (&GitRepositoryConfig{Spec: s}).ApplyPolicy(p)
+			}),
+		refuseGitRepositoryUserinfo),
 	{Group: sourcev1.GroupVersion.Group, Kind: sourcev1.BucketKind}: renderedFluxSourceRow("bucket", sourcev1.GroupVersion,
 		func(s sourcev1.BucketSpec, p oam.EnvironmentPolicy) error {
 			return (&BucketConfig{Spec: s}).ApplyPolicy(p)
 		}),
-	{Group: helmv2.GroupVersion.Group, Kind: helmv2.HelmReleaseKind}: renderedFluxSourceRow("helmrelease", helmv2.GroupVersion,
-		func(s helmv2.HelmReleaseSpec, p oam.EnvironmentPolicy) error {
-			return (&HelmReleaseConfig{Spec: s}).ApplyPolicy(p)
-		}),
-	{Group: fluxoperatorv1.GroupVersion.Group, Kind: fluxoperatorv1.ResourceSetInputProviderKind}: renderedFluxSourceRow(resourceSetInputProviderType, fluxoperatorv1.GroupVersion,
-		func(s fluxoperatorv1.ResourceSetInputProviderSpec, p oam.EnvironmentPolicy) error {
-			return enforceResourceSetInputProviderURL(&s, p)
-		}),
+	{Group: helmv2.GroupVersion.Group, Kind: helmv2.HelmReleaseKind}: unread("values", withSecretCheck(helmv2.HelmReleaseKind,
+		renderedFluxSourceRow("helmrelease", helmv2.GroupVersion,
+			func(s helmv2.HelmReleaseSpec, p oam.EnvironmentPolicy) error {
+				return (&HelmReleaseConfig{Spec: s}).ApplyPolicy(p)
+			}),
+		refuseHelmReleaseChartURLUserinfo)),
+	{Group: fluxoperatorv1.GroupVersion.Group, Kind: fluxoperatorv1.ResourceSetInputProviderKind}: unread("defaultValues", withSecretCheck(fluxoperatorv1.ResourceSetInputProviderKind,
+		renderedFluxSourceRow(resourceSetInputProviderType, fluxoperatorv1.GroupVersion,
+			func(s fluxoperatorv1.ResourceSetInputProviderSpec, p oam.EnvironmentPolicy) error {
+				return enforceResourceSetInputProviderURL(&s, p)
+			}),
+		refuseResourceSetInputProviderUserinfo)),
 }
 
 // enforceRenderedFluxSource holds obj, where it is of a kind in

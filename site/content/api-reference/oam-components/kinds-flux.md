@@ -653,7 +653,9 @@ pod, request no storage and have no replica count.
   would be written in plain text into the ResourceSetInputProvider; …`):
   the credentials belong in the Secret `secretRef` names. A `url` that is
   no URL with a host is refused too when it holds an `@`, as a Provider's
-  `address` is. **The host of
+  `address` is. A ResourceSetInputProvider that arrives in a `manifests`
+  source or a `passthrough` component is refused for the same under a policy
+  that forbids explicit secrets (go-kure/launcher#2235). **The host of
   `url` is held to the allowed registries, whatever the type:** the answer
   of that host decides what a ResourceSet deploys, the `ExternalService`
   call sends the referenced credential to it, and one rule holds a type a

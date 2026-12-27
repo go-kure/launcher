@@ -1474,7 +1474,8 @@ steps; the transform calls it with `NoopPolicy` when no policy is passed.
   `source.toolkit.fluxcd.io/v1beta2` source, a
   `helm.toolkit.fluxcd.io/v2beta2` release) cannot be checked and is refused.
   With no policy or an empty list these addresses are not read. **Breaking**: a
-  chart that renders such an object outside the list built before.
+  chart that renders such an object outside the list built before. A render is
+  not read for a user or password in these addresses.
 
 **Behaviour change:** a chart that renders a privileged container, a host
 namespace or a hostPath volume no longer builds unless the policy allows it —
@@ -1586,6 +1587,19 @@ before. A chart delivered as a Flux `HelmRelease` (`helmrelease`, `helm` under
 checked at build time; only the address of a source the document itself carries
 is, as a component or as a finished object in a `manifests` source or a
 `passthrough` component.
+
+Under a policy that forbids explicit secrets, such a finished object is also
+refused, as `explicit-secret`, for a user or password in its address, by the
+refusal of the component of its kind: `url` of a HelmRepository,
+OCIRepository, GitRepository (of an `ssh://` url a password only) or
+ResourceSetInputProvider, and `chart.spec.url` of a HelmRelease
+(go-kure/launcher#2235). One in another API version than the component reads,
+or whose spec does not decode strictly, is refused as `unreadable-object`. A
+Bucket's `endpoint` is not read, since the `bucket` component refuses no user or
+password there. The check reads the address only: a password inside a
+HelmRelease's `values` or a ResourceSetInputProvider's `defaultValues` is not
+looked for. **Breaking**: a finished object of these kinds that its component
+would not accept for these reasons built before under such a policy.
 
 ### Example
 

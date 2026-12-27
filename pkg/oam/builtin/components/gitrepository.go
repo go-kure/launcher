@@ -125,12 +125,18 @@ func (c *GitRepositoryConfig) validate() error {
 	if err := checkFluxSourceURL("gitrepository", "url", c.Spec.URL, "http://", "https://", "ssh://"); err != nil {
 		return err
 	}
+	return refuseGitRepositoryUserinfo(&c.Spec)
+}
+
+// refuseGitRepositoryUserinfo refuses a user or password in `url`, and in an
+// ssh:// url a password only.
+func refuseGitRepositoryUserinfo(spec *sourcev1.GitRepositorySpec) error {
 	remedy := fluxSourceURLUserinfoRemedy("GitRepository")
-	if strings.HasPrefix(c.Spec.URL, "ssh://") {
+	if strings.HasPrefix(spec.URL, "ssh://") {
 		// The user of an ssh:// URL is the SSH login, which only the URL carries.
-		return refuseSSHFieldPassword("gitrepository", "url", c.Spec.URL, remedy)
+		return refuseSSHFieldPassword("gitrepository", "url", spec.URL, remedy)
 	}
-	return refuseHostedFieldUserinfo("gitrepository", "url", c.Spec.URL, remedy)
+	return refuseHostedFieldUserinfo("gitrepository", "url", spec.URL, remedy)
 }
 
 // ApplyPolicy rejects a url whose host is not in the policy's allowed

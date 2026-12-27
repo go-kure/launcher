@@ -124,7 +124,12 @@ func (c *HelmRepositoryConfig) validate() error {
 	if err := checkFluxSourceURL("helmrepository", "url", c.Spec.URL, schemes...); err != nil {
 		return err
 	}
-	return refuseHostedFieldUserinfo("helmrepository", "url", c.Spec.URL, fluxSourceURLUserinfoRemedy("HelmRepository"))
+	return refuseHelmRepositoryUserinfo(&c.Spec)
+}
+
+// refuseHelmRepositoryUserinfo refuses a user or password in `url`.
+func refuseHelmRepositoryUserinfo(spec *sourcev1.HelmRepositorySpec) error {
+	return refuseHostedFieldUserinfo("helmrepository", "url", spec.URL, fluxSourceURLUserinfoRemedy("HelmRepository"))
 }
 
 // ApplyPolicy rejects a url whose host is not in the policy's allowed

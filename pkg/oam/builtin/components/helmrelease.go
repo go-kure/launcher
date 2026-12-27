@@ -434,6 +434,20 @@ const helmReleaseChartOCIMaxTimeout = time.Hour
 // helm-controller generates from it carry verbatim.
 const helmReleaseChartURLUserinfoRemedy = ", which would be written in plain text into the HelmRelease; put the registry credential in a Secret and name it with chart.spec.secretRef"
 
+// refuseChartURLUserinfo refuses a user or password in chart.spec.url.
+func refuseChartURLUserinfo(url string) error {
+	return refuseHostedFieldUserinfo("helmrelease", "chart.spec.url", url, helmReleaseChartURLUserinfoRemedy)
+}
+
+// refuseHelmReleaseChartURLUserinfo is refuseChartURLUserinfo for a release as
+// an object carries it, under any chart kind.
+func refuseHelmReleaseChartURLUserinfo(spec *helmv2.HelmReleaseSpec) error {
+	if spec.Chart == nil {
+		return nil
+	}
+	return refuseChartURLUserinfo(spec.Chart.Spec.URL)
+}
+
 // checkOCIRepositoryChartTemplate holds a chart template of kind OCIRepository
 // to the API's rules for that kind (api/v2/helmrelease_types.go:372-380): a url,
 // starting with oci:// and carrying no user or password (refuseHostedFieldUserinfo),
@@ -447,7 +461,7 @@ func checkOCIRepositoryChartTemplate(s *helmv2.HelmChartTemplateSpec) error {
 	if err := checkFluxSourceURL("helmrelease", "chart.spec.url", s.URL, "oci://"); err != nil {
 		return errors.Errorf("%w under chart.kind OCIRepository", err)
 	}
-	if err := refuseHostedFieldUserinfo("helmrelease", "chart.spec.url", s.URL, helmReleaseChartURLUserinfoRemedy); err != nil {
+	if err := refuseChartURLUserinfo(s.URL); err != nil {
 		return err
 	}
 	refused := func(field string) error {
