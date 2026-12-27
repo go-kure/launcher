@@ -273,6 +273,14 @@ spec:
 	}
 }
 
+// A build takes a storage class for a database that writes no `storage`.
+func TestDescribe_OmittedStorage(t *testing.T) {
+	d := boundsDescribe(t, boundsDoc("", "    - {id: db, type: postgresql, properties: {}}\n"), DescribeInput{})
+	if got := classUse(t, d, "db  storage.class"); !got.MayBeUnset {
+		t.Errorf("storage.class = %+v", got)
+	}
+}
+
 func TestDescribe_StarKey(t *testing.T) {
 	inputs := "  inputs:\n    disks:\n      type: object\n      properties:\n        \"*\": {type: class, of: [" + gatewayKind + "]}\n" +
 		"      additionalPropertiesSchema: {type: class, of: [" + storageKind + "]}\n"
