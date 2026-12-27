@@ -407,9 +407,9 @@ non-string value (`tier: 3`, `max_connections: 100`, `enabled: true`) is refused
 by field and key (`postgresql.parameters["max_connections"]: must be a string,
 got int`) instead of being dropped from the emitted resources, with the same
 alphabetically-first rule as `nodeSelector` when several are wrong. Quote such a
-value to keep it (`max_connections: "100"`), and declare a Package parameter
-substituted as a whole value there as `type: string`, since whole-value
-substitution keeps the parameter's type; a number is not converted to its string
+value to keep it (`max_connections: "100"`), and declare a package input whose
+expression is the whole value there as `type: string`, since a whole-value
+expression keeps the type of its result; a number is not converted to its string
 form, because YAML's rendering of a number is not always the text the author
 typed (`1.10` decodes to `1.1`). An explicit null value is absence, per ["The
 null contract"](null-and-spellings.md#the-null-contract): the key is left out,

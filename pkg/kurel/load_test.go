@@ -64,6 +64,14 @@ func load(t *testing.T, files map[string]string) *kurel.Package {
 	return pkg
 }
 
+func TestLoadKeepsAnInputDescription(t *testing.T) {
+	described := strings.Replace(packageBody, "      type: integer\n", "      type: integer\n      description: \"how many: at least one\"\n", 1)
+	pkg := load(t, map[string]string{"package.yaml": packageHead + described})
+	if got, want := pkg.Spec.Inputs["replicas"].Description, "how many: at least one"; got != want {
+		t.Errorf("description = %q, want %q", got, want)
+	}
+}
+
 // splitFiles is one package as three files.
 func splitFiles() map[string]string {
 	return map[string]string{

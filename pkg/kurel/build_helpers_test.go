@@ -11,10 +11,8 @@ import (
 	"github.com/go-kure/launcher/pkg/oam/shipped"
 )
 
-// buildBytes renders the application and profile files like `kurel build <app>
-// --profile <profile>` with a file pair and nothing else (no flag, no
-// package-local definitions or models directory). The build must succeed; it
-// returns stdout and stderr as one string.
+// buildBytes renders the application and profile files with buildInto. The
+// build must succeed; it returns stdout and stderr as one string.
 func buildBytes(t *testing.T, appPath, profilePath string) string {
 	t.Helper()
 	var out bytes.Buffer
@@ -24,10 +22,11 @@ func buildBytes(t *testing.T, appPath, profilePath string) string {
 	return out.String()
 }
 
-// buildInto is the part of `kurel build` that is not about flags or files: the
-// order is the command's (the transformer with what launcher ships, parse,
-// profile, Render). A package metadata, when given, is that of the package the
-// application came from; its name and version set the plain labels.
+// buildInto parses an Application file and a Cluster Profile file and calls
+// Render, with the transformer of what launcher ships. It is the library's
+// path: `kurel build` takes a Package, not an Application file. A package
+// metadata, when given, is that of the package the application came from; its
+// name and version set the plain labels.
 func buildInto(stdout, stderr io.Writer, appPath, profilePath string, from ...PackageMetadata) error {
 	appData, err := os.ReadFile(appPath)
 	if err != nil {

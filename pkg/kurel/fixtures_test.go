@@ -10,10 +10,10 @@ import (
 
 // TestFixtures runs all scenario directories under testdata/.
 // Each scenario directory must contain app.yaml and cluster.yaml.
-// The expected output is compared against expected.yaml; it is what
-// `kurel build <app.yaml> --profile <cluster.yaml>` prints to stdout and stderr
-// together. A scenario listed in packaged is built as an application from a
-// package of that name and version, so its output carries the plain labels.
+// The expected output is compared against expected.yaml; it is what Render
+// gives for the two files, the warnings and the manifests together (buildInto).
+// A scenario listed in packaged is built as an application from a package of
+// that name and version, so its output carries the plain labels.
 // Set UPDATE_GOLDEN=1 to regenerate expected.yaml files.
 func TestFixtures(t *testing.T) {
 	packaged := map[string]PackageMetadata{

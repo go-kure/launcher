@@ -9,7 +9,8 @@ Text in square brackets is added here to say what a moved sentence refers to.
 
 ## Property schemas
 
-- **History:**  - go-kure/launcher#383 (`Types` is the union idiom: a leaf that accepts more than one scalar type).
+- **History:**
+  - go-kure/launcher#383 (`Types` is the union idiom: a leaf that accepts more than one scalar type).
   - go-kure/launcher#790 (`Exclusive` is the one-of idiom).
   - go-kure/launcher#635 (a reservation on an inner field of a declared array of objects is enforced wherever it is declared, not only at the top level; a reserved key authored as `config: {locked: null}` is not gone before `Transform` can refuse it).
   - go-kure/launcher#1231 (`spec.featureGates` overrides a gate's state in both directions).
