@@ -694,6 +694,45 @@ func TestRegisterPolicyLowering_RejectsEmptyType(t *testing.T) {
 	})
 }
 
+// foreignAPIVersionDocRule writes its Application under an apiVersion of another
+// group.
+type foreignAPIVersionDocRule struct{}
+
+func (foreignAPIVersionDocRule) Kind() string { return "Intent" }
+
+func (foreignAPIVersionDocRule) LowerDocument(doc *Application, _ LoweringContext) (LoweringResult, error) {
+	return LoweringResult{Documents: []Application{{
+		APIVersion: "consumer.example.com/v1alpha1",
+		Kind:       terminalDocumentKind,
+		Metadata:   Metadata{Name: doc.Metadata.Name + "-lowered"},
+		Spec:       doc.Spec,
+	}}}, nil
+}
+
+// A rule cannot settle a document under any apiVersion but SupportedAPIVersion,
+// and the refusal names the authored document.
+func TestLower_DocumentRuleCannotSettleUnderAForeignAPIVersion(t *testing.T) {
+	tr := NewTransformer(nil, nil)
+	tr.RegisterDocumentLowering(foreignAPIVersionDocRule{})
+	app := &Application{
+		APIVersion: SupportedAPIVersion,
+		Kind:       "Intent",
+		Metadata:   Metadata{Name: "shop"},
+		Spec: ApplicationSpec{
+			Components: []Component{{Name: "web", Type: "webservice", Properties: map[string]any{"image": "nginx"}}},
+		},
+	}
+
+	_, err := tr.lower(app, TransformContext{})
+	if err == nil || !strings.Contains(err.Error(), `unsupported apiVersion "consumer.example.com/v1alpha1"`) {
+		t.Fatalf("err = %v, want the foreign apiVersion refused", err)
+	}
+	var loweringErr *LoweringError
+	if !stderrors.As(err, &loweringErr) || loweringErr.Origin.Document != "shop" {
+		t.Errorf("err = %v, want a *LoweringError attributed to document shop", err)
+	}
+}
+
 // --- C2c: the shared fixpoint ----------------------------------------------
 
 // TestLower_DepthExceeded_NamesTheDocument proves the depth guard fires after exactly

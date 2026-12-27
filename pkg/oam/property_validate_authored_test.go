@@ -3,6 +3,8 @@ package oam
 import (
 	"strings"
 	"testing"
+
+	"github.com/go-kure/kure/pkg/stack"
 )
 
 // authoredApp builds a one-component Application around the supplied properties and
@@ -269,6 +271,36 @@ func TestValidateAuthoredProperties_WritesNormalizedValuesBack(t *testing.T) {
 	}
 	if _, ok := props["env"].([]map[string]any); !ok {
 		t.Errorf("the caller's env = %T, want the typed slice it passed in", props["env"])
+	}
+}
+
+// booleanSchemaTrait declares one boolean property and reads none.
+type booleanSchemaTrait struct{}
+
+func (booleanSchemaTrait) CanHandle(t string) bool                               { return t == "scaler" }
+func (booleanSchemaTrait) Apply(*Trait, *stack.Application, *stack.Bundle) error { return nil }
+func (booleanSchemaTrait) PropertySchema() map[string]PropertySchema {
+	return map[string]PropertySchema{"enablePDB": {Type: PropertyTypeBoolean, Description: "Generate a PodDisruptionBudget."}}
+}
+
+// Transform does not check the type of a trait property; the check of the
+// authored document is what refuses it. A caller that drives Transform directly
+// has to make that call itself.
+func TestValidateAuthoredProperties_TraitShapeIsNotCheckedByTransform(t *testing.T) {
+	tr := NewTransformer(
+		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
+		map[string]TraitHandler{"scaler": booleanSchemaTrait{}},
+	)
+	app := authoredApp("webservice", map[string]any{"image": "nginx"},
+		Trait{Type: "scaler", Properties: map[string]any{"enablePDB": "true"}})
+	app.APIVersion, app.Kind, app.Metadata.Name = SupportedAPIVersion, "Application", "shop"
+
+	if _, err := tr.Transform(app, TransformContext{Namespace: "default"}); err != nil {
+		t.Fatalf("Transform now checks the type of a trait property; update the validation docs: %v", err)
+	}
+	_, err := tr.ValidateAuthoredProperties(app)
+	if err == nil || !strings.Contains(err.Error(), `trait "scaler": properties.enablePDB`) {
+		t.Fatalf("err = %v, want the string enablePDB refused", err)
 	}
 }
 

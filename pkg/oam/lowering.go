@@ -584,8 +584,8 @@ func (a *NameAllocator) recordEmittedTrait(typ string) {
 // directly, outside the engine (a rule's own unit test, a pre-pass, a golden-file
 // or fixture harness), builds its LoweringContext.Namer with this. Share ONE
 // allocator across every rule call that belongs to the same run, as the engine
-// does, so a generated-name collision between two documents is detected; a fresh
-// allocator per call detects nothing across calls.
+// does within one Transform, so that two calls generating one name are detected;
+// a fresh allocator per call detects nothing across calls.
 func NewNameAllocator() *NameAllocator {
 	return &NameAllocator{taken: make(map[string]nameClaim)}
 }
