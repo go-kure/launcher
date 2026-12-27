@@ -4,6 +4,7 @@
 
 | Version | Date | Summary |
 |---|---|---|
+| 1.4 | 2026-12-27 | Correct what a build does with `networkPolicies` and `facts`; remove the downstream migration section |
 | 1.3 | 2026-12-26 | `capabilities` is removed: a trait and a component take platform values from `classes` |
 | 1.2 | 2026-12-23 | The profile states what the cluster serves: `apis`, `classes`, `metrics`, `networkPolicies`, `facts` |
 | 1.1 | 2026-05-14 | Remove `parameters` field; update GVK to `launcher.gokure.dev/v1alpha1`; add strictness rule; add migration guide |
@@ -17,17 +18,17 @@ A `ClusterProfile` describes one cluster: the APIs it serves, facts about it, an
 The platform team writes it once per cluster, and every application deployed to that cluster
 is built against it. An application says what it needs; the profile says what that is here.
 
-**A build reads `kubernetesVersion`, `featureGates`, every class of `classes`, and
-`metrics`.** `metrics.trafficFrom` is where a monitored component behind a NetworkPolicy is
+**A build reads `kubernetesVersion`, `featureGates`, `classes`, `metrics` and
+`networkPolicies`, and a package reads `apis`, `classes` and `facts` through its `platform.`
+functions.** `metrics.trafficFrom` is where a monitored component behind a NetworkPolicy is
 scraped from.
 `apis`, `classes`, `networkPolicies`, `metrics` and
 `facts` are checked whenever the profile is read, by `kurel build` too. Beyond that check, the library
 call `Transformer.CheckPackageObjects` reads `apis`, `classes` and `networkPolicies`,
-`Transformer.CanFill` reads `apis` and `classes`, `kurel.CheckValues` reads `facts`, the
-`platform.` functions of a package read `apis`, `classes` and `facts`, and a package transform takes
-`networkPolicies` from its caller. `kurel.Build`, which `kurel build`, `describe` and `validate` run, makes the
-object check, answers the `platform.` functions and is such a caller; no command calls `CanFill` or
-`CheckValues`.
+`Transformer.CanFill` reads `apis` and `classes`, `kurel.CheckValues` reads `facts`, and a package
+transform takes `networkPolicies` from its caller. `kurel.Build`, which `kurel build`, `describe` and
+`validate` run, makes the object check, answers the `platform.` functions and is such a caller; no
+command calls `CanFill` or `CheckValues`.
 `spec.capabilities` is not part of the format: a profile that writes it, empty included, is
 refused, and the refusal names `spec.classes`. The whole design is in
 [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md), §5.1.
@@ -215,8 +216,8 @@ stays an empty string.
 | `spec.apis` | list of strings | Optional. The APIs a controller on the cluster acts on (above). |
 | `spec.classes` | list | Optional. The cluster's classes (above). |
 | `spec.metrics.trafficFrom` | list | Optional. Where the metrics collector connects from. A build allows that traffic to a monitored component behind a NetworkPolicy. |
-| `spec.networkPolicies` | string | Optional. `unenforced`, or absent (above). `kurel build` checks it and leaves nothing out for it yet; the library's `CheckPackageObjects` reads it, and a package transform that is told it leaves the generated NetworkPolicies out. |
-| `spec.facts` | map | Optional. Well-known facts by name, others under `custom`. Not read by a build yet. |
+| `spec.networkPolicies` | string | Optional. `unenforced`, or absent (above). Under `unenforced`, `kurel build` leaves out the NetworkPolicies launcher generates and its report lists them. A NetworkPolicy the package writes itself is refused: guard it with `when`. |
+| `spec.facts` | map | Optional. Well-known facts by name, others under `custom`. A package reads one with `platform.fact`. |
 
 ### Target Kubernetes version
 
@@ -327,16 +328,9 @@ same string works in both.
 ### Strictness
 
 Launcher rejects unknown fields in `cluster.yaml`. A `ClusterProfile` with unrecognised
-keys is a build error. See `design-gvk.md` for the parser strictness rationale.
-
-### What is NOT in a launcher ClusterProfile
-
-A downstream platform runtime may layer additional fields onto its own cluster profile.
-Those fields are downstream-specific and must not appear in a launcher `cluster.yaml`:
-
-- delivery-layer wiring (FluxCD/ArgoCD engine configuration blocks)
-- component-catalog / artifact-registry references
-- downstream component-variant selection
+keys is a build error. That includes the fields a downstream platform may add to its own cluster
+profile, such as delivery wiring, catalog or registry references and component-variant selection.
+See `design-gvk.md` for the parser strictness rationale.
 
 ---
 
@@ -448,18 +442,3 @@ interface, every class property of a trait is resolved, and one of the type `cla
 class to take is left out. A string that declares `of` takes a class by its name instead: the
 build fails where there is none to take. An `ofOptional` property is left out only where it is
 unwritten, or null, and the profile lists no class of its types.
-
----
-
-## 7. Migrating from a downstream cluster profile
-
-A downstream platform runtime may define its own richer `ClusterProfile` that a launcher
-`cluster.yaml` is derived from. A build consumes the schema above: what the downstream
-profile says of a cluster's instances goes under `spec.classes`.
-
-Everything else — delivery-layer wiring, catalog/registry references, component-variant
-selection — is out of scope for a launcher
-`cluster.yaml` and stays in the downstream runtime.
-
-The concrete field-by-field mapping and migration steps for a specific downstream runtime
-live in that runtime's own documentation, not here.

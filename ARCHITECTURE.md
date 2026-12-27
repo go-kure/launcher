@@ -135,5 +135,5 @@ runs the same build once and prints its report and the names of its objects inst
    interfaces a handler implements. Then `Transform` in [`pkg/oam/transform.go`](pkg/oam/transform.go).
 4. [`pkg/oam/builtin/registry/registry.go`](pkg/oam/builtin/registry/registry.go): how the built-ins are
    exported and registered.
-5. [`docs/design.md`](docs/design.md), sections 4 and 5: the design record. It is partly out of date; the
-   code and this file win where they differ.
+5. [`docs/design.md`](docs/design.md): what launcher and `kurel` are, and which page describes each part.
+   The code and this file win where they differ.

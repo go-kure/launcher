@@ -1,294 +1,167 @@
 # Launcher — Design Document
 
-*Date: 2026-04-19 | Updated: 2026-10-04 | Status: published prerelease (Phase 3 shipped, Phase 5 gate met)*
+*Status: published prerelease*
 
-| Version | Date | Summary |
-|---|---|---|
-| 1.11 | 2026-10-04 | §11 "Launcher Layout" deleted with the `kurel build --oci-repository` layer it described (go-kure/launcher#781); the later sections keep their numbers. §12 names who owns delivery |
-| 1.10 | 2026-10-04 | §11 marked superseded by `docs/delivery-scope.md` (delivery-agnostic scope) |
-| 1.9 | 2026-10-02 | §9.1: the document-format lifecycle takes effect at the first stable GA release; before it, no format stability promise |
-| 1.8 | 2026-09-30 | §11: `kurel build --oci-repository` generates the Launcher Layout (per-bundle artifacts, `OCIRepository` and `Kustomization`) |
-| 1.7 | 2026-09-23 | Record the pre-release bug-fix exception to the document-format lifecycle in §9.1 |
-| 1.6 | 2026-08-23 | Record the type-name reservation covenant and document-format lifecycle decisions in §9.1 |
-| 1.5 | 2026-08-23 | Record the pkg/patch disposition in §9.1; note the pkg/launcher removal in §2; retitle the §5 patch row |
-| 1.4 | 2026-08-22 | Status refresh: Phase 1b and Phase 3 marked complete, Phase 5 noted gate-met; fix §5 kure-package paths and §13 cross-repo issue refs |
-| 1.3 | 2026-05-15 | Replace patch-centric §4 with OAM-native pipeline; add OAM model, Policy interface, launcher layout, and what-launcher-does-not-do sections; update roadmap |
-| 1.2 | 2026-05-14 | Record all Phase 0 decisions; add §9 decisions table; update roadmap; trim open questions |
-| 1.1 | 2026-05-14 | Update GVK, roadmap, and open questions for second design iteration |
-| 1.0 | 2026-04-19 | Initial draft |
+What launcher and `kurel` are, how a package becomes manifests, and which page describes each part.
+For a map of the code, read
+[ARCHITECTURE.md](https://github.com/go-kure/launcher/blob/main/ARCHITECTURE.md).
 
 ---
 
-## 1. Vision
+## Vision
 
-**Launcher** is a Go library that translates OAM-style application documents into Kubernetes objects, and `kurel`, the command-line tool on it, is an OAM-inspired package manager for Kubernetes — a semantically richer alternative to Helm.
+**Launcher** is a Go library that translates OAM-style application documents into Kubernetes objects,
+and `kurel`, the command-line tool on it, is an OAM-inspired package manager for Kubernetes: a
+semantically richer alternative to Helm.
 
-Where Helm templates Kubernetes manifests from Go template files and a flat `values.yaml`, launcher describes a deployment with OAM concepts (components, traits, policies) in a `Package` document, under launcher's own API group. The result is a tool where application structure is explicit and typed, platform implementation choices are separated from application choices, and output is always static, GitOps-ready Kubernetes manifests.
+Where Helm renders Go template files with a `values.yaml`, launcher describes a deployment with OAM
+concepts (components, traits and policies) in a `Package` document. Application structure is explicit
+and typed, what an application needs is separate from how a cluster provides it, and the output is
+static Kubernetes manifests.
 
-Launcher defines its own native application model under `launcher.gokure.dev/v1alpha1`. OAM is the conceptual inspiration, not the API contract — launcher does not claim native API compatibility with `core.oam.dev/v1beta1`.
+Launcher defines its own application model under `launcher.gokure.dev/v1alpha1`. OAM is the
+conceptual inspiration, not the API contract: launcher does not claim compatibility with
+`core.oam.dev/v1beta1`, the API group of KubeVela's runtime.
 
-Launcher uses the [kure](https://github.com/go-kure/kure) library for Kubernetes resource generation.
-
----
-
-## 2. Background — Origin in kure
-
-Launcher originated as `pkg/launcher` inside the kure library — an early prototype of a declarative, file-based Kubernetes manifest generation pipeline. That prototype demonstrated the core idea (parametric package definitions, patch-based composition) but was not yet OAM-aware and did not have a clear separation between platform and application concerns.
-
-The decision to extract launcher into its own repository reflects two things:
-1. Launcher has its own users, design space, and release cadence: it ships a library and the `kurel` CLI on it, and neither belongs inside kure.
-2. The design direction is changing: the next iteration is built around OAM rather than the file-based patch pipeline of the prototype.
-
-The following code from kure moved to this repository as the starting point:
-- `pkg/launcher/` — the prototype pipeline (loader, resolver, patch processor, validator, builder)
-- `pkg/patch/` — the patch engine (TOML/YAML parsing, JSONPath application, strategic merge, conflict detection)
-- `cmd/kurel/` and `pkg/cmd/kurel/` — the CLI entry point and commands
-
-`pkg/launcher/` has since been removed; `pkg/patch/` was retained as a standalone library
-(see §9.1).
+Launcher builds its Kubernetes objects with the [kure](https://github.com/go-kure/kure) library.
 
 ---
 
-## 3. Core Concept: The Kurel Package
+## The package and the platform file
 
-A **kurel package** is an application pattern that is built with values — think "a web application with ingress, TLS, and external secret injection" as a single distributable unit.
+A **package** is one application, ready to build: a `Package` document with the inputs a person may
+set and the components it builds, plus the models and data files it uses. `kurel init` writes a first
+one.
 
-### 3.1 Package Contents
+Building it takes two sets of parameters:
 
-A package is a directory with one `Package` document: its name and version, the inputs a person may set (`spec.inputs`) and the components it builds. `kurel init` writes one, with a values file and an empty profile. The format is specified in [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md).
+- **Values** say what this instance needs: image, replica count, host names, which features are on.
+  They are given per build, in values files and `--set`.
+- The **platform file** holds a `ClusterProfile`: what one cluster offers. It states the APIs the
+  cluster serves, facts about it and its classes, such as the Gateway, the certificate issuer and the
+  secret store. The platform team writes it once per cluster.
 
-`Package` documents and ClusterProfile documents (`cluster.yaml`) use the same API group and version. See `docs/oam/design-gvk.md` for the full GVK rationale.
+A package says what it needs (`class: public`); the platform file says what that is on this cluster.
+A package that names a class by alias leaves the choice of the real instance to each cluster.
 
-### 3.2 Two Parameter Sets
-
-Every kurel package accepts **two distinct parameter sets** at instantiation time:
-
-**Platform profile (set 1)**
-
-Describes *how* the platform implements each trait. These values are environment-specific, not application-specific. A team managing a cluster defines one platform profile; all applications deployed to that cluster share it.
-
-Examples:
-- Which ingress controller is in use (Nginx, Traefik, Gateway API)
-- Which certificate authority backs the cert manager (Let's Encrypt, internal CA)
-- Which secret store implementation is active (Vault, AWS Secrets Manager, Azure Key Vault via External Secrets)
-
-Platform profiles express the trait implementation choices made by the platform operator. The OAM spec in the package stays generic (it says "needs ingress"); the platform profile says "ingress on this cluster means a Gateway API HTTPRoute".
-
-**Application values (set 2)**
-
-Describes *what* this specific application instance needs. These are provided per deployment of the package.
-
-Examples:
-- Container image and tag
-- Replica count
-- Resource requests and limits
-- Feature flags
-- External secret names
-- Domain names
-
-### 3.3 Separation of Concerns
-
-The split between platform profile and application values maps directly onto OAM's design intent:
-- OAM Components define *what workloads exist* — application developer concern
-- OAM Traits define *what platform capabilities to attach* — platform operator concern
-- The trait *implementation* (how it works) is a platform profile concern, invisible to the application developer
-
-When deploying multiple packages to a cluster, the platform profile is configured once per environment. Each application provides its own values. Platform changes (e.g. switching ingress controllers) update one profile; no individual application spec changes.
+The package format is specified in
+[Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md), and the platform
+file on [Cluster Profile](https://github.com/go-kure/launcher/blob/main/docs/oam/design-cluster-profile.md).
 
 ---
 
-## 4. Architecture
+## Architecture
 
 ```
-OAM YAML input (Application + ClusterProfile)
+Package + values                      platform file (ClusterProfile)
+        │                                   │
+        ▼                                   │
+  load and check values      pkg/kurel   ◄──┤
+        │                                   │
+        ▼                                   │
+  expansion: expressions     pkg/kurel,     │
+  and models                 pkg/oam/model ◄┤
+        │  one Application                  │     (a library caller can start here,
+        ▼                                   │      with an Application document)
+  transform: lowering rules, pkg/oam     ◄──┘
+  handlers, traits, policies
+        │  objects built with kure
+        ▼
+  checks, restart checksums, encoding
         │
         ▼
-┌───────────────────┐
-│   OAM Parser      │  pkg/oam — parse Application, Component, Trait, Policy
-└────────┬──────────┘
-         │
-         ▼
-┌───────────────────┐
-│  Handler Registry  │  ComponentHandler + TraitHandler per OAM type
-│  + Transformer    │  TransformContext carries ClusterID, Namespace, Policy, Classes
-└────────┬──────────┘
-         │ ApplicationConfig per component
-         ▼
-┌───────────────────┐
-│   kure library    │  github.com/go-kure/kure
-│  K8s builders +   │  Deployment, Service, HelmRelease, …
-│  GitOps layout    │  pkg/kubernetes + pkg/kubernetes/fluxcd
-└────────┬──────────┘
-         │
-         ▼
-  static K8s manifests (GitOps-ready)
+  static Kubernetes manifests
 ```
 
-Launcher generates **static Kubernetes manifests**. It does not deploy them. Consumers commit the output to a Git repository and let a GitOps engine (FluxCD) reconcile it into a cluster.
+Launcher does not deploy the manifests. Apply them yourself, or commit them to a Git repository that a
+GitOps engine reconciles into the cluster.
+
+[Model and Layers](https://github.com/go-kure/launcher/blob/main/docs/oam/model-and-layers.md) follows
+one document through the transform to its objects.
 
 ---
 
-## 5. Relationship to kure
+## Relationship to kure
 
-Launcher is a consumer of kure, not a component of it.
+Launcher imports kure; kure does not import launcher.
 
 | Concern | Lives in |
 |---|---|
-| K8s resource construction | kure (`pkg/kubernetes`) |
-| GitOps engine (FluxCD, ArgoCD) | kure (`pkg/stack/fluxcd`, `pkg/stack/argocd`) |
-| Kubernetes resource builders for CRD operators | kure (`pkg/kubernetes/certmanager`, etc.) |
-| OAM package format and runtime | launcher |
-| Package loading and input evaluation | launcher (`pkg/kurel`) |
-| Post-generation patch application (standalone library, not part of the build pipeline) | launcher (`pkg/patch`) |
-| Two-set parameter model (platform + app) | launcher |
-| CLI tool | launcher |
-
-kure remains a standalone library with no dependency on launcher. Launcher imports kure. The dependency is one-directional.
-
-### What stays in kure
-
-`pkg/stack/generators/kurelpackage/` — historically a kure *generator* that produced kurel package structure from a kure Application. This package is now being removed from kure (unused by all known consumers; removal tracked in [go-kure/kure#539](https://github.com/go-kure/kure/issues/539)). It does not move to launcher.
-
-### What launcher does not use from kure (intentional)
-
-Launcher does **not** use the following kure packages. This is by design, not an oversight.
-
-| Package | Why not used |
-|---|---|
-| `pkg/stack/generators/` (AppWorkload, FluxHelm, KurelPackage) | kure's pre-built generator types; consumed only by kure's own tests, not by launcher or its downstream consumers |
-| `pkg/stack/application_wrapper.go` (ApplicationWrapper) | kure's GVK YAML dispatch mechanism; launcher defines its own OAM parser under `launcher.gokure.dev/v1alpha1` |
-| `pkg/gvk` | kure's generic GVK registry; not relevant to launcher's static-file OAM model |
-| `generators.gokure.dev/*`, `stack.gokure.dev/*` API groups | kure's versioning space; launcher's documents use `launcher.gokure.dev` exclusively |
-
-### What launcher does use from kure (intentional)
-
-| Package | Purpose |
-|---|---|
-| `pkg/stack.ApplicationConfig` | Handler output interface — `ComponentHandler.ToApplicationConfig()` in `pkg/oam/handler.go` returns `stack.ApplicationConfig`, which is the bridge to kure's resource builders |
-| `pkg/kubernetes` | Kubernetes resource construction (Deployment, Service, etc.) |
-| `pkg/kubernetes/fluxcd` | GitOps delivery object generation (OCIRepository, Kustomization, HelmRelease, and the HelmRepository, GitRepository, Bucket and HelmChart sources) — used by the `oci` and `helmrelease` component handlers and the kind-named Flux source handlers (`helmrepository`, `ocirepository`, `gitrepository`, `bucket`, `helmchart`) |
-| `pkg/manifest` | CRD / manifest classification — used by the `crd` and `manifests` component handlers |
-| `pkg/stack/helm` | Helm chart handling — used by the `helmtemplate` component handler |
-| `pkg/stack/layout` | GitOps repo layout — used by trait decorators |
-| `pkg/errors` | Error types |
-| `pkg/io` | YAML parsing utilities |
-| `pkg/logger` | Logging interface |
+| Kubernetes and custom resource builders | kure (`pkg/kubernetes`) |
+| GitOps engine objects (Flux, Argo CD) | kure (`pkg/stack/fluxcd`, `pkg/stack/argocd`) |
+| Package format, loading and input evaluation | launcher (`pkg/kurel`) |
+| Component and trait models, expressions | launcher (`pkg/oam/model`) |
+| OAM types, handlers, platform file | launcher (`pkg/oam`) |
+| Patching resources after a build (standalone library) | launcher (`pkg/patch`) |
+| Command-line tool | launcher (`kurel`) |
 
 ---
 
-## 6. Comparison with Helm
+## Comparison with Helm
 
 | Aspect | Helm | Launcher / Kurel |
 |---|---|---|
-| Package format | Go templates + values.yaml | `Package` document with typed inputs |
-| Platform vs app config | Single values.yaml (no separation) | Two explicit parameter sets |
-| Semantics | Arbitrary YAML generation | OAM components/traits (typed intent) |
-| Platform customization | Via values + conditional templates | Via platform profile (trait implementation resolution) |
-| Output | Manifest apply to cluster | Static manifests → GitOps delivery |
-| Cluster runtime component | Tiller (Helm 2) / none (Helm 3) | None — compile-time only |
-| Composability | Helm subcharts | Multi-component Application model; optional/multi-instance components and split files deferred to Phase 2 (go-kure/launcher#39); standalone post-generation patching (`pkg/patch`) is a separate, opt-in step |
+| Package format | Go templates + `values.yaml` | `Package` document with typed inputs |
+| Platform and application settings | One set of values | Values for the application, a platform file for the cluster |
+| Semantics | Arbitrary YAML generation | OAM components and traits (typed intent) |
+| Platform customization | Values and conditional templates | Classes, served APIs and facts of the platform file |
+| Output | Applies to the cluster | Static manifests |
+| Cluster runtime component | Tiller (Helm 2), none (Helm 3) | None |
+| Composability | Subcharts | Component and trait models; `when` and `forEach` on components, `when` on traits |
 
 ---
 
-## 7. Comparison with KubeVela
+## Comparison with KubeVela
 
-[KubeVela](https://kubevela.io/) is the reference OAM runtime. The key architectural difference:
+[KubeVela](https://kubevela.io/) is the reference OAM runtime.
 
 | Aspect | KubeVela | Launcher / Kurel |
 |---|---|---|
 | Runtime model | Live reconciler (CRD controller in cluster) | Compiler (offline, static output) |
 | Cluster dependency | Requires KubeVela CRDs installed | No cluster-side component |
 | Audit trail | Live CRD state | Git history of generated manifests |
-| GitOps | Via VelaUX addon or GitOps integration | Native — output is GitOps-ready |
+| GitOps | Via VelaUX addon or GitOps integration | Native: output is GitOps-ready |
 
-Launcher targets teams committed to a GitOps-first workflow who want OAM semantics without a cluster-side controller.
-
----
-
-## 8. OAM Model
-
-Launcher defines its own OAM types under `launcher.gokure.dev/v1alpha1`. These are not CRDs — they are static YAML files consumed by the library and `kurel build`.
-
-| Type | apiVersion | Purpose |
-|------|-----------|---------|
-| `Application` | `launcher.gokure.dev/v1alpha1` | Bundle of components + traits to deploy |
-| `Package` | `launcher.gokure.dev/v1alpha1` | A kurel package: its inputs and components |
-| `ClusterProfile` | `launcher.gokure.dev/v1alpha1` | What the platform states about a cluster: served APIs, facts and classes |
-
-Launcher does **not** use `core.oam.dev/v1beta1`. That API group belongs to KubeVela's CRD-based runtime. Launcher is a compile-time tool with its own types.
+Launcher targets teams committed to a GitOps-first workflow who want OAM semantics without a
+cluster-side controller.
 
 ---
 
-## 9. Phase 0 Design Decisions
+## Documents
 
-PR go-kure/launcher#58 closed issues go-kure/launcher#36 (package spec), go-kure/launcher#37 (ClusterProfile), go-kure/launcher#38 (policy interface). These decisions are final.
+All use `apiVersion: launcher.gokure.dev/v1alpha1`. They are files that the library and `kurel` read,
+not custom resources.
 
-**Decision rule:** launcher is a semantically richer Helm alternative. Explicit package API contract and compiler-verified correctness take precedence over YAML validity at rest.
+| `kind` | What it is |
+|---|---|
+| `Package` | A package: its inputs and components |
+| `ClusterProfile` | What the platform states about a cluster |
+| `Model` | A component kind written as data |
+| `Trait` | A trait kind written as data |
+| `ComponentDefinition` | A component kind that names one custom resource kind and pins its CRD |
+| `Application` | Components, traits and policies. The library takes it; `kurel` builds packages |
 
-| Concern | Decision | Document |
-|---|---|---|
-| API group and version | `launcher.gokure.dev/v1alpha1` for all native docs | `design-gvk.md` |
-| Parser strictness | Strict — unknown fields are a build error | `design-gvk.md` |
-| ClusterProfile format | `cluster.yaml` states `apis`, `facts` and `classes`; nothing else in it gives a trait or component a platform value | `design-cluster-profile.md` |
-| Package format | Superseded: a `Package` document with typed `spec.inputs` replaces Phase 0's `${var}` placeholders and deferred composition | `docs/kurel/design.md` |
-| Policy interface | **Option A** — typed accessor interface (23 methods) | `options-policy-interface.md` |
-
-### 9.1 Later Design Decisions
-
-| Concern | Decision | Document |
-|---|---|---|
-| `pkg/patch` disposition | **Keep** as a supported, standalone library for post-generation resource modification (JSONPath ops, TOML/YAML patch dialects, strategic-merge patch, conflict detection). Deliberately not part of the `kurel build` pipeline — that pipeline is closed through explicit registration (parameters plus registered component, trait, and lowering-rule handlers), not universally typed. Designated implementation for interactive patch mode (go-kure/launcher#18); not a conditional-composition mechanism (go-kure/launcher#39 does not depend on it) | `pkg/patch/README.md` |
-| Type-name reservation | Covenant: a type name in use by a dialect extending launcher's model is reserved; launcher takes it only by upstreaming the feature with the same semantics; every version of a name (`name@v2`; the `<family>.v<N>` spelling is retired) is reserved with it; enforcement is review discipline, not CI | `design-gvk.md` |
-| Document-format lifecycle | Before the first stable GA release, no stability promise: fixes, features and removals may change or newly reject documents under `launcher.gokure.dev/v1alpha1`, signalled by a `format` changelog entry; from that release on, additive-only under one long-lived string (same test: existing docs stay valid and compile the same), and a breaking change moves the apiVersion; no in-document format counter | `design-gvk.md` |
+The words are defined on [Terms](https://github.com/go-kure/launcher/blob/main/docs/terms.md). The
+component, trait and policy types built into launcher are listed on
+[Component, Trait and Policy Types](https://github.com/go-kure/launcher/blob/main/docs/oam/design-kurel-package.md).
 
 ---
 
-## 10. Policy Interface
+## Environment policy
 
-The `EnvironmentPolicy` interface is launcher's primary extension point for downstream consumers to enforce environment-specific constraints without modifying launcher's built-in handlers.
+`oam.EnvironmentPolicy` is the interface through which a program that uses launcher puts limits and
+defaults on what it builds. `kurel build` passes none, so `NoopPolicy` applies: no limits and no
+defaults, and the security flags (privileged containers, host network, host PID, host IPC, host path
+volumes) are off. Added container capabilities are not restricted.
 
-```go
-type EnvironmentPolicy interface {
-    // Enforced limits — nil or empty string means no limit.
-    MaxReplicas() *int32
-    MaxCPU() string
-    MaxMemory() string
-    MaxStorageSize() string
-    AllowedRegistries() []string
-    // Defaults — nil or empty string means leave the OAM value as-is.
-    DefaultReplicas() *int32
-    DefaultCPURequest() string
-    DefaultMemoryRequest() string
-    DefaultCPULimit() string
-    DefaultMemoryLimit() string
-    // Workload-shape defaults — nil or empty string means leave the OAM value as-is.
-    DefaultStorageSize() string
-    DefaultScalerMinReplicas() *int32
-    DefaultScalerMaxReplicas() *int32
-    // Security flags — false is the zero value (default-deny).
-    AllowHostNetwork() bool
-    AllowPrivileged() bool
-    AllowHostPID() bool
-    AllowHostIPC() bool
-    AllowHostPathVolumes() bool
-    // Capability constraints — nil means unconstrained.
-    AllowedCapabilities() []string
-    ForbiddenCapabilities() []string
-    RequiredCapabilities() []string
-    // Container capability constraints — Linux capabilities on a container's
-    // securityContext.capabilities.add, NOT the OAM trait-type strings above.
-    // Default-allow, mirroring AllowedRegistries: nil/empty Allowed means no
-    // restriction; nil/empty Forbidden means no forbids; forbidden wins on overlap.
-    AllowedContainerCapabilities() []string
-    ForbiddenContainerCapabilities() []string
-}
-```
-
-`NoopPolicy` is the default when no policy document is supplied: no enforced limits, no defaults applied, security-sensitive boolean flags default-deny (false) — except the two container-capability accessors, which are default-allow (nil means unconstrained, go-kure/launcher#305). Downstream consumers implement `oam.EnvironmentPolicy` on a policy type of their own to add enforcement. See `docs/oam/options-policy-interface.md` for the full design rationale.
+The methods are in
+[`pkg/oam/policy.go`](https://github.com/go-kure/launcher/blob/main/pkg/oam/policy.go), with the
+optional interfaces for constraints added since. The reasons for the typed interface are on
+[Policy Interface Options](https://github.com/go-kure/launcher/blob/main/docs/oam/options-policy-interface.md).
 
 ---
 
-## 12. What Launcher Does NOT Do
+## What Launcher does not do
 
 | Concern | Who owns it |
 |---------|------------|
@@ -299,65 +172,27 @@ type EnvironmentPolicy interface {
 | Cluster provisioning and lifecycle | a downstream cluster-lifecycle tool |
 | GitOps engine (running in cluster) | FluxCD (external) |
 
----
-
-## 13. Current Status and Roadmap
-
-**Phase 0 (complete): Extraction, design, and housekeeping**
-- Move prototype code from kure — *done*
-- Establish module structure and CI — *done*
-- Design OAM-native application model (GVK, ClusterProfile, Policy, package spec) — *done* (go-kure/launcher#36, go-kure/launcher#37, go-kure/launcher#38)
-- Clean up prototype pipeline and align CLI with OAM design — *done* (go-kure/launcher#40, go-kure/launcher#41, go-kure/launcher#42)
-
-**Phase 1: OAM Core** (go-kure/launcher#31)
-- `pkg/oam`: types, parser, validator (go-kure/launcher#43)
-- `pkg/oam`: handler interfaces (ComponentHandler, TraitHandler) (go-kure/launcher#44)
-- `pkg/oam`: ClusterProfile types (go-kure/launcher#45)
-- `pkg/oam`: EnvironmentPolicy interface, Enforceable interface, NoopPolicy (go-kure/launcher#46)
-- `pkg/oam`: OAM runtime skeleton (Transformer, handler registry, TransformContext) (go-kure/launcher#47)
-- `pkg/oam`: transform pipeline (class resolution, policy application) (go-kure/launcher#53)
-- Fixture parity and regression coverage (go-kure/launcher#54)
-
-**Phase 1b / Vertical Slice (complete): First end-to-end kurel build** (go-kure/launcher#56)
-- One component + one trait → working manifest output
-- Validates the OAM parser → handler → kure pipeline end-to-end
-
-**Phase 2: Built-in handlers** (go-kure/launcher#32)
-- Component handlers: webservice, worker, deployment, postgresql, cronjob, job, helmrelease, helmtemplate, daemonset, statefulset, service (go-kure/launcher#48, go-kure/launcher#343, go-kure/launcher#344, go-kure/launcher#411, go-kure/launcher#327, go-kure/launcher#348)
-- Trait handlers — workload set: expose, certificate, external-secret, pvc, scaler (go-kure/launcher#49)
-- Trait handlers — network/infra set: ingress, httproute, configmap, networkpolicy, cilium-networkpolicy, volsync (go-kure/launcher#50)
-- Generic `passthrough` component — emits arbitrary CRDs / non-standard objects with no per-type Go handler (go-kure/launcher#105)
-- Manifest-source components: `crd`, `manifests` — emit CRDs / arbitrary manifests from inline or http(s) URL sources, with scope-aware namespace stamping (classifier in kure `pkg/manifest`); for content authored as YAML rather than as typed component properties
-- `oci` source component — emits an `OCIRepository` source CR (dedup on url, version, interval and registry access, flux-namespace placement) plus a per-component Flux `Kustomization`; for content already published as an OCI artifact, reconciled by Flux
-- Kind-named Flux source components: `helmrepository`, `ocirepository`, `gitrepository`, `bucket` — each a strict 1:1 projection of its source-controller spec, emitting exactly one source CR (no dedup, flux-namespace placement, fetch host constrained by the policy registry allowlist) (go-kure/launcher#347)
-- Kind-named `helmchart` component — the Flux `HelmChart` source, a strict 1:1 projection of `HelmChartSpec` emitting exactly one CR in the Flux namespace; it reuses the name of the removed `helmchart` composite, whose top-level keys get a hint pointing to `helm` (go-kure/launcher#351)
-- Kind components for the objects the workload kinds generate for themselves: `serviceaccount`, `persistentvolumeclaim`, `configmap`. Each emits exactly one object named after the component. A `pvc` volume's `claimName` mounts an existing claim without generating one. `webservice` and `worker` emit their ServiceAccount as a `serviceaccount` sibling member and their described claims as synthesized `pvc` traits, with byte-identical output; the five pod kinds (`deployment`, `statefulset`, `daemonset`, `cronjob`, `job`) generate no ServiceAccount and no claim (go-kure/launcher#702). All five are raw and take the upstream pod spec (go-kure/launcher#1629): a claim is `persistentVolumeClaim.claimName` on an entry of the pod spec's `volumes` (under `template.spec` for `deployment`, `statefulset`, `daemonset` and `job`, under `jobTemplate.spec.template.spec` for `cronjob`), and each container authors its own `volumeMounts`
-- Role-named `helm` component — a component-position lowering rule onto `helmrelease` (plus a generated `helmrepository`/`ocirepository`, shared per URL within an application and applied with the application bundle, ahead of its ordered groups) or `helmtemplate`; the successor to the removed `helmchart` composite (go-kure/launcher#349, go-kure/launcher#350)
-
-**Phase 3 (complete): CLI integration** (go-kure/launcher#33)
-- `kurel build` — OAM mode (app.yaml + --profile cluster.yaml → manifests) (go-kure/launcher#51); since replaced: it takes a package
-
-**Phase 4: Downstream integration** (go-kure/launcher#34) — deferred
-- a downstream runtime becomes a launcher consumer; its policy type, handler migration
-
-**Phase 5: OCI distribution** (go-kure/launcher#35) — gate met, not yet started
-- OCI-based package publishing and pulling
-- Package catalog as OCI index (go-kure/launcher#16)
+Publishing and pulling packages as OCI artifacts is not built
+([go-kure/launcher#35](https://github.com/go-kure/launcher/issues/35), deferred). Parts of the package
+format that are designed and not built are marked so on
+[Terms](https://github.com/go-kure/launcher/blob/main/docs/terms.md).
 
 ---
 
-## 14. Open Questions
+## Decisions that still bind
 
-1. **Conditional inclusion syntax** — Settled: a component or a trait of a package
-   takes `when` (see the [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md#35-components-conditions-and-loops)).
+| Decision | Where |
+|---|---|
+| Parsing is strict: an unknown field is a build error | [Parser strictness](https://github.com/go-kure/launcher/blob/main/docs/oam/design-gvk.md#parser-strictness) |
+| A type name in use by a dialect that extends launcher's model is reserved | [Type-name reservation](https://github.com/go-kure/launcher/blob/main/docs/oam/design-gvk.md#type-name-reservation-covenant) |
+| No document format stability is promised before the first stable GA release | [Document-format lifecycle](https://github.com/go-kure/launcher/blob/main/docs/oam/design-gvk.md#document-format-lifecycle) |
+| `pkg/patch` stays a supported standalone library, outside `kurel build` | [`pkg/patch`](https://github.com/go-kure/launcher/blob/main/pkg/patch/README.md) |
 
-2. **Generic/raw YAML escape hatch** — Implemented as the `passthrough` component
-   (go-kure/launcher#105): it emits an arbitrary Kubernetes object declared inline under `object:`,
-   with a `clusterScoped` flag for cluster-scoped resources, covering cases outside the
-   built-in handler set. Config-driven custom *traits* and template/plugin rendering
-   remain future work (go-kure/launcher#102).
+---
 
-3. **Package distribution** — How kurel packages are published, versioned, and referenced
-   by consumers. `kurel build` runs today against a standard local layout without extra
-   flags (Phase 3, complete); OCI-based publishing and pulling is Phase 5, gate met but
-   not yet started.
+## How it got here
+
+Launcher started as `pkg/launcher` in kure, a file-based prototype that composed manifests from
+patches. It moved to its own repository for its own users and release cycle, and the design changed to
+OAM concepts; `pkg/launcher` is gone and `pkg/patch` remained. The first package design was then
+replaced by the `Package` document. The changelog and the git history hold the steps.

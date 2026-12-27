@@ -249,7 +249,8 @@ contains delivery-wiring or catalog fields). Strict parsing surfaces these probl
 time rather than silently ignoring them and producing incorrect output.
 
 Operators deriving a launcher `cluster.yaml` from a downstream runtime's `ClusterProfile`
-must remove the downstream-specific fields before use. See `design-cluster-profile.md §7`.
+must remove the downstream-specific fields before use. See `design-cluster-profile.md §2`,
+"Strictness".
 
 ### Two levels, two mechanisms
 

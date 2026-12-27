@@ -64,7 +64,7 @@ Every word is built unless its row says "not built" or "partly".
 | Domain | A host name, or a `*.` wildcard, that a Gateway or IngressClass class accepts; where the issuer class lists `zones`, it must lie in one. | `*.apps.example.com` | `pkg/oam/profile_classes.go` (the checks); `pkg/oam/profile_questions.go` (`platform.domain`, which reads the route class only) |
 | Feature | A settings group that can be switched on or off. | `enabledByDefault`, `enabled` | `pkg/oam/model/feature.go` |
 | Preset, preset group | A named set of values the package ships; a group of presets of which the user picks at most one. | the value `presets` | not built |
-| Input, Values | A typed parameter a package or model declares; the plain data a user gives for the inputs. | `spec.inputs` | `pkg/kurel/values.go` |
+| Input, Values | A typed parameter a package or model declares; the plain data a user gives for the inputs, in a values file or with `--set`. | `spec.inputs` | `pkg/kurel/values.go` |
 | Image input | An input that holds registry, repository, tag and digest of one container image. | `type: image` | `pkg/kurel/images.go` |
 | Schema | A named object type a package declares once and uses as the type of several inputs. | `kind: Schema` | not built |
 | Check | A rule over several inputs that must hold. | `spec.checks` | `pkg/oam/model/checks.go` |
@@ -80,5 +80,5 @@ Every word is built unless its row says "not built" or "partly".
 |---|---|---|---|
 | EnvironmentPolicy | Limits and defaults one environment puts on components and traits. It is not an OAM Policy, and no document names one: what differs per environment for `kurel build` is the profile and values files given to it. | No document holds it: a program passes it in, and `kurel build` passes none. | `oam.EnvironmentPolicy` |
 | Components (of a model) | The components a Component Model or Trait Model expands to. | written `spec.components` | `model.Component` |
-| Locals (of a model) | Named values a model computes from its inputs. | written `spec.locals` | `model.Local` |
+| Locals | Named values a package or model computes from its inputs, once. | written `spec.locals` | `model.Local` |
 | Higher-level type | A type that is rewritten into other types before the build, such as `webservice` or `expose`. | a Component Kind or Trait Kind with a lowering rule | `oam.ComponentLoweringRule`, `oam.TraitLoweringRule` |
