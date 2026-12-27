@@ -1565,12 +1565,12 @@ additive. The gap was not this change's: it applied to every property ever
 added to an existing kind, because the authored path did not enforce the
 Parser Strictness that section promises. `docs/oam/design-gvk.md` § Parser
 Strictness states that an unrecognised key is a build error, which was true of
-the document envelope and not of a component's `properties` map. **It is true of both:** `kurel build` now calls
-`ValidateAuthoredProperties` (`pkg/kurel/pipeline.go`, on the application as it
-is built: a package's expressions are evaluated before this, so no property still
-holds an expression's text), which walks declared keys and shapes on the authored
-document itself. An authored `strategy` malformed enough to fail that check now
-fails there, before the handler ever sees it.
+the document envelope and not of a component's `properties` map. **It is true of both:** `kurel build` now applies the
+`ValidateAuthoredProperties` check, in the form that also takes the profile's
+Kubernetes version and feature gates (`pkg/kurel/pipeline.go`), to the
+application that a package's evaluated expressions give. It walks declared keys
+and shapes on that document. An authored `strategy` malformed enough to fail that
+check now fails there, before the handler ever sees it.
 
 **`replicas` is validated the same way on every reshaped kind that reads it** —
 `webservice`, `worker` and `postgresql` share one
