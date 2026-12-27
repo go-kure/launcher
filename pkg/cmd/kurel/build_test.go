@@ -487,6 +487,15 @@ spec:
 			if strings.Contains(stderr, value) || strings.Contains(stderr, encoded) {
 				t.Errorf("stderr repeats the value:\n%s", stderr)
 			}
+
+			stdout, _, err := run(t, "describe", dir, "--set", "token="+value, "--profile", filepath.Join(dir, "profile.txt"))
+			if err != nil {
+				t.Fatalf("describe: %v", err)
+			}
+			requireHolds(t, stdout, tc.want)
+			if strings.Contains(stdout, value) || strings.Contains(stdout, encoded) {
+				t.Errorf("describe repeats the value:\n%s", stdout)
+			}
 		})
 	}
 

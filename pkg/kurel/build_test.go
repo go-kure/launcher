@@ -326,3 +326,19 @@ func TestBuild_Report(t *testing.T) {
 		t.Errorf("warnings = %+v, want %+v among them", got.Warnings, want)
 	}
 }
+
+// A component that is built carries the condition and the list of its entry, so
+// a report says why it could have been left out.
+func TestBuild_ReportsTheConditionOfABuiltComponent(t *testing.T) {
+	doc := buildPkgHead + "  inputs:\n    mail: {type: boolean, default: true}\n  components:\n" +
+		"    - id: mailer\n      name: \"mail-${ n }\"\n      forEach: {in: \"${ ['a'] }\", as: n}\n" +
+		"      type: webservice@v1\n      when: \"${ inputs.mail }\"\n" +
+		"      properties: {image: \"ghcr.io/example/mail:v1.0.0\", port: 2525}\n"
+
+	got := mustBuild(t, buildInput(t, doc)).Report.Components
+
+	want := []BuiltComponent{{ID: "mailer", Name: "mail-a", Type: "webservice@v1", When: "${ inputs.mail }", ForEach: "${ ['a'] }"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("components = %+v, want %+v", got, want)
+	}
+}

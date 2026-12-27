@@ -40,24 +40,59 @@ A build that fails writes nothing to stdout and leaves the file of -f as it was.
 		},
 	}
 
+	addInstallFlags(cmd, opts)
+	cmd.Flags().StringVarP(&opts.outputFile, "output-file", "f", "", "write the manifests to this file (default: stdout)")
+
+	return cmd
+}
+
+// addInstallFlags adds the flags that say which install is meant.
+func addInstallFlags(cmd *cobra.Command, opts *buildOptions) {
 	flags := cmd.Flags()
 	flags.StringVar(&opts.name, "name", "", "application name (default: the first label of the package name)")
 	flags.StringVarP(&opts.namespace, "namespace", "n", "", `namespace (default "default")`)
 	flags.StringArrayVar(&opts.values, "values", nil, "values file (repeatable, applied in order)")
 	flags.StringArrayVar(&opts.set, "set", nil, "set one value as path=value (repeatable, applied after the files)")
 	flags.StringVar(&opts.profile, "profile", "", "platform file, a ClusterProfile (default: the empty profile)")
-	flags.StringVarP(&opts.outputFile, "output-file", "f", "", "write the manifests to this file (default: stdout)")
+}
 
-	return cmd
+// checkNamespace refuses an empty -n. An unset variable of a script gives one,
+// which would otherwise build for "default". The library refuses an empty name
+// itself.
+func checkNamespace(cmd *cobra.Command, namespace string) error {
+	if cmd.Flags().Changed("namespace") && namespace == "" {
+		return errors.New(`-n needs a namespace; leave the flag out for "default"`)
+	}
+	return nil
+}
+
+// buildInput is what the install flags ask to build of pkg.
+func buildInput(cmd *cobra.Command, pkg *libkurel.Package, opts *buildOptions) (libkurel.BuildInput, error) {
+	in := libkurel.BuildInput{
+		Package:   pkg,
+		Name:      opts.name,
+		Namespace: opts.namespace,
+		Values:    libkurel.Values{Set: opts.set},
+	}
+	if !cmd.Flags().Changed("name") {
+		in.Name = defaultName(pkg)
+	}
+	var err error
+	in.Values.Files, err = readValuesFiles(opts.values)
+	if err != nil {
+		return in, err
+	}
+	if cmd.Flags().Changed("profile") {
+		in.Profile, err = readProfile(opts.profile)
+	}
+	return in, err
 }
 
 func runBuild(cmd *cobra.Command, dir string, opts *buildOptions) error {
 	ctx := cmd.Context()
 
-	// An unset variable of a script gives an empty value, which would otherwise
-	// build for "default". The library refuses an empty name itself.
-	if cmd.Flags().Changed("namespace") && opts.namespace == "" {
-		return errors.New(`-n needs a namespace; leave the flag out for "default"`)
+	if err := checkNamespace(cmd, opts.namespace); err != nil {
+		return err
 	}
 
 	pkg, err := loadPackage(ctx, cmd.CommandPath(), dir)
@@ -75,24 +110,9 @@ func runBuild(cmd *cobra.Command, dir string, opts *buildOptions) error {
 		}
 	}
 
-	in := libkurel.BuildInput{
-		Package:   pkg,
-		Name:      opts.name,
-		Namespace: opts.namespace,
-		Values:    libkurel.Values{Set: opts.set},
-	}
-	if !cmd.Flags().Changed("name") {
-		in.Name = defaultName(pkg)
-	}
-	in.Values.Files, err = readValuesFiles(opts.values)
+	in, err := buildInput(cmd, pkg, opts)
 	if err != nil {
 		return err
-	}
-	if cmd.Flags().Changed("profile") {
-		in.Profile, err = readProfile(opts.profile)
-		if err != nil {
-			return err
-		}
 	}
 
 	res, err := libkurel.Build(ctx, in)
