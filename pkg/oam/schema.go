@@ -233,8 +233,8 @@ type PropertySchema struct {
 	// The classes are listed in RefusalClasses order.
 	//
 	// Like PlatformReserved, it belongs to each schema declaration and never to a
-	// shared schema fragment (DeclareBounds), and an input of a model or of a
-	// `kind: Trait` document may not declare it (pkg/oam/model). The schema a trait
+	// shared schema fragment (DeclareBounds), and an input of a package, a model or
+	// a `kind: Trait` document may not declare it (pkg/oam/model). The schema a trait
 	// document publishes does carry classes on an input, derived and not declared:
 	// an input that is the whole value of one property of one entry of
 	// spec.components takes that property's classes, and any other use of an
@@ -258,8 +258,8 @@ type PropertySchema struct {
 	// The transform reads it on a policy handler's schema: the handler is told the
 	// name of a component lowering left only parts of where a marked string holds
 	// it, and on a handler that marks none such a name is unknown
-	// (go-kure/launcher#2080). An input of a model or of a `kind: Trait` document may
-	// not mark itself with it (pkg/oam/model).
+	// (go-kure/launcher#2080). An input of a package, a model or a `kind: Trait`
+	// document may not mark itself with it (pkg/oam/model).
 	//
 	// A consumer that predates ComponentRef ignores it; the field is additive for it.
 	ComponentRef bool `json:"componentRef,omitempty" yaml:"componentRef,omitempty"`
@@ -275,7 +275,8 @@ type PropertySchema struct {
 	//
 	// It is a published fact, not a rule: nothing reads it to accept or refuse a
 	// value. A built-in type declares it only where a test shows the value. An input
-	// of a model or of a `kind: Trait` document may not declare it (pkg/oam/model).
+	// of a package, a model or a `kind: Trait` document may not declare it
+	// (pkg/oam/model).
 	//
 	// A consumer that predates Derived ignores it; the field is additive for it.
 	Derived string `json:"derived,omitempty" yaml:"derived,omitempty"`
@@ -285,7 +286,7 @@ type PropertySchema struct {
 	// object (or the prefix of such names); DerivedValue for everything else, a reference to an object included,
 	// even where the text is a name. A
 	// property that names a created object in one mode and refers to an existing
-	// one in another carries DerivedName. A model input rejects it as it rejects
+	// one in another carries DerivedName. An input rejects it as it rejects
 	// Derived.
 	DerivedKind DerivedKind `json:"derivedKind,omitempty" yaml:"derivedKind,omitempty"`
 	// GoValue marks a node whose handler decodes it into a Kubernetes API type

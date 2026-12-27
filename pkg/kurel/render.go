@@ -20,7 +20,7 @@ const kurelDomain = "launcher.gokure.dev"
 // RenderInput is the parsed documents and the settings Render builds from. It
 // holds no path and no flag: reading files and resolving flags is the caller's.
 type RenderInput struct {
-	// Application is the parsed Application, after its parameters are resolved.
+	// Application is the parsed Application.
 	Application *oam.Application
 	// ApplicationSource names the document in error text, such as its file path.
 	// It reads only in messages.

@@ -453,7 +453,7 @@ for example — and must not copy platform values into its output: a value in a
 `ErrPlatformReserved`. The shape of a trait the rule writes is checked by neither
 `LowerRaws` nor `Transform`, which enforces only its platform-reserved keys: as for
 any authored document, the consumer runs `ValidateAuthoredProperties` on each parsed
-output document, after parameter substitution, before `Transform`, and `Transform`s the
+output document, before `Transform`, and `Transform`s the
 document that call returns (a validated copy; the validator never edits its argument).
 Before go-kure/launcher#357,
 `LowerRaws` ran the whole fixpoint itself and sealed the traits it produced, but the

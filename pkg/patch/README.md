@@ -18,7 +18,7 @@ resources, applies the patches and writes the result.
 The `kurel build` pipeline checks authored input in its own stages, none of which use this
 package:
 
-1. Parameters are substituted into the authored document.
+1. A package's expressions are evaluated with the input values, which gives the application.
 2. `ValidateAuthoredPropertiesForTargetWithGates` checks the authored properties: the keys, their types,
    required fields and, when the profile names a Kubernetes version, feature gates, with
    the profile's `spec.featureGates` overriding the release default (`ValidateAuthoredPropertiesForTarget`
