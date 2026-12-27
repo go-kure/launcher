@@ -89,7 +89,13 @@ func (t Trait) ModelPartSelectorLabels() (map[string]string, error) {
 		return refuse("its pods are known to a trait applied by a transform only")
 	case t.selectors.partErr != nil:
 		return nil, t.selectors.partErr
-	case len(t.peers.below(authored, scope.Component)) > 1:
+	}
+	below, err := t.peers.below(authored, scope.Component)
+	if err != nil {
+		return nil, errors.Wrapf(err, "the pods of part %q", scope.Entry)
+	}
+	switch {
+	case len(below) > 1:
 		return refuse("more than one part of it runs pods, which one selector cannot say: write the trait in that model")
 	case t.selectors.part == "":
 		return refuse("launcher cannot tell which pods are its own, or it runs none")
@@ -109,16 +115,24 @@ func (t Trait) ModelPartSelectorLabels() (map[string]string, error) {
 }
 
 // below returns the names of the components with pods that the component named
-// name was lowered into: the parts of a part that is itself a model.
-func (s peerSource) below(authored, name string) []string {
+// name was lowered into: the parts of a part that is itself a model. One whose
+// objects make no pod is none of them.
+func (s peerSource) below(authored, name string) ([]string, error) {
 	var names []string
 	for _, e := range s.entries {
 		c := e.component
-		if authoredComponent(c) == authored && e.pods != podsNone && slices.Contains(c.lineage, name) && !slices.Contains(names, c.Name) {
+		if authoredComponent(c) != authored || !slices.Contains(c.lineage, name) || slices.Contains(names, c.Name) {
+			continue
+		}
+		var got peerPods
+		if err := s.add(&got, e, c.Name); err != nil {
+			return nil, err
+		}
+		if got.labelled || got.unknown || len(got.declared) > 0 {
 			names = append(names, c.Name)
 		}
 	}
-	return names
+	return names, nil
 }
 
 // partPods is what the part named name runs: the emitted component of that name,

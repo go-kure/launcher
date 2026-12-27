@@ -784,8 +784,9 @@ the traits the model wrote on them, in the order the component has them.
 - **A target that is a model** forwards again by its own `traitsTo`. The limits on components and on
   nesting are unchanged.
 - **A `networkpolicy` trait the model writes** on an entry means parts of the model: the policy
-  selects that part, and `component` in a peer is an id of `spec.components`, never a component of
-  the application, so `"${ self.name }"` there is refused (go-kure/launcher#2209). The same trait
+  selects that part, and `component` in a peer is looked up among the ids of `spec.components`
+  only (go-kure/launcher#2209). A component of the application is not found there, so
+  `"${ self.name }"` is refused unless an entry has that id. The same trait
   forwarded from outside means the whole component. A model with no `traitsTo` takes none from
   outside, so a component of the application is then let in with a `podSelector` only.
 - **The records a model reads about its components** (`components.<id>`) are made before forwarding, so they do

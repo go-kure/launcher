@@ -53,7 +53,7 @@ selector on a workload, a Service, a PodDisruptionBudget, a monitoring object, a
 anti-affinity or a spread term uses all three; a NetworkPolicy, its peers, `ComponentEndpoints`
 and a model's `self.selector` use the first two, and so mean the whole component. A
 `networkpolicy` trait written in a model is the exception: its policy and its peers mean parts,
-with all three (go-kure/launcher#2209). Which part a
+with all three where launcher labels the pods (go-kure/launcher#2209). Which part a
 Service or a trait on a part without pods means is in ["The selector
 labels"](/api-reference/oam-components/conventions/#the-selector-labels).
 
