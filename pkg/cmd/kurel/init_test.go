@@ -92,6 +92,18 @@ func TestInit_QuotesTheCommandsItPrints(t *testing.T) {
 	)
 }
 
+// A directory whose name starts with a dash is printed as a path, not a flag.
+func TestInit_PrintsADashDirectoryAsAPath(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	_, stderr, err := run(t, "init", "--name", "hello.example.org", "--", "-demo")
+	if err != nil {
+		t.Fatalf("init: %v\n%s", err, stderr)
+	}
+
+	requireHolds(t, stderr, "kurel validate ./-demo\n", "kurel build ./-demo --values ./-demo/values.yaml\n")
+}
+
 // Hidden entries, such as those of a new repository, are no reason to refuse.
 func TestInit_DirectoryWithOnlyHiddenEntries(t *testing.T) {
 	dir := writeFiles(t, map[string]string{".git/HEAD": "ref: refs/heads/main\n", ".gitignore": "out\n"})
