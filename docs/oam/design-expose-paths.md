@@ -178,9 +178,10 @@ Secret holds no certificate yet, the hostname has no valid one until it is issue
   still reach the program (see "Test"), and some programs read those as `/admin`. A field that promises to close a path must
   close all of them. Until a design does, an application opens only its public paths with `path`, or keeps its own `rules`.
 - Time limits per route.
-- A redirect loop that runs through another application (compared only by `oam.SettleSharedRoutes`, not by a build),
-  another class, DNS, a controller setting or a redirect written by hand, alternates a host name and a path redirect, or runs through a redirect whose target only another redirect's
-  wildcard hostname matches, is not found.
+- A redirect loop through another application is found by `oam.SettleSharedRoutes`, not by a build, where the same loop
+  inside one application would be. Neither finds a loop that runs through another class, DNS, a controller setting or a
+  redirect written by hand, that alternates a host name and a path redirect, or that runs through a redirect whose target
+  only another redirect's wildcard hostname matches.
 - A path redirect behind a proxy that ends TLS, on an ingress-nginx class with no managed certificate, sends to `http://`.
 - The build of one application does not check its paths against another's. A caller that transforms the applications
   of a cluster one by one checks them with `oam.SettleSharedRoutes`, which does not yet write one application's paths as
