@@ -56,7 +56,12 @@ type modelBuild struct {
 // buildModels builds app with the models docs, in the order given, registered.
 func buildModels(t *testing.T, app string, docs ...string) (modelBuild, error) {
 	t.Helper()
-	tr := kurel.NewBuiltinTransformer()
+	return buildModelsOn(t, kurel.NewBuiltinTransformer(), app, docs...)
+}
+
+// buildModelsOn is buildModels on a transformer the test has added to.
+func buildModelsOn(t *testing.T, tr *oam.Transformer, app string, docs ...string) (modelBuild, error) {
+	t.Helper()
 	registry := model.NewRegistry(tr)
 	for _, doc := range docs {
 		if strings.Contains(doc, "\nkind: Trait\n") {
@@ -242,6 +247,55 @@ func TestModelPeer_Nested(t *testing.T) {
 	wantPolicy(t, got, "front-one-main-allow", partLabels("front", "front-one-main"),
 		partLabels("front", "front-app-web"), partLabels("front", "front-app-db"))
 	wantPolicy(t, got, "front-app-db-allow", partLabels("front", "front-app-db"), partLabels("front", "front-app-web"))
+}
+
+// copyRule adds beside its carrier a copy of it under a name of its own, as a
+// trait that adds a second workload does.
+type copyRule struct{}
+
+func (copyRule) TraitType() string { return "copy" }
+
+func (copyRule) LowerTrait(_ *oam.Trait, lctx oam.LoweringContext) (oam.LoweringResult, error) {
+	added := *lctx.Component
+	added.Name += "-copy"
+	added.Traits = nil
+	return oam.LoweringResult{Components: []oam.Component{added}}, nil
+}
+
+// The copy is a workload beside the part, so a peer that names the part which
+// holds its carrier does not let it in.
+func TestModelPeer_TraitAddedWorkload(t *testing.T) {
+	inner := modelDoc("inner.example.test", "  traitsTo: [web]\n  components:\n"+
+		entry("web", "webservice@v1", webProperties, "traits: [{type: copy@v1, properties: {}}]"))
+	outer := modelDoc("outer.example.test", "  components:\n"+
+		entry("app", "inner.example.test@v1", "{}")+
+		entry("db", "webservice@v1", webProperties, netpolOf(fromPeer("app"))))
+	tr := kurel.NewBuiltinTransformer()
+	tr.RegisterTraitLowering(copyRule{})
+	if err := tr.DeclareTraitTypes(map[string]oam.TypeID{"copy": {Name: "copy", Version: "v1"}}); err != nil {
+		t.Fatalf("DeclareTraitTypes: %v", err)
+	}
+	got, err := buildModelsOn(t, tr, frontApp("outer.example.test", ""), inner, outer)
+	if err != nil {
+		t.Fatalf("Transform: %v", err)
+	}
+	wantPolicy(t, got, "front-db-allow", partLabels("front", "front-db"), partLabels("front", "front-app-web"))
+}
+
+// A part that is a model of one workload and objects without pods has one set of
+// pods, so a trait on it selects them.
+func TestModelPeer_NestedPodless(t *testing.T) {
+	inner := modelDoc("inner.example.test", "  traitsTo: [web]\n  components:\n"+
+		entry("web", "webservice@v1", webProperties)+
+		entry("cfg", "manifests@v1", `{inline: "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cfg\n"}`))
+	outer := modelDoc("outer.example.test", "  components:\n"+
+		entry("web", "webservice@v1", webProperties)+
+		entry("app", "inner.example.test@v1", "{}", netpolOf(fromPeer("web"))))
+	got, err := buildModels(t, frontApp("outer.example.test", ""), inner, outer)
+	if err != nil {
+		t.Fatalf("Transform: %v", err)
+	}
+	wantPolicy(t, got, "front-app-web-allow", partLabels("front", "front-app-web"), partLabels("front", "front-web"))
 }
 
 // Written on a component from outside, the trait keeps its meaning: the whole

@@ -2178,6 +2178,9 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				// A trait rule never forms a sibling group; a by-value copy of the
 				// group member it decorates must not join that group (stampSiblingGroups).
 				result.Components[j].siblingGroup = nil
+				// Nor is such a copy one of the pods of what its carrier was
+				// lowered from (partPods).
+				result.Components[j].lineage = nil
 				if err := t.validateEmittedComponent(&result.Components[j]); err != nil {
 					return false, steps, atOrigin(err, traitOrigin)
 				}
