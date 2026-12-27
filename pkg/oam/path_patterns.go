@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-kure/kure/pkg/stack"
 
+	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam/internal/ingressnginx"
 )
 
@@ -136,7 +137,7 @@ func writePathPatterns(cluster *stack.Cluster, componentMap map[string]component
 			if refusal != nil {
 				return
 			}
-			refusal = writeRoutePatterns(app, claims, at, patterns, by, componentMap)
+			refusal = writeRoutePatterns(app, at, patterns, by, componentMap)
 		})
 		if refusal == nil {
 			refusal = redirectedInAnyCase(claims, at, by)
@@ -199,37 +200,9 @@ func componentOfRoute(app *stack.Application) string {
 	return app.Name
 }
 
-// twoSpellings returns the component refused, which claims path on at, and one
-// that claims it there spelled in another case, the one that cannot stay as
-// written first.
-func twoSpellings(all []namedClaim, at strippedHost, refused routeName, path string) (routeName, routeName, bool) {
-	class := "class " + strconv.Quote(at.class)
-	path = strings.TrimRight(path, "/")
-	var own, other *namedClaim
-	for _, c := range all {
-		if c.Class != class || c.Host != at.host {
-			continue
-		}
-		switch written := strings.TrimRight(c.Path, "/"); {
-		case c.name == refused:
-			if written == path {
-				own = &c
-			}
-		case written != path && strings.EqualFold(written, path):
-			other = &c
-		}
-	}
-	if own == nil || other == nil {
-		return routeName{}, routeName{}, false
-	}
-	first, second := blameFirst(*own, *other)
-	return first.name, second.name, true
-}
-
 // writeRoutePatterns hands app's route the writer of the patterns of at, or
-// refuses one that cannot be handed it and takes a path there. all holds the
-// claims of every route of the cluster.
-func writeRoutePatterns(app *stack.Application, all []namedClaim, at strippedHost, patterns *ingressnginx.Patterns,
+// refuses one that cannot be handed it and takes a path there.
+func writeRoutePatterns(app *stack.Application, at strippedHost, patterns *ingressnginx.Patterns,
 	by stripper, componentMap map[string]componentEntry,
 ) error {
 	claims := RouteClaimsOf(app.Config)
@@ -246,27 +219,30 @@ func writeRoutePatterns(app *stack.Application, all []namedClaim, at strippedHos
 			refused, at.host, by.said(), rest)
 	}
 	class := "class " + strconv.Quote(at.class)
+	// own is what the writer records with each path of app's route.
+	own := namedClaim{name: refused, strips: cutsPath(app.Config, RouteClaim{Class: class, Ingress: true, Host: at.host})}
 	// The route keeps write for Generate, which a caller may run at once.
 	var written atomic.Bool
-	// spelled is a path the writer refused for how another one spells it.
-	var spelled atomic.Pointer[string]
 	if route, ok := PathPatternRouteOf(app.Config); ok {
 		write := func(path, pathType string) (string, string, error) {
 			written.Store(true)
-			pattern, patternType, err := patterns.Write(path, pathType)
-			if err != nil && (pathType == "Prefix" || pathType == "Exact") {
-				spelled.Store(&path)
-			}
-			return pattern, patternType, err
+			return patterns.WriteBy(own, path, pathType)
 		}
 		if err := route.RewritePaths(at.class, at.host, write); err != nil {
-			first, other := refused, by.name
-			if path := spelled.Load(); path != nil {
-				if a, b, ok := twoSpellings(all, at, refused, *path); ok {
-					first, other = a, b
+			first, other, attached := refused, by.name, class
+			// The claims of one route name one class, or none.
+			if len(claims) > 0 {
+				attached = claims[0].Class
+			}
+			// Two paths that are one address are about the routes that wrote them.
+			var collision *ingressnginx.Collision
+			if errors.As(err, &collision) {
+				if recorded, ok := collision.By.(namedClaim); ok {
+					a, b := blameFirst(own, recorded)
+					first, other = a.name, b.name
 				}
 			}
-			return refuse(first, other, class, ", so "+err.Error())
+			return refuse(first, other, attached, ", so "+err.Error())
 		}
 	}
 	if written.Load() {
