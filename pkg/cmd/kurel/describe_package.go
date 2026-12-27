@@ -3,6 +3,7 @@ package kurel
 import (
 	"bytes"
 	"cmp"
+	"encoding/json"
 	"io"
 	"maps"
 	"slices"
@@ -142,6 +143,13 @@ func inputRows(d *libkurel.Description) []string {
 	// by being written and so misses no default.
 	row = func(key, at, indent string, field oam.PropertySchema, element bool) {
 		kind, state := string(field.Type), ""
+		if len(field.Types) > 0 {
+			types := make([]string, len(field.Types))
+			for i, t := range field.Types {
+				types[i] = string(t)
+			}
+			kind = strings.Join(types, " or ")
+		}
 		switch {
 		// A feature is an object that says whether it is on.
 		case field.EnabledByDefault != nil:
@@ -152,7 +160,7 @@ func inputRows(d *libkurel.Description) []string {
 		case images[at] != "":
 			state = "default " + cell(images[at])
 		case field.Default != nil:
-			state = "default " + cell(sprintf("%v", field.Default))
+			state = "default " + valueText(field.Default)
 		case field.Required:
 			state = "required"
 		case field.Type != oam.PropertyTypeObject && !element:
@@ -162,10 +170,11 @@ func inputRows(d *libkurel.Description) []string {
 		if len(field.Enum) > 0 {
 			values := make([]string, len(field.Enum))
 			for i, value := range field.Enum {
-				values[i] = cell(sprintf("%v", value))
+				values[i] = valueText(value)
 			}
 			notes = append(notes, "one of "+strings.Join(values, ", "))
 		}
+		notes = append(notes, declarationNotes(field)...)
 		if field.Description != "" {
 			notes = append(notes, cell(field.Description))
 		}
@@ -185,13 +194,63 @@ func inputRows(d *libkurel.Description) []string {
 		if group.Required {
 			word = "Exactly one of"
 		}
-		keys := make([]string, len(group.Keys))
-		for i, key := range group.Keys {
-			keys[i] = cell(key)
-		}
-		rows = append(rows, word+": "+strings.Join(keys, ", "))
+		rows = append(rows, word+": "+nameList(group.Keys))
 	}
 	return rows
+}
+
+// nameList is the names of a group, as one cell.
+func nameList(names []string) string {
+	cells := make([]string, len(names))
+	for i, name := range names {
+		cells[i] = cell(name)
+	}
+	return strings.Join(cells, ", ")
+}
+
+// valueText writes a declared value: a list or a map as JSON, which tells one
+// text with a space in it from two.
+func valueText(value any) string {
+	switch value.(type) {
+	case []any, map[string]any:
+		var out bytes.Buffer
+		enc := json.NewEncoder(&out)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(value); err == nil {
+			return cell(strings.TrimSuffix(out.String(), "\n"))
+		}
+	case string:
+		if value == "" {
+			return `""`
+		}
+	}
+	return cell(sprintf("%v", value))
+}
+
+// declarationNotes are what a schema says beyond type, default and values.
+func declarationNotes(field oam.PropertySchema) []string {
+	var notes []string
+	if field.AdditionalProperties && field.AdditionalPropertiesSchema == nil {
+		notes = append(notes, "takes other keys")
+	}
+	for _, group := range field.Exclusive {
+		word := "at most one of: "
+		if group.Required {
+			word = "exactly one of: "
+		}
+		notes = append(notes, word+nameList(group.Keys))
+	}
+	for _, group := range field.AtLeastOne {
+		notes = append(notes, "at least one of: "+nameList(group.Keys))
+	}
+	if when := field.RequiredWhen; when != nil {
+		state := "set"
+		if when.Equals != nil {
+			state = valueText(when.Equals)
+		}
+		notes = append(notes, "required when "+cell(when.Key)+" is "+state)
+	}
+	return notes
 }
 
 // kindName is an API kind without its group and version.

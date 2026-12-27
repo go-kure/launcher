@@ -9,6 +9,7 @@ import (
 	"strings"
 	"text/tabwriter"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -210,7 +211,9 @@ func shown(text string, secrets []string) string {
 // cell is s as one cell of a table: quoted where it would break the line or the
 // columns, or where white space around it would not be seen.
 func cell(s string) string {
-	if strings.ContainsFunc(s, unicode.IsControl) || s != strings.TrimSpace(s) {
+	// A byte that is no UTF-8 is an escape to the table writer.
+	breaks := func(r rune) bool { return unicode.In(r, unicode.Cc, unicode.Zl, unicode.Zp) }
+	if strings.ContainsFunc(s, breaks) || !utf8.ValidString(s) || s != strings.TrimSpace(s) {
 		return strconv.Quote(s)
 	}
 	return s
