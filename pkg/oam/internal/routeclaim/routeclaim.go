@@ -12,12 +12,10 @@ import (
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/internal/ingressnginx"
 )
 
 const (
-	// canaryAnnotation marks, with a value that reads as true, an Ingress that
-	// ingress-nginx serves beside another one of the same address.
-	canaryAnnotation = "nginx.ingress.kubernetes.io/canary"
 	// classAnnotation names the class of an Ingress with no ingressClassName.
 	classAnnotation = "kubernetes.io/ingress.class"
 	// noClass is the class of an Ingress that names none.
@@ -36,8 +34,7 @@ var signInAnnotations = []string{
 
 // IsCanary says that annotations mark an Ingress canary.
 func IsCanary(annotations map[string]string) bool {
-	canary, _ := strconv.ParseBool(annotations[canaryAnnotation])
-	return canary
+	return ingressnginx.IsCanary(annotations)
 }
 
 // Annotate reads claims as annotations on the objects that hold them say: an

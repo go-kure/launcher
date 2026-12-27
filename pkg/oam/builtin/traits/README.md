@@ -364,9 +364,12 @@ on both, and so does `hostnames` with `path`.
   `passthrough` component or rendered by a chart, or another IngressClass of the same controller.
   A build reaches its own application; the Ingresses of another one on the cluster are written by
   [`oam.SettleSharedRoutes`](/site/content/api-reference/oam/pipeline.md#applications-that-share-a-cluster).
- The controller settings `no-auth-locations` and
-  `no-tls-redirect-locations` are compared with the path as written here, so an entry for a path
-  with a `.` or another character of a regular expression stops matching.
+  Where a `manifests` component or a chart that `helmtemplate` renders carries an Ingress on such
+  a host name, of that class or of none and no canary, with a path other than a root one, a report
+  line names the component and the host name; the Ingress stays as written. Nothing reads a
+  `passthrough` component or a chart that Flux renders. The controller settings
+  `no-auth-locations` and `no-tls-redirect-locations` are compared with the path as written here,
+  so an entry for a path with a `.` or another character of a regular expression stops matching.
 
   A canary that sends to the same Service and port as the route that strips its path can take that
   route away: ingress-nginx leaves the route out where it reads the canary first, and with the

@@ -106,9 +106,19 @@ func SettleSharedRoutes(apps []ApplicationRoutes) ([]string, error) {
 		by := stripped[at]
 		patterns := ingressnginx.NewPatterns()
 		for _, a := range sorted {
-			if err := writeClusterPatterns(a.Cluster, at, patterns, by, nameAmongApplications(a.Application)); err != nil {
+			name := nameAmongApplications(a.Application)
+			if err := writeClusterPatterns(a.Cluster, at, patterns, by, name); err != nil {
 				return nil, err
 			}
+			// Where it strips there itself, its own transform has said it.
+			if _, own := addStrippedHosts(nil, a.Cluster, name)[at]; own {
+				continue
+			}
+			unwritten, err := unwrittenIngressLines(a.Cluster, at, by, name)
+			if err != nil {
+				return nil, err
+			}
+			lines = append(lines, unwritten...)
 		}
 		if err := redirectedInAnyCase(claims, at, by); err != nil {
 			return nil, err

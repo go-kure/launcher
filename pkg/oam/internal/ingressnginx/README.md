@@ -18,3 +18,4 @@ without regard to case, the longest first. `expose` `stripPath` needs that rewri
 - `CheckClassless` refuses, for an Ingress with no `ingressClassName`, every path but a `Prefix` of
   `/` characters alone and an `ImplementationSpecific` `/` or `""`.
 - `RewriteTargetAnnotation` and `StripRewriteTarget` are what a stripping route writes.
+- `IsCanary` says that an Ingress is a canary, which claims no address.
