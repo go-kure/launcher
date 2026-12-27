@@ -1,6 +1,65 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.30] - 2026-12-27
+
+### Added
+
+- Validate reports stray files, foreign images and fixed names
+- Describe prints features, hosts, secret readers and List members
+- Let a HelmTemplateConfig name the hook events its render keeps
+
+### Build
+
+- Update dependency hugo to v0.173.2
+
+### Changed
+
+- **Breaking:** Remove the raw document lowering hook
+- **Breaking:** Remove the document lowering hook
+
+### Document Format
+
+- **Breaking:** Hold an input default and an integer value to the input
+- Read a Go program's maps in an input default
+- Refuse a finished Flux source outside the allowed registries
+
+### Documentation
+
+- Describe lowering without a document position
+- Say when stripPath changes another application's output
+- Say what is built in the design's change list
+- Add the pages for writing a package and a platform file
+- Say that building a package is a published prerelease
+- Correct the package pages after review
+- Limit four statements to what holds
+- Narrow claims on the package pages
+- Correct two sentences about long names and secretName
+- Link the kurel design by address from the design page
+- Say what describe of an install now prints
+- Move the reference packages to examples/
+- Qualify row 35 and name profile paths from the repository root
+- State the exceptions in row 35
+- Correct two statements found in review
+
+### Fixed
+
+- Hold back a Secret value in every new describe row
+- Hold back a Secret value in the values header and reader list
+- Withhold the hook event in a HookPhases layout refusal
+- Name no hook event in a HookPhases layout refusal
+
+### Testing
+
+- Move two tests off the raw document rule
+- Keep what three removed raw-hook tests held
+- Resolve the omitted-namespace names for two documents
+- Move the rendered-value tests off the document rule
+- Move the forwarded-trait tests off the document rule
+- Move the synthesized-component tests off the document rule
+- Move the last tests off the document rule
+- Keep the application-name hook case and drop a hollow one
+
 ## [0.2.0-beta.29] - 2026-12-27
 
 ### Added
