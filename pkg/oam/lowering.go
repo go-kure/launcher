@@ -1973,6 +1973,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			for j := range result.Components {
 				result.Components[j].origin = &compOrigin
 				result.Components[j].emissions = emissions
+				result.Components[j].lineage = append(slices.Clip(comp.lineage), compName)
 				result.Components[j].ruleInput = compInput
 				result.Components[j].synthesized = inputChecked && !emitsAuthoredComponents(rule)
 				names[j] = result.Components[j].Name

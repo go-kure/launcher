@@ -34,11 +34,159 @@ type ChartReleaseConfig interface {
 // never none without an error. A component that runs no pods, one whose pod
 // labels launcher cannot tell and that declares no endpoint, and one with a
 // workload outside the application's namespace are refused.
+//
+// For a trait a model wrote (InModel) name is the id of an entry of that model
+// instead, and the selectors are of that part's pods alone. An entry that gave
+// no component is ErrPeerSwitchedOff.
 func (t Trait) ComponentPeers(name string) ([]*metav1.LabelSelector, error) {
 	if t.peers.transformer == nil {
 		return nil, errors.New("a peer by component needs the trait to be applied by a transform")
 	}
+	if t.model != nil {
+		return t.peers.partSelectors(*t.model, t.selectors.component, name)
+	}
 	return t.peers.selectors(name)
+}
+
+// ErrPeerSwitchedOff is Trait.ComponentPeers for an entry of a model that gave
+// no component: the peer selects nothing, so whoever asked leaves it out, and a
+// rule it leaves with no peer goes too.
+var ErrPeerSwitchedOff = errors.New("the entry is switched off")
+
+// ModelScope is what a trait that a model wrote on one of its spec.components
+// entries knows of that model (go-kure/launcher#2209).
+type ModelScope struct {
+	// Model is the model's registry key, Entry the id of the entry the trait is
+	// written on, and Component the name that entry's component took.
+	Model, Entry, Component string
+	// Entries holds, under the id of every entry of spec.components, the names
+	// of the components it gave: none for one that is switched off.
+	Entries map[string][]string
+}
+
+// InModel returns the trait as one the model of scope wrote. The model's rule
+// calls it, and the scope travels with the trait wherever the trait goes.
+func (t Trait) InModel(scope ModelScope) Trait {
+	t.model = &scope
+	return t
+}
+
+// ModelPartSelectorLabels returns the labels of the pods a networkpolicy trait
+// that a model wrote selects: those of its own part, found as a budget finds
+// them (PartSelectorLabels). For any other trait it returns nil: that policy
+// selects the whole component. A part launcher cannot select exactly is refused,
+// never widened to the component.
+func (t Trait) ModelPartSelectorLabels() (map[string]string, error) {
+	if t.model == nil {
+		return nil, nil
+	}
+	scope, authored := *t.model, t.selectors.component
+	refuse := func(why string) (map[string]string, error) {
+		return nil, errors.Errorf("part %q of model %q: %s", scope.Entry, scope.Model, why)
+	}
+	switch {
+	case t.peers.transformer == nil:
+		return refuse("its pods are known to a trait applied by a transform only")
+	case t.selectors.partErr != nil:
+		return nil, t.selectors.partErr
+	case len(t.peers.below(authored, scope.Component)) > 1:
+		return refuse("more than one part of it runs pods, which one selector cannot say: write the trait in that model")
+	case t.selectors.part == "":
+		return refuse("launcher cannot tell which pods are its own, or it runs none")
+	}
+	pods, _, err := t.peers.partPods(authored, t.selectors.part)
+	if err != nil {
+		return nil, errors.Wrapf(err, "the pods of part %q", scope.Entry)
+	}
+	switch {
+	case pods.labelled:
+		return selectorScope{domain: t.peers.domain, application: t.peers.application}.partLabels(authored, t.selectors.part), nil
+	case len(pods.declared) > 0:
+		return refuse("its pods carry no label launcher writes, so a networkpolicy trait on it would select nothing: " +
+			"write a component of kind networkpolicy with the operator's labels, and let the operator in too")
+	}
+	return refuse("launcher cannot tell which labels its pods carry")
+}
+
+// below returns the names of the components with pods that the component named
+// name was lowered into: the parts of a part that is itself a model.
+func (s peerSource) below(authored, name string) []string {
+	var names []string
+	for _, e := range s.entries {
+		c := e.component
+		if authoredComponent(c) == authored && e.pods != podsNone && slices.Contains(c.lineage, name) && !slices.Contains(names, c.Name) {
+			names = append(names, c.Name)
+		}
+	}
+	return names
+}
+
+// partPods is what the part named name runs: the emitted component of that name,
+// and every one lowered from it. labelled are the names of those whose pods
+// launcher labels.
+func (s peerSource) partPods(authored, name string) (got peerPods, labelled []string, err error) {
+	for _, e := range s.entries {
+		c := e.component
+		if authoredComponent(c) != authored || c.Name != name && !slices.Contains(c.lineage, name) {
+			continue
+		}
+		var one peerPods
+		if err := s.add(&one, e, c.Name); err != nil {
+			return peerPods{}, nil, err
+		}
+		got.labelled, got.unknown = got.labelled || one.labelled, got.unknown || one.unknown
+		got.declared = append(got.declared, one.declared...)
+		if one.labelled && !slices.Contains(labelled, c.Name) {
+			labelled = append(labelled, c.Name)
+		}
+	}
+	return got, labelled, nil
+}
+
+// partSelectors is Trait.ComponentPeers for a trait a model wrote.
+func (s peerSource) partSelectors(model ModelScope, authored, id string) ([]*metav1.LabelSelector, error) {
+	names, ok := model.Entries[id]
+	switch {
+	case !ok:
+		// The id is not quoted: it can come from an input.
+		return nil, errors.Errorf("component: not an id of spec.components of model %q, whose entry %q carries the trait; "+
+			"it names an entry of the model: a component of the application is let in with a rule on the model's component "+
+			"from outside, or with a podSelector", model.Model, model.Entry)
+	case len(names) == 0:
+		return nil, ErrPeerSwitchedOff
+	}
+	scope := selectorScope{domain: s.domain, application: s.application}
+	var out, declared []*metav1.LabelSelector
+	unknown := false
+	for _, name := range names {
+		got, labelled, err := s.partPods(authored, name)
+		if err != nil {
+			return nil, err
+		}
+		unknown = unknown || got.unknown
+		declared = append(declared, got.declared...)
+		for _, part := range labelled {
+			out = append(out, &metav1.LabelSelector{MatchLabels: scope.partLabels(authored, part)})
+		}
+	}
+	out = appendDeclared(out, declared)
+	switch {
+	case len(out) > 0:
+		return out, nil
+	case unknown:
+		return nil, errors.Errorf("launcher cannot tell which labels the pods of part %q carry; write a podSelector", id)
+	}
+	return nil, errors.Errorf("part %q runs no pods, so a peer that names it selects nothing", id)
+}
+
+// appendDeclared adds each declared selector to out, once.
+func appendDeclared(out, declared []*metav1.LabelSelector) []*metav1.LabelSelector {
+	for _, sel := range declared {
+		if !slices.ContainsFunc(out, func(have *metav1.LabelSelector) bool { return maps.Equal(have.MatchLabels, sel.MatchLabels) }) {
+			out = append(out, sel.DeepCopy())
+		}
+	}
+	return out
 }
 
 // stampedPodKinds are the kinds whose pods carry the labels launcher puts on a
@@ -97,11 +245,7 @@ func (s peerSource) selectors(name string) ([]*metav1.LabelSelector, error) {
 		scope := selectorScope{domain: s.domain, application: s.application}
 		out = append(out, &metav1.LabelSelector{MatchLabels: scope.labels(name)})
 	}
-	for _, sel := range got.declared {
-		if !slices.ContainsFunc(out, func(have *metav1.LabelSelector) bool { return maps.Equal(have.MatchLabels, sel.MatchLabels) }) {
-			out = append(out, sel.DeepCopy())
-		}
-	}
+	out = appendDeclared(out, got.declared)
 	switch {
 	case len(out) > 0:
 		return out, nil

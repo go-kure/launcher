@@ -50,7 +50,7 @@ func (h *NetworkPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
 		Type:        oam.PropertyTypeObject,
 		Description: "A network peer selected by pod/namespace label selectors, an IP block or a component of the application.",
 		Properties: map[string]oam.PropertySchema{
-			"component":         {Type: oam.PropertyTypeString, ComponentRef: true, Description: "A component of the application, by name (in a package, by its id in spec.components): launcher writes the selectors of its pods. It stands alone in a peer."},
+			"component":         {Type: oam.PropertyTypeString, ComponentRef: true, Description: "A component of the application, by name (in a package, by its id in spec.components); in a model, an id of the model's spec.components, meaning that part alone. launcher writes the selectors of its pods. It stands alone in a peer."},
 			"podSelector":       labelSelector,
 			"namespaceSelector": labelSelector,
 			"ipBlock": {
@@ -123,6 +123,10 @@ func (h *NetworkPolicyHandler) Apply(trait *oam.Trait, app *stack.Application, b
 		return err
 	}
 	config.selectorLabels = trait.SelectorLabels(app.Name)
+	// A trait a model wrote selects its own part, not the whole component.
+	if config.partLabels, err = trait.ModelPartSelectorLabels(); err != nil {
+		return err
+	}
 	config.component = app
 	if err := config.resolveComponentPeers(trait); err != nil {
 		return err
@@ -898,7 +902,10 @@ func parseNPPort(raw any, path string) (npPort, error) {
 type NetworkPolicyConfig struct {
 	// selectorLabels is oam.Trait.SelectorLabels, read at Apply.
 	selectorLabels map[string]string
-	componentName  string
+	// partLabels is what the policy selects instead where a model wrote the trait
+	// (oam.Trait.ModelPartSelectorLabels), else nil.
+	partLabels    map[string]string
+	componentName string
 	// component is the application the trait is on, whose rendered workloads the
 	// policy must reach; nil on a config built directly.
 	component *stack.Application
@@ -953,37 +960,58 @@ type npPeer struct {
 // selectors of that component, which are never none
 // (oam.Trait.ComponentPeers): a rule with no peer would allow every source.
 func (c *NetworkPolicyConfig) resolveComponentPeers(trait *oam.Trait) error {
-	resolve := func(peers []npPeer, path string) ([]npPeer, error) {
+	// keep is false for a rule that had peers and is left with none, which is
+	// removed: with no peer it would allow every source.
+	resolve := func(peers []npPeer, rule, dir string) (out []npPeer, keep bool, err error) {
 		if !slices.ContainsFunc(peers, func(p npPeer) bool { return p.component != "" }) {
-			return peers, nil
+			return peers, true, nil
 		}
-		var out []npPeer
 		for i, p := range peers {
 			if p.component == "" {
 				out = append(out, p)
 				continue
 			}
 			selectors, err := trait.ComponentPeers(p.component)
+			if errors.Is(err, oam.ErrPeerSwitchedOff) {
+				trait.Warnf("%s.%s[%d].component: component %q is switched off; the peer is left out", rule, dir, i, p.component)
+				continue
+			}
 			if err != nil {
-				return nil, errors.Wrapf(err, "%s[%d]", path, i)
+				return nil, false, errors.Wrapf(err, "%s.%s[%d]", rule, dir, i)
 			}
 			for _, s := range selectors {
 				out = append(out, npPeer{PodSelector: s})
 			}
 		}
-		return out, nil
+		if len(out) == 0 {
+			trait.Warnf("%s: every peer is switched off; the rule is left out", rule)
+			return nil, false, nil
+		}
+		return out, true, nil
 	}
-	var err error
-	for i := range c.Ingress {
-		if c.Ingress[i].From, err = resolve(c.Ingress[i].From, fmt.Sprintf("ingress[%d].from", i)); err != nil {
+	var ingress []npIngressRule
+	for i, r := range c.Ingress {
+		from, keep, err := resolve(r.From, fmt.Sprintf("ingress[%d]", i), "from")
+		if err != nil {
 			return err
 		}
-	}
-	for i := range c.Egress {
-		if c.Egress[i].To, err = resolve(c.Egress[i].To, fmt.Sprintf("egress[%d].to", i)); err != nil {
-			return err
+		if keep {
+			r.From = from
+			ingress = append(ingress, r)
 		}
 	}
+	var egress []npEgressRule
+	for i, r := range c.Egress {
+		to, keep, err := resolve(r.To, fmt.Sprintf("egress[%d]", i), "to")
+		if err != nil {
+			return err
+		}
+		if keep {
+			r.To = to
+			egress = append(egress, r)
+		}
+	}
+	c.Ingress, c.Egress = ingress, egress
 	return nil
 }
 
@@ -1045,8 +1073,12 @@ func (c *NetworkPolicyConfig) Generate(app *stack.Application) ([]*client.Object
 	np := kubernetes.CreateNetworkPolicy(name, app.Namespace)
 	np.Labels = componentLabels(c.selectorLabels, c.componentName)
 	np.Annotations = nil
+	selected := c.selectorLabels
+	if c.partLabels != nil {
+		selected = c.partLabels
+	}
 	np.Spec.PodSelector = metav1.LabelSelector{
-		MatchLabels: componentLabels(c.selectorLabels, c.componentName),
+		MatchLabels: componentLabels(selected, c.componentName),
 	}
 
 	// policyTypes follows key presence; the rule loops emit nothing for an empty

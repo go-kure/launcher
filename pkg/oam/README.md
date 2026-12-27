@@ -93,6 +93,11 @@ endpoints declare where an operator or a chart makes them. A config that install
 whose pods launcher labels implements `ChartReleaseConfig`, so that a release outside the
 application's namespace is refused (go-kure/launcher#2077).
 
+The model rule tells each trait a model wrote which model that is (`Trait.InModel`). For such a
+trait `ComponentPeers` takes the id of an entry of that model and answers for that part's pods,
+`ErrPeerSwitchedOff` where the entry gave no component, and `ModelPartSelectorLabels` returns the
+labels of the trait's own part (go-kure/launcher#2209).
+
 A config that adds an author's labels or annotations to ones it set on an object calls
 `MergeAuthoredMetadata`, which refuses a key set with another value. Where an application of a
 transformed document returns that refusal for a label under a key launcher writes for that
