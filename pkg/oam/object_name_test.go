@@ -297,60 +297,6 @@ func (s schemalessKind) ToApplicationConfig(c *Component, ns string) (stack.Appl
 	return s.h.ToApplicationConfig(c, ns)
 }
 
-// copyingDocRule is testDocRule building its components anew, by value, where
-// testDocRule forwards the ones it was given.
-type copyingDocRule struct{ testDocRule }
-
-func (r copyingDocRule) LowerDocument(doc *Application, lctx LoweringContext) (LoweringResult, error) {
-	res, err := r.testDocRule.LowerDocument(doc, lctx)
-	if err == nil {
-		res.Documents[0].Spec.Components = append([]Component(nil), doc.Spec.Components...)
-	}
-	return res, err
-}
-
-// What a document rule returns is authored input, the components it forwards
-// and the ones it builds alike: `objectName` names the object of a kind
-// component there, and without one the hook is asked.
-func TestObjectName_ThroughADocumentRule(t *testing.T) {
-	for _, tt := range []struct {
-		name string
-		rule DocumentLoweringRule
-	}{
-		{name: "a forwarded component", rule: testDocRule{kind: "Wrapper"}},
-		{name: "a component the rule built", rule: copyingDocRule{testDocRule{kind: "Wrapper"}}},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			transform := func(props map[string]any, asked *[]NameRequest) string {
-				t.Helper()
-				h := kindStub("widget", widgetKind, ObjectScopeNamespaced)
-				tr := NewTransformer(map[string]ComponentHandler{"widget": h}, nil)
-				tr.RegisterDocumentLowering(tt.rule)
-				doc := siblingDoc(widget("web", props))
-				doc.Kind = "Wrapper"
-				if _, _, err := tr.TransformWithPolicy(doc, TransformContext{Naming: objectHook(map[string]string{"web": "hooked"}, asked)}); err != nil {
-					t.Fatalf("transform: %v", err)
-				}
-				return h.names["web"]
-			}
-
-			var asked []NameRequest
-			if got := transform(map[string]any{"objectName": "renamed"}, &asked); got != "renamed" {
-				t.Errorf("object name %q, want the authored one", got)
-			}
-			if len(asked) != 0 {
-				t.Errorf("the hook was asked %+v though the author named the object", asked)
-			}
-			if got := transform(nil, &asked); got != "hooked" {
-				t.Errorf("object name %q, want the hook's", got)
-			}
-			if len(asked) != 1 {
-				t.Errorf("the hook was asked %d times for the object, want once", len(asked))
-			}
-		})
-	}
-}
-
 // A type that declares a schema and no object refuses `objectName`.
 func TestObjectName_NotAKindComponent(t *testing.T) {
 	h := &plainHandler{}

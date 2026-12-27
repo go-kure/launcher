@@ -77,9 +77,8 @@ spec:
           properties: {}
 `
 
-// TestParseWithExtraTypes_Kind proves a non-terminal kind is rejected by plain
-// Parse/ParseWithExtraTraitTypes, and accepted by ParseWithExtraTypes only when
-// LowerableTypes.Kinds claims it.
+// TestParseWithExtraTypes_Kind proves a kind other than Application is rejected by
+// every parse entry point.
 func TestParseWithExtraTypes_Kind(t *testing.T) {
 	if _, err := Parse([]byte(nonTerminalKindYAML)); err == nil {
 		t.Fatal("expected Parse to reject kind WebApplication")
@@ -89,9 +88,6 @@ func TestParseWithExtraTypes_Kind(t *testing.T) {
 	}
 	if _, err := ParseWithExtraTypes([]byte(nonTerminalKindYAML), nil, LowerableTypes{}); err == nil {
 		t.Fatal("expected ParseWithExtraTypes with empty LowerableTypes to reject kind WebApplication")
-	}
-	if _, err := ParseWithExtraTypes([]byte(nonTerminalKindYAML), nil, LowerableTypes{Kinds: []string{"WebApplication"}}); err != nil {
-		t.Fatalf("expected ParseWithExtraTypes with Kinds:[WebApplication] to accept it, got: %v", err)
 	}
 }
 
@@ -157,62 +153,9 @@ func TestParseWithExtraTypes_TraitType(t *testing.T) {
 func TestTransformer_LowerableTypes(t *testing.T) {
 	tr := NewTransformer(nil, nil)
 	lt := tr.LowerableTypes()
-	if len(lt.Kinds) != 0 || len(lt.ComponentTypes) != 0 || len(lt.TraitTypes) != 0 || len(lt.PolicyTypes) != 0 {
+	if len(lt.ComponentTypes) != 0 || len(lt.TraitTypes) != 0 || len(lt.PolicyTypes) != 0 {
 		t.Fatalf("expected all-empty LowerableTypes on a fresh Transformer, got %+v", lt)
 	}
-}
-
-// --- C2 fixtures -----------------------------------------------------------
-
-// testDocRule implements DocumentLoweringRule and nothing else. It renames the
-// document it lowers (name + "-lowered", kind "Application") and carries its
-// components through untouched, so a test can observe what a document-position
-// rename does to the provenance of everything below it.
-type testDocRule struct {
-	kind string
-}
-
-func (r testDocRule) Kind() string { return r.kind }
-
-func (r testDocRule) LowerDocument(doc *Application, lctx LoweringContext) (LoweringResult, error) {
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name + "-lowered"},
-		Spec:       ApplicationSpec{Components: doc.Spec.Components},
-	}}}, nil
-}
-
-// loopyDocRule re-emits its own kind forever, so the document position never reaches
-// a fixpoint — the document-level counterpart of loopyRule (lowering_negative_test.go).
-type loopyDocRule struct{}
-
-func (loopyDocRule) Kind() string { return "LoopyDoc" }
-
-func (loopyDocRule) LowerDocument(doc *Application, lctx LoweringContext) (LoweringResult, error) {
-	return LoweringResult{Documents: []Application{{
-		APIVersion: doc.APIVersion,
-		Kind:       "LoopyDoc",
-		Metadata:   doc.Metadata,
-		Spec:       doc.Spec,
-	}}}, nil
-}
-
-// originCaptureRule records the LoweringContext.Origin it was handed, so a test can
-// assert what provenance the engine attributes to a component.
-type originCaptureRule struct {
-	seen *Origin
-}
-
-func (originCaptureRule) ComponentType() string { return "probe" }
-
-func (r originCaptureRule) LowerComponent(comp *Component, lctx LoweringContext) (LoweringResult, error) {
-	*r.seen = lctx.Origin
-	return LoweringResult{Components: []Component{{
-		Name:       comp.Name + "-web",
-		Type:       "webservice",
-		Properties: map[string]any{"image": "nginx"},
-	}}}, nil
 }
 
 // mustPanicContaining asserts that f panics with a message containing want.
@@ -249,46 +192,6 @@ func TestLower_NoRules_ReturnsSamePointer(t *testing.T) {
 	}
 	if len(got) != 1 || got[0] != app {
 		t.Fatalf("lower returned %d docs, want the same pointer back", len(got))
-	}
-}
-
-// TestLower_ComponentOriginSurvivesDocumentLowering proves the Origin doctrine holds
-// across a document-position rename: once a document rule has renamed a document, its
-// Metadata.Name/Kind hold a SYNTHESIZED identity, and a component-position rule's
-// Origin must still name the ORIGINAL authored document.
-func TestLower_ComponentOriginSurvivesDocumentLowering(t *testing.T) {
-	var seen Origin
-	tr := NewTransformer(nil, nil)
-	tr.RegisterDocumentLowering(testDocRule{kind: "Renamer"})
-	tr.RegisterComponentLowering(originCaptureRule{seen: &seen})
-
-	app := &Application{
-		APIVersion: SupportedAPIVersion,
-		Kind:       "Renamer",
-		Metadata:   Metadata{Name: "authored"},
-		Spec: ApplicationSpec{
-			Components: []Component{{Name: "probe-me", Type: "probe", Properties: map[string]any{}}},
-		},
-	}
-
-	docs, err := tr.lower(app, TransformContext{})
-	if err != nil {
-		t.Fatalf("lower: %v", err)
-	}
-	if len(docs) != 1 {
-		t.Fatalf("expected 1 lowered document, got %d", len(docs))
-	}
-	if docs[0].Metadata.Name != "authored-lowered" {
-		t.Fatalf("expected the document rule's rename to stick, got %q", docs[0].Metadata.Name)
-	}
-	if seen.Document != "authored" {
-		t.Errorf("component Origin.Document = %q, want the AUTHORED document name %q", seen.Document, "authored")
-	}
-	if seen.DocumentKind != "Renamer" {
-		t.Errorf("component Origin.DocumentKind = %q, want the AUTHORED kind %q", seen.DocumentKind, "Renamer")
-	}
-	if seen.Component != "probe-me" {
-		t.Errorf("component Origin.Component = %q, want %q", seen.Component, "probe-me")
 	}
 }
 
@@ -476,10 +379,7 @@ func TestLower_RuleIdentity(t *testing.T) {
 // Origin happens to carry Rule=="". (Round-2 Codex finding F4: the previous version of
 // this test asserted `ok && origin.Rule != ""`, which never actually evaluated the
 // Rule half — ok is always false for this exact scenario, confirmed by hand-tracing
-// lowerDocumentBody, so the test passed regardless of what Rule contained. For the
-// complementary case — a component that DOES end up stamped while still correctly
-// keeping Rule=="", because a document rule forwarded it verbatim rather than
-// producing it — see TestLower_DocumentRule_ForwardedComponent_KeepsEmptyRule.)
+// lowerDocumentBody, so the test passed regardless of what Rule contained.)
 // Registers an unrelated lowering rule so hasLoweringRules() is true and the fixpoint
 // actually runs the document through lowerDocumentBody — otherwise t.lower's
 // empty-registry fast path (TestLower_EmptyRegistry_ReturnsSamePointer) would return
@@ -635,43 +535,12 @@ func TestLower_ValidateSettled_HandlerRegisteredComponentStillEnforcesTraitRestr
 	}
 }
 
-// --- C2b: the document registrar's guards ----------------------------------
-
-// TestRegisterDocumentLowering_RejectsEmptyKind is the regression test for the
-// Codex review finding F7: a DocumentLoweringRule
-// implementation with a bug returning "" from Kind() was accepted at registration,
-// which then let ParseWithExtraTypes accept a document with an entirely missing
-// `kind` field and dispatch it to that rule — replacing the caller's canonical
-// "malformed document" error with whatever the buggy rule does instead.
-func TestRegisterDocumentLowering_RejectsEmptyKind(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	mustPanicContaining(t, "empty kind", func() {
-		tr.RegisterDocumentLowering(testDocRule{kind: ""})
-	})
-}
-
-func TestRegisterDocumentLowering_RejectsTerminalKind(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	mustPanicContaining(t, "terminal kind", func() {
-		tr.RegisterDocumentLowering(testDocRule{kind: terminalDocumentKind})
-	})
-}
-
-func TestRegisterDocumentLowering_RejectsDuplicateKind(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	tr.RegisterDocumentLowering(testDocRule{kind: "K"})
-	mustPanicContaining(t, "already registered for kind K", func() {
-		tr.RegisterDocumentLowering(testDocRule{kind: "K"})
-	})
-}
+// --- C2b: the registrars' guards --------------------------------------------
 
 // TestRegisterComponentLowering_RejectsEmptyType,
 // TestRegisterTraitLowering_RejectsEmptyType and
 // TestRegisterPolicyLowering_RejectsEmptyType are the round-9 Codex regression tests:
-// RegisterDocumentLowering already rejects a rule whose
-// Kind() returns "" (TestRegisterDocumentLowering_RejectsEmptyKind above, Codex
-// finding F7), but the three component/trait/policy-position registrars had no
-// equivalent guard — a buggy rule returning "" from ComponentType()/TraitType()/
+// a buggy rule returning "" from ComponentType()/TraitType()/
 // PolicyType() was silently accepted and registered under the empty string.
 func TestRegisterComponentLowering_RejectsEmptyType(t *testing.T) {
 	tr := NewTransformer(nil, nil)
@@ -694,81 +563,7 @@ func TestRegisterPolicyLowering_RejectsEmptyType(t *testing.T) {
 	})
 }
 
-// foreignAPIVersionDocRule writes its Application under an apiVersion of another
-// group.
-type foreignAPIVersionDocRule struct{}
-
-func (foreignAPIVersionDocRule) Kind() string { return "Intent" }
-
-func (foreignAPIVersionDocRule) LowerDocument(doc *Application, _ LoweringContext) (LoweringResult, error) {
-	return LoweringResult{Documents: []Application{{
-		APIVersion: "consumer.example.com/v1alpha1",
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name + "-lowered"},
-		Spec:       doc.Spec,
-	}}}, nil
-}
-
-// A rule cannot settle a document under any apiVersion but SupportedAPIVersion,
-// and the refusal names the authored document.
-func TestLower_DocumentRuleCannotSettleUnderAForeignAPIVersion(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	tr.RegisterDocumentLowering(foreignAPIVersionDocRule{})
-	app := &Application{
-		APIVersion: SupportedAPIVersion,
-		Kind:       "Intent",
-		Metadata:   Metadata{Name: "shop"},
-		Spec: ApplicationSpec{
-			Components: []Component{{Name: "web", Type: "webservice", Properties: map[string]any{"image": "nginx"}}},
-		},
-	}
-
-	_, err := tr.lower(app, TransformContext{})
-	if err == nil || !strings.Contains(err.Error(), `unsupported apiVersion "consumer.example.com/v1alpha1"`) {
-		t.Fatalf("err = %v, want the foreign apiVersion refused", err)
-	}
-	var loweringErr *LoweringError
-	if !stderrors.As(err, &loweringErr) || loweringErr.Origin.Document != "shop" {
-		t.Errorf("err = %v, want a *LoweringError attributed to document shop", err)
-	}
-}
-
 // --- C2c: the shared fixpoint ----------------------------------------------
-
-// TestLower_DepthExceeded_NamesTheDocument proves the depth guard fires after exactly
-// MaxLoweringDepth rounds and attributes the failure to the document that kept
-// expanding.
-func TestLower_DepthExceeded_NamesTheDocument(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	tr.RegisterDocumentLowering(loopyDocRule{})
-
-	app := &Application{
-		APIVersion: SupportedAPIVersion,
-		Kind:       "LoopyDoc",
-		Metadata:   Metadata{Name: "loopdoc"},
-		Spec: ApplicationSpec{
-			Components: []Component{{Name: "web", Type: "webservice", Properties: map[string]any{"image": "nginx"}}},
-		},
-	}
-
-	_, err := tr.lower(app, TransformContext{})
-	if err == nil {
-		t.Fatal("expected a depth-limit error")
-	}
-	var loweringErr *LoweringError
-	if !stderrors.As(err, &loweringErr) {
-		t.Fatalf("expected *LoweringError, got %T: %v", err, err)
-	}
-	if !stderrors.Is(loweringErr.Cause, ErrLoweringDepthExceeded) {
-		t.Fatalf("expected ErrLoweringDepthExceeded, got: %v", loweringErr.Cause)
-	}
-	if len(loweringErr.Chain) != MaxLoweringDepth {
-		t.Fatalf("expected the chain to record all %d rounds, got %d: %+v", MaxLoweringDepth, len(loweringErr.Chain), loweringErr.Chain)
-	}
-	if loweringErr.Origin.Document != "loopdoc" || loweringErr.Origin.DocumentKind != "LoopyDoc" {
-		t.Fatalf("expected the error to name document %q (kind %q), got %+v", "loopdoc", "LoopyDoc", loweringErr.Origin)
-	}
-}
 
 // componentWithNestedTraitRule is a component-position rule that emits a Component
 // carrying an already-populated nested Trait — the shape a real rule uses when it
@@ -833,75 +628,6 @@ func TestLower_NestedTraitInEmittedComponent_IsSealed(t *testing.T) {
 	}
 }
 
-// documentWithNestedTraitRule is a document-position rule that emits a fresh
-// component carrying an already-populated nested Trait — the document-position
-// analogue of componentWithNestedTraitRule above.
-type documentWithNestedTraitRule struct {
-	kind            string
-	nestedTraitType string
-}
-
-func (r documentWithNestedTraitRule) Kind() string { return r.kind }
-
-func (r documentWithNestedTraitRule) LowerDocument(doc *Application, lctx LoweringContext) (LoweringResult, error) {
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name + "-lowered"},
-		Spec: ApplicationSpec{Components: []Component{{
-			Name:       "web",
-			Type:       "webservice",
-			Properties: map[string]any{"image": "nginx"},
-			Traits:     []Trait{{Type: r.nestedTraitType, Properties: map[string]any{"orig": "value"}}},
-		}}},
-	}}}, nil
-}
-
-// TestLower_NestedTraitInDocumentRuleOutput_IsSealed is the round-9-batch-2 Codex
-// regression test (lowering.go:717): a DocumentLoweringRule emits a whole
-// *Application, and — before this fix — only the document itself got an origin
-// stamp; a terminal trait the rule hard-coded into one of the document's components
-// was left unsealed, indistinguishable from an authored one, if no
-// TraitLoweringRule ever claimed its type. Proves the engine now seals it at
-// document-rule emission too, exactly as TestLower_NestedTraitInEmittedComponent_
-// IsSealed above proves for component-position emission.
-func TestLower_NestedTraitInDocumentRuleOutput_IsSealed(t *testing.T) {
-	tr := NewTransformer(
-		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
-		map[string]TraitHandler{"final": &stubTraitHandler{typ: "final"}},
-	)
-	tr.RegisterDocumentLowering(documentWithNestedTraitRule{kind: "Wrapper", nestedTraitType: "final"})
-
-	app := &Application{
-		APIVersion: SupportedAPIVersion,
-		Kind:       "Wrapper",
-		Metadata:   Metadata{Name: "myapp"},
-	}
-
-	got, err := tr.lower(app, TransformContext{})
-	if err != nil {
-		t.Fatalf("lower: %v", err)
-	}
-	if len(got) != 1 {
-		t.Fatalf("lower returned %d docs, want 1", len(got))
-	}
-	settled := got[0]
-	if len(settled.Spec.Components) != 1 {
-		t.Fatalf("settled components = %d, want 1", len(settled.Spec.Components))
-	}
-	web := settled.Spec.Components[0]
-	if len(web.Traits) != 1 {
-		t.Fatalf("emitted component's traits = %d, want 1", len(web.Traits))
-	}
-	nested := web.Traits[0]
-	if !nested.sealed {
-		t.Fatal("expected the nested trait to be sealed=true at emission")
-	}
-	if _, ok := nested.Origin(); !ok {
-		t.Fatal("expected the nested trait to carry a stamped origin")
-	}
-}
-
 // requiredSchemaTraitHandler is a terminal TraitHandler that also declares a
 // PropertySchema with a required field.
 type requiredSchemaTraitHandler struct {
@@ -912,54 +638,26 @@ func (h *requiredSchemaTraitHandler) PropertySchema() map[string]PropertySchema 
 	return map[string]PropertySchema{"injected": {Type: PropertyTypeString, Required: true}}
 }
 
-// forwardingDocRule is a DocumentLoweringRule that forwards doc's one authored
-// component's Traits slice unchanged (Traits: comp.Traits, the same idiom
-// forwardingComponentRule uses at component position) — the document-position
-// shape needed to reproduce the round-12-batch-2 finding below.
-type forwardingDocRule struct{ kind string }
-
-func (r forwardingDocRule) Kind() string { return r.kind }
-
-func (r forwardingDocRule) LowerDocument(doc *Application, lctx LoweringContext) (LoweringResult, error) {
-	comp := doc.Spec.Components[0]
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name + "-lowered"},
-		Spec: ApplicationSpec{Components: []Component{{
-			Name:       comp.Name,
-			Type:       comp.Type,
-			Properties: comp.Properties,
-			Traits:     comp.Traits,
-		}}},
-	}}}, nil
-}
-
-// TestLower_DocumentRuleEmission_DoesNotPrematurelyValidateForwardedTrait is the
-// round-12-batch-2 Codex regression test (pullrequestreview-4937572399, "Skip
-// emission validation for forwarded traits"): validateEmittedDocument validated
-// every nested trait against its handler's full PropertySchema before
-// sealNestedTraitsInDocument had determined which traits were forwarded from an
-// authored component rather than freshly synthesized by the rule, so an authored
-// trait was held to what only an emitted one is. The forwarded trait is validated
-// only by the forwarding-aware pass (sealNestedTraitsInDocument ->
-// sealNestedTraits), which exempts it.
-func TestLower_DocumentRuleEmission_DoesNotPrematurelyValidateForwardedTrait(t *testing.T) {
+// TestLower_ComponentRuleDoesNotValidateAForwardedTrait is the round-12-batch-2
+// Codex regression test (pullrequestreview-4937572399, "Skip emission validation
+// for forwarded traits"): a trait the rule forwards from its input is not held to
+// its handler's schema as a trait the rule built is.
+func TestLower_ComponentRuleDoesNotValidateAForwardedTrait(t *testing.T) {
 	tr := NewTransformer(
 		nil,
 		map[string]TraitHandler{"needs-injected": &requiredSchemaTraitHandler{stubTraitHandler{typ: "needs-injected"}}},
 	)
-	tr.RegisterDocumentLowering(forwardingDocRule{kind: "Wrapper"})
+	tr.RegisterComponentLowering(forwardingComponentRule{fromType: "wrapper", toType: "webservice"})
 
 	comp := Component{
 		Name:       "app",
-		Type:       "webservice",
+		Type:       "wrapper",
 		Properties: map[string]any{},
 		Traits:     []Trait{{Type: "needs-injected", Properties: map[string]any{}}}, // "injected" deliberately absent
 	}
 	app := &Application{
 		APIVersion: SupportedAPIVersion,
-		Kind:       "Wrapper",
+		Kind:       terminalDocumentKind,
 		Metadata:   Metadata{Name: "myapp"},
 		Spec:       ApplicationSpec{Components: []Component{comp}},
 	}
@@ -969,215 +667,58 @@ func TestLower_DocumentRuleEmission_DoesNotPrematurelyValidateForwardedTrait(t *
 	}
 }
 
-// forwardingComponentsDocRule is a DocumentLoweringRule that forwards
-// doc.Spec.Components UNCHANGED — the whole slice, not a rebuilt one — so an emitted
-// component shares the same backing array as (and is pointer-identical to) its
-// original. This is the shape isForwardedComponent (lowering.go) detects; contrast
-// forwardingDocRule above, which rebuilds each Component by value and so is NOT
-// pointer-identical to the original, even though its field values are unchanged.
-type forwardingComponentsDocRule struct{ kind string }
+// componentWithNestedPolicyRule emits a fresh component and a fresh policy.
+type componentWithNestedPolicyRule struct{}
 
-func (r forwardingComponentsDocRule) Kind() string { return r.kind }
+func (componentWithNestedPolicyRule) ComponentType() string { return "wraps-policy" }
 
-func (r forwardingComponentsDocRule) LowerDocument(doc *Application, lctx LoweringContext) (LoweringResult, error) {
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name + "-lowered"},
-		Spec:       ApplicationSpec{Components: doc.Spec.Components},
-	}}}, nil
+func (componentWithNestedPolicyRule) LowerComponent(*Component, LoweringContext) (LoweringResult, error) {
+	return LoweringResult{
+		Components: []Component{{Name: "web", Type: "webservice", Properties: map[string]any{"image": "nginx"}}},
+		Policies:   []ApplicationPolicy{{Name: "pol", Type: "widget-policy", Properties: map[string]any{}}},
+	}, nil
 }
 
-// TestLower_DocumentRule_ForwardedComponent_KeepsEmptyRule is the regression guard for
-// a codex round-1 review finding on go-kure/launcher#277 ("A document rule overwrites Rule on
-// components it merely forwards"): Origin.Rule's own doc comment names "a component
-// forwarded verbatim by a document rule" as the canonical example of an element that
-// keeps Rule == "" (never itself the direct output of a lowering rule invocation), but
-// the document-rule branch unconditionally stamped every nested component with the
-// document rule's own identity — including one it only passed through unchanged,
-// misattributing it. isForwardedComponent (lowering.go) now exempts a
-// pointer-identical forwarded component from that stamp, the component-position
-// mirror of the pre-existing isForwardedTrait carve-out for nested traits.
-func TestLower_DocumentRule_ForwardedComponent_KeepsEmptyRule(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	tr.RegisterDocumentLowering(forwardingComponentsDocRule{kind: "Wrapper"})
-
-	app := &Application{
-		APIVersion: SupportedAPIVersion,
-		Kind:       "Wrapper",
-		Metadata:   Metadata{Name: "myapp"},
-		Spec: ApplicationSpec{
-			Components: []Component{{Name: "shop", Type: "webservice", Properties: map[string]any{}}},
-		},
-	}
-
-	docs, err := tr.lower(app, TransformContext{})
-	if err != nil {
-		t.Fatalf("lower: %v", err)
-	}
-	if len(docs) != 1 || len(docs[0].Spec.Components) != 1 {
-		t.Fatalf("expected exactly 1 document with 1 settled component, got %+v", docs)
-	}
-	settled := docs[0].Spec.Components[0]
-	origin, ok := settled.Origin()
-	if !ok {
-		t.Fatal("expected the forwarded component to still carry a stamped origin (Document/DocumentKind/etc. are unaffected by forwarding, only Rule is)")
-	}
-	if origin.Rule != "" {
-		t.Errorf("forwarded component Origin.Rule = %q, want \"\" (never itself the direct output of a lowering rule invocation)", origin.Rule)
-	}
-}
-
-// forwardingPoliciesDocRule is forwardingComponentsDocRule's policy-position
-// counterpart: it forwards doc.Spec.Policies verbatim (same backing array) instead of
-// constructing a new one. It also forwards Components verbatim (rather than
-// synthesizing one) only because a terminal document must contain at least one
-// component (spec.components validation) — the test below asserts solely on the
-// forwarded policy's Rule.
-type forwardingPoliciesDocRule struct{ kind string }
-
-func (r forwardingPoliciesDocRule) Kind() string { return r.kind }
-
-func (r forwardingPoliciesDocRule) LowerDocument(doc *Application, lctx LoweringContext) (LoweringResult, error) {
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name + "-lowered"},
-		Spec:       ApplicationSpec{Components: doc.Spec.Components, Policies: doc.Spec.Policies},
-	}}}, nil
-}
-
-// TestLower_DocumentRule_ForwardedPolicy_KeepsEmptyRule is the regression guard for the
-// C1 codex finding on go-kure/launcher#277 PR go-kure/launcher#283 (pullrequestreview thread on
-// lowering.go:869, filed after the /gmr loop's own termination — the review bot fires
-// on undraft, so no pre-undraft comment check could have seen it): the policy loop in
-// lowerDocumentOnce's document-rule branch stamped Rule unconditionally, missing the
-// guard TestLower_DocumentRule_ForwardedComponent_KeepsEmptyRule above already proved
-// for the sibling component loop. isForwardedPolicy now exempts a pointer-identical
-// forwarded policy the same way isForwardedComponent does.
-func TestLower_DocumentRule_ForwardedPolicy_KeepsEmptyRule(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	tr.RegisterDocumentLowering(forwardingPoliciesDocRule{kind: "Wrapper"})
-	tr.RegisterPolicy("widget-policy", &stubPolicyHandler{typ: "widget-policy"})
-
-	app := &Application{
-		APIVersion: SupportedAPIVersion,
-		Kind:       "Wrapper",
-		Metadata:   Metadata{Name: "myapp"},
-		Spec: ApplicationSpec{
-			Components: []Component{{Name: "shop", Type: "webservice", Properties: map[string]any{}}},
-			Policies:   []ApplicationPolicy{{Name: "pol", Type: "widget-policy", Properties: map[string]any{}}},
-		},
-	}
-
-	docs, err := tr.lower(app, TransformContext{})
-	if err != nil {
-		t.Fatalf("lower: %v", err)
-	}
-	if len(docs) != 1 || len(docs[0].Spec.Policies) != 1 {
-		t.Fatalf("expected exactly 1 document with 1 settled policy, got %+v", docs)
-	}
-	settled := docs[0].Spec.Policies[0]
-	origin, ok := settled.Origin()
-	if !ok {
-		t.Fatal("expected the forwarded policy to still carry a stamped origin (Document/DocumentKind/etc. are unaffected by forwarding, only Rule is)")
-	}
-	if origin.Rule != "" {
-		t.Errorf("forwarded policy Origin.Rule = %q, want \"\" (never itself the direct output of a lowering rule invocation)", origin.Rule)
-	}
-}
-
-// documentWithNestedComponentAndPolicyRule is a document-position rule that emits a
-// fresh component and a fresh policy, neither forwarded from doc — the round-11-
-// batch-2 regression fixture: nested COMPONENTS and POLICIES, not just traits
-// (documentWithNestedTraitRule above), left unstamped at document-rule emission.
-type documentWithNestedComponentAndPolicyRule struct{ kind string }
-
-func (r documentWithNestedComponentAndPolicyRule) Kind() string { return r.kind }
-
-func (r documentWithNestedComponentAndPolicyRule) LowerDocument(doc *Application, lctx LoweringContext) (LoweringResult, error) {
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name + "-lowered"},
-		Spec: ApplicationSpec{
-			Components: []Component{{
-				Name:       "web",
-				Type:       "webservice",
-				Properties: map[string]any{"image": "nginx"},
-			}},
-			Policies: []ApplicationPolicy{{
-				Name:       "pol",
-				Type:       "widget-policy",
-				Properties: map[string]any{},
-			}},
-		},
-	}}}, nil
-}
-
-// TestLower_ComponentAndPolicyInDocumentRuleOutput_AreStamped is the round-11-batch-2
-// Codex regression test (pullrequestreview-4937433461, flagging lowering.go:717 as
-// reviewed at commit b9bfe94): a DocumentLoweringRule's emitted Application had only
-// the Application ITSELF stamped with the authored origin (line 723); nested
-// components and policies fell through to lowerDocumentBody's fallback derivation a
-// round later, or — for an already-terminal component/policy no later round ever
-// touches — were never stamped at all, so Origin() on the final settled output
-// returned false, violating the "stamped once, copied verbatim onto every element it
-// expands into at any depth" doctrine (Origin's own doc comment). Proves both are now
-// stamped at document-rule emission time, with the authored document identity
-// preserved (Document/DocumentKind/Namespace) and their own Component/PolicyName
-// filled in.
-func TestLower_ComponentAndPolicyInDocumentRuleOutput_AreStamped(t *testing.T) {
+// TestLower_ComponentAndPolicyInRuleOutput_AreStamped: a component and a policy a
+// rule emits both carry the authored document identity.
+func TestLower_ComponentAndPolicyInRuleOutput_AreStamped(t *testing.T) {
 	tr := NewTransformer(
 		map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
 		nil,
 	)
 	tr.RegisterPolicy("widget-policy", &stubPolicyHandler{typ: "widget-policy"})
-	tr.RegisterDocumentLowering(documentWithNestedComponentAndPolicyRule{kind: "Wrapper"})
+	tr.RegisterComponentLowering(componentWithNestedPolicyRule{})
 
 	app := &Application{
 		APIVersion: SupportedAPIVersion,
-		Kind:       "Wrapper",
+		Kind:       terminalDocumentKind,
 		Metadata:   Metadata{Name: "myapp", Namespace: "team-a"},
+		Spec:       ApplicationSpec{Components: []Component{{Name: "shop", Type: "wraps-policy"}}},
 	}
 
 	got, err := tr.lower(app, TransformContext{})
 	if err != nil {
 		t.Fatalf("lower: %v", err)
 	}
-	if len(got) != 1 {
-		t.Fatalf("lower returned %d docs, want 1", len(got))
+	if len(got) != 1 || len(got[0].Spec.Components) != 1 || len(got[0].Spec.Policies) != 1 {
+		t.Fatalf("lower returned %+v, want one document with one component and one policy", got)
 	}
-	settled := got[0]
 
-	if len(settled.Spec.Components) != 1 {
-		t.Fatalf("settled components = %d, want 1", len(settled.Spec.Components))
-	}
-	comp := settled.Spec.Components[0]
-	compOrigin, ok := comp.Origin()
+	compOrigin, ok := got[0].Spec.Components[0].Origin()
 	if !ok {
 		t.Fatal("expected the emitted component to carry a stamped origin")
 	}
-	if compOrigin.Document != "myapp" || compOrigin.DocumentKind != "Wrapper" || compOrigin.Namespace != "team-a" {
-		t.Errorf("component origin = %+v, want authored document identity (myapp/Wrapper/team-a)", compOrigin)
-	}
-	if compOrigin.Component != "web" || compOrigin.ComponentType != "webservice" {
-		t.Errorf("component origin = %+v, want Component=web ComponentType=webservice", compOrigin)
-	}
-
-	if len(settled.Spec.Policies) != 1 {
-		t.Fatalf("settled policies = %d, want 1", len(settled.Spec.Policies))
-	}
-	pol := settled.Spec.Policies[0]
-	polOrigin, ok := pol.Origin()
+	polOrigin, ok := got[0].Spec.Policies[0].Origin()
 	if !ok {
 		t.Fatal("expected the emitted policy to carry a stamped origin")
 	}
-	if polOrigin.Document != "myapp" || polOrigin.DocumentKind != "Wrapper" || polOrigin.Namespace != "team-a" {
-		t.Errorf("policy origin = %+v, want authored document identity (myapp/Wrapper/team-a)", polOrigin)
-	}
-	if polOrigin.PolicyName != "pol" {
-		t.Errorf("policy origin = %+v, want PolicyName=pol", polOrigin)
+	for what, origin := range map[string]Origin{"component": compOrigin, "policy": polOrigin} {
+		if origin.Document != "myapp" || origin.DocumentKind != terminalDocumentKind || origin.Namespace != "team-a" {
+			t.Errorf("%s origin = %+v, want the authored document identity (myapp/Application/team-a)", what, origin)
+		}
+		if origin.Component != "shop" || origin.ComponentType != "wraps-policy" || origin.Rule != "component/wraps-policy" {
+			t.Errorf("%s origin = %+v, want the authored component shop and rule component/wraps-policy", what, origin)
+		}
 	}
 }
 
@@ -1437,51 +978,33 @@ func TestLower_ForwardedTraitCopy_KeepsAuthoredIndex(t *testing.T) {
 	}
 }
 
-// malformedNestedComponentDocRule emits an Application whose one component already
-// carries a lowerable type (needs-image, registered separately as a
-// ComponentLoweringRule below) with malformed properties — a document-position rule
-// emitting an already-typed nested element directly, rather than a component-position
-// rule emitting it at its own position.
-type malformedNestedComponentDocRule struct{ kind string }
+// malformedNestedComponentRule emits a component of a type another rule claims,
+// without the property that rule's schema requires.
+type malformedNestedComponentRule struct{}
 
-func (r malformedNestedComponentDocRule) Kind() string { return r.kind }
+func (malformedNestedComponentRule) ComponentType() string { return "wraps-needs-image" }
 
-func (r malformedNestedComponentDocRule) LowerDocument(doc *Application, lctx LoweringContext) (LoweringResult, error) {
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name + "-lowered"},
-		Spec: ApplicationSpec{Components: []Component{{
-			Name:       "web",
-			Type:       "needs-image",
-			Properties: map[string]any{}, // missing required "image"
-		}}},
-	}}}, nil
+func (malformedNestedComponentRule) LowerComponent(*Component, LoweringContext) (LoweringResult, error) {
+	return LoweringResult{Components: []Component{{Name: "web", Type: "needs-image", Properties: map[string]any{}}}}, nil
 }
 
-// TestLower_DocumentRuleEmission_ValidatesNestedComponentSchema is the round-9 Codex
-// regression test (lowering.go:710): a DocumentLoweringRule
-// hands back a whole *Application, and until this fix nothing ever validated its
-// nested components/traits/policies against their own handler's PropertySchema —
-// validatePositionResult only checks arity, and validateSettled (post-fixpoint) only
-// checks identity/type allowlists. A component arriving already lowerable-typed
-// inside a document rule's emission — rather than being emitted at its own
-// component-position — silently bypassed the same emission-time check
-// validateEmittedComponent already applies at the component and trait positions.
-func TestLower_DocumentRuleEmission_ValidatesNestedComponentSchema(t *testing.T) {
+// TestLower_ComponentRuleEmission_ValidatesNestedComponentSchema: an emitted
+// component of a lowerable type is validated against that rule's schema.
+func TestLower_ComponentRuleEmission_ValidatesNestedComponentSchema(t *testing.T) {
 	tr := NewTransformer(nil, nil)
-	tr.RegisterDocumentLowering(malformedNestedComponentDocRule{kind: "Wrapper"})
+	tr.RegisterComponentLowering(malformedNestedComponentRule{})
 	tr.RegisterComponentLowering(requiredSchemaComponentLoweringRule{typ: "needs-image"})
 
 	app := &Application{
 		APIVersion: SupportedAPIVersion,
-		Kind:       "Wrapper",
+		Kind:       terminalDocumentKind,
 		Metadata:   Metadata{Name: "myapp"},
+		Spec:       ApplicationSpec{Components: []Component{{Name: "shop", Type: "wraps-needs-image"}}},
 	}
 
 	_, err := tr.lower(app, TransformContext{})
 	if err == nil {
-		t.Fatal("expected the document rule's emitted nested component to be validated against its schema and rejected")
+		t.Fatal("expected the emitted component to be validated against its schema and rejected")
 	}
 	if !strings.Contains(err.Error(), `"image" is required`) {
 		t.Errorf("expected a required-field error, got: %v", err)

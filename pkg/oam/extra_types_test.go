@@ -253,7 +253,7 @@ spec:
 // rejected by every parse entry point that does not carry the set.
 func TestParseWithExtraTypes_FromTransformerLowerableTypes(t *testing.T) {
 	const doc = `apiVersion: launcher.gokure.dev/v1alpha1
-kind: OrderedApplication
+kind: Application
 metadata:
   name: myapp
 spec:
@@ -269,7 +269,6 @@ spec:
       type: staged-rollout
 `
 	tr := NewTransformer(nil, nil)
-	tr.RegisterDocumentLowering(testDocRule{kind: "OrderedApplication"})
 	tr.RegisterComponentLowering(extraTypesComponentRule{typeName: "web-and-cache"})
 	tr.RegisterTraitLowering(extraTypesTraitRule{typeName: "expose-plus"})
 	tr.RegisterPolicyLowering(extraTypesPolicyRule{typeName: "staged-rollout"})
@@ -283,7 +282,7 @@ spec:
 		t.Fatal("Parse must still reject a document authored in lowerable types")
 	}
 	if _, err := ParseWithExtraTraitTypes([]byte(doc), []string{"expose-plus"}); err == nil {
-		t.Fatal("ParseWithExtraTraitTypes must still reject the non-terminal kind")
+		t.Fatal("ParseWithExtraTraitTypes must still reject the lowerable component and policy types")
 	}
 	if _, err := ParseWithExtraTypes([]byte(doc), nil, LowerableTypes{}); err == nil {
 		t.Fatal("ParseWithExtraTypes with an empty LowerableTypes must behave exactly like the strict path")

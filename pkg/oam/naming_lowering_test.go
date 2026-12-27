@@ -281,28 +281,13 @@ func (resolvingComponentRule) LowerComponent(comp *Component, lctx LoweringConte
 	return LoweringResult{Components: []Component{{Name: comp.Name + "-web", Type: "webservice", Properties: map[string]any{"image": "nginx"}}}}, nil
 }
 
-// resolvingDocRule is testDocRule, resolving a database name of its own before
-// it renames the document.
-type resolvingDocRule struct{ testDocRule }
-
-func (r resolvingDocRule) LowerDocument(doc *Application, lctx LoweringContext) (LoweringResult, error) {
-	if _, err := lctx.ResolveName(doc.Metadata.Name, "db", NameSpec{Role: NameRoleDatabase, Kind: databaseKind}); err != nil {
-		return LoweringResult{}, err
-	}
-	return r.testDocRule.LowerDocument(doc, lctx)
-}
-
-// Inside a transform every rule is asked through the transform's hook, with the
-// document's name as it stands when the name is made: a document rule with the
-// name of the document it was given, a component rule, which runs once the
-// document is renamed, with the lowered one.
-func TestLoweringResolveName_ApplicationAcrossADocumentRename(t *testing.T) {
+// A rule is asked through the transform's hook, with the document's name.
+func TestLoweringResolveName_AComponentRuleAsksTheTransformsHook(t *testing.T) {
 	tr := NewTransformer(nil, nil)
-	tr.RegisterDocumentLowering(resolvingDocRule{testDocRule{kind: "Renamer"}})
 	tr.RegisterComponentLowering(resolvingComponentRule{})
 	app := &Application{
 		APIVersion: SupportedAPIVersion,
-		Kind:       "Renamer",
+		Kind:       terminalDocumentKind,
 		Metadata:   Metadata{Name: "authored"},
 		Spec:       ApplicationSpec{Components: []Component{{Name: "probe-me", Type: "probe", Properties: map[string]any{}}}},
 	}
@@ -312,8 +297,7 @@ func TestLoweringResolveName_ApplicationAcrossADocumentRename(t *testing.T) {
 		t.Fatalf("lower: %v", err)
 	}
 	want := []NameRequest{
-		{Application: "authored", Role: NameRoleDatabase, Kind: "Database.postgresql.cnpg.io", Default: "authored-db"},
-		{Application: "authored-lowered", Component: "probe-me", Role: NameRolePooler, Kind: "Pooler.postgresql.cnpg.io", Default: "probe-me-pooler"},
+		{Application: "authored", Component: "probe-me", Role: NameRolePooler, Kind: "Pooler.postgresql.cnpg.io", Default: "probe-me-pooler"},
 	}
 	if !slices.Equal(h.asked, want) {
 		t.Errorf("the hook was asked\n  %+v\nwant\n  %+v", h.asked, want)

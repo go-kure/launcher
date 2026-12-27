@@ -204,6 +204,9 @@ func TestLower_DepthLimit_PrintsFullChain(t *testing.T) {
 	if len(loweringErr.Chain) != MaxLoweringDepth {
 		t.Fatalf("expected the chain to record all %d rounds, got %d: %+v", MaxLoweringDepth, len(loweringErr.Chain), loweringErr.Chain)
 	}
+	if loweringErr.Origin.Document != "myapp" || loweringErr.Origin.DocumentKind != terminalDocumentKind {
+		t.Fatalf("expected the error to name document %q (kind %q), got %+v", "myapp", terminalDocumentKind, loweringErr.Origin)
+	}
 	msg := loweringErr.Error()
 	for round := range MaxLoweringDepth {
 		want := "round " + strconv.Itoa(round) + ":"

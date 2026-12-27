@@ -186,11 +186,10 @@ func TestReservationRefusalOnAnEmittedElementHasNoPosition(t *testing.T) {
 			_, err := tr.Transform(singleComponentApp("Application", "trait-emitting", authoredNetworkPolicy()), TransformContext{})
 			return err
 		},
-		"document rule builds a trait": func() error {
+		"component rule builds a trait": func() error {
 			tr := reservedTraitTransformer()
-			tr.RegisterDocumentLowering(rendersTraitDocRule{})
-			app := &Application{APIVersion: SupportedAPIVersion, Kind: "TraitRendering", Metadata: Metadata{Name: "myapp", Namespace: "test"}}
-			_, err := tr.Transform(app, TransformContext{})
+			tr.RegisterComponentLowering(schemalessRendersTraitComponentRule{})
+			_, err := tr.Transform(singleComponentApp("Application", "renders-trait", map[string]any{}), TransformContext{})
 			return err
 		},
 	}

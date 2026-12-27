@@ -133,7 +133,7 @@ func TestValidateSettled_JudgesAPolicyType(t *testing.T) {
 	doc := func() *Application {
 		return &Application{
 			APIVersion: SupportedAPIVersion,
-			Kind:       "Wrapper",
+			Kind:       terminalDocumentKind,
 			Metadata:   Metadata{Name: "myapp"},
 			Spec: ApplicationSpec{
 				Components: []Component{{Name: "shop", Type: "webservice", Properties: map[string]any{}}},
@@ -143,14 +143,14 @@ func TestValidateSettled_JudgesAPolicyType(t *testing.T) {
 	}
 
 	with := NewTransformer(nil, nil)
-	with.RegisterDocumentLowering(forwardingPoliciesDocRule{kind: "Wrapper"})
+	with.RegisterComponentLowering(ridStageRule{typ: "unrelated-trigger", nextType: "webservice"})
 	with.RegisterPolicy("staged-rollout", &stubPolicyHandler{typ: "staged-rollout"})
 	if _, err := with.lower(doc(), TransformContext{}); err != nil {
 		t.Fatalf("a policy type with a registered handler was refused after lowering: %v", err)
 	}
 
 	without := NewTransformer(nil, nil)
-	without.RegisterDocumentLowering(forwardingPoliciesDocRule{kind: "Wrapper"})
+	without.RegisterComponentLowering(ridStageRule{typ: "unrelated-trigger", nextType: "webservice"})
 	_, err := without.lower(doc(), TransformContext{})
 	if err == nil {
 		t.Fatal("a policy type with no handler was accepted after lowering")

@@ -52,13 +52,6 @@ func (r originProbePolicyRule) LowerPolicy(*ApplicationPolicy, LoweringContext) 
 	return LoweringResult{}, errOriginProbe
 }
 
-type originProbeDocRule struct{ kind string }
-
-func (r originProbeDocRule) Kind() string { return r.kind }
-func (r originProbeDocRule) LowerDocument(*Application, LoweringContext) (LoweringResult, error) {
-	return LoweringResult{}, errOriginProbe
-}
-
 // originProbeApp is document "myapp" with component "web" of type typ, one trait of
 // type traitType when set, and one policy of type policyType when set.
 func originProbeApp(kind, typ, traitType, policyType string) *Application {
@@ -233,20 +226,5 @@ func TestLoweringError_OriginKeepsTheCauseReachable(t *testing.T) {
 	var missing *MissingClassError
 	if !stderrors.Is(err, ErrMissingClass) || !stderrors.As(err, &missing) || missing.Name != "shared" {
 		t.Errorf("err = %v, want ErrMissingClass and a *MissingClassError naming the alias", err)
-	}
-}
-
-// A refusal at document position names the document and no component. It passes on
-// main as well: a guard for the position the change leaves alone.
-func TestLoweringError_DocumentPositionCarriesNoComponent(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	tr.RegisterDocumentLowering(originProbeDocRule{kind: "ProbeDoc"})
-	le, err := lowerForOrigin(t, tr, originProbeApp("ProbeDoc", "webservice", "", ""))
-	want := Origin{Document: "myapp", DocumentKind: "ProbeDoc", Namespace: "test"}
-	if le.Origin != want {
-		t.Errorf("Origin\n got: %+v\nwant: %+v", le.Origin, want)
-	}
-	if !stderrors.Is(err, errOriginProbe) {
-		t.Errorf("err = %v, want the rule's error reachable", err)
 	}
 }

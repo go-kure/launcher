@@ -137,23 +137,6 @@ func (r sidecarEmittingComponentRule) LowerComponent(_ *Component, _ LoweringCon
 	}}}, nil
 }
 
-// rendersTraitDocRule builds a component carrying a reserved-trait whose reserved
-// value it rendered itself, by plain assignment. A document rule's output stays
-// authored, traits included.
-type rendersTraitDocRule struct{}
-
-func (rendersTraitDocRule) Kind() string { return "TraitRendering" }
-
-func (rendersTraitDocRule) LowerDocument(doc *Application, lctx LoweringContext) (LoweringResult, error) {
-	emitted := emitsRenderedTrait("reserved-trait", lctx)
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name, Namespace: doc.Metadata.Namespace},
-		Spec:       ApplicationSpec{Components: emitted.Components},
-	}}}, nil
-}
-
 // expectReservedTraitRejected asserts err is a platform-reserved refusal naming the
 // trait and component at the site that is expected to reject it.
 func expectReservedTraitRejected(t *testing.T, err error, site string) {
@@ -282,17 +265,4 @@ func TestTransform_TraitRuleOverUnsynthesizedSealedTraitEmitsAuthoredComponent(t
 
 	_, err := tr.Transform(singleComponentApp("Application", "sidecar-emitting", map[string]any{}), TransformContext{})
 	expectReservedTraitRejected(t, err, `component "sidecar"`)
-}
-
-// TestTransform_DocumentRuleRenderedTraitIsRejected: a trait a document rule builds is
-// never synthesized, so a reserved value it rendered and wrote directly, rather than
-// with Trait.RenderReserved (document_rule_rendered_reserved_test.go), is rejected as
-// emitted.
-func TestTransform_DocumentRuleRenderedTraitIsRejected(t *testing.T) {
-	tr := reservedTraitTransformer()
-	tr.RegisterDocumentLowering(rendersTraitDocRule{})
-
-	app := &Application{APIVersion: SupportedAPIVersion, Kind: "TraitRendering", Metadata: Metadata{Name: "myapp", Namespace: "test"}}
-	_, err := tr.Transform(app, TransformContext{})
-	expectReservedTraitRejected(t, err, `trait "reserved-trait" of component "main" emitted by rule document/TraitRendering:`)
 }
