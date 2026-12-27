@@ -156,6 +156,36 @@ func TestSettleSharedRoutes_OneApplicationAsTransformed(t *testing.T) {
 	}
 }
 
+// A path the transform already wrote as a pattern is written the same once by
+// the call, never a pattern of a pattern.
+func TestSettleSharedRoutes_AfterTransformWrotePatterns(t *testing.T) {
+	transformed := func() oam.ApplicationRoutes {
+		strip := shopProps("/app")
+		strip["stripPath"] = true
+		plain := shopProps("/api")
+		plain["name"] = "plain"
+		app := webWithTrait(oam.Trait{Type: "expose", Properties: strip})
+		app.Spec.Components[0].Traits = append(app.Spec.Components[0].Traits, oam.Trait{Type: "expose", Properties: plain})
+		cluster, err := platformAnnotationsTransformer().Transform(app,
+			oam.TransformContext{Namespace: "default", Classes: exposeClasses()})
+		if err != nil {
+			t.Fatalf("Transform: %v", err)
+		}
+		return oam.ApplicationRoutes{Application: "one/shop", Cluster: cluster}
+	}
+	want := ingressPaths(t, transformed())
+	if !slices.Contains(want, "/api(/|$)(.*)") {
+		t.Fatalf("paths of the transform = %q, want the plain route as a pattern", want)
+	}
+	app := transformed()
+	if _, err := oam.SettleSharedRoutes([]oam.ApplicationRoutes{app, stripping(t, "two/shop", "/other")}); err != nil {
+		t.Fatalf("SettleSharedRoutes: %v", err)
+	}
+	if got := ingressPaths(t, app); !reflect.DeepEqual(got, want) {
+		t.Errorf("paths = %q, want %q", got, want)
+	}
+}
+
 // A route that its transform accepted and that cannot be written as patterns is
 // refused by the call.
 func TestSettleSharedRoutes_AnnotationOnAPatternHost(t *testing.T) {
