@@ -48,18 +48,20 @@ The package attaches it by its full identity, `<name>@<version>`:
 
 ```yaml
 spec:
+  inputs:
+    image: {type: image, default: {repository: myregistry/shop, tag: v1.0.0}}
   components:
   - id: web
-    name: web
     type: webservice@v1
-    properties: {image: myregistry/shop:v1.0.0, port: 8080}
+    properties: {image: "${ inputs.image.ref }", port: 8080}
     traits:
     - type: stamp.example.org@v1
       properties: {tier: frontend}
 ```
 
-`kurel build` then adds a ConfigMap named `web-info` and puts the label `tier: frontend` on the
-objects the `web` component generates.
+The component takes the name `<application>-web`, here `shop-web`. `kurel build` then adds a
+ConfigMap named `shop-web-info` and puts the label `tier: frontend` on the objects the `shop-web`
+component generates.
 
 ## Where the file goes
 

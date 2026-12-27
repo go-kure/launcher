@@ -296,7 +296,9 @@ items too, and before any expression runs.
 
 `default` together with `required: true` is refused by `validate`: a field with a default is never
 missing, and so is a default that leaves out a `required` field. This rule is built
-(`pkg/oam/model/fill.go`, go-kure/launcher#2072). A field that is null only because nobody wrote it
+(`pkg/oam/model/fill.go`, go-kure/launcher#2072). A default also has the type its schema states, and for
+an `integer` is inside the 64-bit range, which a value of a values file is held to as well. That is built
+(`oam.ValidateInputDefault`, go-kure/launcher#2081). A field that is null only because nobody wrote it
 is read by expressions and is not written into a component's properties, so an object passed on
 whole adds no `key: null` to an object the target leaves open.
 
@@ -2697,7 +2699,7 @@ switched off (§6.4).
 | Command | Reads | Writes |
 |---|---|---|
 | `kurel build <package>` | The package, `--values`, `--set`, `--profile` | YAML to stdout, or to `-f <file>`; to stderr the Secrets or store keys to fill and the Secrets whose change restarts nothing |
-| `kurel validate <package>` | The package; builds every entry of `spec.examples`, each with its profile, name and namespace | Findings to stderr; exit code |
+| `kurel validate <package>` | The package: checks it, then builds every entry of `spec.examples`, each with its profile, name and namespace | Findings to stderr; exit code |
 | `kurel describe <package>` | The package, `--profile`, `--values`, `--set`, `--name`, `-n` | Two modes. **Without values: what is possible.** Inputs (features with their default state, class inputs with their kinds and aliases), preset groups, every class property with its kinds and the aliases it may take, every `secret` trait with the feature or condition it depends on, every component that depends on a `when` with that condition, the platform questions, the file each part came from (§3.8); with `--profile` also the class each possible alias gets, the hosts usable for each exposure alias (§5.1) and the answer to each platform question. **With values and a profile: what this install produces, and why.** Each component on or off, with the condition and the value that decided it; each class property with the one class it gets and the rule (`serves`, or which fallback); each Secret or store key to fill, with `{namespace}` and `{name}` filled where `-n` and `--name` are given; each fact with its source. It builds nothing to stdout. Both modes are in the first release. The command prints what the library returns (§11): without values `Describe`; with values and a profile the build report of `Build`, the same pipeline as `kurel build`, with no object written. |
 | `kurel images <package>` | The package, `--values`, `--set`, `--profile` | Each image once, one reference per line, after the values: what every `image` input gives and what a built-in model picks for a component; `-o yaml` gives the parts, the inputs and the components (§3.3.1). Without `--profile`, a package that asks the platform for something it gives no default for is refused, and the refusal names the flag. |
 | `kurel pack <dir>` (later, §12.3) | A package directory | The packed file, to `-o <file>` or stdout (§3.9) |
@@ -2715,6 +2717,13 @@ value; the flags only give values, the build's identity and the platform file.
 
 `kurel validate --values ... --profile ...` runs one full build and discards the output: it says
 whether a package can go to a given cluster.
+
+In both forms, and for a package with no examples, `validate` first reports what it reads in the
+package without building it (`Inspect`, `pkg/kurel/inspect.go`): a file that is neither a package
+document nor named by one as an error (§3.1), and as warnings a component's image that is not read from
+an `image` input (§3.3.1) and a component's name without `self.name` (§3.4). Neither warning is given
+where the text does not say where the value comes from: it reads a local, another component, its loop
+variable or `inputs` whole. An error stops no build, and the command exits with 1.
 
 Of these commands, `build`, `validate`, `init`, `images` and `describe` are built
 (go-kure/launcher#2081). `describe` with `--values`, `--set` or `--defaults` says what one install

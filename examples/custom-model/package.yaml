@@ -5,12 +5,18 @@ metadata:
   name: order-processing.example.org
   version: v1.0.0
 spec:
+  inputs:
+    image:
+      type: image
+      default:
+        repository: myregistry/consumer
+        tag: v1.0.0
+
   components:
     - id: shop
-      name: shop
       type: queue-consumers.example.org@v1
       properties:
-        image: myregistry/consumer:v1.0.0
+        image: "${ inputs.image.ref }"
         queues:
           - orders
           - invoices

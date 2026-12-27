@@ -48,6 +48,7 @@ func TestInit_WritesAPackageThatBuilds(t *testing.T) {
 		t.Fatalf("validate: %v\n%s", err, stderr)
 	}
 	requireHolds(t, stderr, "example default: ok, 3 objects")
+	requireNoFindings(t, stderr)
 
 	stdout, stderr, err = run(t, "build", dir, "--values", values)
 	if err != nil {

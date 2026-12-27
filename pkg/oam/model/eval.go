@@ -137,6 +137,10 @@ type site struct {
 	// inputChains are, for a package, the reads below `inputs` of the site's
 	// expressions (scopeReads.inputs).
 	inputChains [][]string
+	// readsSelfName and readsOther are, for a package, set where an expression of
+	// the site reads `self.name`, and where it reads a local or another entry,
+	// whose value the text of the site does not say (hints.go).
+	readsSelfName, readsOther bool
 	// files are the reads of data files of the site's expressions, and file the one
 	// the site is exactly, or nil.
 	files []fileRead
@@ -595,7 +599,10 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 				return nil, err
 			}
 			s.files = append(s.files, reads...)
-			s.inputChains = append(s.inputChains, scopeReadsOf(ast.NativeRep().Expr()).inputs...)
+			read := scopeReadsOf(ast.NativeRep().Expr())
+			s.inputChains = append(s.inputChains, read.inputs...)
+			s.readsOther = s.readsOther || len(read.locals) > 0 || len(read.components) > 0
+			s.readsSelfName = s.readsSelfName || readsIdent(ast, "self.name")
 			if s.single {
 				walkScope(ast.NativeRep().Expr(), func(e celast.Expr, global globalName) bool {
 					if r, ok := fileReadOf(e, global); ok {
