@@ -299,7 +299,9 @@ See [Transform, extension and lowering](/site/content/api-reference/oam/transfor
 
 `Transformer.TransformWithPolicy` also returns `PolicyResult.Secrets`, the secrets somebody has to
 provide for the application: names, keys and where each is read from, never a value
-(go-kure/launcher#2078; see the guide above).
+(go-kure/launcher#2078; see the guide above). Each names in `ReadBy` the components that declare
+it, and `PolicyResult.Hosts` holds the host names of the routes by component
+(go-kure/launcher#2081).
 
 A `dependency` or `placement` policy may name a component that lowering left only parts of; the
 name stands for the parts, a generated source excepted, and `PolicyResult.Dependencies` and

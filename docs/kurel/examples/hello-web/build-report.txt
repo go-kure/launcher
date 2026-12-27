@@ -72,6 +72,9 @@ Classes
 Platform questions
   platform.domain(public)  example.com
 
+Hosts
+  hello-web  hello.example.com
+
 API kinds
   apps/v1/Deployment
   gateway.networking.k8s.io/v1/HTTPRoute
@@ -103,6 +106,9 @@ Classes
 
 Platform questions
   platform.domain(internal)  dev.example.internal
+
+Hosts
+  hello-web  hello.dev.example.internal
 
 Warnings
   component "hello-web" trait "expose": the class "nginx" states no trafficFrom, so the trait adds no NetworkPolicy rule for its traffic

@@ -2166,7 +2166,8 @@ must be in the cluster before the application is applied.
 
 **What to provide.** `TransformWithPolicy` lists each secret once in `PolicyResult.Secrets`
 (`oam.RequiredSecret`), with a store or without one: its description, whether it is optional,
-the Secret's namespace and name, its keys, and with a store where each key is read from. It
+the Secret's namespace and name, its keys, with a store where each key is read from, and the
+components that declare it (`ReadBy`). It
 holds no value, and the trait prints nothing. The Secret of `secretValues` is not in the list.
 
 **Cluster limits the build cannot see.** It does not check that the Secret or the store key exists,

@@ -160,7 +160,7 @@ func TestDescribe_Sections(t *testing.T) {
 		"  db with    read by api, web\n",
 		"  put  at k in store vault   read by (left out: it holds a value of a Secret)\n",
 	)
-	if rows := strings.Count(got, "a/v1/Store  -  "); rows != 1 {
+	if rows := strings.Count(got, "web  secret store"); rows != 1 {
 		t.Errorf("%d rows for one class said twice:\n%s", rows, got)
 	}
 }
