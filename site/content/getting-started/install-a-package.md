@@ -134,8 +134,14 @@ terminal. A build that fails leaves the file as it was.
 ## 7. Create the namespace and the Secrets
 
 `notes` holds no password. With no secret store in the platform file, you create the two Secrets.
-Do not type a password on a command line, where the shell keeps it in its history. Write two files
-with a text editor, each value without quotes.
+Do not type a password on a command line, where the shell keeps it in its history. Make your folder
+readable by you only:
+
+```bash
+chmod 700 ../../notes-install
+```
+
+Then write two files with a text editor, each value without quotes.
 
 `../../notes-install/db.env`, with `username` set to `app` for the database that the package runs:
 
@@ -224,8 +230,8 @@ externalDatabase:
   host: db.example.org
 ```
 
-Then build with the command of step 6. The new output holds no `Cluster`, the object of the database. The `Cluster` `notes-db` stays on the
-cluster with its data until you delete it. No step here copies data to the other server. The
+Then build with the command of step 6. The new output holds no `Cluster`, the object of the
+database. The `Cluster` `notes-db` stays on the cluster with its data until you delete it. No step here copies data to the other server. The
 `notes-db` Secret must then hold the login of that server, and the old `Cluster` still reads that
 Secret, so copy the data you need before you change it.
 
