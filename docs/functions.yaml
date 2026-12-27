@@ -26,7 +26,7 @@ functions:
     # also: pkg/cmd/kurel/init_test.go:TestInit_WritesAPackageThatBuilds (starting a package)
   - id: inspect-package
     name: Inspect a package
-    does: Say what one install of a package produces with your values, and list the images it takes from its image inputs and component types.
+    does: Say what one install produces with your values, and list the images of its image inputs and component types.
     read: 2026-12-27
     surfaces:
       - /describe
