@@ -313,13 +313,13 @@ Runs on main and `release/*` branches only (not PRs):
   and `LEFT_OUT_PATHS`, go-kure/launcher#1373), then,
   on a pull request only, `scripts/check-format-scope.sh --commits <base.sha> --head <head.sha>`.
   A commit fails when it changes a non-test file of `pkg/oam/validate.go`, `types.go`,
-  `parser.go`, `package.go`, `profile.go`, `property_validate.go`,
+  `parser.go`, `profile.go`, `property_validate.go`,
   `property_validate_authored.go`, `lowering.go`, `featuregate_check.go`,
   `in_document_collisions.go`, `controller_claims.go`, `reserved_metadata.go`,
   `rendered_reserved.go`, `object_kind_policy.go`, `component_ownership.go`,
-  `component_label_check.go`, `lowering_raw.go`, `transform.go`, `resolver.go`, `typeid.go`,
+  `component_label_check.go`, `lowering_raw.go`, `transform.go`, `typeid.go`,
   `typeid_transformer.go`, `naming.go`, `naming_lowering.go`, `netpol_synthesis.go`,
-  `object_metadata.go`, `object_name.go`, `flatschema.go`, `featuregates.go`,
+  `object_metadata.go`, `object_name.go`, `featuregates.go`,
   `service_name_gate.go`, `ordering.go`, `flux_namespace_inputs.go`, `classify.go`,
   `sibling_group.go`, `bundle_application_names.go`, `cross_document_collisions.go` (its
   check function has no caller yet, but its helper `keyedObjects` is live), `component_label.go`,

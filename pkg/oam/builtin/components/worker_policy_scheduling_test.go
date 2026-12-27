@@ -220,7 +220,7 @@ func TestWorkerTopologySpread_FollowsPolicyDefaultedReplicas(t *testing.T) {
 	// (common.go) leaves every assertion above green, and within this package
 	// only the exact-object comparison below fails.
 	//
-	// Repository-wide it is also caught by TestFixtures/params-scalar, because
+	// Repository-wide it is also caught by TestFixtures/webservice-packaged, because
 	// BuildTopologySpreadConstraints is shared with webservice and that golden
 	// renders the hostname constraint verbatim. That is a golden diff on an
 	// unrelated kind, not an oracle for the worker path — it names no field and

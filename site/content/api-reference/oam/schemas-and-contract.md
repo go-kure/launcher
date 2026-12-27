@@ -10,14 +10,10 @@ The implementation, history and tests of the sections below are on the
 
 Handlers may implement `PropertySchemaProvider` (`PropertySchema() map[string]PropertySchema`)
 to declare a constrained schema for their user-facing properties. `PropertySchema` is launcher's
-single schema vocabulary — the same type also backs `kurel.yaml` parameters (`ParameterDecl`).
+single schema vocabulary — the same type also declares the inputs of a package, a model and a `kind: Trait` document.
 It has `Type` (string/integer/boolean/number/array/object),
 `Types`, `Description`, `Required`, `Default`, `Enum`, nested `Properties`, `Items`, `AdditionalProperties`
-(default false; escape-hatch fields set it true), `AdditionalPropertiesSchema`, `Exclusive`, `AtLeastOne`, `RequiredWhen` and `EnabledByDefault`. The rich fields
-(`Types`, `Enum`, `Properties`, `Items`, `AdditionalProperties`, `AdditionalPropertiesSchema`, `Exclusive`, `AtLeastOne`, `RequiredWhen`, `EnabledByDefault`) are
-meaningful only for handler properties: the flat call site (kurel
-parameters) rejects them at decode time, so unifying the type does not widen
-its accepted behavior.
+(default false; escape-hatch fields set it true), `AdditionalPropertiesSchema`, `Exclusive`, `AtLeastOne`, `RequiredWhen` and `EnabledByDefault`.
 
 `AdditionalPropertiesSchema` (published as `additionalPropertiesSchema`) types the values of the keys
 an object leaves open. It describes a map from a free key to a typed value, such as
@@ -42,14 +38,6 @@ rules:
 - Not read, as before for an open object: `DeclareBounds` has no path token for it (state a bound on
   the open node itself, which covers a value below it), CEL types the value as `dyn`, and the probe's
   declared defaults have no notion of an open key.
-
-A kurel parameter's `Type` is `string`, `integer`, `boolean`, `array` or `object`. `ResolveParameters` replaces a whole-value `${name}` for an `array` or
-`object` parameter with the value's YAML list or map. With no `items` or `properties` to declare,
-the parameter checks only that shape (its default too, and a string default is refused); the
-substituted value is checked by `ValidateAuthoredProperties` against the consuming handler's schema
-like any authored property. Such a parameter cannot be embedded in a larger string, in the template
-or in another parameter's string default. A `string` parameter refuses a value that YAML reads as
-a time, and a map with such a key is refused for every parameter type: write it in quotes.
 
 `Types` is the union idiom: a leaf that accepts more than one type
 lists them, and a value is accepted when any member's single `Type` accepts it — whatever order the
@@ -132,8 +120,7 @@ a key the object does not declare or the property itself, sits on a `Required` p
 `Equals` of another type (the key's `Type`, or one of its `Types`) or outside the key's `Enum` is a schema error, reported wherever a
 malformed group would be (`CheckSchemaNodeGroups` included, so `model.Load` refuses it). So is a rule
 on a node that is no property of an object, which has no sibling to name: the items of an array or of a
-union, the value schema of an open object, a model input itself (`CheckSchemaNodeNotProperty`). A kurel
-parameter rejects the key at decode time; a model input accepts it. A consumer that does not
+union, the value schema of an open object, a model input itself (`CheckSchemaNodeNotProperty`). A property below an input may state it. A consumer that does not
 read `RequiredWhen` sees the property as the optional key it is declared as. It states the
 presence of a property and never its value: a handler keeps its own refusal of the rest, and of the
 same case, so a caller that skips validation gets the handler's wording.
@@ -153,8 +140,7 @@ while `enabled` is not written. The schema declares the rest itself, with the ru
 An `Exclusive` group counts a feature while it is on, not while it is written: written `enabled: true`,
 or on by default and not written `enabled: false`.
 `EnabledByDefault` on anything but a property of an object that is itself an object with a boolean
-`enabled` property is a schema error. No built-in property is a feature. A kurel parameter
-refuses the key. An input of a model or a trait document may be a feature, and the model engine writes
+`enabled` property is a schema error. No built-in property is a feature. An input of a package, a model or a trait document may be a feature, and the model engine writes
 the two rules above itself; no property below an input may. `CheckFeatureSwitches` is for a rule whose
 properties no document check saw: it refuses a feature written without its required switch, as no object,
 or with a switch that is no boolean. It reads the schema's own features and their switches.
@@ -237,8 +223,7 @@ A gate may also cover single values of an enum property: `ValueGates` (published
 accepted at every version for its other values. An authored value listed there is refused
 below the gate's release with the same fields plus the value
 (`value "Never" requires the Kubernetes feature gate ContainerRestartRules, ...`). A key
-that is not an `Enum` value, or a gate no row names, fails the schema tests. Like `Gate`,
-the key is rejected at the flat call site, so it is absent from its allow-set. Two properties carry it today: an init container's
+that is not an `Enum` value, or a gate no row names, fails the schema tests. Two properties carry it today: an init container's
 `restartPolicy` (`Never` and `OnFailure`, `ContainerRestartRules`) and `service`'s
 `trafficDistribution` (`PreferSameZone` and `PreferSameNode`, `PreferSameTrafficDistribution`).
 `GatedPaths` names a field, not a value. A path that gates values sits in `ValueGatedPaths`
@@ -248,7 +233,7 @@ for the `restartPolicy` of an init container, from the same table as the shortha
 (`Never` and `OnFailure`, `ContainerRestartRules`). Their `restartPolicy` on a regular
 container is a plain `GatedPaths` entry, because Kubernetes forbids the field there with
 the gate off, `Always` included. A null, a value that is not a string and a string the table
-does not name use no gate. Like `Gate`, the key is rejected at the flat call site.
+does not name use no gate.
 
 `Nullable` (published as `nullable`) says the declaration takes a `null` at the node
 (go-kure/launcher#2069). It is published only: nothing in the build reads it. A component definition sets
@@ -286,8 +271,7 @@ free of one. Which built-in types declare bounds, and on which properties, is in
 with `DeclareBounds`, which takes a schema and a map from a path (`volumes[].type`, with
 `[]` after an array key) to its classes, and leaves the schema it was given unchanged: a
 fragment that several schemas share carries no bound, so a bound never reaches a type that
-did not state it. Like `Gate`, the key is rejected at the flat call site, and a
-component model or a trait document (`pkg/oam/model`) may not write it on an input. The schema a
+did not state it. A package, a model or a trait document (`pkg/oam/model`) may not write it on an input. The schema a
 trait document publishes still carries classes: an input that is the whole value of one property of
 one entry of `spec.components` takes that property's classes, and any other use of an input publishes none. A test holds
 each derived class as it holds a built-in's.
@@ -314,8 +298,7 @@ generates carries no mark: `serviceName` and `backend` name a Service, which by 
 component's name. A field that names a component carries the mark, and its description says
 "name of a component" (or "of the component", "of a sibling component") or "a component of the
 application". The transform reads the mark on a policy handler's schema: only at a marked string
-may a policy name a component lowering left only parts of (go-kure/launcher#2080). A kurel parameter
-rejects the key, and a component model or a trait document may not set it to `true` on an input.
+may a policy name a component lowering left only parts of (go-kure/launcher#2080). A package, a model or a trait document may not set it to `true` on an input.
 
 ### Derived properties
 
@@ -361,8 +344,7 @@ These carry no mark:
 Nothing reads `derived` to accept or refuse a value, and a consumer that predates the key ignores it.
 The built-in types declare a mark only where a test shows the value. A handler states its own with
 `DeclareDerived`, which takes a schema and two maps from a path (`ports[].targetPort`) to its
-sentence, the names and the values, and leaves the schema it was given unchanged. A kurel
-parameter rejects both keys, and a component model or a trait document may not write them on an input; the
+sentence, the names and the values, and leaves the schema it was given unchanged. A package, a model or a trait document may not write either key on an input; the
 schema a trait document publishes carries no mark.
 
 Separately, `validateProperties` (`property_validate.go`) checks an EMITTED
@@ -394,8 +376,7 @@ each authored component and its traits in document order, looks up the same sche
 `TraitLoweringRule` claiming the type), rejects any key the schema does not declare,
 and checks the shape of every key it does. `kurel build` calls it on the expanded
 application, after every expression has its value: a `${...}` placeholder is a bare
-string until then. A library caller of `ResolveParameters` calls it after that, for
-the same reason.
+string until then.
 
 **A reason on a refused key.** The refusal of an undeclared *top-level* key can
 carry the reason the type has for it. A component handler, a component lowering
@@ -478,8 +459,7 @@ the handler alone a `delivery: 123` becomes `""` and is defaulted as though it w
 absent. Type-checking once here, against the schema each handler already declares,
 is what rejects it — not a per-field check in each handler. A caller that drives
 `Transform` directly must therefore call `ValidateAuthoredProperties`, or
-`ValidateAuthoredPropertiesForTarget` for a known cluster version, first (after any
-parameter substitution) to get the same guarantee `kurel build` gives.
+`ValidateAuthoredPropertiesForTarget` for a known cluster version, first to get the same guarantee `kurel build` gives.
 
 The validators return the document they validated, together with the error:
 `validated, err := tr.ValidateAuthoredProperties(app)`. It is a copy of `app` whose

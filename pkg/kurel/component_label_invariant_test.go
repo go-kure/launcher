@@ -1438,7 +1438,7 @@ func renderLabelInvariantErr(t *testing.T, app map[string]any) ([]map[string]any
 	profilePath := writeTempFile(t, dir, "cluster.yaml", labelInvariantProfile)
 
 	var out, errOut bytes.Buffer
-	if err := buildInto(&out, &errOut, appPath, profilePath, ""); err != nil {
+	if err := buildInto(&out, &errOut, appPath, profilePath); err != nil {
 		return nil, err
 	}
 	var docs []map[string]any

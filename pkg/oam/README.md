@@ -14,7 +14,7 @@ consumer-owned group via `RawDocumentAPIVersioner` (see [Lowering](/site/content
 | Kind | Type | Purpose |
 |------|------|---------|
 | `Application` | `Application` | The app: `components[]` (each with `type` + `properties`) and `traits[]`. |
-| `Package` | `Package` | A package's `kurel.yaml` descriptor: the declarations of its build-time parameters (`ParameterDecl`). The application is the separate `app.yaml`. |
+| `Package` | `kurel.Package` | A package: its inputs and components. `pkg/kurel` reads it, not this package. |
 | `ClusterProfile` | `ClusterProfile` | What the cluster is and offers, supplied at build time: its Kubernetes release and per-gate feature-gate overrides (`spec.kubernetesVersion`, `spec.featureGates`; a library caller passes the overrides to `ValidateAuthoredPropertiesForTargetWithGates` and `TransformContext.FeatureGates`, see [Property schemas and contract metadata](/site/content/api-reference/oam/schemas-and-contract.md)). It also states what the cluster serves (`apis`, `classes`, `metrics`, `networkPolicies`, `facts`), which `ParseClusterProfile` checks; a transform resolves every class, the [package build refusals](#package-build-refusals) read `apis`, `classes` and `networkPolicies`, the `platform.` functions of a package read `apis`, `classes` and `facts`, and a transform writes `<component>-allow-metrics` from `metrics` (`TransformContext.Metrics`; see [The monitoring trait](/pkg/oam/builtin/traits/README.md#the-monitoring-trait)); `ClusterProfileSpec.ServesAPI` answers for one `group/version/Kind`, and `Transformer.CanFill` says what a profile lacks for a trait type. A lowering rule reads a class through `LoweringContext.TraitClass`, `ResolveClass` (what a trait of an implied object takes: no class at all where the profile lists none) or `ResolveClassProperty` (a class property of its own schema, answered as the engine answers a trait's) and reports with `Warnf`; `ClusterClass.AcceptsHost` and `ProvesHost` match a host name against a class's `hostnames` or `zones`, and an IngressClass class may state a sign-in (`auth`, with `controller: ingress-nginx`), which `expose` writes on the Ingress when `allowedGroups` asks for it. |
 
 ## Vocabulary
@@ -249,8 +249,6 @@ A map key is written as plain or quoted text. A key that is an alias (`*a`), tha
 become one text, each with its line. Anchors, aliases and tags on values, the merge key `<<`, null
 keys and keys that are a map or a list are outside this rule. A caller that reads a document of its
 own uses `DecodeAuthored`, `NewAuthoredDecoder` or, on a node tree, `ReadAuthored`.
-`ResolveParameters` writes a `time.Time` that a Go caller supplies for a `string` parameter in
-RFC 3339.
 
 A library caller's own Component Kind is registered with `Transformer.RegisterAuthoredComponent`
 instead of `RegisterComponent`, so that `ParseWithExtraTypes` with that transformer's
@@ -507,17 +505,15 @@ Full text: [Transform, extension and lowering](/site/content/api-reference/oam/t
 
 Handlers may implement `PropertySchemaProvider` (`PropertySchema() map[string]PropertySchema`)
 to declare a constrained schema for their user-facing properties. `PropertySchema` is launcher's
-single schema vocabulary — the same type also backs `kurel.yaml` parameters (`ParameterDecl`). It has `Type` (string/integer/boolean/number/array/object),
+single schema vocabulary — the same type also declares the inputs of a package, a model and a
+`kind: Trait` document. It has `Type` (string/integer/boolean/number/array/object),
 `Types`, `Description`, `Required`, `Default`, `Enum`, nested `Properties`, `Items`, `AdditionalProperties`
 (default false; escape-hatch fields set it true), `AdditionalPropertiesSchema`, `Exclusive` (at most or
 exactly one of a group of keys), `AtLeastOne` (at least one of a group of keys, an empty array not
 counted), `RequiredWhen`
 (a property required while a sibling key is set, or set to a value, a key nobody wrote holding its
 default for that comparison; see "Property schemas" in the API reference) and `EnabledByDefault`
-(below). The rich fields
-(`Types`, `Enum`, `Properties`, `Items`, `AdditionalProperties`, `AdditionalPropertiesSchema`, `Exclusive`, `AtLeastOne`, `RequiredWhen`, `EnabledByDefault`) are
-meaningful only for handler properties: kurel parameters reject them at decode time, so unifying the
-type does not widen what a parameter accepts.
+(below).
 
 `EnabledByDefault` (published as `enabledByDefault`) makes an object property a feature: a group of
 settings that its boolean property `enabled` switches, with the field's value while `enabled` is not
@@ -576,8 +572,8 @@ can cause under the environment policy, and never the limit. Nothing reads it to
 a value. A handler states its bounds with `DeclareBounds`, over fragments it may share with other
 schemas. A property declares a class when a value at it alone can cause it: the properties that name a
 chart (`source.url`, `chart`, `version` of `helmtemplate`) declare none of the classes of the objects it
-renders, which sit on its `values` and `secretValues`. A kurel parameter and a model input refuse
-the key (go-kure/launcher#1580). A `kind: Trait` document refuses it too, and the schema the trait
+renders, which sit on its `values` and `secretValues`. An input of a package, a model or a trait
+refuses the key (go-kure/launcher#1580). A `kind: Trait` document refuses it too, and the schema the trait
 publishes carries the classes of the property that an input is the whole value of, derived at
 registration (go-kure/launcher#1922). A component definition declares the classes of the `podSpecs` and
 `markers` paths it lists on the top-level property that holds each path (go-kure/launcher#1818); the
@@ -589,15 +585,15 @@ the application's components, reads it and keeps no list of fields. A name of an
 generates, a Service's for example, carries no mark. A field that names a component carries the mark, and its
 description says "name of a component" (or "of the component", "of a sibling component") or "a component of
 the application". The transform reads it on a policy handler's schema: only at a marked string may a policy
-name a component lowering left only parts of (go-kure/launcher#2080). A kurel parameter refuses the key, and a
-model input refuses `componentRef: true` (go-kure/launcher#2167).
+name a component lowering left only parts of (go-kure/launcher#2080). An input of a package, a model or a
+trait refuses `componentRef: true` (go-kure/launcher#2167).
 
 `Derived` (published as `derived`) marks a property launcher computes from other input when it is left
 out, and says how in one sentence; `DerivedKind` (published as `derivedKind`) says whether it is the
 `name` of an object created for the component or any other computed `value`. A marked property can
 still be authored, and the authored value wins. Nothing reads either to accept or refuse a value. A
-handler states its marks with `DeclareDerived`. A kurel parameter and a model input refuse both
-keys (go-kure/launcher#1956).
+handler states its marks with `DeclareDerived`. An input of a package, a model or a trait refuses
+both keys (go-kure/launcher#1956).
 
 Full text: [Property schemas and contract metadata](/site/content/api-reference/oam/schemas-and-contract.md#property-schemas).
 

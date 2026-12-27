@@ -84,7 +84,7 @@ func TestHelmParity(t *testing.T) {
 func buildManifests(t *testing.T, appPath, profilePath string) string {
 	t.Helper()
 	var out, stderr bytes.Buffer
-	if err := buildInto(&out, &stderr, appPath, profilePath, ""); err != nil {
+	if err := buildInto(&out, &stderr, appPath, profilePath); err != nil {
 		t.Fatalf("kurel build %s: %v\nstderr: %s", appPath, err, stderr.String())
 	}
 	return out.String()

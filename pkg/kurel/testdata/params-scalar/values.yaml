@@ -1,2 +1,0 @@
-image: myregistry/app:v1.2.3
-replicas: 2

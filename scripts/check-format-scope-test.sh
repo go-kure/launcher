@@ -75,7 +75,6 @@ expect "validate.go under feat(traits)" 1 "pkg/oam/validate.go" $DEV pkg/oam/val
 expect "validate.go with no scope" 1 "feat: x" $DEV pkg/oam/validate.go 'feat: x'
 expect "types.go" 1 "pkg/oam/types.go" $DEV pkg/oam/types.go 'fix(oam): x'
 expect "parser.go" 1 "pkg/oam/parser.go" $DEV pkg/oam/parser.go 'chore: x'
-expect "package.go (kurel.yaml document)" 1 "pkg/oam/package.go" $DEV pkg/oam/package.go 'fix(oam): x'
 expect "profile.go (cluster.yaml document)" 1 "pkg/oam/profile.go" $DEV pkg/oam/profile.go 'fix(oam): x'
 expect "scope must lead the subject" 1 "docs: mention fix(format)" $DEV pkg/oam/validate.go 'docs: mention fix(format)'
 expect "scope on a type outside the changelog group" 1 "chore(format): x" $DEV pkg/oam/validate.go 'chore(format): x'
@@ -128,7 +127,6 @@ expect "Model document loader" 1 "pkg/oam/model/load.go" $DEV pkg/oam/model/load
 # The rest of pkg/oam/ was audited in go-kure/launcher#1367: every file that refuses an authored
 # document, or holds both such refusals and Go-API ones, counts.
 expect "transform" 1 "pkg/oam/transform.go" $DEV pkg/oam/transform.go 'fix(oam): x'
-expect "kurel.yaml parameter resolver" 1 "pkg/oam/resolver.go" $DEV pkg/oam/resolver.go 'fix(oam): x'
 expect "type ID grammar" 1 "pkg/oam/typeid.go" $DEV pkg/oam/typeid.go 'feat(oam): x'
 expect "type ID transformer" 1 "pkg/oam/typeid_transformer.go" $DEV pkg/oam/typeid_transformer.go 'fix(oam): x'
 expect "authored naming" 1 "pkg/oam/naming.go" $DEV pkg/oam/naming.go 'fix(oam): x'
@@ -136,7 +134,6 @@ expect "naming at lowering" 1 "pkg/oam/naming_lowering.go" $DEV pkg/oam/naming_l
 expect "network policy synthesis" 1 "pkg/oam/netpol_synthesis.go" $DEV pkg/oam/netpol_synthesis.go 'fix(oam): x'
 expect "authored object metadata" 1 "pkg/oam/object_metadata.go" $DEV pkg/oam/object_metadata.go 'fix(oam): x'
 expect "authored object name" 1 "pkg/oam/object_name.go" $DEV pkg/oam/object_name.go 'fix(oam): x'
-expect "flat schema documents" 1 "pkg/oam/flatschema.go" $DEV pkg/oam/flatschema.go 'fix(oam): x'
 expect "feature gates" 1 "pkg/oam/featuregates.go" $DEV pkg/oam/featuregates.go 'fix(oam): x'
 expect "Service name gate" 1 "pkg/oam/service_name_gate.go" $DEV pkg/oam/service_name_gate.go 'fix(oam): x'
 expect "ordering" 1 "pkg/oam/ordering.go" $DEV pkg/oam/ordering.go 'fix(oam): x'

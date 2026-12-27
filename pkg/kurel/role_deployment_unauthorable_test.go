@@ -26,7 +26,7 @@ spec:
 `)
 	profile := writeTempFile(t, dir, "cluster.yaml", testClusterYAML)
 	var out bytes.Buffer
-	err := buildInto(&out, &out, app, profile, "")
+	err := buildInto(&out, &out, app, profile)
 	if err == nil {
 		t.Fatalf("a document naming type role-deployment built:\n%s", out.String())
 	}

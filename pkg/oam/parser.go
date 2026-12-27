@@ -121,29 +121,6 @@ func MustParse(data []byte) *Application {
 	return app
 }
 
-// ParsePackage parses a kurel.yaml Package document in strict mode.
-// Unknown fields are rejected; the document is semantically validated before returning.
-// YAML decode failures return *errors.ParseError; semantic failures return *errors.ValidationError.
-func ParsePackage(data []byte) (*Package, error) {
-	var pkg Package
-
-	if err := NewAuthoredDecoder(data).Decode(&pkg); err != nil {
-		return nil, packageParseError(err)
-	}
-
-	if err := validatePackage(&pkg); err != nil {
-		return nil, err
-	}
-
-	return &pkg, nil
-}
-
-// packageParseError converts a yaml decode error into a ParseError for Package documents.
-// Parallel to yamlParseError but uses "Package" as the document kind.
-func packageParseError(err error) *errors.ParseError {
-	return errors.NewParseError("Package", "", errorLine(err), 0, err)
-}
-
 // yamlParseError converts a yaml decode error into a ParseError,
 // with the line that errorLine finds.
 func yamlParseError(err error) *errors.ParseError {

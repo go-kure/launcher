@@ -7,6 +7,6 @@ spec:
   - name: web
     type: webservice
     properties:
-      image: "${image}"
+      image: myregistry/app:v1.2.3
       port: 8080
-      replicas: ${replicas}
+      replicas: 2

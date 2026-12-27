@@ -3,9 +3,7 @@ package oam
 import (
 	"fmt"
 	"maps"
-	"math"
 	"slices"
-	"strconv"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -604,121 +602,6 @@ func validateClusterProfile(profile *ClusterProfile) error {
 	return validateClusterServes(profile.Spec)
 }
 
-// validParamTypes is the set of accepted ParameterDecl.Type values. An array or
-// object parameter is substituted as a whole YAML node (ResolveParameters); only
-// its shape is checked here, since a parameter cannot declare items/properties —
-// the consuming handler's schema validates the content after substitution.
-var validParamTypes = map[string]bool{
-	"string":  true,
-	"integer": true,
-	"boolean": true,
-	"array":   true,
-	"object":  true,
-}
-
-// validatePackage performs semantic validation on a parsed Package.
-func validatePackage(pkg *Package) error {
-	if pkg.APIVersion != SupportedAPIVersion {
-		return packageValidationError("apiVersion", fmt.Sprintf("unsupported apiVersion %q, expected %q",
-			pkg.APIVersion, SupportedAPIVersion))
-	}
-	if pkg.Kind != "Package" {
-		return packageValidationError("kind", fmt.Sprintf("expected kind Package, got %q", pkg.Kind))
-	}
-	if pkg.Metadata.Name == "" {
-		return packageValidationError("metadata.name", "metadata.name is required")
-	}
-
-	seenNames := make(map[string]bool, len(pkg.Spec.Parameters))
-	for i, p := range pkg.Spec.Parameters {
-		if p.Name == "" {
-			return packageValidationError("parameters", fmt.Sprintf("parameters[%d].name is required", i))
-		}
-		if seenNames[p.Name] {
-			return packageValidationError("parameters", fmt.Sprintf("duplicate parameter name %q", p.Name))
-		}
-		seenNames[p.Name] = true
-		if !validParamTypes[string(p.Type)] {
-			return packageValidationError("parameters", fmt.Sprintf(
-				"parameter %q has invalid type %q; supported types: string, integer, boolean, array, object", p.Name, p.Type))
-		}
-		if err := validateParamDefault(&p); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// validateParamDefault checks that a ParameterDecl.Default is compatible with
-// the declared Type. Defaults containing ${name} placeholder references are
-// deferred to build time (their referenced values are not yet known at parse
-// time); all other defaults are validated immediately. An array or object default
-// must be a YAML list or map; a string default for those types is refused, with or
-// without placeholders, rather than parsed as YAML.
-func validateParamDefault(p *ParameterDecl) error {
-	if p.Default == nil {
-		return nil
-	}
-	if p.Type == "array" || p.Type == "object" {
-		if err := checkStructuredShape(p.Default, string(p.Type)); err != nil {
-			return packageValidationError("parameters",
-				fmt.Sprintf("parameter %q has a default that %s", p.Name, err.Error()))
-		}
-		return nil
-	}
-	defStr, isStr := p.Default.(string)
-	if isStr {
-		if placeholderRE.MatchString(defStr) {
-			return nil // validated at build time when referenced params are known
-		}
-		switch string(p.Type) {
-		case "integer":
-			if _, err := strconv.Atoi(defStr); err != nil {
-				return packageValidationError("parameters",
-					fmt.Sprintf("parameter %q has default %q which is not a valid integer", p.Name, defStr))
-			}
-		case "boolean":
-			if _, err := strconv.ParseBool(defStr); err != nil {
-				return packageValidationError("parameters",
-					fmt.Sprintf("parameter %q has default %q which is not a valid boolean (use true or false)", p.Name, defStr))
-			}
-		}
-		return nil
-	}
-	// Non-string default: the Go type decoded by yaml.Unmarshal must match the declared type.
-	switch string(p.Type) {
-	case "integer":
-		if _, ok := IntegerValue(p.Default); ok {
-			break
-		}
-		switch tv := p.Default.(type) {
-		case float64:
-			if tv != math.Trunc(tv) {
-				return packageValidationError("parameters",
-					fmt.Sprintf("parameter %q has fractional default %g; integer parameters require whole numbers", p.Name, tv))
-			}
-			// An integral float64 IntegerValue refused is outside the int64 range.
-			return packageValidationError("parameters",
-				fmt.Sprintf("parameter %q has default %g outside the integer range", p.Name, tv))
-		default:
-			return packageValidationError("parameters",
-				fmt.Sprintf("parameter %q (type integer) has default of type %T; expected a whole number", p.Name, p.Default))
-		}
-	case "boolean":
-		if _, ok := p.Default.(bool); !ok {
-			return packageValidationError("parameters",
-				fmt.Sprintf("parameter %q (type boolean) has default of type %T; expected true or false", p.Name, p.Default))
-		}
-	case "string":
-		switch p.Default.(type) {
-		case map[string]any, map[any]any, []any:
-			return packageValidationError("parameters",
-				fmt.Sprintf("parameter %q (type string) has default of type %T; expected a scalar string value", p.Name, p.Default))
-		}
-	}
-	return nil
-}
-
 // oamValidationError creates a ValidationError with a custom message.
 func oamValidationError(field, message string) *errors.ValidationError {
 	return &errors.ValidationError{
@@ -740,14 +623,6 @@ func profileValidationError(field, message string) *errors.ValidationError {
 	return &errors.ValidationError{
 		Field:     field,
 		Component: "clusterprofile",
-		Message:   message,
-	}
-}
-
-func packageValidationError(field, message string) *errors.ValidationError {
-	return &errors.ValidationError{
-		Field:     field,
-		Component: "package",
 		Message:   message,
 	}
 }

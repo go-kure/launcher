@@ -4,10 +4,7 @@ import (
 	"bytes"
 	"io"
 	"os"
-	"path/filepath"
 	"testing"
-
-	"gopkg.in/yaml.v3"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
@@ -17,53 +14,28 @@ import (
 // buildBytes renders the application and profile files like `kurel build <app>
 // --profile <profile>` with a file pair and nothing else (no flag, no
 // package-local definitions or models directory). The build must succeed; it
-// returns stdout and stderr as one string. A values file, when given, resolves
-// the package's parameters.
-func buildBytes(t *testing.T, appPath, profilePath string, valuesPath ...string) string {
+// returns stdout and stderr as one string.
+func buildBytes(t *testing.T, appPath, profilePath string) string {
 	t.Helper()
 	var out bytes.Buffer
-	vp := ""
-	if len(valuesPath) > 0 {
-		vp = valuesPath[0]
-	}
-	if err := buildInto(&out, &out, appPath, profilePath, vp); err != nil {
+	if err := buildInto(&out, &out, appPath, profilePath); err != nil {
 		t.Fatalf("build %s: %v\n%s", appPath, err, out.String())
 	}
 	return out.String()
 }
 
 // buildInto is the part of `kurel build` that is not about flags or files: the
-// order is the command's (parameters, the transformer
-// with what launcher ships, parse, profile, Render). The directory of the
-// application may hold a kurel.yaml (resolved with valuesPath), and nothing
-// else that changes the registry.
-func buildInto(stdout, stderr io.Writer, appPath, profilePath, valuesPath string) error {
-	appDir := filepath.Dir(appPath)
+// order is the command's (the transformer with what launcher ships, parse,
+// profile, Render). A package metadata, when given, is that of the package the
+// application came from; its name and version set the plain labels.
+func buildInto(stdout, stderr io.Writer, appPath, profilePath string, from ...PackageMetadata) error {
 	appData, err := os.ReadFile(appPath)
 	if err != nil {
 		return errors.Wrapf(err, "reading application file %q", appPath)
 	}
-	var packageMeta oam.PackageMetadata
-	if kurelData, err := os.ReadFile(filepath.Join(appDir, "kurel.yaml")); err == nil {
-		pkg, err := oam.ParsePackage(kurelData)
-		if err != nil {
-			return errors.Wrap(err, "parsing the package file")
-		}
-		packageMeta = pkg.Metadata
-		supplied := map[string]any{}
-		if valuesPath != "" {
-			data, err := os.ReadFile(valuesPath)
-			if err != nil {
-				return errors.Wrapf(err, "reading values file %q", valuesPath)
-			}
-			if err := yaml.Unmarshal(data, &supplied); err != nil {
-				return errors.Wrapf(err, "parsing values file %q", valuesPath)
-			}
-		}
-		appData, err = oam.ResolveParameters(appData, pkg.Spec.Parameters, supplied)
-		if err != nil {
-			return errors.Wrap(err, "resolving parameters")
-		}
+	var packageMeta PackageMetadata
+	if len(from) > 0 {
+		packageMeta = from[0]
 	}
 
 	transformer := NewBuiltinTransformer()
@@ -103,10 +75,4 @@ func buildInto(stdout, stderr io.Writer, appPath, profilePath, valuesPath string
 	}
 	_, err = stdout.Write(res.YAML)
 	return err
-}
-
-// fileExists reports whether path names a file or directory.
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
 }

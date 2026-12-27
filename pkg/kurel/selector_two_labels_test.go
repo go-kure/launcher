@@ -261,16 +261,13 @@ func TestPlainLabels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	build := func(t *testing.T, descriptor string) []map[string]any {
+	build := func(t *testing.T, from ...PackageMetadata) []map[string]any {
 		t.Helper()
 		dir := t.TempDir()
 		appPath := writeTempFile(t, dir, "app.yaml", string(raw))
 		profilePath := writeTempFile(t, dir, "cluster.yaml", labelInvariantProfile)
-		if descriptor != "" {
-			writeTempFile(t, dir, "kurel.yaml", descriptor)
-		}
 		var out, errOut bytes.Buffer
-		if err := buildInto(&out, &errOut, appPath, profilePath, ""); err != nil {
+		if err := buildInto(&out, &errOut, appPath, profilePath, from...); err != nil {
 			t.Fatalf("build: %v\n%s", err, errOut.String())
 		}
 		return decodeObjects(t, out.String())
@@ -295,7 +292,7 @@ func TestPlainLabels(t *testing.T) {
 	onObjects["app.kubernetes.io/version"] = "1.2.3_4"
 	onObjects["app.kubernetes.io/managed-by"] = "kurel"
 
-	docs := build(t, "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Package\nmetadata:\n  name: storefront\n  version: v1.2.3+4\n")
+	docs := build(t, PackageMetadata{Name: "storefront", Version: "v1.2.3+4"})
 	for _, doc := range docs {
 		md, _ := doc["metadata"].(map[string]any)
 		if got := plain(md["labels"]); !maps.Equal(got, onObjects) {
@@ -313,7 +310,7 @@ func TestPlainLabels(t *testing.T) {
 		}
 	}
 
-	for _, doc := range build(t, "") {
+	for _, doc := range build(t) {
 		md, _ := doc["metadata"].(map[string]any)
 		if got := plain(md["labels"]); len(got) != 0 {
 			t.Errorf("%v of a bare application carries %v", doc["kind"], got)

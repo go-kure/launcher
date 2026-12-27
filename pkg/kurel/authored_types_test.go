@@ -63,7 +63,7 @@ spec:
 			profilePath := writeTempFile(t, dir, "cluster.yaml", testClusterYAML)
 
 			var out bytes.Buffer
-			err := buildInto(&out, &out, appPath, profilePath, "")
+			err := buildInto(&out, &out, appPath, profilePath)
 			if err == nil {
 				t.Fatalf("%s: %s built successfully; want a type error\noutput:\n%s", tc.key, tc.yamlVal, out.String())
 			}

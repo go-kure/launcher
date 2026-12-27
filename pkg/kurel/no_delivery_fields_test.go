@@ -165,11 +165,6 @@ func TestTransform_FixturesCarryNoDeliveryFields(t *testing.T) {
 	checked := 0
 	for _, appPath := range scenarios {
 		dir := filepath.Dir(appPath)
-		// A parameterized fixture needs its values resolved first; TestFixtures
-		// builds it, and its handlers are the ones the other fixtures cover.
-		if fileExists(filepath.Join(dir, "kurel.yaml")) {
-			continue
-		}
 		t.Run(filepath.Base(dir), func(t *testing.T) {
 			appData, err := os.ReadFile(appPath)
 			if err != nil {

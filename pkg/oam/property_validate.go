@@ -56,17 +56,6 @@ import (
 // which the parser does not have; kurel build calls it before the transform. A
 // caller that invokes Transform without it gets only the handlers' own reads,
 // which do not type-check every property.
-//
-// A kurel parameter supports only a flat subset of the vocabulary
-// (flatschema.go).
-// This file covers the full handler vocabulary. The two are kept apart on purpose:
-// merging them would either widen what the flat call site accepts or lose its
-// call-site-specific messages. It is also outside the null contract above, by the
-// scope sentence rather than by the vocabulary split: it reads a PRESENT null as a
-// type error ("expected string, got <nil>") where the contract would read it as
-// omission — loud rather than silent, so nothing is wrongly accepted, but it is a
-// divergence and it is tracked, with the missing switch default, as
-// go-kure/launcher#431.
 
 // validateProperties checks props against schema — a handler's top-level declared
 // property set — enforcing every Required field's presence and every present
@@ -975,8 +964,7 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (_ any
 			value = normalized
 			break
 		}
-		// No declared type: nothing to check beyond Enum below. Reachable for a
-		// schema built for a call site that leaves Type empty (flatschema.go).
+		// No declared type: nothing to check beyond Enum below.
 	case PropertyTypeString:
 		if !isStringValue(value) {
 			// A boolean or a number here is most often a string written

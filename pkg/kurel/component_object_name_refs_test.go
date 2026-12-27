@@ -28,7 +28,7 @@ func buildWithProfile(t *testing.T, appYAML, profile string) ([]map[string]any, 
 	profilePath := writeTempFile(t, dir, "cluster.yaml", profile)
 
 	var out, errOut bytes.Buffer
-	if err := buildInto(&out, &errOut, appPath, profilePath, ""); err != nil {
+	if err := buildInto(&out, &errOut, appPath, profilePath); err != nil {
 		return nil, err
 	}
 	var docs []map[string]any

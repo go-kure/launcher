@@ -77,7 +77,7 @@ func buildPVCDocsWithProfile(t *testing.T, appYAML, profileYAML string) ([]map[s
 	profilePath := writeTempFile(t, dir, "cluster.yaml", profileYAML)
 
 	var out, errOut bytes.Buffer
-	if err := buildInto(&out, &errOut, appPath, profilePath, ""); err != nil {
+	if err := buildInto(&out, &errOut, appPath, profilePath); err != nil {
 		return nil, errOut.String(), err
 	}
 	var docs []map[string]any

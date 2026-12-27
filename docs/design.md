@@ -51,22 +51,13 @@ The following code from kure moved to this repository as the starting point:
 
 ## 3. Core Concept: The Kurel Package
 
-> **Superseded for the package format** by [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md).
-> `kurel build` takes the new format; the `kurel.yaml` and `app.yaml` layout below is the earlier one.
-
-A **kurel package** is a bundle of OAM specs that can be instantiated with parameters. It represents a reusable, shareable application pattern — think "a web application with ingress, TLS, and external secret injection" as a single distributable unit.
+A **kurel package** is an application pattern that is built with values — think "a web application with ingress, TLS, and external secret injection" as a single distributable unit.
 
 ### 3.1 Package Contents
 
-```
-my-webservice/
-├── kurel.yaml          # Package metadata and parameter schema
-└── app.yaml            # Application template
-```
+A package is a directory with one `Package` document: its name and version, the inputs a person may set (`spec.inputs`) and the components it builds. `kurel init` writes one, with a values file and an empty profile. The format is specified in [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md).
 
-`kurel.yaml` is the package's public API — it declares the parameters (name, type, default, required) and the package version. `app.yaml` is a launcher Application document. The package author defines what can be varied; consumers fill in the values.
-
-The Application document uses `apiVersion: launcher.gokure.dev/v1alpha1`, kind `Application`. ClusterProfile documents (`cluster.yaml`) and Package documents (`kurel.yaml`) use the same API group and version. See `docs/oam/design-gvk.md` for the full GVK rationale.
+`Package` documents and ClusterProfile documents (`cluster.yaml`) use the same API group and version. See `docs/oam/design-gvk.md` for the full GVK rationale.
 
 ### 3.2 Two Parameter Sets
 
@@ -148,7 +139,7 @@ Launcher is a consumer of kure, not a component of it.
 | GitOps engine (FluxCD, ArgoCD) | kure (`pkg/stack/fluxcd`, `pkg/stack/argocd`) |
 | Kubernetes resource builders for CRD operators | kure (`pkg/kubernetes/certmanager`, etc.) |
 | OAM package format and runtime | launcher |
-| Parameter resolution | launcher (`pkg/oam`, `ResolveParameters`) |
+| Package loading and input evaluation | launcher (`pkg/kurel`) |
 | Post-generation patch application (standalone library, not part of the build pipeline) | launcher (`pkg/patch`) |
 | Two-set parameter model (platform + app) | launcher |
 | CLI tool | launcher |
@@ -190,7 +181,7 @@ Launcher does **not** use the following kure packages. This is by design, not an
 
 | Aspect | Helm | Launcher / Kurel |
 |---|---|---|
-| Package format | Go templates + values.yaml | OAM Application spec + typed parameters |
+| Package format | Go templates + values.yaml | `Package` document with typed inputs |
 | Platform vs app config | Single values.yaml (no separation) | Two explicit parameter sets |
 | Semantics | Arbitrary YAML generation | OAM components/traits (typed intent) |
 | Platform customization | Via values + conditional templates | Via platform profile (trait implementation resolution) |
@@ -222,7 +213,7 @@ Launcher defines its own OAM types under `launcher.gokure.dev/v1alpha1`. These a
 | Type | apiVersion | Purpose |
 |------|-----------|---------|
 | `Application` | `launcher.gokure.dev/v1alpha1` | Bundle of components + traits to deploy |
-| `Package` | `launcher.gokure.dev/v1alpha1` | Kurel package metadata and parameter schema |
+| `Package` | `launcher.gokure.dev/v1alpha1` | A kurel package: its inputs and components |
 | `ClusterProfile` | `launcher.gokure.dev/v1alpha1` | What the platform states about a cluster: served APIs, facts and classes |
 
 Launcher does **not** use `core.oam.dev/v1beta1`. That API group belongs to KubeVela's CRD-based runtime. Launcher is a compile-time tool with its own types.
@@ -240,9 +231,8 @@ PR go-kure/launcher#58 closed issues go-kure/launcher#36 (package spec), go-kure
 | API group and version | `launcher.gokure.dev/v1alpha1` for all native docs | `design-gvk.md` |
 | Parser strictness | Strict — unknown fields are a build error | `design-gvk.md` |
 | ClusterProfile format | `cluster.yaml` states `apis`, `facts` and `classes`; nothing else in it gives a trait or component a platform value | `design-cluster-profile.md` |
-| Parameter syntax | **Option A** — `${var}` placeholders; typed schema in `kurel.yaml` | `options-param-syntax.md` |
+| Package format | Superseded: a `Package` document with typed `spec.inputs` replaces Phase 0's `${var}` placeholders and deferred composition | `docs/kurel/design.md` |
 | Policy interface | **Option A** — typed accessor interface (23 methods) | `options-policy-interface.md` |
-| Package composition | **Deferred to Phase 2** — no optional sections in Phase 1 | `options-package-composition.md` |
 
 ### 9.1 Later Design Decisions
 
