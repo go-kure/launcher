@@ -403,12 +403,99 @@ func ValidateInputValues(schema map[string]PropertySchema, groups []ExclusiveGro
 		withoutValue(err)
 		return nil, locate(err, prefix, PropertyError{})
 	}
-	for key, value := range out {
-		if isNullValue(value) {
+	for _, key := range slices.Sorted(maps.Keys(out)) {
+		if err := checkIntegerRange(schema[key], out[key], prefix+"."+key); err != nil {
+			return nil, locate(err, prefix, PropertyError{})
+		}
+		if isNullValue(out[key]) {
 			delete(out, key)
 		}
 	}
 	return out, nil
+}
+
+// ValidateInputDefault holds value, the default a declaration states, to the types
+// of schema and to the 64-bit range of an integer, each value by the rule a
+// written one is held to. It does not ask what else a written value must be: a
+// default may stand outside its enum, and may hold keys its schema does not
+// declare and a null in a list. path is where the default stands. value is never
+// changed, and the refusal holds no part of it.
+func ValidateInputDefault(schema PropertySchema, value any, path string) error {
+	if err := checkIntegerRange(schema, value, path); err != nil {
+		return err
+	}
+	return checkDefaultTypes(schema, value, path)
+}
+
+// checkDefaultTypes holds value, and each value in it that schema declares, to
+// its type.
+func checkDefaultTypes(schema PropertySchema, value any, path string) error {
+	takes := func(t PropertyType) bool { return schema.Type == t || slices.Contains(schema.Types, t) }
+	if items, ok := asArrayValue(value); ok && takes(PropertyTypeArray) {
+		for i, item := range items {
+			if schema.Items == nil {
+				break
+			}
+			if err := checkDefaultTypes(*schema.Items, item, fmt.Sprintf("%s[%d]", path, i)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if object, ok := asObjectValue(value); ok && takes(PropertyTypeObject) {
+		for _, key := range slices.Sorted(maps.Keys(object)) {
+			field, declared := schema.Properties[key]
+			if !declared {
+				if schema.AdditionalPropertiesSchema == nil {
+					continue
+				}
+				field = *schema.AdditionalPropertiesSchema
+			}
+			if err := checkDefaultTypes(field, object[key], path+"."+key); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	schema.Enum, schema.Items, schema.Properties, schema.AdditionalPropertiesSchema = nil, nil, nil, nil
+	if _, err := validatePropertyValue(schema, value, path); err != nil {
+		withoutValue(err)
+		return err
+	}
+	return nil
+}
+
+// checkIntegerRange refuses a whole number that int64 does not hold, at any depth
+// of value where schema takes an integer and no number. Validation takes such a
+// float, and a text would then write it in its exponent form.
+func checkIntegerRange(schema PropertySchema, value any, path string) error {
+	takes := func(t PropertyType) bool { return schema.Type == t || slices.Contains(schema.Types, t) }
+	if takes(PropertyTypeInteger) && !takes(PropertyTypeNumber) && isIntegerValue(value) {
+		if _, ok := IntegerValue(value); !ok {
+			return propertyErrorf(PropertyErrorRange, path, "is a whole number outside the 64-bit range of an integer")
+		}
+	}
+	if items, ok := asArrayValue(value); ok && schema.Items != nil {
+		for i, item := range items {
+			if err := checkIntegerRange(*schema.Items, item, fmt.Sprintf("%s[%d]", path, i)); err != nil {
+				return err
+			}
+		}
+	}
+	object, _ := value.(map[string]any)
+	for _, key := range slices.Sorted(maps.Keys(object)) {
+		field, declared := schema.Properties[key]
+		if !declared {
+			if schema.AdditionalPropertiesSchema == nil {
+				continue
+			}
+			field = *schema.AdditionalPropertiesSchema
+		}
+		if err := checkIntegerRange(field, object[key], path+"."+key); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // validateAuthoredAgainst validates props against handler's schema, if handler
