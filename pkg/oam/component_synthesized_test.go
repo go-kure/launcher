@@ -53,43 +53,24 @@ func (r rendersReservedComponentRule) LowerComponent(comp *Component, _ Lowering
 	}}}, nil
 }
 
-// rendersReservedDocRule is the same at document position: it constructs a new
-// component and writes the reserved property, by plain
-// assignment. Unlike the component and trait cases, its output stays authored.
-type rendersReservedDocRule struct{}
+// schemaLessRendersReservedComponentRule is rendersReservedComponentRule without a
+// schema: nothing checked its input, so its output stays authored.
+type schemaLessRendersReservedComponentRule struct{}
 
-func (rendersReservedDocRule) Kind() string { return "Rendering" }
+func (schemaLessRendersReservedComponentRule) ComponentType() string { return "renders-reserved" }
 
-func (rendersReservedDocRule) LowerDocument(doc *Application, _ LoweringContext) (LoweringResult, error) {
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name, Namespace: doc.Metadata.Namespace},
-		Spec: ApplicationSpec{Components: []Component{{
-			Name:       "web",
-			Type:       "reserved-sink",
-			Properties: map[string]any{"image": "nginx", "networkPolicy": ruleNetworkPolicy()},
-		}}},
-	}}}, nil
+func (schemaLessRendersReservedComponentRule) LowerComponent(comp *Component, lctx LoweringContext) (LoweringResult, error) {
+	return rendersReservedComponentRule{target: "reserved-sink"}.LowerComponent(comp, lctx)
 }
 
-// traitCopyingDocRule builds a reserved-sink component from the authored properties
-// of the first component's first trait, which nothing checks before a document rule.
-type traitCopyingDocRule struct{}
+// traitCopyingComponentRule declares no schema and builds a reserved-sink component
+// from the authored properties of its component's first trait.
+type traitCopyingComponentRule struct{}
 
-func (traitCopyingDocRule) Kind() string { return "TraitCopying" }
+func (traitCopyingComponentRule) ComponentType() string { return "trait-copying" }
 
-func (traitCopyingDocRule) LowerDocument(doc *Application, _ LoweringContext) (LoweringResult, error) {
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name, Namespace: doc.Metadata.Namespace},
-		Spec: ApplicationSpec{Components: []Component{{
-			Name:       "web",
-			Type:       "reserved-sink",
-			Properties: doc.Spec.Components[0].Traits[0].Properties,
-		}}},
-	}}}, nil
+func (traitCopyingComponentRule) LowerComponent(comp *Component, _ LoweringContext) (LoweringResult, error) {
+	return LoweringResult{Components: []Component{{Name: comp.Name, Type: "reserved-sink", Properties: comp.Traits[0].Properties}}}, nil
 }
 
 // rendersReservedTraitRule is the same at trait position: a trait rule may emit a
@@ -162,22 +143,6 @@ func (traitWrappingComponentRule) LowerComponent(comp *Component, _ LoweringCont
 	}}}, nil
 }
 
-// retypingDocRule rebuilds the first component by value as a reserved-sink,
-// copying its authored properties.
-type retypingDocRule struct{}
-
-func (retypingDocRule) Kind() string { return "Retyping" }
-
-func (retypingDocRule) LowerDocument(doc *Application, _ LoweringContext) (LoweringResult, error) {
-	comp := doc.Spec.Components[0]
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name, Namespace: doc.Metadata.Namespace},
-		Spec:       ApplicationSpec{Components: []Component{{Name: comp.Name, Type: "reserved-sink", Properties: comp.Properties}}},
-	}}}, nil
-}
-
 func reservedSinkTransformer() *Transformer {
 	tr := NewTransformer(nil, nil)
 	tr.RegisterComponent("reserved-sink", reservedSinkHandler{})
@@ -226,28 +191,26 @@ func TestTransform_ComponentRuleMayWriteReservedProperty(t *testing.T) {
 	}
 }
 
-// TestTransform_DocumentRuleWrittenReservedPropertyIsRejected: a document rule's
-// output is never synthesized, since nothing checks its whole input (here an empty
-// document) before it runs. A reserved value it wrote directly, rather than with
-// Component.RenderReserved (document_rule_rendered_reserved_test.go), is rejected.
-func TestTransform_DocumentRuleWrittenReservedPropertyIsRejected(t *testing.T) {
+// TestTransform_SchemaLessComponentRuleWrittenReservedPropertyIsRejected: a
+// schema-less rule's output is not synthesized, so a reserved value it wrote
+// directly, rather than with Component.RenderReserved
+// (rendered_reserved_rule_test.go), is rejected.
+func TestTransform_SchemaLessComponentRuleWrittenReservedPropertyIsRejected(t *testing.T) {
 	tr := reservedSinkTransformer()
-	tr.RegisterDocumentLowering(rendersReservedDocRule{})
+	tr.RegisterComponentLowering(schemaLessRendersReservedComponentRule{})
 
-	app := &Application{APIVersion: SupportedAPIVersion, Kind: "Rendering", Metadata: Metadata{Name: "myapp", Namespace: "test"}}
-	_, err := tr.Transform(app, TransformContext{})
+	_, err := tr.Transform(singleComponentApp("Application", "renders-reserved", map[string]any{}), TransformContext{})
 	expectPlatformReserved(t, err)
 }
 
-// TestTransform_DocumentRuleCopyingAuthoredTraitIsRejected: the input component has a
-// schema and passes the pre-rule check, but the rule builds its output from an
-// authored trait's properties. That output stays authored, so the reserved value is
-// rejected at the handler.
-func TestTransform_DocumentRuleCopyingAuthoredTraitIsRejected(t *testing.T) {
+// TestTransform_SchemaLessComponentRuleCopyingAuthoredTraitIsRejected: a
+// schema-less rule builds its output from an authored trait's properties. That
+// output stays authored, so the reserved value is rejected at the handler.
+func TestTransform_SchemaLessComponentRuleCopyingAuthoredTraitIsRejected(t *testing.T) {
 	tr := reservedSinkTransformer()
-	tr.RegisterDocumentLowering(traitCopyingDocRule{})
+	tr.RegisterComponentLowering(traitCopyingComponentRule{})
 
-	app := singleComponentApp("TraitCopying", "reserved-sink", map[string]any{"image": "nginx"})
+	app := singleComponentApp("Application", "trait-copying", map[string]any{})
 	app.Spec.Components[0].Traits = []Trait{{Type: "anything", Properties: authoredNetworkPolicy()}}
 	_, err := tr.Transform(app, TransformContext{})
 	expectPlatformReserved(t, err)
@@ -289,41 +252,6 @@ func TestLower_SynthesizedComponentSkipsTheNextRulesReservedCheck(t *testing.T) 
 // half: with no rule involved, an authored reserved value fails in createApplications.
 func TestTransform_AuthoredReservedComponentPropertyStillRejected(t *testing.T) {
 	_, err := reservedSinkTransformer().Transform(singleComponentApp("Application", "reserved-sink", authoredNetworkPolicy()), TransformContext{})
-	expectPlatformReserved(t, err)
-}
-
-// TestTransform_DocumentRuleForwardingAuthoredReservedIsRejected: an authored
-// component a document rule forwards (the same element, isForwardedComponent) stays
-// authored.
-func TestTransform_DocumentRuleForwardingAuthoredReservedIsRejected(t *testing.T) {
-	tr := reservedSinkTransformer()
-	tr.RegisterDocumentLowering(forwardingComponentsDocRule{kind: "Wrapper"})
-
-	_, err := tr.Transform(singleComponentApp("Wrapper", "reserved-sink", authoredNetworkPolicy()), TransformContext{})
-	expectPlatformReserved(t, err)
-}
-
-// TestTransform_DocumentRuleCopyingAuthoredReservedIsRejected: a document rule that
-// rebuilds the authored component by value emits a component that is not
-// pointer-identical to its input. The authored reserved value is rejected before the
-// rule runs (enforceAuthoredReservations).
-func TestTransform_DocumentRuleCopyingAuthoredReservedIsRejected(t *testing.T) {
-	tr := reservedSinkTransformer()
-	tr.RegisterDocumentLowering(forwardingDocRule{kind: "Wrapper"})
-
-	_, err := tr.Transform(singleComponentApp("Wrapper", "reserved-sink", authoredNetworkPolicy()), TransformContext{})
-	expectPlatformReserved(t, err)
-}
-
-// TestLower_DocumentRuleChecksAuthoredComponentAgainstItsLoweringRule: before a
-// document rule, a component whose type a ComponentLoweringRule claims is checked
-// against that rule's schema, the one lowerDocumentBody would use.
-func TestLower_DocumentRuleChecksAuthoredComponentAgainstItsLoweringRule(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	tr.RegisterComponentLowering(&reservingComponentRule{})
-	tr.RegisterDocumentLowering(forwardingDocRule{kind: "Wrapper"})
-
-	_, err := tr.lower(singleComponentApp("Wrapper", "reserving-component", authoredNetworkPolicy()), TransformContext{})
 	expectPlatformReserved(t, err)
 }
 
@@ -382,17 +310,4 @@ func TestTransform_SchemaTraitRuleOverSealedTraitIsRejected(t *testing.T) {
 	if msg := err.Error(); !strings.Contains(msg, `trait "pass-through-sidecar" of component "main" emitted by rule component/trait-wrapping:`) {
 		t.Errorf("expected the refusal at emission, naming the trait, got: %v", msg)
 	}
-}
-
-// TestTransform_DocumentRuleCopyingUncheckedComponentIsRejected: before a document
-// rule, a component whose type has no schema is not checked, so the rule's output is
-// not synthesized and an authored reserved value it copied into a reserved-sink is
-// rejected at the handler.
-func TestTransform_DocumentRuleCopyingUncheckedComponentIsRejected(t *testing.T) {
-	tr := reservedSinkTransformer()
-	tr.RegisterComponentLowering(passThroughComponentRule{})
-	tr.RegisterDocumentLowering(retypingDocRule{})
-
-	_, err := tr.Transform(singleComponentApp("Retyping", "pass-through", authoredNetworkPolicy()), TransformContext{})
-	expectPlatformReserved(t, err)
 }

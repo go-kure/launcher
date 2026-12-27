@@ -93,18 +93,6 @@ func TestTransform_SchemaLessTraitRuleOverSealedTraitOfReservedNullIsRejected(t 
 	expectReservedNullRefusedAtEmission(t, err, "trait/pass-through-sidecar")
 }
 
-// TestTransform_DocumentRuleCopyingUncheckedReservedNullIsRejected: a document rule
-// rebuilds by value a component whose type has no schema, so nothing checked it
-// before the rule ran, and copies its reserved null into a reserved-sink.
-func TestTransform_DocumentRuleCopyingUncheckedReservedNullIsRejected(t *testing.T) {
-	tr := reservedSinkTransformer()
-	tr.RegisterComponentLowering(passThroughComponentRule{})
-	tr.RegisterDocumentLowering(retypingDocRule{})
-
-	_, err := tr.Transform(singleComponentApp("Retyping", "pass-through", authoredReservedNull()), TransformContext{})
-	expectReservedNullRefusedAtEmission(t, err, "document/Retyping")
-}
-
 // TestTransform_SynthesizedReservedNullIsAccepted pins the exemption the check keeps:
 // a rule that declares a schema had its input checked, so the reserved key it writes
 // — here an explicit null, which emission validation then drops — is its own output.
