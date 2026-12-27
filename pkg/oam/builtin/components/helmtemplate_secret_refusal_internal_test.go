@@ -143,6 +143,16 @@ func TestHelmTemplate_PolicyRefusalWithholdsSecretValues(t *testing.T) {
 		}
 	})
 
+	t.Run("a refused source address is withheld", func(t *testing.T) {
+		raw := "apiVersion: source.toolkit.fluxcd.io/v1\nkind: HelmRepository\nmetadata:\n  name: web\nspec:\n  url: https://TOKEN.example/charts\n"
+		cfg := secretTemplateFixture(t, nil, secret, tokenRender(raw))
+		err := cfg.ApplyPolicy(srRegistries())
+		assertWithholdsSensitive(t, err)
+		if want := srWithheld("helmtemplate", "HelmRepository", "policy"); err.Error() != want {
+			t.Errorf("err = %q, want %q", err, want)
+		}
+	})
+
 	t.Run("an untyped object's kind is not shown", func(t *testing.T) {
 		raw := "apiVersion: apps/TOKEN\nkind: Deployment\nmetadata:\n  name: TOKEN\n"
 		cfg := secretTemplateFixture(t, nil, secret, tokenRender(raw))

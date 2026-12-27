@@ -88,6 +88,12 @@ func renderedObjectRef(obj client.Object) string {
 // enforceRenderedObjectPolicy holds one rendered object to the policy an
 // authored workload is held to. An object of a kind not named here passes.
 //
+// A HelmRepository, OCIRepository, GitRepository, Bucket, HelmRelease or
+// ResourceSetInputProvider has its address held to the allowed registries by
+// the check of the component of its kind, and is refused in an API version that
+// component does not read while the policy lists a registry
+// (enforceRenderedFluxSource).
+//
 // A workload — a Pod, a PodTemplate, a ReplicationController, a Deployment,
 // StatefulSet, DaemonSet or ReplicaSet, a Job or CronJob — has its pod spec
 // checked by enforcePodGates (host namespaces, hostPath volumes, the
@@ -118,6 +124,9 @@ func renderedObjectRef(obj client.Object) string {
 // that is no list (refuseItemsOnNoList). The arm holds an object that reaches
 // the check any other way.
 func enforceRenderedObjectPolicy(obj client.Object, p oam.EnvironmentPolicy) error {
+	if err := enforceRenderedFluxSource(obj, p); err != nil {
+		return err
+	}
 	if err := enforceRenderedClaims(obj, p); err != nil {
 		return err
 	}
@@ -306,7 +315,10 @@ func isAutoscalerGVK(gvk schema.GroupVersionKind) bool {
 // policyReadsKind reports whether enforceRenderedObjectPolicy reads anything
 // from an object of gvk's group and kind, in any version: a workload, a claim
 // or a PersistentVolume (isWorkloadGVK), or a HorizontalPodAutoscaler
-// (isAutoscalerGVK). An object of any other kind passes that check unread. It
+// (isAutoscalerGVK). An object of any other kind passes that check unread,
+// except the Flux source kinds it reads under a list of allowed registries
+// alone (enforceRenderedFluxSource), which are not named here: the answer is the
+// same under every policy. It
 // is asked where an object of a kind is to be written and its content is not
 // at hand (enforceTargetManifest), and is made of the two predicates the check
 // itself uses; TestPolicyReadsKind_IsWhatTheRenderedObjectCheckReads holds it
