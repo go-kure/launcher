@@ -510,7 +510,9 @@ func TestLoweringResolveName_OmittedNamespaceIsDefault(t *testing.T) {
 	across := func(first, second string) error {
 		h := newLoweringHarness(nil)
 		one, two := h.lctx("db"), h.lctx("cache")
-		one.Origin.Namespace, two.Origin.Namespace = first, second
+		one.Origin = Origin{Document: "shop", Namespace: first}
+		two.Origin = Origin{Document: "stock", Namespace: second}
+		two.Document = &Application{Metadata: Metadata{Name: "stock"}}
 		if _, err := one.ResolveName("db", "pooler", spec); err != nil {
 			t.Fatalf("ResolveName: %v", err)
 		}
