@@ -2134,7 +2134,7 @@ Put these values in store "vault" before you apply:
 ```
 
 `kurel describe` takes `--name` and `-n`, as `build` does, with the same defaults where it has values.
-Without values, a mode that is not built yet, and without those flags, it prints the pattern with the
+Without values, a mode the command does not have yet, and without those flags, it prints the pattern with the
 placeholder left in: `apps/{namespace}/shop/db`.
 
 Rules:
@@ -2725,8 +2725,8 @@ whether a package can go to a given cluster.
 
 Of these commands, `build`, `validate`, `init` and `images` are built, and `describe` with `--values`,
 `--set` or `--defaults` (go-kure/launcher#2081). `--defaults` is the install with the package's
-defaults only. `describe` without one of the three is refused: the mode without values needs
-`Describe` (§11).
+defaults only. `describe` without one of the three is refused: the library call for the mode without
+values, `Describe` (§11), is built, and the command does not call it yet.
 
 Today `describe` prints the package and version, the install name and namespace, the platform file and
 the value sources; each component built, with its type, its name and the `when` and `forEach` of its
@@ -2836,7 +2836,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 28 | Traits | Exposure through a Gateway in mode `gateway` (HTTPRoute only) or `listenerSet` (ListenerSet, Certificate, HTTPRoute on the ListenerSet) (§5.1). | new |
 | 29 | Model engine | `components.<own id>` readable in a component's own traits (§3.5). | built in a package (go-kure/launcher#2073), `pkg/oam/model/order.go`; a model reads earlier entries only |
 | 30 | Profile | A kind that only an add-on acts on (`networking.k8s.io/v1/NetworkPolicy`) counts only with its exact `apis` entry, never through a class type, a `group` or a `group/version` entry; launcher keeps that list (§5.1, §5.4). The domain of a Gateway class: its only wildcard, or `preferred` (§5.1, §5.3). | new |
-| 31 | Command | `kurel describe` in two modes: without values (what is possible) and with values and a profile (what this install produces, and why) (§10). Both print what the library returns: `Describe`, or the report of `Build`. | with values: `pkg/cmd/kurel/describe.go`; without values: new |
+| 31 | Command | `kurel describe` in two modes: without values (what is possible) and with values and a profile (what this install produces, and why) (§10). Both print what the library returns: `Describe`, or the report of `Build`. | with values: `pkg/cmd/kurel/describe.go`; without values: `Describe` is built (`pkg/kurel`), the command does not call it yet |
 | 32 | Profile, build | `spec.networkPolicies: unenforced`; the five cases of §5.1 (synthesized omitted with a report line, authored an error, neither an error, both a profile error); `platform.hasAPI` false under `unenforced`. | new |
 | 33 | Profile, traits | `trafficFrom` on Gateway and IngressClass classes, replacing the trait setting `networkPolicy.trafficSources`; `discover` writes it (§5.1, §5.5); peers by `component: <id>` in the `networkpolicy` trait (§6.4). | `pkg/oam/builtin/traits/networkpolicy_auto.go` |
 | 34 | Model engine | `components.<id>` readable from locals; the implied order edge of a read, none from own traits or peers; the read-cycle error; the four guard places (§3.3, §3.5). | built in a package (go-kure/launcher#2073), `pkg/oam/model/order.go`, `pkg/kurel/order.go` |
