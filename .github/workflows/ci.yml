@@ -1540,8 +1540,9 @@ jobs:
   validate-manifests:
     name: validate-manifests
     runs-on: autops-kube-kure
-    # 20 min: the previous 10-minute job limit expired while building kurel (go-kure/launcher#1773)
-    timeout-minutes: 20
+    # 30 min: a 10-minute limit expired while building kurel (go-kure/launcher#1773),
+    # and a 20-minute one while validating on main on 2026-12-27
+    timeout-minutes: 30
     needs: [changes]
     if: (github.event_name != 'pull_request' && github.event_name != 'merge_group') || needs.changes.outputs.go == 'true'
     # Non-blocking for the first cycle: a flux-schema catalog gap (a real
