@@ -370,6 +370,9 @@ func TestResolve_FetchErrorKeepsCause(t *testing.T) {
 		t.Errorf("error = %q, want %q", err, want)
 	}
 
+	// The short timeout is for the slow server only: the next one answers, and a
+	// busy machine takes longer than that.
+	fetchTimeout = orig
 	badTrailer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		conn, buf, err := w.(http.Hijacker).Hijack()
 		if err != nil {
