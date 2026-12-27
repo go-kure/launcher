@@ -1974,6 +1974,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				result.Components[j].origin = &compOrigin
 				result.Components[j].emissions = emissions
 				result.Components[j].lineage = append(slices.Clip(comp.lineage), compName)
+				result.Components[j].tree = comp.tree
 				result.Components[j].ruleInput = compInput
 				result.Components[j].synthesized = inputChecked && !emitsAuthoredComponents(rule)
 				names[j] = result.Components[j].Name
@@ -2179,8 +2180,9 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				// group member it decorates must not join that group (stampSiblingGroups).
 				result.Components[j].siblingGroup = nil
 				// Nor is such a copy one of the pods of what its carrier was
-				// lowered from (partPods).
+				// lowered from: it begins a tree of its own (partPods).
 				result.Components[j].lineage = nil
+				result.Components[j].tree = &traitOrigin
 				if err := t.validateEmittedComponent(&result.Components[j]); err != nil {
 					return false, steps, atOrigin(err, traitOrigin)
 				}

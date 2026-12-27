@@ -2339,6 +2339,7 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			readers := fluxInputReaders(e, fluxMembers, entry.app, ctx.generatedSourceReaders)
 			resolved.selectors = ctx.selectorScope(app.Metadata.Name)
 			resolved.peers = ctx.peers
+			resolved.peers.tree = entry.component.tree
 			resolved.requiredSecrets = ctx.requiredSecrets
 			resolved.selectors.component = authoredComponent(entry.component)
 			resolved.selectors.entry = entry.component.selectors.entry

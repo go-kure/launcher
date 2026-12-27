@@ -732,9 +732,10 @@ writes on an entry means parts of that model (go-kure/launcher#2209):
 - A switched-off entry is left out of the peers with a warning, and a rule left
   with no peer is left out too. The policy still lists its direction.
 - Pods launcher cannot tell the labels of, beside pods it labels, are selected by
-  neither the peer nor the policy, as on a component. Where a part is a model and
-  such pods come from a second entry of that model, the part has two sets of
-  pods, so a policy on it is refused.
+  neither the peer nor the policy, except that the peer also carries the part's
+  declared endpoint selectors. Where a part is a model and such pods come from a
+  second entry of that model, the part has two sets of pods, so a policy on it is
+  refused.
 - A list the model computes that comes out empty is an empty `from` or `to`,
   which allows every source or destination, as a written one does.
 - Refused: a name that is no id of an entry of the model (the name of a
