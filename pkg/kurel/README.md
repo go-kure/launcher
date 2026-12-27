@@ -343,7 +343,9 @@ refusal after the expansion can quote what a property holds (go-kure/launcher#21
 
 ## Describing a package
 
-`Describe` says what a loaded package can do. It takes no values and runs no expression.
+`Describe` reads what a loaded package declares. It lists the choices, secrets and questions a build can meet; it
+does not say whether a build succeeds. Only a build is the authority. A `Refusal` is conditional: what a build says
+if it needs the thing. It takes no values and runs no expression.
 
 ```go
 d, err := kurel.Describe(ctx, kurel.DescribeInput{
@@ -359,26 +361,28 @@ the image inputs that have a default; the class inputs and class properties with
 the entries and traits under a `when` or a `forEach`; the secrets with their keys, Secret names and store
 keys; the platform questions; the documents of the package and their files; and the warnings. It uses the
 built-in handlers and the shipped types. It refuses a package whose inputs or own documents a build refuses,
-whose secret traits do not write their names as plain text, or whose expressions do not compile; it runs no
-`check` and no component's or trait's own checks, those of a secret's name included.
+whose secret traits do not write their names as plain text, or whose expressions do not compile, and with a `Name`
+one with a secret that makes no valid Secret name from it. It runs no `check` and no other check of a component or
+trait.
 
 - **Without a profile** no class is chosen and no question answered, and a secret has the key that a store
   with no pattern takes, `<name>/<secret>`. This differs from `Build`, to which no profile is the
   empty one.
-- **With a profile**, each alias has the class it gets, or why a build refuses it, the class's host names, and
-  for an `expose` trait on an Ingress the zones of the ClusterIssuer that signs for it. Each question has its
-  answer, or why a call of it fails. A secret has the default store and the key in it.
+- **With a profile**, each alias has the class it gets, or what a build says if it refuses it, the class's host
+  names, and for an `expose` trait on an Ingress the zones of the ClusterIssuer that signs for it. Each question
+  has its answer, or what a failing call says. A secret has the default store and the key in it.
 - **A class property** is listed where a component or trait writes it, where its type declares it in an object
-  that is there, an object that its default gives included, and inside an object that one expression writes.
-  One not written takes its declared default, as does one whose expression comes to nothing. An expression is
-  bounded in the three shapes of `model.Package.Possible`; any other is given with `Bounded` false and every
-  alias the property takes. Where an expression narrows the class types, such as a computed `classType`, there
-  is a choice for each type and one for all of them.
-- **A secret** that two traits declare differently has a `Refusal`, as a build has, where neither is optional
-  or under a `when` or a `forEach`.
-- **Not listed:** a class named by a plain string property, the class properties and images that a `Model`, a
-  `Trait` or a built-in uses inside itself, and anything of the policies and examples.
-- A package that `Describe` accepts can still fail to build: a condition is not judged and a value not checked.
+  that is there, and inside an object that one expression writes. An object that nothing writes is there where its
+  default gives it, and directly in `properties` where it declares fields and is not required, as a `Model`'s
+  settings group is. A property not written takes its declared default, as does one whose expression comes to
+  nothing. An expression is bounded in the three shapes of `model.Package.Possible`; any other is given with
+  `Bounded` false and every alias the property takes. A computed `classType` leaves both route types, so a choice
+  is the one among both.
+- **Not listed:** a class named by a plain string property; an alias that the default of an enclosing object gives
+  a field whose own `enum` does not allow it; the class properties and images that a `Model`, a `Trait` or a
+  built-in uses inside itself; and anything of the policies and examples.
+- A package that `Describe` accepts can still fail to build: a condition is not judged, a value is not checked,
+  and two declarations of one secret are not compared.
 
 ## Listing images
 

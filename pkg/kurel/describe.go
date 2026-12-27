@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"maps"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -84,20 +83,21 @@ type ClassUse struct {
 	// object holding it, or what the default of an input or of an object that is
 	// not written gives; "" where there is none.
 	Written string
-	// Aliases are the aliases it can come to: none where it is not written. A
-	// condition is not judged, so an alias that can never be taken can be among
-	// them.
+	// Aliases are the aliases it can come to: for an input those it allows, for
+	// a property those of what is written or of its declared default, none where
+	// there is neither. A condition is not judged, so an alias that can never be
+	// taken can be among them.
 	Aliases []string
 	// Bounded is false for an expression whose result is not read from its
 	// shape. Aliases is then every alias the place takes.
 	Bounded bool
 	// MayBeUnset says that it can be left without an alias, so that the
 	// cluster's default class is taken. Where Bounded is false it is true unless
-	// the property is required.
+	// the property is required or declares a default.
 	MayBeUnset bool
 	// Choices are, with a profile, what each alias gets, and then what no alias
-	// gets where MayBeUnset. It is nil without a profile. An alias has more than
-	// one where an expression narrows the class types: which, only a build knows.
+	// gets where MayBeUnset. It is nil without a profile. Where an expression
+	// writes `classType`, a choice is among both route types.
 	Choices []ClassChoice
 }
 
@@ -110,8 +110,8 @@ type ClassChoice struct {
 	Class, Kind string
 	// How says why that class is taken; "" where Refusal is set for the alias.
 	How oam.ClassHow
-	// Refusal is why a build refuses the alias, or why it finds no class where
-	// it needs one; "" otherwise. The other values of a trait are not checked
+	// Refusal is what a build says if it takes the alias and refuses it, or
+	// needs a class and finds none; "" otherwise. The other values of a trait are not checked
 	// against the class: compare host names with Hosts and CertificateZones.
 	Refusal string
 	// Hosts are the host names the class of a route accepts; nil where it states
@@ -145,8 +145,8 @@ type DescribedSecret struct {
 	// Uses are the traits that declare the secret. When is the trait's, or else
 	// its entry's; where both have one, Conditions lists both.
 	Uses []Condition
-	// Refusal is why a build refuses the secret: it finds no store for it, or
-	// declarations that are always there differ. "" otherwise.
+	// Refusal is what a build says if it needs the secret from a store and finds
+	// none for it; "" otherwise.
 	Refusal string
 }
 
@@ -163,8 +163,9 @@ type DescribedQuestion struct {
 	HasDefault bool
 	// Answer is, with a profile, what the platform says; nil without one.
 	Answer *PlatformQuestion
-	// Refusal is why a call fails: the platform cannot answer, or has no domain
-	// or fact and a call gives no default. "" otherwise, and without a profile.
+	// Refusal is what a build says if it makes the call and it fails: the
+	// platform cannot answer, or has no domain or fact and the call gives no
+	// default. "" otherwise, and without a profile.
 	Refusal string
 }
 
@@ -191,11 +192,12 @@ var needsClass = map[string]bool{
 	"ingress." + registry.LauncherDomain:     true,
 }
 
-// Describe says what a loaded package can do: its inputs, the classes it can ask
-// for, its secrets and what it asks the platform. It takes no values and runs no
-// expression, so it can describe a package that no build of a given cluster
-// accepts. It uses the built-in handlers and the shipped types, as Build does,
-// reads no file and fetches nothing. It does not check the policies or the
+// Describe reads what a loaded package declares and lists its inputs, and the
+// class choices, secrets and platform questions a build of it can meet. It does
+// not say whether a build succeeds: only a build is the authority, and a Refusal
+// is what a build says if it needs the thing. It takes no values and runs no
+// expression. It uses the built-in handlers and the shipped types, as Build
+// does, reads no file and fetches nothing. It does not check the policies or the
 // examples.
 func Describe(ctx context.Context, in DescribeInput) (*Description, error) {
 	if err := ctx.Err(); err != nil {
@@ -336,7 +338,7 @@ func (d *describer) classes() ([]ClassUse, error) {
 		// An item of a list and an entry of a map are there by being written.
 		entry := strings.HasSuffix(path, "[]") || strings.HasSuffix(path, ".*")
 		use := ClassUse{Input: path, Kinds: slices.Clone(s.Of), Written: written, Aliases: aliases, Bounded: true, MayBeUnset: unsettable(s) && !entry}
-		d.choose(&use, false, false, [][]string{use.Kinds})
+		d.choose(&use, false, false)
 		out = append(out, use)
 	}
 	for i, c := range d.in.Package.Spec.Components {
@@ -402,8 +404,9 @@ func (w *classWalk) node(path string, s oam.PropertySchema, v any) error {
 	case map[string]any:
 		keys := slices.Collect(maps.Keys(x))
 		for key, child := range s.Properties {
-			// An object that is not written is there where its default gives it.
-			if _, written := x[key]; !written && (child.Type == oam.PropertyTypeClass || child.Default != nil) {
+			// An object that is not written is there where its default gives it,
+			// and as omittedGroup says.
+			if _, written := x[key]; !written && (child.Type == oam.PropertyTypeClass || child.Default != nil || omittedGroup(path, child)) {
 				keys = append(keys, key)
 			}
 		}
@@ -416,6 +419,9 @@ func (w *classWalk) node(path string, s oam.PropertySchema, v any) error {
 			value := x[key]
 			if value == nil && child.Type != oam.PropertyTypeClass {
 				value = child.Default
+				if value == nil && omittedGroup(path, child) {
+					value = map[string]any{}
+				}
 			}
 			if err := w.node(strings.TrimPrefix(path+"."+key, "."), child, value); err != nil {
 				return err
@@ -436,6 +442,15 @@ func (w *classWalk) node(path string, s oam.PropertySchema, v any) error {
 		}
 	}
 	return nil
+}
+
+// omittedGroup tells whether the property declared as s, in the object at
+// parent, is there for a build although nothing writes it: an object with
+// declared fields and not required, directly in `properties`. A Model's input of
+// that shape is a settings group, and a postgresql component takes a class for
+// an unwritten `storage.class` in the same way.
+func omittedGroup(parent string, s oam.PropertySchema) bool {
+	return parent == "" && s.Type == oam.PropertyTypeObject && len(s.Properties) > 0 && !s.Required
 }
 
 // computed walks what s declares below path, which the expression text writes as
@@ -460,9 +475,6 @@ func (w *classWalk) computed(path string, s oam.PropertySchema, text string) err
 // use records the class property at path, declared as s, that holds v.
 func (w *classWalk) use(path string, s oam.PropertySchema, v any) error {
 	use := ClassUse{Component: w.component, Trait: w.trait, Property: path, Bounded: true}
-	// narrowed says that a property written as an expression narrows the class
-	// types, so that which of them it is only a build knows.
-	narrowed := false
 	if w.trait != "" {
 		// A narrowing property that an expression writes narrows nothing here.
 		written := maps.Clone(w.traitProperties)
@@ -473,11 +485,6 @@ func (w *classWalk) use(path string, s oam.PropertySchema, v any) error {
 		}
 		if kinds != nil {
 			s.Of = kinds
-		}
-		if len(written) < len(w.traitProperties) {
-			// A narrower refuses the expression itself where it reads it.
-			_, err := w.d.t.TraitClassTypes(w.trait, path, w.traitProperties)
-			narrowed = err != nil
 		}
 	}
 	all, err := oam.ClassSchemaAliases(s)
@@ -528,17 +535,7 @@ func (w *classWalk) use(path string, s oam.PropertySchema, v any) error {
 		}
 		use.MayBeUnset = false
 	}
-	kinds := [][]string{use.Kinds}
-	if narrowed {
-		// Each type alone, and all of them, as where the expression comes to
-		// nothing.
-		kinds = nil
-		for _, kind := range use.Kinds {
-			kinds = append(kinds, []string{kind})
-		}
-		kinds = append(kinds, use.Kinds)
-	}
-	w.d.choose(&use, w.expose, w.needsClass && path == "class", kinds)
+	w.d.choose(&use, w.expose, w.needsClass && path == "class")
 	w.uses = append(w.uses, use)
 	return nil
 }
@@ -550,8 +547,8 @@ func isExpression(v any) bool {
 
 // choose fills use.Choices where there is a profile. expose says that the place
 // is a property of an `expose` trait, needed that a build refuses it without a
-// class. Each of kinds is a set of class types that the place can ask.
-func (d *describer) choose(use *ClassUse, expose, needed bool, kinds [][]string) {
+// class.
+func (d *describer) choose(use *ClassUse, expose, needed bool) {
 	if d.in.Profile.Profile == nil {
 		return
 	}
@@ -560,14 +557,7 @@ func (d *describer) choose(use *ClassUse, expose, needed bool, kinds [][]string)
 		aliases = append(aliases, "")
 	}
 	for i, alias := range aliases {
-		for _, set := range kinds {
-			choice := d.choice(set, alias, i < len(use.Aliases), expose, needed)
-			if !slices.ContainsFunc(use.Choices, func(c ClassChoice) bool {
-				return c.Alias == choice.Alias && c.Class == choice.Class && c.Kind == choice.Kind && c.Refusal == choice.Refusal
-			}) {
-				use.Choices = append(use.Choices, choice)
-			}
-		}
+		use.Choices = append(use.Choices, d.choice(use.Kinds, alias, i < len(use.Aliases), expose, needed))
 	}
 }
 
@@ -627,9 +617,6 @@ func (d *describer) secrets(decls map[string]secretDecl) ([]DescribedSecret, err
 		}
 		required := d.declarations(&secret)
 		d.store(&secret, namespace, application)
-		if d.differing(name) {
-			secret.Refusal = "secrets." + name + ": declarations that are always there differ; every declaration of a secret is equal in all but env and file"
-		}
 		for _, key := range slices.Sorted(maps.Keys(required)) {
 			entry := oam.RequiredSecretKey{Key: key, Required: required[key]}
 			if secret.Store != "" {
@@ -668,64 +655,6 @@ func (d *describer) declarations(secret *DescribedSecret) map[string]bool {
 		}
 	}
 	return required
-}
-
-// differing tells whether two declarations of the secret name that are in every
-// build are written differently. One behind a condition, a list or an
-// expression, and one that is optional, so that values can leave it out, is left
-// to a build.
-func (d *describer) differing(name string) bool {
-	var first *declaration
-	for _, c := range d.in.Package.Spec.Components {
-		if c.When != "" || c.ForEach != nil {
-			continue
-		}
-		for _, trait := range c.Traits {
-			if trait.When != "" || !isSecretTrait(d.t, trait.Type) || trait.Properties["name"] != name {
-				continue
-			}
-			declared, ok := agreedPart(trait.Properties)
-			if !ok || trait.Properties["optional"] == true {
-				continue
-			}
-			if first == nil {
-				first = &declared
-			} else if !reflect.DeepEqual(*first, declared) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// declaration is what two declarations of one secret of a package have to agree
-// on beside `optional`: how a key is delivered is each trait's own, and the
-// order of the keys says nothing.
-type declaration struct {
-	description string
-	// keys tells for each key whether it is required.
-	keys map[string]bool
-}
-
-// agreedPart reads that from the properties of one secret trait; ok is false
-// where a part of it is an expression.
-func agreedPart(properties map[string]any) (declaration, bool) {
-	description, _ := properties["description"].(string)
-	entries, listed := properties["keys"].([]any)
-	if !listed || isExpression(description) {
-		return declaration{}, false
-	}
-	out := declaration{description: description, keys: map[string]bool{}}
-	for _, entry := range entries {
-		fields, _ := entry.(map[string]any)
-		key, plain := fields["key"].(string)
-		required, isBool := fields["required"].(bool)
-		if !plain || isExpression(key) || (fields["required"] != nil && !isBool) {
-			return declaration{}, false
-		}
-		out.keys[key] = required || !isBool
-	}
-	return out, true
 }
 
 // store says where secret lives: in the default store of the profile, as a build
