@@ -89,12 +89,10 @@ type Origin struct {
 	// "@<version>" when the rule also implements ContractDescriber (handler.go) and
 	// declares a non-empty ContractMetadata().Version (e.g. "trait/expose@v1"), unless
 	// the type already ends in it, as a model's `name@version` key does. label
-	// is "document"/"component"/"trait"/"policy" (the Position the rule occupies).
+	// is "component"/"trait"/"policy" (the Position the rule occupies).
 	// "" means the element was never itself the direct output of a lowering
 	// rule invocation — it is exactly as authored, or a descendant carried
-	// through untouched (e.g. a component forwarded verbatim by a document rule — see
-	// isForwardedComponent below for how that case is told apart from one the rule
-	// actually produced).
+	// through untouched (e.g. a trait a component rule forwards).
 	//
 	// Unlike every other field on Origin, Rule is DELIBERATELY NOT part of the
 	// "stamped once, copied verbatim" contract documented above: it is re-derived
@@ -208,15 +206,13 @@ func (o Origin) atComponentLevel() Origin {
 // Every call site passes string(PositionX) as label, so Origin.Rule and
 // LoweringStep.Rule stay in lockstep by construction.
 //
-// rule is `any` rather than one of the four lowering-rule interfaces
-// (DocumentLoweringRule, ComponentLoweringRule, TraitLoweringRule,
+// rule is `any` rather than one of the three lowering-rule interfaces
+// (ComponentLoweringRule, TraitLoweringRule,
 // PolicyLoweringRule) because they share no common type; the only
 // thing this function actually needs is the optional ContractDescriber assertion.
 //
 // A type name that already ends in "@<version>", as a configuration model's registry key
 // (`name@version`) does, takes no second suffix (go-kure/launcher#1871).
-//
-// isDocumentRuleIdentity reads the label back.
 func loweringRuleIdentity(label string, typeName string, rule any) string {
 	id := label + "/" + typeName
 	if cd, ok := rule.(ContractDescriber); ok {
@@ -225,13 +221,6 @@ func loweringRuleIdentity(label string, typeName string, rule any) string {
 		}
 	}
 	return id
-}
-
-// isDocumentRuleIdentity reports whether id, an Origin.Rule, names a
-// DocumentLoweringRule: the label loweringRuleIdentity gave it is
-// PositionDocument's.
-func isDocumentRuleIdentity(id string) bool {
-	return strings.HasPrefix(id, string(PositionDocument)+"/")
 }
 
 // sameAuthoredLocation reports whether o and other name the same AUTHORED location —
@@ -274,7 +263,6 @@ func identityDigest(identity string) string {
 // LoweringResult is what a rule returns. Which fields a rule may populate is
 // position-dependent — the engine enforces it (see loweringPositionRules):
 //
-//	document  -> Documents only
 //	component -> Components, Policies
 //	trait     -> Traits, Components, Policies
 //	policy    -> Policies only
@@ -282,21 +270,19 @@ func identityDigest(identity string) string {
 // An entirely empty result is an error: a registered rule that emits nothing is
 // indistinguishable from a deletion, which D2 does not permit.
 type LoweringResult struct {
-	Documents  []Application
 	Components []Component
 	Traits     []Trait
 	Policies   []ApplicationPolicy
 }
 
 func (r LoweringResult) empty() bool {
-	return len(r.Documents) == 0 && len(r.Components) == 0 && len(r.Traits) == 0 && len(r.Policies) == 0
+	return len(r.Components) == 0 && len(r.Traits) == 0 && len(r.Policies) == 0
 }
 
 // loweringPositionRules is which LoweringResult fields a rule at a given position may
 // populate. A field left at its zero value is always allowed; this map lists what is
 // alloweded to be *non-empty*.
-var loweringPositionRules = map[Position]struct{ documents, components, traits, policies bool }{
-	PositionDocument:  {documents: true},
+var loweringPositionRules = map[Position]struct{ components, traits, policies bool }{
 	PositionComponent: {components: true, policies: true},
 	PositionTrait:     {traits: true, components: true, policies: true},
 	PositionPolicy:    {policies: true},
@@ -304,15 +290,12 @@ var loweringPositionRules = map[Position]struct{ documents, components, traits, 
 
 // validatePositionResult refuses a rule's result that holds more than its position may
 // emit, or nothing. The error names no origin: the caller marks it with the element's
-// (atOrigin at component, trait and policy position; a document origin at document).
+// (atOrigin).
 func validatePositionResult(pos Position, result LoweringResult) error {
 	if result.empty() {
 		return errors.New("lowering rule emitted nothing (D2 does not permit deletion)")
 	}
 	allowed := loweringPositionRules[pos]
-	if len(result.Documents) > 0 && !allowed.documents {
-		return errors.Errorf("a %s-position rule may not emit Documents", pos)
-	}
 	if len(result.Components) > 0 && !allowed.components {
 		return errors.Errorf("a %s-position rule may not emit Components", pos)
 	}
@@ -331,11 +314,10 @@ func validatePositionResult(pos Position, result LoweringResult) error {
 // else — package state, the filesystem, the clock — that would violate the
 // information-closure rule.
 type LoweringContext struct {
-	// Document is the enclosing document as it stands at this round (for a
-	// DocumentLoweringRule, the same copy passed to LowerDocument). Read-only: a
+	// Document is the enclosing document as it stands at this round. Read-only: a
 	// rule must not mutate it or the element pointer it was handed.
 	Document *Application
-	// Component is the enclosing component; nil at document and policy position.
+	// Component is the enclosing component; nil at policy position.
 	Component *Component
 	// classes is TransformContext.Classes, read through DefaultStorageClass and
 	// ResolveClass.
@@ -660,16 +642,13 @@ func (n *NameAllocator) Reserve(name string, origin Origin) error {
 // Keyed on (namespace, name), like Reserve. Errors identify an identity only by a short
 // SHA-256 digest, never its text, so an identity may include sensitive inputs.
 //
-// Three constraints on the caller, none checked here. The element emitted under
+// Two constraints on the caller, neither checked here. The element emitted under
 // the claim must be of a terminal type, one no lowering rule claims: claims outlive
 // the round, so a lowerable element could be replaced under another name while a
 // later adopter still points at the claimed one. Adoption covers only the shared
 // element: the adopting rule still emits its own output for the element it lowers,
 // since the engine rejects an empty LoweringResult as a deletion (D2), so a rule
-// whose whole expansion is the shared element is outside this API's contract. And
-// the document check sees only the authored document: when a document rule fans one
-// authored document out into several documents, their elements share that Origin, so
-// adoption must not be relied on across them.
+// whose whole expansion is the shared element is outside this API's contract.
 func (n *NameAllocator) EmitOrAdopt(name, identity string, origin Origin) (adopted bool, err error) {
 	if identity == "" {
 		return false, errors.Errorf("lowering: %s claimed generated name %q with an empty content identity", origin, name)
@@ -747,24 +726,6 @@ func generatedName(base, suffix string) (string, error) {
 		return "", errors.Errorf("lowering: generated name %q is not a valid DNS-1123 subdomain: %s", name, strings.Join(errs, "; "))
 	}
 	return name, nil
-}
-
-// DocumentLoweringRule lowers a whole authored document whose YAML ALREADY fits
-// ApplicationSpec (types.go — Components and Policies, nothing else), so
-// ParseWithExtraTypes can decode it into *Application with KnownFields(true)
-// (parser.go) before any transform runs. Registered with RegisterDocumentLowering;
-// lowerDocumentOnce supplies a genuine *Application.
-//
-// Every component and trait the rule builds is checked as authored, since nothing
-// checks the whole document it reads. A PlatformReserved value it renders from
-// the Cluster Profile is written with Component.RenderReserved or
-// Trait.RenderReserved, which records it as the rule's output; written any other way,
-// it is refused.
-type DocumentLoweringRule interface {
-	// Kind is the authored kind this rule claims, e.g. "WebApplication". Never
-	// the terminal kind "Application".
-	Kind() string
-	LowerDocument(doc *Application, lctx LoweringContext) (LoweringResult, error)
 }
 
 // ComponentLoweringRule lowers a component in spec.components[].
@@ -878,8 +839,7 @@ type LoweringStep struct {
 // caller reads which one from the struct and never from the message. A policy that a
 // component or trait rule emitted keeps that component's or trait's origin, so its
 // refusal names that component or trait and leaves PolicyName empty. A refusal of the
-// document as a whole, and one at the document position, carry the document only
-// (Component and ComponentType empty). Origin.Rule is not set: Chain names the rules.
+// document as a whole carries the document only (Component and ComponentType empty). Origin.Rule is not set: Chain names the rules.
 type LoweringError struct {
 	Origin Origin
 	Chain  []LoweringStep
@@ -900,8 +860,8 @@ func (e *LoweringError) Unwrap() error { return e.Cause }
 // originError carries the authored origin of the element a rule's output was refused at,
 // from the site that found the refusal to runLowering, which lifts it into
 // LoweringError.Origin (loweringError). Its text is the origin and the cause, as the
-// message the sites printed before it, for a caller of lowerDocumentOnce or
-// lowerDocumentBody that prints the error itself.
+// message the sites printed before it, for a caller of lowerDocumentBody that
+// prints the error itself.
 type originError struct {
 	origin Origin
 	err    error
@@ -1014,24 +974,8 @@ func originNamesElement(origin Origin, doc *Application, ref elemRef) bool {
 
 // hasLoweringRules reports whether any lowering rule is registered on t.
 func (t *Transformer) hasLoweringRules() bool {
-	return len(t.docLoweringRules) > 0 || len(t.componentLoweringRules) > 0 ||
+	return len(t.componentLoweringRules) > 0 ||
 		len(t.traitLoweringRules) > 0 || len(t.policyLoweringRules) > 0
-}
-
-// RegisterDocumentLowering registers a document-position rule. Panics if kind is
-// empty, is the terminal kind, or is already registered.
-func (t *Transformer) RegisterDocumentLowering(r DocumentLoweringRule) {
-	kind := r.Kind()
-	if kind == "" {
-		panic("oam: document lowering rule may not claim an empty kind")
-	}
-	if kind == terminalDocumentKind {
-		panic("oam: document lowering rule may not claim the terminal kind " + terminalDocumentKind)
-	}
-	if _, exists := t.docLoweringRules[kind]; exists {
-		panic("oam: document lowering rule already registered for kind " + kind)
-	}
-	t.docLoweringRules[kind] = r
 }
 
 // RegisterComponentLowering registers a component-position lowering rule. Panics if
@@ -1115,7 +1059,6 @@ func (t *Transformer) RegisterPolicyLowering(r PolicyLoweringRule) {
 // validation pass (D4) checks the result against an EMPTY LowerableTypes, so a type
 // still present at that point is by definition a non-terminating rule.
 type LowerableTypes struct {
-	Kinds          []string
 	ComponentTypes []string
 	TraitTypes     []string
 	PolicyTypes    []string
@@ -1142,14 +1085,10 @@ type LowerableTypes struct {
 // that parse with ParseWithExtraTypes ahead of a transform that will use t to lower.
 func (t *Transformer) LowerableTypes() LowerableTypes {
 	lt := LowerableTypes{
-		Kinds:          make([]string, 0, len(t.docLoweringRules)),
 		ComponentTypes: make([]string, 0, len(t.componentLoweringRules)),
 		TraitTypes:     make([]string, 0, len(t.traitLoweringRules)),
 		PolicyTypes:    make([]string, 0, len(t.policyLoweringRules)),
 		identities:     t.snapshotIdentities(),
-	}
-	for k := range t.docLoweringRules {
-		lt.Kinds = append(lt.Kinds, k)
 	}
 	for k := range t.componentLoweringRules {
 		lt.ComponentTypes = append(lt.ComponentTypes, k)
@@ -1171,20 +1110,10 @@ func (t *Transformer) LowerableTypes() LowerableTypes {
 	return lt
 }
 
-// loweringDoc is one in-flight document inside a lowering run.
-type loweringDoc struct {
-	doc *Application
-
-	// origin is AUTHORED provenance, for error attribution only. Children
-	// inherit their parent's verbatim at any depth (see Origin) — an Origin is
-	// never re-derived from a synthesized element.
-	origin Origin
-}
-
 // runLowering is the fixpoint: t.lower calls it exactly once per Transform, so one
-// NameAllocator (D2), one expansion chain and one MaxLoweringDepth budget (D7) are
-// shared by every document the authored one expands into. seed must be non-empty.
-func (t *Transformer) runLowering(seed []loweringDoc, ctx TransformContext) ([]loweringDoc, error) {
+// NameAllocator (D2), one expansion chain and one MaxLoweringDepth budget (D7) hold
+// for the whole run.
+func (t *Transformer) runLowering(doc *Application, ctx TransformContext) (*Application, error) {
 	// A transform hands in its own allocator, which carries the Naming hook and
 	// goes on to hold the names resolved after lowering.
 	namer := ctx.nameClaims
@@ -1193,13 +1122,13 @@ func (t *Transformer) runLowering(seed []loweringDoc, ctx TransformContext) ([]l
 		namer.modelBuildTimeout = ctx.ModelBuildTimeout
 		namer.cancellation = ctx.Cancellation
 	}
+	// origin is AUTHORED provenance, for error attribution only (see Origin).
+	origin := Origin{Document: doc.Metadata.Name, DocumentKind: doc.Kind, Namespace: doc.Metadata.Namespace}
 	var chain []LoweringStep
-	cur := seed
-	culprit := seed[0].origin // first document still expanding in the latest round
 
 	for round := 0; ; round++ {
 		if round >= MaxLoweringDepth {
-			return nil, &LoweringError{Origin: culprit, Chain: chain, Cause: ErrLoweringDepthExceeded}
+			return nil, &LoweringError{Origin: origin, Chain: chain, Cause: ErrLoweringDepthExceeded}
 		}
 		if err := ctx.canceled(); err != nil {
 			return nil, err
@@ -1207,72 +1136,55 @@ func (t *Transformer) runLowering(seed []loweringDoc, ctx TransformContext) ([]l
 		// Every rule dispatched below this point belongs to this round — see the
 		// NameAllocator.round doc comment for why Reserve needs to know it.
 		namer.round = round
-		next := make([]loweringDoc, 0, len(cur))
 		changed := false
-		for _, d := range cur {
-			expanded, docChanged, steps, err := t.lowerDocumentOnce(d.doc, ctx, namer, round)
+		// A document of another kind is left as it is: validateSettled refuses it
+		// below, with an error that carries its origin.
+		if doc.Kind == terminalDocumentKind {
+			docChanged, steps, err := t.lowerDocumentBody(doc, ctx, namer, round)
 			chain = append(chain, steps...)
 			if err != nil {
-				// Attribute to the document whose expansion actually failed, never
-				// to one closure-captured root.
-				return nil, loweringError(d.origin, chain, err)
+				return nil, loweringError(origin, chain, err)
 			}
-			if docChanged {
-				if !changed {
-					culprit = d.origin
-				}
-				changed = true
-			}
-			for _, doc := range expanded {
-				if docChanged {
-					// A rule may emit a type by its declared identity, as an author may. The next
-					// round and the settled check dispatch on the registered name, so the emitted
-					// types are resolved to it here, as the authored ones are before round 0. A plain
-					// name a handler or rule is registered under stays as written.
-					resolved, ref, err := t.resolveEmittedAt(doc)
-					if err != nil {
-						// The refusal names the element whose type did not resolve, at the origin
-						// it was authored at. The resolver's text names the element too, so it
-						// keeps that prefix only where the origin names another element: the
-						// emitted one, whose own name the origin of its authored ancestor lacks.
-						origin := elementOrigin(doc, d.origin, ref)
-						if !originNamesElement(origin, doc, ref) {
-							err = refPrefixed(doc, ref, err)
-						}
-						return nil, loweringError(d.origin, chain, atOrigin(err, origin))
-					}
-					doc = resolved
-				}
-				next = append(next, loweringDoc{doc: doc, origin: d.origin})
-			}
+			changed = docChanged
 		}
-		cur = next
 		if !changed {
-			for _, d := range cur {
-				if ref, err := t.validateSettled(d.doc); err != nil {
-					if ref == (elemRef{}) {
-						// No element carries the failure: it is the document's.
-						return nil, &LoweringError{Origin: d.origin, Chain: chain, Cause: err}
-					}
-					return nil, loweringError(d.origin, chain, atOrigin(err, elementOrigin(d.doc, d.origin, ref)))
+			if ref, err := t.validateSettled(doc); err != nil {
+				if ref == (elemRef{}) {
+					// No element carries the failure: it is the document's.
+					return nil, &LoweringError{Origin: origin, Chain: chain, Cause: err}
 				}
+				return nil, loweringError(origin, chain, atOrigin(err, elementOrigin(doc, origin, ref)))
 			}
-			return cur, nil
+			return doc, nil
 		}
+		// A rule may emit a type by its declared identity, as an author may. The next
+		// round and the settled check dispatch on the registered name, so the emitted
+		// types are resolved to it here, as the authored ones are before round 0. A plain
+		// name a handler or rule is registered under stays as written.
+		resolved, ref, err := t.resolveEmittedAt(doc)
+		if err != nil {
+			// The refusal names the element whose type did not resolve, at the origin
+			// it was authored at. The resolver's text names the element too, so it
+			// keeps that prefix only where the origin names another element: the
+			// emitted one, whose own name the origin of its authored ancestor lacks.
+			at := elementOrigin(doc, origin, ref)
+			if !originNamesElement(at, doc, ref) {
+				err = refPrefixed(doc, ref, err)
+			}
+			return nil, loweringError(origin, chain, atOrigin(err, at))
+		}
+		doc = resolved
 	}
 }
 
-// validateSettled is D4's whole-document validation pass, applied to ONE settled
-// document so the caller can attribute a failure to that document's own authored
-// origin — a batched pass over every document returns the first failure with no index
-// into them, which is adequate only while every document shares one root origin.
+// validateSettled is D4's whole-document validation pass over the settled document.
 //
 // A failure of one component, trait or policy also returns the element, so the caller
 // attributes it to that element's authored origin. A failure no element carries (the API
 // version, kind, name or namespace of the document, no components) returns the zero ref
 // and stays the document's.
 //
-// The check runs against an empty LowerableTypes, so a document kind, Component Kind or
+// The check runs against an empty LowerableTypes, so a Component Kind or
 // Trait Kind that only a lowering rule claims, still present after the fixpoint settles,
 // is a non-terminating rule's leftover and is refused. What is terminal is accepted
 // through the custom sets built below: the Trait Kinds
@@ -1311,32 +1223,20 @@ func (t *Transformer) validateSettled(doc *Application) (elemRef, error) {
 	return validateWithExtraTypesAt(doc, customTraitTypes, customComponentTypes, customPolicyTypes, LowerableTypes{})
 }
 
-// lower runs the recursive fixpoint expansion over app (D1/D2): every round, every
-// current document's non-terminal kind, components, traits, and policies are lowered
-// once via their registered rule (if any); the loop repeats until a round changes
-// nothing. With no rules registered anywhere, lower returns []*Application{app}
-// unchanged — the SAME pointer, so no copy, no validation, and no allocation happen on
-// any path that never uses lowering (the bit-identity guarantee).
-func (t *Transformer) lower(app *Application, ctx TransformContext) ([]*Application, error) {
+// lower runs the recursive fixpoint expansion over app (D1/D2): every round, the
+// document's components, traits, and policies are lowered once via their registered
+// rule (if any); the loop repeats until a round changes nothing. With no rules
+// registered anywhere, lower returns app unchanged — the SAME pointer, so no copy, no
+// validation, and no allocation happen on any path that never uses lowering (the
+// bit-identity guarantee).
+func (t *Transformer) lower(app *Application, ctx TransformContext) (*Application, error) {
 	if !t.hasLoweringRules() {
-		return []*Application{app}, nil
+		return app, nil
 	}
 
 	appCopy := *app // shallow: never index-mutate a shared slice element; always rebuild via new slices
 	appCopy.Spec.Components = recordWritten(app.Spec.Components)
-	seed := []loweringDoc{{
-		doc:    &appCopy,
-		origin: Origin{Document: app.Metadata.Name, DocumentKind: app.Kind, Namespace: app.Metadata.Namespace},
-	}}
-	settled, err := t.runLowering(seed, ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]*Application, len(settled))
-	for i := range settled {
-		out[i] = settled[i].doc
-	}
-	return out, nil
+	return t.runLowering(&appCopy, ctx)
 }
 
 // recordWritten returns a copy of components in which each trait records the type
@@ -1354,184 +1254,6 @@ func recordWritten(components []Component) []Component {
 	return out
 }
 
-// lowerDocumentOnce performs ONE round's worth of lowering for a single document: if
-// its kind is non-terminal, it is replaced wholesale via its document rule (its
-// contents get their own turn next round); otherwise its components, their traits,
-// and its policies are each lowered once in place.
-func (t *Transformer) lowerDocumentOnce(doc *Application, ctx TransformContext, namer *NameAllocator, round int) ([]*Application, bool, []LoweringStep, error) {
-	if doc.Kind != terminalDocumentKind {
-		rule, ok := t.docLoweringRules[doc.Kind]
-		if !ok {
-			// No rule claims this kind. The whole-document validator (validate.go)
-			// is the backstop that rejects an unknown non-terminal kind with a
-			// proper, origin-carrying error; lower() itself passes it through.
-			return []*Application{doc}, false, nil, nil
-		}
-		origin, _ := doc.Origin()
-		if origin == (Origin{}) {
-			origin = Origin{Document: doc.Metadata.Name, DocumentKind: doc.Kind, Namespace: doc.Metadata.Namespace}
-		}
-		if err := t.enforceAuthoredReservations(doc, origin); err != nil {
-			return nil, false, nil, err
-		}
-		// The rule gets its own copy of doc: a new component slice whose traits are
-		// marked with where they came from (forwardableTraits), as the component-rule
-		// branch does, so a rule that rebuilds a component with a new Traits slice
-		// copied from the authored one still has those traits recognised as forwarded
-		// (go-kure/launcher#603). The copy also keeps a rule that writes through
-		// Spec.Components or a component's Traits from reaching the authored document.
-		input := documentRuleInput(doc)
-		// Snapshot the components the rule was handed BEFORE it ran: a rule that
-		// forwards one of them unchanged into its output (rather than constructing a
-		// fresh component) is forwarding its already-authored traits too, not
-		// synthesizing them — same reasoning as originalTraits below for the
-		// component-position case, extended to however many components the document
-		// rule forwards. Taken before LowerDocument, as this says; a rule must not
-		// mutate its input (LoweringContext.Document), so for a conforming rule the
-		// order is moot.
-		originalComponents := input.Spec.Components
-		// Same snapshot, for the identical reason, on the policy side (C1 finding on
-		// PR go-kure/launcher#283: the policy loop below stamped Rule unconditionally while the
-		// component loop already guarded against exactly this).
-		originalPolicies := input.Spec.Policies
-		lctx := ctx.loweringContext()
-		lctx.Document, lctx.Origin, lctx.Namer = input, origin, namer
-		result, err := rule.LowerDocument(input, lctx)
-		if err != nil {
-			return nil, false, nil, errors.Wrapf(err, "%s", origin)
-		}
-		if verr := validatePositionResult(PositionDocument, result); verr != nil {
-			return nil, false, nil, errors.Wrapf(verr, "%s", origin)
-		}
-		// Rule is re-derived here, not carried over from origin's own (possibly
-		// already-set) value — see Origin.Rule's doc comment. doc.Kind is still the
-		// PRE-lowering kind at this point (doc itself is untouched; the new documents
-		// live in result.Documents), so this correctly names the rule that just fired,
-		// not whatever rule (if any) produced the input doc.
-		origin.Rule = loweringRuleIdentity(string(PositionDocument), doc.Kind, rule)
-		// A document rule's output is authored (the component loop below), except a
-		// component it forwarded that was already synthesized and a reserved value it
-		// recorded with Component.RenderReserved or Trait.RenderReserved. Check the
-		// rest of every emitted document for reserved keys before
-		// validateEmittedDocument drops an explicit null from any of them. Traits the
-		// same way, before sealNestedTraitsInDocument validates them.
-		forwardedSynthesized := func(comp *Component) bool {
-			return comp.synthesized && isForwardedComponent(comp, originalComponents)
-		}
-		forwardedSynthesizedTrait := func(trait *Trait) bool {
-			if !trait.synthesized {
-				return false
-			}
-			for i := range originalComponents {
-				if isForwardedTrait(trait, originalComponents[i].Traits) {
-					return true
-				}
-			}
-			return false
-		}
-		for i := range result.Documents {
-			if err := t.enforceEmittedComponentReservations(result.Documents[i].Spec.Components, origin.Rule, forwardedSynthesized); err != nil {
-				return nil, false, nil, errors.Wrapf(err, "%s", origin)
-			}
-			if err := t.enforceEmittedTraitReservations(result.Documents[i].Spec.Components, nil, origin.Rule, forwardedSynthesizedTrait); err != nil {
-				return nil, false, nil, errors.Wrapf(err, "%s", origin)
-			}
-		}
-		emitted := make([]*Application, len(result.Documents))
-		names := make([]string, len(result.Documents))
-		for i := range result.Documents {
-			result.Documents[i].origin = &origin
-			emitted[i] = &result.Documents[i]
-			names[i] = result.Documents[i].Metadata.Name
-			if err := t.validateEmittedDocument(emitted[i]); err != nil {
-				return nil, false, nil, errors.Wrapf(err, "%s", origin)
-			}
-			for j := range result.Documents[i].Spec.Components {
-				comp := &result.Documents[i].Spec.Components[j]
-				// Round-11-batch-2 Codex finding (lowering.go:717 as reviewed): only
-				// the emitted Application itself was stamped above; its nested
-				// components and policies were left unstamped, falling through to
-				// lowerDocumentBody's fallback derivation a round later (or, for an
-				// already-terminal component/policy no later round ever touches,
-				// never stamped at all — Origin() would return false on the final
-				// settled output). Stamp explicitly here, the same treatment
-				// component/trait-position rule output already gets
-				// (result.Components[j].origin = &compOrigin below). Safe to do
-				// unconditionally for every field EXCEPT Rule: origin.Document/
-				// DocumentKind/Namespace are already the correct authored-root values
-				// (copied from doc.Origin() above, stable across any number of
-				// chained document-rule rounds), and a forwarded component's own
-				// Name/Type are unchanged by construction, so recomputing those here
-				// reproduces whatever value they would already carry. Rule is
-				// different: it names WHICH rule most recently PRODUCED the element
-				// (Origin.Rule's doc comment), and this document rule did not produce
-				// a component it merely forwarded verbatim from originalComponents —
-				// only a freshly synthesized component was actually output by it.
-				// isForwardedComponent mirrors isForwardedTrait's pointer-identity
-				// check just below (same false-negative tradeoff, documented there):
-				// a forwarded component keeps whatever Rule it already carried
-				// (possibly "", if never itself the direct output of an earlier
-				// rule) instead of being misattributed to this document rule.
-				compOrigin := Origin{Document: origin.Document, DocumentKind: origin.DocumentKind, Namespace: origin.Namespace, Component: comp.Name, ComponentType: comp.Type, Index: j, Position: PositionComponent, Rule: origin.Rule}
-				// The same check decides Component.synthesized: a forwarded component
-				// keeps whatever it already was; anything else is this rule's output
-				// and is authored. A document rule sees the whole document — trait and
-				// policy properties and metadata included — and nothing checks all of
-				// that before it runs, so its output is never synthesized: a by-value
-				// copy that carried the marker is reset, and every component it built
-				// is checked downstream as if a user wrote it. Only the reserved values
-				// the rule recorded (Component.rendered, kept here) are exempt, each
-				// while it holds the recorded value.
-				if isForwardedComponent(comp, originalComponents) {
-					if prior, ok := comp.Origin(); ok {
-						compOrigin.Rule = prior.Rule
-					} else {
-						compOrigin.Rule = ""
-					}
-				} else {
-					comp.synthesized = false
-					// A by-value copy keeps the input of the rule that emitted the
-					// original; this rule's output is rendered.
-					comp.ruleInput = nil
-				}
-				// Nor does a document rule form or carry a sibling group (stampSiblingGroups).
-				comp.siblingGroup = nil
-				comp.origin = &compOrigin
-				// The traits it built are never synthesized either, for the same reason.
-				if err := t.sealNestedTraitsInDocument(comp, compOrigin, originalComponents); err != nil {
-					return nil, false, nil, errors.Wrapf(err, "%s", origin)
-				}
-			}
-			for k := range result.Documents[i].Spec.Policies {
-				pol := &result.Documents[i].Spec.Policies[k]
-				// Same Rule-attribution guard as the component loop above (isForwardedComponent):
-				// a policy this document rule only forwarded verbatim from originalPolicies keeps
-				// whatever Rule it already carried instead of being misattributed to this rule.
-				polOrigin := Origin{Document: origin.Document, DocumentKind: origin.DocumentKind, Namespace: origin.Namespace, PolicyName: pol.Name, Index: k, Position: PositionPolicy, Rule: origin.Rule}
-				if isForwardedPolicy(pol, originalPolicies) {
-					if prior, ok := pol.Origin(); ok {
-						polOrigin.Rule = prior.Rule
-					} else {
-						polOrigin.Rule = ""
-					}
-				}
-				pol.origin = &polOrigin
-			}
-		}
-		for i := range result.Documents {
-			clearForwardingMarks(result.Documents[i].Spec.Components)
-		}
-		step := LoweringStep{Rule: origin.Rule, Position: PositionDocument, Round: round, From: doc.Metadata.Name, To: names}
-		return emitted, true, []LoweringStep{step}, nil
-	}
-
-	changed, steps, err := t.lowerDocumentBody(doc, ctx, namer, round)
-	if err != nil {
-		return nil, false, steps, err
-	}
-	return []*Application{doc}, changed, steps, nil
-}
-
 // lowerDocumentBody lowers, in place on doc, one round's worth of Component Kind
 // lowering (or else trait lowering on components left unmatched), and one round's
 // worth of policy lowering. Elements emitted this round are appended unprocessed —
@@ -1539,16 +1261,8 @@ func (t *Transformer) lowerDocumentOnce(doc *Application, ctx TransformContext, 
 // rule emitting another Composite Component) work.
 func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, namer *NameAllocator, round int) (bool, []LoweringStep, error) {
 	// Origin doctrine (see Origin): every element in this document inherits the
-	// document's AUTHORED provenance. Once a document-position rule has renamed a
-	// document, doc.Metadata.Name/doc.Kind hold a SYNTHESIZED identity while
-	// doc.Origin() still holds the authored one, so the per-element origins below
-	// are derived from the stamped value and fall back to the current identity only
-	// for a document the fixpoint has never stamped — the same fallback
-	// lowerDocumentOnce applies at document position.
-	docOrigin, _ := doc.Origin()
-	if docOrigin == (Origin{}) {
-		docOrigin = Origin{Document: doc.Metadata.Name, DocumentKind: doc.Kind, Namespace: doc.Metadata.Namespace}
-	}
+	// document's authored provenance.
+	docOrigin := Origin{Document: doc.Metadata.Name, DocumentKind: doc.Kind, Namespace: doc.Metadata.Namespace}
 
 	// Every component and trait no rule synthesized is checked for reserved keys
 	// before any rule of this round runs: a rule may emit an element whose properties
@@ -1558,8 +1272,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 	// The schema and the exemption are the ones the later checks use, so this
 	// refuses nothing they would accept, with one exception: an authored trait a
 	// component rule consumes instead of forwarding, which no later check sees. Its
-	// reserved key is an authored one all the same, as for a component a document
-	// rule drops (enforceAuthoredReservations).
+	// reserved key is an authored one all the same.
 	if err := t.enforceAuthoredReservations(doc, docOrigin); err != nil {
 		return false, nil, err
 	}
@@ -1731,7 +1444,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			clearForwardingMarks(result.Components)
 			// Only a component-position rule may emit a same-name sibling group: the
 			// one invocation is the group's boundary, so a name a different
-			// invocation, a trait or document rule, or an author repeats is still a
+			// invocation, a trait rule, or an author repeats is still a
 			// duplicate (validateComponent).
 			if err := t.stampSiblingGroups(result.Components); err != nil {
 				return false, steps, atOrigin(err, compOrigin)
@@ -2070,46 +1783,6 @@ func (t *Transformer) sealEmittedNestedTraits(comp *Component, parentOrigin Orig
 	})
 }
 
-// sealNestedTraitsInDocument is sealEmittedNestedTraits' document-position analogue
-// (round-9-batch-2 Codex finding, lowering.go:717): a DocumentLoweringRule emits a
-// whole *Application, potentially with several components, each potentially
-// forwarding traits from ANY of the original document's components (not just one) —
-// e.g. by reorganizing doc.Spec.Components across several output documents. A single
-// []Trait forwarded slice cannot express "forwarded from one of N original
-// components", so this checks pointer identity against every original component's
-// own Traits slice instead of one. A trait sealed here is never synthesized: a
-// document rule's output stays authored (see the component loop in lowerDocumentOnce),
-// and a reserved value the rule rendered into it is exempt only through its record
-// (Trait.RenderReserved), which sealing keeps.
-// A forwarded trait that carries no origin yet is stamped with its authored location:
-// the component it came from and its slot in that component's Traits. The next
-// round's fallback would derive it from the emitting component instead, which names
-// the wrong component when the rule moved the trait to another one, and the wrong
-// slot when the rule placed a trait of its own ahead of it. It stays unsealed, with an
-// empty Rule, like any authored trait.
-func (t *Transformer) sealNestedTraitsInDocument(comp *Component, parentOrigin Origin, originalComponents []Component) error {
-	return t.sealNestedTraits(comp, parentOrigin, false, func(trait *Trait) bool {
-		for i := range originalComponents {
-			src := &originalComponents[i]
-			k := forwardedIndex(trait, src.Traits)
-			if k < 0 {
-				continue
-			}
-			if trait.origin == nil {
-				authored, ok := src.Origin()
-				if !ok {
-					authored = Origin{Document: parentOrigin.Document, DocumentKind: parentOrigin.DocumentKind, Namespace: parentOrigin.Namespace, Component: src.Name, ComponentType: src.Type, Index: i, Position: PositionComponent}
-				}
-				authored = authored.atTrait(trait.Type, k)
-				authored.Rule = ""
-				trait.origin = &authored
-			}
-			return true
-		}
-		return false
-	})
-}
-
 // sealNestedTraits is the shared body: stamp origin and seal every trait in
 // comp.Traits that isForwarded reports false for — the "hard-coded by the emitting
 // rule, not forwarded from an authored input" traits sealEmittedNestedTraits' own doc
@@ -2240,23 +1913,6 @@ func TraitWithoutPodMetadata(trait Trait) Trait {
 	return trait
 }
 
-// documentRuleInput returns the copy of doc a document rule is handed: the same
-// document with a new component slice, each component's traits passed through
-// forwardableTraits. Properties maps and policies are shared with doc, not copied:
-// a by-value forwarded trait is recognised by its very properties map (sameMap), and
-// a rule must not mutate its input in any case (LoweringContext.Document).
-func documentRuleInput(doc *Application) *Application {
-	input := *doc
-	if doc.Spec.Components != nil {
-		input.Spec.Components = make([]Component, len(doc.Spec.Components))
-		for i, comp := range doc.Spec.Components {
-			comp.Traits = forwardableTraits(comp.Traits)
-			input.Spec.Components[i] = comp
-		}
-	}
-	return &input
-}
-
 // clearForwardingMarks drops the forwarding mark from every trait of comps once a
 // rule's whole output has been classified, so it never outlives the one rule
 // invocation it describes.
@@ -2279,11 +1935,10 @@ func sameMap(a, b map[string]any) bool {
 // synthesized whatever component it sits in, against the schema each would later be
 // checked against: a ComponentLoweringRule's or TraitLoweringRule's when one is
 // registered for its type (lowerDocumentBody's pre-rule checks), else its dispatchable
-// handler's (createApplications, applyTraits). It runs before a DocumentLoweringRule,
-// which may drop or retype an element and so take it out of reach of those later
-// checks. A type with no schema reserves nothing here, and an unknown type is the
-// validator's business. A document rule's output is authored either way
-// (lowerDocumentOnce) and is checked downstream too.
+// handler's (createApplications, applyTraits). It runs at the start of every lowering
+// round, before any rule, which may drop or retype an element and so take it out of
+// reach of those later checks. A type with no schema reserves nothing here, and an
+// unknown type is the validator's business.
 func (t *Transformer) enforceAuthoredReservations(doc *Application, docOrigin Origin) error {
 	for i := range doc.Spec.Components {
 		comp := &doc.Spec.Components[i]
@@ -2413,41 +2068,4 @@ func (t *Transformer) enforceEmittedTraitReservations(comps []Component, traits 
 		}
 	}
 	return nil
-}
-
-// isForwardedComponent is isForwardedTrait's component-position counterpart, used
-// only by lowerDocumentOnce's document-rule branch above: it reports whether comp is
-// literally one of the elements of original — i.e. the same Component struct
-// forwarded unchanged by a DocumentLoweringRule (e.g. via `Components:
-// doc.Spec.Components`, or a sub-slice of it that shares the same backing array),
-// rather than a new value the rule constructed. Pointer identity is deliberate,
-// matching isForwardedTrait's own tradeoff: a rule that builds a brand new slice by
-// copying an original component BY VALUE (e.g. appending into a freshly allocated
-// backing array) is treated as having synthesized a new component, not forwarded
-// one, even though the value is byte-for-byte unchanged — the same false-negative
-// isForwardedTrait already accepts, for the same reason (no risk of a false match
-// against a rule that legitimately constructs a new component equal to an authored
-// one).
-func isForwardedComponent(comp *Component, original []Component) bool {
-	for i := range original {
-		if comp == &original[i] {
-			return true
-		}
-	}
-	return false
-}
-
-// isForwardedPolicy is isForwardedComponent's policy-position counterpart, used only
-// by lowerDocumentOnce's document-rule branch above: it reports whether pol is
-// literally one of the elements of original — i.e. the same ApplicationPolicy struct
-// forwarded unchanged by a DocumentLoweringRule, rather than a new value the rule
-// constructed. Pointer identity is deliberate, matching isForwardedComponent's own
-// tradeoff and false-negative risk.
-func isForwardedPolicy(pol *ApplicationPolicy, original []ApplicationPolicy) bool {
-	for i := range original {
-		if pol == &original[i] {
-			return true
-		}
-	}
-	return false
 }

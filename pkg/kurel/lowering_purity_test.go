@@ -625,14 +625,14 @@ func TestLoweringPurity_RulesAreDeterministic(t *testing.T) {
 	}
 }
 
-// TestLoweringPurity_CoversEveryRule fails when a component, trait, document or
-// policy rule is registered on the built-in transformer that the checks above do
+// TestLoweringPurity_CoversEveryRule fails when a component, trait or policy
+// rule is registered on the built-in transformer that the checks above do
 // not run, and when a registered component or trait rule has no fixture to run
 // it on.
 func TestLoweringPurity_CoversEveryRule(t *testing.T) {
 	lt := NewBuiltinTransformer().LowerableTypes()
-	if len(lt.Kinds) != 0 || len(lt.PolicyTypes) != 0 {
-		t.Errorf("document kinds %v or policy types %v are lowered by a built-in rule: add them to the purity check", lt.Kinds, lt.PolicyTypes)
+	if len(lt.PolicyTypes) != 0 {
+		t.Errorf("policy types %v are lowered by a built-in rule: add them to the purity check", lt.PolicyTypes)
 	}
 	want := []string{}
 	for _, typ := range lt.ComponentTypes {

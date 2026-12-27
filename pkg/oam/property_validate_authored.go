@@ -165,26 +165,20 @@ func (t *Transformer) validateResolvedAuthored(app *Application) error {
 // reserved key; with several, Transform may meet another one first (an ordered
 // build applies traits group by group). With lowering rules registered, that is the check at the start of the
 // first lowering round (enforceAuthoredReservations, before any rule ran, so the
-// LoweringError carries no chain); a non-terminal kind no rule claims is passed over,
-// as lowerDocumentOnce passes it over. With none, it is createApplications' component
+// LoweringError carries no chain); a document of another kind is passed over, as
+// runLowering passes it over. With none, it is createApplications' component
 // check and then applyTraits' trait check, in that order, against the handlers they
 // dispatch to. Policies reserve nothing on either path.
 func (t *Transformer) enforceDocumentReservations(app *Application) error {
 	if t.hasLoweringRules() {
 		if app.Kind != terminalDocumentKind {
-			if _, ok := t.docLoweringRules[app.Kind]; !ok {
-				return nil
-			}
+			return nil
 		}
-		// lower seeds the LoweringError's origin from the metadata, while the round's
-		// own check names elements from the document's stamped origin when it has one.
-		seed := Origin{Document: app.Metadata.Name, DocumentKind: app.Kind, Namespace: app.Metadata.Namespace}
-		docOrigin, _ := app.Origin()
-		if docOrigin == (Origin{}) {
-			docOrigin = seed
-		}
-		if err := t.enforceAuthoredReservations(app, docOrigin); err != nil {
-			return loweringError(seed, nil, err)
+		// lower seeds the LoweringError's origin from the metadata, as the round's own
+		// check does.
+		origin := Origin{Document: app.Metadata.Name, DocumentKind: app.Kind, Namespace: app.Metadata.Namespace}
+		if err := t.enforceAuthoredReservations(app, origin); err != nil {
+			return loweringError(origin, nil, err)
 		}
 		return nil
 	}

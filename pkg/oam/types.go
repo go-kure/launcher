@@ -8,21 +8,6 @@ type Application struct {
 	Kind       string          `yaml:"kind"`
 	Metadata   Metadata        `yaml:"metadata"`
 	Spec       ApplicationSpec `yaml:"spec"`
-
-	// origin is the authored top-level document this element traces back to, set by
-	// the lowering engine (lowering.go) on every document it emits. Never encoded to
-	// or decoded from YAML (unexported; yaml.v3 ignores it in both directions), and
-	// nil for a document that was never touched by the fixpoint. See Origin.
-	origin *Origin
-}
-
-// Origin returns the element's authored provenance and whether the lowering engine
-// ever stamped one. A document parsed and never lowered returns (Origin{}, false).
-func (a Application) Origin() (Origin, bool) {
-	if a.origin == nil {
-		return Origin{}, false
-	}
-	return *a.origin, true
 }
 
 // Metadata contains standard Kubernetes-style metadata fields.
@@ -76,13 +61,9 @@ type Component struct {
 	// component or trait is itself synthesized; any other rule's output is checked as
 	// authored. A trait rule's output over a sealed trait that is not synthesized
 	// stays authored, schema or not: the check its schema runs there covers the
-	// trait's own reserved keys, not those of what the rule emits. A
-	// document rule's output is never synthesized, since nothing checks its whole
-	// input; a component it forwards (pointer-identical, isForwardedComponent) keeps
-	// the value it arrived with, and a reserved value it renders is exempt through
-	// rendered instead. What a user wrote is still checked before any rule can rewrite
-	// it: before a ComponentLoweringRule (lowerDocumentBody) and before a
-	// DocumentLoweringRule (enforceAuthoredReservations).
+	// trait's own reserved keys, not those of what the rule emits. What a user wrote
+	// is still checked before any rule can rewrite it (enforceAuthoredReservations,
+	// lowerDocumentBody).
 	synthesized bool
 	// emissions marks, outermost first, each rule invocation this component came
 	// out of beside another: a component rule that emitted more than one, and a
@@ -102,7 +83,7 @@ type Component struct {
 	// Properties (RenderReserved, rendered_reserved.go): a reserved key holding the
 	// recorded value at its own path is exempt from the D3 check even on a component
 	// that is not synthesized, and only while it holds that value. Per value, unlike
-	// synthesized, so a rule whose whole input nothing checked — a document rule —
+	// synthesized, so a rule whose whole input nothing checked — a schema-less one —
 	// can still render a reserved value without exempting what it copied. Never
 	// written in place, so a copy of the component keeps the record it was taken
 	// with. The engine never sets or clears it.
@@ -189,9 +170,7 @@ type Trait struct {
 	// D3 check on authored values (enforcePlatformReserved) does not apply to it.
 	// Any other trait — authored, forwarded, or sealed by a rule whose input was not
 	// checked — is checked by D3 before a schema-declaring TraitLoweringRule
-	// (lowerDocumentBody) and in applyTraits. Every trait a document rule builds is
-	// unsynthesized, since nothing checks the rule's whole input; a reserved value it
-	// renders is exempt through rendered instead. Only a sealed trait is ever
+	// (lowerDocumentBody) and in applyTraits. Only a sealed trait is ever
 	// synthesized.
 	synthesized bool
 	// rendered is Component.rendered for a trait (Trait.RenderReserved): a reserved

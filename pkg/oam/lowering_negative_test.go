@@ -304,7 +304,7 @@ func TestLower_ExactlyMaxRealExpansions_Settles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lower: a chain of exactly %d real expansions must settle, not exceed the depth budget: %v", wantRealExpansions, err)
 	}
-	if len(got) != 1 || len(got[0].Spec.Components) != 1 || got[0].Spec.Components[0].Type != "webservice" {
+	if len(got.Spec.Components) != 1 || got.Spec.Components[0].Type != "webservice" {
 		t.Fatalf("expected the chain to settle on a single webservice component, got: %+v", got)
 	}
 }

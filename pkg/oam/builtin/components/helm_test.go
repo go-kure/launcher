@@ -32,7 +32,7 @@ func lowerHelm(t *testing.T, lctx oam.LoweringContext, name string, props map[st
 	if err != nil {
 		t.Fatalf("LowerComponent(%s): %v", name, err)
 	}
-	if len(res.Documents) != 0 || len(res.Traits) != 0 || len(res.Policies) != 0 {
+	if len(res.Traits) != 0 || len(res.Policies) != 0 {
 		t.Fatalf("LowerComponent(%s) emitted more than components: %+v", name, res)
 	}
 	return res.Components

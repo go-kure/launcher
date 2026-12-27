@@ -244,17 +244,18 @@ func validateWithCustomTraits(app *Application, customTraitTypes map[string]bool
 }
 
 // validateWithExtraTypes is validateWithCustomTraits widened with a LowerableTypes
-// set (lowering.go): a kind, Component Kind, or Trait Kind claimed by a registered
+// set (lowering.go): a Component Kind or Trait Kind claimed by a registered
 // lowering rule passes validation even though it is absent from the strict allowlists
 // above, because the lowering fixpoint removes it before any handler ever sees it. An
 // empty LowerableTypes is exactly today's strict behavior — the two wrappers above are
 // unchanged in observable effect.
 //
 // The widening is per position and nothing else: a name in lowerable.ComponentTypes
-// admits that Component Kind only, never the same string used as a kind or a Trait
-// Kind. Every other rule (name syntax, duplicates, trait/component restrictions, the
-// at-least-one-component requirement) still applies to a document whose kind, or one of whose
-// Component, Trait or Policy Kinds, is admitted this way.
+// admits that Component Kind only, never the same string used as a Trait Kind. Every
+// other rule (name syntax, duplicates, trait/component restrictions, the
+// at-least-one-component requirement) still applies to a document one of whose
+// Component, Trait or Policy Kinds is admitted this way. The document's own kind is
+// Application, and nothing widens it.
 //
 // A Policy Kind is checked against validPolicyTypes the same way, widened by
 // lowerable.PolicyTypes and customPolicyTypes. Both are accepted in the same
@@ -298,7 +299,7 @@ func validateWithExtraTypesAt(app *Application, customTraitTypes map[string]bool
 			app.APIVersion, SupportedAPIVersion))
 	}
 
-	if app.Kind != "Application" && !slices.Contains(lowerable.Kinds, app.Kind) {
+	if app.Kind != terminalDocumentKind {
 		return elemRef{}, oamValidationError("kind", fmt.Sprintf("expected kind Application, got %q", app.Kind))
 	}
 

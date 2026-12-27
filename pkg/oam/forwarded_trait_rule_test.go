@@ -137,7 +137,7 @@ func TestLower_SharedForwardedTraitCopyStaysUnsealed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lower: %v", err)
 	}
-	comps := settled[0].Spec.Components
+	comps := settled.Spec.Components
 	if len(comps) != 2 {
 		t.Fatalf("settled components = %d, want 2", len(comps))
 	}

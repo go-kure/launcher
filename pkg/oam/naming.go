@@ -94,8 +94,7 @@ const (
 	// NameRoleWorkloadDeployment, NameRoleWorkloadService,
 	// NameRoleWorkloadServiceAccount, NameRoleWorkloadVolumeClaim,
 	// NameRolePostgresqlCluster,
-	// NameRolePostgresqlObjectStore). A component of a
-	// document a document rule returned is authored input.
+	// NameRolePostgresqlObjectStore).
 	NameRoleObject NameRole = "object"
 	// NameRoleHelmSource is a Flux source a lowering rule generates for the
 	// document as a whole: the helm rule's source for an inline `source`, and the
@@ -328,12 +327,7 @@ func classOfNameRole(role NameRole) (nameClass, nameSyntax, bool) {
 // launcher is about to use, and the name it uses when the hook declines.
 type NameRequest struct {
 	// Application is the name of the document being transformed, as it stands
-	// when the name is made. For a name made after lowering has settled, and for
-	// one a component, trait or policy lowering rule makes, that is the lowered
-	// name where a document lowering rule renamed the document: such a rule runs
-	// only on a document no document rule will change again. For a name a
-	// document lowering rule itself makes it is the name of the document that
-	// rule was given, which the rule, or a later one, may still change.
+	// when the name is made: the authored metadata.name.
 	Application string
 	// Component is the component the name belongs to. It is empty for a name the
 	// document as a whole owns: the bundle, a group, the NetworkPolicy

@@ -272,7 +272,7 @@ func lowerWithSharedSource(comp *Component, url string, lctx LoweringContext) (L
 	return LoweringResult{Components: []Component{leaf, src}}, nil
 }
 
-func lowerSharedSource(t *testing.T, urlA, urlB string) ([]*Application, error) {
+func lowerSharedSource(t *testing.T, urlA, urlB string) (*Application, error) {
 	t.Helper()
 	tr := NewTransformer(nil, nil)
 	tr.RegisterComponentLowering(sharedSourceRule{})
@@ -296,12 +296,9 @@ func TestLower_EmitOrAdopt_SharedSourceEmittedOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lower: %v", err)
 	}
-	if len(out) != 1 {
-		t.Fatalf("lower returned %d documents, want 1", len(out))
-	}
 	var names []string
 	sources := 0
-	for _, c := range out[0].Spec.Components {
+	for _, c := range out.Spec.Components {
 		names = append(names, c.Name)
 		if c.Name == "shared-source" {
 			sources++
@@ -348,12 +345,9 @@ func TestLower_EmitOrAdopt_StaggeredSiblingsAdopt(t *testing.T) {
 			if err != nil {
 				t.Fatalf("lower: %v", err)
 			}
-			if len(out) != 1 {
-				t.Fatalf("lower returned %d documents, want 1", len(out))
-			}
 			var names []string
 			sources := 0
-			for _, c := range out[0].Spec.Components {
+			for _, c := range out.Spec.Components {
 				names = append(names, c.Name)
 				if c.Name == "shared-source" {
 					sources++

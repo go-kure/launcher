@@ -80,7 +80,7 @@ func lowerWorkerMembers(t *testing.T, comp *oam.Component) []oam.Component {
 	if _, authored := comp.Properties["serviceAccountName"]; authored {
 		want = 1
 	}
-	if len(res.Components) != want || len(res.Policies) != 0 || len(res.Traits) != 0 || len(res.Documents) != 0 {
+	if len(res.Components) != want || len(res.Policies) != 0 || len(res.Traits) != 0 {
 		t.Fatalf("LowerComponent emitted %+v, want exactly %d components", res, want)
 	}
 	return res.Components
