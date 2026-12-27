@@ -37,8 +37,11 @@ type BuildResult struct {
 }
 
 // BuildReport says what a build decided, as data. No field is a copy of the
-// values given, but for whether a feature is on and the answer to a fact that
-// they state. A field
+// values given, but for whether a feature is on, the answer to a fact that
+// they state, and what a condition read (ConditionRead): a boolean, a number,
+// an `enum` value, a class alias or the answer to a platform question, which
+// for `platform.domain` and `platform.fact` is a text, and no other text. A
+// secret given as a number or a boolean is shown there. A field
 // that the package writes from an input can include that input's value: a name,
 // a secret's description, a class alias, a warning that quotes a property.
 // The When and ForEach of an entry are its expressions as the package writes
@@ -61,6 +64,10 @@ type BuildReport struct {
 	Components []BuiltComponent
 	// NotBuilt are the entries of the package that gave no component, by id.
 	NotBuilt []SkippedComponent
+	// Checks are the checks of the package, in document order. All of them
+	// held: a build with one that does not gives no report. The checks inside the
+	// package's own Model and Trait documents are not among them.
+	Checks []PassedCheck
 	// Classes is the class each class property got.
 	Classes []oam.ClassResolution
 	// Questions are what the expressions asked the platform, each once, by
@@ -99,10 +106,26 @@ type BuildReport struct {
 	Warnings []Warning
 }
 
-// BuiltComponent is one component of the built application, with the condition
-// and the list its entry of the package declares, "" for none. The value that
-// decided the condition is not part of them.
-type BuiltComponent struct{ ID, Name, Type, When, ForEach string }
+// BuiltComponent is one component of the built application.
+type BuiltComponent struct {
+	ID, Name, Type string
+	// When and ForEach are the condition and the list the entry declares, "" for
+	// none, and Reads is what they read.
+	When, ForEach string
+	Reads         []ConditionRead
+	// Traits are the traits of the entry that have a `when`, those left out too.
+	Traits []BuiltTrait
+}
+
+// The record of what decided a build, as pkg/oam/model makes it.
+type (
+	// ConditionRead is one thing a condition read, and how it prints.
+	ConditionRead = model.ConditionRead
+	// BuiltTrait is a trait with a `when`, added or left out.
+	BuiltTrait = model.DecidedTrait
+	// PassedCheck is a check of the package that held.
+	PassedCheck = model.PassedCheck
+)
 
 // BuiltFeature is a feature of the package and who decided whether it is on:
 // Source is the values file or the `--set` path that wrote its `enabled`, else
@@ -117,8 +140,11 @@ type BuiltFeature struct {
 type BuiltObject struct{ APIVersion, Kind, Name string }
 
 // SkippedComponent is an entry of the package that gave no component, with the
-// condition and the list it declares.
-type SkippedComponent struct{ ID, When, ForEach string }
+// condition and the list it declares and what they read.
+type SkippedComponent struct {
+	ID, When, ForEach string
+	Reads             []ConditionRead
+}
 
 // Build expands a package and builds it as a package build: what `kurel build`
 // writes for it, with a report of what was decided. It uses the built-in
@@ -207,6 +233,7 @@ func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
 		ValueSources:           valueSources(in.Values),
 		Features:               got.features,
 		NotBuilt:               notBuilt(in.Package.Spec.Components, got.ids),
+		Checks:                 got.decided.Checks,
 		Classes:                result.Classes,
 		Questions:              got.questions,
 		Objects:                applied,
@@ -219,10 +246,25 @@ func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
 		OmittedPeers:           got.omitted,
 		Warnings:               warnings,
 	}
+	// A component by its name, and an entry that gave none by its id.
+	decided := map[string]model.DecidedComponent{}
+	skipped := map[string][]ConditionRead{}
+	for _, d := range got.decided.Components {
+		if d.Name == "" {
+			skipped[d.ID] = d.Reads
+			continue
+		}
+		decided[d.Name] = d
+	}
+	for i := range report.NotBuilt {
+		report.NotBuilt[i].Reads = skipped[report.NotBuilt[i].ID]
+	}
 	for i, c := range got.application.Spec.Components {
 		declared := entryConditions(in.Package.Spec.Components, got.ids[i])
+		d := decided[c.Name]
 		report.Components = append(report.Components, BuiltComponent{
 			ID: got.ids[i], Name: c.Name, Type: c.Type, When: declared.When, ForEach: declared.ForEach,
+			Reads: d.Reads, Traits: d.Traits,
 		})
 	}
 	return &BuildResult{Objects: objects, YAML: yaml, Report: report}, nil

@@ -436,18 +436,31 @@ func (c *Compiled) publish(exp *expansion) ([]oam.OutputDecl, error) {
 // expandComponent builds the components of one entry and, for an entry that is read, binds its
 // outputs in sc.Components. have is the number of components the earlier entries gave.
 func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component, sc Scope, naming func(oam.NameRequest) (string, bool), componentName func(string) (string, error), have int) ([]oam.Component, error) {
+	// What the when and the forEach of the entry read, for the record.
+	var reads []ConditionRead
+	var into *[]ConditionRead
+	if sc.decided != nil {
+		into = &reads
+	}
+	// gaveNone records an entry that gives no component.
+	gaveNone := func() {
+		if sc.decided != nil {
+			sc.decided.Components = append(sc.decided.Components, DecidedComponent{ID: p.ID, Reads: reads})
+		}
+	}
 	if p.When != "" && !sc.ignoreWhen {
-		on, _, err := c.Eval(base+".when", sc)
+		on, err := c.decide(base+".when", sc, false, into)
 		if err != nil {
 			return nil, err
 		}
 		if b, _ := on.(bool); !b {
+			gaveNone()
 			return nil, nil
 		}
 	}
 	instances := []any{nil}
 	if p.ForEach != nil {
-		in, _, err := c.eval(base+".forEach.in", sc, true)
+		in, err := c.decide(base+".forEach.in", sc, true, into)
 		if err != nil {
 			return nil, err
 		}
@@ -515,6 +528,10 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 				return err
 			}
 		}
+		var traits []DecidedTrait
+		if sc.decided != nil {
+			is.decidedTraits = &traits
+		}
 		comp, err := c.buildComponent(base, p, is, beforeTraits)
 		if err != nil {
 			return nil, err
@@ -538,6 +555,12 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 			sc.published[p.ID] = publishedComponent{component: comp.Name, outs: outs}
 		}
 		comps = append(comps, comp)
+		if sc.decided != nil {
+			sc.decided.Components = append(sc.decided.Components, DecidedComponent{ID: p.ID, Name: comp.Name, Reads: reads, Traits: traits})
+		}
+	}
+	if len(comps) == 0 {
+		gaveNone()
 	}
 	return comps, nil
 }
@@ -622,12 +645,21 @@ func (c *Compiled) buildComponent(base string, mc Component, sc Scope, beforeTra
 	for j, t := range mc.Traits {
 		tbase := base + ".traits[" + strconv.Itoa(j) + "]"
 		if t.When != "" {
-			on, _, err := c.Eval(tbase+".when", sc)
+			var reads []ConditionRead
+			var into *[]ConditionRead
+			if sc.decidedTraits != nil {
+				into = &reads
+			}
+			on, err := c.decide(tbase+".when", sc, false, into)
 			if err != nil {
 				return comp, err
 			}
 			// A null reads as false, as the when of an entry does.
-			if b, _ := on.(bool); !b {
+			added, _ := on.(bool)
+			if sc.decidedTraits != nil {
+				*sc.decidedTraits = append(*sc.decidedTraits, DecidedTrait{Type: t.Type, Nth: nthTrait(mc.Traits, j), When: t.When, Added: added, Reads: reads})
+			}
+			if !added {
 				continue
 			}
 		}

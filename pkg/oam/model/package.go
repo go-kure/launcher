@@ -61,6 +61,9 @@ type PackageBuild struct {
 	// Secrets is the name of the Secret of each secret that has one in this
 	// build, by the secret's name.
 	Secrets map[string]string
+	// Decided, where set, takes what decided each condition and which checks
+	// passed. It holds that of a whole expansion only where Expand succeeds.
+	Decided *Decisions
 }
 
 // packageSelf is what `self` holds in a package beside its name, and the names of
@@ -68,6 +71,8 @@ type PackageBuild struct {
 type packageSelf struct {
 	name, version string
 	secrets       []string
+	// inputs are the declarations, which say how a read value prints.
+	inputs map[string]oam.PropertySchema
 }
 
 // CompilePackage checks d by the rules of a model's inputs, locals, checks and
@@ -129,7 +134,7 @@ func CompilePackage(d PackageDocument) (*Package, error) {
 		return nil, packageError(doc, err)
 	}
 	compiled.doc = doc
-	compiled.pkg = &packageSelf{name: d.Name, version: d.Version, secrets: slices.Sorted(maps.Keys(d.Secrets))}
+	compiled.pkg = &packageSelf{name: d.Name, version: d.Version, secrets: slices.Sorted(maps.Keys(d.Secrets)), inputs: d.Inputs}
 	var reads []fileRead
 	for _, path := range slices.Sorted(maps.Keys(compiled.sites)) {
 		reads = append(reads, compiled.sites[path].files...)
@@ -187,6 +192,7 @@ func (p *Package) Expand(ctx context.Context, tr *oam.Transformer, b PackageBuil
 		namespace: b.Namespace,
 		platform:  b.Platform,
 		secrets:   b.Secrets,
+		decided:   b.Decided,
 	}
 	exp, err := p.compiled.expand(tr, sc, nil, componentName)
 	if stopped := ctx.Err(); stopped != nil {

@@ -2734,7 +2734,8 @@ built, and names the package's documents, not the file of each input and compone
 With values `describe` prints the package and version, the install name and namespace, the platform file and
 the value sources; each feature of the package, on or off, with who decided it (the default, a values
 file or a `--set` path); each component built, with its type, its name and the `when` and `forEach` of its
-entry, and each entry not built, by `id`, with its `when` and `forEach`; the class of each class property
+entry and what they read, each entry's traits that have a `when`, added or left out, and each entry not
+built, by `id`, with its `when`, `forEach` and reads; the package's checks, all passed; the class of each class property
 and its rule; the
 platform questions with their answers, and who states a fact; the host names the routes answer on, by
 component; the Secrets or store keys to fill, each with the components that declare it; the
@@ -2748,8 +2749,10 @@ with the `secret` trait are listed. A route that another object writes, such as 
 component, names no host, and neither does a `grpcroute` or a `tlsroute` component: the hosts are those
 of `ingress` and `httproute` routes. A host is listed for the address a route takes: a canary Ingress takes none of
 its own, so its component has no row, and the default backend of an Ingress that also has rules adds no
-`every host name` row. The report does not hold the following either, so they are not printed: the
-checks, the value that decided a condition, the file a part came from, and preset paths. `build` prints
+`every host name` row. A read shows a boolean, a number, an `enum` value, a class alias or a platform
+answer, and any other text as `(text)`; a secret given as a number or a boolean is shown. The report does not
+hold the following, so they are not printed: the checks and conditions inside the package's `Model` and `Trait`
+documents, the file a part came from, and preset paths. `build` prints
 the Secrets or store keys to fill, the Secrets whose change restarts nothing and the warnings.
 
 ---
@@ -2795,7 +2798,8 @@ What a service can rely on:
 2. **`Expand` gives the same OAM Application.** A service that runs it through its own pipeline
    changes the objects only by its own settings. The refusals of §9 (network, Helm) belong to
    `Build`; such a service decides them for itself.
-3. **The report says what the build depended on:** every feature and who decided it, every platform
+3. **The report says what the build depended on:** every feature and who decided it, what each
+   condition of a component or trait read, every check passed, every platform
    question with its answer, every class property and the class it got (by `serves` or by fallback),
    every API kind needed, the host names of the routes (with the gaps of §10), every Secret or store key to fill with
    the components that declare it, every Secret whose change does not restart a workload that reads it, every preset path skipped,

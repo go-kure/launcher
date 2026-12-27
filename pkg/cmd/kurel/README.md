@@ -165,8 +165,11 @@ has nothing to say:
 - the package and its version, the install name and namespace, the platform file and the value sources;
 - `Features`: each feature of the package, `on` or `off`, and who decided it: `default`, the values file, or the
   `--set` path that wrote its `enabled`;
-- `Components`: each one built, by `id`, with its type, its name, and the `forEach` and `when` its entry
-  declares. `Not built`: the entries that gave none;
+- `Components`: each one built, by `id`, with its type, its name, the `forEach` and `when` its entry
+  declares and, after `because`, what they read. Under it each trait of the entry that has a `when`, `added` or
+  `left out`, the same way; `#2` says it is the entry's second trait of that type. `Not built`: the entries that
+  gave none;
+- `Checks`: the message of each of the package's `spec.checks`, all of which `passed`;
 - `Classes`: each class property, its API kind, the alias, the class it got and how (`serves`, `default`,
   `fallback`, `named` or `copyStorageClass`). A line that repeats an earlier one is left out;
 - `Platform questions`: what the package asked, the answer, and for a fact who states it;
@@ -182,8 +185,10 @@ has nothing to say:
   kinds and the objects by kind and name. The members of a `kind: List` in a `manifests` component are listed
   in place of the list.
 
-It does not print the checks, the value that decided a condition, the file a part came from, or preset paths:
-the build report does not hold them. A description, a condition, the answer to a fact, a feature's name or
+A value a condition read is shown for a boolean, a number, an `enum` value, a class alias and a platform answer;
+any other text prints as `(text)`, so a secret given as a number or a boolean is shown. It does not print the file
+a part came from, preset paths, or the checks and conditions inside the package's `Model` and `Trait` documents:
+the build report does not hold them. A description, a condition and what it read, a check's message, the answer to a fact, a feature's name or
 source, a host name, a component's name in `Hosts` or `read by`, an API kind, or an object's kind or name that
 holds a value the build writes into a Secret is left out, with the limit of `build`'s messages: a value that the package changes first or spells another
 way, as with an escape in a condition, is not recognised.

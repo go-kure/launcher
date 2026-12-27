@@ -77,6 +77,13 @@ type Scope struct {
 	// component and the outputs the Transformer answered, so the model can publish them.
 	published map[string]publishedComponent
 
+	// decided is where the expansion of a package records what decided what, nil
+	// to record nothing; decidedTraits takes the traits of the component being
+	// built, and asked the platform questions of one evaluation (decisions.go).
+	decided       *Decisions
+	decidedTraits *[]DecidedTrait
+	asked         *[]ConditionRead
+
 	// queryOutputs asks for the outputs of an entry's component. A rule sets it so that the query
 	// shares the run of the build (oam.Transformer.ComponentOutputsWithin); a direct Expand asks
 	// the Transformer on a run of its own.
@@ -137,6 +144,8 @@ type site struct {
 	// inputChains are, for a package, the reads below `inputs` of the site's
 	// expressions (scopeReads.inputs).
 	inputChains [][]string
+	// localReads are, for a package, the locals the site's expressions read.
+	localReads []string
 	// readsSelfName and readsOther are, for a package, set where an expression of
 	// the site reads `self.name`, and where it reads a local or another entry,
 	// whose value the text of the site does not say (hints.go).
@@ -601,6 +610,9 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 			s.files = append(s.files, reads...)
 			read := scopeReadsOf(ast.NativeRep().Expr())
 			s.inputChains = append(s.inputChains, read.inputs...)
+			for _, name := range read.locals {
+				s.localReads = appendNew(s.localReads, name)
+			}
 			s.readsOther = s.readsOther || len(read.locals) > 0 || len(read.components) > 0
 			s.readsSelfName = s.readsSelfName || readsIdent(ast, "self.name")
 			if s.single {
@@ -947,6 +959,7 @@ func (c *Compiled) eval(path string, sc Scope, keepNulls bool) (any, int64, erro
 	budget := newCompareBudget()
 	budget.filled = sc.filled
 	budget.platform = sc.platform
+	budget.asked = sc.asked
 	act[compareBudgetName] = budget
 	var cost int64
 	var text strings.Builder
