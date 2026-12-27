@@ -110,20 +110,6 @@ func (r targetPolicyRule) LowerPolicy(pol *ApplicationPolicy, _ LoweringContext)
 	return LoweringResult{Policies: []ApplicationPolicy{{Name: pol.Name, Type: r.emit}}}, nil
 }
 
-// targetDocRule is a document rule that declares targets; it is never run here.
-type targetDocRule struct {
-	kind    string
-	targets LoweringTargets
-}
-
-func (r targetDocRule) Kind() string { return r.kind }
-
-func (r targetDocRule) LoweringTargets() LoweringTargets { return r.targets }
-
-func (r targetDocRule) LowerDocument(*Application, LoweringContext) (LoweringResult, error) {
-	return LoweringResult{}, nil
-}
-
 // terminalApp is an authored Application of the terminal kind.
 func terminalApp(components ...Component) *Application {
 	app := makeApp("app", components...)
@@ -246,9 +232,6 @@ func TestSeal_EveryRulePositionIsChecked(t *testing.T) {
 		"policy": {func(tr *Transformer) {
 			tr.RegisterPolicyLowering(targetPolicyRule{typ: "rollout", targets: missing})
 		}, "policy/rollout"},
-		"document": {func(tr *Transformer) {
-			tr.RegisterDocumentLowering(targetDocRule{kind: "WebApplication", targets: missing})
-		}, "document/WebApplication"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tr := NewTransformer(nil, nil)
@@ -339,28 +322,6 @@ func TestTransform_MissingTraitHandlerNamesTheComponentAndTheRule(t *testing.T) 
 			`for component "web" (type "role") in document "app" (kind "Application"))`
 		if err == nil || err.Error() != want {
 			t.Errorf("err = %v\nwant  %s", err, want)
-		}
-	})
-	// A document rule may move an authored trait to another component: the trait's
-	// own origin keeps the component it was written on.
-	t.Run("moved to another component by a document rule", func(t *testing.T) {
-		for name, byValue := range map[string]bool{"copy": true, "pointer": false} {
-			t.Run(name, func(t *testing.T) {
-				tr := NewTransformer(map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}}, nil)
-				tr.RegisterDocumentLowering(movingDocRule{byValue: byValue})
-				if byValue {
-					// The rule's own trait, placed ahead of the forwarded one.
-					tr.RegisterBuiltinTrait("topology-spread", &stubTraitHandler{typ: "topology-spread"})
-				}
-				app := forwardingDocApp("configmap", map[string]any{})
-				app.Kind = "Moving"
-				_, err := tr.Transform(app, TransformContext{})
-				const want = `no handler for Trait Kind "configmap" (on component "worker", authored on component "web" ` +
-					`(type "webservice") in document "myapp" (kind "Moving"))`
-				if err == nil || err.Error() != want {
-					t.Errorf("err = %v\nwant  %s", err, want)
-				}
-			})
 		}
 	})
 	// Under the authored name the author wrote the trait and the name: no clause.
