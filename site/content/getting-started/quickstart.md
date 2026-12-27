@@ -76,8 +76,7 @@ source revision as this site.
 
 - [Write a package](write-a-package/) of your own, and
   [write a platform file](write-a-platform-file/) for your cluster.
-- [Install a package](install-a-package/): from somebody else's package to a running change on your
-  cluster.
+- [Install a package](install-a-package/) that somebody else wrote, and change it later.
 - Add traits (ingress, certificate, scaler) — see the [Trait Handlers](../api-reference/oam-traits/).
 - Explore component types — see the [Component Handlers](../api-reference/oam-components/).
 - Set the output order of components with a `dependency` policy — see the
