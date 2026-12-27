@@ -76,6 +76,18 @@ func TestInit_WritesWhereItLooked(t *testing.T) {
 	}
 }
 
+// "a/missing/.." is nothing until missing is made, and then it is a.
+func TestInit_RefusesWhatTheDirectoryTurnsOutToBe(t *testing.T) {
+	dir := writeFiles(t, map[string]string{"notes.md": "mine\n"})
+
+	_, _, err := run(t, "init", dir+"/missing/..", "--name", "hello.example.org")
+
+	requireError(t, err, "init writes into an empty directory")
+	if got := entries(t, dir); slices.Contains(got, "package.yaml") {
+		t.Errorf("files = %v", got)
+	}
+}
+
 // The commands init prints can be copied, whatever the directory is called.
 func TestInit_QuotesTheCommandsItPrints(t *testing.T) {
 	root := t.TempDir()
@@ -102,6 +114,18 @@ func TestInit_PrintsADashDirectoryAsAPath(t *testing.T) {
 	}
 
 	requireHolds(t, stderr, "kurel validate ./-demo\n", "kurel build ./-demo --values ./-demo/values.yaml\n")
+}
+
+// A shell reads more than a space: zsh takes a leading "=" for a command's path.
+func TestInit_QuotesAWordAShellWouldExpand(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	_, stderr, err := run(t, "init", "=demo", "--name", "hello.example.org")
+	if err != nil {
+		t.Fatalf("init: %v\n%s", err, stderr)
+	}
+
+	requireHolds(t, stderr, "kurel validate '=demo'\n", "kurel build '=demo' --values '=demo/values.yaml'\n")
 }
 
 // Hidden entries, such as those of a new repository, are no reason to refuse.

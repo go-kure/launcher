@@ -32,7 +32,10 @@ All launcher-native input files share a single API group and version:
 | `app.yaml` | `launcher.gokure.dev/v1alpha1` | `Application` |
 | `package.yaml` | `launcher.gokure.dev/v1alpha1` | `Package` |
 | `cluster.yaml` | `launcher.gokure.dev/v1alpha1` | `ClusterProfile` |
-| a `*.yaml` of a package directory, by this kind | `launcher.gokure.dev/v1alpha1` | `Model` |
+| a model file of a package directory | `launcher.gokure.dev/v1alpha1` | `Model` |
+
+A package directory's `.yaml`, `.yml` and `.json` documents are told apart by their `kind`, not by
+their file name; the names above are the usual ones.
 
 These documents form one coherent API family. They are not split across groups or
 versions because they belong to the same ownership and lifecycle domain:
