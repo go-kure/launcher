@@ -48,20 +48,20 @@ To write the two files they are used in, start with
 [Write a package](https://github.com/go-kure/launcher/blob/main/site/content/getting-started/write-a-package.md)
 and
 [Write a platform file](https://github.com/go-kure/launcher/blob/main/site/content/getting-started/write-a-platform-file.md).
-Every word is built unless its row says "not built".
+Every word is built unless its row says "not built" or "partly".
 
 | Term | What it is | In a document | Implemented by |
 |---|---|---|---|
 | Package | One application, ready to build: a `Package` document plus the models and data files it uses. | `kind: Package` | `pkg/kurel/package.go` |
 | Package part | A document that holds some sections of the `Package` spec, so a large package can be split into files. | `kind: PackagePart` | not built |
-| Packed package | The whole package as one YAML stream. | one file | not built |
+| Packed package | The whole package as one YAML stream. | one file | partly: a build reads it (`pkg/kurel/load.go`); `kurel pack` and `unpack` are not built |
 | Cluster Profile | The document that says what one cluster offers. A platform file is a file that holds one. | `kind: ClusterProfile` | `pkg/oam/profile.go` |
 | Served API | An API group, version or kind the cluster accepts and acts on. | `cert-manager.io/v1` | `pkg/oam/profile.go` |
 | Class | One real instance on the cluster, named by its real name, whose type is a full API kind (`group/version/Kind`). | `nvme-local`, a `storage.k8s.io/v1/StorageClass` | `pkg/oam/profile.go` |
 | Alias | A word from launcher's fixed list that a package or a value writes instead of a real class name. | `fast`, `public` | `pkg/oam/vocabulary.go` |
 | Class property | A trait property, a model property or a package input, of the type `class`, with the API kinds it takes (`of`). | `type: class` | `pkg/oam/class.go` |
 | Cluster fact | Something true of the cluster that no object can tell. | `clusterName` | `pkg/oam/vocabulary.go` |
-| Domain | A host name, or a `*.` wildcard, that a Gateway class accepts and an issuer class can prove. | `*.apps.example.com` | `pkg/oam/profile_questions.go` |
+| Domain | A host name, or a `*.` wildcard, that a Gateway class accepts and an issuer class can prove. | `*.apps.example.com` | `pkg/oam/profile_classes.go` (the checks); `pkg/oam/profile_questions.go` (`platform.domain`, which reads the route class only) |
 | Feature | A settings group that can be switched on or off. | `enabledByDefault`, `enabled` | `pkg/oam/model/feature.go` |
 | Preset, preset group | A named set of values the package ships; a group of presets of which the user picks at most one. | the value `presets` | not built |
 | Input, Values | A typed parameter a package or model declares; the plain data a user gives for the inputs. | `spec.inputs` | `pkg/kurel/values.go` |

@@ -6,13 +6,13 @@ weight: 5
 A platform file says what one cluster offers. It holds one `ClusterProfile`. A package says what
 it needs; the platform file says what that is on this cluster.
 
-Building a package is a **published prerelease**, from `v0.2.0-beta.29` on (see the
-[status words](../../#status-words)). The [install page](install/) shows how to get `kurel`.
+Building a package is a **published prerelease** (see the [status words](../../#status-words)).
+Use `kurel` from `v0.2.0-beta.29` or later; the [install page](install/) shows how to get it.
 
 ## The package this page uses
 
-This is the package that [Write a package](write-a-package/) ends with. Save it as
-`hello/package.yaml`.
+This page uses the package that [Write a package](write-a-package/) ends with. If you followed
+that page, keep your files. If not, save this as `hello/package.yaml`, the only file in `hello`.
 
 ```yaml {check="build" profile="examples/cluster-profiles/getting-started.yaml"}
 apiVersion: launcher.gokure.dev/v1alpha1
@@ -116,7 +116,7 @@ kurel build hello --profile profile.yaml
 ```
 
 ```text
-Error: ... property "class": no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable
+Error: transforming application: lowering trait "expose" on component "hello-web" in document "hello" (kind "Application"): property "class": no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable
 ...
 ```
 
@@ -161,8 +161,9 @@ Create these Secrets in namespace default before you apply (no secret store in t
 
 - `hostnames` on an ingress class says which host names it can serve.
 - A `ClusterIssuer` class signs certificates; its `zones` say for which domains.
-- A `ClusterSecretStore` class is a secret store. With one, the build writes an `ExternalSecret`
-  and tells you what to put in the store, so you create no Secret by hand.
+- A `ClusterSecretStore` class is a secret store. With one marked `default: true`, the build
+  writes an `ExternalSecret` and tells you what to put in the store, so you create no Secret by
+  hand.
 
 ```yaml {check="snippet"}
 spec:
