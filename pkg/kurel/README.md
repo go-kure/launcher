@@ -346,12 +346,15 @@ the place of `data` under one key: whoever can read the workload can test guesse
 Secret: it is then filled outside the build and never hashed.
 
 **The report** (`BuildReport`) holds the components built, by `id`, those of one `forEach` in list order, each
-with the `when` and `forEach` its entry declares, and the entries that gave none; the class each class property got; the API kinds of the objects; the Secrets or
-store keys to fill; in `UnrestartedSecrets` each Secret whose change restarts no pod of a workload that reads it,
+with the `when` and `forEach` its entry declares, and the entries that gave none; in `Features` each feature of the
+package, on or off, with the values file or `--set` path that wrote its `enabled`, else `default`; the class each class
+property got; in `Objects` each object as it is applied, the members of a `kind: List` in place of the list, and their
+API kinds; in `Hosts` the host names the routes answer on, by component; the Secrets or
+store keys to fill, each with the components that declare it; in `UnrestartedSecrets` each Secret whose change restarts no pod of a workload that reads it,
 with those workloads, and every `secret` trait's Secret that the build does not write or does not hash; in `ReadsEachRun` the Jobs and CronJobs that read a
 ConfigMap or Secret, which read the current content at each run; the generated
 NetworkPolicies and peers left out; and the warnings. No field is a copy of the
-values given, but for the answer to a fact that a values file or a `--set` path states: `ValueSources` names the
+values given, but for whether a feature is on and the answer to a fact that a values file or a `--set` path states: `ValueSources` names the
 values files and the paths set. A field that the package writes from an input can include that input's value: a name, a secret's
 description, a class alias, a warning that quotes a property. The `When` and `ForEach` of an entry are its expressions
 as the package writes them, so a value written into one of those is in the report. A fact is listed as stated, so it is

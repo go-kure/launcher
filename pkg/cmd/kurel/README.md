@@ -163,21 +163,27 @@ What the library refuses to build is refused here with the same words. The secti
 has nothing to say:
 
 - the package and its version, the install name and namespace, the platform file and the value sources;
+- `Features`: each feature of the package, `on` or `off`, and who decided it: `default`, the values file, or the
+  `--set` path that wrote its `enabled`;
 - `Components`: each one built, by `id`, with its type, its name, and the `forEach` and `when` its entry
   declares. `Not built`: the entries that gave none;
 - `Classes`: each class property, its API kind, the alias, the class it got and how (`serves`, `default`,
   `fallback`, `named` or `copyStorageClass`). A line that repeats an earlier one is left out;
 - `Platform questions`: what the package asked, the answer, and for a fact who states it;
-- the Secrets or store keys to fill, and the Secrets whose change does not restart a workload;
+- `Hosts`: the host names the install's routes answer on, by component, or `every host name`. A route that a
+  `manifests` component or a custom resource writes is not read;
+- the Secrets or store keys to fill, each with `read by` and the components that declare it, and the Secrets
+  whose change does not restart a workload. A component that reads a Secret without declaring it, as a database
+  takes its `credentialsSecret`, is not named;
 - `Read at each run` (Jobs and CronJobs that read a ConfigMap or Secret), peers left out, warnings, the API
-  kinds and the objects by kind and name. A `kind: List` in a `manifests` component counts as one object
-  `List`: its members are not named, and the API kinds do not list theirs.
+  kinds and the objects by kind and name. The members of a `kind: List` in a `manifests` component are listed
+  in place of the list.
 
-It does not print the features, the checks, the hosts, what reads a Secret to fill, or the value that
-decided a condition: the build report does not hold them. A description, a condition or the answer to a fact
-that holds a value the build writes into a Secret is left out, with the limit of `build`'s messages: a value
-that the package changes first or spells another way, as with an escape in a condition, is not recognised, and
-names and paths are not checked.
+It does not print the checks, the value that decided a condition, the file a part came from, or preset paths:
+the build report does not hold them. A description, a condition, the answer to a fact, a host name, a
+component's name in `Hosts` or `read by`, or an object's name that holds a value the build writes into a Secret
+is left out, with the limit of `build`'s messages: a value that the package changes first or spells another
+way, as with an escape in a condition, is not recognised.
 
 ## `kurel validate`
 

@@ -2732,15 +2732,22 @@ says what the package can do, as `Describe` (§11) returns it: it lists no prese
 built, and names the package's documents, not the file of each input and component.
 
 With values `describe` prints the package and version, the install name and namespace, the platform file and
-the value sources; each component built, with its type, its name and the `when` and `forEach` of its
+the value sources; each feature of the package, on or off, with who decided it (the default, a values
+file or a `--set` path); each component built, with its type, its name and the `when` and `forEach` of its
 entry, and each entry not built, by `id`, with its `when` and `forEach`; the class of each class property
 and its rule; the
-platform questions with their answers, and who states a fact; the Secrets or store keys to fill; the
+platform questions with their answers, and who states a fact; the host names the routes answer on, by
+component; the Secrets or store keys to fill, each with the components that declare it; the
 Secrets whose change restarts nothing; the Jobs and CronJobs that read at each run; the peers left
-out, the warnings, the API kinds, and the objects by kind and name. The report does not hold the
-following, so they are not printed: the features, the checks, the hosts, what reads a Secret to fill,
-the value that decided a condition, and the file a part came from. `build` prints the Secrets or store
-keys to fill, the Secrets whose change restarts nothing and the warnings.
+out, the warnings, the API kinds, and the objects by kind and name, the members of a `kind: List` in
+place of the list.
+
+A component that reads a Secret without declaring it is not named as a reader: a `postgresql`
+component that takes a declared Secret as its `credentialsSecret` reads it, and only the components
+with the `secret` trait are listed. A route that another object writes, such as one of a `manifests`
+component, names no host. The report does not hold the following either, so they are not printed: the
+checks, the value that decided a condition, the file a part came from, and preset paths. `build` prints
+the Secrets or store keys to fill, the Secrets whose change restarts nothing and the warnings.
 
 ---
 
@@ -2785,9 +2792,10 @@ What a service can rely on:
 2. **`Expand` gives the same OAM Application.** A service that runs it through its own pipeline
    changes the objects only by its own settings. The refusals of §9 (network, Helm) belong to
    `Build`; such a service decides them for itself.
-3. **The report says what the build depended on:** every platform question with its answer, every
-   class property and the class it got (by `serves` or by fallback), every API kind needed, every
-   Secret or store key to fill, every Secret whose change does not restart a workload that reads it, every preset path skipped,
+3. **The report says what the build depended on:** every feature and who decided it, every platform
+   question with its answer, every class property and the class it got (by `serves` or by fallback),
+   every API kind needed, every host name a route answers on, every Secret or store key to fill with
+   the components that declare it, every Secret whose change does not restart a workload that reads it, every preset path skipped,
    every synthesized NetworkPolicy written or omitted. `kurel describe` with values and a profile
    prints this report (§10), so the command and a service read the same answers; the command leaves out a
    condition or a fact that holds a value of a Secret. `Build`'s report

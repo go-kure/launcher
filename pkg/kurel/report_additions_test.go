@@ -100,7 +100,9 @@ func TestBuild_ReportsHosts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	got := mustBuild(t, BuildInput{Package: pkg, Name: "shop", Namespace: "prod", Profile: secretProfile(t, pairProfile("edge", false))}).Report.Hosts
+	// The build writes a NetworkPolicy for the Gateway's traffic.
+	profile := pairProfile("edge", false) + "  apis: [networking.k8s.io/v1/NetworkPolicy]\n"
+	got := mustBuild(t, BuildInput{Package: pkg, Name: "shop", Namespace: "prod", Profile: secretProfile(t, profile)}).Report.Hosts
 
 	want := []oam.RouteHost{
 		{Component: "shop-front", Host: "front.edge.example.com"},
@@ -119,7 +121,8 @@ func TestBuild_ReportsTheMembersOfAList(t *testing.T) {
 		"  - {apiVersion: v1, kind: ConfigMap, metadata: {name: one}, data: {a: b}}\n" +
 		"  - {apiVersion: v1, kind: ConfigMap, metadata: {name: two}, data: {a: b}}\n"
 	empty := "apiVersion: v1\nkind: List\nmetadata: {name: nothing}\nitems:\n"
-	doc := buildPkgHead + "  components:\n" + buildPkgManifests("both", list) + buildPkgManifests("none", empty)
+	// The empty one comes with the other: a source with no object is refused.
+	doc := buildPkgHead + "  components:\n" + buildPkgManifests("both", list+"---\n"+empty)
 	got := mustBuild(t, buildInput(t, doc)).Report
 
 	want := []BuiltObject{{APIVersion: "v1", Kind: "ConfigMap", Name: "one"}, {APIVersion: "v1", Kind: "ConfigMap", Name: "two"}}

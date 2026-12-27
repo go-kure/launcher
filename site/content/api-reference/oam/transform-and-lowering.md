@@ -95,6 +95,15 @@ the key in it and each key's property, which the ExternalSecret reads from. With
 are empty and the Secret has to be created. An entry holds no value. A Secret the build writes
 (`secretValues`), and what an `external-secret` trait or an ExternalSecret component reads, are
 not in it. It is populated by `TransformWithPolicy` and nil when nothing declares a secret.
+`ReadBy` names the components that declare the secret, as the document names them. A component
+that reads the Secret without declaring it, such as a database that takes it as its
+credentials, is not among them.
+
+`PolicyResult.Hosts` lists the host names the application's routes answer on, a
+`RouteHost` for each component and host name, sorted, each once; a `Host` of `""` is every host
+name. The routes are those of `ingress` and `httproute` traits and components, and of a
+decorating trait on one. A route that another object writes, such as one in a `manifests`
+component, is not read. It is nil when there is none.
 
 A lowering rule reads a class through its `LoweringContext`: `TraitClass(property)` for the
 class the engine resolved for a class property of the trait it lowers, `ResolveClass(path,

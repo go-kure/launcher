@@ -122,6 +122,10 @@ Application  notes in namespace notes-prod
 Profile      profiles/prod.yaml
 Values       defaults, then notes/values/prod.yaml
 
+Features
+  database          on   default
+  externalDatabase  off  default
+
 Components
   app  webservice@v1  notes-app
   db   postgresql@v1  notes-db  when ${ inputs.database.enabled }
@@ -136,9 +140,12 @@ Platform questions
   platform.domain(public)                                                example.com
   platform.hasAPI(operator.victoriametrics.com/v1beta1/VMServiceScrape)  true
 
+Hosts
+  notes-app  notes.example.com
+
 Put these values in store "vault" before you apply:
-  put sessionKey at apps/notes-prod/notes/app in store vault   (Session signing key)
-  put password and username at apps/notes-prod/notes/db in store vault   (Login for the database; with the bundled PostgreSQL the username must be app)
+  put sessionKey at apps/notes-prod/notes/app in store vault   (Session signing key)   read by notes-app
+  put password and username at apps/notes-prod/notes/db in store vault   (Login for the database; with the bundled PostgreSQL the username must be app)   read by notes-app
 
 A change to these Secrets does not restart the workload named; restart it yourself
   notes-app  read by Deployment notes-app
@@ -174,6 +181,10 @@ Application  notes in namespace notes-dev
 Profile      profiles/dev.yaml
 Values       defaults
 
+Features
+  database          on   default
+  externalDatabase  off  default
+
 Components
   app  webservice@v1  notes-app
   db   postgresql@v1  notes-db  when ${ inputs.database.enabled }
@@ -188,9 +199,12 @@ Platform questions
   platform.domain(internal)                                              dev.example.internal
   platform.hasAPI(operator.victoriametrics.com/v1beta1/VMServiceScrape)  false
 
+Hosts
+  notes-app  notes.dev.example.internal
+
 Create these Secrets in namespace notes-dev before you apply (no secret store in the platform file):
-  notes-app with sessionKey   (Session signing key)
-  notes-db with password and username   (Login for the database; with the bundled PostgreSQL the username must be app)
+  notes-app with sessionKey   (Session signing key)   read by notes-app
+  notes-db with password and username   (Login for the database; with the bundled PostgreSQL the username must be app)   read by notes-app
 
 A change to these Secrets does not restart the workload named; restart it yourself
   notes-app  read by Deployment notes-app
