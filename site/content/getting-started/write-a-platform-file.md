@@ -87,8 +87,8 @@ spec: {}
 
 It says that the cluster offers nothing beyond plain Kubernetes. Many packages build with it.
 
-**No platform team? This is all you have to remember:** start with the empty file, ask what the
-package needs, and add the line it asks for.
+**No platform team?** Start with the empty file, ask what the package needs, and add what it
+asks for.
 
 ```bash
 kurel describe hello --profile profile.yaml
@@ -122,11 +122,11 @@ Error: transforming application: lowering trait "expose" on component "hello-web
 
 ## 2. Classes and aliases
 
-A **class** is one real thing on your cluster: an ingress class, a storage class, a certificate
-issuer, a secret store. You give its real name and its full type.
+A **class** is one real thing on your cluster, such as an ingress class, a storage class, a
+certificate issuer or a secret store. You give its real name and its full type.
 
-A package does not know your names. It writes an **alias**, a word from a fixed list, and the
-class says which aliases it serves:
+A package need not know your names. It can write an **alias**, a word from a fixed list, and
+the class says which aliases it serves:
 
 | Kind of class | Aliases |
 |---|---|
@@ -134,7 +134,7 @@ class says which aliases it serves:
 | Gateway, IngressClass | `public`, `internal` |
 | ClusterIssuer | `public`, `internal` |
 
-`default: true` marks the class that is used when nothing is named.
+`default: true` marks the class that is used when a package names no alias.
 
 Add the ingress class that the package asked for. Use the name of your own:
 
@@ -160,10 +160,10 @@ Create these Secrets in namespace default before you apply (no secret store in t
 ## 3. Domains, certificates and a secret store
 
 - `hostnames` on an ingress class says which host names it can serve.
-- A `ClusterIssuer` class signs certificates; its `zones` say for which domains.
+- A `ClusterIssuer` class signs certificates; its `zones`, if you list them, say for which domains.
 - A `ClusterSecretStore` class is a secret store. With one marked `default: true`, the build
-  writes an `ExternalSecret` and tells you what to put in the store, so you create no Secret by
-  hand.
+  writes an `ExternalSecret` for the Secret of `hello` and tells you what to put in the store, so
+  you do not create that Secret by hand.
 
 ```yaml {check="snippet"}
 spec:
@@ -196,7 +196,7 @@ Put these values in store "vault" before you apply:
 ...
 ```
 
-The warnings left out are not errors. Read them: they say what `kurel` could not decide from your
+The warnings left out are not errors. Read them: some say what `kurel` could not decide from your
 file, such as the HTTPS redirect of a class that names no `controller`.
 
 ## 4. Traffic rules and served APIs
@@ -212,8 +212,9 @@ NetworkPolicy that lets them reach your application.
               app.kubernetes.io/name: traefik
 ```
 
-A NetworkPolicy does nothing on a cluster whose network plugin does not enforce it, so the file
-has to say which kind of cluster this is. With `trafficFrom` alone, the build stops:
+A NetworkPolicy does nothing on a cluster whose network plugin does not enforce it. A build
+that writes one needs the file to say which kind of cluster this is. With `trafficFrom` alone,
+the build stops:
 
 ```text
 Error: component "hello-web": NetworkPolicy "hello-web-allow-ingress-traffic" (networking.k8s.io/NetworkPolicy) is refused in a package build: this build generates NetworkPolicies; the profile lists neither networking.k8s.io/v1/NetworkPolicy nor networkPolicies: unenforced
@@ -227,13 +228,13 @@ spec:
     - networking.k8s.io/v1/NetworkPolicy
 ```
 
-`apis` lists the API kinds your cluster serves and acts on. A class's type counts already; list
-only what no class covers. Where the plugin does not enforce NetworkPolicy, write
+`apis` lists the API kinds your cluster serves and acts on. A class's type counts already, so
+you need not list it. Where the plugin does not enforce NetworkPolicy, write
 `networkPolicies: unenforced` instead.
 
 ## 5. Facts
 
-A **fact** is something true of your cluster that no object can tell: `clusterName`,
+A **fact** is something about your cluster that you state: `clusterName`,
 `environment`, `region`, `baseDomain`, `provider`, or one of your own under `custom`. A package
 reads it with `platform.fact('clusterName')`.
 
@@ -302,7 +303,8 @@ A package can give its own default (`platform.fact('region', 'unknown')`), or sk
 
 ## Next
 
-- `kurel describe <package> --profile <file>` shows what each alias gets on your cluster.
+- `kurel describe <package> --profile <file>` shows what each alias the package asks for gets on your
+  cluster.
 - [`docs/kurel/examples/profiles`](https://github.com/go-kure/launcher/tree/main/docs/kurel/examples/profiles):
   a small development cluster and a production cluster.
 - Every field of a platform file, with the reasons:

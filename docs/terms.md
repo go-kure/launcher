@@ -61,7 +61,7 @@ Every word is built unless its row says "not built" or "partly".
 | Alias | A word from launcher's fixed list that a package or a value writes instead of a real class name. | `fast`, `public` | `pkg/oam/vocabulary.go` |
 | Class property | A trait property, a model property or a package input, of the type `class`, with the API kinds it takes (`of`). | `type: class` | `pkg/oam/class.go` |
 | Cluster fact | Something true of the cluster that no object can tell. | `clusterName` | `pkg/oam/vocabulary.go` |
-| Domain | A host name, or a `*.` wildcard, that a Gateway or IngressClass class accepts; where an issuer signs for it, the issuer class must prove it. | `*.apps.example.com` | `pkg/oam/profile_classes.go` (the checks); `pkg/oam/profile_questions.go` (`platform.domain`, which reads the route class only) |
+| Domain | A host name, or a `*.` wildcard, that a Gateway or IngressClass class accepts; where the issuer class lists `zones`, it must lie in one. | `*.apps.example.com` | `pkg/oam/profile_classes.go` (the checks); `pkg/oam/profile_questions.go` (`platform.domain`, which reads the route class only) |
 | Feature | A settings group that can be switched on or off. | `enabledByDefault`, `enabled` | `pkg/oam/model/feature.go` |
 | Preset, preset group | A named set of values the package ships; a group of presets of which the user picks at most one. | the value `presets` | not built |
 | Input, Values | A typed parameter a package or model declares; the plain data a user gives for the inputs. | `spec.inputs` | `pkg/kurel/values.go` |
