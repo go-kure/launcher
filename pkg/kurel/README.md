@@ -349,7 +349,7 @@ Secret: it is then filled outside the build and never hashed.
 with the `when` and `forEach` its entry declares, and the entries that gave none; in `Features` each feature of the
 package, on or off, with the values file or `--set` path that wrote its `enabled`, else `default`; the class each class
 property got; in `Objects` each object as it is applied, the members of a `kind: List` in place of the list, and their
-API kinds; in `Hosts` the host names the routes answer on, by component; the Secrets or
+API kinds; in `Hosts` the host names the `ingress` and `httproute` routes answer on, by component; the Secrets or
 store keys to fill, each with the components that declare it; in `UnrestartedSecrets` each Secret whose change restarts no pod of a workload that reads it,
 with those workloads, and every `secret` trait's Secret that the build does not write or does not hash; in `ReadsEachRun` the Jobs and CronJobs that read a
 ConfigMap or Secret, which read the current content at each run; the generated

@@ -93,7 +93,7 @@ func TestDescribe_Sections(t *testing.T) {
 		Objects: []*client.Object{},
 		Report: libkurel.BuildReport{
 			PackageName:  "shop.example.org",
-			ValueSources: []string{"a.yaml", "--set x"},
+			ValueSources: []string{"a.yaml", "--set x", "values/hunter2.yaml"},
 			Components: []libkurel.BuiltComponent{
 				{ID: "web", Name: "shop-a", Type: "webservice@v1", ForEach: "${ inputs.list }", When: "${\n inputs.on }"},
 			},
@@ -135,14 +135,14 @@ func TestDescribe_Sections(t *testing.T) {
 				{Name: "key", Namespace: "prod", SecretName: "key", Store: "vault", RemoteKey: "k", ReadBy: []string{"api", "hunter2"}},
 			},
 		},
-	}, []string{"hunter2"})
+	}, []string{"hunter2", "api, web"})
 
-	if strings.Contains(got, "hunter2") {
+	if strings.Contains(got, "hunter2") || strings.Contains(got, "api, web") {
 		t.Errorf("a value of a Secret is printed:\n%s", got)
 	}
 	requireHolds(t, got,
 		"Profile      none given\n",
-		"Values       defaults, then a.yaml, --set x\n",
+		"Values       defaults, then a.yaml, --set x, (left out: it holds a value of a Secret)\n",
 		// A condition with a line break is quoted; spaces stay as written.
 		"  web  webservice@v1  shop-a  forEach ${ inputs.list }, when \"${\\n inputs.on }\"\n",
 		"  db     when ${ inputs.db == 'a  b' }\n",
@@ -166,7 +166,8 @@ func TestDescribe_Sections(t *testing.T) {
 		"API kinds\n  example.test/v1/Plain\n  (left out: it holds a value of a Secret)\n",
 		"Objects (2)\n  Plain one\n  (left out: it holds a value of a Secret) two\n",
 		"Hosts\n  admin  every host name\n  web    a.example.com\n  web    (left out: it holds a value of a Secret)\n",
-		"  db with    read by api, web\n",
+		// Two names that together spell a value.
+		"  db with    read by (left out: it holds a value of a Secret)\n",
 		"  put  at k in store vault   read by api, (left out: it holds a value of a Secret)\n",
 	)
 	if rows := strings.Count(got, "web  secret store"); rows != 1 {

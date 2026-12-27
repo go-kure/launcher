@@ -2745,7 +2745,8 @@ place of the list.
 A component that reads a Secret without declaring it is not named as a reader: a `postgresql`
 component that takes a declared Secret as its `credentialsSecret` reads it, and only the components
 with the `secret` trait are listed. A route that another object writes, such as one of a `manifests`
-component, names no host. A host is listed for the address a route takes: a canary Ingress takes none of
+component, names no host, and neither does a `grpcroute` or a `tlsroute` component: the hosts are those
+of `ingress` and `httproute` routes. A host is listed for the address a route takes: a canary Ingress takes none of
 its own, so its component has no row, and the default backend of an Ingress that also has rules adds no
 `every host name` row. The report does not hold the following either, so they are not printed: the
 checks, the value that decided a condition, the file a part came from, and preset paths. `build` prints
