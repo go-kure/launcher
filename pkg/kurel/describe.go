@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"maps"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -64,9 +65,11 @@ type Description struct {
 
 // ClassUse is one place that takes a class alias: an input of type class, or a
 // class property of a component or a trait. A property that its type declares and
-// the package does not write is one, where the object that holds it is there.
+// the package does not write is one, where the object that holds it is there; so
+// is one inside an object that an expression writes as a whole.
 type ClassUse struct {
-	// Input is the path of the class input; "" for a property.
+	// Input is the path of the class input, the items of a list written "[]"
+	// after it and the entries of an open map ".*"; "" for a property.
 	Input string
 	// Component is the id of the entry of spec.components; "" for an input.
 	Component string
@@ -77,8 +80,8 @@ type ClassUse struct {
 	Property string
 	// Kinds are the class types the place takes.
 	Kinds []string
-	// Written is the text of the property, or the default of an input; "" where
-	// there is none.
+	// Written is the text of the property, or of the expression that writes the
+	// object holding it, or the default of an input; "" where there is none.
 	Written string
 	// Aliases are the aliases it can come to: none where it is not written. A
 	// condition is not judged, so an alias that can never be taken can be among
@@ -105,7 +108,9 @@ type ClassChoice struct {
 	Class, Kind string
 	// How says why that class is taken; "" where Refusal is set for the alias.
 	How oam.ClassHow
-	// Refusal is why a build refuses this choice; "" where it does not.
+	// Refusal is why a build refuses the alias, or why it finds no class where
+	// it needs one; "" otherwise. The other values of a trait are not checked
+	// against the class: compare host names with Hosts and CertificateZones.
 	Refusal string
 	// Hosts are the host names the class of a route accepts; nil where it states
 	// none.
@@ -131,13 +136,15 @@ type Condition struct {
 // declares it would list it. A key that an expression names is not in Keys.
 type DescribedSecret struct {
 	oam.RequiredSecret
-	// ComputedKeys says that a key is an expression, so that only a build knows
-	// every key.
+	// ComputedKeys says that a key, or whether a key is required, is an
+	// expression, so that only a build knows. Such a `required` counts as
+	// required.
 	ComputedKeys bool
 	// Uses are the traits that declare the secret. When is the trait's, or else
 	// its entry's; where both have one, Conditions lists both.
 	Uses []Condition
-	// Refusal is why a build finds no store for the secret; "" where it does.
+	// Refusal is why a build refuses the secret: it finds no store for it, or
+	// declarations that are always there differ. "" otherwise.
 	Refusal string
 }
 
@@ -147,14 +154,15 @@ type DescribedQuestion struct {
 	Function string
 	// Args are what the question names, as PlatformQuestion.Args.
 	Args []string
-	// Input is the class input that gives the alias of a domain, "" where the
-	// expression names it.
+	// Input is the class input that gives the alias of a domain, "" where an
+	// expression names it or more than one input gives it.
 	Input string
 	// HasDefault says that every call of the question gives a default.
 	HasDefault bool
 	// Answer is, with a profile, what the platform says; nil without one.
 	Answer *PlatformQuestion
-	// Refusal is why the platform cannot answer; "" where it can.
+	// Refusal is why a call fails: the platform cannot answer, or has no domain
+	// or fact and a call gives no default. "" otherwise, and without a profile.
 	Refusal string
 }
 
@@ -171,6 +179,15 @@ const (
 	ingressClass    = "networking.k8s.io/v1/IngressClass"
 	exposeKindName  = "expose." + registry.LauncherDomain
 )
+
+// needsClass are the built-in traits that a build refuses where their `class`
+// comes to no class.
+var needsClass = map[string]bool{
+	exposeKindName:                           true,
+	"certificate." + registry.LauncherDomain: true,
+	"httproute." + registry.LauncherDomain:   true,
+	"ingress." + registry.LauncherDomain:     true,
+}
 
 // Describe says what a loaded package can do: its inputs, the classes it can ask
 // for, its secrets and what it asks the platform. It takes no values and runs no
@@ -196,7 +213,7 @@ func Describe(ctx context.Context, in DescribeInput) (*Description, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &describer{in: in, t: NewBuiltinTransformer(), inputs: map[string]oam.PropertySchema{}}
+	d := &describer{in: in, t: NewBuiltinTransformer()}
 	if _, err := shipped.Load(d.t); err != nil {
 		return nil, errors.Wrap(err, "loading the shipped types")
 	}
@@ -214,7 +231,7 @@ func Describe(ctx context.Context, in DescribeInput) (*Description, error) {
 	if d.compiled, err = compilePackage(pkg, decls); err != nil {
 		return nil, err
 	}
-	d.classInputs("", pkg.Spec.Inputs)
+	d.inputs = d.compiled.ClassInputs()
 
 	out := &Description{
 		PackageName:    pkg.Metadata.Name,
@@ -261,19 +278,20 @@ type describer struct {
 	in       DescribeInput
 	t        *oam.Transformer
 	compiled *model.Package
-	// inputs are the declarations of type class by their path, at any depth of
-	// an object input.
+	// inputs are the declarations of type class by their path, at any depth.
 	inputs map[string]oam.PropertySchema
 }
 
-func (d *describer) classInputs(prefix string, schemas map[string]oam.PropertySchema) {
-	for name, s := range schemas {
-		if s.Type == oam.PropertyTypeClass {
-			d.inputs[prefix+name] = s
-		} else if s.Type == oam.PropertyTypeObject {
-			d.classInputs(prefix+name+".", s.Properties)
-		}
+// inputAliases are the aliases that an input of type class declared as s takes:
+// those of its class types that its enum, where it has one, allows.
+func inputAliases(s oam.PropertySchema) ([]string, error) {
+	aliases, err := oam.ClassSchemaAliases(s)
+	if err != nil || len(s.Enum) == 0 {
+		return aliases, err
 	}
+	return slices.DeleteFunc(slices.Clone(aliases), func(alias string) bool {
+		return !slices.ContainsFunc(s.Enum, func(v any) bool { return v == alias })
+	}), nil
 }
 
 // conditions are the entries and traits of pkg that are not always there.
@@ -303,13 +321,15 @@ func (d *describer) classes() ([]ClassUse, error) {
 	var out []ClassUse
 	for _, path := range slices.Sorted(maps.Keys(d.inputs)) {
 		s := d.inputs[path]
-		aliases, err := oam.ClassSchemaAliases(s)
+		aliases, err := inputAliases(s)
 		if err != nil {
 			return nil, errors.Errorf("spec.inputs.%s: %w", path, err)
 		}
 		written, _ := s.Default.(string)
-		use := ClassUse{Input: path, Kinds: slices.Clone(s.Of), Written: written, Aliases: aliases, Bounded: true, MayBeUnset: unsettable(s)}
-		d.choose(&use, false)
+		// An item of a list and an entry of a map are there by being written.
+		entry := strings.HasSuffix(path, "[]") || strings.HasSuffix(path, ".*")
+		use := ClassUse{Input: path, Kinds: slices.Clone(s.Of), Written: written, Aliases: aliases, Bounded: true, MayBeUnset: unsettable(s) && !entry}
+		d.choose(&use, false, false, [][]string{use.Kinds})
 		out = append(out, use)
 	}
 	for i, c := range d.in.Package.Spec.Components {
@@ -322,7 +342,7 @@ func (d *describer) classes() ([]ClassUse, error) {
 		for j, trait := range c.Traits {
 			w := classWalk{d: d, component: c.ID, trait: trait.Type, traitProperties: trait.Properties, base: indexed(at+".traits", j) + ".properties"}
 			if id, err := d.t.ResolveTraitType(trait.Type); err == nil {
-				w.expose = id.Name == exposeKindName
+				w.expose, w.needsClass = id.Name == exposeKindName, needsClass[id.Name]
 			}
 			if err := w.node("", oam.PropertySchema{Type: oam.PropertyTypeObject, Properties: d.t.TraitPropertySchema(trait.Type)}, trait.Properties); err != nil {
 				return nil, err
@@ -358,6 +378,9 @@ type classWalk struct {
 	component, trait string
 	traitProperties  map[string]any
 	expose           bool
+	// needsClass says that a build refuses the trait without a class for
+	// `class`.
+	needsClass bool
 	// base is the path of `properties`, as the compiler writes it.
 	base string
 	uses []ClassUse
@@ -395,6 +418,29 @@ func (w *classWalk) node(path string, s oam.PropertySchema, v any) error {
 				return err
 			}
 		}
+	case string:
+		if isExpression(x) {
+			return w.computed(path, s, x)
+		}
+	}
+	return nil
+}
+
+// computed walks what s declares below path, which the expression text writes as
+// a whole: each class property there can come to any of its aliases, or none.
+func (w *classWalk) computed(path string, s oam.PropertySchema, text string) error {
+	for _, key := range slices.Sorted(maps.Keys(s.Properties)) {
+		if err := w.node(strings.TrimPrefix(path+"."+key, "."), s.Properties[key], text); err != nil {
+			return err
+		}
+	}
+	if s.Items != nil {
+		if err := w.node(path+"[]", *s.Items, text); err != nil {
+			return err
+		}
+	}
+	if s.AdditionalPropertiesSchema != nil {
+		return w.node(path+".*", *s.AdditionalPropertiesSchema, text)
 	}
 	return nil
 }
@@ -402,6 +448,9 @@ func (w *classWalk) node(path string, s oam.PropertySchema, v any) error {
 // use records the class property at path, declared as s, that holds v.
 func (w *classWalk) use(path string, s oam.PropertySchema, v any) error {
 	use := ClassUse{Component: w.component, Trait: w.trait, Property: path, Bounded: true}
+	// narrowed says that a property written as an expression narrows the class
+	// types, so that which of them it is only a build knows.
+	narrowed := false
 	if w.trait != "" {
 		// A narrowing property that an expression writes narrows nothing here.
 		written := maps.Clone(w.traitProperties)
@@ -413,6 +462,11 @@ func (w *classWalk) use(path string, s oam.PropertySchema, v any) error {
 		if kinds != nil {
 			s.Of = kinds
 		}
+		if len(written) < len(w.traitProperties) {
+			// A narrower refuses the expression itself where it reads it.
+			_, err := w.d.t.TraitClassTypes(w.trait, path, w.traitProperties)
+			narrowed = err != nil
+		}
 	}
 	all, err := oam.ClassSchemaAliases(s)
 	if err != nil {
@@ -421,6 +475,10 @@ func (w *classWalk) use(path string, s oam.PropertySchema, v any) error {
 	use.Kinds = slices.Clone(s.Of)
 	switch text := v.(type) {
 	case nil:
+		if def, ok := s.Default.(string); ok {
+			use.Aliases = []string{def}
+			break
+		}
 		use.MayBeUnset = !s.Required
 	case string:
 		use.Written = text
@@ -436,7 +494,7 @@ func (w *classWalk) use(path string, s oam.PropertySchema, v any) error {
 		use.Aliases = values
 		for _, input := range inputs {
 			declared := w.d.compiled.InputSchema(input)
-			aliases, err := oam.ClassSchemaAliases(declared)
+			aliases, err := inputAliases(declared)
 			if err != nil {
 				return errors.Errorf("spec.inputs.%s: %w", input, err)
 			}
@@ -451,7 +509,14 @@ func (w *classWalk) use(path string, s oam.PropertySchema, v any) error {
 		// No class property takes it: a build refuses it.
 		return nil
 	}
-	w.d.choose(&use, w.expose)
+	kinds := [][]string{use.Kinds}
+	if narrowed {
+		kinds = nil
+		for _, kind := range use.Kinds {
+			kinds = append(kinds, []string{kind})
+		}
+	}
+	w.d.choose(&use, w.expose, w.needsClass && path == "class", kinds)
 	w.uses = append(w.uses, use)
 	return nil
 }
@@ -462,41 +527,64 @@ func isExpression(v any) bool {
 }
 
 // choose fills use.Choices where there is a profile. expose says that the place
-// is a property of an `expose` trait.
-func (d *describer) choose(use *ClassUse, expose bool) {
+// is a property of an `expose` trait, needed that a build refuses it without a
+// class. Each of kinds is a set of class types that the place can ask.
+func (d *describer) choose(use *ClassUse, expose, needed bool, kinds [][]string) {
 	if d.in.Profile.Profile == nil {
 		return
 	}
-	classes := d.in.Profile.Profile.Spec.Classes
 	aliases := slices.Clone(use.Aliases)
 	if use.MayBeUnset {
 		aliases = append(aliases, "")
 	}
-	for _, alias := range aliases {
-		choice := ClassChoice{Alias: alias}
-		class, how, err := oam.ClassFor(classes, use.Kinds, alias)
+	for i, alias := range aliases {
+		for _, set := range kinds {
+			choice := d.choice(set, alias, i < len(use.Aliases), expose, needed)
+			if !slices.ContainsFunc(use.Choices, func(c ClassChoice) bool {
+				return c.Alias == choice.Alias && c.Class == choice.Class && c.Kind == choice.Kind && c.Refusal == choice.Refusal
+			}) {
+				use.Choices = append(use.Choices, choice)
+			}
+		}
+	}
+}
+
+// choice is what alias gets among the classes of kinds. written says that the
+// alias is one the place can hold, not the lack of one.
+func (d *describer) choice(kinds []string, alias string, written, expose, needed bool) ClassChoice {
+	classes := d.in.Profile.Profile.Spec.Classes
+	choice := ClassChoice{Alias: alias}
+	// ClassFor reads "" as no alias, which a written one is not.
+	if written && alias == "" {
+		if _, err := oam.CheckClassAlias(oam.PropertySchema{Type: oam.PropertyTypeClass, Of: kinds}, alias, "class"); err != nil {
+			choice.Refusal = err.Error()
+			return choice
+		}
+	}
+	class, how, err := oam.ClassFor(classes, kinds, alias)
+	if err != nil {
+		choice.Refusal = err.Error()
+		return choice
+	}
+	choice.Class, choice.Kind, choice.How = class.Name, class.Type, how
+	choice.Hosts = slices.Clone(class.Hostnames)
+	if needed && class.Name == "" {
+		choice.Refusal = "no class to take: give the Cluster Profile a default class of " + strings.Join(kinds, " or ") + ", or write an alias that one of its classes serves"
+	}
+	if expose && class.Type == ingressClass && slices.ContainsFunc(classes, func(c oam.ClusterClass) bool { return c.Type == issuerClassKind }) {
+		// As the trait asks for it: by the alias, else by the one alias the
+		// class serves.
+		asked := alias
+		if asked == "" && len(class.Serves) == 1 {
+			asked = class.Serves[0]
+		}
+		issuer, _, err := oam.ClassFor(classes, []string{issuerClassKind}, asked)
 		if err != nil {
 			choice.Refusal = err.Error()
-			use.Choices = append(use.Choices, choice)
-			continue
 		}
-		choice.Class, choice.Kind, choice.How = class.Name, class.Type, how
-		choice.Hosts = slices.Clone(class.Hostnames)
-		if expose && class.Type == ingressClass && slices.ContainsFunc(classes, func(c oam.ClusterClass) bool { return c.Type == issuerClassKind }) {
-			// As the trait asks for it: by the alias, else by the one alias the
-			// class serves.
-			asked := alias
-			if asked == "" && len(class.Serves) == 1 {
-				asked = class.Serves[0]
-			}
-			issuer, _, err := oam.ClassFor(classes, []string{issuerClassKind}, asked)
-			if err != nil {
-				choice.Refusal = err.Error()
-			}
-			choice.CertificateZones = slices.Clone(issuer.Zones)
-		}
-		use.Choices = append(use.Choices, choice)
+		choice.CertificateZones = slices.Clone(issuer.Zones)
 	}
+	return choice
 }
 
 func (d *describer) secrets(decls map[string]secretDecl) ([]DescribedSecret, error) {
@@ -517,6 +605,9 @@ func (d *describer) secrets(decls map[string]secretDecl) ([]DescribedSecret, err
 		}
 		required := d.declarations(&secret)
 		d.store(&secret, namespace, application)
+		if d.differing(name) {
+			secret.Refusal = "secrets." + name + ": declarations that are always there differ; every declaration of a secret is equal in all but env and file"
+		}
 		for _, key := range slices.Sorted(maps.Keys(required)) {
 			entry := oam.RequiredSecretKey{Key: key, Required: required[key]}
 			if secret.Store != "" {
@@ -544,6 +635,7 @@ func (d *describer) declarations(secret *DescribedSecret) map[string]bool {
 			entries, _ := trait.Properties["keys"].([]any)
 			for _, entry := range entries {
 				fields, _ := entry.(map[string]any)
+				secret.ComputedKeys = secret.ComputedKeys || isExpression(fields["required"])
 				key, ok := fields["key"].(string)
 				if !ok || isExpression(key) {
 					continue
@@ -554,6 +646,69 @@ func (d *describer) declarations(secret *DescribedSecret) map[string]bool {
 		}
 	}
 	return required
+}
+
+// differing tells whether two declarations of the secret name that are in every
+// build are written differently. One behind a condition, a list or an expression
+// is left to a build.
+func (d *describer) differing(name string) bool {
+	var first map[string]any
+	for _, c := range d.in.Package.Spec.Components {
+		if c.When != "" || c.ForEach != nil {
+			continue
+		}
+		for _, trait := range c.Traits {
+			if trait.When != "" || !isSecretTrait(d.t, trait.Type) || trait.Properties["name"] != name {
+				continue
+			}
+			declared, ok := agreedPart(trait.Properties)
+			if !ok {
+				continue
+			}
+			if first == nil {
+				first = declared
+			} else if !reflect.DeepEqual(first, declared) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// agreedPart is what two declarations of one secret have to agree on, the
+// defaults filled in; ok is false where a part of it is an expression.
+func agreedPart(properties map[string]any) (map[string]any, bool) {
+	out := maps.Clone(properties)
+	out["description"] = cmp.Or(out["description"], any(""))
+	out["optional"] = cmp.Or(out["optional"], any(false))
+	entries, _ := out["keys"].([]any)
+	keys := make([]any, len(entries))
+	for i, entry := range entries {
+		fields, _ := entry.(map[string]any)
+		key := maps.Clone(fields)
+		if key == nil {
+			return nil, false
+		}
+		delete(key, "env")
+		delete(key, "file")
+		if key["required"] == nil {
+			key["required"] = true
+		}
+		keys[i] = key
+	}
+	out["keys"] = keys
+	return out, !holdsExpression(out)
+}
+
+// holdsExpression tells whether an expression is written anywhere in v.
+func holdsExpression(v any) bool {
+	switch x := v.(type) {
+	case map[string]any:
+		return slices.ContainsFunc(slices.Collect(maps.Values(x)), holdsExpression)
+	case []any:
+		return slices.ContainsFunc(x, holdsExpression)
+	}
+	return isExpression(v)
 }
 
 // store says where secret lives: in the default store of the profile, as a build
@@ -588,7 +743,7 @@ func (d *describer) questions() ([]DescribedQuestion, error) {
 			continue
 		}
 		s := d.compiled.InputSchema(q.Input)
-		aliases, err := oam.ClassSchemaAliases(s)
+		aliases, err := inputAliases(s)
 		if err != nil {
 			return nil, errors.Errorf("spec.inputs.%s: %w", q.Input, err)
 		}
@@ -599,6 +754,7 @@ func (d *describer) questions() ([]DescribedQuestion, error) {
 			out = append(out, DescribedQuestion{Function: q.Function, Args: []string{alias}, Input: q.Input, HasDefault: q.HasDefault})
 		}
 	}
+	out = once(out)
 	if d.in.Profile.Profile == nil {
 		return out, nil
 	}
@@ -611,6 +767,27 @@ func (d *describer) questions() ([]DescribedQuestion, error) {
 		answer(&out[i], newAsked(platform))
 	}
 	return out, nil
+}
+
+// once merges the questions that name the same thing: a literal and an input can
+// both ask for one domain.
+func once(questions []DescribedQuestion) []DescribedQuestion {
+	var out []DescribedQuestion
+	at := map[string]int{}
+	for _, q := range questions {
+		key := q.Function + "\x00" + strings.Join(q.Args, "\x00")
+		i, seen := at[key]
+		if !seen {
+			at[key] = len(out)
+			out = append(out, q)
+			continue
+		}
+		out[i].HasDefault = out[i].HasDefault && q.HasDefault
+		if out[i].Input != q.Input {
+			out[i].Input = ""
+		}
+	}
+	return out
 }
 
 // answer puts q to a, so that the answer is written as a build report writes it.
@@ -631,7 +808,12 @@ func answer(q *DescribedQuestion, a *asked) {
 		}
 		a.Fact(name)
 	}
-	if list := a.list(); len(list) == 1 {
-		q.Answer = &list[0]
+	list := a.list()
+	if len(list) != 1 {
+		return
+	}
+	q.Answer = &list[0]
+	if (q.Function == "domain" || q.Function == "fact") && !q.Answer.Found && !q.HasDefault && q.Refusal == "" {
+		q.Refusal = "the platform has no " + q.Function + " to answer with, and a call gives no default"
 	}
 }
