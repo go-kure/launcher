@@ -248,6 +248,31 @@ spec:
 	}
 }
 
+// A settings group that is not written is there where a class property in it has
+// a default.
+func TestDescribe_OmittedGroup(t *testing.T) {
+	model := `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Model
+metadata: {name: front.acme.example, version: v1}
+spec:
+  inputs:
+    route:
+      type: object
+      properties:
+        exposure: {type: class, of: [gateway.networking.k8s.io/v1/Gateway, networking.k8s.io/v1/IngressClass], default: public}
+  outputs: {}
+  components:
+    - id: web
+      type: webservice@v1
+      properties: {image: "ghcr.io/example/web:1", port: 8080}
+`
+	doc := boundsDoc("", "    - {id: front, type: front.acme.example@v1, properties: {}}\n")
+	d := describeDocs(t, map[string]string{"package.yaml": doc, "models/front.yaml": model}, DescribeInput{})
+	if got := classUse(t, d, "front  route.exposure").Aliases; !slices.Equal(got, []string{"public"}) {
+		t.Errorf("route.exposure = %v", got)
+	}
+}
+
 func TestDescribe_StarKey(t *testing.T) {
 	inputs := "  inputs:\n    disks:\n      type: object\n      properties:\n        \"*\": {type: class, of: [" + gatewayKind + "]}\n" +
 		"      additionalPropertiesSchema: {type: class, of: [" + storageKind + "]}\n"
