@@ -22,8 +22,8 @@ Classes
   web     expose@v1 class  Gateway or IngressClass  public, internal  = ${ inputs.exposure }
 
 Platform questions
-  platform.domain(public)    has a default
-  platform.domain(internal)  has a default
+  platform.domain(public)    for inputs.exposure; has a default
+  platform.domain(internal)  for inputs.exposure; has a default
 
 Documents
   Package  hello.example.org  package.yaml
@@ -51,8 +51,8 @@ Classes
       internal  -> internal  Gateway  serves  hosts *.apps.example.internal
 
 Platform questions
-  platform.domain(public)    example.com            has a default
-  platform.domain(internal)  apps.example.internal  has a default
+  platform.domain(public)    example.com            for inputs.exposure; has a default
+  platform.domain(internal)  apps.example.internal  for inputs.exposure; has a default
 
 Documents
   Package  hello.example.org  package.yaml

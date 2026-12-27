@@ -272,7 +272,7 @@ func TestDescribe_PartsTheExamplesLack(t *testing.T) {
 	requireHolds(t, stdout,
 		"  cache   feature  off by default\n",
 		"  At most one of: cache, proxy\n",
-		"computed, or the cluster's default class  = ${ 'fa' + 'st' }\n",
+		"computed; takes fast, bulk, shared, or the cluster's default class  = ${ 'fa' + 'st' }\n",
 		// A refusal is a line of its own, under the choice it is about.
 		"      shared  -> (none)\n        if needed, a build says: no StorageClass class",
 		"      (not set)  -> (none)",
@@ -324,6 +324,56 @@ func TestDescribe_PackageSections(t *testing.T) {
 		"  platform.domain(the default class)  (none)\n        if needed, a build says: no domain\n",
 		"Warnings\n  spec: one\n  two\n",
 	)
+}
+
+// What an item of a list and a value of an open map take, and which input
+// chooses what a question asks about.
+func TestDescribe_PackageShapes(t *testing.T) {
+	port := oam.PropertySchema{Type: oam.PropertyTypeInteger, Required: true}
+	mode := oam.PropertySchema{Type: oam.PropertyTypeString, Enum: []any{"a", "b"}, Default: "a"}
+	got := describePackage(&libkurel.Description{
+		PackageName: "shop.example.org",
+		Inputs: map[string]oam.PropertySchema{
+			"ports": {Type: oam.PropertyTypeArray, Items: &oam.PropertySchema{
+				Type: oam.PropertyTypeObject, Properties: map[string]oam.PropertySchema{"port": port},
+			}},
+			"labels": {Type: oam.PropertyTypeObject, AdditionalPropertiesSchema: &mode},
+		},
+		Questions: []libkurel.DescribedQuestion{{Function: "domain", Args: []string{"public"}, Input: "exposure"}},
+	}, "", "")
+
+	requireHolds(t, got,
+		"  labels    object\n    *       string   default a   one of a, b\n",
+		"  ports     array    no default\n    []      object\n      port  integer  required\n",
+		"  platform.domain(public)  for inputs.exposure\n",
+	)
+}
+
+// Text of the package and of the platform file cannot add a line or a column.
+func TestDescribe_PackageTextStaysInItsLine(t *testing.T) {
+	const bad = "x\ny\tz"
+	quoted := `"x\ny\tz"`
+	got := describePackage(&libkurel.Description{
+		PackageName: bad, PackageVersion: bad, Profile: bad,
+		Inputs:    map[string]oam.PropertySchema{bad: {Type: oam.PropertyTypeString}},
+		Exclusive: []oam.ExclusiveGroup{{Keys: []string{bad}}},
+		Classes: []libkurel.ClassUse{{
+			Component: bad, Property: bad, Kinds: []string{bad}, Aliases: []string{bad}, Bounded: true,
+			Choices: []libkurel.ClassChoice{{Alias: bad, Class: bad, Kind: bad, Hosts: []string{bad}}},
+		}},
+		Conditions: []libkurel.Condition{{Component: bad, Trait: bad, When: bad}},
+		Secrets: []libkurel.DescribedSecret{{
+			RequiredSecret: oam.RequiredSecret{SecretName: bad, Keys: []oam.RequiredSecretKey{{Key: bad, Required: true}}},
+			Uses:           []libkurel.Condition{{Component: bad}},
+		}},
+		Questions: []libkurel.DescribedQuestion{{Function: "fact", Args: []string{bad}, Input: bad}},
+		Sources:   []libkurel.Source{{Kind: bad, Name: bad, File: bad}},
+	}, "", "")
+
+	requireHolds(t, got, "Profile      "+quoted+"\n", "-> "+quoted)
+	if strings.Contains(got, "\ny") || strings.Contains(got, "\t") {
+		t.Errorf("text broke a line or a column:\n%s", got)
+	}
 }
 
 func TestBuild_SaysWhichSecretsRestartNothing(t *testing.T) {

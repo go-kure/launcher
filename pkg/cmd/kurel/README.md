@@ -136,19 +136,22 @@ to say:
 
 - the package, its version and description, and the platform file;
 - `Inputs`: each setting and feature with its type, its default or whether a feature is on, its allowed
-  values and description, and the groups of which one, or at most one, is switched on;
-- `Classes`: each place that takes a class alias, its API kinds and aliases. With `--profile`, below each
-  place, what each alias gets on that cluster, and what a place with no alias gets: the class, its kind, the
-  rule, and the host names it takes;
+  values and description, `[]` for what an item of an array is and `*` for what a value of an open map is,
+  and the groups of which one, or at most one, is switched on;
+- `Classes`: each place that takes a class alias, its API kinds and aliases; a place that an expression
+  computes says so, with every alias it takes. With `--profile`, below each place, what each alias gets on
+  that cluster, and what a place with no alias gets: the class, its kind, the rule, and the host names it
+  takes;
 - `Depends on a condition`: the components and traits with a `forEach` or a `when`, as written;
 - `Secrets`: each Secret a build can ask to fill, its keys, the store entry that holds it, and what reads it;
-- `Platform questions`, with the answers of the platform file;
+- `Platform questions`, with the answers of the platform file, and the input that chooses a domain;
 - warnings, and the package's documents.
 
 `--name` and `-n` fill in the Secret names and store keys; a part not given stays `{name}` or `{namespace}`.
-A line `if needed, a build says: ...` is the refusal a build gives where it needs that class or store: only
-a build says whether it does. The descriptions, defaults and conditions are the package's own text, as
-written.
+A line `if needed, a build says: ...` is the refusal a build gives where it needs that class or store, or
+makes that call of the platform: only a build says whether it does. The descriptions, defaults and
+conditions are the package's own text: one that would break its line is quoted, a Secret's description is
+put on one line, and an image default is shown as its reference.
 
 ### What one install produces
 

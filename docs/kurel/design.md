@@ -2128,7 +2128,7 @@ Put these values in store "vault" before you apply:
 
 `kurel describe` takes `--name` and `-n`, as `build` does, with the same defaults where it has values.
 Without values and without those flags, it prints the pattern with the placeholder left in:
-`apps/{namespace}/shop/db`.
+`apps/{namespace}/{name}/db`.
 
 Rules:
 

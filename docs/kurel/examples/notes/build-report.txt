@@ -49,8 +49,8 @@ Secrets
     read by app
 
 Platform questions
-  platform.domain(public)    has a default
-  platform.domain(internal)  has a default
+  platform.domain(public)    for inputs.exposure; has a default
+  platform.domain(internal)  for inputs.exposure; has a default
   platform.hasAPI(operator.victoriametrics.com/v1beta1/VMServiceScrape)
 
 Documents
@@ -109,8 +109,8 @@ Secrets
     read by app
 
 Platform questions
-  platform.domain(public)                                                example.com            has a default
-  platform.domain(internal)                                              apps.example.internal  has a default
+  platform.domain(public)                                                example.com            for inputs.exposure; has a default
+  platform.domain(internal)                                              apps.example.internal  for inputs.exposure; has a default
   platform.hasAPI(operator.victoriametrics.com/v1beta1/VMServiceScrape)  true
 
 Documents
