@@ -183,11 +183,13 @@ func notBuiltRows(skipped []libkurel.SkippedComponent, secrets []string) []strin
 // condition is what an entry of a package declares about being built.
 func condition(when, forEach string, secrets []string) string {
 	var parts []string
+	// The white space around an expression says nothing: a block scalar ends in a
+	// line break.
 	if forEach != "" {
-		parts = append(parts, "forEach "+shown(forEach, secrets))
+		parts = append(parts, "forEach "+shown(strings.TrimSpace(forEach), secrets))
 	}
 	if when != "" {
-		parts = append(parts, "when "+shown(when, secrets))
+		parts = append(parts, "when "+shown(strings.TrimSpace(when), secrets))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -198,13 +200,13 @@ func shown(text string, secrets []string) string {
 	if holdsSecret(text, secrets) {
 		return "(left out: it holds a value of a Secret)"
 	}
-	return cell(strings.TrimSpace(text))
+	return cell(text)
 }
 
 // cell is s as one cell of a table: quoted where it would break the line or the
-// columns.
+// columns, or where white space around it would not be seen.
 func cell(s string) string {
-	if strings.ContainsFunc(s, unicode.IsControl) {
+	if strings.ContainsFunc(s, unicode.IsControl) || s != strings.TrimSpace(s) {
 		return strconv.Quote(s)
 	}
 	return s
@@ -255,9 +257,9 @@ func questionRows(questions []libkurel.PlatformQuestion, secrets []string) []str
 			// A fact is what a person stated, so it can be a value of a Secret.
 			answer = shown(answer, secrets)
 		}
-		row := "platform." + q.Function + "(" + strings.Join(args, ", ") + ")\t" + answer
+		row := cell("platform."+q.Function+"("+strings.Join(args, ", ")+")") + "\t" + answer
 		if q.Source != "" {
-			row += "\t(from " + q.Source + ")"
+			row += "\t" + cell("(from "+q.Source+")")
 		}
 		rows = append(rows, row)
 	}
