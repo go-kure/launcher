@@ -1,5 +1,5 @@
-# One host name, two components. Each component states its own path, and the
-# Cluster Profile decides how the routes are built.
+# One host name, two components: `api` takes the path /api, and `web` takes the
+# rest. The Cluster Profile decides how the routes are built.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: Application
 metadata:
