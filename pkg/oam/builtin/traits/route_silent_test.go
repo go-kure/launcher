@@ -71,7 +71,7 @@ func withIssuer(classes []oam.ClusterClass) []oam.ClusterClass {
 }
 
 func TestRouteWithoutHostNameIsReported(t *testing.T) {
-	const end = ` and the route names none, so it answers every host name its listener takes`
+	const end = ` and the route names none, so its host names are not limited to them`
 	for _, traitType := range []string{"httproute", "expose"} {
 		for _, tc := range []struct {
 			name   string
@@ -148,8 +148,10 @@ func TestServerAliasOutsideClassHostnamesIsRefused(t *testing.T) {
 			{"web.other.org", []string{"", "*.example.com"}, `host "web.other.org" is not one the class "nginx" accepts`},
 			// ".name" is nginx for name and every name below it.
 			{".example.com", []string{"example.com", "*.example.com"}, ""},
-			{".example.com", []string{"*.example.com"}, outside("example.com")},
-			{".example.com", []string{"example.com", "app.example.com"}, `host "*.example.com" is not one the class "nginx" accepts`},
+			// The refusal names what the author wrote beside the host it stands for.
+			{".example.com", []string{"*.example.com"}, outside("example.com") + ` as ".example.com"`},
+			{".example.com", []string{"example.com", "app.example.com"}, `host "*.example.com" is not one the class "nginx" accepts ` +
+				`(hostnames: example.com, app.example.com); written in annotation ` + aliasKey + ` as ".example.com"`},
 		} {
 			t.Run(traitType+"/"+tc.alias, func(t *testing.T) {
 				classes := hostClasses(ingressClasses(), tc.class...)

@@ -122,7 +122,7 @@ func acceptsEveryHost(class oam.ClusterClass) bool {
 // that restricts them: nothing holds it to them (go-kure/launcher#2131).
 func reportNoHostName(class oam.ClusterClass, hosts []string, warnf func(string, ...any)) {
 	if class.Type == gatewayClassType && len(hosts) == 0 && !acceptsEveryHost(class) {
-		warnf("the class %q states hostnames (%s) and the route names none, so it answers every host name its listener takes",
+		warnf("the class %q states hostnames (%s) and the route names none, so its host names are not limited to them",
 			class.Name, strings.Join(class.Hostnames, ", "))
 	}
 }
@@ -162,6 +162,9 @@ func checkServerAliases(class oam.ClusterClass, value, component string) error {
 			if errors.As(err, &refusal) {
 				refusal.Field = "annotations." + serverAliasAnnotation
 				refusal.Message += "; written in annotation " + serverAliasAnnotation
+				if hosts[0] != name {
+					refusal.Message += fmt.Sprintf(" as %q", name)
+				}
 			}
 			return err
 		}

@@ -475,7 +475,7 @@ The build also names these ways past what a class states (go-kure/launcher#2131)
 restricts host names where it states `hostnames` and `"*"` is not one of them.
 
 - **No host name, on a Gateway.** A route that names none, on a class that restricts host names,
-  answers every host name its listener takes. The build report says so, for `expose` and for the
+  has host names that are not limited to them. The build report says so, for `expose` and for the
   `httproute` trait.
 - **Server aliases, on an IngressClass.** Where the class restricts host names, each name of an
   authored `nginx.ingress.kubernetes.io/server-alias` annotation is held to its `hostnames` like
