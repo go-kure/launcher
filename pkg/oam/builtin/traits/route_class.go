@@ -1,8 +1,10 @@
 package traits
 
 import (
+	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
@@ -104,6 +106,42 @@ func checkRouteClass(trait *oam.Trait, props map[string]any, class oam.ClusterCl
 	}
 	if oam.IsNullValue(props["networkPolicy"]) {
 		trait.Warnf("the class %q states no trafficFrom, so the trait adds no NetworkPolicy rule for its traffic", class.Name)
+	}
+	return nil
+}
+
+// serverAliasAnnotation is the ingress-nginx annotation that adds host names to
+// those an Ingress routes.
+const serverAliasAnnotation = "nginx.ingress.kubernetes.io/server-alias"
+
+// checkServerAliases holds each name of a server-alias value to the class's
+// hostnames. The value is split as ingress-nginx v1.15.1 splits it
+// (internal/ingress/annotations/alias): on commas, trimmed, empty names skipped.
+// A pattern, a regular expression ("~…") or a trailing wildcard, is refused: it
+// cannot be compared with hostnames, and a regular expression can end as one of
+// them does. A class that accepts every host is not checked.
+func checkServerAliases(class oam.ClusterClass, value, component string) error {
+	if anyHost, _ := class.AcceptsHost(""); anyHost {
+		return nil
+	}
+	for name := range strings.SplitSeq(value, ",") {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		if strings.HasPrefix(name, "~") || strings.HasSuffix(name, ".*") {
+			_, err := refuseExpose(component, "annotations."+serverAliasAnnotation, fmt.Sprintf(
+				"server name %q of annotation %s is a pattern, which cannot be compared with the host names of the class %q (hostnames: %s)",
+				name, serverAliasAnnotation, class.Name, strings.Join(class.Hostnames, ", ")))
+			return err
+		}
+		if err := checkClassHosts(class, []string{name}, component); err != nil {
+			var refusal *errors.ValidationError
+			if errors.As(err, &refusal) {
+				refusal.Message += "; written in annotation " + serverAliasAnnotation
+			}
+			return err
+		}
 	}
 	return nil
 }

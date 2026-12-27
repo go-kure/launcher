@@ -471,6 +471,17 @@ where its value is stated: `controllerType`, `ingressClassName`, `gatewayName` a
 A component that needs both an Ingress and an HTTPRoute on one host writes `expose` with a
 class that is an IngressClass, and an `httproute` trait with its own `parentRefs`.
 
+The build also names these ways past what a class states (go-kure/launcher#2131):
+
+- **Server aliases.** Each name of an authored `nginx.ingress.kubernetes.io/server-alias`
+  annotation is held to the class's `hostnames` like any other host, on `expose` and on the
+  `ingress` trait. A pattern (`~…` or `name.*`) is refused where the class states `hostnames`,
+  because it cannot be compared with them.
+- **A second issuer.** Where a ClusterIssuer class signs for `expose`, an authored
+  `cert-manager.io/issuer`, `cert-manager.io/issuer-kind` or `cert-manager.io/issuer-group` is
+  refused: cert-manager issues no certificate for an Ingress that has one of them beside
+  `cert-manager.io/cluster-issuer`.
+
 - **TLS on an IngressClass** is platform-managed. The ClusterIssuer class that serves the
   written alias signs for the route; without a written one, the alias is the one the class
   serves, and where it serves none or both, the default ClusterIssuer class signs. A profile that

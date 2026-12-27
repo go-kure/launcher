@@ -279,6 +279,9 @@ func (h *IngressHandler) Apply(trait *oam.Trait, app *stack.Application, bundle 
 		if err := checkRouteClass(trait, props, class, hosts, app.Name); err != nil {
 			return err
 		}
+		if err := checkServerAliases(class, config.Annotations[serverAliasAnnotation], app.Name); err != nil {
+			return err
+		}
 	}
 	config.selectorLabels = trait.SelectorLabels(app.Name)
 	config.component = app
@@ -505,6 +508,18 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 					k, authored, v, platformAnnotationsProperty)
 			}
 			config.platformAnnotations[k] = v
+		}
+	}
+	// cert-manager issues no certificate for an Ingress that has one of these
+	// beside cluster-issuer (v1.22.0, pkg/controller/certificate-shim/sync.go).
+	if config.platformAnnotations[clusterIssuerAnnotation] != "" {
+		for _, k := range []string{"cert-manager.io/issuer", "cert-manager.io/issuer-kind", "cert-manager.io/issuer-group"} {
+			if _, ok := config.Annotations[k]; ok {
+				_, err := refuseExpose(app.Name, "annotations."+k, fmt.Sprintf(
+					"annotation %s cannot stand beside %s, which the platform's ClusterIssuer writes: "+
+						"cert-manager issues no certificate for an Ingress with both; remove %s", k, clusterIssuerAnnotation, k))
+				return nil, err
+			}
 		}
 	}
 

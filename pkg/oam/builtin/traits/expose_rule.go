@@ -205,7 +205,15 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 		delete(props, "rules")
 	}
 	hosts := uniqueStrings(append(ruleHosts(props), hostnameList(props)...))
-	if err := checkClassHosts(class, hosts, component); err != nil {
+	err := checkClassHosts(class, hosts, component)
+	// On a Gateway the annotation is inert: no controller reads it there.
+	if err == nil && class.Type != gatewayClassType {
+		annotations, _ := props["annotations"].(map[string]any)
+		if alias := annotations[serverAliasAnnotation]; !oam.IsNullValue(alias) {
+			err = checkServerAliases(class, fmt.Sprintf("%v", alias), component)
+		}
+	}
+	if err != nil {
 		var refusal *errors.ValidationError
 		if errors.As(err, &refusal) {
 			refusal.Message += classTypeNote(trait.Properties["classType"], class, lctx)
