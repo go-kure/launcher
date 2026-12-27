@@ -2,7 +2,6 @@ package kurel
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"slices"
 	"testing"
@@ -43,34 +42,6 @@ func TestBuild_ReportHoldsNoTextAConditionRead(t *testing.T) {
 	}
 }
 
-// Nothing expands twice into one record: a check is listed once and so is each
-// component, those of one forEach included.
-func TestBuild_RecordHoldsEachThingOnce(t *testing.T) {
-	doc := buildPkgHead + `  checks:
-    - {expr: "${ true }", message: holds}
-  components:
-` + buildWeb("web", "") +
-		"    - id: each\n      type: webservice@v1\n      name: \"each-${ w }\"\n      forEach: {in: \"${ ['a', 'b'] }\", as: w}\n" +
-		"      properties: {image: \"ghcr.io/example/api:v1.0.0\", port: 8080}\n"
-
-	got, err := expandPackage(context.Background(), NewBuiltinTransformer(), valuesPkg(t, doc), "shop", "prod", Values{}, ProfileSource{})
-	if err != nil {
-		t.Fatalf("expandPackage: %v", err)
-	}
-
-	var names []string
-	for _, c := range got.decided.Components {
-		names = append(names, c.ID+"/"+c.Name)
-	}
-	slices.Sort(names)
-	if want := []string{"each/each-a", "each/each-b", "web/shop-web"}; !slices.Equal(names, want) {
-		t.Errorf("components recorded = %q, want %q", names, want)
-	}
-	if len(got.decided.Checks) != 1 {
-		t.Errorf("checks recorded = %+v, want one", got.decided.Checks)
-	}
-}
-
 func TestBuild_ReportSaysWhatDecided(t *testing.T) {
 	secretWhen := func(name, when string) string {
 		return "        - {type: secret@v1, when: \"${ " + when + " }\", properties: {name: " + name + ", keys: [{key: k, env: K}]}}\n"
@@ -92,6 +63,7 @@ func TestBuild_ReportSaysWhatDecided(t *testing.T) {
   locals:
     - {name: who, expr: "${ inputs.team }"}
     - {name: copies, expr: "${ inputs.replicas }"}
+    - {name: cfg, expr: "${ {'on': false, 'key': inputs.team} }"}
   checks:
     - {expr: "${ inputs.replicas > 0 }", message: replicas is positive}
   components:
@@ -101,6 +73,10 @@ func TestBuild_ReportSaysWhatDecided(t *testing.T) {
 		buildWeb("off", "      when: \"${ inputs.quiet && platform.hasAPI('other.org') }\"\n") +
 		buildWeb("side", "      when: \"${ inputs.mode == 'public' && inputs.exposure == 'internal' && inputs.team == 'blue' && inputs.note == ''"+
 			" && inputs.spare == null && size(inputs.hosts) == 2 && locals.who != '' && locals.copies == 3 }\"\n") +
+		// A member of a local, a question with no answer that `||` passes over,
+		// and two questions that are written alike.
+		buildWeb("asks", "      when: |-\n        ${ !locals.cfg.on && locals.cfg.key != '' && (platform.fact('custom/absent') == 'x' || true)\n"+
+			"        && platform.fact(\"custom/a', 'b\", \"c\") != platform.fact(\"custom/a\", \"b', 'c\") }\n") +
 		"    - id: each\n      type: webservice@v1\n      name: \"each-${ w }\"\n      forEach: {in: \"${ inputs.workers }\", as: w}\n" +
 		"      properties: {image: \"ghcr.io/example/api:v1.0.0\", port: 8080}\n"
 	in := buildInput(t, doc)
@@ -136,6 +112,13 @@ func TestBuild_ReportSaysWhatDecided(t *testing.T) {
 	}
 	if got := components["side"].Reads; !slices.Equal(got, want) {
 		t.Errorf("reads of side = %+v, want %+v", got, want)
+	}
+	want = []ConditionRead{
+		read("locals.cfg.on", "false"), read("locals.cfg.key", "(text)"), read("platform.fact('custom/absent')", "(none)"),
+		read("platform.fact('custom/a', 'b', 'c')", "'c'"), read("platform.fact('custom/a', 'b', 'c')", "'b', 'c'"),
+	}
+	if got := components["asks"].Reads; !slices.Equal(got, want) {
+		t.Errorf("reads of asks = %+v, want %+v", got, want)
 	}
 	notBuilt := map[string][]ConditionRead{}
 	for _, c := range report.NotBuilt {

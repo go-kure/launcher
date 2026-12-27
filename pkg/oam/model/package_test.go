@@ -46,6 +46,42 @@ func TestPackage_Expand(t *testing.T) {
 	}
 }
 
+// A record holds one expansion, each component and check once, and prints by the
+// declarations the package was compiled with.
+func TestPackage_ExpandFillsTheRecordAnew(t *testing.T) {
+	inputs := map[string]oam.PropertySchema{"token": {Type: oam.PropertyTypeString, Default: "private"}}
+	entry := configMapEntry("cfg", "", "v")
+	entry.When = "${ inputs.token != '' }"
+	each := configMapEntry("each", "each-${ w }", "v")
+	each.ForEach = &model.ForEach{As: "w", In: "${ ['a', 'b'] }"}
+	p, err := compilePackage(t, model.PackageDocument{
+		Inputs:     inputs,
+		Checks:     []model.Check{{Expr: "${ true }", Message: "holds"}},
+		Components: []model.Component{entry, each},
+	})
+	if err != nil {
+		t.Fatalf("CompilePackage: %v", err)
+	}
+	inputs["token"] = oam.PropertySchema{Type: oam.PropertyTypeString, Enum: []any{"private"}}
+	decided := &model.Decisions{}
+	for range 2 {
+		b := model.PackageBuild{Name: "shop", Namespace: "apps", Decided: decided}
+		if _, _, err := p.Expand(context.Background(), expandTransformer(t), b, nil); err != nil {
+			t.Fatalf("Expand: %v", err)
+		}
+	}
+	want := &model.Decisions{
+		Components: []model.DecidedComponent{
+			{ID: "cfg", Name: "shop-cfg", Reads: []model.ConditionRead{{Name: "inputs.token", Value: "(text)"}}},
+			{ID: "each", Name: "each-a"}, {ID: "each", Name: "each-b"},
+		},
+		Checks: []model.PassedCheck{{Path: "spec.checks[0]", Message: "holds"}},
+	}
+	if !reflect.DeepEqual(decided, want) {
+		t.Errorf("record = %+v, want %+v", decided, want)
+	}
+}
+
 // A model reads none of the variables that only a package has, and a package none
 // that only a component's model has.
 func TestPackage_Scope(t *testing.T) {

@@ -17,6 +17,9 @@ type scopeReads struct {
 	inputs     [][]string
 	locals     []string
 	components []string
+	// localChains holds for each read of a local its name and the fields selected
+	// below it, as written.
+	localChains [][]string
 }
 
 // scopeReadsOf reads an expression, parsed or type-checked. In a checked one an
@@ -46,6 +49,7 @@ func scopeReadsOf(e celast.Expr) scopeReads {
 			}
 		case root == "locals" && len(fields) > 0:
 			r.locals = appendNew(r.locals, fields[0])
+			r.localChains = append(r.localChains, fields)
 		case root == "components" && len(fields) > 0:
 			r.components = appendNew(r.components, fields[0])
 		default:

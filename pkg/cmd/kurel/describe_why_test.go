@@ -4,9 +4,28 @@ import (
 	"strings"
 	"testing"
 
-	libkurel "github.com/go-kure/launcher/pkg/kurel"
 	client "sigs.k8s.io/controller-runtime/pkg/client"
+
+	libkurel "github.com/go-kure/launcher/pkg/kurel"
 )
+
+// A value can be spelled by two parts of a row together, or by a trait's label.
+func TestDescribe_ConditionRowsAsAWhole(t *testing.T) {
+	values := []string{"}, because inputs.db = false", "secret@v1 #2"}
+	got := describe(&libkurel.BuildResult{
+		Objects: []*client.Object{},
+		Report: libkurel.BuildReport{
+			Components: []libkurel.BuiltComponent{{ID: "web", Traits: []libkurel.BuiltTrait{{Type: "secret@v1", Nth: 2, When: "${ true }"}}}},
+			NotBuilt:   []libkurel.SkippedComponent{{ID: "db", When: "${ inputs.db }", Reads: []libkurel.ConditionRead{{Name: "inputs.db", Value: "false"}}}},
+		},
+	}, values)
+
+	for _, value := range values {
+		if strings.Contains(got, value) {
+			t.Errorf("%q is printed:\n%s", value, got)
+		}
+	}
+}
 
 // A condition that reads a password of a group that is off: describe says what
 // decided, and not the password.
