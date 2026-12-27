@@ -1596,10 +1596,11 @@ ResourceSetInputProvider, and `chart.spec.url` of a HelmRelease
 (go-kure/launcher#2235). One in another API version than the component reads,
 or whose spec does not decode strictly, is refused as `unreadable-object`. A
 Bucket's `endpoint` is not read, since the `bucket` component refuses no user or
-password there. The check reads the address only: a password inside a
-HelmRelease's `values` or a ResourceSetInputProvider's `defaultValues` is not
-looked for. **Breaking**: a finished object of these kinds that its component
-would not accept for these reasons built before under such a policy.
+password there. The check reads the address only, in `spec`, as the kind reads
+it: a password inside a HelmRelease's `values` or a ResourceSetInputProvider's
+`defaultValues`, or in a field the kind does not read, is not looked for.
+**Breaking**: a finished object of these kinds that its component would not
+accept for these reasons built before under such a policy.
 
 ### Example
 
