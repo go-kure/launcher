@@ -70,14 +70,14 @@ func describePackage(d *libkurel.Description, name, namespace string) string {
 }
 
 func packageHead(d *libkurel.Description, name, namespace string) string {
-	out := sprintf("Package      %s %s\n", d.PackageName, d.PackageVersion)
+	out := sprintf("Package      %s %s\n", cell(d.PackageName), cell(d.PackageVersion))
 	if d.Text != "" {
 		out += sprintf("Description  %s\n", cell(d.Text))
 	}
 	if name != "" || namespace != "" {
 		out += sprintf("Application  %s in namespace %s\n", cmp.Or(name, "{name}"), cmp.Or(namespace, "{namespace}"))
 	}
-	return out + sprintf("Profile      %s\n", cmp.Or(d.Profile, "none given"))
+	return out + sprintf("Profile      %s\n", cell(cmp.Or(d.Profile, "none given")))
 }
 
 // tableLines are the rows, each indented and its tab-separated cells in columns,
@@ -121,8 +121,9 @@ func refusalLine(refusal string) string {
 	return "        " + cell(ifNeeded+refusal) + "\n"
 }
 
-// inputRows are the inputs by name, the fields of an object indented below it,
-// and then the exclusive groups.
+// inputRows are the inputs by name, and then the exclusive groups. Below an
+// object are its fields, below an array "[]" for each item, and below an open
+// map "*" for each value.
 func inputRows(d *libkurel.Description) []string {
 	images := map[string]string{}
 	for _, image := range d.Images {
@@ -131,51 +132,64 @@ func inputRows(d *libkurel.Description) []string {
 		}
 	}
 	var rows []string
-	var walk func(path, indent string, fields map[string]oam.PropertySchema)
-	walk = func(path, indent string, fields map[string]oam.PropertySchema) {
+	var row func(key, at, indent string, field oam.PropertySchema, element bool)
+	below := func(at, indent string, fields map[string]oam.PropertySchema) {
 		for _, key := range slices.Sorted(maps.Keys(fields)) {
-			field := fields[key]
-			at := strings.TrimPrefix(path+"."+key, ".")
-			kind, state := string(field.Type), ""
-			switch {
-			// A feature is an object that says whether it is on.
-			case field.EnabledByDefault != nil:
-				kind, state = "feature", "off by default"
-				if *field.EnabledByDefault {
-					state = "on by default"
-				}
-			case images[at] != "":
-				state = "default " + cell(images[at])
-			case field.Default != nil:
-				state = "default " + cell(sprintf("%v", field.Default))
-			case field.Required:
-				state = "required"
-			case field.Type != oam.PropertyTypeObject:
-				state = "no default"
-			}
-			var notes []string
-			if len(field.Enum) > 0 {
-				values := make([]string, len(field.Enum))
-				for i, value := range field.Enum {
-					values[i] = cell(sprintf("%v", value))
-				}
-				notes = append(notes, "one of "+strings.Join(values, ", "))
-			}
-			if field.Description != "" {
-				notes = append(notes, cell(field.Description))
-			}
-			// The empty cells keep the notes of all rows in one column.
-			rows = append(rows, indent+cell(key)+"\t"+kind+"\t"+state+"\t"+strings.Join(notes, "; "))
-			walk(at, indent+"  ", field.Properties)
+			row(key, strings.TrimPrefix(at+"."+key, "."), indent, fields[key], false)
 		}
 	}
-	walk("", "", d.Inputs)
+	// element says that the row is what an item or a value is, which is there
+	// by being written and so misses no default.
+	row = func(key, at, indent string, field oam.PropertySchema, element bool) {
+		kind, state := string(field.Type), ""
+		switch {
+		// A feature is an object that says whether it is on.
+		case field.EnabledByDefault != nil:
+			kind, state = "feature", "off by default"
+			if *field.EnabledByDefault {
+				state = "on by default"
+			}
+		case images[at] != "":
+			state = "default " + cell(images[at])
+		case field.Default != nil:
+			state = "default " + cell(sprintf("%v", field.Default))
+		case field.Required:
+			state = "required"
+		case field.Type != oam.PropertyTypeObject && !element:
+			state = "no default"
+		}
+		var notes []string
+		if len(field.Enum) > 0 {
+			values := make([]string, len(field.Enum))
+			for i, value := range field.Enum {
+				values[i] = cell(sprintf("%v", value))
+			}
+			notes = append(notes, "one of "+strings.Join(values, ", "))
+		}
+		if field.Description != "" {
+			notes = append(notes, cell(field.Description))
+		}
+		// The empty cells keep the notes of all rows in one column.
+		rows = append(rows, indent+cell(key)+"\t"+kind+"\t"+state+"\t"+strings.Join(notes, "; "))
+		below(at, indent+"  ", field.Properties)
+		if field.Items != nil {
+			row("[]", at+"[]", indent+"  ", *field.Items, true)
+		}
+		if field.AdditionalPropertiesSchema != nil {
+			row("*", at+".*", indent+"  ", *field.AdditionalPropertiesSchema, true)
+		}
+	}
+	below("", "", d.Inputs)
 	for _, group := range d.Exclusive {
 		word := "At most one of"
 		if group.Required {
 			word = "Exactly one of"
 		}
-		rows = append(rows, word+": "+strings.Join(group.Keys, ", "))
+		keys := make([]string, len(group.Keys))
+		for i, key := range group.Keys {
+			keys[i] = cell(key)
+		}
+		rows = append(rows, word+": "+strings.Join(keys, ", "))
 	}
 	return rows
 }
@@ -207,7 +221,7 @@ func classUseRows(uses []libkurel.ClassUse) []string {
 		}
 		kinds := make([]string, len(use.Kinds))
 		for i, kind := range use.Kinds {
-			kinds[i] = kindName(kind)
+			kinds[i] = cell(kindName(kind))
 		}
 		aliases := make([]string, len(use.Aliases))
 		for i, alias := range use.Aliases {
@@ -217,12 +231,12 @@ func classUseRows(uses []libkurel.ClassUse) []string {
 		// The aliases of a computed property are all that it takes, not what it
 		// can come to.
 		if !use.Bounded {
-			takes = "computed"
+			takes = strings.TrimSuffix("computed; takes "+takes, "; takes ")
 		}
 		if use.MayBeUnset {
 			takes = strings.TrimPrefix(takes+", or the cluster's default class", ", ")
 		}
-		row := component + "\t" + property + "\t" + strings.Join(kinds, " or ") + "\t" + takes
+		row := cell(component) + "\t" + cell(property) + "\t" + strings.Join(kinds, " or ") + "\t" + takes
 		if strings.Contains(use.Written, "${") {
 			row += "\t" + cell("= "+strings.TrimSpace(use.Written))
 		}
@@ -252,7 +266,7 @@ func choiceLines(use libkurel.ClassUse) string {
 		if len(choice.CertificateZones) > 0 {
 			hosts = append(hosts, "certificate zones "+strings.Join(choice.CertificateZones, ", "))
 		}
-		rows[i] = alias + "\t-> " + cmp.Or(choice.Class, "(none)") + "\t" + kindName(choice.Kind) + "\t" +
+		rows[i] = alias + "\t-> " + cell(cmp.Or(choice.Class, "(none)")) + "\t" + cell(kindName(choice.Kind)) + "\t" +
 			string(choice.How) + "\t" + cell(strings.Join(hosts, "; "))
 	}
 	var out string
@@ -270,7 +284,7 @@ func conditionRows(conditions []libkurel.Condition) []string {
 			what += " " + c.Trait
 		}
 		// No values are given, so there is no value of a Secret to leave out.
-		rows = append(rows, what+"\t"+condition(c.When, c.ForEach, nil))
+		rows = append(rows, cell(what)+"\t"+condition(c.When, c.ForEach, nil))
 	}
 	return rows
 }
@@ -280,7 +294,7 @@ func conditionRows(conditions []libkurel.Condition) []string {
 func secretRows(secrets []libkurel.DescribedSecret) []string {
 	var rows []string
 	for _, secret := range secrets {
-		row := secret.SecretName
+		row := cell(secret.SecretName)
 		if secret.Optional {
 			row += " (optional)"
 		}
@@ -289,7 +303,7 @@ func secretRows(secrets []libkurel.DescribedSecret) []string {
 		}
 		rows = append(rows, row)
 		if len(secret.Keys) > 0 {
-			rows = append(rows, "  keys "+keyList(secret.Keys, func(k oam.RequiredSecretKey) string { return k.Key }, "optional"))
+			rows = append(rows, "  keys "+keyList(secret.Keys, func(k oam.RequiredSecretKey) string { return cell(k.Key) }, "optional"))
 		}
 		if secret.ComputedKeys {
 			rows = append(rows, "  more keys, or whether one is required, are computed by a build")
@@ -305,7 +319,7 @@ func secretRows(secrets []libkurel.DescribedSecret) []string {
 			rows = append(rows, "  no secret store in the platform file")
 		}
 		for _, use := range secret.Uses {
-			line := "  read by " + use.Component
+			line := "  read by " + cell(use.Component)
 			if c := condition(use.When, use.ForEach, nil); c != "" {
 				line += ", " + c
 			}
@@ -328,6 +342,9 @@ func describedQuestionRows(questions []libkurel.DescribedQuestion) []string {
 				notes = append(notes, "(from "+q.Answer.Source+")")
 			}
 		}
+		if q.Input != "" {
+			notes = append(notes, "for inputs."+q.Input)
+		}
 		if q.HasDefault {
 			notes = append(notes, "has a default")
 		}
@@ -342,7 +359,7 @@ func describedQuestionRows(questions []libkurel.DescribedQuestion) []string {
 func sourceRows(sources []libkurel.Source) []string {
 	var rows []string
 	for _, s := range sources {
-		rows = append(rows, s.Kind+"\t"+s.Name+"\t"+s.File)
+		rows = append(rows, cell(s.Kind)+"\t"+cell(s.Name)+"\t"+cell(s.File))
 	}
 	return rows
 }

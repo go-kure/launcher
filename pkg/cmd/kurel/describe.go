@@ -44,6 +44,14 @@ It writes no manifests, and a refusal writes nothing to stdout.`,
 	}
 
 	addInstallFlags(cmd, &opts.buildOptions)
+	// What a flag left out means depends on the mode.
+	for flag, usage := range map[string]string{
+		"name":      "application name (default: with values the first label of the package name, without them {name})",
+		"namespace": `namespace (default: with values "default", without them {namespace})`,
+		"profile":   "platform file, a ClusterProfile (default: with values the empty profile, without them none)",
+	} {
+		cmd.Flags().Lookup(flag).Usage = usage
+	}
 	cmd.Flags().BoolVar(&opts.defaults, "defaults", false, "describe the install with the package's defaults only")
 
 	return cmd

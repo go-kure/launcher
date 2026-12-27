@@ -40,9 +40,9 @@ type BuildResult struct {
 // values given, but for the answer to a fact that they state. A field
 // that the package writes from an input can include that input's value: a name,
 // a secret's description, a class alias, a warning that quotes a property.
-// When and ForEach are the package's own text, so a value an author writes into
-// an expression is in the report. A fact is listed as stated, so it is no place
-// for a secret.
+// The When and ForEach of an entry are its expressions as the package writes
+// them, so a value written into one of those is in the report. A fact is listed
+// as stated, so it is no place for a secret.
 type BuildReport struct {
 	PackageName, PackageVersion string
 	// Profile is the name of the profile source.
