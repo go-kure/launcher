@@ -362,7 +362,7 @@ built-in handlers and the shipped types. It refuses a package whose inputs, own 
 build refuses, or whose expressions do not compile; it runs no `check` and no component's or trait's own checks.
 
 - **Without a profile** no class is chosen and no question answered, and a secret has the key that a store
-  with no pattern takes, `<namespace>/<name>/<secret>`. This differs from `Build`, to which no profile is the
+  with no pattern takes, `<name>/<secret>`. This differs from `Build`, to which no profile is the
   empty one.
 - **With a profile**, each alias has the class it gets, or why a build refuses it, the class's host names, and
   for an `expose` trait on an Ingress the zones of the ClusterIssuer that signs for it. Each question has its
