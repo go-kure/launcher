@@ -15,7 +15,7 @@ import (
 // These tests pin the order a package's reads give its components, and the
 // dependency policy it becomes (go-kure/launcher#2073).
 
-// notesSpec is a reduced copy of docs/kurel/examples/notes: it leaves out
+// notesSpec is a reduced copy of examples/notes: it leaves out
 // platform.*, secrets.*, the class inputs and the forms that are not built yet,
 // reads db's Service where the example reads components.db.name, which the
 // postgresql kind does not publish, ends the local with an empty host where the

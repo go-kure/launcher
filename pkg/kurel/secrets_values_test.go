@@ -480,7 +480,7 @@ func TestTransform_RequiredSecrets(t *testing.T) {
 // The two reference packages expand on both reference profiles as they are
 // written (go-kure/launcher#2071).
 func TestExpand_ReferencePackages(t *testing.T) {
-	const examples = "../../docs/kurel/examples/"
+	const examples = "../../examples/"
 	read := func(t *testing.T, path string) []byte {
 		t.Helper()
 		data, err := os.ReadFile(examples + path)
@@ -497,7 +497,7 @@ func TestExpand_ReferencePackages(t *testing.T) {
 		for _, env := range []string{"dev", "prod"} {
 			t.Run(name+" "+env, func(t *testing.T) {
 				values := Values{Files: []ValuesFile{{Name: env + ".yaml", Data: read(t, name+"/values/"+env+".yaml")}}}
-				profile := secretProfile(t, string(read(t, "profiles/"+env+".yaml")))
+				profile := secretProfile(t, string(read(t, "cluster-profiles/"+env+".yaml")))
 				got, err := Expand(context.Background(), NewBuiltinTransformer(), pkg, "shop", "apps", values, profile)
 				if err != nil {
 					t.Fatalf("Expand: %v", err)

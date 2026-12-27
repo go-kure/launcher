@@ -338,6 +338,6 @@ spec:
 - Component types: [Component Handlers](../api-reference/oam-components/). Trait types:
   [Trait Handlers](../api-reference/oam-traits/).
 - A larger package:
-  [`docs/kurel/examples/notes`](https://github.com/go-kure/launcher/tree/main/docs/kurel/examples/notes).
+  [`examples/notes`](https://github.com/go-kure/launcher/tree/main/examples/notes).
   The reasons behind the format: the
   [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md).

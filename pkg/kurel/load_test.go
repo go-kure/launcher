@@ -493,7 +493,7 @@ func TestLoadReferencePackages(t *testing.T) {
 	}
 	for dir, c := range cases {
 		t.Run(dir, func(t *testing.T) {
-			fsys := os.DirFS(filepath.Join("..", "..", "docs", "kurel", "examples", dir, "kurel"))
+			fsys := os.DirFS(filepath.Join("..", "..", "examples", dir, "kurel"))
 			pkg, err := kurel.Load(context.Background(), fsys)
 			if err != nil {
 				t.Fatalf("Load: %v", err)

@@ -580,13 +580,13 @@ func TestExposeClass_ReservedProperties(t *testing.T) {
 	}
 }
 
-// The reference packages of docs/kurel/examples cannot be built yet, so an
-// Application carries each one's `expose` trait and is built against the two
-// profiles beside them, with the exposure their values files give.
+// An Application carries the `expose` trait of each reference package and is
+// built against the two reference profiles, with the exposure the package's
+// values file gives.
 func TestExposeClass_ReferenceProfiles(t *testing.T) {
 	read := func(t *testing.T, name string) string {
 		t.Helper()
-		raw, err := os.ReadFile("../../docs/kurel/examples/profiles/" + name + ".yaml")
+		raw, err := os.ReadFile("../../examples/cluster-profiles/" + name + ".yaml")
 		if err != nil {
 			t.Fatal(err)
 		}

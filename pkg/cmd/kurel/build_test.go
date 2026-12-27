@@ -13,9 +13,9 @@ import (
 )
 
 const (
-	helloWeb       = "../../../docs/kurel/examples/hello-web/kurel"
-	notesPackage   = "../../../docs/kurel/examples/notes/kurel"
-	referencePaths = "../../../docs/kurel/examples/profiles/"
+	helloWeb       = "../../../examples/hello-web/kurel"
+	notesPackage   = "../../../examples/notes/kurel"
+	referencePaths = "../../../examples/cluster-profiles/"
 )
 
 // shopPackage is a package "shop.example.org" with one web service.

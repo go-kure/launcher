@@ -9,8 +9,8 @@ with `mise run build`).
 
 ```bash
 mise run build
-bin/kurel build docs/kurel/examples/hello-web/kurel \
-  --profile docs/kurel/examples/profiles/dev.yaml
+bin/kurel build examples/hello-web/kurel \
+  --profile examples/cluster-profiles/dev.yaml
 ```
 
 Most of these examples are schema-validated in CI (`make validate-manifests`), which renders or builds
@@ -58,6 +58,36 @@ renders them through the library (`internal/tools/renderapp`).
 | [minimal.yaml](cluster-profiles/minimal.yaml) | `staging-minimal` | a `public` IngressClass class (Traefik) | dev/staging with no TLS or secrets |
 | [nginx-certmanager-vault.yaml](cluster-profiles/nginx-certmanager-vault.yaml) | `prod-nginx` | a `public` IngressClass class (NGINX), a `public` ClusterIssuer class (Let's Encrypt), a default ClusterSecretStore class (Vault) | production with NGINX and Vault |
 | [gateway-certmanager-aws.yaml](cluster-profiles/gateway-certmanager-aws.yaml) | `prod-gateway` | a `public` Gateway class, an `internal` IngressClass class (NGINX), an `internal` ClusterIssuer class (internal CA), a default ClusterSecretStore class (AWS Secrets Manager) | production with Gateway API and AWS |
+| [dev.yaml](cluster-profiles/dev.yaml) | `dev-1` | a default StorageClass, an `internal` IngressClass class (ingress-nginx), an `internal` ClusterIssuer class, NetworkPolicies not enforced | the reference packages on a development cluster |
+| [prod.yaml](cluster-profiles/prod.yaml) | `prod-eu-1` | three StorageClasses, a `public` and an `internal` Gateway class, a default ClusterSecretStore class, a metrics collector | the reference packages on a production cluster |
+
+## Reference packages
+
+Directories: [`hello-web/`](hello-web/) and [`notes/`](notes/)
+
+```bash
+bin/kurel build examples/notes/kurel \
+  --profile examples/cluster-profiles/prod.yaml \
+  --values examples/notes/values/prod.yaml -n notes-prod
+```
+
+These two follow the [Kurel Design](../docs/kurel/design.md). `kurel build` and `kurel validate` read
+this format, through the library's `kurel.Build`. The build reports are the expected output, written
+by hand; a test checks that they carry the refusals `Build` gives.
+
+| Path | What it holds |
+|---|---|
+| [`hello-web/`](hello-web/) | A small web application with its configuration and one route. |
+| [`notes/`](notes/) | A web application with PostgreSQL, a persistent volume, secrets and monitoring. |
+| [`cluster-profiles/dev.yaml`](cluster-profiles/dev.yaml), [`prod.yaml`](cluster-profiles/prod.yaml) | Two Cluster Profiles both packages build against: a development and a production cluster. |
+
+Each package directory holds:
+
+| Path | What it holds |
+|---|---|
+| `kurel/` | The package: `package.yaml`, and under `examples/` the values and profile that `kurel validate` builds. |
+| `values/` | What a user writes to install the package on each of the two clusters. |
+| `build-report.txt` | What `kurel describe` prints for the package and for an install on each cluster, run by a test, and the refusals. |
 
 ## S3 access example
 

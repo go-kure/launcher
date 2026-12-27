@@ -10,7 +10,7 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-const examplesDir = "../../../docs/kurel/examples"
+const examplesDir = "../../../examples"
 
 // Every "$ kurel describe" block of a report file of the examples is what the
 // command writes.

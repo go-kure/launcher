@@ -37,14 +37,24 @@ func TestValidate_ReportsEveryExample(t *testing.T) {
 }
 
 func TestValidate_ExamplePackage(t *testing.T) {
-	stdout, stderr, err := run(t, "validate", helloWeb)
-	if err != nil {
-		t.Fatalf("validate: %v\n%s", err, stderr)
+	for _, tc := range []struct{ name, dir, built string }{
+		{"hello-web", helloWeb, "example laptop: ok, 5 objects\n"},
+		{"notes", notesPackage, "example laptop: ok, 6 objects\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stdout, stderr, err := run(t, "validate", tc.dir)
+			if err != nil {
+				t.Fatalf("validate: %v\n%s", err, stderr)
+			}
+			if stdout != "" {
+				t.Errorf("stdout = %q, want nothing", stdout)
+			}
+			requireHolds(t, stderr, tc.built, "  warning: ")
+			if strings.Contains(stderr, "error: ") {
+				t.Errorf("stderr holds an error:\n%s", stderr)
+			}
+		})
 	}
-	if stdout != "" {
-		t.Errorf("stdout = %q, want nothing", stdout)
-	}
-	requireHolds(t, stderr, "example laptop: ok, 5 objects\n", "  warning: ")
 }
 
 func TestValidate_NoExamples(t *testing.T) {
@@ -93,7 +103,9 @@ func TestValidate_LoadError(t *testing.T) {
 
 // The example packages of the repository build.
 func TestValidate_RepositoryExamples(t *testing.T) {
-	for _, name := range []string{"custom-component", "custom-model", "custom-trait", "redis-trait"} {
+	for _, name := range []string{
+		"custom-component", "custom-model", "custom-trait", "redis-trait",
+	} {
 		t.Run(name, func(t *testing.T) {
 			_, stderr, err := run(t, "validate", "../../../examples/"+name)
 			if err != nil {

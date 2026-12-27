@@ -42,6 +42,11 @@ the [status words](../../#status-words).
 | `custom-component` | a Component Kind from a `ComponentDefinition` and its CRD |
 | `custom-model` | Component Kinds from two `Model` documents |
 | `custom-trait` / `redis-trait` | a trait defined in a `Trait` document |
+| `hello-web` | a small web application with its configuration and one route; the package is in `hello-web/kurel` |
+| `notes` | a web application with PostgreSQL, a volume, secrets and monitoring; the package is in `notes/kurel` |
+
+`hello-web` and `notes` build against the profiles `cluster-profiles/dev.yaml` and
+`cluster-profiles/prod.yaml`.
 
 ## Cluster profiles
 

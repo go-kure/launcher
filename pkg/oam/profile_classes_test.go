@@ -341,10 +341,10 @@ func TestClusterProfileSpec_ServesAPI(t *testing.T) {
 
 func TestExampleClusterProfilesParse(t *testing.T) {
 	for _, path := range []string{
-		"../../docs/kurel/examples/profiles/dev.yaml",
-		"../../docs/kurel/examples/profiles/prod.yaml",
-		"../../docs/kurel/examples/notes/kurel/examples/kind-profile.yaml",
-		"../../docs/kurel/examples/hello-web/kurel/examples/kind-profile.yaml",
+		"../../examples/cluster-profiles/dev.yaml",
+		"../../examples/cluster-profiles/prod.yaml",
+		"../../examples/notes/kurel/examples/kind-profile.yaml",
+		"../../examples/hello-web/kurel/examples/kind-profile.yaml",
 	} {
 		t.Run(path, func(t *testing.T) {
 			data, err := os.ReadFile(path)

@@ -14,7 +14,7 @@ import (
 // exampleFiles is the reference package name, as its directory holds it.
 func exampleFiles(t *testing.T, name string) map[string]string {
 	t.Helper()
-	dir := os.DirFS("../../docs/kurel/examples/" + name + "/kurel")
+	dir := os.DirFS("../../examples/" + name + "/kurel")
 	files := map[string]string{}
 	err := fs.WalkDir(dir, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
