@@ -26,13 +26,14 @@ functions:
     # also: pkg/cmd/kurel/init_test.go:TestInit_WritesAPackageThatBuilds (starting a package)
   - id: inspect-package
     name: Inspect a package
-    does: Say what one install produces with your values, and list the images of its image inputs and component types.
+    does: Say what a package can do, or what one install produces, and list the images of its image inputs and component types.
     read: 2026-12-27
     surfaces:
       - /describe
       - /images
     proof: pkg/cmd/kurel/describe_test.go:TestDescribe_ReportsOfTheExamples
     # also: pkg/cmd/kurel/images_test.go:TestImages_Example (the image list)
+    # also: pkg/cmd/kurel/describe_test.go:TestDescribe_PartsTheExamplesLack (what a package can do)
   - id: workloads
     name: Workloads
     does: Describe a web service, worker, job, replicated store or pod template, and add env vars or containers to it.

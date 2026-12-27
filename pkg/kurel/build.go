@@ -39,9 +39,10 @@ type BuildResult struct {
 // BuildReport says what a build decided, as data. No field is a copy of the
 // values given, but for the answer to a fact that they state. A field
 // that the package writes from an input can include that input's value: a name,
-// a secret's description, a class alias, a warning that quotes a property. No
-// value of a secret is in it: a fact is listed as stated, so it is no place for
-// one.
+// a secret's description, a class alias, a warning that quotes a property.
+// When and ForEach are the package's own text, so a value an author writes into
+// an expression is in the report. A fact is listed as stated, so it is no place
+// for a secret.
 type BuildReport struct {
 	PackageName, PackageVersion string
 	// Profile is the name of the profile source.

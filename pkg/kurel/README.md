@@ -332,8 +332,9 @@ ConfigMap or Secret, which read the current content at each run; the generated
 NetworkPolicies and peers left out; and the warnings. No field is a copy of the
 values given, but for the answer to a fact that a values file or a `--set` path states: `ValueSources` names the
 values files and the paths set. A field that the package writes from an input can include that input's value: a name, a secret's
-description, a class alias, a warning that quotes a property. No value of a secret is in it: a fact is listed as
-stated, so it is no place for one.
+description, a class alias, a warning that quotes a property. `When` and `ForEach` are the package's own text, so a
+value an author writes into an expression is in the report. A fact is listed as stated, so it is no place for a
+secret.
 
 `Questions` lists what the expressions asked the platform, each question once, by function and then by what it
 named: the function, its arguments without a default, the answer, whether the platform had one, and for a fact

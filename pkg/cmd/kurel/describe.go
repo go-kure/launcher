@@ -26,15 +26,17 @@ func newDescribeCommand() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "describe <package>",
-		Short: "Say what one install of a package produces",
-		Long: `Describe builds a package as build does, with the values and the platform file
-given, and writes to stdout what that build decided: the components, the class
-each class property got, what the package asked the platform, the Secrets or
-store keys to fill, and the objects by name. It writes no manifests.
+		Short: "Say what a package can do, or what one install of it produces",
+		Long: `Without --values, --set or --defaults, describe says what a package can do: its
+settings and features, the class aliases it uses, the Secrets it wants and what
+it asks the platform, and with --profile what each alias gets on that cluster.
 
-It describes one install, so it takes --values or --set, or --defaults for an
-install with the package's defaults only. A refused build writes nothing to
-stdout.`,
+With one of them it says what one install produces: it builds as build does and
+lists the components, the class each class property got, the platform's answers,
+the Secrets or store keys to fill and the objects by name. --defaults is the
+install with the package's defaults only.
+
+It writes no manifests, and a refusal writes nothing to stdout.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runDescribe(cmd, args[0], opts)
@@ -49,9 +51,10 @@ stdout.`,
 
 func runDescribe(cmd *cobra.Command, dir string, opts *describeOptions) error {
 	given := len(opts.values) > 0 || len(opts.set) > 0
+	// The three flags of values choose the mode, and no other flag does.
 	switch {
 	case !given && !opts.defaults:
-		return errors.New("describe says what one install produces: give --values, --set or --defaults")
+		return runDescribePackage(cmd, dir, opts)
 	case given && opts.defaults:
 		return errors.New("--defaults is the install with no values: leave it out with --values or --set")
 	}
@@ -98,16 +101,9 @@ func describe(res *libkurel.BuildResult, secrets []string) string {
 	printSecrets(&filled, report.Secrets, secrets)
 	printUnrestarted(&unrestarted, report.UnrestartedSecrets)
 
-	var each, warnings, objects []string
+	var each, objects []string
 	for _, w := range report.ReadsEachRun {
 		each = append(each, w.Kind+" "+w.Name)
-	}
-	for _, w := range report.Warnings {
-		if w.Path != "" {
-			warnings = append(warnings, cell(w.Path+": "+w.Text))
-			continue
-		}
-		warnings = append(warnings, cell(w.Text))
 	}
 	for _, o := range res.Objects {
 		objects = append(objects, (*o).GetObjectKind().GroupVersionKind().Kind+" "+(*o).GetName())
@@ -118,7 +114,7 @@ func describe(res *libkurel.BuildResult, secrets []string) string {
 		unrestarted.String(),
 		section("Read at each run", each),
 		section("Left out of the NetworkPolicy rules", report.OmittedPeers),
-		section("Warnings", warnings),
+		section("Warnings", warningRows(report.Warnings)),
 		section("API kinds", report.APIs),
 		// The count is said also where there is no object to list.
 		cmp.Or(section(sprintf("Objects (%d)", len(objects)), objects), "Objects (0)\n"),
@@ -240,15 +236,6 @@ func classRows(report libkurel.BuildReport) []string {
 func questionRows(questions []libkurel.PlatformQuestion, secrets []string) []string {
 	var rows []string
 	for _, q := range questions {
-		args := slices.Clone(q.Args)
-		// A domain asked with no alias is that of the default class; a class
-		// type asked with no alias is written as the call with one argument.
-		if q.Function == "domain" && len(args) == 1 && args[0] == "" {
-			args[0] = "the default class"
-		}
-		for len(args) > 0 && args[len(args)-1] == "" {
-			args = args[:len(args)-1]
-		}
 		answer := q.Answer
 		switch {
 		case answer == "":
@@ -257,11 +244,37 @@ func questionRows(questions []libkurel.PlatformQuestion, secrets []string) []str
 			// A fact is what a person stated, so it can be a value of a Secret.
 			answer = shown(answer, secrets)
 		}
-		row := cell("platform."+q.Function+"("+strings.Join(args, ", ")+")") + "\t" + answer
+		row := questionText(q.Function, q.Args) + "\t" + answer
 		if q.Source != "" {
 			row += "\t" + cell("(from "+q.Source+")")
 		}
 		rows = append(rows, row)
+	}
+	return rows
+}
+
+// questionText writes a question to the platform as the call that asks it.
+func questionText(function string, args []string) string {
+	args = slices.Clone(args)
+	// A domain asked with no alias is that of the default class; a class type
+	// asked with no alias is written as the call with one argument.
+	if function == "domain" && len(args) == 1 && args[0] == "" {
+		args[0] = "the default class"
+	}
+	for len(args) > 0 && args[len(args)-1] == "" {
+		args = args[:len(args)-1]
+	}
+	return cell("platform." + function + "(" + strings.Join(args, ", ") + ")")
+}
+
+func warningRows(warnings []libkurel.Warning) []string {
+	var rows []string
+	for _, w := range warnings {
+		if w.Path != "" {
+			rows = append(rows, cell(w.Path+": "+w.Text))
+			continue
+		}
+		rows = append(rows, cell(w.Text))
 	}
 	return rows
 }

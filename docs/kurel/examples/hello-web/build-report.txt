@@ -3,6 +3,60 @@ Each `kurel describe` block is what the command writes; a test runs it and compa
 blocks are written by hand. Run from docs/kurel/examples.
 =================================================================================================
 
+$ kurel describe ./hello-web/kurel
+Package      hello.example.org v1.0.0
+Description  A small web application with its configuration and one route.
+Profile      none given
+
+Inputs
+  exposure  class    default internal                     Who reaches the application (public or internal)
+  greeting  string   default Hello
+  host      string   no default                           Host name; default hello.<domain of the exposure>
+  image     image    default ghcr.io/example/hello:1.4.0
+  logLevel  string   default info                         one of debug, info, warn
+  memory    string   default 128Mi
+  replicas  integer  default 1
+
+Classes
+  inputs  exposure         Gateway or IngressClass  public, internal
+  web     expose@v1 class  Gateway or IngressClass  public, internal  = ${ inputs.exposure }
+
+Platform questions
+  platform.domain(public)    has a default
+  platform.domain(internal)  has a default
+
+Documents
+  Package  hello.example.org  package.yaml
+
+$ kurel describe ./hello-web/kurel --profile profiles/prod.yaml
+Package      hello.example.org v1.0.0
+Description  A small web application with its configuration and one route.
+Profile      profiles/prod.yaml
+
+Inputs
+  exposure  class    default internal                     Who reaches the application (public or internal)
+  greeting  string   default Hello
+  host      string   no default                           Host name; default hello.<domain of the exposure>
+  image     image    default ghcr.io/example/hello:1.4.0
+  logLevel  string   default info                         one of debug, info, warn
+  memory    string   default 128Mi
+  replicas  integer  default 1
+
+Classes
+  inputs  exposure         Gateway or IngressClass  public, internal
+      public    -> public    Gateway  serves  hosts *.example.com
+      internal  -> internal  Gateway  serves  hosts *.apps.example.internal
+  web     expose@v1 class  Gateway or IngressClass  public, internal  = ${ inputs.exposure }
+      public    -> public    Gateway  serves  hosts *.example.com
+      internal  -> internal  Gateway  serves  hosts *.apps.example.internal
+
+Platform questions
+  platform.domain(public)    example.com            has a default
+  platform.domain(internal)  apps.example.internal  has a default
+
+Documents
+  Package  hello.example.org  package.yaml
+
 $ kurel describe ./hello-web/kurel --profile profiles/prod.yaml --values hello-web/values/prod.yaml -n hello-prod
 Package      hello.example.org v1.0.0
 Application  hello in namespace hello-prod

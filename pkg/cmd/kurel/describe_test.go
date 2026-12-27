@@ -15,7 +15,7 @@ const examplesDir = "../../../docs/kurel/examples"
 // Every "$ kurel describe" block of a report file of the examples is what the
 // command writes.
 func TestDescribe_ReportsOfTheExamples(t *testing.T) {
-	for name, blocks := range map[string]int{"hello-web": 2, "notes": 2} {
+	for name, blocks := range map[string]int{"hello-web": 4, "notes": 4} {
 		t.Run(name, func(t *testing.T) {
 			report := readFile(t, examplesDir+"/"+name+"/build-report.txt")
 			t.Chdir(examplesDir)
@@ -52,12 +52,15 @@ func TestDescribe_Refuses(t *testing.T) {
 		args []string
 		want []string
 	}{
-		"no mode flag":            {nil, []string{"--values", "--set", "--defaults"}},
-		"a profile is no mode":    {[]string{"--profile", "p.yaml", "--name", "x", "-n", "y"}, []string{"--values", "--set", "--defaults"}},
-		"defaults with a value":   {[]string{"--defaults", "--set", "replicas=2"}, []string{"--defaults", "leave it out"}},
-		"an empty namespace":      {[]string{"--defaults", "-n", ""}, []string{"-n needs a namespace"}},
-		"a value of no input":     {[]string{"--set", "nothing=1"}, []string{"nothing"}},
-		"a values file not there": {[]string{"--values", dir + "/none.yaml"}, []string{"none.yaml"}},
+		// The call that reads the profile is the one without values: a profile
+		// and the names select no mode.
+		"a profile and names are no mode": {[]string{"--profile", "p.yaml", "--name", "x", "-n", "y"}, []string{"reading profile file", "p.yaml"}},
+		"an empty name without values":    {[]string{"--name", ""}, []string{"--name needs a name", "{name}"}},
+		"an empty -n without values":      {[]string{"-n", ""}, []string{"-n needs a namespace", "{namespace}"}},
+		"defaults with a value":           {[]string{"--defaults", "--set", "replicas=2"}, []string{"--defaults", "leave it out"}},
+		"an empty namespace":              {[]string{"--defaults", "-n", ""}, []string{"-n needs a namespace"}},
+		"a value of no input":             {[]string{"--set", "nothing=1"}, []string{"nothing"}},
+		"a values file not there":         {[]string{"--values", dir + "/none.yaml"}, []string{"none.yaml"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			stdout, _, err := run(t, append([]string{"describe", dir}, tc.args...)...)
@@ -143,6 +146,184 @@ func TestDescribe_Sections(t *testing.T) {
 	if rows := strings.Count(got, "secret store"); rows != 1 {
 		t.Errorf("%d rows for one class said twice:\n%s", rows, got)
 	}
+}
+
+// Without values --name and -n fill in the names, and a name not given stays as
+// its placeholder.
+func TestDescribe_PackageNames(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args []string
+		want []string
+	}{
+		"both": {[]string{"--name", "shop", "-n", "prod"}, []string{
+			"Application  shop in namespace prod\n", "  shop-app  Session signing key\n", "    in store vault at apps/prod/shop/app\n",
+		}},
+		"a name only": {[]string{"--name", "shop"}, []string{
+			"Application  shop in namespace {namespace}\n", "apps/{namespace}/shop/app\n",
+		}},
+		"a namespace only": {[]string{"-n", "prod"}, []string{
+			"Application  {name} in namespace prod\n", "  {name}-app  ", "apps/prod/{name}/app\n",
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stdout, stderr, err := run(t, append([]string{"describe", notesPackage, "--profile", referencePaths + "prod.yaml"}, tc.args...)...)
+			if err != nil {
+				t.Fatalf("describe: %v\n%s", err, stderr)
+			}
+			requireHolds(t, stdout, tc.want...)
+		})
+	}
+}
+
+// partsPackage has what neither example has: a group of which at most one is
+// switched on, a computed class, an optional key, and classes that a bare
+// platform file cannot serve.
+const partsPackage = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: parts.example.org
+  version: v1.0.0
+spec:
+  inputs:
+    disk:
+      type: class
+      of:
+        - storage.k8s.io/v1/StorageClass
+      default: bulk
+    cache:
+      type: object
+      enabledByDefault: false
+      properties:
+        size:
+          type: string
+          default: 1Gi
+    proxy:
+      type: object
+      enabledByDefault: false
+      properties:
+        url:
+          type: string
+          required: true
+  exclusive:
+    - keys:
+        - cache
+        - proxy
+  components:
+    - id: app
+      type: webservice@v1
+      properties:
+        image: ghcr.io/example/parts:1.0.0
+        port: 8080
+      traits:
+        - type: secret@v1
+          properties:
+            name: token
+            keys:
+              - key: token
+                env: TOKEN
+              - key: ca.crt
+                env: CA
+                required: false
+        - type: pvc@v1
+          properties:
+            name: data
+            size: 1Gi
+            mountPath: /data
+            class: "${ inputs.disk }"
+        - type: pvc@v1
+          properties:
+            name: spool
+            size: 1Gi
+            mountPath: /spool
+            class: "${ 'fa' + 'st' }"
+        - type: expose@v1
+          properties:
+            class: public
+            hostnames:
+              - parts.example.com
+`
+
+// partsProfile serves one alias and has no default class of any kind.
+const partsProfile = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: bare
+spec:
+  kubernetesVersion: "1.35"
+  classes:
+    - name: ssd
+      type: storage.k8s.io/v1/StorageClass
+      serves:
+        - fast
+    - name: vault
+      type: external-secrets.io/v1/ClusterSecretStore
+`
+
+func TestDescribe_PartsTheExamplesLack(t *testing.T) {
+	dir := writeFiles(t, map[string]string{"package.yaml": partsPackage})
+	// A package may not hold a platform file that no example names.
+	profile := writeFiles(t, map[string]string{"bare.yaml": partsProfile}) + "/bare.yaml"
+
+	stdout, stderr, err := run(t, "describe", dir, "--profile", profile)
+	if err != nil {
+		t.Fatalf("describe: %v\n%s", err, stderr)
+	}
+
+	requireHolds(t, stdout,
+		"  cache   feature  off by default\n",
+		"  At most one of: cache, proxy\n",
+		"computed, or the cluster's default class  = ${ 'fa' + 'st' }\n",
+		// A refusal is a line of its own, under the choice it is about.
+		"      shared  -> (none)\n        if needed, a build says: no StorageClass class",
+		"      (not set)  -> (none)",
+		"      public  -> (none)\n        if needed, a build says: no Gateway or IngressClass class",
+		"    keys ca.crt (optional) and token\n",
+		"    if needed, a build says: the Cluster Profile has no default ClusterSecretStore class",
+	)
+}
+
+// The branches that no package above reaches.
+func TestDescribe_PackageSections(t *testing.T) {
+	got := describePackage(&libkurel.Description{
+		PackageName: "shop.example.org",
+		Classes: []libkurel.ClassUse{{
+			Component: "web", Trait: "expose@v1", Property: "class", Kinds: []string{"a/v1/Gateway"},
+			Aliases: []string{"", "public"}, Bounded: true, MayBeUnset: true,
+			Choices: []libkurel.ClassChoice{
+				{Refusal: "no empty alias"},
+				{Alias: "public", Class: "gw", Kind: "a/v1/Gateway", How: oam.ClassServes, Refusal: "no issuer", CertificateZones: []string{"example.com"}},
+				{Class: "gw", Kind: "a/v1/Gateway", How: oam.ClassDefaulted},
+			},
+		}},
+		Conditions: []libkurel.Condition{{Component: "db", ForEach: "${ inputs.list }", When: "${ inputs.on }"}},
+		Secrets: []libkurel.DescribedSecret{{
+			RequiredSecret: oam.RequiredSecret{SecretName: "{name}-a", Optional: true},
+			ComputedKeys:   true,
+			Uses:           []libkurel.Condition{{Component: "web", When: "${ inputs.on }"}},
+		}},
+		Questions: []libkurel.DescribedQuestion{
+			{Function: "fact", Args: []string{"region"}, Answer: &libkurel.PlatformQuestion{Answer: "eu", Source: "p.yaml"}},
+			{Function: "domain", Args: []string{""}, Answer: &libkurel.PlatformQuestion{}, Refusal: "no domain"},
+		},
+		Warnings: []libkurel.Warning{{Path: "spec", Text: "one"}, {Text: "two"}},
+	}, "", "")
+
+	requireHolds(t, got,
+		"Profile      none given\n",
+		// A written empty alias is not an alias that is not set.
+		`"", public, or the cluster's default class`+"\n",
+		"      \"\"         -> (none)\n        if needed, a build says: no empty alias\n",
+		"certificate zones example.com\n        if needed, a build says: no issuer\n",
+		"      (not set)  -> gw",
+		"  db  forEach ${ inputs.list }, when ${ inputs.on }\n",
+		"  {name}-a (optional)\n",
+		"    more keys, or whether one is required, are computed by a build\n",
+		"    no secret store in the platform file\n",
+		"    read by web, when ${ inputs.on }\n",
+		"(from p.yaml)\n",
+		"  platform.domain(the default class)  (none)\n        if needed, a build says: no domain\n",
+		"Warnings\n  spec: one\n  two\n",
+	)
 }
 
 func TestBuild_SaysWhichSecretsRestartNothing(t *testing.T) {

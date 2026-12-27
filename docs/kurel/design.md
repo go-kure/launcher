@@ -2127,8 +2127,8 @@ Put these values in store "vault" before you apply:
 ```
 
 `kurel describe` takes `--name` and `-n`, as `build` does, with the same defaults where it has values.
-Without values, a mode the command does not have yet, and without those flags, it prints the pattern with the
-placeholder left in: `apps/{namespace}/shop/db`.
+Without values and without those flags, it prints the pattern with the placeholder left in:
+`apps/{namespace}/shop/db`.
 
 Rules:
 
@@ -2716,12 +2716,13 @@ value; the flags only give values, the build's identity and the platform file.
 `kurel validate --values ... --profile ...` runs one full build and discards the output: it says
 whether a package can go to a given cluster.
 
-Of these commands, `build`, `validate`, `init` and `images` are built, and `describe` with `--values`,
-`--set` or `--defaults` (go-kure/launcher#2081). `--defaults` is the install with the package's
-defaults only. `describe` without one of the three is refused: the library call for the mode without
-values, `Describe` (§11), is built, and the command does not call it yet.
+Of these commands, `build`, `validate`, `init`, `images` and `describe` are built
+(go-kure/launcher#2081). `describe` with `--values`, `--set` or `--defaults` says what one install
+produces; `--defaults` is the install with the package's defaults only. Without one of the three it
+says what the package can do, as `Describe` (§11) returns it: it lists no preset groups, which are not
+built, and names the package's documents, not the file of each input and component.
 
-Today `describe` prints the package and version, the install name and namespace, the platform file and
+With values `describe` prints the package and version, the install name and namespace, the platform file and
 the value sources; each component built, with its type, its name and the `when` and `forEach` of its
 entry, and each entry not built, by `id`, with its `when` and `forEach`; the class of each class property
 and its rule; the
@@ -2809,7 +2810,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 8 | Build | Check final objects against `apis` and the class types; one namespace; refuse fetches, the Helm kinds and Flux's Helm objects in a package build; check each route host against the Gateway class's `hostnames` or the issuer class's `zones`, by TLS mode. | built for `Build` (`pkg/oam/package_build.go`, `pkg/oam/builtin/traits/expose_rule.go`), where a Gateway class with `tls: listenerSet` is still refused; `kurel build` and `kurel validate` call it |
 | 9 | Package | The new `Package` document; the any-layout loader; the `platform.hasAPI`, `platform.hasClass` (API kind and alias), `platform.domain` and `platform.fact` functions with literal arguments; `files` (text and base64, inline and on disk), `examples` (with profile, name and namespace), `self.*`; preset groups selected by the value `presets`, with the no-overlap check, and presets that fill only enabled features; the `secrets` value with `store`, `secretName`, `remoteKey` and `properties`; the `facts` value, which may add a fact the profile does not state and is refused for a fact the profile states, with the source of each fact in the report. | built (`pkg/kurel`, `pkg/oam/model`), except preset groups: the value `presets` is refused as not supported yet (`pkg/kurel/values.go`); and the report gives the source of a fact only where an expression asked for that fact with `platform.fact` |
 | 10 | Library | `Load` (with the digest, row 25), `LoadDocuments`, `Describe`, `Expand`, `Build`, the report, the conformance suite; the fill check. `kurel describe` consumes `Describe` and the report. | built: `Load`, `LoadDocuments`, `Describe`, `Expand`, `Build` with its report, the fill check and the conformance suite (`pkg/kurel/testdata/conformance`) are in `pkg/kurel` and `pkg/oam/canfill.go`; `kurel describe` is row 31 |
-| 11 | Command | `build` takes a package only; new `validate`, `describe` (with `--name`, `-n`), `explain`, `init`. | partly: `build` takes a package only, and `validate`, `init` and `describe` with values are built (`pkg/cmd/kurel/`); the command does not take `describe` without values yet, and `explain` is new |
+| 11 | Command | `build` takes a package only; new `validate`, `describe` (with `--name`, `-n`), `explain`, `init`. | partly: `build` takes a package only, and `validate`, `init` and `describe` are built (`pkg/cmd/kurel/`); `explain` is new |
 | 12 | Removed | `${name}` substitution into `app.yaml`, the two-file package, `kind: EnvironmentSet` and `--environment`, `--model`, `--capability-def`, `kurel config`; a component's `annotations` field. | gone: `${name}` substitution, the two-file package, `kind: EnvironmentSet` and `--environment`, `--model`, `--capability-def`, `kurel config`, and the `annotations` of a `Package` component; a component of an `Application` or of a `Model` still has the field (`pkg/oam/types.go`, `pkg/oam/model/types.go`) |
 | 13 | Docs | A terms page with the names of §2; `EnvironmentPolicy`, `base` and `composite` as names in code. | the page exists (`docs/terms.md`) and marks the names of this design as not built; `oam.EnvironmentPolicy` is the Go name |
 | 14 | Profile | `spec.policy`: the document form of the existing policy interface (§5.6). | `pkg/oam/policy.go` |
@@ -2829,7 +2830,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 28 | Traits | Exposure through a Gateway in mode `gateway` (HTTPRoute only) or `listenerSet` (ListenerSet, Certificate, HTTPRoute on the ListenerSet) (§5.1). | new |
 | 29 | Model engine | `components.<own id>` readable in a component's own traits (§3.5). | built in a package (go-kure/launcher#2073), `pkg/oam/model/order.go`; a model reads earlier entries only |
 | 30 | Profile | A kind that only an add-on acts on (`networking.k8s.io/v1/NetworkPolicy`) counts only with its exact `apis` entry, never through a class type, a `group` or a `group/version` entry; launcher keeps that list (§5.1, §5.4). The domain of a Gateway class: its only wildcard, or `preferred` (§5.1, §5.3). | new |
-| 31 | Command | `kurel describe` in two modes: without values (what is possible) and with values and a profile (what this install produces, and why) (§10). Both print what the library returns: `Describe`, or the report of `Build`. | with values: `pkg/cmd/kurel/describe.go`; without values: `Describe` is built (`pkg/kurel`), the command does not call it yet |
+| 31 | Command | `kurel describe` in two modes: without values (what is possible) and with values and a profile (what this install produces, and why) (§10). Both print what the library returns: `Describe`, or the report of `Build`. | built: with values `pkg/cmd/kurel/describe.go`, without values `describe_package.go`, which lists the documents, not the file of each input and component |
 | 32 | Profile, build | `spec.networkPolicies: unenforced`; the five cases of §5.1 (synthesized omitted with a report line, authored an error, neither an error, both a profile error); `platform.hasAPI` false under `unenforced`. | new |
 | 33 | Profile, traits | `trafficFrom` on Gateway and IngressClass classes, replacing the trait setting `networkPolicy.trafficSources`; `discover` writes it (§5.1, §5.5); peers by `component: <id>` in the `networkpolicy` trait (§6.4). | `pkg/oam/builtin/traits/networkpolicy_auto.go` |
 | 34 | Model engine | `components.<id>` readable from locals; the implied order edge of a read, none from own traits or peers; the read-cycle error; the four guard places (§3.3, §3.5). | built in a package (go-kure/launcher#2073), `pkg/oam/model/order.go`, `pkg/kurel/order.go` |
