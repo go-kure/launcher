@@ -320,8 +320,8 @@ type HelmTemplateConfig struct {
 	// HookPhases, when not nil, names the Helm hook events whose objects the
 	// render keeps (go-kure/launcher#2231), for a caller that knows which hooks
 	// its delivery runs. Set it before the first call that renders the chart
-	// (ApplyPolicy, Generate, RenderedObjects, AugmentLayout): the render is
-	// kept, and a later change has no effect.
+	// (ApplyPolicy, Generate, RenderedObjects, AugmentLayout): the chart is
+	// rendered once, with the list as it is then.
 	//
 	// Nil renders as without the field: install and upgrade hooks are kept and
 	// test, delete and rollback hooks dropped. Set, an object without a
@@ -567,21 +567,17 @@ func (c *HelmTemplateConfig) SetLayoutKustomizationName(name string) {
 // A render that keeps a group of an event with no place in a GitOps lifecycle,
 // which only c.HookPhases can ask for, is refused and ml left as it was, also
 // when that group is the only one: applying the layout would run that hook.
-// With SecretValues set the refusal does not name the event.
+// The refusal does not name the event, which a chart can write from a value.
 func (c *HelmTemplateConfig) AugmentLayout(ml *layout.ManifestLayout) error {
 	if err := c.ensureRendered(); err != nil {
 		return err
 	}
 	for _, g := range c.hookGroups {
-		if !excludedHookPhases[g.Phase] {
-			continue
+		if excludedHookPhases[g.Phase] {
+			// The event is not named: the chart can write its hook annotation
+			// from a sensitive value.
+			return errors.Errorf("%s %q: the render keeps a test, delete or rollback hook, which has no place in a GitOps lifecycle: applying the layout would run it; leave those events out of HookPhases to build a layout", helmTemplateType, c.Name)
 		}
-		// The chart can write its hook annotation from a value, so with
-		// SecretValues set the event is not named.
-		if len(c.SecretValues) > 0 {
-			return errors.Errorf("%s %q: the render keeps a hook of a test, delete or rollback event, which has no place in a GitOps lifecycle: applying the layout would run it; leave those events out of HookPhases to build a layout (which event is withheld because the chart can write it from %s)", helmTemplateType, c.Name, helmSecretValuesKey)
-		}
-		return errors.Errorf("%s %q: the render keeps a %s hook, which has no place in a GitOps lifecycle: applying the layout would run it; leave %s out of HookPhases to build a layout", helmTemplateType, c.Name, g.Phase, g.Phase)
 	}
 	if err := c.onlyEmitted(helmTemplateType, c.Name, len(c.SecretValues) > 0, ml); err != nil {
 		return err

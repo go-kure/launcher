@@ -9,6 +9,7 @@ import (
 	"github.com/go-kure/kure/pkg/manifest"
 	"github.com/go-kure/kure/pkg/stack/layout"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/oam"
 )
@@ -231,14 +232,17 @@ func TestHelmTemplateHookPhases(t *testing.T) {
 					cfg.LayoutKustomizationName = "flux-name"
 					ml := hpFlat(t, cfg)
 					before := *ml
-					before.Resources = slices.Clone(ml.Resources)
-					err := cfg.AugmentLayout(ml)
-					if err == nil {
-						t.Fatalf("phase %s: AugmentLayout passed", phase)
+					before.Resources = make([]client.Object, len(ml.Resources))
+					for i, o := range ml.Resources {
+						before.Resources[i] = o.DeepCopyObject().(client.Object)
 					}
-					assertWithholdsSensitive(t, err, `helmtemplate "myapp"`, "HookPhases")
-					if named := strings.Contains(err.Error(), "a "+phase+" hook"); named == secret {
-						t.Errorf("phase %s, secretValues %v: names the event: %v: %v", phase, secret, named, err)
+					err := cfg.AugmentLayout(ml)
+					// One message for every event: the chart can write its hook
+					// annotation from a sensitive value.
+					const want = `helmtemplate "myapp": the render keeps a test, delete or rollback hook, which has no place in a GitOps lifecycle: ` +
+						`applying the layout would run it; leave those events out of HookPhases to build a layout`
+					if err == nil || err.Error() != want {
+						t.Fatalf("phase %s, secretValues %v: err = %v", phase, secret, err)
 					}
 					if !reflect.DeepEqual(*ml, before) {
 						t.Errorf("phase %s: the refused layout was changed: %+v", phase, *ml)
@@ -248,27 +252,14 @@ func TestHelmTemplateHookPhases(t *testing.T) {
 		}
 	})
 
-	t.Run("the refusal reads the same whichever event secretValues selected", func(t *testing.T) {
-		var messages []string
-		for _, phase := range []string{"pre-delete", "post-delete"} {
-			cfg := hpFixture(t, hpJob("hook", phase, hpSound), true, []string{"pre-delete", "post-delete"})
-			_, err := hpLayout(t, cfg)
-			if err == nil {
-				t.Fatalf("phase %s: AugmentLayout passed", phase)
-			}
-			messages = append(messages, err.Error())
-		}
-		if messages[0] != messages[1] {
-			t.Errorf("refusals differ:\n%s\n%s", messages[0], messages[1])
-		}
-	})
-
 	t.Run("a kept late hook keeps its weight order and annotations", func(t *testing.T) {
+		// "10" and "2" sort the other way round as strings, and test-success
+		// is written back as it was, not as the event it is read as.
 		weighted := func(name, weight string) string {
-			return strings.Replace(hpJob(name, "test", hpSound), "  annotations:\n",
+			return strings.Replace(hpJob(name, "test-success", hpSound), "  annotations:\n",
 				"  annotations:\n    helm.sh/hook-weight: \""+weight+"\"\n", 1)
 		}
-		cfg := hpFixture(t, hpChart(hpMain, weighted("heavy", "5"), weighted("light", "-1")), false, []string{"test"})
+		cfg := hpFixture(t, hpChart(hpMain, weighted("heavy", "10"), weighted("light", "2")), false, []string{"test"})
 		objects, err := cfg.Generate(nil)
 		if err != nil {
 			t.Fatalf("Generate: %v", err)
@@ -276,9 +267,9 @@ func TestHelmTemplateHookPhases(t *testing.T) {
 		if got, want := generatedNames(objects), []string{"main", "light", "heavy"}; !slices.Equal(got, want) {
 			t.Fatalf("generated %v, want %v", got, want)
 		}
-		for i, weight := range []string{"-1", "5"} {
+		for i, weight := range []string{"2", "10"} {
 			annotations := (*objects[i+1]).GetAnnotations()
-			if annotations["helm.sh/hook"] != "test" || annotations["helm.sh/hook-weight"] != weight {
+			if annotations["helm.sh/hook"] != "test-success" || annotations["helm.sh/hook-weight"] != weight {
 				t.Errorf("annotations of %s = %v", (*objects[i+1]).GetName(), annotations)
 			}
 		}

@@ -1063,8 +1063,8 @@ one of those hooks; `pkg/oam` has no logging channel to flag it.
 
 **Selecting hooks** (go-kure/launcher#2231). A caller that holds a
 `HelmTemplateConfig` and knows which hooks its delivery runs sets `HookPhases`
-before `ApplyPolicy`; no component property sets it. Unset (`nil`), the paragraph
-above holds. Set:
+before the chart is rendered, which `ApplyPolicy` does first; no component
+property sets it. Unset (`nil`), the paragraph above holds. Set:
 
 - An object with no `helm.sh/hook` annotation is kept. A hook is kept only when an
   event it names is listed: any of the nine, `test`, delete and rollback ones
@@ -1245,11 +1245,11 @@ error. A consumer that wraps the config and adds an object of its own takes it
 out of `Resources` before it forwards `AugmentLayout` and places it after. With
 `secretValues` set, the refusal names the object's Go type and its entry in
 `Resources` and withholds its kind, namespace and name, since the object can copy
-one rendered with them and a chart can write any of the three from a value. A chart with one hook group is not partitioned and its
-resources are not checked. Whatever the count, a render that keeps a test,
-delete or rollback group, which only `HookPhases` can ask for, is refused and the
-layout left as it was; with `secretValues` set the refusal does not name the
-event.
+one rendered with them and a chart can write any of the three from a value. A chart with one hook group is not partitioned, and its
+`Resources` are not searched for objects the chart did not render. Whatever the
+count, a render that keeps a test, delete or rollback group, which only
+`HookPhases` can ask for, is refused and the layout left as it was; the refusal
+does not name the event, which a chart can write from a value.
 When it partitions, `AugmentLayout` also sets the component layout's
 `ApplicationFileMode` to `AppFilePerResource` unless the caller already set one,
 so the component stays a directory whose `kustomization.yaml` lists the
