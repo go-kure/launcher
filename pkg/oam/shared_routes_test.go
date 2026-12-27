@@ -440,6 +440,33 @@ func TestSettleSharedRoutes_CollisionWithAClaimlessRoute(t *testing.T) {
 	}
 }
 
+// twoClasses claims a path on another class before the one it writes, as a
+// config of a library may.
+type twoClasses struct{ unclaimedPath }
+
+func (r twoClasses) RouteClaims() []RouteClaim {
+	other := sharedClaim("www.example.com", "/t")
+	other.Class = `class "traefik"`
+	return []RouteClaim{other, sharedClaim("www.example.com", r.path)}
+}
+
+// Where a route that wrote its path first is blamed for a collision, the class is
+// the one it wrote into, whichever class its first claim names.
+func TestSettleSharedRoutes_CollisionWithARouteOfTwoClasses(t *testing.T) {
+	const host = "www.example.com"
+	_, err := SettleSharedRoutes([]ApplicationRoutes{
+		sharedApp("a", sharedRoutes{"two": twoClasses{unclaimedPath{"/API"}}}),
+		sharedApp("b", sharedRoutes{"web": strippingRoute{claimingRoute{sharedClaim(host, "/api")}}}),
+	})
+	var refusal *RouteError
+	if !errors.As(err, &refusal) {
+		t.Fatalf("SettleSharedRoutes = %v, want a *RouteError", err)
+	}
+	if refusal.Component != "two" || refusal.Class != sharedNginx {
+		t.Errorf("refusal = %#v, want component two on %s", *refusal, sharedNginx)
+	}
+}
+
 // The call says once, for each host name and class, that it wrote the patterns of
 // its own applications alone, where another one than the stripping one has a
 // route there.

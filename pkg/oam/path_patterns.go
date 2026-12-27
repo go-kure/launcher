@@ -328,10 +328,10 @@ func writeRoutePatterns(owner, app *stack.Application, at strippedHost, patterns
 	class := "class " + strconv.Quote(at.class)
 	// own is what the writer records with each path of app's route.
 	own := namedClaim{name: refused, strips: cutsPath(app.Config, RouteClaim{Class: class, Ingress: true, Host: at.host})}
-	// The claims of one route name one class, or none. A route that claims
-	// nothing names no class.
+	// A route that claims nothing names no class. Where this one is blamed for a
+	// collision with a path it wrote earlier, it wrote it for this class.
 	if len(claims) > 0 {
-		own.Class = claims[0].Class
+		own.Class = class
 	}
 	// The route keeps write for Generate, which a caller may run at once.
 	var written atomic.Bool
@@ -341,14 +341,20 @@ func writeRoutePatterns(owner, app *stack.Application, at strippedHost, patterns
 			return patterns.WriteBy(own, path, pathType)
 		}
 		if err := route.RewritePaths(at.class, at.host, write); err != nil {
-			first, other, attached := refused, by.name, own.Class
+			first, other, attached := refused, by.name, ""
+			if len(claims) > 0 {
+				attached = claims[0].Class
+			}
 			// Two paths that are one address are about the components that wrote
 			// them. Where one component wrote both, the stripping one stays named.
 			var collision *ingressnginx.Collision
 			if errors.As(err, &collision) {
 				if recorded, ok := collision.By.(namedClaim); ok && recorded.name != refused {
 					a, b := blameFirst(own, recorded)
-					first, other, attached = a.name, b.name, a.Class
+					first, other = a.name, b.name
+					if first != refused {
+						attached = a.Class
+					}
 				}
 			}
 			return refuse(first, other, attached, ", so "+err.Error())
