@@ -502,6 +502,34 @@ func TestLoweringResolveName_TwoOfOneKind(t *testing.T) {
 
 var clusterRoleKind = schema.GroupKind{Group: "rbac.authorization.k8s.io", Kind: "ClusterRole"}
 
+// A document that authors no namespace lands in default unless the transform is
+// given one, and then both land there: a name resolved for it is not held apart
+// from the same name of a document that authors default, in either order.
+func TestLoweringResolveName_OmittedNamespaceIsDefault(t *testing.T) {
+	spec := NameSpec{Role: NameRolePooler, Kind: poolerKind, Property: "poolerName", Authored: "shared"}
+	across := func(first, second string) error {
+		h := newLoweringHarness(nil)
+		one, two := h.lctx("db"), h.lctx("cache")
+		one.Origin.Namespace, two.Origin.Namespace = first, second
+		if _, err := one.ResolveName("db", "pooler", spec); err != nil {
+			t.Fatalf("ResolveName: %v", err)
+		}
+		_, err := two.ResolveName("cache", "pooler", spec)
+		return err
+	}
+
+	for _, ns := range [][2]string{{"", "default"}, {"default", ""}, {"", ""}} {
+		err := across(ns[0], ns[1])
+		if err == nil || !strings.Contains(err.Error(), `name collision: Pooler.postgresql.cnpg.io "shared"`) {
+			t.Errorf("namespaces %q and %q: err = %v, want a name collision", ns[0], ns[1], err)
+		}
+	}
+	// The control: no namespace and another one than default are two objects.
+	if err := across("", "two"); err != nil {
+		t.Errorf("one name in no namespace and in namespace two: %v", err)
+	}
+}
+
 // A cluster-scoped object has no namespace (NameSpec.ClusterScoped): its name is
 // one object for two documents of two namespaces, and it is claimed with none,
 // so one resolved after lowering for the same kind and name is refused whatever

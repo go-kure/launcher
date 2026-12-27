@@ -27,8 +27,8 @@ var _ oam.ComponentLoweringRule = namedChildRule{}
 // TestNewNameAllocator_DrivesOutOfPackageRule is go-kure/launcher#380: a consumer
 // driving its own rule outside this package (a unit test, a pre-pass, a fixture
 // generator) must be able to build a LoweringContext whose Namer allocates names the
-// way the engine does: one shared reservation table, collisions across documents
-// detected, scoped by namespace.
+// way the engine does: one reservation table, scoped by namespace, that refuses a
+// name taken twice. The caller here shares it across two documents.
 func TestNewNameAllocator_DrivesOutOfPackageRule(t *testing.T) {
 	rule := namedChildRule{}
 	namer := oam.NewNameAllocator()
