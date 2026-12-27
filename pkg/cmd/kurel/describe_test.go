@@ -102,6 +102,8 @@ func TestDescribe_Sections(t *testing.T) {
 				{Function: "fact", Args: []string{"region"}, Answer: "eu", Source: "p.yaml"},
 				{Function: "fact", Args: []string{"custom/note"}, Answer: "a\tb\nc", Source: "p.yaml"},
 				{Function: "fact", Args: []string{"custom/token"}, Answer: "hunter2", Source: "p.yaml"},
+				{Function: "fact", Args: []string{"custom/pad"}, Answer: " eu "},
+				{Function: "hasAPI", Args: []string{"a/v1/K\nind"}, Answer: "false"},
 			},
 			ReadsEachRun: []oam.WorkloadRef{{Kind: "Job", Name: "once"}},
 			UnrestartedSecrets: []oam.UnrestartedSecret{
@@ -128,6 +130,8 @@ func TestDescribe_Sections(t *testing.T) {
 		"eu",
 		"\"a\\tb\\nc\"",
 		"(left out: it holds a value of a Secret)  (from p.yaml)\n",
+		"\" eu \"\n",
+		"\"platform.hasAPI(a/v1/K\\nind)\"",
 		"A change to these Secrets does not restart the workload named; restart it yourself\n"+
 			"  shop-db  read by Deployment a, StatefulSet b\n"+
 			"  x        launcher sees no workload to restart\n",

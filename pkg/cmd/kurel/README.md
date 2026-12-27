@@ -144,7 +144,8 @@ The sections, each left out where it has nothing to say (examples:
 It does not print the features, the checks, the hosts, what reads a Secret to fill, or the value that
 decided a condition: the build report does not hold them. A description, a condition or the answer to a fact
 that holds a value the build writes into a Secret is left out, with the limit of `build`'s messages: a value
-that the package changes first is not recognised, and names and paths are not checked. The mode without
+that the package changes first or spells another way, as with an escape in a condition, is not recognised, and
+names and paths are not checked. The mode without
 values, which lists what a package can do, is not built.
 
 ## `kurel validate`

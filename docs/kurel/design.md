@@ -2786,7 +2786,8 @@ What a service can rely on:
    class property and the class it got (by `serves` or by fallback), every API kind needed, every
    Secret or store key to fill, every Secret whose change does not restart a workload that reads it, every preset path skipped,
    every synthesized NetworkPolicy written or omitted. `kurel describe` with values and a profile
-   prints this report (§10), so the command and a service read the same answers. `Build`'s report
+   prints this report (§10), so the command and a service read the same answers; the command leaves out a
+   condition or a fact that holds a value of a Secret. `Build`'s report
    holds these today except the preset paths (presets are not built); a written policy is in the
    objects.
 
