@@ -1466,6 +1466,15 @@ steps; the transform calls it with `NoopPolicy` when no policy is passed.
   **persistentvolume**). The error names the rendered object and the field
   (`helmtemplate: rendered Deployment "demo/web":
   spec.template.spec.containers[0] "app": …`).
+- *Every emitted Flux source.* A `HelmRepository`, `OCIRepository`,
+  `GitRepository`, `Bucket`, `HelmRelease` or `ResourceSetInputProvider` in the
+  render has its address held to the allowed registries by the check of the
+  component of its kind (go-kure/launcher#2234). While the policy lists a
+  registry, one in another API version than that component reads (a
+  `source.toolkit.fluxcd.io/v1beta2` source, a
+  `helm.toolkit.fluxcd.io/v2beta2` release) cannot be checked and is refused.
+  With no policy or an empty list these addresses are not read. **Breaking**: a
+  chart that renders such an object outside the list built before.
 
 **Behaviour change:** a chart that renders a privileged container, a host
 namespace or a hostPath volume no longer builds unless the policy allows it —
@@ -1563,7 +1572,8 @@ passed unchecked, inside a list as outside one. The decode returns no object
 with a top-level `items` array (*Rendered objects*, above), so the check meets
 none; one that reaches it another way is refused as unreadable. Not checked: an
 object of a dropped hook (never emitted); the pods a custom resource's
-controller creates, and the replica count a custom resource sets; the host of
+controller creates, and the replica count a custom resource sets; a source a
+controller creates on the cluster from a rendered object; the host of
 the chart archive a Helm repository's index points at, and any redirect, which
 kure's renderer follows. That one is a decided limit: the allowlist is checked
 on the chart's source URL before anything is fetched, and holding every later
@@ -1573,7 +1583,9 @@ policy (a direct `ApplyPolicy(nil)`, or `Generate` on a config no policy was
 applied to) checks nothing, and `ApplyPolicy(nil)` withdraws no policy applied
 before. A chart delivered as a Flux `HelmRelease` (`helmrelease`, `helm` under
 `delivery: flux`) is rendered on the cluster, so nothing it renders can be
-checked at build time; only the host of a source component in the document is.
+checked at build time; only the address of a source the document itself carries
+is, as a component or as a finished object in a `manifests` source or a
+`passthrough` component.
 
 ### Example
 

@@ -223,7 +223,8 @@ particular to this package:
   `enforcePassthroughPolicy`): a core Secret, an object the check cannot read, and every
   object `enforceRenderedObjectPolicy` holds (the registry, privilege, host namespace,
   host path, capability and resource rules of a pod, the storage of a claim and of a
-  PersistentVolume, and the replica maximum). `url` lists `registry` for its own host too.
+  PersistentVolume, the replica maximum, and the registry of the address of a Flux source
+  or HelmRelease). `url` lists `registry` for its own host too.
   A `helmtemplate` declares `registry` on `source.url`, and on its two open nodes the classes
   of the objects its chart renders (`renderedClasses`): `values` lists nine, `secretValues` those
   nine and `explicit-secret`, since a value there is refused itself. A Secret a chart renders is

@@ -764,7 +764,7 @@ Explicit values are written into a Secret by `secretValues` under Flux delivery 
 
 | Check | Flux delivery | Template delivery |
 |---|---|---|
-| Registry allowlist | Chart source host, on the generated or authored Flux source (`HelmRepositoryConfig.ApplyPolicy`, `pkg/oam/builtin/components/helmrepository.go`, and the other source kinds). Chart images: not checked (`HelmReleaseConfig.ApplyPolicy` is a no-op). | Chart source host, before any fetch, and every image of a rendered workload (`HelmTemplateConfig.ApplyPolicy`, `helmtemplate_policy.go`). |
+| Registry allowlist | Chart source host, on the generated or authored Flux source (`HelmRepositoryConfig.ApplyPolicy`, `pkg/oam/builtin/components/helmrepository.go`, and the other source kinds). Chart images: not checked (`HelmReleaseConfig.ApplyPolicy` is a no-op). | Chart source host, before any fetch, every image of a rendered workload (`HelmTemplateConfig.ApplyPolicy`, `helmtemplate_policy.go`), and the address of a rendered Flux source or HelmRelease (`enforceRenderedFluxSource`, `rendered_flux_source.go`). |
 | Image reference check (`ValidateImageRef`, `common.go`) | No | Yes, on every init and regular container and every image volume of a rendered workload, at the level the policy names (`ImageReferencePolicy`; `tagged` when it names none). |
 | Pod security (privileged, host namespaces, hostPath, capabilities; the `EnvironmentPolicy` flags, `pkg/oam/policy.go`, read by `enforcePodTemplatePolicy`, `cnpg_common.go`) | No | Yes, on every rendered workload (`enforceRenderedObjectPolicy`, `helmtemplate_policy.go`). A chart rendering a privileged pod is refused unless the policy allows it. |
 | PersistentVolume (a `hostPath` or `local` source, `capacity.storage`) | No | Yes, since the `persistentvolume` kind (go-kure/launcher#790): a rendered PersistentVolume is held to what the kind holds its own to (`enforcePersistentVolumePolicy`, `enforce.go`). |
@@ -813,6 +813,11 @@ be closed at build time.
      privileged container, a host namespace or a hostPath volume, as it does an authored
      workload. The `EnvironmentPolicy` flags `AllowPrivileged`, `AllowHostNetwork`, `AllowHostPID`,
      `AllowHostIPC` and `AllowHostPathVolumes` allow one.
+   - A rendered HelmRepository, OCIRepository, GitRepository, Bucket, HelmRelease or
+     ResourceSetInputProvider has its address held to `AllowedRegistries` by the check of the
+     component of its kind (`enforceRenderedFluxSource`, go-kure/launcher#2234). While the
+     policy lists a registry, one in another API version than that component reads
+     (`source.toolkit.fluxcd.io/v1beta2`, `helm.toolkit.fluxcd.io/v2beta2`) is refused.
    - **Limits:** a workload, claim or PersistentVolume that cannot be decoded typed (an API
      version kure's scheme does not register) is refused, inside a list as outside one; a
      custom resource's pods, and the host of the archive a Helm repository
@@ -2686,7 +2691,8 @@ list and the disposition of every item:
 - **Environment policy on unbuilt objects (items 2 and 10): shipped for `passthrough` and
   `manifests`.** Both are held to the check template delivery runs on a rendered object
   (`enforceRenderedObjectPolicy`, `helmtemplate_policy.go`): the image, pod security,
-  resource, storage and replica rules, on every kind that check reads.
+  resource, storage and replica rules, on every kind that check reads, and the allowed
+  registries on the address of a Flux source or HelmRelease (§5.2, go-kure/launcher#2234).
   - `passthrough` (`PassthroughConfig.ApplyPolicy`, `passthrough.go`): an object of a
     kind kure's scheme registers is decoded as that kind for the check alone
     (`policyObject`); what is emitted is the authored object's document, in the types of
