@@ -25,6 +25,7 @@ func printReport(w io.Writer, res *libkurel.BuildResult, secrets []string) {
 		printf(w, "namespace %q: no -n given\n", report.Namespace)
 	}
 	printSecrets(w, report.Secrets, secrets)
+	printUnrestarted(w, report.UnrestartedSecrets)
 	printFindings(w, "", report)
 	if len(res.Objects) == 0 {
 		printf(w, "warning: no resources generated\n")
@@ -80,6 +81,30 @@ func printSecrets(w io.Writer, secrets []oam.RequiredSecret, values []string) {
 			keys := keyList(s.Keys, func(k oam.RequiredSecretKey) string { return k.Key }, "optional")
 			printf(w, "  %s with %s%s\n", s.SecretName, keys, description(s, values))
 		}
+	}
+}
+
+// printUnrestarted writes the Secrets whose change the person has to follow up
+// with a restart, and what reads each.
+func printUnrestarted(w io.Writer, secrets []oam.UnrestartedSecret) {
+	if len(secrets) == 0 {
+		return
+	}
+	width := 0
+	for _, s := range secrets {
+		width = max(width, len(s.SecretName))
+	}
+	printf(w, "A change to these Secrets restarts no pod; restart the workload yourself\n")
+	for _, s := range secrets {
+		var readers []string
+		for _, workload := range s.Workloads {
+			readers = append(readers, workload.Kind+" "+workload.Name)
+		}
+		read := strings.Join(readers, ", ")
+		if read == "" {
+			read = "no workload that launcher sees"
+		}
+		printf(w, "  %-*s  read by %s\n", width, s.SecretName, read)
 	}
 }
 
@@ -170,6 +195,8 @@ func description(s oam.RequiredSecret, values []string) string {
 
 // oneLine is s with each run of white space as one space, and none around it.
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+func sprintf(format string, args ...any) string { return fmt.Sprintf(format, args...) }
 
 // printf writes a line for a person. A stderr that cannot be written leaves no
 // place to say so.
