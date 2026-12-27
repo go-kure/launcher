@@ -15,7 +15,7 @@ kurel build examples/custom-trait \
 The numbered examples are `Application` documents: the library renders them, and `kurel build`
 takes a package.
 
-Tested version: CI renders 14 of the 15 numbered examples with the library from the same source
+Tested version: CI renders 15 of the 16 numbered examples with the library from the same source
 revision as this site, and checks the generated manifests against the Flux schemas. It does
 not render `12-daemonset`, because that example needs a policy. The latest published
 prerelease is `v0.2.0-beta.5`; see the [status words](../../#status-words).
@@ -32,6 +32,7 @@ prerelease is `v0.2.0-beta.5`; see the [status words](../../#status-words).
 | `12-daemonset` / `13-statefulset` | node daemons and stateful workloads |
 | `14-full-stack` | a multi-component application |
 | `15-passthrough-minimal` | emit an arbitrary object verbatim |
+| `16-expose-paths` | two components on one host name: a path, a stripped prefix and a redirect |
 
 ## Packages
 

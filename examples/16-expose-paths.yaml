@@ -1,0 +1,36 @@
+# One host name, two components. Each component states its own path, and the
+# Cluster Profile decides how the routes are built.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: shop
+spec:
+  components:
+  - name: web
+    type: webservice
+    properties:
+      image: myregistry/shop-web:v1.2.3
+      port: 8080
+    traits:
+    - type: expose
+      properties:
+        class: public
+        hostnames: [www.example.com]
+    - type: expose
+      properties:
+        name: apex
+        class: public
+        hostnames: [example.com]
+        redirectTo: www.example.com      # example.com/x goes to www.example.com/x
+  - name: api
+    type: webservice
+    properties:
+      image: myregistry/shop-api:v1.2.3
+      port: 8080
+    traits:
+    - type: expose
+      properties:
+        class: public
+        hostnames: [www.example.com]
+        path: /api
+        stripPath: true                  # api receives /users for /api/users

@@ -4,7 +4,7 @@
 # (embedded) catalog plus its `ecosystem` catalog (fetched from
 # schemas.fluxoperator.dev — network access required).
 #
-# Scope: 14 of the 15 numbered examples/*.yaml + examples/cluster-profiles/*.yaml
+# Scope: 15 of the 16 numbered examples/*.yaml + examples/cluster-profiles/*.yaml
 # pairs (go-kure/launcher#292) and examples/s3-access and examples/workload-model,
 # which use the models that ship in the binary: Application documents, rendered
 # through the library by internal/tools/renderapp. Then the packages
@@ -49,6 +49,8 @@ SCHEMA_PLUGIN_VERSION="0.18.1"
 # app.yaml -> cluster-profile pairs (examples/README.md's "Application examples"
 # table), skipping the exclusion noted above. 14-full-stack.yaml needs its
 # table-listed profile: it asks for `class: internal`, which only that one serves.
+# A value may name more than one profile: 16-expose-paths.yaml is one file for
+# both class types.
 declare -A APP_PROFILE=(
   [01-webservice-minimal.yaml]=minimal
   [02-webservice-with-expose.yaml]=minimal
@@ -64,6 +66,7 @@ declare -A APP_PROFILE=(
   [13-statefulset.yaml]=minimal
   [14-full-stack.yaml]=gateway-certmanager-aws
   [15-passthrough-minimal.yaml]=minimal
+  [16-expose-paths.yaml]="nginx-certmanager-vault gateway-certmanager-aws"
   [s3-access/app.yaml]=minimal
   [workload-model/app.yaml]=minimal
 )
@@ -99,14 +102,16 @@ trap 'rm -rf "$OUTDIR"' EXIT
 
 fail=0
 for app in "${!APP_PROFILE[@]}"; do
-  profile="${APP_PROFILE[$app]}"
   slug="${app%/app.yaml}"
   slug="${slug%.yaml}"
-  echo "Rendering examples/$app (profile: $profile)..."
-  if ! "$RENDERAPP_BIN" "examples/$app" "examples/cluster-profiles/$profile.yaml" >"$OUTDIR/$slug.yaml"; then
-    echo "ERROR: rendering examples/$app failed (profile: $profile)" >&2
-    fail=1
-  fi
+  read -ra profiles <<<"${APP_PROFILE[$app]}"
+  for profile in "${profiles[@]}"; do
+    echo "Rendering examples/$app (profile: $profile)..."
+    if ! "$RENDERAPP_BIN" "examples/$app" "examples/cluster-profiles/$profile.yaml" >"$OUTDIR/$slug-$profile.yaml"; then
+      echo "ERROR: rendering examples/$app failed (profile: $profile)" >&2
+      fail=1
+    fi
+  done
 done
 
 for pkg in custom-component custom-model custom-trait redis-trait; do
