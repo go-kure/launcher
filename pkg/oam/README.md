@@ -517,6 +517,10 @@ counted), `RequiredWhen`
 default for that comparison; see "Property schemas" in the API reference) and `EnabledByDefault`
 (below).
 
+`Transformer.HandlerSchemas()` returns the schemas of every registered type.
+`Transformer.ComponentSchema(componentType)` returns those of one component type, by its registered
+name, and builds no other type's. The caller must not change what it returns.
+
 `EnabledByDefault` (published as `enabledByDefault`) makes an object property a feature: a group of
 settings that its boolean property `enabled` switches, with the field's value while `enabled` is not
 written (go-kure/launcher#2072). The schema declares `enabled` itself: `Required` where the feature is

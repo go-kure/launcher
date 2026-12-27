@@ -572,6 +572,32 @@ func exclusiveComponents(e *HandlerExclusiveSet) *map[string][]ExclusiveGroup { 
 func exclusiveTraits(e *HandlerExclusiveSet) *map[string][]ExclusiveGroup     { return &e.Traits }
 func exclusivePolicies(e *HandlerExclusiveSet) *map[string][]ExclusiveGroup   { return &e.Policies }
 
+// ComponentSchema returns the property schema of one component type, as
+// HandlerSchemas().Components holds it, and builds no other type's. componentType is
+// the registered name, a key of that map: an identity that is not such a key is not
+// resolved. It returns false where no handler or lowering rule registered under that
+// name implements PropertySchemaProvider.
+//
+// The caller must not change what it returns, which can be the provider's own map.
+// The type's exclusive and at-least-one groups are in HandlerSchemas.
+func (t *Transformer) ComponentSchema(componentType string) (map[string]PropertySchema, bool) {
+	// A name is in one of the two maps only: both registrations panic otherwise.
+	if r, ok := t.componentLoweringRules[componentType]; ok {
+		if p, ok := r.(PropertySchemaProvider); ok {
+			return p.PropertySchema(), true
+		}
+		return nil, false
+	}
+	h := t.componentHandlers[componentType]
+	p, ok := h.(PropertySchemaProvider)
+	if !ok {
+		return nil, false
+	}
+	// A kind component's schema is published with `objectName`, `labels` and
+	// `annotations`, which the engine reads off it (ComponentObjectProvider).
+	return withObjectProperties(h, p.PropertySchema()), true
+}
+
 // HandlerSchemas returns the property schemas of every registered component,
 // trait and policy handler, and every component, trait and policy lowering rule,
 // that implements PropertySchemaProvider, with the top-level exclusive and
@@ -584,11 +610,9 @@ func (t *Transformer) HandlerSchemas() HandlerSchemaSet {
 		Traits:     make(map[string]map[string]PropertySchema),
 		Policies:   make(map[string]map[string]PropertySchema),
 	}
-	// A kind component's schema is published with `objectName`, `labels` and
-	// `annotations`, which the engine reads off it (ComponentObjectProvider).
 	for name, h := range t.componentHandlers {
-		if p, ok := h.(PropertySchemaProvider); ok {
-			set.Components[name] = withObjectProperties(h, p.PropertySchema())
+		if schema, ok := t.ComponentSchema(name); ok {
+			set.Components[name] = schema
 			set.addExclusive(exclusiveComponents, name, h)
 			set.addAtLeastOne(atLeastOneComponents, name, h)
 		}
@@ -619,8 +643,8 @@ func (t *Transformer) HandlerSchemas() HandlerSchemaSet {
 	// unable to check a Composite Component's user-facing properties before its
 	// lowering rule runs.
 	for name, r := range t.componentLoweringRules {
-		if p, ok := r.(PropertySchemaProvider); ok {
-			set.Components[name] = p.PropertySchema()
+		if schema, ok := t.ComponentSchema(name); ok {
+			set.Components[name] = schema
 			set.addExclusive(exclusiveComponents, name, r)
 			set.addAtLeastOne(atLeastOneComponents, name, r)
 		}

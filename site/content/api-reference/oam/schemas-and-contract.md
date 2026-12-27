@@ -59,6 +59,13 @@ of every registered handler and lowering rule that declares one, so the downstre
 component's, trait's or policy's properties before the handler is invoked. Built-in examples: the `configmap` trait and the
 `passthrough` component.
 
+`Transformer.ComponentSchema(componentType)` returns the schema of one component type, as
+`HandlerSchemas().Components` holds it, and builds no other type's, for a caller that wants one type.
+`componentType` is the registered name, a key of that map: an identity that is not such a key, such as
+`webservice@v1`, is not resolved. It returns false where nothing registered under the name declares a
+schema. The caller must not change what it returns. The type's `Exclusive` and `AtLeastOne` groups are
+in `HandlerSchemas()`.
+
 `Exclusive` is the one-of idiom: on an `object` node it lists groups of that
 object's `Properties` keys, `ExclusiveGroup{ Keys, Required }`, of which a value sets at most one, and
 exactly one when the group is `Required`. A key counts as set when it is present and not a null, as
