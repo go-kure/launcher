@@ -105,8 +105,8 @@ The published schema marks `component` as naming a component (`x-launcher-compon
 go-kure/launcher#2167).
 
 A package build refuses `placement`, and the `<domain>/tier` annotation: it orders components by
-what they read and declare (`TransformContext.PackageBuild`, go-kure/launcher#2080; no command
-sets it).
+what they read and declare (`TransformContext.PackageBuild`, go-kure/launcher#2080, which
+`kurel.Build` sets).
 
 Tiers deploy in order, `infra`, then `services`, then `apps`: every component of a
 populated tier comes after every component of the populated tier before it. A tier whose

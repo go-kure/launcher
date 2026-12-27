@@ -19,7 +19,7 @@ Every directory under `pkg/` and `cmd/` that holds Go source has one row. A test
 | Path | What it owns | Must not | More |
 |---|---|---|---|
 | `cmd/kurel` | The `main` of the `kurel` binary. It calls `Execute()` and nothing else. | Hold logic. | [README](cmd/kurel/README.md) |
-| `pkg/cmd/kurel` | The command tree (`build`, `validate`, `completion`, `version`) and what a build needs around it: flags, the files the operator names, where the YAML goes, what stderr says. It calls `pkg/kurel` to load and build a package. | Hold the build itself, or register a built-in handler (that is `pkg/kurel`). | [README](pkg/cmd/kurel/README.md) |
+| `pkg/cmd/kurel` | The command tree (`build`, `describe`, `images`, `init`, `validate`, `completion`, `version`) and what a build needs around it: flags, the files the operator names, where the YAML goes, what stderr says. It calls `pkg/kurel` to load and build a package. | Hold the build itself, or register a built-in handler (that is `pkg/kurel`). | [README](pkg/cmd/kurel/README.md) |
 | `pkg/cmd/shared` | Cobra building blocks for the CLI (completion, version). | Be used as a standalone API. | [README](pkg/cmd/shared/README.md) |
 | `pkg/errors` | Structured error types and wrapping helpers. | | [README](pkg/errors/README.md) |
 | `pkg/internal/addrcheck` | The check that refuses a build's own fetch (a `manifests` or `crd` url, a chart render) a connection to a non-public address. | Be imported outside `pkg`. | [README](pkg/internal/addrcheck/README.md) |
@@ -65,7 +65,8 @@ the files and flags, and `Build` in `pkg/kurel/build.go` (steps 2 to 5).
    `oam.SetRestartChecksums` writes the restart checksums, and the objects are encoded with kure's `pkg/io`.
 6. `runBuild` writes the YAML to stdout or to the `-f` file, and prints the report to stderr.
 
-`kurel validate` loads the package and runs the same build for every entry of `spec.examples`.
+`kurel validate` loads the package and runs the same build for every entry of `spec.examples`. `kurel describe`
+runs the same build once and prints its report and the names of its objects instead of the YAML.
 
 **2. A library consumer.** It does what steps 2 to 5 do, with its own additions.
 
@@ -77,10 +78,11 @@ the files and flags, and `Build` in `pkg/kurel/build.go` (steps 2 to 5).
    fill report too.
 5. Call `GenerateApplications` and `CheckInDocumentCollisions` on the result. `Transform` does not compare
    objects across applications.
-6. A package build adds two refusals: `TransformContext.PackageBuild`, which `Transform` answers
-   before any handler renders or fetches, and `Transformer.CheckPackageObjects` on the result of
-   step 5. `kurel.Build` does both, then writes the restart checksums on the objects
-   (`oam.SetRestartChecksums`) before it encodes them.
+6. A package build adds three refusals: `TransformContext.PackageBuild`, which `Transform` answers
+   before any handler renders or fetches; `Transformer.CheckPackageObjects` on the result of
+   step 5; and `oam.SetRestartChecksums`, which writes the restart checksums on the objects and refuses two
+   contents that need one annotation, or an annotation that is already there. `kurel.Build` does all three
+   before it encodes the objects.
 
 ## Rules the code keeps
 
@@ -107,7 +109,7 @@ the files and flags, and `Build` in `pkg/kurel/build.go` (steps 2 to 5).
   `pkg/manifest`, `pkg/stack/layout` and `pkg/stack/helm`; `pkg/patch` also imports `pkg/logger`. The bridge type is `stack.ApplicationConfig`,
   which `ComponentHandler.ToApplicationConfig` returns (`pkg/oam/handler.go`). `Transform` returns a
   `*stack.Cluster` (`pkg/oam/transform.go`).
-- **The command line.** `kurel build <package>` and `kurel validate <package>` and their flags
+- **The command line.** `kurel build`, `describe`, `images`, `init` and `validate` and their flags
   (`pkg/cmd/kurel`); `completion` and `version`. There are no global flags and no config file.
 - **Documents.** All use `apiVersion: launcher.gokure.dev/v1alpha1`. `Package` (`pkg/kurel/package.go`, read by
   `kurel.Load`), with `Model` (`pkg/oam/model`), `Trait` and `ComponentDefinition` (`pkg/oam/definition`)

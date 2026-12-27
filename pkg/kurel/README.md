@@ -30,8 +30,8 @@ checks the authored properties against the schema each handler declares
 (go-kure/launcher#2074) and `metrics`, from which a component with `monitoring` behind a NetworkPolicy gets
 `<component>-allow-metrics` (go-kure/launcher#2077); refuses a layout augmenter a handler cannot
 honour; generates the applications; checks them for two objects with one identity; warns for forced volumes;
-and encodes the objects as YAML. The errors keep the texts `kurel build` prints, which name a
-Component Kind, a Trait Kind or a Policy Kind (`docs/terms.md`).
+and encodes the objects as YAML. The errors name a Component Kind, a Trait Kind or a Policy Kind
+(`docs/terms.md`).
 
 `RenderInput.Warn` receives each warning (nil drops them). The package prints nothing and never exits.
 `Render` reads no file.
@@ -321,8 +321,8 @@ unsalted SHA-256 of all the values the object holds under `data` and `binaryData
 the place of `data` under one key: whoever can read the workload can test guesses at a Secret's values against it. A value that can be guessed belongs in a `secret` trait, with no component of the package writing that
 Secret: it is then filled outside the build and never hashed.
 
-**The report** (`BuildReport`) holds the components built, by `id`, those of one `forEach` in list order, and
-the entries that gave none; the class each class property got; the API kinds of the objects; the Secrets or
+**The report** (`BuildReport`) holds the components built, by `id`, those of one `forEach` in list order, each
+with the `when` and `forEach` its entry declares, and the entries that gave none; the class each class property got; the API kinds of the objects; the Secrets or
 store keys to fill; in `UnrestartedSecrets` each Secret whose change restarts no pod of a workload that reads it,
 with those workloads, and every `secret` trait's Secret that the build does not write or does not hash; in `ReadsEachRun` the Jobs and CronJobs that read a
 ConfigMap or Secret, which read the current content at each run; the generated
@@ -424,9 +424,7 @@ helpers in `build_helpers_test.go`), not the command. `TestFixtures` builds ever
 (`UPDATE_GOLDEN=1 go test ./pkg/kurel -run TestFixtures` rewrites them). The architecture-rule tests (type
 identity, naming, object ownership, the kind lists) sit here too, and so do the tests of the shipped
 workload, datastore and s3-access models that build one application document. The tests of flags, files,
-exit codes and output destinations stay in `pkg/cmd/kurel`. So do the tests of a build from a directory
-(a `models/` or `definitions/` directory, an environment, the trait documents, the example directories): the
-directory is read by the command today. `load_test.go` tests `Load` and `LoadDocuments` on packages built in
+exit codes and output destinations stay in `pkg/cmd/kurel`. `load_test.go` tests `Load` and `LoadDocuments` on packages built in
 memory and on the two example packages under `docs/kurel/examples/`; `digest_test.go` tests the digest,
 `values_test.go` tests `CheckValues`, `engine_test.go` tests `Expand`, `build_test.go` tests `Build`,
 `describe_test.go` tests `Describe` and `image_list_test.go` tests `InputImages` and `Images`.

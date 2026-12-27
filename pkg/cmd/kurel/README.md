@@ -17,6 +17,7 @@ This package defines the `kurel` command tree (`NewKurelCommand`) and entry poin
 ```
 kurel
 ├── build <package>                         Build a package into Kubernetes manifests
+├── describe <package>                      Say what one install of a package produces
 ├── images <package>                        List the images a package uses
 ├── init <dir>                              Start a package in an empty directory
 ├── validate <package>                      Build the examples of a package and report what fails
@@ -86,6 +87,7 @@ How values and `--set` are read is in the library README,
 - `namespace "default": no -n given`;
 - the values to put in a secret store before applying, one line per secret with its keys, or, where the
   platform file names no store, the Secrets to create in the namespace;
+- the Secrets whose change restarts no pod, each with the workloads that read it, which you restart yourself;
 - `omitted: …` for each peer a generated NetworkPolicy left out;
 - `warning: …`, which names each generated NetworkPolicy left out whole, with the reason.
 
@@ -111,6 +113,35 @@ object writes an empty file, so the file never keeps an earlier build's manifest
 `--environment`, `--environments`, `--cluster-id`, `--model`, `-o/--output` and `--dry-run` flags and the
 `config` command do not exist. The library still renders a parsed `Application`
 ([`pkg/kurel`](https://pkg.go.dev/github.com/go-kure/launcher/pkg/kurel), `Render`).
+
+## `kurel describe`
+
+```bash
+kurel describe ./hello --profile prod.yaml --values values/prod.yaml -n hello
+kurel describe ./hello --profile dev.yaml --defaults
+```
+
+Builds the package as `build` does and writes to stdout what that build decided, in place of the manifests.
+It takes the flags of `build` but `-f`, and one of `--values`, `--set` or `--defaults`; `--defaults` is the
+install with the package's defaults only, and goes with neither of the other two. A build that is refused is
+refused here with the same words, and nothing goes to stdout.
+
+The sections, each left out where it has nothing to say:
+
+- the package and its version, the install name and namespace, the platform file and the value sources;
+- `Components`: each one built, by `id`, with its type, its name, and the `forEach` and `when` its entry
+  declares. `Not built`: the entries that gave none;
+- `Classes`: each class property, its API kind, the alias, the class it got and how (`serves`, `default`,
+  `fallback`, `named` or `copyStorageClass`);
+- `Platform questions`: what the package asked, the answer, and for a fact who states it;
+- the Secrets or store keys to fill, and the Secrets whose change restarts no pod;
+- `Read at each run` (Jobs and CronJobs that read a ConfigMap or Secret), peers left out, warnings, the API
+  kinds and the objects by kind and name.
+
+It does not print the features, the checks, the hosts, what reads a Secret to fill, or the value that
+decided a condition: the build report does not hold them. It takes no value of a Secret from the
+report, with the same rule and limit as `build`'s messages. The mode without values, which lists what
+a package can do, is not built.
 
 ## `kurel validate`
 

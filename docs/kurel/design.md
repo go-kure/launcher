@@ -206,7 +206,7 @@ its line.
 ### 3.3 Inputs
 
 `spec.inputs` is the schema of the package. A value with no declared input is an error. `kurel
-validate`, which is not built yet, is to warn for a declared input field, at any depth, that no
+validate`, which prints the warnings of its builds, is to warn for a declared input field, at any depth, that no
 expression reads; `Expand` returns these warnings with the Application today, one for the topmost
 unread field only. A field passed on
 inside a whole object is read, and so is every field of an object that is indexed or searched with
@@ -2114,20 +2114,21 @@ secrets:
 Order of the store key, first match wins: the values' `remoteKey`, then the `keyPattern` of the store
 in use, then the default. The library gives the list of what to provide as data with the build
 (`PolicyResult.Secrets`), and `Describe` gives it without values. `kurel describe` and the report of
-a build, both still to be built, say it in plain words:
+a build say it in plain words:
 
 ```
 # no secret store in the platform file
-Create these Secrets in namespace prod before you apply:
-  shop-db   keys: password, ca.crt (optional)   Login for the database
+Create these Secrets in namespace prod before you apply (no secret store in the platform file):
+  shop-db with password and ca.crt (optional)   (Login for the database)
 
 # with the secret store "vault"
-Put these values in the secret store "vault" before you apply:
-  apps/prod/shop/db   properties: password, ca.crt (may be empty)   Login for the database
+Put these values in store "vault" before you apply:
+  put password and ca.crt (may be empty) at apps/prod/shop/db in store vault   (Login for the database)
 ```
 
-`kurel describe` takes `--name` and `-n`, as `build` does; without them it prints the pattern with
-the placeholder left in: `apps/{namespace}/shop/db`.
+`kurel describe` takes `--name` and `-n`, as `build` does, with the same defaults where it has values.
+Without values, a mode that is not built yet, and without those flags, it prints the pattern with the
+placeholder left in: `apps/{namespace}/shop/db`.
 
 Rules:
 
@@ -2465,7 +2466,7 @@ pods. kurel does this itself, where it can.
 | What the workload reads | Who knows the content | What the build does |
 |---|---|---|
 | A ConfigMap or Secret the same build generates (a `configmap` trait, a component, a data file) | kurel | Adds `checksum/<object name>: <sha256>` to the pod template of each Deployment, StatefulSet and DaemonSet that reads it (a Secret the cluster fills excepted, below). No author work. |
-| A Secret of a `secret` trait (§7), created by the user or by the External Secrets operator | Nobody at build time | Where the profile has a `reloader` section, adds its `annotation` to each workload that reads the Secret, with the value its `value` field names (§5.1). Otherwise the build report says: "pods of shop-api do not restart when Secret shop-db changes". The `reloader` section is not built yet (§14), so today the report says it under every profile. |
+| A Secret of a `secret` trait (§7), created by the user or by the External Secrets operator | Nobody at build time | Where the profile has a `reloader` section, adds its `annotation` to each workload that reads the Secret, with the value its `value` field names (§5.1). Otherwise the build report says that a change to shop-db restarts no pod, and names each workload that reads it. The `reloader` section is not built yet (§14), so today the report says it under every profile. |
 | Anything else (a ConfigMap made outside the package) | Nobody | Nothing; the author may write a `checksum/...` annotation with `sha256(...)` where the content is known. A Secret made outside the package is in the report where a workload of a kind below, a Job or CronJob excepted, reads it. |
 
 **What reads content.** `envFrom` and `env.valueFrom` in containers and init containers, and
@@ -2714,9 +2715,20 @@ value; the flags only give values, the build's identity and the platform file.
 `kurel validate --values ... --profile ...` runs one full build and discards the output: it says
 whether a package can go to a given cluster.
 
-Of these commands, `build`, `validate`, `init` and `images` are built (go-kure/launcher#2081). `build` prints the
-Secrets or store keys to fill and the warnings; it does not print the Secrets whose change restarts
-nothing yet (go-kure/launcher#2078).
+Of these commands, `build`, `validate`, `init` and `images` are built, and `describe` with `--values`,
+`--set` or `--defaults` (go-kure/launcher#2081). `--defaults` is the install with the package's
+defaults only. `describe` without one of the three is refused: the mode without values needs
+`Describe` (§11).
+
+Today `describe` prints the package and version, the install name and namespace, the platform file and
+the value sources; each component built, with its type, its name and the `when` and `forEach` of its
+entry, and each entry not built with the same; the class of each class property and its rule; the
+platform questions with their answers, and who states a fact; the Secrets or store keys to fill; the
+Secrets whose change restarts nothing; the Jobs and CronJobs that read at each run; the peers left
+out, the warnings, the API kinds, and the objects by kind and name. The report does not hold the
+following, so they are not printed: the features, the checks, the hosts, what reads a Secret to fill,
+the value that decided a condition, and the file a part came from. `build` prints the Secrets or store
+keys to fill, the Secrets whose change restarts nothing and the warnings.
 
 ---
 
@@ -2794,7 +2806,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 8 | Build | Check final objects against `apis` and the class types; one namespace; refuse fetches, the Helm kinds and Flux's Helm objects in a package build; check each route host against the Gateway class's `hostnames` or the issuer class's `zones`, by TLS mode. | built for `Build` (`pkg/oam/package_build.go`, `pkg/oam/builtin/traits/expose_rule.go`), where a Gateway class with `tls: listenerSet` is still refused; `kurel build` and `kurel validate` call it |
 | 9 | Package | The new `Package` document; the any-layout loader; the `platform.hasAPI`, `platform.hasClass` (API kind and alias), `platform.domain` and `platform.fact` functions with literal arguments; `files` (text and base64, inline and on disk), `examples` (with profile, name and namespace), `self.*`; preset groups selected by the value `presets`, with the no-overlap check, and presets that fill only enabled features; the `secrets` value with `store`, `secretName`, `remoteKey` and `properties`; the `facts` value, which may add a fact the profile does not state and is refused for a fact the profile states, with the source of each fact in the report. | `pkg/oam/package.go` |
 | 10 | Library | `Load` (with the digest, row 25), `LoadDocuments`, `Describe`, `Expand`, `Build`, the report, the conformance suite; the fill check. `kurel describe` consumes `Describe` and the report. | built: `Load`, `LoadDocuments`, `Describe`, `Expand`, `Build` with its report, the fill check and the conformance suite (`pkg/kurel/testdata/conformance`) are in `pkg/kurel` and `pkg/oam/canfill.go`; `kurel describe` is row 31 |
-| 11 | Command | `build` takes a package only; new `validate`, `describe` (with `--name`, `-n`), `explain`, `init`. | partly: `build` takes a package only and `validate` and `init` are built (`pkg/cmd/kurel/`); `describe` and `explain` are new |
+| 11 | Command | `build` takes a package only; new `validate`, `describe` (with `--name`, `-n`), `explain`, `init`. | partly: `build` takes a package only, and `validate`, `init` and `describe` with values are built (`pkg/cmd/kurel/`); the command does not take `describe` without values yet, and `explain` is new |
 | 12 | Removed | `${name}` substitution into `app.yaml` (`pkg/oam/resolver.go`), the two-file package, `kind: EnvironmentSet` and `--environment`, `--model`, `--capability-def`, `kurel config`; a component's `annotations` field. | partly: the command has no two-file package, `--environment`, `--model` or `kurel config`; the library still has `pkg/oam/resolver.go` and `ParsePackage` |
 | 13 | Docs | A terms page with the names of §2; `EnvironmentPolicy`, `base` and `composite` as names in code. | the page exists (`docs/terms.md`) and marks the names of this design as not built; `oam.EnvironmentPolicy` is the Go name |
 | 14 | Profile | `spec.policy`: the document form of the existing policy interface (§5.6). | `pkg/oam/policy.go` |
@@ -2803,7 +2815,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 17 | Model engine | Enable cel-go's Encoders, Math, Regex, Sets, Network and two-variable comprehensions at pinned versions, with optional types; launcher's own `sha256`, sorted `json.encode`, and `quantity` with `string(quantity)`; the stored function list updated; a twice-built byte comparison per function (§8.1). | `pkg/oam/model/celenv.go`, `testdata/celenv1-functions.txt` |
 | 18 | Build | The automatic `checksum/<name>` pod annotation for a ConfigMap or Secret the build generates, over the exact bytes of §8.4, on Deployments, StatefulSets and DaemonSets only; the `reloader` section for `secret` traits; the report lines for Jobs and for a Secret whose change restarts nothing (§8.4). | built for `Build` (`pkg/oam/package_restart.go`), except the `reloader` section |
 | 19 | Docs | An "Expressions" page on the docs site, with the Helm comparison (§8.3). | only `pkg/oam/model/README.md` |
-| 20 | Traits | The `secret@v1` trait: one Secret per name, the equality rule for two declarations, per-key `env` and `file` delivery, an `ExternalSecret` through the existing `external-secret` code where the profile has a store, the printed list otherwise; the store chosen by the values or the profile default; the key order values, `keyPattern`, default; the printed "put ... at ... in store ..." line (§7). It replaces today's `secret` trait, which writes a Secret from values in the document. | partly: the trait is in `pkg/oam/builtin/traits/secret.go`, a package's values, reads and optional secrets in `pkg/kurel/secrets.go` and `pkg/oam/model/secrets.go`; the list as data is `PolicyResult.Secrets`; the printed list and lines are new |
+| 20 | Traits | The `secret@v1` trait: one Secret per name, the equality rule for two declarations, per-key `env` and `file` delivery, an `ExternalSecret` through the existing `external-secret` code where the profile has a store, the printed list otherwise; the store chosen by the values or the profile default; the key order values, `keyPattern`, default; the printed "put ... at ... in store ..." line (§7). It replaces today's `secret` trait, which writes a Secret from values in the document. | partly: the trait is in `pkg/oam/builtin/traits/secret.go`, a package's values, reads and optional secrets in `pkg/kurel/secrets.go` and `pkg/oam/model/secrets.go`; the list as data is `PolicyResult.Secrets`; `build` and `describe` print the list and lines (`pkg/cmd/kurel/report.go`) |
 | 21 | Vocabulary | One table of aliases (API kinds, meaning, fallback) and well-known facts; `kurel validate` checks against it; the docs page "Vocabulary" is generated from it (§5.1). | new, suggested `pkg/oam/vocabulary.go` |
 | 22 | Inputs | The built-in input type `image`: parts, `.ref`, a string split into parts, merge by part; the `allowedRegistries` check on the `registry` part; `kurel images`; the `validate` warning for an image not read from an image input (§3.3.1). | partly: the input type (`pkg/oam/model`), `kurel images` (`pkg/cmd/kurel/images.go`) and the `allowedRegistries` check on image registries (`pkg/oam/builtin/components/enforce.go`), which runs for a caller of the transformer that gives an environment policy (`kurel build` gives none), are built; the `validate` warning is new |
 | 23 | Package | The `Schema` kind, usable as an input type in a `Package` and a `Model` (§3.3.2). | new |
@@ -2814,7 +2826,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 28 | Traits | Exposure through a Gateway in mode `gateway` (HTTPRoute only) or `listenerSet` (ListenerSet, Certificate, HTTPRoute on the ListenerSet) (§5.1). | new |
 | 29 | Model engine | `components.<own id>` readable in a component's own traits (§3.5). | built in a package (go-kure/launcher#2073), `pkg/oam/model/order.go`; a model reads earlier entries only |
 | 30 | Profile | A kind that only an add-on acts on (`networking.k8s.io/v1/NetworkPolicy`) counts only with its exact `apis` entry, never through a class type, a `group` or a `group/version` entry; launcher keeps that list (§5.1, §5.4). The domain of a Gateway class: its only wildcard, or `preferred` (§5.1, §5.3). | new |
-| 31 | Command | `kurel describe` in two modes: without values (what is possible) and with values and a profile (what this install produces, and why) (§10). Both print what the library returns: `Describe`, or the report of `Build`. | `pkg/cmd/kurel` |
+| 31 | Command | `kurel describe` in two modes: without values (what is possible) and with values and a profile (what this install produces, and why) (§10). Both print what the library returns: `Describe`, or the report of `Build`. | with values: `pkg/cmd/kurel/describe.go`; without values: new |
 | 32 | Profile, build | `spec.networkPolicies: unenforced`; the five cases of §5.1 (synthesized omitted with a report line, authored an error, neither an error, both a profile error); `platform.hasAPI` false under `unenforced`. | new |
 | 33 | Profile, traits | `trafficFrom` on Gateway and IngressClass classes, replacing the trait setting `networkPolicy.trafficSources`; `discover` writes it (§5.1, §5.5); peers by `component: <id>` in the `networkpolicy` trait (§6.4). | `pkg/oam/builtin/traits/networkpolicy_auto.go` |
 | 34 | Model engine | `components.<id>` readable from locals; the implied order edge of a read, none from own traits or peers; the read-cycle error; the four guard places (§3.3, §3.5). | built in a package (go-kure/launcher#2073), `pkg/oam/model/order.go`, `pkg/kurel/order.go` |
