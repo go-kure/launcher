@@ -212,12 +212,12 @@ func componentRows(components []libkurel.BuiltComponent, secrets []string) []str
 	var rows []string
 	for _, c := range components {
 		row := c.ID + "\t" + c.Type + "\t" + c.Name
-		if condition := condition(c.When, c.ForEach, secrets); condition != "" {
-			row += "\t" + condition + because(c.Reads, secrets)
+		if explained := explained(c.When, c.ForEach, c.Reads, secrets); explained != "" {
+			row += "\t" + explained
 		}
 		rows = append(rows, row)
 		for _, t := range c.Traits {
-			name := cell(t.Type)
+			name := t.Type
 			if t.Nth > 0 {
 				name += " #" + strconv.Itoa(t.Nth)
 			}
@@ -225,7 +225,7 @@ func componentRows(components []libkurel.BuiltComponent, secrets []string) []str
 			if t.Added {
 				state = "added"
 			}
-			rows = append(rows, "\t"+name+"\t"+state+"\t"+condition(t.When, "", secrets)+because(t.Reads, secrets))
+			rows = append(rows, "\t"+shown(name, secrets)+"\t"+state+"\t"+explained(t.When, "", t.Reads, secrets))
 		}
 	}
 	return rows
@@ -234,7 +234,7 @@ func componentRows(components []libkurel.BuiltComponent, secrets []string) []str
 func notBuiltRows(skipped []libkurel.SkippedComponent, secrets []string) []string {
 	var rows []string
 	for _, c := range skipped {
-		rows = append(rows, c.ID+"\t"+condition(c.When, c.ForEach, secrets)+because(c.Reads, secrets))
+		rows = append(rows, c.ID+"\t"+explained(c.When, c.ForEach, c.Reads, secrets))
 	}
 	return rows
 }
@@ -248,6 +248,12 @@ func checkRows(checks []libkurel.PassedCheck, secrets []string) []string {
 	return rows
 }
 
+// explained is the condition of an entry or a trait and what it read, as one cell:
+// the two together can spell a value.
+func explained(when, forEach string, reads []libkurel.ConditionRead, secrets []string) string {
+	return shown(condition(when, forEach, secrets)+because(reads, secrets), secrets)
+}
+
 // because is what the conditions of a row read, or "".
 func because(reads []libkurel.ConditionRead, secrets []string) string {
 	if len(reads) == 0 {
@@ -257,8 +263,7 @@ func because(reads []libkurel.ConditionRead, secrets []string) string {
 	for i, r := range reads {
 		parts[i] = shown(r.Name+" = "+r.Value, secrets)
 	}
-	// And the list as a whole: reads together can spell a value.
-	return ", because " + shown(strings.Join(parts, ", "), secrets)
+	return ", because " + strings.Join(parts, ", ")
 }
 
 // condition is what an entry of a package declares about being built.

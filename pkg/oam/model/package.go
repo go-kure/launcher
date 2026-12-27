@@ -62,7 +62,8 @@ type PackageBuild struct {
 	// build, by the secret's name.
 	Secrets map[string]string
 	// Decided, where set, takes what decided each condition and which checks
-	// passed. It holds that of a whole expansion only where Expand succeeds.
+	// passed. Expand empties it first, and it holds that of a whole expansion only
+	// where Expand succeeds.
 	Decided *Decisions
 }
 
@@ -134,7 +135,7 @@ func CompilePackage(d PackageDocument) (*Package, error) {
 		return nil, packageError(doc, err)
 	}
 	compiled.doc = doc
-	compiled.pkg = &packageSelf{name: d.Name, version: d.Version, secrets: slices.Sorted(maps.Keys(d.Secrets)), inputs: d.Inputs}
+	compiled.pkg = &packageSelf{name: d.Name, version: d.Version, secrets: slices.Sorted(maps.Keys(d.Secrets)), inputs: m.Spec.Inputs}
 	var reads []fileRead
 	for _, path := range slices.Sorted(maps.Keys(compiled.sites)) {
 		reads = append(reads, compiled.sites[path].files...)
@@ -173,6 +174,9 @@ func (p *Package) Order() []ComponentOrder { return slices.Clone(p.compiled.orde
 func (p *Package) Expand(ctx context.Context, tr *oam.Transformer, b PackageBuild, componentName func(string) (string, error)) ([]oam.Component, []string, error) {
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	if b.Decided != nil {
+		*b.Decided = Decisions{}
 	}
 	if stopped := ctx.Err(); stopped != nil {
 		return nil, nil, packageError(p.compiled.doc, errors.Wrap(stopped, "expansion stopped"))

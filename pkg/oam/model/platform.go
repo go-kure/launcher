@@ -228,21 +228,23 @@ func (e *platformAsk) Exec(f *interpreter.ExecutionFrame) ref.Val {
 	})
 }
 
-// note adds the answer to asked, where that is given. A refusal is no answer.
+// note adds the question and its answer to asked, where that is given and does not
+// hold them yet. A question with no answer, which an `||` can pass over, is
+// "(none)".
 func (e *platformAsk) note(asked *[]ConditionRead, answer ref.Val) {
 	if asked == nil {
 		return
 	}
-	read := ConditionRead{Name: e.text}
+	read := ConditionRead{Name: e.text, Value: "(none)"}
 	switch v := answer.(type) {
 	case types.Bool:
 		read.Value = strconv.FormatBool(bool(v))
 	case types.String:
 		read.Value = "'" + string(v) + "'"
-	default:
-		return
 	}
-	*asked = append(*asked, read)
+	if !slices.Contains(*asked, read) {
+		*asked = append(*asked, read)
+	}
 }
 
 // answer asks p, which is nil for a cluster that states nothing. A domain and a

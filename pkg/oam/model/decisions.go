@@ -46,9 +46,10 @@ type DecidedTrait struct {
 	Reads []ConditionRead
 }
 
-// ConditionRead is one thing a condition read. Name is an input, a local or a
-// platform question as the expression writes it. Value is how it prints: a
-// boolean, a number, `not set`, a platform answer, and a text that is one of the
+// ConditionRead is one thing a condition read. Name is an input, a local, a
+// member of either or a platform question, as the expression writes it. Value is
+// how it prints: a boolean, a number, `not set`, a platform answer (`(none)`
+// where there is none), and a text that is one of the
 // input's `enum` values or class aliases are printed; any other text is `(text)`
 // or `(empty text)`, and a list or a map is its number of entries.
 type ConditionRead struct{ Name, Value string }
@@ -76,16 +77,17 @@ func (c *Compiled) decide(path string, sc Scope, keepNulls bool, into *[]Conditi
 		return val, err
 	}
 	s := c.sites[path]
+	// Two questions can be written alike, so a read is new by its name and value.
 	add := func(r ConditionRead) {
-		if !slices.ContainsFunc(*into, func(o ConditionRead) bool { return o.Name == r.Name }) {
+		if !slices.Contains(*into, r) {
 			*into = append(*into, r)
 		}
 	}
 	for _, fields := range s.inputChains {
 		add(c.inputRead(fields, sc.Inputs))
 	}
-	for _, name := range s.localReads {
-		add(ConditionRead{Name: "locals." + name, Value: printedValue(sc.Locals[name], oam.PropertySchema{})})
+	for _, fields := range s.localChains {
+		add(ConditionRead{Name: "locals." + joinInputPath(fields), Value: printedValue(below(sc.Locals, fields), oam.PropertySchema{})})
 	}
 	for _, r := range asked {
 		add(r)
@@ -95,15 +97,21 @@ func (c *Compiled) decide(path string, sc Scope, keepNulls bool, into *[]Conditi
 
 // inputRead is the read of the input at fields, no field for `inputs` whole.
 func (c *Compiled) inputRead(fields []string, inputs map[string]any) ConditionRead {
-	var value any = inputs
-	for _, field := range fields {
-		group, _ := value.(map[string]any)
-		value = group[field]
-	}
+	value := below(inputs, fields)
 	if len(fields) == 0 {
 		return ConditionRead{Name: "inputs", Value: printedValue(value, oam.PropertySchema{})}
 	}
 	return ConditionRead{Name: inputsPrefix + joinInputPath(fields), Value: printedValue(value, inputSchema(fields, c.pkg.inputs))}
+}
+
+// below is the value of group at the field path fields, nil where there is none.
+func below(group map[string]any, fields []string) any {
+	var value any = group
+	for _, field := range fields {
+		inner, _ := value.(map[string]any)
+		value = inner[field]
+	}
+	return value
 }
 
 // printedValue is how value, declared by schema, prints in a ConditionRead. A

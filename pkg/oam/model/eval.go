@@ -144,8 +144,9 @@ type site struct {
 	// inputChains are, for a package, the reads below `inputs` of the site's
 	// expressions (scopeReads.inputs).
 	inputChains [][]string
-	// localReads are, for a package, the locals the site's expressions read.
-	localReads []string
+	// localChains are, for a package, the locals the site's expressions read, each
+	// with the fields selected below it.
+	localChains [][]string
 	// readsSelfName and readsOther are, for a package, set where an expression of
 	// the site reads `self.name`, and where it reads a local or another entry,
 	// whose value the text of the site does not say (hints.go).
@@ -610,9 +611,7 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 			s.files = append(s.files, reads...)
 			read := scopeReadsOf(ast.NativeRep().Expr())
 			s.inputChains = append(s.inputChains, read.inputs...)
-			for _, name := range read.locals {
-				s.localReads = appendNew(s.localReads, name)
-			}
+			s.localChains = append(s.localChains, read.localChains...)
 			s.readsOther = s.readsOther || len(read.locals) > 0 || len(read.components) > 0
 			s.readsSelfName = s.readsSelfName || readsIdent(ast, "self.name")
 			if s.single {

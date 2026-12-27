@@ -351,8 +351,8 @@ that have a `when`, added or left out, and the entries that gave none; in `Check
 of which held, those inside its own `Model` and `Trait` documents not among them; in `Features` each feature of the
 package, on or off, with the values file or `--set` path that wrote its `enabled`, else `default`; the class each class
 property got; in `Objects` each object as it is applied, the members of a `kind: List` in place of the list, and their
-API kinds; in `Hosts` the host names the `ingress` and `httproute` routes answer on, by component, to which a
-consumer's own `RouteClaimer` adds its names too; the Secrets or
+API kinds; in `Hosts` the host names the `ingress` and `httproute` routes answer on, by component (the
+`PolicyResult.Hosts` of a pipeline a consumer runs itself also takes those of its own `RouteClaimer`); the Secrets or
 store keys to fill, each with the components that declare it; in `UnrestartedSecrets` each Secret whose change restarts no pod of a workload that reads it,
 with those workloads, and every `secret` trait's Secret that the build does not write or does not hash; in `ReadsEachRun` the Jobs and CronJobs that read a
 ConfigMap or Secret, which read the current content at each run; the generated
@@ -365,7 +365,8 @@ as the package writes them, so a value written into one of those is in the repor
 no place for a secret.
 
 **What a condition read** (`Reads`, a `ConditionRead` each: a name and the value as it prints) is each `inputs.` and
-`locals.` name the text of a `when` or `forEach.in` holds, and each platform question it ran to. A boolean, a number,
+`locals.` name the text of a `when` or `forEach.in` holds, a member as it is selected (`locals.cfg.enabled`), and
+each platform question it ran to, `(none)` for one with no answer. A boolean, a number,
 an `enum` value, a class alias and a platform answer, a domain or a fact included, are shown; a value that is null or
 absent is `not set`; a list or a map gives its number of entries; every other text, a local's included, is `(text)` or
 `(empty text)`. A secret given as a number or a boolean is shown. Reads of `self` and of `components` are not listed.
