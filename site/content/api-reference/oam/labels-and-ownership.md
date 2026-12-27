@@ -51,7 +51,9 @@ third keeps apart the parts of one component: a model or a lowering rule may emi
 run pods. The part is the emitted name, so the members of a same-name sibling group share it. A
 selector on a workload, a Service, a PodDisruptionBudget, a monitoring object, a pod
 anti-affinity or a spread term uses all three; a NetworkPolicy, its peers, `ComponentEndpoints`
-and a model's `self.selector` use the first two, and so mean the whole component. Which part a
+and a model's `self.selector` use the first two, and so mean the whole component. A
+`networkpolicy` trait written in a model is the exception: its policy and its peers mean parts,
+with all three (go-kure/launcher#2209). Which part a
 Service or a trait on a part without pods means is in ["The selector
 labels"](/api-reference/oam-components/conventions/#the-selector-labels).
 

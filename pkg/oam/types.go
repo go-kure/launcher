@@ -89,6 +89,10 @@ type Component struct {
 	// trait rule. A rule that only rewrites or renames a component adds none.
 	// They say which pods a part with none of its own fronts (podPart).
 	emissions []emission
+	// lineage holds the names of the components this one was lowered from by
+	// component rules, so that a peer reaches every pod of a part that is itself
+	// a model (partPods).
+	lineage []string
 	// rendered records the PlatformReserved values a lowering rule rendered into
 	// Properties (RenderReserved, rendered_reserved.go): a reserved key holding the
 	// recorded value at its own path is exempt from the D3 check even on a component
@@ -254,6 +258,8 @@ type Trait struct {
 	// peers is what Trait.ComponentPeers reads (component_peers.go), set as
 	// selectors is.
 	peers peerSource
+	// model is set on a trait a model wrote (InModel).
+	model *ModelScope
 	// storageClass is what Trait.SetStorageClassName set.
 	storageClass *string
 	// objectName is what Trait.SetObjectName set.

@@ -1919,7 +1919,14 @@ traits:
 
 - `component: <id>` names a component of the package, and it stands alone in its peer. Where
   `<id>` is looped, it means every component the entry gave. Where it is a Component Model, it
-  means every pod the model makes; a part of a model cannot be named.
+  means every pod the model makes; a package cannot name a part of it.
+- **In a Component Model**, `component` in a `networkpolicy` trait names an id of that model's
+  `spec.components`, meaning that part's pods alone (every component a looped entry gave, every
+  pod of a part that is a model), and the policy selects the pods of the trait's own part. A part
+  whose pods carry no launcher label, such as an operator's database, can be a peer but not carry
+  the trait: such pods also need the operator's own traffic let in, which this rule does not know.
+  A component of the application is no peer there: write that rule on the model's component from
+  outside, or use a `podSelector`.
 - What launcher writes follows the pods. Pods launcher labels get the application and component
   labels. Pods an operator makes, such as a database's, get the selectors the component's
   endpoints declare. A chart release gets both. A component with no pods, one whose pod labels
@@ -2620,7 +2627,8 @@ switched off (§6.4).
    A selector that means one part's pods (on a workload, a Service, a PodDisruptionBudget, a
    monitoring object, a pod anti-affinity or spread term) uses all three. A selector that means a
    whole component (a NetworkPolicy and its peers, `ComponentEndpoints`, a model's
-   `self.selector`) uses the application and component labels. A Service with no `selector`, and a
+   `self.selector`) uses the application and component labels; a `networkpolicy` trait written in a
+   model is the exception, and its policy and peers are parts (§6.4). A Service with no `selector`, and a
    trait's selector on a part that runs no pods, takes the pods of its own name, else the one part
    with pods emitted beside it, else the one part with pods of the component. An object a trait
    emits takes the pods that trait emitted (its own before those of the traits it emitted), else

@@ -204,6 +204,34 @@ func TestMetricsAllowance_RoutedComponent(t *testing.T) {
 	}
 }
 
+// A model's networkpolicy trait selects one part, so only that part is closed and
+// gets an allowance: the other scraped part is selected by nothing
+// (go-kure/launcher#2209).
+func TestMetricsAllowance_ModelPart(t *testing.T) {
+	part := func(id, traits string) string {
+		return "    - id: " + id + "\n      type: webservice@v1\n      properties: " + webProps + "\n      traits:\n        - {type: monitoring@v1}\n" + traits
+	}
+	m, err := model.Load([]byte("apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: site.example.test\n  version: v1\n" +
+		"spec:\n  outputs: {}\n  components:\n" +
+		part("web", "        - {type: networkpolicy@v1, properties: {ingress: [{from: [{podSelector: {matchLabels: {role: admin}}}]}]}}\n") +
+		part("api", "")))
+	if err != nil {
+		t.Fatalf("model.Load: %v", err)
+	}
+	tr := NewBuiltinTransformer()
+	if err := model.NewRegistry(tr).Register(m); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	built := buildNetpol(t, tr, packageApp("  components:\n"+componentWith("front", "site.example.test@v1", "{}", "")),
+		"none", withMetrics, netpolClasses)
+	selector := componentSelector("front")
+	selector.MatchLabels[kurelDomain+"/part"] = "front-web"
+	requireMetricsPolicy(t, built, "front-web", selector, intstr.FromInt32(8080))
+	if policy := policyNamed(built.apps, "front-api-allow-metrics"); policy != nil {
+		t.Errorf("front-api-allow-metrics was written: %+v", policy.Spec)
+	}
+}
+
 func TestMetricsAllowance_AuthoredIngressTrait(t *testing.T) {
 	for port, want := range map[string]intstr.IntOrString{"9090": intstr.FromInt32(9090), "metrics": intstr.FromString("metrics")} {
 		t.Run(port, func(t *testing.T) {

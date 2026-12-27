@@ -717,6 +717,33 @@ launcher labels, the peer selects only those of the application's namespace.
 A package writes the id of `spec.components`, and `kurel.Expand` turns it into
 names (see [`pkg/kurel`](https://pkg.go.dev/github.com/go-kure/launcher/pkg/kurel)).
 
+### In a model
+
+A trait that a [model](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/model)
+writes on an entry means parts of that model (go-kure/launcher#2209):
+
+- `component` names an id of the model's `spec.components`: that part's pods, by
+  the part label beside the other two. A looped entry is every component it gave,
+  and a part that is a model is every pod it makes. Pods a trait adds beside a
+  part are not the part's. An operator's or a chart's part gives its declared
+  selectors as in the table above.
+- The policy selects the pods of the trait's own part, or, where that part runs
+  no pods, those of the one part beside it, as a budget does.
+- A switched-off entry is left out of the peers with a warning, and a rule left
+  with no peer is left out too. The policy still lists its direction.
+- Refused: an id of no entry of the model (a component of the application among
+  them), and a policy on a part that is a model of more than one part with pods,
+  on one whose pods launcher cannot tell, or on one whose pods carry no launcher
+  label. The last would select nothing. Such pods also need the operator's own
+  traffic let in, which this rule does not know: write a component of kind
+  `networkpolicy` with the operator's labels.
+- A component of the application is let in with a rule written on the model's
+  component from outside, or with a `podSelector`.
+
+A trait written from outside on a component of a model type, and one that a
+`kind: Trait` document writes, mean the whole component and components of the
+application, as above.
+
 ## NetworkPolicy nulls: null, empty and absent
 
 In a `networkpolicy` peer (`ingress[].from[]` / `egress[].to[]`), `podSelector`,
@@ -2535,7 +2562,7 @@ selector keeps the two component labels
 (`site/content/api-reference/oam/labels-and-ownership.md`). An object a trait emits takes the pods
 that trait emitted (its own before those of the traits it emitted), else those of the part the
 trait is on; a component a trait emitted that is itself split is searched first. NetworkPolicy
-selectors keep the two.
+selectors keep the two, except in a trait a model wrote ("In a model" above).
 
 The functions are the ones the component handlers label their pods with, so a trait's selector
 matches them. A component name may be up to 253 characters and a label value at most

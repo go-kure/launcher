@@ -235,10 +235,31 @@ func (r *Rule) render(comp *oam.Component, lctx oam.LoweringContext) (*expansion
 		}
 		return nil, nil, err
 	}
+	// Before forwardTraits: what it appends was written outside this model.
+	r.scopeTraits(exp)
 	if err := r.forwardTraits(comp, exp); err != nil {
 		return nil, nil, err
 	}
 	return exp, budget, nil
+}
+
+// scopeTraits tells the traits the model wrote on its entries which model that
+// is (oam.Trait.InModel, go-kure/launcher#2209), so that a peer by component in
+// one names an entry of this model.
+func (r *Rule) scopeTraits(exp *expansion) {
+	entries := make(map[string][]string, len(r.m.Spec.Components))
+	for _, c := range r.m.Spec.Components {
+		entries[c.ID] = nil
+	}
+	for i, id := range exp.ids {
+		entries[id] = append(entries[id], exp.comps[i].Name)
+	}
+	for i := range exp.comps {
+		c := &exp.comps[i]
+		for j, t := range c.Traits {
+			c.Traits[j] = t.InModel(oam.ModelScope{Model: r.m.Key(), Entry: exp.ids[i], Component: c.Name, Entries: entries})
+		}
+	}
 }
 
 // needNamer refuses a lowering context that carries no name allocator.
