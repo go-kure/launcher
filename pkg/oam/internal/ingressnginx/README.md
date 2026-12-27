@@ -10,6 +10,9 @@ without regard to case, the longest first. `expose` `stripPath` needs that rewri
   longer so that it is tried first. `/` stays unless it is `Exact`. It refuses an
   `ImplementationSpecific` path other than `/` or `""`, and two paths that are spelled differently,
   are equal once lower-cased and would take each other's requests.
+- `Patterns.WriteBy` is `Write` with a value for who wrote the path. That last refusal is a
+  `*Collision`, whose `By` is the value given with the path already written (nil after a plain
+  `Write`), so a caller can name both sides.
 - `CheckAnnotations` refuses a `rewrite-target` or `use-regex` annotation written by hand (other
   than a copy of the platform's own), and `affinity: cookie` without `session-cookie-path`.
 - `CheckClassless` refuses, for an Ingress with no `ingressClassName`, every path but a `Prefix` of
