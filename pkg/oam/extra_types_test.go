@@ -60,13 +60,13 @@ func TestParseWithExtraTypes_PositionIsolation(t *testing.T) {
 		{
 			name:      "trait-type claim does not admit a component type",
 			doc:       nonTerminalComponentTypeYAML,
-			lowerable: LowerableTypes{Kinds: []string{"web-and-cache"}, TraitTypes: []string{"web-and-cache"}},
+			lowerable: LowerableTypes{TraitTypes: []string{"web-and-cache"}},
 			wantField: "type",
 		},
 		{
 			name:      "component-type claim does not admit a trait type",
 			doc:       nonTerminalTraitTypeYAML,
-			lowerable: LowerableTypes{Kinds: []string{"expose-plus"}, ComponentTypes: []string{"expose-plus"}},
+			lowerable: LowerableTypes{ComponentTypes: []string{"expose-plus"}},
 			wantField: "type",
 		},
 	}
@@ -149,11 +149,11 @@ func TestParseWithExtraTypes_LeavesCallerTraitSetUnmodified(t *testing.T) {
 
 // --- C4c: everything else still applies ------------------------------------
 
-// TestParseWithExtraTypes_AdmittedKindStillFullyValidated proves the channel only
-// widens the three allowlists: a document whose kind is claimed still has to satisfy
-// every other rule.
-func TestParseWithExtraTypes_AdmittedKindStillFullyValidated(t *testing.T) {
-	lowerable := LowerableTypes{Kinds: []string{"WebApplication"}}
+// TestParseWithExtraTypes_AdmittedTypeStillFullyValidated proves the channel only
+// widens the three allowlists: a document with a claimed Component Kind still has to
+// satisfy every other rule.
+func TestParseWithExtraTypes_AdmittedTypeStillFullyValidated(t *testing.T) {
+	lowerable := LowerableTypes{ComponentTypes: []string{"web-and-cache"}}
 
 	tests := []struct {
 		name string
@@ -163,13 +163,13 @@ func TestParseWithExtraTypes_AdmittedKindStillFullyValidated(t *testing.T) {
 		{
 			name: "wrong apiVersion",
 			doc: `apiVersion: launcher.gokure.dev/v1
-kind: WebApplication
+kind: Application
 metadata:
   name: myapp
 spec:
   components:
     - name: web
-      type: webservice
+      type: web-and-cache
       properties:
         image: nginx
 `,
@@ -178,7 +178,7 @@ spec:
 		{
 			name: "no components",
 			doc: `apiVersion: launcher.gokure.dev/v1alpha1
-kind: WebApplication
+kind: Application
 metadata:
   name: myapp
 spec:
@@ -189,17 +189,17 @@ spec:
 		{
 			name: "duplicate component names",
 			doc: `apiVersion: launcher.gokure.dev/v1alpha1
-kind: WebApplication
+kind: Application
 metadata:
   name: myapp
 spec:
   components:
     - name: web
-      type: webservice
+      type: web-and-cache
       properties:
         image: nginx
     - name: web
-      type: webservice
+      type: web-and-cache
       properties:
         image: nginx
 `,
@@ -222,23 +222,23 @@ spec:
 
 // TestParseWithExtraTypes_DecodeStaysStrict proves the channel widens VALIDATION only.
 // Decoding is still KnownFields(true), so an authored field ApplicationSpec cannot hold
-// fails even for a claimed kind.
+// fails even beside a claimed Component Kind.
 func TestParseWithExtraTypes_DecodeStaysStrict(t *testing.T) {
 	const doc = `apiVersion: launcher.gokure.dev/v1alpha1
-kind: WebApplication
+kind: Application
 metadata:
   name: myapp
 spec:
   hostname: shop.example.com
   components:
     - name: web
-      type: webservice
+      type: web-and-cache
       properties:
         image: nginx
 `
-	_, err := ParseWithExtraTypes([]byte(doc), nil, LowerableTypes{Kinds: []string{"WebApplication"}})
+	_, err := ParseWithExtraTypes([]byte(doc), nil, LowerableTypes{ComponentTypes: []string{"web-and-cache"}})
 	if err == nil {
-		t.Fatal("expected the strict decode to reject an unknown spec field even for a claimed kind")
+		t.Fatal("expected the strict decode to reject an unknown spec field beside a claimed Component Kind")
 	}
 	if !strings.Contains(err.Error(), "hostname") {
 		t.Fatalf("expected the error to name the unknown field, got: %v", err)

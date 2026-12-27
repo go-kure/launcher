@@ -14,9 +14,8 @@ import (
 // Transform, not Render as `kurel build` does, so neither the authored-property
 // check nor the feature-gate check runs. Unlike the spike's version, this
 // calls transformer.Transform (not TransformAll, which does not exist on this
-// branch): ExposeRule is a trait-position lowering rule, so it can only ever settle
-// the single authored Application into itself — no document-position rule is
-// registered anywhere in NewBuiltinTransformer, so a 1->N fan-out never occurs here.
+// branch): ExposeRule is a trait-position lowering rule, so it settles the authored
+// Application.
 func buildFixtureYAML(t *testing.T, appPath string, profileData []byte) []byte {
 	t.Helper()
 	appData, err := os.ReadFile(appPath)

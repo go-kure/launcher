@@ -20,14 +20,11 @@ func TestLower_EmptyRegistry_ReturnsSamePointer(t *testing.T) {
 		},
 	}
 
-	docs, err := tr.lower(app, TransformContext{})
+	got, err := tr.lower(app, TransformContext{})
 	if err != nil {
 		t.Fatalf("lower returned error: %v", err)
 	}
-	if len(docs) != 1 {
-		t.Fatalf("expected exactly 1 document, got %d", len(docs))
-	}
-	if docs[0] != app {
+	if got != app {
 		t.Fatal("lower did not return the same pointer with an empty registry")
 	}
 }
@@ -190,8 +187,8 @@ func TestLower_NoRules_ReturnsSamePointer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lower: %v", err)
 	}
-	if len(got) != 1 || got[0] != app {
-		t.Fatalf("lower returned %d docs, want the same pointer back", len(got))
+	if got != app {
+		t.Fatal("lower did not return the same pointer back")
 	}
 }
 
@@ -242,14 +239,14 @@ func TestLower_ComponentOriginSurvivesSecondRoundLowering(t *testing.T) {
 		},
 	}
 
-	docs, err := tr.lower(app, TransformContext{})
+	out, err := tr.lower(app, TransformContext{})
 	if err != nil {
 		t.Fatalf("lower: %v", err)
 	}
-	if len(docs) != 1 || len(docs[0].Spec.Components) != 1 {
-		t.Fatalf("expected exactly 1 document with 1 settled component, got %+v", docs)
+	if len(out.Spec.Components) != 1 {
+		t.Fatalf("expected exactly 1 settled component, got %+v", out)
 	}
-	if got := docs[0].Spec.Components[0].Name; got != "shop-s2-web" {
+	if got := out.Spec.Components[0].Name; got != "shop-s2-web" {
 		t.Fatalf("expected the settled component name %q, got %q", "shop-s2-web", got)
 	}
 	if seen.Component != "shop" {
@@ -348,14 +345,14 @@ func TestLower_RuleIdentity(t *testing.T) {
 				},
 			}
 
-			docs, err := tr.lower(app, TransformContext{})
+			out, err := tr.lower(app, TransformContext{})
 			if err != nil {
 				t.Fatalf("lower: %v", err)
 			}
-			if len(docs) != 1 || len(docs[0].Spec.Components) != 1 {
-				t.Fatalf("expected exactly 1 document with 1 settled component, got %+v", docs)
+			if len(out.Spec.Components) != 1 {
+				t.Fatalf("expected exactly 1 settled component, got %+v", out)
 			}
-			settled := docs[0].Spec.Components[0]
+			settled := out.Spec.Components[0]
 			if settled.Type != "webservice" {
 				t.Fatalf("settled component type = %q, want webservice (chain did not fully settle)", settled.Type)
 			}
@@ -397,14 +394,14 @@ func TestLower_RuleIdentity_UntouchedComponent_EmptyRule(t *testing.T) {
 		},
 	}
 
-	docs, err := tr.lower(app, TransformContext{})
+	out, err := tr.lower(app, TransformContext{})
 	if err != nil {
 		t.Fatalf("lower: %v", err)
 	}
-	if len(docs) != 1 || len(docs[0].Spec.Components) != 1 {
-		t.Fatalf("expected exactly 1 document with 1 settled component, got %+v", docs)
+	if len(out.Spec.Components) != 1 {
+		t.Fatalf("expected exactly 1 settled component, got %+v", out)
 	}
-	settled := docs[0].Spec.Components[0]
+	settled := out.Spec.Components[0]
 	if origin, ok := settled.Origin(); ok {
 		t.Errorf("untouched component unexpectedly carries a stamped origin %+v, want ok=false (lowerDocumentBody must not stamp a component whose type matched no rule)", origin)
 	}
@@ -441,12 +438,9 @@ func TestLower_ValidateSettled_AcceptsHandlerRegisteredCustomTrait(t *testing.T)
 		},
 	}
 
-	docs, err := tr.lower(app, TransformContext{})
+	_, err := tr.lower(app, TransformContext{})
 	if err != nil {
 		t.Fatalf("expected the custom trait %q to survive validateSettled, got: %v", "custom-trait", err)
-	}
-	if len(docs) != 1 {
-		t.Fatalf("expected exactly 1 settled document, got %d", len(docs))
 	}
 }
 
@@ -477,12 +471,9 @@ func TestLower_ValidateSettled_AcceptsHandlerRegisteredCustomComponent(t *testin
 		},
 	}
 
-	docs, err := tr.lower(app, TransformContext{})
+	_, err := tr.lower(app, TransformContext{})
 	if err != nil {
 		t.Fatalf("expected the custom component type %q to survive validateSettled, got: %v", "custom-component", err)
-	}
-	if len(docs) != 1 {
-		t.Fatalf("expected exactly 1 settled document, got %d", len(docs))
 	}
 }
 
@@ -604,14 +595,10 @@ func TestLower_NestedTraitInEmittedComponent_IsSealed(t *testing.T) {
 	app.APIVersion = SupportedAPIVersion
 	app.Kind = terminalDocumentKind
 
-	got, err := tr.lower(app, TransformContext{})
+	settled, err := tr.lower(app, TransformContext{})
 	if err != nil {
 		t.Fatalf("lower: %v", err)
 	}
-	if len(got) != 1 {
-		t.Fatalf("lower returned %d docs, want 1", len(got))
-	}
-	settled := got[0]
 	if len(settled.Spec.Components) != 1 {
 		t.Fatalf("settled components = %d, want 1", len(settled.Spec.Components))
 	}
@@ -700,15 +687,15 @@ func TestLower_ComponentAndPolicyInRuleOutput_AreStamped(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lower: %v", err)
 	}
-	if len(got) != 1 || len(got[0].Spec.Components) != 1 || len(got[0].Spec.Policies) != 1 {
-		t.Fatalf("lower returned %+v, want one document with one component and one policy", got)
+	if len(got.Spec.Components) != 1 || len(got.Spec.Policies) != 1 {
+		t.Fatalf("lower returned %+v, want one component and one policy", got)
 	}
 
-	compOrigin, ok := got[0].Spec.Components[0].Origin()
+	compOrigin, ok := got.Spec.Components[0].Origin()
 	if !ok {
 		t.Fatal("expected the emitted component to carry a stamped origin")
 	}
-	polOrigin, ok := got[0].Spec.Policies[0].Origin()
+	polOrigin, ok := got.Spec.Policies[0].Origin()
 	if !ok {
 		t.Fatal("expected the emitted policy to carry a stamped origin")
 	}
@@ -759,7 +746,7 @@ func TestLower_ForwardedAuthoredTrait_NotSealed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lower: %v", err)
 	}
-	if got := settled[0].Spec.Components[0].Traits[0]; got.sealed || got.forwardedFrom != nil {
+	if got := settled.Spec.Components[0].Traits[0]; got.sealed || got.forwardedFrom != nil {
 		t.Errorf("forwarded trait = %+v, want unsealed with no forwarding mark", got)
 	}
 }
@@ -812,7 +799,7 @@ func TestLower_ForwardedTraitCopy_SealsOnlySynthesized(t *testing.T) {
 	if authored[0].forwardedFrom != nil {
 		t.Error("the authored trait slice was marked in place; forwardableTraits must mark a copy")
 	}
-	traits := settled[0].Spec.Components[0].Traits
+	traits := settled.Spec.Components[0].Traits
 	if len(traits) != 2 {
 		t.Fatalf("settled traits = %d, want 2 (synthesized + forwarded)", len(traits))
 	}
@@ -862,7 +849,7 @@ func TestLower_ChangedTraitCopy_IsSealed(t *testing.T) {
 			if err != nil {
 				t.Fatalf("lower: %v", err)
 			}
-			traits := settled[0].Spec.Components[0].Traits
+			traits := settled.Spec.Components[0].Traits
 			if len(traits) != 2 {
 				t.Fatalf("settled traits = %d, want 2", len(traits))
 			}
@@ -971,7 +958,7 @@ func TestLower_ForwardedTraitCopy_KeepsAuthoredIndex(t *testing.T) {
 	if seen.TraitType != "probe-trait" || seen.Index != 1 {
 		t.Errorf("forwarded trait origin = %s index %d, want probe-trait index 1 (its authored slot, not its shifted position 2)", seen.TraitType, seen.Index)
 	}
-	for _, trait := range settled[0].Spec.Components[0].Traits {
+	for _, trait := range settled.Spec.Components[0].Traits {
 		if _, ok := trait.Origin(); ok && trait.Type == "configmap" {
 			t.Error("forwarded configmap trait carries a stamped origin; the index hint must leave it unstamped")
 		}

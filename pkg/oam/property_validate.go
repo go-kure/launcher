@@ -177,7 +177,7 @@ func validateObjectProperties(schema map[string]PropertySchema, groups keyGroups
 		// a user wrote. An authored component or trait is checked before the first
 		// rule that could rewrite it or share its properties map
 		// (enforceAuthoredReservations at the start of every lowerDocumentBody round
-		// and before a document rule, lowerDocumentBody's pre-rule checks) and again
+		// and lowerDocumentBody's pre-rule checks) and again
 		// in createApplications or applyTraits; ValidateAuthoredProperties, which
 		// strips a nested null here, in the copy it returns for Transform to take
 		// (go-kure/launcher#1282), checks the document as authored first
@@ -1301,8 +1301,8 @@ func joinPropertyTypes(types []PropertyType) string {
 // the component surface the callers keep that true by skipping a component a lowering
 // rule synthesized (Component.synthesized) and by checking an authored one before any
 // rule can rewrite it — enforceAuthoredReservations at the start of every
-// lowerDocumentBody round and before a DocumentLoweringRule, lowerDocumentBody before
-// a ComponentLoweringRule, createApplications otherwise. The output of a rule whose input was not checked stays
+// lowerDocumentBody round, lowerDocumentBody before a ComponentLoweringRule,
+// createApplications otherwise. The output of a rule whose input was not checked stays
 // authored, and enforceEmittedComponentReservations checks its components as they are
 // emitted, before emission validation removes an explicit null
 // (go-kure/launcher#609). rendered is the element's record of the reserved values a
@@ -2166,32 +2166,18 @@ func (a exactNumber) equal(b exactNumber) bool {
 // the terminal handler, closes the gap HandlerSchemas already closed for schema
 // *publication* (transform.go): a rule-claimed type's schema was discoverable
 // through HandlerSchemas but was never actually enforced against what a rule emits.
+//
+// At a kind component, `objectName` is the author's and never a member's: on a member a
+// rule emitted it is refused, and said here, before the schema says only that the key is
+// unsupported. The schema is the handler's with the property folded in
+// (withObjectProperties), so an explicit null is none, and is dropped as at any other
+// optional key.
 func (t *Transformer) validateEmittedComponent(comp *Component) error {
-	return t.validateEmittedComponentAs(comp, true)
-}
-
-// validateEmittedComponentAs is validateEmittedComponent, told whether comp is a
-// member a component or trait lowering rule emitted. One that is not is a
-// component of a document a document rule returned
-// (validateEmittedDocument): authored input, forwarded or built. The two differ
-// at a kind component's `objectName` only, which is the author's and never a
-// member's:
-//
-//   - on a member it is refused, and said here, before the schema says only that
-//     the key is unsupported;
-//   - on a document's component it is checked as on the authored path, and left
-//     for the transform to resolve.
-//
-// Both are checked against the handler's schema with the property folded in
-// (withObjectProperties), so an explicit null is none on a member too, and is
-// dropped as at any other optional key, where the handler's own schema would
-// call the key unsupported.
-func (t *Transformer) validateEmittedComponentAs(comp *Component, member bool) error {
 	path := fmt.Sprintf("emitted component %q (type %q): properties", comp.Name, comp.Type)
 	typ := emittedKey(t.componentTypes, t.isComponentKey, comp.Type)
 	if h, ok := t.componentHandlers[typ]; ok {
 		if _, takes := h.(ComponentObjectProvider); takes {
-			if _, set := objectNameSet(comp.Properties); set && member {
+			if _, set := objectNameSet(comp.Properties); set {
 				return errors.Errorf("%s: %w", path, emittedObjectNameError(nil))
 			}
 			if p, declares := h.(PropertySchemaProvider); declares {
@@ -2261,7 +2247,7 @@ func (t *Transformer) validateEmittedAuthoredTrait(trait *Trait) error {
 // validateEmittedComponent/validateEmittedTrait already fall back to their own
 // *LoweringRule registries. Round-9-batch-2 Codex finding: this fallback was missing
 // here, so a PolicyLoweringRule implementing PropertySchemaProvider went unenforced —
-// a component/trait/document-position rule emitting a malformed intermediate policy
+// a component or trait rule emitting a malformed intermediate policy
 // (one still claimed by another registered PolicyLoweringRule) bypassed emission-time
 // validation and reached that rule next round, where an assertion on the malformed
 // properties could mis-lower or panic.
@@ -2371,49 +2357,4 @@ func copyPropertyValue(v reflect.Value, seen map[propertyCopyKey]reflect.Value) 
 	default:
 		return v
 	}
-}
-
-// validateEmittedDocument applies validateEmittedComponent/validateEmittedPolicy to
-// every nested component and policy of a document a DocumentLoweringRule
-// just emitted — round-9 Codex regression (lowering.go:710):
-// that rule hands back a whole *Application, and the only checks ever run against
-// it are validatePositionResult (arity) and, once the fixpoint settles,
-// validateSettled (identity/type allowlists only, no property schemas). A component
-// that arrives already terminal-handler-typed inside such a document — rather than
-// being emitted at its own component position — never passes through
-// validateEmittedComponent at all: lowerDocumentBody's per-round component loop only
-// calls it at the emission sites reached via componentLoweringRules dispatch, and a
-// component whose type matches neither is carried forward via newComponents
-// unchanged, at every round, forever. Calling this once, right after a document rule
-// emits, closes that gap the same way emission-time validation already does at the
-// component position itself.
-//
-// Deliberately does NOT validate traits (round-12-batch-2 Codex finding,
-// lowering.go:717 as reviewed): at the point this runs, a document-rule branch has
-// not yet determined which of comp.Traits are freshly built versus forwarded
-// unchanged from an authored component (sealNestedTraitsInDocument, called
-// immediately after this in lowerDocumentOnce, is what tells the two apart). A
-// forwarded trait is not yet meant to look complete against its handler's full
-// PropertySchema: validating it here, before forwarding is known, could reject one
-// with a spurious "is required" error. For a DocumentLoweringRule, trait validation instead happens in
-// the forwarding-aware pass lowerDocumentOnce runs immediately after this:
-// sealNestedTraits (via sealNestedTraitsInDocument) calls validateEmittedTrait on
-// every trait it does NOT skip as forwarded, so a freshly built trait is still
-// validated — just after forwarding is known, not before.
-//
-// Its components are authored input, not members a component or trait rule
-// emitted, so a kind component's `objectName` is checked and kept, not refused
-// (validateEmittedComponentAs).
-func (t *Transformer) validateEmittedDocument(app *Application) error {
-	for i := range app.Spec.Components {
-		if err := t.validateEmittedComponentAs(&app.Spec.Components[i], false); err != nil {
-			return err
-		}
-	}
-	for i := range app.Spec.Policies {
-		if err := t.validateEmittedPolicy(&app.Spec.Policies[i]); err != nil {
-			return err
-		}
-	}
-	return nil
 }

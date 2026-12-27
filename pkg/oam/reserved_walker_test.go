@@ -178,27 +178,6 @@ func TestValidateAuthoredProperties_KeepsTransformsExemptions(t *testing.T) {
 	}
 }
 
-// TestValidateAuthoredProperties_ReservationErrorNamesStampedOrigin: a document the
-// lowering engine already stamped is named by its authored origin, as Transform's own
-// check names it, not by its current metadata.
-func TestValidateAuthoredProperties_ReservationErrorNamesStampedOrigin(t *testing.T) {
-	newDoc := func() *Application {
-		app := appWithTrait("nested-reserved", map[string]any{"config": map[string]any{"locked": "x"}})
-		app.Metadata.Name = "myapp-lowered"
-		app.origin = &Origin{Document: "myapp", DocumentKind: "Wrapper", Namespace: "test"}
-		return app
-	}
-	tr := nestedReservedTransformer()
-	tr.RegisterTraitLowering(nestedReservedWrapperRule{})
-	_, authoredErr := tr.ValidateAuthoredProperties(newDoc())
-	_, transformErr := tr.Transform(newDoc(), TransformContext{})
-	expectReservedRefusal(t, authoredErr, `in document "myapp" (kind "Wrapper")`)
-	expectReservedRefusal(t, transformErr, `in document "myapp" (kind "Wrapper")`)
-	if authoredErr.Error() != transformErr.Error() {
-		t.Errorf("error text differs:\n  ValidateAuthoredProperties: %v\n  Transform:                  %v", authoredErr, transformErr)
-	}
-}
-
 // TestValidateAuthoredProperties_ReservationErrorMatchesTransform: one document fails
 // with the same text on both paths, with and without lowering rules registered (the
 // two are reported by different Transform stages).

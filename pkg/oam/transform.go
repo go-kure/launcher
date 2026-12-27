@@ -374,7 +374,6 @@ type Transformer struct {
 	// handler maps above: a lowerable type must never also be dispatchable (see
 	// RegisterComponentLowering et al.), so the two must not collide silently by
 	// sharing one map.
-	docLoweringRules       map[string]DocumentLoweringRule
 	componentLoweringRules map[string]ComponentLoweringRule
 	traitLoweringRules     map[string]TraitLoweringRule
 	policyLoweringRules    map[string]PolicyLoweringRule
@@ -404,7 +403,6 @@ func NewTransformer(componentHandlers map[string]ComponentHandler, traitHandlers
 		policyHandlers:            make(map[string]PolicyHandler),
 		builtinTraitTypes:         make(map[string]bool),
 		builtinComponentRuleTypes: make(map[string]bool),
-		docLoweringRules:          make(map[string]DocumentLoweringRule),
 		componentLoweringRules:    make(map[string]ComponentLoweringRule),
 		traitLoweringRules:        make(map[string]TraitLoweringRule),
 		policyLoweringRules:       make(map[string]PolicyLoweringRule),
@@ -779,8 +777,7 @@ func (t *Transformer) ComponentEndpoints(comp *Component) ([]netpol.Endpoint, er
 // and the Naming hook").
 //
 // application is the name of the document comp is authored in, as the transform puts
-// it in that request (NameRequest.Application): the document's metadata.name, or,
-// where a DocumentLoweringRule renames the document, the name it has after lowering.
+// it in that request (NameRequest.Application): the document's metadata.name.
 // A nil naming asks no hook.
 //
 // An endpoint selector picks pods by Component.SelectorLabels: application names
@@ -1171,39 +1168,24 @@ func (t *Transformer) transformSteps(app *Application, ctx TransformContext, hoo
 	// registered TraitLoweringRule (e.g. "expose", pkg/oam/builtin/traits) must
 	// settle into its terminal Trait Kind before createApplications/applyTraits
 	// ever dispatch on trait.Type. With no lowering rules registered, t.lower
-	// returns []*Application{app} unchanged (the same pointer) — the bit-identity
-	// guarantee documented on lower() — so this is a no-op for every caller that
-	// registers none.
-	//
-	// TransformWithPolicy's single-cluster signature cannot express a document-
-	// position rule's 1->N fan-out (only a DocumentLoweringRule can produce that,
-	// and none is registered anywhere on this branch); the length check below
-	// exists so a future misuse fails loudly here instead of silently dropping
-	// documents.
+	// returns app unchanged (the same pointer) — the bit-identity guarantee
+	// documented on lower() — so this is a no-op for every caller that registers
+	// none.
 	ctx.nameClaims = NewNameAllocator()
 	ctx.nameClaims.hook = ctx.Naming
 	ctx.nameClaims.emit = ctx.EmitHook
 	ctx.nameClaims.modelBuildTimeout = ctx.ModelBuildTimeout
 	ctx.nameClaims.cancellation = ctx.Cancellation
-	docs, err := t.lower(app, ctx)
+	app, err = t.lower(app, ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(docs) != 1 {
-		return nil, nil, errors.Errorf(
-			"lowering expanded application %q into %d documents; TransformWithPolicy's single-cluster signature cannot express this fan-out",
-			app.Metadata.Name, len(docs))
-	}
-	app = docs[0]
 	// The application's name is the value of the application label, which every
 	// selector needs.
 	if app.Metadata.Name == "" {
 		return nil, nil, errors.New("the application has no metadata.name")
 	}
-	// Created after lowering: a document rule may rename the document, and
-	// NameRequest.Application is the name the defaults are built from. The only
-	// names resolved before this point are the ones lowering rules resolved
-	// (LoweringContext.ResolveName), each with the document's name as it stood.
+	// NameRequest.Application is the name the defaults are built from.
 	ctx.names = &nameResolver{hook: ctx.Naming, application: app.Metadata.Name, claims: ctx.nameClaims}
 
 	namespace := ctx.Namespace
@@ -1506,9 +1488,8 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 		// synthesized only when its input was already checked before that rule ran: a
 		// component rule that declares a schema or receives a synthesized component,
 		// or a trait rule that receives a synthesized trait or declares a schema and
-		// receives an unsealed one. A component a document rule forwards
-		// unchanged keeps its classification. Any other rule output, including every
-		// component a document rule builds, is checked here like an authored component,
+		// receives an unsealed one. Any other rule output is checked here like an
+		// authored component,
 		// except a reserved value the rule recorded with Component.RenderReserved while
 		// it still holds the recorded value.
 		if p, ok := handler.(PropertySchemaProvider); ok && !component.synthesized {

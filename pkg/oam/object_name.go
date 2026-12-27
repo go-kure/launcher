@@ -47,10 +47,7 @@ const (
 // rule emitted: a rule that wants its member's name choosable resolves it
 // itself, under its own role (LoweringContext.ResolveName for an object the
 // rule names apart, LoweringContext.ResolveMemberName for the object of a kind
-// component it emits under the component's name). What a document
-// rule returns is authored input, the components it built included: the
-// property and the hook apply there, and a document rule that wants to fix a
-// kind component's object name writes `objectName` itself.
+// component it emits under the component's name).
 type ComponentObjectProvider interface {
 	ComponentObject() (kind schema.GroupKind, scope ObjectScope)
 }
@@ -76,11 +73,9 @@ func (c Component) ObjectName() string {
 }
 
 // emitted reports whether the component is a member a component or trait
-// lowering rule emitted. An authored component is not, and neither is one a
-// document rule returned, forwarded or built: what a document rule returns is
-// authored input (lowerDocumentOnce).
+// lowering rule emitted. An authored component is not.
 func (c Component) emitted() bool {
-	return c.origin != nil && c.origin.Rule != "" && !isDocumentRuleIdentity(c.origin.Rule)
+	return c.origin != nil && c.origin.Rule != ""
 }
 
 // objectNameSet reports whether props holds ObjectNameProperty with a value. An
@@ -92,8 +87,7 @@ func objectNameSet(props map[string]any) (raw any, set bool) {
 
 // emittedObjectNameError refuses ObjectNameProperty on a kind component that is
 // a member a component or trait lowering rule emitted. It names those two rule
-// kinds, the only ones that emit a component into a document: what a document
-// rule returns is not refused.
+// kinds, the only ones that emit a component into a document.
 func emittedObjectNameError(origin *Origin) error {
 	return errors.Errorf("%s is set on a component a component or trait lowering rule emitted%s: that rule names its members, and a name it lets the author or the Naming hook choose it resolves itself, under its own role",
 		ObjectNameProperty, emittedBy(origin))

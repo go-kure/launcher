@@ -167,7 +167,7 @@ func TestLower_EveryStampedOriginCarriesItsPosition(t *testing.T) {
 		},
 	}
 
-	docs, err := tr.lower(app, TransformContext{})
+	doc, err := tr.lower(app, TransformContext{})
 	if err != nil {
 		t.Fatalf("lower: %v", err)
 	}
@@ -201,20 +201,18 @@ func TestLower_EveryStampedOriginCarriesItsPosition(t *testing.T) {
 			t.Errorf("%s carries an origin at Position %q, want %q: %+v", what, origin.Position, wantPos, origin)
 		}
 	}
-	for _, doc := range docs {
-		for i := range doc.Spec.Components {
-			comp := &doc.Spec.Components[i]
-			o, ok := comp.Origin()
-			check("component "+comp.Name, o, ok)
-			for k := range comp.Traits {
-				o, ok := comp.Traits[k].Origin()
-				check("trait "+comp.Name+"/"+comp.Traits[k].Type, o, ok)
-			}
+	for i := range doc.Spec.Components {
+		comp := &doc.Spec.Components[i]
+		o, ok := comp.Origin()
+		check("component "+comp.Name, o, ok)
+		for k := range comp.Traits {
+			o, ok := comp.Traits[k].Origin()
+			check("trait "+comp.Name+"/"+comp.Traits[k].Type, o, ok)
 		}
-		for i := range doc.Spec.Policies {
-			o, ok := doc.Spec.Policies[i].Origin()
-			check("policy "+doc.Spec.Policies[i].Name, o, ok)
-		}
+	}
+	for i := range doc.Spec.Policies {
+		o, ok := doc.Spec.Policies[i].Origin()
+		check("policy "+doc.Spec.Policies[i].Name, o, ok)
 	}
 	// The control: every expected element was reached, or a pass proves nothing about it.
 	for what := range want {

@@ -74,9 +74,6 @@ func (t *Transformer) Seal() error {
 			}
 		}
 	}
-	for kind, r := range t.docLoweringRules {
-		check(string(PositionDocument), kind, r)
-	}
 	for typ, r := range t.componentLoweringRules {
 		check(string(PositionComponent), typ, r)
 	}
@@ -127,24 +124,17 @@ func emittedBy(origin *Origin) string {
 // is on, and the authored component behind it. A trait a rule emitted carries
 // that itself (emittedBy). A trait a rule forwarded from its input carries no
 // rule, and the component it now sits on may not be the one the author wrote
-// it on, so the author is never left with a name the document does not hold:
-//
-//   - a document rule may move it to another component, and stamps the trait
-//     with the component it came from (sealNestedTraitsInDocument);
-//   - a component rule may emit the component under another name, and the
-//     component's own origin then names the rule and the authored component.
-//
-// On the component the author wrote it on, by name, the clause is left out.
+// it on: a component rule may emit the component under another name, and the
+// component's own origin then names the rule and the authored component. The
+// author is so never left with a name the document does not hold.
 func traitLocation(component *Component, traitOrigin *Origin) string {
 	where := fmt.Sprintf("on component %q", component.Name)
 	if by := emittedBy(traitOrigin); by != "" {
 		return where + by
 	}
-	if traitOrigin != nil && traitOrigin.Component != "" {
-		if traitOrigin.Component == component.Name {
-			return where
-		}
-		return fmt.Sprintf("%s, authored on %s", where, traitOrigin.atComponentLevel())
+	// A trait that carries its authored component's name is on that component.
+	if traitOrigin != nil && traitOrigin.Component != "" && traitOrigin.Component == component.Name {
+		return where
 	}
 	if o := component.origin; o != nil && o.Component != component.Name {
 		if by := emittedBy(o); by != "" {

@@ -403,8 +403,9 @@ func TestProvenance_OutputEqualityDetectsDifference(t *testing.T) {
 // (podLayers), which this test binary registers through the built-in traits its
 // external tests link, and the slice it keeps for PolicyResult.Classes. It was 81
 // while this test also merged a profile binding into the trait; without one that
-// code allocated 55, and the binding's removal (go-kure/launcher#2074) left 51.
-const transformWithPolicyAllocs = 51
+// code allocated 55, the binding's removal (go-kure/launcher#2074) left 51, and
+// lowering returning one document instead of a slice (go-kure/launcher#2212) left 50.
+const transformWithPolicyAllocs = 50
 
 func provAllocApp() *Application {
 	return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{"image": "nginx"},

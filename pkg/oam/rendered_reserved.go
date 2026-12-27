@@ -44,8 +44,8 @@ type renderedValues map[string]any
 // RenderReserved writes a deep copy of value at path in c.Properties and records it as
 // a value a lowering rule rendered, so the D3 check (enforcePlatformReserved) accepts it in a
 // key the component's schema marks PlatformReserved. It is for a rule whose output
-// is otherwise checked as authored — every component a DocumentLoweringRule builds,
-// and the output of any rule whose input nothing checked — that renders a reserved
+// is otherwise checked as authored — the output of any rule whose input nothing
+// checked — that renders a reserved
 // value from the Cluster Profile. Writing a reserved value any other way
 // leaves it authored, and Transform rejects it with ErrPlatformReserved.
 //
@@ -88,9 +88,8 @@ func (c *Component) RenderReserved(path string, value any) error {
 // and exemption rules, checked against the schema of the trait's own type: it writes
 // a deep copy of value at path in t.Properties and records it, so the D3 check
 // accepts it in a key that schema marks PlatformReserved, and changing value
-// afterwards changes nothing in t.Properties. It is for every trait a DocumentLoweringRule
-// builds, and any other trait the engine checks as authored, that carries a reserved
-// value rendered from the Cluster Profile.
+// afterwards changes nothing in t.Properties. It is for a trait the engine checks as
+// authored that carries a reserved value rendered from the Cluster Profile.
 //
 // The record covers t's own properties only. The class applyTraits fills into an
 // unsealed trait at transform time is not recorded and needs none: the check runs on

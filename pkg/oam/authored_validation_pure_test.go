@@ -110,7 +110,6 @@ func purityDocWith(typ string, runAsUser any) *Application {
 	})
 	app.Metadata.Labels = map[string]string{"team": "a"}
 	app.Metadata.Annotations = map[string]string{"note": "n"}
-	app.origin = &Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test"}
 	comp := &app.Spec.Components[0]
 	comp.Annotations = map[string]string{"component-note": "c"}
 	comp.origin = &Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", Component: "web", ComponentType: typ}
