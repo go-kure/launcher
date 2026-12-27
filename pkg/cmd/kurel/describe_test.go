@@ -118,6 +118,12 @@ func TestDescribe_Sections(t *testing.T) {
 			Features: []libkurel.BuiltFeature{
 				{Name: "cache", Source: "default"},
 				{Name: "database", On: true, Source: "--set database.enabled"},
+				{Name: "hunter2", Source: "values/hunter2.yaml"},
+			},
+			APIs: []string{"example.test/v1/Plain", "hunter2.example.test/v1/Widget"},
+			Objects: []libkurel.BuiltObject{
+				{APIVersion: "example.test/v1", Kind: "Plain", Name: "one"},
+				{APIVersion: "v1", Kind: "Hunter2hunter2", Name: "two"},
 			},
 			Hosts: []oam.RouteHost{
 				{Component: "admin"},
@@ -126,7 +132,7 @@ func TestDescribe_Sections(t *testing.T) {
 			},
 			Secrets: []oam.RequiredSecret{
 				{Name: "db", Namespace: "prod", SecretName: "db", ReadBy: []string{"api", "web"}},
-				{Name: "key", Namespace: "prod", SecretName: "key", Store: "vault", RemoteKey: "k", ReadBy: []string{"hunter2"}},
+				{Name: "key", Namespace: "prod", SecretName: "key", Store: "vault", RemoteKey: "k", ReadBy: []string{"api", "hunter2"}},
 			},
 		},
 	}, []string{"hunter2"})
@@ -154,11 +160,14 @@ func TestDescribe_Sections(t *testing.T) {
 		"Read at each run\n  Job once\n",
 		"Left out of the NetworkPolicy rules\n  peer\n",
 		"Warnings\n  spec: one\n  two\n",
-		"Objects (0)",
-		"Features\n  cache     off  default\n  database  on   --set database.enabled\n",
+		"Features\n  cache"+strings.Repeat(" ", 37)+"off  default\n"+
+			"  database"+strings.Repeat(" ", 34)+"on   --set database.enabled\n"+
+			"  (left out: it holds a value of a Secret)  off  (left out: it holds a value of a Secret)\n",
+		"API kinds\n  example.test/v1/Plain\n  (left out: it holds a value of a Secret)\n",
+		"Objects (2)\n  Plain one\n  (left out: it holds a value of a Secret) two\n",
 		"Hosts\n  admin  every host name\n  web    a.example.com\n  web    (left out: it holds a value of a Secret)\n",
 		"  db with    read by api, web\n",
-		"  put  at k in store vault   read by (left out: it holds a value of a Secret)\n",
+		"  put  at k in store vault   read by api, (left out: it holds a value of a Secret)\n",
 	)
 	if rows := strings.Count(got, "web  secret store"); rows != 1 {
 		t.Errorf("%d rows for one class said twice:\n%s", rows, got)

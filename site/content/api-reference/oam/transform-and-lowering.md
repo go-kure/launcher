@@ -103,7 +103,9 @@ credentials, is not among them.
 `RouteHost` for each component and host name, sorted, each once; a `Host` of `""` is every host
 name. The routes are those of `ingress` and `httproute` traits and components, and of a
 decorating trait on one. A route that another object writes, such as one in a `manifests`
-component, is not read. It is nil when there is none.
+component, is not read. A canary Ingress takes no address of its own and has no entry, and the
+default backend of an Ingress that also has rules adds no entry for every host name. It is nil
+when there is none.
 
 A lowering rule reads a class through its `LoweringContext`: `TraitClass(property)` for the
 class the engine resolved for a class property of the trait it lowers, `ResolveClass(path,

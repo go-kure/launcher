@@ -171,7 +171,9 @@ has nothing to say:
   `fallback`, `named` or `copyStorageClass`). A line that repeats an earlier one is left out;
 - `Platform questions`: what the package asked, the answer, and for a fact who states it;
 - `Hosts`: the host names the install's routes answer on, by component, or `every host name`. A route that a
-  `manifests` component or a custom resource writes is not read;
+  `manifests` component or a custom resource writes is not read. A canary Ingress takes no address of its
+  own, so its component has no row, and the default backend of an Ingress that also has rules adds no
+  `every host name` row;
 - the Secrets or store keys to fill, each with `read by` and the components that declare it, and the Secrets
   whose change does not restart a workload. A component that reads a Secret without declaring it, as a database
   takes its `credentialsSecret`, is not named;
@@ -180,9 +182,9 @@ has nothing to say:
   in place of the list.
 
 It does not print the checks, the value that decided a condition, the file a part came from, or preset paths:
-the build report does not hold them. A description, a condition, the answer to a fact, a host name, a
-component's name in `Hosts` or `read by`, or an object's name that holds a value the build writes into a Secret
-is left out, with the limit of `build`'s messages: a value that the package changes first or spells another
+the build report does not hold them. A description, a condition, the answer to a fact, a feature's name or
+source, a host name, a component's name in `Hosts` or `read by`, an API kind, or an object's kind or name that
+holds a value the build writes into a Secret is left out, with the limit of `build`'s messages: a value that the package changes first or spells another
 way, as with an escape in a condition, is not recognised.
 
 ## `kurel validate`
