@@ -90,10 +90,9 @@ type Origin struct {
 	// declares a non-empty ContractMetadata().Version (e.g. "trait/expose@v1"), unless
 	// the type already ends in it, as a model's `name@version` key does. label
 	// is "document"/"component"/"trait"/"policy" (the Position the rule occupies).
-	// ""
-	// means the element was never itself the direct output of a lowering rule
-	// invocation — it is exactly as authored, or a descendant carried through
-	// untouched (e.g. a component forwarded verbatim by a document rule — see
+	// "" means the element was never itself the direct output of a lowering
+	// rule invocation — it is exactly as authored, or a descendant carried
+	// through untouched (e.g. a component forwarded verbatim by a document rule — see
 	// isForwardedComponent below for how that case is told apart from one the rule
 	// actually produced).
 	//
@@ -361,9 +360,9 @@ type LoweringContext struct {
 	Origin Origin
 	// Namer allocates deterministic collision-free names (D2). Never nil when the
 	// engine calls a rule: every position receives the one allocator shared across
-	// the whole run. A rule may therefore call Namer.Name unconditionally and must not carry
-	// a nil-guard fallback — that would be a second naming path with no collision
-	// detection. A nil Namer is a contract violation by whoever built the
+	// the whole run. A rule may therefore call Namer.Name unconditionally and must
+	// not carry a nil-guard fallback — that would be a second naming path with no
+	// collision detection. A nil Namer is a contract violation by whoever built the
 	// LoweringContext; code that drives a rule directly supplies NewNameAllocator().
 	Namer *NameAllocator
 	// application is the document name ResolveName asks the Naming hook with,
@@ -584,8 +583,9 @@ func (a *NameAllocator) recordEmittedTrait(typ string) {
 // directly, outside the engine (a rule's own unit test, a pre-pass, a golden-file
 // or fixture harness), builds its LoweringContext.Namer with this. Share ONE
 // allocator across every rule call that belongs to the same run, as the engine
-// does within one Transform, so that two calls generating one name are detected;
-// a fresh allocator per call detects nothing across calls.
+// does within one Transform, so that two calls generating one name in one
+// namespace are detected; a fresh allocator per call detects nothing across
+// calls.
 func NewNameAllocator() *NameAllocator {
 	return &NameAllocator{taken: make(map[string]nameClaim)}
 }
