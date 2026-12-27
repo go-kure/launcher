@@ -81,7 +81,8 @@ func addStrippedHosts(stripped map[strippedHost]stripper, cluster *stack.Cluster
 			if _, known := stripped[at]; known {
 				continue
 			}
-			by := stripper{}
+			// A route that claims nothing on the host name is still named.
+			by := stripper{name: name(owner, RouteClaim{Component: componentOfRoute(app)})}
 			for _, claim := range RouteClaimsOf(app.Config) {
 				if claim.Host == host {
 					by = stripper{name(owner, claim), claim.Path}
@@ -124,7 +125,7 @@ func writePathPatterns(cluster *stack.Cluster, componentMap map[string]component
 			if refusal != nil {
 				return
 			}
-			refusal = writeRoutePatterns(app, at, patterns, by, componentMap)
+			refusal = writeRoutePatterns(app, claims, at, patterns, by, componentMap)
 		})
 		if refusal == nil {
 			refusal = redirectedInAnyCase(claims, at, by)
@@ -159,32 +160,75 @@ func redirectedInAnyCase(claims []namedClaim, at strippedHost, by stripper) erro
 			continue
 		}
 		next, ok := answering(folded, class, at.host, strings.ToLower(first.RedirectTo))
-		if ok && strings.HasPrefix(next.RedirectTo, "/") {
-			return routeError(first.name, by.name, class, at.host,
-				"%s: host name %q is read as patterns, because %s strips a path there, "+
-					"so upper and lower case match alike and redirectTo %q is redirected again; change it, or the path that takes it",
-				first.name, at.host, by.name, first.RedirectTo)
+		if !ok || !strings.HasPrefix(next.RedirectTo, "/") {
+			continue
 		}
+		// The other route is the one that cuts the path off; where only the
+		// redirect that takes the request is of another application, that one.
+		other, taker := by.name, ""
+		if next.name.application != first.name.application {
+			taker = " by " + next.name.String()
+			if by.name.application == first.name.application {
+				other = next.name
+			}
+		}
+		return routeError(first.name, other, class, at.host,
+			"%s: host name %q is read as patterns, because %s strips a path there, "+
+				"so upper and lower case match alike and redirectTo %q is redirected again%s; change it, or the path that takes it",
+			first.name, at.host, by.name, first.RedirectTo, taker)
 	}
 	return nil
 }
 
+// componentOfRoute is what app's config calls its component, else app's name.
+func componentOfRoute(app *stack.Application) string {
+	if named, ok := UnwrapConfig(app.Config).(ComponentNamed); ok {
+		return cmp.Or(named.ComponentName(), app.Name)
+	}
+	return app.Name
+}
+
+// otherSpelling returns the component, other than own's, that claims on at one
+// of own's paths spelled in another case.
+func otherSpelling(all []namedClaim, at strippedHost, own []RouteClaim, name routeName) (routeName, bool) {
+	class := "class " + strconv.Quote(at.class)
+	for _, c := range all {
+		if c.Class != class || c.Host != at.host || c.name == name {
+			continue
+		}
+		written := strings.TrimRight(c.Path, "/")
+		for _, claim := range own {
+			path := strings.TrimRight(claim.Path, "/")
+			if claim.Host == at.host && written != path && strings.EqualFold(written, path) {
+				return c.name, true
+			}
+		}
+	}
+	return routeName{}, false
+}
+
 // writeRoutePatterns hands app's route the writer of the patterns of at, or
-// refuses one that cannot be handed it and takes a path there.
-func writeRoutePatterns(app *stack.Application, at strippedHost, patterns *ingressnginx.Patterns,
+// refuses one that cannot be handed it and takes a path there. all holds the
+// claims of every route of the cluster.
+func writeRoutePatterns(app *stack.Application, all []namedClaim, at strippedHost, patterns *ingressnginx.Patterns,
 	by stripper, componentMap map[string]componentEntry,
 ) error {
 	claims := RouteClaimsOf(app.Config)
-	component := ""
-	if named, ok := UnwrapConfig(app.Config).(ComponentNamed); ok {
-		component = named.ComponentName()
-	}
+	component := componentOfRoute(app)
 	if len(claims) > 0 {
 		component = claims[0].Component
 	}
+	refused := routeName{component: authoredName(componentMap, cmp.Or(component, app.Name))}
 	refuse := func(rest string) error {
-		refused := routeName{component: authoredName(componentMap, cmp.Or(component, app.Name))}
-		return routeError(refused, by.name, "class "+strconv.Quote(at.class), at.host,
+		first := refused
+		// Refused for its own path, the route that strips is not the one to
+		// name: the one that spells the path otherwise is.
+		if refused == by.name {
+			if other, ok := otherSpelling(all, at, claims, refused); ok {
+				first = other
+			}
+		}
+		return routeError(first, by.name, "class "+strconv.Quote(at.class), at.host,
 			"%s: host name %q is read as patterns, because %s strips a path there%s",
 			refused, at.host, by.name, rest)
 	}

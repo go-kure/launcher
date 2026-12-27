@@ -692,31 +692,37 @@ is):
 
 - two routes that take one address;
 - a path of a host name that another application redirects as a whole;
-- a redirect whose requests another application's redirect takes again;
+- a redirect whose requests another application's redirect of the same kind (host name or path)
+  takes again;
 - where a route cuts a path off on ingress-nginx, a path redirect that is redirected again once upper
   and lower case match alike.
 
 It returns a report line for each host name on which one application asks for a sign-in and another
-leaves a path open. What one application leaves open beside its own sign-in its own transform reports.
+leaves a path open. As in `Transform`, what a component that asks for a sign-in on that host name
+leaves open is its own choice, and no line names it. What one application leaves open beside its own
+sign-in its own transform reports.
 
 A refusal about two routes is a `*oam.RouteError`, which `errors.As` finds: `Application`,
 `Component`, `OtherApplication`, `OtherComponent`, `Class` and `Host`. The first pair names the route
 that cannot stay as written: not the redirect of a whole host name, and not the one that cuts a path
 off. Where neither is more to blame, it is the one that sorts later, by application and then
-component. `Transform` returns the same type, with both application fields empty.
+component. For a redirect that is redirected again only once case matches alike, the first pair names
+that redirect, and the other one the route that cuts a path off, or the redirect that takes it where
+only that one is of another application. `Transform` returns the same type, with both application
+fields empty.
 
 **Not covered yet** (go-kure/launcher#2213). A route that cuts a path off (`expose` `stripPath`) on
 ingress-nginx makes the controller read every path of its host name as a pattern, those of other
 applications too. `Transform` writes such paths as patterns within one application, and this call
-writes none for another: there a path `/api` also takes `/apis` and `/API`. The call adds no report
-line for that host name, does not refuse paths that differ only in case or a route whose paths cannot
-be written as patterns, and does not read the Ingresses of a `manifests` component.
+writes none for another: where the other application strips nothing on that host name itself, its
+path `/api` there also takes `/apis` and `/API`. The call adds no report line about patterns, does not
+refuse paths of two applications that differ only in case or a route whose paths cannot be written as
+patterns, and does not read the Ingresses of a `manifests` component.
 
 Of a cluster the call reads `Node` alone. It reaches a route through every `ConfigWrapper` around its
 config; a config that wraps another one without being a `ConfigWrapper`, and forwards neither
-`RouteClaimer` nor `PathPatternRoute`, hides its route here as it does from `Transform`. After an
-error, generate from none of the clusters. After a change to the set of applications, transform them
-anew.
+`RouteClaimer` nor `PathPatternRoute`, hides its route from the call, also one that a sub-application
+decorator put on after `Transform` compared it. After an error, generate from none of the clusters.
 
 ## Stopping a transform
 
