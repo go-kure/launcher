@@ -517,9 +517,10 @@ counted), `RequiredWhen`
 default for that comparison; see "Property schemas" in the API reference) and `EnabledByDefault`
 (below).
 
-`Transformer.HandlerSchemas()` returns the schemas of every registered type that declares one.
-`Transformer.ComponentSchema(componentType)` returns that of one component type, by its registered
-name, and asks no other type for its schema. The caller must not change what it returns.
+`Transformer.HandlerSchemas()` returns the schemas of every registered type that declares one, by
+registered name. `Transformer.ComponentPropertySchema(ref)` returns that of one component type, named
+as an application writes it (`webservice`, or `webservice@v1`), and `TraitPropertySchema(ref)` that of
+one trait type. The caller must not change what they return.
 
 `EnabledByDefault` (published as `enabledByDefault`) makes an object property a feature: a group of
 settings that its boolean property `enabled` switches, with the field's value while `enabled` is not

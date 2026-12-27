@@ -376,6 +376,25 @@ func (t *Transformer) ComponentLoweringRuleFor(ref string) (ComponentLoweringRul
 	return r, ok
 }
 
+// ComponentPropertySchema returns the property schema of the Component Kind ref names, an
+// authored plain name or identity (ResolveComponentType), whether a handler or a lowering
+// rule holds it, and nil when the Kind is unknown, ambiguous or declares none. It is what
+// HandlerSchemas().Components holds under the name that Kind is registered under, which
+// can differ from ref. It asks that Kind alone for its schema; one whose schema takes
+// fields from a kind's (oci, for one) may build that kind's schema on the way.
+//
+// The caller must not change what it returns, which can be the provider's own map. The
+// Kind's exclusive and at-least-one groups are in HandlerSchemas, under the registered
+// name.
+func (t *Transformer) ComponentPropertySchema(ref string) map[string]PropertySchema {
+	key, ok := t.componentKey(ref)
+	if !ok {
+		return nil
+	}
+	schema, _ := t.componentSchema(key)
+	return schema
+}
+
 // TraitPropertySchema returns the property schema of the Trait Kind ref names, an
 // authored plain name or identity (ResolveTraitType), whether a handler or a
 // lowering rule holds it, and nil when the Kind is unknown or declares none.

@@ -211,37 +211,121 @@ func (objectLoweringRule) ComponentObject() (schema.GroupKind, ObjectScope) {
 	return widgetKind, ObjectScopeNamespaced
 }
 
-// TestComponentSchema: one component type's schema by its registered name. A handler
-// that declares an object takes the object properties and a lowering rule that declares
-// one does not, as in HandlerSchemas. A handler and a lowering rule with no schema and
-// an unknown name answer false.
-func TestComponentSchema(t *testing.T) {
+// TestComponentPropertySchema: one component type's schema, asked for as an application
+// writes the type. `gadget` is registered as a definition is, under a name that differs
+// from its kind, Widget. `leaf.acme.example` is a registered name that is also another
+// type's identity: the asked type's own schema comes back, where HandlerSchemas lists the
+// other one under that name. A handler that declares an object takes the object
+// properties and a lowering rule that declares one does not, as in HandlerSchemas. A
+// short name two types share, a type with no schema and an unknown one answer nil.
+func TestComponentPropertySchema(t *testing.T) {
 	tr := NewTransformer(map[string]ComponentHandler{
-		"object": kindStub("object", widgetKind, ObjectScopeNamespaced),
-		"plain":  plainComponent{typ: "plain"},
+		"gadget":            kindStub("gadget", widgetKind, ObjectScopeNamespaced),
+		"leaf.acme.example": schemaComponent{typ: "leaf.acme.example"},
+		"twin":              schemaComponent{typ: "twin"},
+		"twin-b":            schemaComponent{typ: "twin-b"},
+		"plain":             plainComponent{typ: "plain"},
 	}, nil)
-	tr.RegisterComponentLowering(objectLoweringRule{schemaComponentLoweringRule{typ: "widget"}})
+	tr.RegisterComponentLowering(objectLoweringRule{schemaComponentLoweringRule{typ: "leaf"}})
 	tr.RegisterComponentLowering(contractComponentLoweringRule{typ: "bare"})
+	if err := tr.DeclareComponentTypes(map[string]TypeID{
+		"gadget":            mustID(t, "widget.acme.example@v1"),
+		"leaf.acme.example": mustID(t, "other.acme.example@v1"),
+		"leaf":              mustID(t, "leaf.acme.example@v1"),
+		"twin":              mustID(t, "twin.acme.example@v1"),
+		"twin-b":            mustID(t, "twin.other.example@v1"),
+	}); err != nil {
+		t.Fatal(err)
+	}
 
-	for name, want := range map[string]map[string]PropertySchema{
-		"object": {
-			"size":                    {Type: PropertyTypeString},
-			ObjectNameProperty:        objectNameSchema,
-			ObjectLabelsProperty:      objectLabelsSchema,
-			ObjectAnnotationsProperty: objectAnnotationsSchema,
-		},
-		"widget": {"replicas": {Type: PropertyTypeInteger, Description: "replica count"}},
+	object := map[string]PropertySchema{
+		"size":                    {Type: PropertyTypeString},
+		ObjectNameProperty:        objectNameSchema,
+		ObjectLabelsProperty:      objectLabelsSchema,
+		ObjectAnnotationsProperty: objectAnnotationsSchema,
+	}
+	image := map[string]PropertySchema{"image": {Type: PropertyTypeString, Required: true}}
+	replicas := map[string]PropertySchema{"replicas": {Type: PropertyTypeInteger, Description: "replica count"}}
+	for ref, want := range map[string]map[string]PropertySchema{
+		"gadget":                  object,
+		"widget":                  object,
+		"widget.acme.example":     object,
+		"widget@v1":               object,
+		"widget.acme.example@v1":  object,
+		"leaf":                    replicas,
+		"leaf.acme.example":       replicas,
+		"leaf.acme.example@v1":    replicas,
+		"other":                   image,
+		"other.acme.example":      image,
+		"twin.acme.example":       image,
+		"twin":                    nil,
+		"plain":                   nil,
+		"bare":                    nil,
+		"unknown":                 nil,
+		"widget.acme.example@v2":  nil,
+		"unknown.acme.example@v1": nil,
 	} {
-		got, ok := tr.ComponentSchema(name)
-		if !ok || !reflect.DeepEqual(got, want) {
-			t.Errorf("ComponentSchema(%q) = %+v, %v; want %+v, true", name, got, ok, want)
+		if got := tr.ComponentPropertySchema(ref); !reflect.DeepEqual(got, want) {
+			t.Errorf("ComponentPropertySchema(%q) = %+v; want %+v", ref, got, want)
 		}
 	}
-	for _, name := range []string{"plain", "bare", "unknown"} {
-		if got, ok := tr.ComponentSchema(name); ok || got != nil {
-			t.Errorf("ComponentSchema(%q) = %v, %v; want nil, false", name, got, ok)
+
+	// HandlerSchemas goes by registered name and resolves nothing.
+	published := tr.HandlerSchemas().Components
+	for name, want := range map[string]map[string]PropertySchema{
+		"gadget": object, "leaf": replicas, "leaf.acme.example": image, "twin": image,
+	} {
+		if !reflect.DeepEqual(published[name], want) {
+			t.Errorf("HandlerSchemas().Components[%q] = %+v; want %+v", name, published[name], want)
 		}
 	}
+}
+
+// TestComponentPropertySchema_RegisteredNameThatReadsAsAnIdentity: a handler registered
+// under `leaf.acme.example@v1` is taken beside another type declared as
+// `leaf.acme.example@v1.0.0`, where the handler registers first; the other order is
+// refused. A written type, and this method, then take the declared type, and what a rule
+// emits under that text keeps the registered name.
+func TestComponentPropertySchema_RegisteredNameThatReadsAsAnIdentity(t *testing.T) {
+	const name = "leaf.acme.example@v1"
+	ids := map[string]TypeID{"leaf": mustID(t, "leaf.acme.example@v1.0.0")}
+
+	tr := NewTransformer(map[string]ComponentHandler{
+		"leaf": kindStub("leaf", widgetKind, ObjectScopeNamespaced),
+		name:   schemaComponent{typ: name},
+	}, nil)
+	if err := tr.DeclareComponentTypes(ids); err != nil {
+		t.Fatalf("declare after the name is registered: %v", err)
+	}
+	if got := tr.ComponentPropertySchema(name); got["size"].Type != PropertyTypeString {
+		t.Errorf("ComponentPropertySchema(%q) = %+v; want the declared type's schema", name, got)
+	}
+	app := &Application{Spec: ApplicationSpec{Components: []Component{{Name: "a", Type: name}}}}
+	for step, resolve := range map[string]func(*Application) (*Application, error){
+		"written": tr.resolveTypes, "emitted": tr.resolveEmitted,
+	} {
+		out, err := resolve(app)
+		if err != nil {
+			t.Fatalf("%s: %v", step, err)
+		}
+		want := map[string]string{"written": "leaf", "emitted": name}[step]
+		if got := out.Spec.Components[0].Type; got != want {
+			t.Errorf("%s %q is dispatched as %q; want %q", step, name, got, want)
+		}
+	}
+
+	later := NewTransformer(map[string]ComponentHandler{
+		"leaf": kindStub("leaf", widgetKind, ObjectScopeNamespaced),
+	}, nil)
+	if err := later.DeclareComponentTypes(ids); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Errorf("registering %q after the declaration was not refused", name)
+		}
+	}()
+	later.RegisterComponent(name, schemaComponent{typ: name})
 }
 
 // TestHandlerSchemas_MapsNonNil: every map is non-nil on an empty transformer, as

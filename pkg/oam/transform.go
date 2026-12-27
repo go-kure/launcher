@@ -572,24 +572,19 @@ func exclusiveComponents(e *HandlerExclusiveSet) *map[string][]ExclusiveGroup { 
 func exclusiveTraits(e *HandlerExclusiveSet) *map[string][]ExclusiveGroup     { return &e.Traits }
 func exclusivePolicies(e *HandlerExclusiveSet) *map[string][]ExclusiveGroup   { return &e.Policies }
 
-// ComponentSchema returns the property schema of one component type, as
-// HandlerSchemas().Components holds it. It asks that type alone for its schema. A
-// type whose schema takes fields from a kind's (oci, for one) builds that kind's
-// schema on the way. componentType is the registered name, a key of that map: an
-// identity that is not such a key is not resolved. It returns false where no handler or lowering rule registered under that
-// name implements PropertySchemaProvider.
-//
-// The caller must not change what it returns, which can be the provider's own map.
-// The type's exclusive and at-least-one groups are in HandlerSchemas.
-func (t *Transformer) ComponentSchema(componentType string) (map[string]PropertySchema, bool) {
+// componentSchema returns the property schema of the handler or lowering rule
+// registered under name, and false where neither declares one. It resolves no type
+// reference: HandlerSchemas lists by registered name, and ComponentPropertySchema
+// resolves before it calls.
+func (t *Transformer) componentSchema(name string) (map[string]PropertySchema, bool) {
 	// A name is in one of the two maps only: both registrations panic otherwise.
-	if r, ok := t.componentLoweringRules[componentType]; ok {
+	if r, ok := t.componentLoweringRules[name]; ok {
 		if p, ok := r.(PropertySchemaProvider); ok {
 			return p.PropertySchema(), true
 		}
 		return nil, false
 	}
-	h := t.componentHandlers[componentType]
+	h := t.componentHandlers[name]
 	p, ok := h.(PropertySchemaProvider)
 	if !ok {
 		return nil, false
@@ -612,7 +607,7 @@ func (t *Transformer) HandlerSchemas() HandlerSchemaSet {
 		Policies:   make(map[string]map[string]PropertySchema),
 	}
 	for name, h := range t.componentHandlers {
-		if schema, ok := t.ComponentSchema(name); ok {
+		if schema, ok := t.componentSchema(name); ok {
 			set.Components[name] = schema
 			set.addExclusive(exclusiveComponents, name, h)
 			set.addAtLeastOne(atLeastOneComponents, name, h)
@@ -644,7 +639,7 @@ func (t *Transformer) HandlerSchemas() HandlerSchemaSet {
 	// unable to check a Composite Component's user-facing properties before its
 	// lowering rule runs.
 	for name, r := range t.componentLoweringRules {
-		if schema, ok := t.ComponentSchema(name); ok {
+		if schema, ok := t.componentSchema(name); ok {
 			set.Components[name] = schema
 			set.addExclusive(exclusiveComponents, name, r)
 			set.addAtLeastOne(atLeastOneComponents, name, r)
