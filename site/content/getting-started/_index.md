@@ -7,6 +7,8 @@ Pick the route that matches how you use launcher:
 
 - **Command line.** [Install](install/) `kurel`, then follow the [Quickstart](quickstart/)
   to build your first application.
+- **Your own files.** [Write a package](write-a-package/) for an application, and
+  [write a platform file](write-a-platform-file/) for a cluster.
 - **Go library.** [Install](install/#use-launcher-as-a-go-library) the module, then follow
   the [library quickstart](library-quickstart/) to run the same pipeline from your program.
 

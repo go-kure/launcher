@@ -1,6 +1,6 @@
 ---
 title: "Examples"
-weight: 5
+weight: 7
 ---
 
 The [`examples/`](https://github.com/go-kure/launcher/tree/main/examples) directory

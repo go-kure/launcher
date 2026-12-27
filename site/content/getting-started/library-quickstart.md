@@ -1,6 +1,6 @@
 ---
 title: "Library Quickstart"
-weight: 4
+weight: 6
 ---
 
 This page builds the objects of one application from your own Go program, with the same

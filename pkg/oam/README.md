@@ -446,6 +446,11 @@ when the rule wrote the type as an identity. The same holds for the platform-res
 and for the members of a same-name sibling group. A rule reads the Naming hook of the run
 through `LoweringContext.NamingHook`.
 
+A trait can carry the whole name of the object it creates beside its properties
+(`(*Trait).SetObjectName`). A rule that hands such a trait on copies the trait and does not
+rebuild it, or the name is lost: see
+[Names and overrides](/site/content/api-reference/oam/names-and-overrides.md).
+
 A lowering refusal reports which element it refused. The origin of the lowering error names
 the component, the trait or the authored policy that a rule refused, so a caller reads it from
 the error and never from the message. This holds for a type of an emitted element that does

@@ -23,7 +23,7 @@
 
 **Launcher** is a Go library that translates OAM-style application documents into Kubernetes objects, and `kurel`, the command-line tool on it, is an OAM-inspired package manager for Kubernetes — a semantically richer alternative to Helm.
 
-Where Helm templates Kubernetes manifests from Go template files and a flat `values.yaml`, launcher models deployments using OAM concepts (Applications, Components, Traits) as its package format, under launcher's own API group. The result is a tool where application structure is explicit and typed, platform implementation choices are separated from application choices, and output is always static, GitOps-ready Kubernetes manifests.
+Where Helm templates Kubernetes manifests from Go template files and a flat `values.yaml`, launcher describes a deployment with OAM concepts (components, traits, policies) in a `Package` document, under launcher's own API group. The result is a tool where application structure is explicit and typed, platform implementation choices are separated from application choices, and output is always static, GitOps-ready Kubernetes manifests.
 
 Launcher defines its own native application model under `launcher.gokure.dev/v1alpha1`. OAM is the conceptual inspiration, not the API contract — launcher does not claim native API compatibility with `core.oam.dev/v1beta1`.
 
@@ -335,7 +335,7 @@ type EnvironmentPolicy interface {
 - Role-named `helm` component — a component-position lowering rule onto `helmrelease` (plus a generated `helmrepository`/`ocirepository`, shared per URL within an application and applied with the application bundle, ahead of its ordered groups) or `helmtemplate`; the successor to the removed `helmchart` composite (go-kure/launcher#349, go-kure/launcher#350)
 
 **Phase 3 (complete): CLI integration** (go-kure/launcher#33)
-- `kurel build` — OAM mode (app.yaml + --profile cluster.yaml → manifests) (go-kure/launcher#51)
+- `kurel build` — OAM mode (app.yaml + --profile cluster.yaml → manifests) (go-kure/launcher#51); since replaced: it takes a package
 
 **Phase 4: Downstream integration** (go-kure/launcher#34) — deferred
 - a downstream runtime becomes a launcher consumer; its policy type, handler migration
@@ -348,9 +348,8 @@ type EnvironmentPolicy interface {
 
 ## 14. Open Questions
 
-1. **Conditional inclusion syntax** — No optional sections in Phase 1. Package authors
-   publish always-on packages; separate packages cover distinct deployment variants.
-   Boolean on/off gates and multi-instance support are Phase 2 (issue go-kure/launcher#39).
+1. **Conditional inclusion syntax** — Settled: a component or a trait of a package
+   takes `when` (see the [Kurel Design](kurel/design.md#35-components-conditions-and-loops)).
 
 2. **Generic/raw YAML escape hatch** — Implemented as the `passthrough` component
    (go-kure/launcher#105): it emits an arbitrary Kubernetes object declared inline under `object:`,

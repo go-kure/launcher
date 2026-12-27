@@ -2603,8 +2603,8 @@ the name before the suffix, a `-`, 10 hex characters of its sha256, and the suff
 
 **The object a `configmap`, `pvc`, `certificate` or `cilium-networkpolicy` trait
 creates is named `<component>-<name>`** (go-kure/launcher#2075), `name` being the trait's
-required property, so two components with different names that write one `name` do not write
-one object. It does not keep apart two applications in one namespace with a same-named
+required property, so, for names that fit without shortening, two components with different
+names that write one `name` do not write one object. It does not keep apart two applications in one namespace with a same-named
 component, or two pairs that join to one string (`shop` + `api-data`, `shop-api` + `data`): one
 build refuses such a pair, two separate builds do not see each other. It is shortened as above
 when it is too long. A property that refers to the object
