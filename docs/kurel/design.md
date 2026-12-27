@@ -2719,8 +2719,8 @@ value; the flags only give values, the build's identity and the platform file.
 whether a package can go to a given cluster.
 
 In both forms, and for a package with no examples, `validate` first reports what it reads in the
-package without building it (`Inspect`, `pkg/kurel/inspect.go`): a file that is neither a package
-document nor named by one as an error (§3.1), and as warnings a component's image that is not read from
+package without building it (`Inspect`, `pkg/kurel/inspect.go`): a `.yaml`, `.yml` or `.json` file that
+is neither a package document nor named by one as an error (§3.1), and as warnings a component's image that is not read from
 an `image` input (§3.3.1) and a component's name without `self.name` (§3.4). Neither warning is given
 where the text does not say where the value comes from: it reads a local, another component, its loop
 variable or `inputs` whole. An error stops no build, and the command exits with 1.

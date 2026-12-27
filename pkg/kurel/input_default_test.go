@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/go-kure/launcher/pkg/oam"
 )
 
 // A default is held to the rule a written value is held to.
@@ -50,6 +52,23 @@ func TestLoad_DefaultFitsItsInput(t *testing.T) {
 		if err := load(input); err != nil {
 			t.Errorf("%s: %v", input, err)
 		}
+	}
+}
+
+// A Go program's maps are read as a document's are: a typed one is held to the
+// declared fields, and one with a key that is no string is free-form content.
+func TestValidateInputDefault_Maps(t *testing.T) {
+	object := oam.PropertySchema{Type: oam.PropertyTypeObject}
+	counted := oam.PropertySchema{Type: oam.PropertyTypeObject, Properties: map[string]oam.PropertySchema{"n": {Type: oam.PropertyTypeInteger}}}
+	err := oam.ValidateInputDefault(counted, map[string]float64{"n": 1e19}, "d")
+	if err == nil || !strings.Contains(err.Error(), "d.n") {
+		t.Errorf("typed map: err = %v", err)
+	}
+	if err := oam.ValidateInputDefault(object, map[any]any{nil: "x"}, "d"); err != nil {
+		t.Errorf("free-form map with a null key: %v", err)
+	}
+	if err := oam.ValidateInputDefault(counted, map[any]any{nil: "x"}, "d"); err == nil {
+		t.Error("a null key under declared fields: accepted")
 	}
 }
 

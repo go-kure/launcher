@@ -190,7 +190,8 @@ example prod: failed: <why>
 Error: 1 of 2 examples failed
 ```
 
-A package with no examples is loaded and nothing is built; the command says so and exits with 0. With
+A package with no examples is loaded and nothing is built; the command says so, and exits with 0 unless
+the check below finds an error or the package does not compile. With
 `--values` or `--profile` it runs one build with those instead of the examples, and says whether the
 package can go to a given cluster.
 
