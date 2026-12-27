@@ -349,6 +349,40 @@ func TestDescribe_PackageShapes(t *testing.T) {
 	)
 }
 
+// A union, an object open to other keys, the fields that go together, and a
+// default that is more than one value.
+func TestDescribe_PackageDeclarations(t *testing.T) {
+	text := oam.PropertySchema{Type: oam.PropertyTypeString}
+	got := describePackage(&libkurel.Description{
+		PackageName: "shop.example.org",
+		Inputs: map[string]oam.PropertySchema{
+			"port":  {Types: []oam.PropertyType{oam.PropertyTypeInteger, oam.PropertyTypeString}},
+			"extra": {Type: oam.PropertyTypeObject, AdditionalProperties: true},
+			"login": {
+				Type:       oam.PropertyTypeObject,
+				Properties: map[string]oam.PropertySchema{"a": text, "b": text, "c": {Type: oam.PropertyTypeString, RequiredWhen: &oam.RequiredWhen{Key: "a"}}},
+				Exclusive:  []oam.ExclusiveGroup{{Keys: []string{"a", "b"}, Required: true}},
+				AtLeastOne: []oam.AtLeastOneGroup{{Keys: []string{"b", "c"}}},
+			},
+			"mode": {Type: oam.PropertyTypeString, Default: "", RequiredWhen: &oam.RequiredWhen{Key: "tls", Equals: true}},
+			"one":  {Type: oam.PropertyTypeArray, Default: []any{"a b"}},
+			"two":  {Type: oam.PropertyTypeArray, Default: []any{"a", "<b>"}, Enum: []any{[]any{"a", "<b>"}}},
+		},
+	}, "", "")
+
+	requireHolds(t, got,
+		"integer or string  no default\n",
+		"takes other keys\n",
+		"exactly one of: a, b; at least one of: b, c\n",
+		"required when a is set\n",
+		`default ""`,
+		"required when tls is true\n",
+		`default ["a b"]`,
+		`default ["a","<b>"]`,
+		`one of ["a","<b>"]`,
+	)
+}
+
 // Text of the package and of the platform file cannot add a line or a column.
 func TestDescribe_PackageTextStaysInItsLine(t *testing.T) {
 	const bad = "x\ny\tz"
@@ -373,6 +407,14 @@ func TestDescribe_PackageTextStaysInItsLine(t *testing.T) {
 	requireHolds(t, got, "Profile      "+quoted+"\n", "-> "+quoted)
 	if strings.Contains(got, "\ny") || strings.Contains(got, "\t") {
 		t.Errorf("text broke a line or a column:\n%s", got)
+	}
+
+	// A line separator is no control character, and a byte that is no text is
+	// what the table writer takes for an escape.
+	for _, odd := range []string{"a\u2028b", "a\u2029b", "a\xffb"} {
+		if got := cell(odd); !strings.HasPrefix(got, `"a\`) {
+			t.Errorf("cell(%q) = %q, not quoted", odd, got)
+		}
 	}
 }
 
