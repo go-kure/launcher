@@ -38,15 +38,15 @@ This one `webservice` component builds a `Deployment`, a `Service` and a `Servic
 each named `hello-web`, as plain Kubernetes YAML.
 
 Tested version: CI builds this package with `kurel` from the same source revision as this
-site. Building a package is in **development**; the latest published prerelease is
-`v0.2.0-beta.5`.
+site. Building a package is a **published prerelease**; the
+[releases page](https://github.com/go-kure/launcher/releases) lists the tags.
 
 ## Status words
 
 Each page that states a status uses one of these four words and no other:
 
 - **development**: the work is on `main` and no published release carries it.
-- **published prerelease**: a published prerelease tag carries it, such as `v0.2.0-beta.5`.
+- **published prerelease**: a published prerelease tag carries it, such as `v0.2.0-beta.29`.
   The API can still change before the first stable release.
 - **proposed**: a design that no shipped code implements yet.
 - **current supported behavior**: a stable release carries it. No release is stable yet, so no

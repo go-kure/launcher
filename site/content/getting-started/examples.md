@@ -17,8 +17,9 @@ takes a package.
 
 Tested version: CI renders 15 of the 16 numbered examples with the library from the same source
 revision as this site, and checks the generated manifests against the Flux schemas. It does
-not render `12-daemonset`, because that example needs a policy. The latest published
-prerelease is `v0.2.0-beta.5`; see the [status words](../../#status-words).
+not render `12-daemonset`, because that example needs a policy. The
+[releases page](https://github.com/go-kure/launcher/releases) lists the published prereleases; see
+the [status words](../../#status-words).
 
 ## Application examples
 

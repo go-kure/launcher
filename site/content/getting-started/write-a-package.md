@@ -6,9 +6,8 @@ weight: 4
 A package is one application, written once and built for any cluster. This page starts with the
 smallest package and ends with one that has settings, a switch, a Secret and a public address.
 
-Packages are in **development** (see the [status words](../../#status-words)): they are on `main`,
-and no published release carries them yet. Build `kurel` from a checkout; the
-[install guide](install/) shows how.
+Writing and building a package is a **published prerelease**, from `v0.2.0-beta.29` on (see the
+[status words](../../#status-words)). The [install page](install/) shows how to get `kurel`.
 
 ## 1. Start a package
 
@@ -139,8 +138,8 @@ spec:
         replicas: "${ inputs.replicas }"
 ```
 
-`values.yaml` still sets the image, and wins over the default. Make it an empty file, or delete
-the line, to use the default.
+`values.yaml` still sets the image, and wins over the default. To use the default, `values.yaml`
+must not set `image`: an empty file is fine.
 
 ## 4. Add a part that can be switched on
 
