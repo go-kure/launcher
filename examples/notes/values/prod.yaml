@@ -1,4 +1,4 @@
-# What the user writes to install notes on cluster prod-eu-1 (cluster-profiles/prod.yaml).
+# What the user writes to install notes on cluster prod-eu-1 (examples/cluster-profiles/prod.yaml).
 # Two replicas make the attachments volume "shared" (cephfs, ReadWriteMany) by themselves.
 exposure: public
 replicas: 2
