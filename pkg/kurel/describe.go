@@ -81,7 +81,8 @@ type ClassUse struct {
 	// Kinds are the class types the place takes.
 	Kinds []string
 	// Written is the text of the property, or of the expression that writes the
-	// object holding it, or the default of an input; "" where there is none.
+	// object holding it, or what the default of an input or of an object that is
+	// not written gives; "" where there is none.
 	Written string
 	// Aliases are the aliases it can come to: none where it is not written. A
 	// condition is not judged, so an alias that can never be taken can be among
@@ -95,7 +96,8 @@ type ClassUse struct {
 	// the property is required.
 	MayBeUnset bool
 	// Choices are, with a profile, what each alias gets, and then what no alias
-	// gets where MayBeUnset. It is nil without a profile.
+	// gets where MayBeUnset. It is nil without a profile. An alias has more than
+	// one where an expression narrows the class types: which, only a build knows.
 	Choices []ClassChoice
 }
 
@@ -282,16 +284,21 @@ type describer struct {
 	inputs map[string]oam.PropertySchema
 }
 
-// inputAliases are the aliases that an input of type class declared as s takes:
-// those of its class types that its enum, where it has one, allows.
+// inputAliases are the aliases that an input of type class declared as s can
+// come to: those of its class types that its enum, where it has one, allows, and
+// its default, which a build does not hold to the enum.
 func inputAliases(s oam.PropertySchema) ([]string, error) {
 	aliases, err := oam.ClassSchemaAliases(s)
 	if err != nil || len(s.Enum) == 0 {
 		return aliases, err
 	}
-	return slices.DeleteFunc(slices.Clone(aliases), func(alias string) bool {
+	aliases = slices.DeleteFunc(slices.Clone(aliases), func(alias string) bool {
 		return !slices.ContainsFunc(s.Enum, func(v any) bool { return v == alias })
-	}), nil
+	})
+	if def, ok := s.Default.(string); ok && !slices.Contains(aliases, def) {
+		aliases = append(aliases, def)
+	}
+	return aliases, nil
 }
 
 // conditions are the entries and traits of pkg that are not always there.
@@ -395,7 +402,8 @@ func (w *classWalk) node(path string, s oam.PropertySchema, v any) error {
 	case map[string]any:
 		keys := slices.Collect(maps.Keys(x))
 		for key, child := range s.Properties {
-			if _, written := x[key]; !written && child.Type == oam.PropertyTypeClass {
+			// An object that is not written is there where its default gives it.
+			if _, written := x[key]; !written && (child.Type == oam.PropertyTypeClass || child.Default != nil) {
 				keys = append(keys, key)
 			}
 		}
@@ -405,7 +413,11 @@ func (w *classWalk) node(path string, s oam.PropertySchema, v any) error {
 			if !ok && s.AdditionalPropertiesSchema != nil {
 				child = *s.AdditionalPropertiesSchema
 			}
-			if err := w.node(strings.TrimPrefix(path+"."+key, "."), child, x[key]); err != nil {
+			value := x[key]
+			if value == nil && child.Type != oam.PropertyTypeClass {
+				value = child.Default
+			}
+			if err := w.node(strings.TrimPrefix(path+"."+key, "."), child, value); err != nil {
 				return err
 			}
 		}
@@ -509,12 +521,22 @@ func (w *classWalk) use(path string, s oam.PropertySchema, v any) error {
 		// No class property takes it: a build refuses it.
 		return nil
 	}
+	// Where an expression comes to nothing, the declared default stands in.
+	if def, ok := s.Default.(string); ok && use.MayBeUnset && isExpression(v) {
+		if !slices.Contains(use.Aliases, def) {
+			use.Aliases = append(use.Aliases, def)
+		}
+		use.MayBeUnset = false
+	}
 	kinds := [][]string{use.Kinds}
 	if narrowed {
+		// Each type alone, and all of them, as where the expression comes to
+		// nothing.
 		kinds = nil
 		for _, kind := range use.Kinds {
 			kinds = append(kinds, []string{kind})
 		}
+		kinds = append(kinds, use.Kinds)
 	}
 	w.d.choose(&use, w.expose, w.needsClass && path == "class", kinds)
 	w.uses = append(w.uses, use)
@@ -649,10 +671,11 @@ func (d *describer) declarations(secret *DescribedSecret) map[string]bool {
 }
 
 // differing tells whether two declarations of the secret name that are in every
-// build are written differently. One behind a condition, a list or an expression
-// is left to a build.
+// build are written differently. One behind a condition, a list or an
+// expression, and one that is optional, so that values can leave it out, is left
+// to a build.
 func (d *describer) differing(name string) bool {
-	var first map[string]any
+	var first *declaration
 	for _, c := range d.in.Package.Spec.Components {
 		if c.When != "" || c.ForEach != nil {
 			continue
@@ -662,12 +685,12 @@ func (d *describer) differing(name string) bool {
 				continue
 			}
 			declared, ok := agreedPart(trait.Properties)
-			if !ok {
+			if !ok || trait.Properties["optional"] == true {
 				continue
 			}
 			if first == nil {
-				first = declared
-			} else if !reflect.DeepEqual(first, declared) {
+				first = &declared
+			} else if !reflect.DeepEqual(*first, declared) {
 				return true
 			}
 		}
@@ -675,40 +698,34 @@ func (d *describer) differing(name string) bool {
 	return false
 }
 
-// agreedPart is what two declarations of one secret have to agree on, the
-// defaults filled in; ok is false where a part of it is an expression.
-func agreedPart(properties map[string]any) (map[string]any, bool) {
-	out := maps.Clone(properties)
-	out["description"] = cmp.Or(out["description"], any(""))
-	out["optional"] = cmp.Or(out["optional"], any(false))
-	entries, _ := out["keys"].([]any)
-	keys := make([]any, len(entries))
-	for i, entry := range entries {
-		fields, _ := entry.(map[string]any)
-		key := maps.Clone(fields)
-		if key == nil {
-			return nil, false
-		}
-		delete(key, "env")
-		delete(key, "file")
-		if key["required"] == nil {
-			key["required"] = true
-		}
-		keys[i] = key
-	}
-	out["keys"] = keys
-	return out, !holdsExpression(out)
+// declaration is what two declarations of one secret of a package have to agree
+// on beside `optional`: how a key is delivered is each trait's own, and the
+// order of the keys says nothing.
+type declaration struct {
+	description string
+	// keys tells for each key whether it is required.
+	keys map[string]bool
 }
 
-// holdsExpression tells whether an expression is written anywhere in v.
-func holdsExpression(v any) bool {
-	switch x := v.(type) {
-	case map[string]any:
-		return slices.ContainsFunc(slices.Collect(maps.Values(x)), holdsExpression)
-	case []any:
-		return slices.ContainsFunc(x, holdsExpression)
+// agreedPart reads that from the properties of one secret trait; ok is false
+// where a part of it is an expression.
+func agreedPart(properties map[string]any) (declaration, bool) {
+	description, _ := properties["description"].(string)
+	entries, listed := properties["keys"].([]any)
+	if !listed || isExpression(description) {
+		return declaration{}, false
 	}
-	return isExpression(v)
+	out := declaration{description: description, keys: map[string]bool{}}
+	for _, entry := range entries {
+		fields, _ := entry.(map[string]any)
+		key, plain := fields["key"].(string)
+		required, isBool := fields["required"].(bool)
+		if !plain || isExpression(key) || (fields["required"] != nil && !isBool) {
+			return declaration{}, false
+		}
+		out.keys[key] = required || !isBool
+	}
+	return out, true
 }
 
 // store says where secret lives: in the default store of the profile, as a build

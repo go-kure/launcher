@@ -156,15 +156,15 @@ func inputSchema(fields []string, inputs map[string]oam.PropertySchema) oam.Prop
 }
 
 // joinInputPath writes an input and the fields below it with dots, a key that
-// holds a dot or a bracket quoted in brackets, so that two inputs never share a
-// path.
+// holds a dot or a bracket, or is "*", quoted in brackets, so that two inputs
+// never share a path.
 func joinInputPath(fields []string) string {
 	if len(fields) == 0 {
 		return ""
 	}
 	out := fields[0]
 	for _, key := range fields[1:] {
-		if strings.ContainsAny(key, ".[") {
+		if key == "*" || strings.ContainsAny(key, ".[") {
 			out += "[" + strconv.Quote(key) + "]"
 		} else {
 			out += "." + key

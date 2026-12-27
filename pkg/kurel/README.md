@@ -358,8 +358,9 @@ It returns the inputs as declared, with each feature's default state, and the ex
 the image inputs that have a default; the class inputs and class properties with the aliases each can come to;
 the entries and traits under a `when` or a `forEach`; the secrets with their keys, Secret names and store
 keys; the platform questions; the documents of the package and their files; and the warnings. It uses the
-built-in handlers and the shipped types. It refuses a package whose inputs, own documents or secret names a
-build refuses, or whose expressions do not compile; it runs no `check` and no component's or trait's own checks.
+built-in handlers and the shipped types. It refuses a package whose inputs or own documents a build refuses,
+whose secret traits do not write their names as plain text, or whose expressions do not compile; it runs no
+`check` and no component's or trait's own checks, those of a secret's name included.
 
 - **Without a profile** no class is chosen and no question answered, and a secret has the key that a store
   with no pattern takes, `<name>/<secret>`. This differs from `Build`, to which no profile is the
@@ -368,11 +369,13 @@ build refuses, or whose expressions do not compile; it runs no `check` and no co
   for an `expose` trait on an Ingress the zones of the ClusterIssuer that signs for it. Each question has its
   answer, or why a call of it fails. A secret has the default store and the key in it.
 - **A class property** is listed where a component or trait writes it, where its type declares it in an object
-  that is there, and inside an object that one expression writes. One not written takes its declared default.
-  An expression is bounded in the three shapes of `model.Package.Possible`; any other is given with `Bounded`
-  false and every alias the property takes. Where an expression narrows the class types, such as a computed
-  `classType`, each type it can narrow to has its own choice.
-- **A secret** that two traits, both in every build, declare differently has a `Refusal`, as a build has.
+  that is there, an object that its default gives included, and inside an object that one expression writes.
+  One not written takes its declared default, as does one whose expression comes to nothing. An expression is
+  bounded in the three shapes of `model.Package.Possible`; any other is given with `Bounded` false and every
+  alias the property takes. Where an expression narrows the class types, such as a computed `classType`, there
+  is a choice for each type and one for all of them.
+- **A secret** that two traits declare differently has a `Refusal`, as a build has, where neither is optional
+  or under a `when` or a `forEach`.
 - **Not listed:** a class named by a plain string property, the class properties and images that a `Model`, a
   `Trait` or a built-in uses inside itself, and anything of the policies and examples.
 - A package that `Describe` accepts can still fail to build: a condition is not judged and a value not checked.
