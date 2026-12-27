@@ -3,6 +3,7 @@ package traits_test
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/go-kure/launcher/pkg/oam"
@@ -22,6 +23,66 @@ func exposed(t *testing.T, name string, props map[string]any) oam.ApplicationRou
 
 func shopProps(path string) map[string]any {
 	return map[string]any{"hostnames": []any{"shop.example.com"}, "path": path}
+}
+
+// A component that asks for a sign-in on a host name may leave its own paths open
+// there, whoever else asks for one: neither one application nor the call reports
+// them (go-kure/launcher#2213).
+func TestSettleSharedRoutes_OwnOpenPath(t *testing.T) {
+	signed := func(path string) oam.Trait {
+		props := shopProps(path)
+		props["allowedGroups"] = []any{"staff"}
+		return oam.Trait{Type: "expose", Properties: props}
+	}
+	component := func(name string, traits ...oam.Trait) oam.Component {
+		return oam.Component{Name: name, Type: "webservice", Properties: map[string]any{"image": "nginx:1.25", "port": 8080}, Traits: traits}
+	}
+	// signInLines transforms one application of components and returns it with
+	// the report lines about a sign-in.
+	signInLines := func(t *testing.T, components ...oam.Component) (oam.ApplicationRoutes, []string) {
+		t.Helper()
+		app := webWithTrait(oam.Trait{})
+		app.Spec.Components = components
+		var lines []string
+		tr := platformAnnotationsTransformer()
+		tr.SetWarningHandler(func(line string) {
+			if strings.Contains(line, "for a sign-in") {
+				lines = append(lines, line)
+			}
+		})
+		cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "default", Classes: exposeClasses()})
+		if err != nil {
+			t.Fatalf("Transform: %v", err)
+		}
+		return oam.ApplicationRoutes{Application: components[0].Name, Cluster: cluster}, lines
+	}
+
+	// The second expose of a component needs a name of its own.
+	public := shopProps("/public")
+	public["name"] = "public"
+	open := oam.Trait{Type: "expose", Properties: public}
+	for _, c := range []struct {
+		name  string
+		first []oam.Trait
+		want  int
+	}{
+		{"it asks on another path", []oam.Trait{signed("/admin"), open}, 0},
+		// The control: with no sign-in of its own, its open path is reported.
+		{"it asks for none", []oam.Trait{open}, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a, b := component("a", c.first...), component("b", signed("/staff"))
+			if _, lines := signInLines(t, a, b); len(lines) != c.want {
+				t.Errorf("one application: lines = %q, want %d", lines, c.want)
+			}
+			appA, _ := signInLines(t, a)
+			appB, _ := signInLines(t, b)
+			lines, err := oam.SettleSharedRoutes([]oam.ApplicationRoutes{appA, appB})
+			if err != nil || len(lines) != c.want {
+				t.Errorf("two applications: SettleSharedRoutes = %q, %v, want %d lines", lines, err, c.want)
+			}
+		})
+	}
 }
 
 // Two applications transformed one at a time, each with a component "web" on the

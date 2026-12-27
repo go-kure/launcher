@@ -25,8 +25,13 @@ type ApplicationRoutes struct {
 // Component name the route that cannot stay as written: not the redirect of a
 // whole host name, and not the one that cuts a path off. Where neither is more
 // to blame, they name the one that sorts later, by application and then
-// component. A refusal of Transform, which sees one application, leaves both
-// application fields empty.
+// component. Class and Host are those of that route.
+//
+// A redirect that is redirected again only once upper and lower case match alike
+// is what Application and Component name, and beside it the route that cuts a
+// path off on the host name, or the redirect that takes it where only that one
+// is of another application. A refusal of Transform, which sees one
+// application, leaves both application fields empty.
 type RouteError struct {
 	Application      string
 	Component        string
@@ -47,10 +52,11 @@ func (e *RouteError) Error() string { return e.message }
 // at a time, and are put on one cluster, to what Transform holds the routes of
 // one application to. It refuses two routes that take one address, a path of a
 // host name that another application redirects as a whole, and a request
-// redirected twice, also where it is so only because a route cuts a path off on
-// that host name. It returns a report line for each host name that one
-// application asks a sign-in on and another leaves a path of open. A refusal
-// about two routes is a *RouteError.
+// redirected twice by two redirects of one kind (host name or path), also where
+// it is so only because a route cuts a path off on that host name. It returns a
+// report line for each host name that one application asks a sign-in on and
+// another leaves a path of open, in a component that asks for none on that host
+// name. A refusal about two routes is a *RouteError.
 //
 // It does not yet write the paths of one application as patterns where another
 // cuts a path off on the host name, which ingress-nginx reads so all the same
@@ -61,17 +67,23 @@ func (e *RouteError) Error() string { return e.message }
 // clusters. Of a cluster it reads Node alone, and it reaches a route through
 // every ConfigWrapper around its config. A config that wraps another one without
 // being a ConfigWrapper, and forwards neither RouteClaimer nor PathPatternRoute,
-// hides its route here as it does from Transform.
+// hides its route from the call, also one that a sub-application decorator put
+// on after Transform compared it.
 func SettleSharedRoutes(apps []ApplicationRoutes) ([]string, error) {
 	sorted := slices.Clone(apps)
 	slices.SortFunc(sorted, func(a, b ApplicationRoutes) int { return cmp.Compare(a.Application, b.Application) })
+	// The names are checked first, so that the refusal does not depend on which
+	// of two entries of one name comes first.
 	for i, a := range sorted {
 		switch {
 		case a.Application == "":
 			return nil, errors.New("SettleSharedRoutes: an application has no name")
 		case i > 0 && sorted[i-1].Application == a.Application:
 			return nil, errors.Errorf("SettleSharedRoutes: application %q is given twice; give each a name that is unique on the cluster", a.Application)
-		case a.Cluster == nil:
+		}
+	}
+	for _, a := range sorted {
+		if a.Cluster == nil {
 			return nil, errors.Errorf("SettleSharedRoutes: application %q has no cluster", a.Application)
 		}
 	}
@@ -126,10 +138,20 @@ func compareNames(a, b routeName) int {
 	return cmp.Or(cmp.Compare(a.application, b.application), cmp.Compare(a.component, b.component))
 }
 
-// laterFirst returns a and b, the one that sorts later first: the order of a
-// RouteError where neither route is more to blame.
-func laterFirst(a, b routeName) (routeName, routeName) {
-	if compareNames(a, b) < 0 {
+// blameFirst returns a and b, first the claim a RouteError names as its own: a
+// redirect of a whole host name is the least to blame, then a route that cuts a
+// path off; of two alike, the one that sorts later comes first.
+func blameFirst(a, b namedClaim) (namedClaim, namedClaim) {
+	rank := func(c namedClaim) int {
+		switch {
+		case c.TakesHost:
+			return 2
+		case c.strips:
+			return 1
+		}
+		return 0
+	}
+	if cmp.Or(cmp.Compare(rank(a), rank(b)), compareNames(b.name, a.name)) > 0 {
 		return b, a
 	}
 	return a, b
@@ -161,6 +183,8 @@ type namedClaim struct {
 	name routeName
 	// route is the application that generates the route.
 	route *stack.Application
+	// strips says that the route cuts a path off where the claim is.
+	strips bool
 }
 
 // sameRoute says that two claims are of one route object. A cluster given under
@@ -175,10 +199,21 @@ func namedClaims(cluster *stack.Cluster, name nameIn) []namedClaim {
 	var claims []namedClaim
 	walkOwnedRoutes(cluster, func(owner, route *stack.Application) {
 		for _, claim := range RouteClaimsOf(route.Config) {
-			claims = append(claims, namedClaim{claim, name(owner, claim), route})
+			claims = append(claims, namedClaim{claim, name(owner, claim), route, cutsPath(route.Config, claim)})
 		}
 	})
 	return claims
+}
+
+// cutsPath says whether the route of cfg cuts a path off on the host name of
+// claim, through its class.
+func cutsPath(cfg stack.ApplicationConfig, claim RouteClaim) bool {
+	route, ok := PathPatternRouteOf(cfg)
+	if !ok || !claim.Ingress {
+		return false
+	}
+	class, hosts := route.StrippedHosts()
+	return claim.Class == "class "+strconv.Quote(class) && slices.Contains(hosts, claim.Host)
 }
 
 // routeError returns the RouteError of the routes at and other on host through

@@ -320,7 +320,8 @@ on both, and so does `hostnames` with `path`.
   other applications on it**: the controller then reads every path of the host name as a pattern,
   matched from the start of the address without regard to upper and lower case. Launcher writes
   the paths of this application so that they take the requests they took before, case aside. It
-  does not write another application's, where a path `/x` then takes `/xyz` and `/X` too. The build
+  does not write another application's: where that one strips nothing on the host name itself, its
+  path `/x` then takes `/xyz` and `/X` too. The build
   report says that the host name is read so, once for each IngressClass and host name. Here `api` receives `/users` for `/api/users`:
 
       - name: web
@@ -395,7 +396,9 @@ on both, and so does `hostnames` with `path`.
   expression is not counted, because Gateway API leaves its precedence to the controller, so
   a chain it would shadow is refused all the same. A host name redirect followed by a path
   redirect is allowed. A loop
-  through another application, another class, the DNS or a redirect written by hand (a
+  through another application (which
+  [`oam.SettleSharedRoutes`](/site/content/api-reference/oam/pipeline.md#applications-that-share-a-cluster)
+  compares), another class, the DNS or a redirect written by hand (a
   `RequestRedirect` filter in `rules`, an annotation) is not found, and neither is one through a
   redirect whose target only another redirect's wildcard hostname matches.
 

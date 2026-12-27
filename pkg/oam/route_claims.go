@@ -105,11 +105,8 @@ func besideWholeHost(claims []namedClaim) error {
 					whole.name, hostText(whole.Host), whole.Class)
 			}
 			// The route beside the redirect is the one that cannot stay.
-			at, redirect := other.name, whole.name
-			if other.TakesHost {
-				at, redirect = laterFirst(at, redirect)
-			}
-			return routeError(at, redirect, whole.Class, whole.Host,
+			at, redirect := blameFirst(other, whole)
+			return routeError(at.name, redirect.name, whole.Class, whole.Host,
 				"%s: %s, %s, is redirected as a whole, so no other route takes a path of it",
 				bothNames(whole.name, other.name), hostText(whole.Host), whole.Class)
 		}
@@ -129,13 +126,13 @@ func redirectChain(claims []namedClaim) error {
 		if !chained {
 			continue
 		}
-		at, other := laterFirst(first.name, next.name)
+		at, other := blameFirst(first, next)
 		if first.name == next.name {
-			return routeError(at, other, first.Class, first.Host,
+			return routeError(at.name, other.name, at.Class, at.Host,
 				"%s: one of its routes writes redirectTo %q, which another of them redirects again; change one of the two so that no request is redirected twice",
 				first.name, first.RedirectTo)
 		}
-		return routeError(at, other, first.Class, first.Host,
+		return routeError(at.name, other.name, at.Class, at.Host,
 			"%s: %s writes redirectTo %q, which is redirected again; change one of the two so that no request is redirected twice",
 			bothNames(first.name, next.name), first.name.bare(), first.RedirectTo)
 	}
@@ -328,11 +325,11 @@ func hostText(host string) string {
 // both take.
 func claimedTwice(first, second namedClaim) error {
 	address := hostText(second.Host) + ", " + second.Class + ", " + second.Match
-	at, other := laterFirst(first.name, second.name)
+	at, other := blameFirst(first, second)
 	if first.name == second.name {
-		return routeError(at, other, second.Class, second.Host,
+		return routeError(at.name, other.name, second.Class, second.Host,
 			"%s: %s is claimed by two of its routes; give each its own path", first.name, address)
 	}
-	return routeError(at, other, second.Class, second.Host,
+	return routeError(at.name, other.name, second.Class, second.Host,
 		"%s: %s is claimed twice; give each its own path", bothNames(first.name, second.name), address)
 }

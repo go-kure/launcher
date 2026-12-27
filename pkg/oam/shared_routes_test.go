@@ -1,12 +1,14 @@
 package oam
 
 import (
+	"cmp"
 	"errors"
 	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 const sharedNginx = `class "nginx"`
@@ -48,6 +50,32 @@ func sharedApp(application string, routes map[string]stack.ApplicationConfig) Ap
 
 type sharedRoutes = map[string]stack.ApplicationConfig
 
+// sharedHostRedirect redirects the whole host name from to the host name to.
+func sharedHostRedirect(from, to string) stack.ApplicationConfig {
+	claim := sharedClaim(from, "/")
+	claim.RedirectTo, claim.TakesHost = to, true
+	return claimingRoute{claim}
+}
+
+// unclaimedStrip cuts a path off on host and claims no address.
+type unclaimedStrip struct{ host string }
+
+func (unclaimedStrip) Generate(*stack.Application) ([]*client.Object, error) { return nil, nil }
+
+func (r unclaimedStrip) StrippedHosts() (string, []string) { return "nginx", []string{r.host} }
+
+func (unclaimedStrip) RewritePaths(string, string, PathWriter) error { return nil }
+
+// patternedRoute takes patterns and cuts nothing off.
+type patternedRoute struct{ claimingRoute }
+
+func (patternedRoute) StrippedHosts() (string, []string) { return "nginx", nil }
+
+func (r patternedRoute) RewritePaths(_, _ string, write PathWriter) error {
+	_, _, err := write(r.claim.Path, "Prefix")
+	return err
+}
+
 func TestSettleSharedRoutes_Refusals(t *testing.T) {
 	const host = "www.example.com"
 	whole := sharedClaim(host, "/")
@@ -59,6 +87,8 @@ func TestSettleSharedRoutes_Refusals(t *testing.T) {
 		apps []ApplicationRoutes
 		want RouteError
 		text string
+		// host is that of the refusal, where it is not www.example.com.
+		host string
 	}{
 		{
 			name: "one address",
@@ -111,13 +141,74 @@ func TestSettleSharedRoutes_Refusals(t *testing.T) {
 			want: RouteError{Application: "a", Component: "moved", OtherApplication: "c", OtherComponent: "api"},
 			text: `component "moved" of application "a": host name "www.example.com" is read as patterns, because ` +
 				`component "api" of application "c" strips a path there, so upper and lower case match alike and ` +
-				`redirectTo "/NEW" is redirected again; change it, or the path that takes it`,
+				`redirectTo "/NEW" is redirected again by component "moved" of application "b"; change it, or the path that takes it`,
+		},
+		{
+			// The route that cuts its path off is the one that cannot stay, also
+			// where it sorts earlier.
+			name: "one address, the second strips",
+			apps: []ApplicationRoutes{
+				sharedApp("a", sharedRoutes{"web": sharedRoute(host, "/api")}),
+				sharedApp("z", sharedRoutes{"api": strip}),
+			},
+			want: RouteError{Application: "a", Component: "web", OtherApplication: "z", OtherComponent: "api"},
+			text: `component "web" of application "a" and component "api" of application "z": ` +
+				`hostname "www.example.com", class "nginx", path "/api" (prefix) is claimed twice; give each its own path`,
+		},
+		{
+			name: "one address, one a redirect of the whole host name",
+			apps: []ApplicationRoutes{
+				sharedApp("a", sharedRoutes{"web": sharedRoute(host, "/")}),
+				sharedApp("z", sharedRoutes{"apex": claimingRoute{whole}}),
+			},
+			want: RouteError{Application: "a", Component: "web", OtherApplication: "z", OtherComponent: "apex"},
+			text: `component "web" of application "a" and component "apex" of application "z": ` +
+				`hostname "www.example.com", class "nginx", path "/" (prefix) is claimed twice; give each its own path`,
+		},
+		{
+			// The class and host name are those of the route named first.
+			name: "a redirect chain over two host names",
+			host: "two.example",
+			apps: []ApplicationRoutes{
+				sharedApp("a", sharedRoutes{"one": sharedHostRedirect("one.example", "two.example")}),
+				sharedApp("z", sharedRoutes{"two": sharedHostRedirect("two.example", "three.example")}),
+			},
+			want: RouteError{Application: "z", Component: "two", OtherApplication: "a", OtherComponent: "one"},
+			text: `component "one" of application "a" and component "two" of application "z": ` +
+				`component "one" of application "a" writes redirectTo "two.example", which is redirected again; ` +
+				`change one of the two so that no request is redirected twice`,
+		},
+		{
+			// The stripping route is beside the redirect, so the other application
+			// is the one whose redirect takes the request.
+			name: "redirected again, the strip beside the first redirect",
+			apps: []ApplicationRoutes{
+				sharedApp("a", sharedRoutes{"moved": sharedRedirect("/old", "/NEW"), "api": strip}),
+				sharedApp("b", sharedRoutes{"moved": sharedRedirect("/new", "/x")}),
+			},
+			want: RouteError{Application: "a", Component: "moved", OtherApplication: "b", OtherComponent: "moved"},
+			text: `component "moved" of application "a": host name "www.example.com" is read as patterns, because ` +
+				`component "api" of application "a" strips a path there, so upper and lower case match alike and ` +
+				`redirectTo "/NEW" is redirected again by component "moved" of application "b"; change it, or the path that takes it`,
+		},
+		{
+			// A config may say where it strips and claim nothing.
+			name: "redirected again, the strip claims nothing",
+			apps: []ApplicationRoutes{
+				sharedApp("a", sharedRoutes{"moved": sharedRedirect("/old", "/NEW")}),
+				sharedApp("b", sharedRoutes{"moved": sharedRedirect("/new", "/x")}),
+				sharedApp("c", sharedRoutes{"api": unclaimedStrip{host}}),
+			},
+			want: RouteError{Application: "a", Component: "moved", OtherApplication: "c", OtherComponent: "api"},
+			text: `component "moved" of application "a": host name "www.example.com" is read as patterns, because ` +
+				`component "api" of application "c" strips a path there, so upper and lower case match alike and ` +
+				`redirectTo "/NEW" is redirected again by component "moved" of application "b"; change it, or the path that takes it`,
 		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			want := c.want
-			want.Class, want.Host, want.message = sharedNginx, host, c.text
+			want.Class, want.Host, want.message = sharedNginx, cmp.Or(c.host, host), c.text
 			reversed := slices.Clone(c.apps)
 			slices.Reverse(reversed)
 			for _, apps := range [][]ApplicationRoutes{c.apps, reversed} {
@@ -239,6 +330,14 @@ func TestSettleSharedRoutes_Input(t *testing.T) {
 		},
 		{"no cluster", []ApplicationRoutes{{Application: "a"}}, `SettleSharedRoutes: application "a" has no cluster`},
 		{
+			"one name twice, the first with no cluster", []ApplicationRoutes{{Application: "a"}, one},
+			`SettleSharedRoutes: application "a" is given twice; give each a name that is unique on the cluster`,
+		},
+		{
+			"one name twice, the second with no cluster", []ApplicationRoutes{one, {Application: "a"}},
+			`SettleSharedRoutes: application "a" is given twice; give each a name that is unique on the cluster`,
+		},
+		{
 			// One cluster under two names takes every address twice.
 			"one cluster under two names", []ApplicationRoutes{one, twice},
 			`component "web" of application "a" and component "web" of application "b": ` +
@@ -258,6 +357,33 @@ func TestSettleSharedRoutes_Input(t *testing.T) {
 				t.Errorf("SettleSharedRoutes = %q, %q, want no line and %q", lines, got, c.want)
 			}
 		})
+	}
+}
+
+// Where the route that strips is refused for another one's spelling of its path,
+// that one is the route named first.
+func TestRouteError_TwoSpellingsOfOnePath(t *testing.T) {
+	const host = "www.example.com"
+	bundle := &stack.Bundle{Applications: []*stack.Application{
+		stack.NewApplication("x", "default", patternedRoute{claimingRoute{
+			RouteClaim{Component: "x", Class: sharedNginx, Ingress: true, Host: host, Path: "/API", Match: `path "/API" (prefix)`},
+		}}),
+		stack.NewApplication("api", "default", strippingRoute{claimingRoute{
+			RouteClaim{Component: "api", Class: sharedNginx, Ingress: true, Host: host, Path: "/api", Match: `path "/api" (prefix)`},
+		}}),
+	}}
+	_, err := writePathPatterns(&stack.Cluster{Node: &stack.Node{Bundle: bundle}}, nil)
+	var refusal *RouteError
+	if !errors.As(err, &refusal) {
+		t.Fatalf("writePathPatterns = %v, want a *RouteError", err)
+	}
+	want := RouteError{
+		Component: "x", OtherComponent: "api", Class: sharedNginx, Host: host,
+		message: `component "api": host name "www.example.com" is read as patterns, because component "api" ` +
+			`strips a path there, so the paths "/API" and "/api" are one address there: rename one`,
+	}
+	if *refusal != want {
+		t.Errorf("refusal = %#v, want %#v", *refusal, want)
 	}
 }
 
