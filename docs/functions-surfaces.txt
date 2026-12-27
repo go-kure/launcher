@@ -171,6 +171,7 @@ TYPE /component/vt-single
 TYPE /component/webservice
 TYPE /component/worker
 TYPE /component/workload.launcher.gokure.dev@v1.0.0
+COMMAND /describe
 COMMAND /help
 COMMAND /images
 COMMAND /init

@@ -25,7 +25,9 @@ scraped from.
 call `Transformer.CheckPackageObjects` reads `apis`, `classes` and `networkPolicies`,
 `Transformer.CanFill` reads `apis` and `classes`, `kurel.CheckValues` reads `facts`, the
 `platform.` functions of a package read `apis`, `classes` and `facts`, and a package transform takes
-`networkPolicies` from its caller; no command does any of these.
+`networkPolicies` from its caller. `kurel.Build`, which `kurel build`, `describe` and `validate` run, makes the
+object check, answers the `platform.` functions and is such a caller; no command calls `CanFill` or
+`CheckValues`.
 `gitopsEngine` leaves the format later, so build nothing new on it.
 `spec.capabilities` is not part of the format: a profile that writes it, empty included, is
 refused, and the refusal names `spec.classes`. The whole design is in

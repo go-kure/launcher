@@ -23,7 +23,7 @@ import (
 // before any object is generated and before anything is fetched
 // (TransformContext.PackageBuild), and what the generated objects are
 // (CheckPackageObjects). The caller of both is the package build's Build
-// (go-kure/launcher#2080); no command asks for either.
+// (go-kure/launcher#2080), which the kurel commands that build a package call.
 
 // PackageBuildRefuser is an optional interface of a ComponentHandler, a
 // TraitHandler and a PolicyHandler. Under TransformContext.PackageBuild it is

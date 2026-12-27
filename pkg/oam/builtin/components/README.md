@@ -989,7 +989,7 @@ that document. The pod read is the one the application emits, so a pod a later t
 ## What a package build refuses
 
 These types implement `oam.PackageBuildRefuser`, asked only under
-`TransformContext.PackageBuild` (go-kure/launcher#2080; no command sets it):
+`TransformContext.PackageBuild` (go-kure/launcher#2080), which `kurel.Build` sets:
 
 | Type | Refused |
 |---|---|
