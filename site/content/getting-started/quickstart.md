@@ -5,9 +5,8 @@ weight: 3
 
 Build Kubernetes manifests from a kurel package and the platform file of a cluster.
 
-Building a package is in **development** (see the [status words](../../#status-words)): it is on
-`main`, and no published release carries it yet. Build `kurel` from a checkout; the
-[install guide](install/) shows how.
+Building a package is a **published prerelease**, from `v0.2.0-beta.29` on (see the
+[status words](../../#status-words)). The [install page](install/) shows how to get `kurel`.
 
 ## 1. A package
 
