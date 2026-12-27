@@ -1245,8 +1245,11 @@ error. A consumer that wraps the config and adds an object of its own takes it
 out of `Resources` before it forwards `AugmentLayout` and places it after. With
 `secretValues` set, the refusal names the object's Go type and its entry in
 `Resources` and withholds its kind, namespace and name, since the object can copy
-one rendered with them and a chart can write any of the three from a value. A chart with one hook group is not partitioned and nothing
-is checked.
+one rendered with them and a chart can write any of the three from a value. A chart with one hook group is not partitioned and its
+resources are not checked. Whatever the count, a render that keeps a test,
+delete or rollback group, which only `HookPhases` can ask for, is refused and the
+layout left as it was; with `secretValues` set the refusal does not name the
+event.
 When it partitions, `AugmentLayout` also sets the component layout's
 `ApplicationFileMode` to `AppFilePerResource` unless the caller already set one,
 so the component stays a directory whose `kustomization.yaml` lists the
@@ -1262,7 +1265,8 @@ with its own Flux Kustomization, whatever the default. kure names that
 Kustomization `<bundle's Kustomization>-<child>` and shortens it past 63
 characters by its own rule, while the child's name, its directory, is held to
 253 (`site/content/api-reference/oam/pipeline.md`, "Pipeline"). A single-group
-chart's `AugmentLayout` is a no-op. Every `helmtemplate` component is a
+chart is not partitioned: `AugmentLayout` adds no child to it (a kept test,
+delete or rollback group is refused, as above). Every `helmtemplate` component is a
 `LayoutAugmenter`, a hook-free chart included, since the group count is known
 only after the render — so even a hook-free chart gets its own sub-layout
 directory under a layout-walking consumer, for no behavioural benefit. The child

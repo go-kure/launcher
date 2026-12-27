@@ -1,6 +1,7 @@
 package components
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -70,8 +71,8 @@ func hpNames(t *testing.T, cfg *HelmTemplateConfig) []string {
 	return names
 }
 
-// hpLayout hands cfg's Generate output to AugmentLayout.
-func hpLayout(t *testing.T, cfg *HelmTemplateConfig) (*layout.ManifestLayout, error) {
+// hpFlat is a layout holding cfg's Generate output.
+func hpFlat(t *testing.T, cfg *HelmTemplateConfig) *layout.ManifestLayout {
 	t.Helper()
 	objects, err := cfg.Generate(nil)
 	if err != nil {
@@ -81,6 +82,13 @@ func hpLayout(t *testing.T, cfg *HelmTemplateConfig) (*layout.ManifestLayout, er
 	for _, o := range objects {
 		ml.Resources = append(ml.Resources, *o)
 	}
+	return ml
+}
+
+// hpLayout hands cfg's Generate output to AugmentLayout.
+func hpLayout(t *testing.T, cfg *HelmTemplateConfig) (*layout.ManifestLayout, error) {
+	t.Helper()
+	ml := hpFlat(t, cfg)
 	return ml, cfg.AugmentLayout(ml)
 }
 
@@ -220,15 +228,58 @@ func TestHelmTemplateHookPhases(t *testing.T) {
 			} {
 				for _, secret := range []bool{false, true} {
 					cfg := hpFixture(t, raw, secret, []string{phase})
-					ml, err := hpLayout(t, cfg)
+					cfg.LayoutKustomizationName = "flux-name"
+					ml := hpFlat(t, cfg)
+					before := *ml
+					before.Resources = slices.Clone(ml.Resources)
+					err := cfg.AugmentLayout(ml)
 					if err == nil {
 						t.Fatalf("phase %s: AugmentLayout passed", phase)
 					}
-					assertWithholdsSensitive(t, err, `helmtemplate "myapp"`, phase+" hook", "HookPhases")
-					if len(ml.Children) != 0 || len(ml.Resources) == 0 {
-						t.Errorf("phase %s: the refused layout was changed", phase)
+					assertWithholdsSensitive(t, err, `helmtemplate "myapp"`, "HookPhases")
+					if named := strings.Contains(err.Error(), "a "+phase+" hook"); named == secret {
+						t.Errorf("phase %s, secretValues %v: names the event: %v: %v", phase, secret, named, err)
+					}
+					if !reflect.DeepEqual(*ml, before) {
+						t.Errorf("phase %s: the refused layout was changed: %+v", phase, *ml)
 					}
 				}
+			}
+		}
+	})
+
+	t.Run("the refusal reads the same whichever event secretValues selected", func(t *testing.T) {
+		var messages []string
+		for _, phase := range []string{"pre-delete", "post-delete"} {
+			cfg := hpFixture(t, hpJob("hook", phase, hpSound), true, []string{"pre-delete", "post-delete"})
+			_, err := hpLayout(t, cfg)
+			if err == nil {
+				t.Fatalf("phase %s: AugmentLayout passed", phase)
+			}
+			messages = append(messages, err.Error())
+		}
+		if messages[0] != messages[1] {
+			t.Errorf("refusals differ:\n%s\n%s", messages[0], messages[1])
+		}
+	})
+
+	t.Run("a kept late hook keeps its weight order and annotations", func(t *testing.T) {
+		weighted := func(name, weight string) string {
+			return strings.Replace(hpJob(name, "test", hpSound), "  annotations:\n",
+				"  annotations:\n    helm.sh/hook-weight: \""+weight+"\"\n", 1)
+		}
+		cfg := hpFixture(t, hpChart(hpMain, weighted("heavy", "5"), weighted("light", "-1")), false, []string{"test"})
+		objects, err := cfg.Generate(nil)
+		if err != nil {
+			t.Fatalf("Generate: %v", err)
+		}
+		if got, want := generatedNames(objects), []string{"main", "light", "heavy"}; !slices.Equal(got, want) {
+			t.Fatalf("generated %v, want %v", got, want)
+		}
+		for i, weight := range []string{"-1", "5"} {
+			annotations := (*objects[i+1]).GetAnnotations()
+			if annotations["helm.sh/hook"] != "test" || annotations["helm.sh/hook-weight"] != weight {
+				t.Errorf("annotations of %s = %v", (*objects[i+1]).GetName(), annotations)
 			}
 		}
 	})
