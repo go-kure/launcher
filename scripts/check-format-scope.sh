@@ -79,6 +79,8 @@
 #   pkg/oam/scaler_targets.go              the component types that admit a scaler trait
 #   pkg/oam/schema.go                      the property schema type, whose tags are the authored key names
 #   pkg/oam/shorten_name.go                SubdomainSyntaxErrors, which decides which generated names are refused
+#   pkg/oam/package_build.go               what a package build refuses of a Package document and its objects
+#   pkg/oam/package_restart.go             two contents that need one restart checksum annotation
 #   pkg/oam/builtin/     every .go file below it (the per-kind property validators)
 #   pkg/oam/internal/      every .go file below it (the shared refusal tables and checks)
 #   pkg/oam/model/         every .go file below it (the Model document and its loader)
@@ -187,6 +189,8 @@ ACCEPT_PATHS=(
   pkg/oam/scaler_targets.go
   pkg/oam/schema.go
   pkg/oam/shorten_name.go
+  pkg/oam/package_build.go
+  pkg/oam/package_restart.go
 )
 
 # Every non-test .go file directly under pkg/oam/ that is not in ACCEPT_PATHS, ruled out on purpose.
@@ -228,12 +232,6 @@ LEFT_OUT_PATHS=(
   # nothing in a document.
   pkg/oam/plain_labels.go
   pkg/oam/selector_labels.go
-  # Refusals only the Go API asks for, until the package build's Build reads a package
-  # (go-kure/launcher#2080).
-  pkg/oam/package_build.go
-  # The restart checksums of a package build (go-kure/launcher#2078): it works on the generated
-  # objects, so an app.yaml build never reaches it.
-  pkg/oam/package_restart.go
   # What Go code alone reads or sets on a trait, such as the helm rule's literal values
   # (go-kure/launcher#2078): it reads no document and refuses none.
   pkg/oam/trait_secret.go
