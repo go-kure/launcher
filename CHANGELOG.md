@@ -1,6 +1,62 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.28] - 2026-12-27
+
+### Added
+
+- Build a package with its own Model, Trait and ComponentDefinition documents
+- Write Ingress paths as ingress-nginx patterns
+- **Breaking:** Build and validate a package
+
+### Changed
+
+- Move document registration into pkg/internal/register
+- Size maps without a sum
+- **Breaking:** Remove the old kurel command
+
+### Document Format
+
+- Publish the distributed VictoriaMetrics kinds to full depth
+- State what the operator does in four VictoriaMetrics descriptions
+- Correct what the distributed VictoriaMetrics kinds say
+- Refuse stripPath beside redirectTo before rules
+- Cut a route's path off with stripPath on an ingress-nginx class
+- **Breaking:** Need a controller for a sign-in and the HTTPS redirect on an IngressClass
+- Say who writes no redirect annotation and what auth needs
+- Limit two sentences about the redirect report to what happens
+
+### Documentation
+
+- Word the distributed VictoriaMetrics test comments and vpa note
+- Say what the build does with a null in the lists that are left out
+- Say what componentIDs reads and who sets the ids
+- Say which name the component label of a package build takes
+- State the canary limit of stripPath and what stops the build
+- Narrow four statements about what stops a stripPath build
+
+### Fixed
+
+- Cut a package stream where YAML counts its lines
+- Keep a document's directives and refuse a cut-off UTF-16 one
+- Start a package document where its YAML node says
+- Give each loader a package document written again
+- Write a package document for its loader in one form
+- Refuse an empty -n, and repair what the review found
+- Keep a Secret value out of a printed description
+
+### Testing
+
+- Hold the component label of a package's own model
+- See three differences the reference checker missed
+- Add the conformance suite of Build, and build the notes refusals
+- Close the gaps the review found in the suite and the checker
+- Hold the report's Secrets, and resolve a port name in running containers only
+- Compare the namespace of a Secret to create, and keep one with no key
+- Hold the library's document rules in pkg/kurel
+- Hold the old cases that had lost their holder
+- Give each source of a date its own value
+
 ## [0.2.0-beta.27] - 2026-12-26
 
 ### Added
