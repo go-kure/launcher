@@ -283,7 +283,7 @@ Decided in the ticket:
     invalid or too long. Only launcher's own defaults go through the shortening rule (§3.3).
   - A lowering rule's request carries the name of the document the rule is lowering,
     which a later document rule may still change. The hook is asked only inside
-    `Transform`: `LowerRaws` and a rule driven directly keep the defaults.
+    `Transform`: a rule driven directly keeps the defaults.
   - `Transformer.ComponentEndpointsNamed` asks the hook the transform's request, so the
     `postgresql` pooler and cluster selectors follow a hook-given name; `ComponentEndpoints` asks no
     hook. The hook must therefore be a pure function of its request.
@@ -330,7 +330,7 @@ Decided in the ticket:
   - Only for a component no rule emitted: on a member a component or trait lowering rule
     emitted it is refused and the hook is not asked. The party that writes a reference
     names its target, so a rule that wants a member's name choosable resolves it itself.
-    What a document rule or a raw document rule returns is authored input, so it applies
+    What a document rule returns is authored input, so it applies
     there.
   - The references launcher writes to the object follow it (`scaleTargetRef`, a routing
     trait's own backend and the Service a route resolves to, the `rbac` subject on a
@@ -978,7 +978,7 @@ and by scope, whatever component or trait emits it.
     `pkg/oam/lowering_targets.go`).
 - **When the check runs.** A rule and the handlers of its targets are registered in any
   order, so the check cannot run at registration. `Transform` and `TransformWithPolicy`
-  call `Seal` first, whether or not the document uses the rule; `LowerRaws` does not. A
+  call `Seal` first, whether or not the document uses the rule. A
   caller that has finished registering may call `Seal` itself. It stores and locks
   nothing.
 - **Limits:** the engine enforces no field of the metadata but a rule's `Version` (in the

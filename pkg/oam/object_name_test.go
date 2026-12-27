@@ -1,7 +1,6 @@
 package oam
 
 import (
-	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -349,65 +348,6 @@ func TestObjectName_ThroughADocumentRule(t *testing.T) {
 				t.Errorf("the hook was asked %d times for the object, want once", len(asked))
 			}
 		})
-	}
-}
-
-// widgetRawRule is testRawRule writing one widget component, with the
-// `objectName` its document's author gave it, if any.
-type widgetRawRule struct {
-	testRawRule
-	objectName string
-}
-
-func (r widgetRawRule) LowerDocument(doc any, lctx LoweringContext) (LoweringResult, error) {
-	res, err := r.testRawRule.LowerDocument(doc, lctx)
-	if err == nil {
-		props := map[string]any{}
-		if r.objectName != "" {
-			props["objectName"] = r.objectName
-		}
-		res.Documents[0].Spec.Components[0].Properties = props
-	}
-	return res, err
-}
-
-// What a raw document rule writes is authored input too: LowerRaws keeps an
-// `objectName` on a kind component, and the transform of what it returns names
-// the object by it, or asks the hook without one.
-func TestObjectName_ThroughARawDocumentRule(t *testing.T) {
-	transform := func(objectName string, asked *[]NameRequest) string {
-		t.Helper()
-		// Registered under a type name the parser knows, since what LowerRaws
-		// returns is parsed before it is transformed.
-		h := kindStub("configmap", widgetKind, ObjectScopeNamespaced)
-		tr := NewTransformer(map[string]ComponentHandler{"configmap": h}, nil)
-		tr.RegisterRawDocumentLowering(widgetRawRule{testRawRule: testRawRule{kind: "WebApplication", compType: "configmap"}, objectName: objectName})
-		out, err := tr.LowerRaws([]json.RawMessage{rawWebApplication("shop")}, TransformContext{})
-		if err != nil || len(out) != 1 {
-			t.Fatalf("LowerRaws = %d documents, %v; want one", len(out), err)
-		}
-		doc, err := Parse(out[0])
-		if err != nil {
-			t.Fatalf("parse the lowered document: %v\n%s", err, out[0])
-		}
-		if _, _, err := tr.TransformWithPolicy(doc, TransformContext{Naming: objectHook(map[string]string{"web": "hooked"}, asked)}); err != nil {
-			t.Fatalf("transform: %v", err)
-		}
-		return h.names["web"]
-	}
-
-	var asked []NameRequest
-	if got := transform("renamed", &asked); got != "renamed" {
-		t.Errorf("object name %q, want the authored one", got)
-	}
-	if len(asked) != 0 {
-		t.Errorf("the hook was asked %+v though the author named the object", asked)
-	}
-	if got := transform("", &asked); got != "hooked" {
-		t.Errorf("object name %q, want the hook's", got)
-	}
-	if len(asked) != 1 {
-		t.Errorf("the hook was asked %d times for the object, want once", len(asked))
 	}
 }
 

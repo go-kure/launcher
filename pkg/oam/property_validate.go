@@ -2172,7 +2172,7 @@ func (t *Transformer) validateEmittedComponent(comp *Component) error {
 
 // validateEmittedComponentAs is validateEmittedComponent, told whether comp is a
 // member a component or trait lowering rule emitted. One that is not is a
-// component of a document a document rule or a raw document rule returned
+// component of a document a document rule returned
 // (validateEmittedDocument): authored input, forwarded or built. The two differ
 // at a kind component's `objectName` only, which is the author's and never a
 // member's:
@@ -2287,8 +2287,8 @@ func (t *Transformer) validateEmittedPolicy(pol *ApplicationPolicy) error {
 // may be held by other elements too — its other output, a trait it forwarded, the
 // element it lowered. Normalizing that map itself would strip a null from an
 // element whose type does not declare the key, which can lower into one that
-// reserves it a round later, or reach Transform from LowerRaws, without the null a
-// user wrote (go-kure/launcher#626).
+// reserves it a round later, without the null a user wrote
+// (go-kure/launcher#626).
 func validateEmittedProperties(handler any, props *map[string]any, path string) error {
 	p, ok := handler.(PropertySchemaProvider)
 	if !ok {
@@ -2374,9 +2374,9 @@ func copyPropertyValue(v reflect.Value, seen map[propertyCopyKey]reflect.Value) 
 }
 
 // validateEmittedDocument applies validateEmittedComponent/validateEmittedPolicy to
-// every nested component and policy of a document a DocumentLoweringRule or
-// RawDocumentLoweringRule just emitted — round-9 Codex regression (lowering.go:710):
-// those rules hand back a whole *Application, and the only checks ever run against
+// every nested component and policy of a document a DocumentLoweringRule
+// just emitted — round-9 Codex regression (lowering.go:710):
+// that rule hands back a whole *Application, and the only checks ever run against
 // it are validatePositionResult (arity) and, once the fixpoint settles,
 // validateSettled (identity/type allowlists only, no property schemas). A component
 // that arrives already terminal-handler-typed inside such a document — rather than
@@ -2399,10 +2399,7 @@ func copyPropertyValue(v reflect.Value, seen map[propertyCopyKey]reflect.Value) 
 // the forwarding-aware pass lowerDocumentOnce runs immediately after this:
 // sealNestedTraits (via sealNestedTraitsInDocument) calls validateEmittedTrait on
 // every trait it does NOT skip as forwarded, so a freshly built trait is still
-// validated — just after forwarding is known, not before. For a
-// RawDocumentLoweringRule (lowerRawOnce) there is no such pass: every trait it writes
-// is authored input: the caller's ValidateAuthoredProperties checks its shape, and
-// its later Transform enforces platform-reserved keys.
+// validated — just after forwarding is known, not before.
 //
 // Its components are authored input, not members a component or trait rule
 // emitted, so a kind component's `objectName` is checked and kept, not refused

@@ -168,10 +168,6 @@ func TestTransformer_LowerableTypes(t *testing.T) {
 // document it lowers (name + "-lowered", kind "Application") and carries its
 // components through untouched, so a test can observe what a document-position
 // rename does to the provenance of everything below it.
-//
-// It deliberately does NOT implement RawDocumentLoweringRule: the two LowerDocument
-// signatures differ, so no single concrete type can satisfy both interfaces. That is
-// the compile-time half of the mutual exclusion between the two rule flavours.
 type testDocRule struct {
 	kind string
 }
@@ -253,21 +249,6 @@ func TestLower_NoRules_ReturnsSamePointer(t *testing.T) {
 	}
 	if len(got) != 1 || got[0] != app {
 		t.Fatalf("lower returned %d docs, want the same pointer back", len(got))
-	}
-}
-
-func TestLower_RawRulesOnly_StillReturnsSamePointer(t *testing.T) {
-	// A raw rule is unreachable from the in-transform path, so registering one must
-	// not cost the in-transform path its pointer identity.
-	tr := NewTransformer(nil, nil)
-	tr.RegisterRawDocumentLowering(testRawRule{kind: "WebApplication"})
-	app := MustParse([]byte("apiVersion: " + SupportedAPIVersion + "\nkind: Application\nmetadata: {name: a}\nspec: {components: [{name: web, type: webservice, properties: {image: nginx}}]}\n"))
-	got, err := tr.lower(app, TransformContext{})
-	if err != nil {
-		t.Fatalf("lower: %v", err)
-	}
-	if len(got) != 1 || got[0] != app {
-		t.Fatalf("registering a raw-only rule broke pointer identity")
 	}
 }
 
@@ -654,32 +635,10 @@ func TestLower_ValidateSettled_HandlerRegisteredComponentStillEnforcesTraitRestr
 	}
 }
 
-// --- C2b: two registrars, one kind each ------------------------------------
+// --- C2b: the document registrar's guards ----------------------------------
 
-// The same-value case — one concrete type satisfying both DocumentLoweringRule and
-// RawDocumentLoweringRule — needs no test: the two LowerDocument signatures differ and
-// Go forbids two methods of the same name on one type, so such a type cannot be
-// written. Only two DIFFERENT types claiming one kind string can reach these guards.
-
-func TestRegisterDocumentLowering_KindClaimedByRawRegistrar(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	tr.RegisterRawDocumentLowering(testRawRule{kind: "K"})
-	mustPanicContaining(t, "RegisterRawDocumentLowering", func() {
-		tr.RegisterDocumentLowering(testDocRule{kind: "K"})
-	})
-}
-
-func TestRegisterRawDocumentLowering_KindClaimedByDocRegistrar(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	tr.RegisterDocumentLowering(testDocRule{kind: "K"})
-	mustPanicContaining(t, "RegisterDocumentLowering", func() {
-		tr.RegisterRawDocumentLowering(testRawRule{kind: "K"})
-	})
-}
-
-// TestRegisterDocumentLowering_RejectsEmptyKind and
-// TestRegisterRawDocumentLowering_RejectsEmptyKind are the regression tests for the
-// Codex review finding F7: a DocumentLoweringRule/RawDocumentLoweringRule
+// TestRegisterDocumentLowering_RejectsEmptyKind is the regression test for the
+// Codex review finding F7: a DocumentLoweringRule
 // implementation with a bug returning "" from Kind() was accepted at registration,
 // which then let ParseWithExtraTypes accept a document with an entirely missing
 // `kind` field and dispatch it to that rule — replacing the caller's canonical
@@ -691,24 +650,10 @@ func TestRegisterDocumentLowering_RejectsEmptyKind(t *testing.T) {
 	})
 }
 
-func TestRegisterRawDocumentLowering_RejectsEmptyKind(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	mustPanicContaining(t, "empty kind", func() {
-		tr.RegisterRawDocumentLowering(testRawRule{kind: ""})
-	})
-}
-
 func TestRegisterDocumentLowering_RejectsTerminalKind(t *testing.T) {
 	tr := NewTransformer(nil, nil)
 	mustPanicContaining(t, "terminal kind", func() {
 		tr.RegisterDocumentLowering(testDocRule{kind: terminalDocumentKind})
-	})
-}
-
-func TestRegisterRawDocumentLowering_RejectsTerminalKind(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	mustPanicContaining(t, "terminal kind", func() {
-		tr.RegisterRawDocumentLowering(testRawRule{kind: terminalDocumentKind})
 	})
 }
 
@@ -720,18 +665,10 @@ func TestRegisterDocumentLowering_RejectsDuplicateKind(t *testing.T) {
 	})
 }
 
-func TestRegisterRawDocumentLowering_RejectsDuplicateKind(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	tr.RegisterRawDocumentLowering(testRawRule{kind: "K"})
-	mustPanicContaining(t, "already registered for kind K", func() {
-		tr.RegisterRawDocumentLowering(testRawRule{kind: "K"})
-	})
-}
-
 // TestRegisterComponentLowering_RejectsEmptyType,
 // TestRegisterTraitLowering_RejectsEmptyType and
 // TestRegisterPolicyLowering_RejectsEmptyType are the round-9 Codex regression tests:
-// RegisterDocumentLowering/RegisterRawDocumentLowering already reject a rule whose
+// RegisterDocumentLowering already rejects a rule whose
 // Kind() returns "" (TestRegisterDocumentLowering_RejectsEmptyKind above, Codex
 // finding F7), but the three component/trait/policy-position registrars had no
 // equivalent guard — a buggy rule returning "" from ComponentType()/TraitType()/
@@ -755,25 +692,6 @@ func TestRegisterPolicyLowering_RejectsEmptyType(t *testing.T) {
 	mustPanicContaining(t, "empty Policy Kind", func() {
 		tr.RegisterPolicyLowering(extraTypesPolicyRule{typeName: ""})
 	})
-}
-
-// TestLowerableTypes_ExcludesRawRegisteredKinds proves the other half of the mutual
-// exclusion: a raw-registered kind has no LowerableTypes entry, so ParseWithExtraTypes
-// can never be pointed at it and the in-transform parse gate cannot admit it.
-func TestLowerableTypes_ExcludesRawRegisteredKinds(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	tr.RegisterRawDocumentLowering(testRawRule{kind: "WebApplication"})
-	tr.RegisterDocumentLowering(testDocRule{kind: "OrderedApplication"})
-
-	lt := tr.LowerableTypes()
-	if len(lt.Kinds) != 1 || lt.Kinds[0] != "OrderedApplication" {
-		t.Fatalf("LowerableTypes().Kinds = %v, want exactly [OrderedApplication]", lt.Kinds)
-	}
-	for _, k := range lt.Kinds {
-		if k == "WebApplication" {
-			t.Fatal("a raw-registered kind must never appear in LowerableTypes")
-		}
-	}
 }
 
 // --- C2c: the shared fixpoint ----------------------------------------------
@@ -1503,7 +1421,7 @@ func (r malformedNestedComponentDocRule) LowerDocument(doc *Application, lctx Lo
 }
 
 // TestLower_DocumentRuleEmission_ValidatesNestedComponentSchema is the round-9 Codex
-// regression test (lowering.go:710): a DocumentLoweringRule/RawDocumentLoweringRule
+// regression test (lowering.go:710): a DocumentLoweringRule
 // hands back a whole *Application, and until this fix nothing ever validated its
 // nested components/traits/policies against their own handler's PropertySchema —
 // validatePositionResult only checks arity, and validateSettled (post-fixpoint) only
@@ -1705,7 +1623,7 @@ func TestLoweringRuleIdentity_TypeNameCarriesTheVersion(t *testing.T) {
 // own push, at commit cd20257 — a third review trigger beyond "open"/"mark ready"):
 // loweringRuleIdentity's "@<version>" suffix is computed once and stamped onto
 // Origin.Rule, but every LoweringStep{Rule: ...} construction site (document,
-// component, trait, policy, raw-document) independently rebuilt "<label>/<type>" by
+// component, trait, policy) independently rebuilt "<label>/<type>" by
 // hand instead of reusing that computed identity — so a versioned rule's error-chain
 // diagnostics (LoweringError.Chain) silently dropped the contract version Origin.Rule
 // itself advertises, and the two provenance surfaces disagreed. Forces a

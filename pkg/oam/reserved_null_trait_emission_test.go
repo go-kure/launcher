@@ -1,7 +1,6 @@
 package oam
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -171,54 +170,6 @@ func TestTransform_ReservedNullInMapSharedWithAuthoredTraitIsRejected(t *testing
 	}
 	_, err := tr.Transform(app, TransformContext{})
 	expectReservedNullRefusedIn(t, err, `trait "reserved-trait" on component "web" in document "myapp" (kind "Application"): properties:`)
-}
-
-// rawSharedMapRule writes one open-sink carrying a reserved-trait, both on the given
-// properties map. LowerRaws validates the component and leaves the trait to
-// Transform.
-type rawSharedMapRule struct{ rawReservedSinkRule }
-
-func (r rawSharedMapRule) LowerDocument(doc any, _ LoweringContext) (LoweringResult, error) {
-	src := doc.(*testRawDoc)
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: src.Metadata.Name + "-lowered"},
-		Spec: ApplicationSpec{Components: []Component{{
-			Name:       "web",
-			Type:       "open-sink",
-			Properties: r.props,
-			Traits:     []Trait{{Type: "reserved-trait", Properties: r.props}},
-		}}},
-	}}}, nil
-}
-
-// TestLowerRaws_RawRuleReservedNullInMapSharedWithComponentReachesTransform: a raw
-// rule's trait is checked for reserved keys by Transform, so LowerRaws must hand it
-// over as written. Validating the open-sink strips the null from its properties map,
-// and that must not reach the trait sharing it.
-func TestLowerRaws_RawRuleReservedNullInMapSharedWithComponentReachesTransform(t *testing.T) {
-	tr := reservedTraitTransformer()
-	tr.RegisterComponent("open-sink", openSinkHandler{})
-	tr.RegisterRawDocumentLowering(rawSharedMapRule{rawReservedSinkRule{props: authoredReservedNull()}})
-
-	out, err := tr.LowerRaws([]json.RawMessage{rawWebApplication("shop")}, TransformContext{})
-	if err != nil {
-		t.Fatalf("LowerRaws: %v", err)
-	}
-	if len(out) != 1 {
-		t.Fatalf("expected 1 output document, got %d", len(out))
-	}
-	// The parser knows the built-in Component Kinds and the lowerable ones; open-sink
-	// is a test handler, so it is passed the way a consumer passes its own.
-	lowerable := tr.LowerableTypes()
-	lowerable.ComponentTypes = append(lowerable.ComponentTypes, "open-sink")
-	app, err := ParseWithExtraTypes(out[0], []string{"reserved-trait"}, lowerable)
-	if err != nil {
-		t.Fatalf("LowerRaws output does not parse: %v\n%s", err, out[0])
-	}
-	_, err = tr.Transform(app, TransformContext{Namespace: "default"})
-	expectReservedNullRefusedIn(t, err, `component "web" trait "reserved-trait"`)
 }
 
 // --- A null shared with an element whose type does not reserve the key ----------
@@ -488,49 +439,6 @@ func TestCopyPropertyMap_KeepsShape(t *testing.T) {
 	if a, b := c["a"].([]any), c["b"].([]any); &a[0] != &copied[0] || &b[0] != &copied[0] {
 		t.Error("expected a slice reached three times to be copied once")
 	}
-}
-
-// rawSharedMapComponentsRule writes an open-sink and a trait-emitting component on
-// the given properties map. LowerRaws validates both, the open-sink first.
-type rawSharedMapComponentsRule struct{ rawReservedSinkRule }
-
-func (r rawSharedMapComponentsRule) LowerDocument(doc any, _ LoweringContext) (LoweringResult, error) {
-	src := doc.(*testRawDoc)
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: src.Metadata.Name + "-lowered"},
-		Spec: ApplicationSpec{Components: []Component{
-			{Name: "open", Type: "open-sink", Properties: r.props},
-			{Name: "web", Type: "trait-emitting", Properties: r.props},
-		}},
-	}}}, nil
-}
-
-// TestLowerRaws_RawRuleReservedNullInMapSharedAcrossComponentsReachesTransform: the
-// trait-emitting component must reach Transform with its null, where its rule copies
-// it into a reserved-trait.
-func TestLowerRaws_RawRuleReservedNullInMapSharedAcrossComponentsReachesTransform(t *testing.T) {
-	tr := reservedTraitTransformer()
-	tr.RegisterComponent("open-sink", openSinkHandler{})
-	tr.RegisterComponentLowering(traitEmittingComponentRule{})
-	tr.RegisterRawDocumentLowering(rawSharedMapComponentsRule{rawReservedSinkRule{props: authoredReservedNull()}})
-
-	out, err := tr.LowerRaws([]json.RawMessage{rawWebApplication("shop")}, TransformContext{})
-	if err != nil {
-		t.Fatalf("LowerRaws: %v", err)
-	}
-	if len(out) != 1 {
-		t.Fatalf("expected 1 output document, got %d", len(out))
-	}
-	lowerable := tr.LowerableTypes()
-	lowerable.ComponentTypes = append(lowerable.ComponentTypes, "open-sink")
-	app, err := ParseWithExtraTypes(out[0], []string{"reserved-trait"}, lowerable)
-	if err != nil {
-		t.Fatalf("LowerRaws output does not parse: %v\n%s", err, out[0])
-	}
-	_, err = tr.Transform(app, TransformContext{Namespace: "default"})
-	expectReservedNullRefusedIn(t, err, `trait "reserved-trait" of component "web" emitted by rule component/trait-emitting:`)
 }
 
 // TestTransform_AuthoredReservedTraitConsumedByComponentRuleIsRejected: the check at

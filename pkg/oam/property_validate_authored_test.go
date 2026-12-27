@@ -3,8 +3,6 @@ package oam
 import (
 	"strings"
 	"testing"
-
-	"github.com/go-kure/kure/pkg/stack"
 )
 
 // authoredApp builds a one-component Application around the supplied properties and
@@ -273,17 +271,6 @@ func TestValidateAuthoredProperties_WritesNormalizedValuesBack(t *testing.T) {
 		t.Errorf("the caller's env = %T, want the typed slice it passed in", props["env"])
 	}
 }
-
-// sharedSchemaTrait returns the SAME schema map on every call, the way a handler
-// caching or returning a package-level map would.
-type sharedSchemaTrait struct {
-	typ    string
-	schema map[string]PropertySchema
-}
-
-func (h sharedSchemaTrait) CanHandle(t string) bool                               { return t == h.typ }
-func (h sharedSchemaTrait) Apply(*Trait, *stack.Application, *stack.Bundle) error { return nil }
-func (h sharedSchemaTrait) PropertySchema() map[string]PropertySchema             { return h.schema }
 
 // The engine reads no property off a trait of its own, so `scope` is a key like
 // any other: a trait whose handler or rule declares a schema without it refuses it

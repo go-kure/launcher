@@ -628,10 +628,7 @@ func TestLoweringPurity_RulesAreDeterministic(t *testing.T) {
 // TestLoweringPurity_CoversEveryRule fails when a component, trait, document or
 // policy rule is registered on the built-in transformer that the checks above do
 // not run, and when a registered component or trait rule has no fixture to run
-// it on. A raw-document rule cannot be seen from here: LowerableTypes leaves
-// those out by design and no accessor lists them, so none is registered by
-// NewBuiltinTransformer today (build.go) and a future one has to join this check
-// by hand.
+// it on.
 func TestLoweringPurity_CoversEveryRule(t *testing.T) {
 	lt := NewBuiltinTransformer().LowerableTypes()
 	if len(lt.Kinds) != 0 || len(lt.PolicyTypes) != 0 {

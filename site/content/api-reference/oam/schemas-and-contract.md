@@ -714,8 +714,7 @@ authored component or trait of that Kind into one warning through the Transforme
 warning handler (`SetWarningHandler`), in document order: `component "<name>": Component Kind
 <t> is deprecated[: <DeprecationMessage>]`, or `Trait Kind <t>` after the same component
 name for a trait. Both
-`Transform` and `TransformWithPolicy` warn; `LowerRaws` does not, because its output
-re-enters `Transform` as authored and warns there. The check reads the authored
+`Transform` and `TransformWithPolicy` warn. The check reads the authored
 document before lowering, so a component a rule synthesizes never warns. A
 deprecation is never an error and never changes the output. `PlatformNeeds` is
 collected into `PolicyResult.PlatformNeeds`, a report that never changes the output
@@ -846,8 +845,7 @@ that does neither reports `postgresql.cnpg.io` only. A trait handler answers per
 the optional `TraitPlatformNeeds` (`PlatformNeedsForTrait(trait Trait) []PlatformNeed`), as the
 `secret` trait does: it adds `external-secrets.io` only where it writes an `ExternalSecret`. It
 is a
-report (see [Transform and lowering](transform-and-lowering.md)): nothing enforced, nil when nothing declared a need, and not produced by
-`LowerRaws`, which returns no result. The report reads the components of the lowered
+report (see [Transform and lowering](transform-and-lowering.md)): nothing enforced, nil when nothing declared a need. The report reads the components of the lowered
 document and their traits: a component a trait lowering rule emits is in it, and a
 sub-application a trait adds after lowering is not, though the trait that added it is
 read. No CloudNativePG kind is added that way. **Library addition**: `ContractMetadata` and `PolicyResult`
@@ -886,12 +884,11 @@ the policies it emits. A type it only forwards from its input is not a target, a
 document kinds are not listed.
 
 `Transformer.Seal()` checks every registered rule that declares targets, of any
-kind (document, raw document, component, trait, policy): each declared type must be
+kind (document, component, trait, policy): each declared type must be
 registered at its position, as a handler or as another lowering rule. The check
 cannot run at registration, because a rule and the handlers of its targets are
 registered in any order. `Transform` and `TransformWithPolicy` call `Seal` first, so
-an incomplete registry is refused whether or not the document uses the rule;
-`LowerRaws` does not, because it dispatches no handler. A caller that has finished
+an incomplete registry is refused whether or not the document uses the rule. A caller that has finished
 registering may call `Seal` itself to learn of a gap before it has a document. The
 error names each rule and the type it is missing, sorted:
 

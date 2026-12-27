@@ -47,9 +47,8 @@ type PolicyResult struct {
 	// the trait that added it is read.
 	// Nothing is enforced: no build fails
 	// because a need is unmet, and the ClusterProfile is not consulted. Nil when
-	// nothing declared a need, which does not mean the application needs none. A
-	// RawDocumentLoweringRule's output, under LowerRaws, returns no result and is
-	// not reported (go-kure/launcher#1611).
+	// nothing declared a need, which does not mean the application needs none
+	// (go-kure/launcher#1611).
 	PlatformNeeds []string
 	// Classes lists each class launcher chose from TransformContext.Classes, in
 	// the order it chose them: for a class alias or a class name a document

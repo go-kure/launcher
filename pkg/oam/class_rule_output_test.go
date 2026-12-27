@@ -1,7 +1,6 @@
 package oam
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 
@@ -71,30 +70,6 @@ func TestClass_RuleBuiltClaimTakesTheDefaultClass(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("Classes = %+v, want the default reported for the rule-built claim", res.Classes)
-	}
-}
-
-// namingRawRule hands a trait a StorageClass name, which a document cannot hold.
-type namingRawRule struct{}
-
-func (namingRawRule) Kind() string                         { return "Naming" }
-func (namingRawRule) DecodeDocument(_ []byte) (any, error) { return struct{}{}, nil }
-func (namingRawRule) LowerDocument(_ any, _ LoweringContext) (LoweringResult, error) {
-	trait := Trait{Type: "claim"}
-	trait.SetStorageClassName("hand-picked")
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion, Kind: terminalDocumentKind, Metadata: Metadata{Name: "out"},
-		Spec: ApplicationSpec{Components: []Component{{Name: "w", Type: "widget", Traits: []Trait{trait}}}},
-	}}}, nil
-}
-
-func TestClass_RawRuleCannotCarryAStorageClassName(t *testing.T) {
-	tr := NewTransformer(map[string]ComponentHandler{}, map[string]TraitHandler{})
-	tr.RegisterRawDocumentLowering(namingRawRule{})
-	raw := []byte(`{"apiVersion":"` + SupportedAPIVersion + `","kind":"Naming","metadata":{"name":"in"}}`)
-	_, err := tr.LowerRaws([]json.RawMessage{raw}, TransformContext{})
-	if err == nil || !strings.Contains(err.Error(), "SetStorageClassName") {
-		t.Fatalf("err = %v, want a refusal naming SetStorageClassName", err)
 	}
 }
 

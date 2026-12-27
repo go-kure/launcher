@@ -1,7 +1,6 @@
 package oam
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -9,26 +8,18 @@ import (
 
 // TestModelBuildTimeout_EveryEntryRefusesANegativeValue: a negative limit is refused by each public
 // entry that takes a TransformContext and starts a build of its own, so it never reads as the default
-// (go-kure/launcher#1663). A transformer with no rules makes the raw pass return early on any other
-// input, so the refusal is shown to come before that return.
+// (go-kure/launcher#1663).
 func TestModelBuildTimeout_EveryEntryRefusesANegativeValue(t *testing.T) {
-	ctx := TransformContext{ModelBuildTimeout: -time.Second}
 	tr := NewTransformer(nil, nil)
+	app := &Application{APIVersion: SupportedAPIVersion, Kind: "Application", Metadata: Metadata{Name: "shop"}}
 
-	_, err := tr.LowerRaws([]json.RawMessage{json.RawMessage(`{}`)}, ctx)
-	wantNegativeRefusal(t, "LowerRaws", err)
-
-	_, _, err = tr.LowerRawsWithSteps(nil, ctx)
-	wantNegativeRefusal(t, "LowerRawsWithSteps", err)
-
-	_, err = tr.Transform(&Application{APIVersion: SupportedAPIVersion, Kind: "Application", Metadata: Metadata{Name: "shop"}}, ctx)
+	_, err := tr.Transform(app, TransformContext{ModelBuildTimeout: -time.Second})
 	wantNegativeRefusal(t, "Transform", err)
 
-	// Zero and a positive value are accepted: the raw pass has nothing to do, so it passes the input through.
-	raws := []json.RawMessage{json.RawMessage(`{}`)}
+	// Zero and a positive value are accepted.
 	for _, ok := range []time.Duration{0, time.Hour} {
-		if _, err := tr.LowerRaws(raws, TransformContext{ModelBuildTimeout: ok}); err != nil {
-			t.Errorf("LowerRaws with a limit of %s: %v", ok, err)
+		if _, err := tr.Transform(app, TransformContext{ModelBuildTimeout: ok}); err != nil {
+			t.Errorf("Transform with a limit of %s: %v", ok, err)
 		}
 	}
 }

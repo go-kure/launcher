@@ -6,7 +6,7 @@ D1–D7). The mechanics below were first proven on a throwaway spike branch
 what running code found against each decision there. The production implementation
 this document now describes is on `main`. It first shipped on the branch
 `feat/oam-lowering-engine` (draft PR go-kure/launcher#274), and `kurel build` runs it today:
-`pkg/oam/lowering.go`, `pkg/oam/lowering_raw.go`, the `PlatformReserved` enforcement, and
+`pkg/oam/lowering.go`, the `PlatformReserved` enforcement, and
 `expose` as a registered `TraitLoweringRule` are real code, not spike-only prototypes.
 Where a spike-time
 question was left open, the section below states how it was actually resolved, with a
@@ -51,8 +51,7 @@ same authored document, adopts the element already emitted, while a different id
 same identity from another authored document (settled documents are transformed one at a
 time, so it would lack the element), or a name first taken by a plain `Reserve` / `Name`,
 still collides; errors carry only a digest of each identity. The engine sees a
-cross-document claim only where one allocator spans documents: `LowerRaws` shares one
-across its raw inputs for round-0 raw-rule claims, but in-transform rules run inside each
+cross-document claim only where one allocator spans documents: rules run inside each
 document's own `Transform` with a fresh allocator, so a name they generate is never compared
 across documents; a caller transforming several documents passes their generated objects to
 `CheckCrossDocumentCollisions` (`cross_document_collisions.go`), which reports every object
@@ -102,20 +101,10 @@ A forwarded trait also keeps the index it had in the slice the rule was handed
 forwarded ones in its output: the origin it is given afterwards still names its
 authored `traits[]` slot. The trait itself stays unstamped.
 
-Document-level 1→N (one authored document lowering into several) ships only at the
-**raw** entry point today: `testRawRule` (`pkg/oam/lowering_raw_test.go`) emits
-`n` sibling `Application` documents from one raw document when its `emit` field is set,
-proving `LoweringResult.Documents` with more than one entry round-trips through the
-raw round (`lowerRawRound`, `lowering_raw.go`) correctly — each sibling gets its own
-generated name via the shared `NameAllocator`, and the `slot`-keyed splice
-(`LowerRaws`'s `bySlot` map, `lowering_raw.go`) puts every emitted document back at its raw input's
-position. This is proven with a test-only rule, not a shipped built-in — no concrete
-production rule in this repo emits more than one document yet. The in-transform
-document position (`DocumentLoweringRule`) is exercised for 1→1 renaming
-(`testDocRule`, `lowering_test.go`) but not for 1→N on this branch; see
-"Document-level splitting fragments cluster-wide passes" under Frictions below for what
-still blocks a real multi-cluster-output rule, and `TransformAll` under "What this does
-not resolve" for the still-unshipped API that would consume such a split.
+A `DocumentLoweringRule` may return more than one document, but `Transform` refuses an
+authored document that settles as more than one: no shipped API turns several documents
+into several clusters (see "Document-level splitting fragments cluster-wide passes" under
+Frictions below, and `TransformAll` under "What this does not resolve").
 
 ## D3 — platform-reserved precedence
 
@@ -252,8 +241,6 @@ random-number entry points (a denylist of the common ones, not a proof) in
 `pkg/oam/builtin/components`, `pkg/oam/builtin/traits` and `pkg/oam/lowering*.go` only. `manifestsource.go`, which fetches a manifest URL for the
 terminal `manifests` and `crd` handlers and is called by no lowering rule, is the one
 exempt file. A rule registered outside this repository is not covered by either check.
-A raw-document rule escapes the coverage test, because no accessor lists those, but the
-lint rule still covers one that lives in the scoped paths.
 
 ## D7 — recursion bound and provenance-first errors
 
@@ -276,8 +263,8 @@ hands a context in `TransformContext.Cancellation` (go-kure/launcher#1559). The 
 - The call returns no result, and an error that matches the context's own under `errors.Is`. It is
   never a `LoweringError`, a violation or a policy refusal; what the step under way reported stays
   as text.
-- The engine looks at the context between rounds, and between the components, policies and raw
-  documents of a round. A rule's own work is not interrupted; a rule that can take long reads
+- The engine looks at the context between rounds, and between the components, and policies of a
+  round. A rule's own work is not interrupted; a rule that can take long reads
   `LoweringContext.Cancellation`.
 - The context is no input of the information closure (D5): a rule may not build from it. It only
   says when to give up.
@@ -297,9 +284,7 @@ recorded here as *resolved* rather than *open*.
    rule producing more than one output document has no shipped API to turn those
    multiple documents into multiple `*stack.Cluster`s in the first place — see
    `TransformAll` under "What this does not resolve" below — so this friction has not
-   yet been exercised against real multi-cluster output, only against the raw entry
-   point's `testRawRule` fixture (D2 above), whose siblings are deliberately
-   **disjoint** and never reach a cluster-wide pass. This stays open: no fix was
+   yet been exercised against real multi-cluster output. This stays open: no fix was
    attempted, since no consumer of split output exists yet to design against.
 2. **Moving `expose` out of `traitHandlers` (resolved).** Code that looked a trait type up
    only in `t.traitHandlers` stopped seeing `expose` once `ExposeRule` replaced its handler.
@@ -367,165 +352,14 @@ a webservice's Service on a port that Service does not expose no longer opens th
 port on the webservice's pods; the route was already broken. A parse refusal carries
 the lowering engine's prefix, as on `worker`.
 
-## Entry-point contract: in-transform and raw-document
+## Entry point
 
-The engine mechanics above (D1–D7) were first proven for documents that already
-unmarshal into the base `Application`/`ApplicationSpec` shape, entered from inside the
-existing transform pipeline. Follow-on integration work against a real downstream
-parser surfaced a case that first pass did not cover, and it changes what "the engine"
-has to be reachable from. This section specifies both entry points the shipped API
-exposes.
-
-### The finding
-
-A consumer embedding this engine does not necessarily hand it an already-decoded
-`Application`. A consumer's own parser may gate on `kind`/`apiVersion` *before* any
-transform runs, rejecting a higher-level kind outright — a document the engine was
-meant to lower never reaches a transform call at all, because it never survives the
-consumer's own parse step. Separately, a consumer may parse the same raw document bytes
-independently at several call sites in its own codebase (validation, export, one or
-more command entry points, pre-generation passes, …), not through one funnel — so an
-insertion point reachable from only one of those sites still leaves the others exposed
-to the same rejection. A production lowering engine therefore has to be reachable
-directly from raw, undecoded document bytes, ahead of a consumer's own parsing, not
-only from a point downstream of it.
-
-This matters only for a **whole-noun higher-level kind**: a document authored under a
-`kind` and `apiVersion` of its own, carrying fields that do not fit the base
-`ApplicationSpec` shape at all, so it cannot be unmarshalled into an `Application` in
-the first place — not for a document that already fits the base shape and merely needs
-a trait/component/policy lowered out of it. The latter case is exactly what D1–D7 above
-validated and needs no new machinery.
-
-### Entry point 1 — in-transform (shipped)
-
-For a document whose authored YAML already unmarshals into the base
-`Application`/`ApplicationSpec` shape, the engine runs downstream of `Parse`, reached
-through `Transform` / `TransformWithPolicy` (`pkg/oam/transform.go`). `DocumentLoweringRule`/`ComponentLoweringRule`/
-`TraitLoweringRule`/`PolicyLoweringRule` operate on a decoded `Application`, with
-`LoweringContext`, `Origin` provenance, `NameAllocator`, and the `MaxLoweringDepth`
-fixpoint bound all proven against it (D1–D7 above) and shipping on this branch. The
-document-splitting-to-multiple-clusters case (`TransformAll`) is the one piece of the
-original mechanics that is **not** implemented here — see "What this does not resolve"
-below; its absence does not affect this entry point's correctness for the
-single-document case it does handle.
-
-### Entry point 2 — raw-document (shipped)
-
-For a whole-noun higher-level kind that cannot survive the base parse, the engine is
-also reachable *before* parsing: `(*Transformer).LowerRaws` operates on undecoded
-document bytes, run once per raw document ahead of a consumer's own parse fan-out,
-producing raw bytes that a standard `Application` parse can then accept. Shipped shape
-(`pkg/oam/lowering_raw.go`, differing from the pre-implementation proposal by being a
-`*Transformer` method rather than a package function, and by taking a
-`TransformContext` — see below for why):
-
-```go
-func (t *Transformer) LowerRaws(raws []json.RawMessage, ctx TransformContext) ([]json.RawMessage, error)
-```
-
-backed by `RawDocumentLoweringRule` (`lowering.go`), analogous in spirit to
-`DocumentLoweringRule` but operating on `kind`-sniffed raw bytes rather than a decoded
-`Application` — it cannot assume the input unmarshals into any type this package
-already knows, since the whole point is that it may not. A consumer calls `LowerRaws`
-once, ahead of every one of its own parse call sites, rather than calling it per site;
-a document it rewrites then flows through the ordinary parse path and, if applicable,
-into entry point 1 above unchanged.
-
-`LowerRawsWithSteps` is the same call returning the successful lowering's steps as well
-(go-kure/launcher#390): one `LoweringStep` per claimed input, in input order, naming the
-rule identity, the authored document and the documents it emitted. It exists because the
-per-element origin is unexported and does not survive the bytes `LowerRaws` returns, so on
-success a caller could not otherwise attribute an emitted document to its rule; on failure
-the same steps already arrive as a `LoweringError`'s `Chain`.
-
-**Raw-rule contract: a raw rule rewrites authored input; it does not lower.**
-`LowerRaws` runs each claimed document's raw rule for round 0 only and seals nothing
-(go-kure/launcher#357). What the rule emits is returned as ordinary `Application`
-bytes that re-enter the consumer's parse and `Transform` exactly as if a person had
-authored them: every in-transform rule (document, component, trait, policy) runs there,
-under the one `MaxLoweringDepth` budget of that `Transform` call, where the Cluster Profile's
-classes are resolved for every trait the output carries. The effective depth
-of a raw-entered document is therefore one raw round plus the `Transform` budget. A raw
-rule must emit what a person would write — an `expose` trait with only its hostnames,
-for example — and must not copy platform values into its output: a value in a
-`PlatformReserved` field is authored input to `Transform`, which rejects it with
-`ErrPlatformReserved`. The shape of a trait the rule writes is checked by neither
-`LowerRaws` nor `Transform`, which enforces only its platform-reserved keys: as for
-any authored document, the consumer runs `ValidateAuthoredProperties` on each parsed
-output document, before `Transform`, and `Transform`s the
-document that call returns (a validated copy; the validator never edits its argument).
-Before go-kure/launcher#357,
-`LowerRaws` ran the whole fixpoint itself and sealed the traits it produced, but the
-seal is an unexported field that the caller's `yaml.Marshal` → parse round-trip drops,
-so `Transform` re-rendered those traits as authored anyway; running round 0 only makes
-the behaviour match what the round-trip already did. Sealing also schema-checked each
-emitted trait, so a consumer that relied on `LowerRaws` rejecting a mistyped trait
-property must now call `ValidateAuthoredProperties` itself.
-
-### How the open questions were resolved
-
-Three questions were left open when this contract was first specified, ahead of
-implementation. All three are answered by the shipped code:
-
-- **Can `RawDocumentLoweringRule` share `LoweringContext`/`Origin`
-  provenance/`NameAllocator`/`MaxLoweringDepth` with the decoded-document rule types, or
-  does it need its own bounded fixpoint over raw bytes?** Neither, since
-  go-kure/launcher#357: a raw rule runs for round 0 only, so there is no raw fixpoint to
-  bound. `lowerRawRound` (`lowering_raw.go`) shares one `NameAllocator` across every
-  claimed document in the call (pass-through identities pre-reserved), so generated
-  names still cannot collide across siblings, and `lowerRawOnce` decodes the bytes and
-  calls the rule's `LowerDocument` exactly as `lowerDocumentOnce`'s document-rule branch
-  would. The rest of the fixpoint — `runLowering`, now reachable only from `Transform` —
-  runs when the consumer parses the output and hands it to `Transform`, with that call's
-  own `MaxLoweringDepth` budget and `LoweringContext`. A raw step appears in a
-  `LoweringError` chain as `rawdocument/<apiVersion>/<kind>`, but stamps no `Origin` on
-  its output: the round-trip through bytes would drop it. `ctx TransformContext` is
-  still passed to the raw rule, so a raw rule that reads a class through
-  `LoweringContext` sees it (unrecorded: `LowerRaws` returns no
-  `PolicyResult`); no ordinary rule runs inside `LowerRaws`, and `LowerRaws` itself reads no
-  `ClusterProfile`.
-- **Should a document a raw-document rule emits be eligible to re-enter `LowerRaws`
-  itself (a raw-to-raw fixpoint), or must it always land in base shape in one step?**
-  It must land in base shape in one step; there is no raw-to-raw re-entry.
-  `lowerRawRound` calls `lowerRawOnce` once per claimed seed and serialises what it
-  emits; nothing it emits is ever looked up in `t.rawDocLoweringRules` again. Each
-  emitted document must parse as an ordinary `Application` — `LowerRaws` checks its
-  metadata, its apiVersion group (below), and its component and policy schemas — and
-  its traits are the consumer's `ValidateAuthoredProperties` call's to check, as above.
-- **What is the exact registration and dispatch shape for `RawDocumentLoweringRule`?**
-  A lookup keyed on the sniffed `(apiVersion, kind)` pair. Registration is
-  `t.rawDocLoweringRules map[rawDocRuleKey]RawDocumentLoweringRule` (`transform.go`,
-  populated by `RegisterRawDocumentLowering` in `lowering.go`, with the same
-  duplicate/cross-registrar collision guards `RegisterDocumentLowering` has in the other
-  direction — the cross-registrar guard stays kind-wide, so one kind string is claimed by
-  at most one registrar regardless of group). A rule claims `SupportedAPIVersion` unless
-  it implements the optional `RawDocumentAPIVersioner` hook (`RawDocumentAPIVersion() string`
-  — named for the hook, not the value, so a rule's unrelated `APIVersion()` accessor cannot
-  opt it in structurally); a
-  consumer that owns its own API group implements it so `LowerRaws` claims that group's
-  documents instead of silently passing them through to the consumer's own parser, which
-  would reject them (the gap the original single-group gate left open). Dispatch decodes
-  just enough of each raw input — `apiVersion`, `kind` and `metadata.name`/`namespace`,
-  via the lenient `documentEnvelope` probe (`lowering_raw.go`) — to look up the pair; an
-  input whose pair matches no registered rule passes through byte-identical, never
-  decoded or re-serialized. Pass-through `Application` identities are pre-reserved
-  against generated child names only for API groups some rule claims (plus
-  `SupportedAPIVersion`'s group) — compared by group, not by full `group/version`, so
-  an `Application` at another version of a claimed group is still reserved; an
-  `Application` under an unclaimed group is a foreign resource, not a collidable
-  identity. Every other identity in the pass stays
-  group-blind on purpose — `rawDocKey` and the `NameAllocator` key on
-  `(namespace, [kind,] name)` — because one call yields one output slice for one
-  consumer, in which a triple names one resource whatever group it was authored under.
-  Each raw seed carries the one group its rule claims (`loweringDoc.apiVersion`); a
-  document its rule emits may carry `SupportedAPIVersion` or that group
-  (`checkLoweredAPIVersion`), and a rule emitting into any other group — unclaimed, or
-  claimed by a different rule — fails with a `LoweringError` against the authored
-  document, whose chain names the raw step as `rawdocument/<apiVersion>/<kind>`. The in-transform path
-  is unaffected: it gates on `SupportedAPIVersion` before any rule runs, never consults
-  this registry, and its seed carries no allowed group, so a `DocumentLoweringRule`
-  emitting a raw-claimed group during `Transform` is rejected exactly as before.
+The engine runs inside `Transform` / `TransformWithPolicy` (`pkg/oam/transform.go`),
+downstream of `Parse`, on a decoded `Application`. `DocumentLoweringRule`,
+`ComponentLoweringRule`, `TraitLoweringRule` and `PolicyLoweringRule` operate on it with
+`LoweringContext`, `Origin` provenance, `NameAllocator` and the `MaxLoweringDepth`
+fixpoint bound (D1–D7 above). There is no entry point on undecoded bytes: a document
+must unmarshal into the `Application`/`ApplicationSpec` shape.
 
 ## Where a lowering rule places each object
 
@@ -612,19 +446,12 @@ ConfigMap, and an unchanged `helm` values ConfigMap.
   cannot express a document splitting into two, and no equivalent multi-cluster API
   exists in `pkg/oam/transform.go` today. Whether the lowering engine's
   document-splitting support ever needs a production `TransformAll` (or some other
-  shape) is still undecided and unimplemented; D2's 1→N proof above rests on the raw
-  entry point's `testRawRule` fixture alone (test-only), not on a shipped mechanism for
-  consuming split output.
-- Document-level 1→N is, correspondingly, only proven for **disjoint** output documents
-  (Friction #1 above, still open) — no rule shipped or tested here produces documents
-  whose outputs need to share a cluster-wide pass (netpol synthesis, source dedup).
-- No `WebApplication`-style higher-level-kind builtin ships in this repo. The
-  entry-point contract above specifies, and the shipped code implements, the mechanism
-  (`LowerRaws`/`RawDocumentLoweringRule`); it does not include a concrete production
-  rule built on top of it, and it does not design how any particular downstream
-  consumer wires its own parse fan-out through entry point 2 — that remains a
-  consumer-side integration decision, out of scope for this library.
+  shape) is still undecided and unimplemented; No shipped mechanism consumes split
+  output.
+- Document-level 1→N is, correspondingly, not exercised against a cluster-wide pass (netpol
+  synthesis, source dedup; Friction #1 above, still open).
+- No `WebApplication`-style higher-level-kind builtin ships in this repo.
 - The static type allowlists (`LowerableTypes`, `validComponentTypes`, etc.) were
   proven necessary but whether they should become a real type-registry document is
   still undecided — unchanged from the original design doc, and extends to whatever
-  raw-`kind` registry a future higher-level-kind rule ends up needing.
+  `kind` registry a future higher-level-kind rule ends up needing.

@@ -162,7 +162,7 @@ exit `2`, so use it only for pass/fail. See `docs/github-workflows.md` § Which 
   `featuregate_check.go`, `in_document_collisions.go`, `controller_claims.go`,
   `reserved_metadata.go`, `rendered_reserved.go`, `object_kind_policy.go`,
   `component_ownership.go`, `component_label_check.go`, `component_label_mariadb.go`,
-  `component_label_vm.go`, `lowering_raw.go`, `transform.go`,
+  `component_label_vm.go`, `transform.go`,
   `typeid.go`, `typeid_transformer.go`, `naming.go`, `naming_lowering.go`,
   `netpol_synthesis.go`, `netpol_metrics.go`, `object_metadata.go`, `object_name.go`, `part_selector.go`,
   `featuregates.go`, `service_name_gate.go`, `ordering.go`, `flux_namespace_inputs.go`,

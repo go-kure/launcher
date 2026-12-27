@@ -1,7 +1,6 @@
 package oam
 
 import (
-	"encoding/json"
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack"
@@ -20,9 +19,9 @@ func (s levelSeen) note(carrier string, lctx LoweringContext) {
 	s[carrier+" (source)"] = lctx.SourceLevel()
 }
 
-// seenComponentRule, seenTraitRule, seenPolicyRule, seenDocumentRule and
-// seenRawRule are rules at each position that record the level of their
-// context and emit nothing.
+// seenComponentRule, seenTraitRule, seenPolicyRule and seenDocumentRule are
+// rules at each position that record the level of their context and emit
+// nothing.
 type seenComponentRule struct{ seen levelSeen }
 
 func (seenComponentRule) ComponentType() string { return "probe" }
@@ -63,22 +62,6 @@ func (r seenDocumentRule) LowerDocument(doc *Application, lctx LoweringContext) 
 	out := *doc
 	out.Kind = terminalDocumentKind
 	return LoweringResult{Documents: []Application{out}}, nil
-}
-
-type seenRawRule struct{ seen levelSeen }
-
-func (seenRawRule) Kind() string                         { return "RawProbe" }
-func (seenRawRule) DecodeDocument(_ []byte) (any, error) { return struct{}{}, nil }
-func (r seenRawRule) LowerDocument(_ any, lctx LoweringContext) (LoweringResult, error) {
-	r.seen.note("raw document rule", lctx)
-	name, err := lctx.Namer.Name("r", "1", lctx.Origin)
-	if err != nil {
-		return LoweringResult{}, err
-	}
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion, Kind: terminalDocumentKind, Metadata: Metadata{Name: name},
-		Spec: ApplicationSpec{Components: []Component{{Name: "w", Type: "widget"}}},
-	}}}, nil
 }
 
 // seenHandler is a handler that records the level its Outputs and its
@@ -170,8 +153,7 @@ func (p bothLevelsPolicy) SourceReferenceLevel() ImageReferenceLevel { return p.
 
 // TestImageLevel_ReachesEveryCarrier: every context the Transformer builds
 // carries the policy's level, whichever position builds it: a component rule,
-// a trait rule, a policy rule, a document rule, a raw document rule, a
-// handler's outputs. The endpoint query asks at the loosest level, as it only
+// a trait rule, a policy rule, a document rule, a handler's outputs. The endpoint query asks at the loosest level, as it only
 // reads ports and names (go-kure/launcher#1644). A carrier that is missed reads
 // the default level, so a test that asks under `any` sees it.
 func TestImageLevel_ReachesEveryCarrier(t *testing.T) {
@@ -197,7 +179,6 @@ func TestImageLevel_ReachesEveryCarrier(t *testing.T) {
 			tr.RegisterTraitLowering(seenTraitRule{seen})
 			tr.RegisterPolicyLowering(seenPolicyRule{seen})
 			tr.RegisterDocumentLowering(seenDocumentRule{seen})
-			tr.RegisterRawDocumentLowering(seenRawRule{seen})
 
 			app := makeApp("myapp", makeComponent("web", "probe"), makeComponent("tr", "widget"))
 			app.APIVersion, app.Kind = SupportedAPIVersion, terminalDocumentKind
@@ -213,13 +194,6 @@ func TestImageLevel_ReachesEveryCarrier(t *testing.T) {
 				t.Fatalf("Transform of a document the document rule lowers: %v", err)
 			}
 
-			raw, _ := json.Marshal(map[string]any{
-				"apiVersion": SupportedAPIVersion, "kind": "RawProbe", "metadata": map[string]any{"name": "r"},
-			})
-			if _, err := tr.LowerRaws([]json.RawMessage{raw}, TransformContext{Policy: tc.policy}); err != nil {
-				t.Fatalf("LowerRaws: %v", err)
-			}
-
 			if _, err := tr.ComponentEndpoints(&Component{Name: "w", Type: "widget"}); err != nil {
 				t.Fatalf("ComponentEndpoints: %v", err)
 			}
@@ -227,7 +201,7 @@ func TestImageLevel_ReachesEveryCarrier(t *testing.T) {
 			// A provider reads the level off its context or off the component it is
 			// handed: in the outputs query of a build, of a rule and of a handler,
 			// both are the policy's level.
-			for _, carrier := range []string{"component rule", "trait rule", "policy rule", "document rule", "raw document rule", "handler outputs", "handler outputs, component", "rule outputs, component", "rule outputs, context", "class filler"} {
+			for _, carrier := range []string{"component rule", "trait rule", "policy rule", "document rule", "handler outputs", "handler outputs, component", "rule outputs, component", "rule outputs, context", "class filler"} {
 				if got, ok := seen[carrier]; !ok {
 					t.Errorf("%s was not asked", carrier)
 				} else if got != tc.want {
@@ -235,7 +209,7 @@ func TestImageLevel_ReachesEveryCarrier(t *testing.T) {
 				}
 			}
 			// The source level reaches the same contexts.
-			for _, carrier := range []string{"component rule", "trait rule", "policy rule", "document rule", "raw document rule", "handler outputs", "rule outputs, context", "class filler"} {
+			for _, carrier := range []string{"component rule", "trait rule", "policy rule", "document rule", "handler outputs", "rule outputs, context", "class filler"} {
 				if got, ok := seen[carrier+" (source)"]; !ok {
 					t.Errorf("%s was not asked", carrier)
 				} else if got != tc.wantSource {

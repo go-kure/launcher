@@ -26,8 +26,7 @@ Implementation, history and tests of the sections on the reference page
 ## Lowering
 
 - **History:**
-  - go-kure/launcher#626 (a component or policy is checked on its own copy of its properties in `LowerRaws`, so checking it cannot strip a reserved `null` from a trait or another element that shares its map before `Transform` sees it).
-  - go-kure/launcher#357 (`LowerRaws` schema-checked emitted traits itself; it does not any more, so a caller that relied on that adds the `ValidateAuthoredProperties` call).
+  - go-kure/launcher#626 (a component or policy a rule emits is checked on its own copy of its properties, so checking it cannot strip a reserved `null` from a trait or another element that shares its map).
   - go-kure/launcher#1338 (both checks return the refusal as a `*oam.GeneratedObjectCollisionError`, with the text unchanged; for that error `errors.Is(err, oam.ErrGeneratedObjectCollision)` is true, also behind a prefix a caller adds, and `errors.As` finds the error and tells which objects collide and who produces each, without parsing the text).
   - go-kure/launcher#646 (a component and another component's trait, two components, or two traits can each generate the same object, and both pass `Transform`).
   - go-kure/launcher#757 (one component's own traits, or a trait and an application the component generates itself, rendering one object; two traits of one component whose sub-applications share a name read as `2 sub-applications "dup" of component "web"`, a trait named after its own component and that component as `2 applications "web" of component "web"`).

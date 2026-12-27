@@ -737,7 +737,7 @@ decorator put on after `Transform` compared it. After an error, generate from no
 
 A caller stops a transform with a context in `TransformContext.Cancellation`
 (go-kure/launcher#1559). It holds for `Transform`, `TransformWithPolicy`,
-`TransformWithProvenance`, `RoutedBackends`, `LowerRaws` and `LowerRawsWithSteps`. Nil, the
+`TransformWithProvenance` and `RoutedBackends`. Nil, the
 default, is `context.Background`: nothing can stop the call, and it builds what it built before.
 
 Where the call finds the context done, it returns no result and an error that matches the context's

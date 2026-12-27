@@ -90,8 +90,7 @@ func ParseWithExtraTraitTypes(data []byte, extraTraitTypes []string) (*Applicati
 // The channel is strictly additive and per position: with an empty LowerableTypes this
 // is ParseWithExtraTraitTypes exactly, and a name claimed for one position never
 // widens another. Decoding is unchanged — still strict, KnownFields(true) — so a kind
-// whose authored fields do not fit ApplicationSpec cannot be admitted here at all; it
-// belongs to the raw entry point instead (RawDocumentLoweringRule, lowering_raw.go).
+// whose authored fields do not fit ApplicationSpec cannot be admitted here at all.
 func ParseWithExtraTypes(data []byte, extraTraitTypes []string, lowerable LowerableTypes) (*Application, error) {
 	var app Application
 

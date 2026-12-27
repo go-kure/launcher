@@ -16,7 +16,7 @@ type loweredName struct {
 	group, kind, name string
 	// namespace is the authored document's (Origin.Namespace), which is not the
 	// namespace the object lands in: it holds apart the names of two documents
-	// lowered with one allocator (LowerRaws). A document that authors none is
+	// lowered with one allocator. A document that authors none is
 	// held as one of defaultNamespace, so it is not held apart from a document
 	// that authors that namespace. It is empty for a cluster-scoped object,
 	// which no namespace holds apart.
@@ -58,8 +58,8 @@ type sharedNameKey struct {
 // The hook is asked with the document's name as it stands when the rule runs
 // (NameRequest.Application) and the enclosing component's, empty at document
 // and policy position. Only a rule the engine runs inside a transform has a
-// hook: under LowerRaws, and on a context built outside the engine, the hook is
-// not consulted and the name is the author's or the default.
+// hook: on a context built outside the engine, the hook is not consulted and the
+// name is the author's or the default.
 //
 // The name is claimed as the object it names. Each call names one object the
 // rule generates: a second call that resolves the same kind and name for a
@@ -332,9 +332,8 @@ func (l LoweringContext) lowerDefault(def string, spec NameSpec, documentOwned b
 
 // recordLowered holds a name a lowering rule resolved until the transform
 // claims it. A second resolution of one kind and name for a document of the
-// same namespace is an error naming both. Every lowered name of one transform
-// lands in one namespace; LowerRaws lowers documents of several. A
-// cluster-scoped name is one object whichever document it was resolved for.
+// same namespace is an error naming both. A cluster-scoped name is one object
+// whichever document it was resolved for.
 //
 // An equal owner is no exception, as it is none for Reserve: nothing a rule is
 // given tells two rule calls on one authored element apart, so the same owner

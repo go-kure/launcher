@@ -456,8 +456,8 @@ type nameOwner struct {
 	// for, which no component owns; empty for every other name.
 	service string
 	// document is the document a lowering rule resolved the name for, at
-	// document or policy position; empty for every other name. LowerRaws lowers
-	// several with one allocator, so the name tells two of them apart.
+	// document or policy position; empty for every other name. Where one
+	// allocator serves several documents, the name tells two of them apart.
 	document string
 	// lowered is set for a name a lowering rule resolved
 	// (LoweringContext.ResolveName), and for no other. It keeps such an owner
