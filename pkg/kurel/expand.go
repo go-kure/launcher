@@ -3,6 +3,7 @@ package kurel
 import (
 	"context"
 	stderrors "errors"
+	"maps"
 	"slices"
 	"strings"
 
@@ -23,6 +24,26 @@ type resolved struct {
 	secrets map[string]secretValue
 	// values is the merged tree, which names who wrote what is refused.
 	values *merged
+}
+
+// builtFeatures are the features of a package, the inputs of declared that have
+// enabledByDefault, by name, each with its switch and who wrote it. A source that
+// wrote another field of the group did not decide the switch.
+func builtFeatures(declared map[string]oam.PropertySchema, got *resolved) []BuiltFeature {
+	var out []BuiltFeature
+	for _, name := range slices.Sorted(maps.Keys(declared)) {
+		if declared[name].EnabledByDefault == nil {
+			continue
+		}
+		group, _ := got.inputs[name].(map[string]any)
+		on, _ := group["enabled"].(bool)
+		source := "default"
+		if written, _ := got.values.tree[name].(map[string]any); written["enabled"] != nil {
+			source = got.values.writer(name + ".enabled")
+		}
+		out = append(out, BuiltFeature{Name: name, On: on, Source: source})
+	}
+	return out
 }
 
 // CheckValues reports whether values and profile fit pkg: its input declarations

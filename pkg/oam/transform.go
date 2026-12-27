@@ -1337,8 +1337,11 @@ func (t *Transformer) transformSteps(app *Application, ctx TransformContext, hoo
 	}
 	// The Ingresses of one host name ask for one certificate where one can serve
 	// them, and the report names a path left open beside a sign-in.
+	certificates := shareCertificates(cluster, componentMap)
 	// The claims are read again here: what a route asks can follow its certificate.
-	lines := append(shareCertificates(cluster, componentMap), openPaths(namedClaims(cluster, nameInDocument(componentMap)), false)...)
+	claims = namedClaims(cluster, nameInDocument(componentMap))
+	policyResult.Hosts = routeHosts(claims)
+	lines := append(certificates, openPaths(claims, false)...)
 	for _, line := range append(patterned, lines...) {
 		if ctx.warn != nil {
 			ctx.warn(line)

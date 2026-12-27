@@ -37,7 +37,8 @@ type BuildResult struct {
 }
 
 // BuildReport says what a build decided, as data. No field is a copy of the
-// values given, but for the answer to a fact that they state. A field
+// values given, but for whether a feature is on and the answer to a fact that
+// they state. A field
 // that the package writes from an input can include that input's value: a name,
 // a secret's description, a class alias, a warning that quotes a property.
 // The When and ForEach of an entry are its expressions as the package writes
@@ -52,6 +53,9 @@ type BuildReport struct {
 	NamespaceDefaulted bool
 	// ValueSources names the values files and then the paths set, never a value.
 	ValueSources []string
+	// Features are the features of the package by name, each on or off. A
+	// model's own features are not among them.
+	Features []BuiltFeature
 	// Components are the components of the application by id, those of one
 	// forEach in list order. The objects come in their own order.
 	Components []BuiltComponent
@@ -63,10 +67,17 @@ type BuildReport struct {
 	// function and then by what they named. A question that no expression ran to,
 	// such as one behind a condition that was false, is not listed.
 	Questions []PlatformQuestion
-	// APIs are the distinct apiVersion and kind of the objects, sorted. They are
+	// Objects are the objects as they are applied, in output order: the members
+	// of a list envelope, such as a `kind: List`, and not the envelope.
+	Objects []BuiltObject
+	// APIs are the distinct apiVersion and kind of Objects, sorted. They are
 	// read from the objects, not from what the types declare they may need.
 	APIs []string
-	// Secrets are the Secrets or store keys to fill.
+	// Hosts are the host names the routes answer on, by component
+	// (oam.PolicyResult.Hosts).
+	Hosts []oam.RouteHost
+	// Secrets are the Secrets or store keys to fill, each with the components
+	// that declare it.
 	Secrets []oam.RequiredSecret
 	// UnrestartedSecrets are the Secrets whose change restarts no pod of a
 	// workload that reads them, and every `secret` trait's Secret that the build
@@ -92,6 +103,18 @@ type BuildReport struct {
 // and the list its entry of the package declares, "" for none. The value that
 // decided the condition is not part of them.
 type BuiltComponent struct{ ID, Name, Type, When, ForEach string }
+
+// BuiltFeature is a feature of the package and who decided whether it is on:
+// Source is the values file or the `--set` path that wrote its `enabled`, else
+// "default".
+type BuiltFeature struct {
+	Name   string
+	On     bool
+	Source string
+}
+
+// BuiltObject is one object as it is applied.
+type BuiltObject struct{ APIVersion, Kind, Name string }
 
 // SkippedComponent is an entry of the package that gave no component, with the
 // condition and the list it declares.
@@ -173,6 +196,7 @@ func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
 	slices.SortFunc(warnings, func(a, b Warning) int {
 		return cmp.Or(strings.Compare(a.Path, b.Path), strings.Compare(a.Text, b.Text))
 	})
+	applied := builtObjects(objects)
 	report := BuildReport{
 		PackageName:            metadata.Name,
 		PackageVersion:         metadata.Version,
@@ -181,10 +205,13 @@ func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
 		Namespace:              namespace,
 		NamespaceDefaulted:     in.Namespace == "",
 		ValueSources:           valueSources(in.Values),
+		Features:               got.features,
 		NotBuilt:               notBuilt(in.Package.Spec.Components, got.ids),
 		Classes:                result.Classes,
 		Questions:              got.questions,
-		APIs:                   apiKinds(objects),
+		Objects:                applied,
+		APIs:                   apiKinds(applied),
+		Hosts:                  result.Hosts,
 		Secrets:                result.Secrets,
 		UnrestartedSecrets:     restart.UnrestartedSecrets,
 		ReadsEachRun:           restart.ReadsEachRun,
@@ -254,11 +281,21 @@ func entryConditions(declared []model.Component, id string) SkippedComponent {
 	return out
 }
 
-func apiKinds(objects []*client.Object) []string {
+func builtObjects(objects []*client.Object) []BuiltObject {
+	var out []BuiltObject
+	for _, o := range objects {
+		for _, applied := range oam.AppliedObjects(*o) {
+			apiVersion, kind := applied.GetObjectKind().GroupVersionKind().ToAPIVersionAndKind()
+			out = append(out, BuiltObject{APIVersion: apiVersion, Kind: kind, Name: applied.GetName()})
+		}
+	}
+	return out
+}
+
+func apiKinds(objects []BuiltObject) []string {
 	var out []string
 	for _, o := range objects {
-		apiVersion, kind := (*o).GetObjectKind().GroupVersionKind().ToAPIVersionAndKind()
-		out = append(out, apiVersion+"/"+kind)
+		out = append(out, o.APIVersion+"/"+o.Kind)
 	}
 	slices.Sort(out)
 	return slices.Compact(out)

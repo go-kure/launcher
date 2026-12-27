@@ -24,7 +24,7 @@ func printReport(w io.Writer, res *libkurel.BuildResult, secrets []string) {
 	if report.NamespaceDefaulted {
 		printf(w, "namespace %q: no -n given\n", report.Namespace)
 	}
-	printSecrets(w, report.Secrets, secrets)
+	printSecrets(w, report.Secrets, secrets, false)
 	printUnrestarted(w, report.UnrestartedSecrets)
 	printFindings(w, "", report)
 	if len(res.Objects) == 0 {
@@ -49,8 +49,15 @@ func printFindings(w io.Writer, indent string, report libkurel.BuildReport) {
 
 // printSecrets writes what has to exist before the manifests are applied: the
 // keys to put in each secret store, then the Secrets to create where no store
-// is used.
-func printSecrets(w io.Writer, secrets []oam.RequiredSecret, values []string) {
+// is used. With readers, each line ends with the components that declare the
+// secret.
+func printSecrets(w io.Writer, secrets []oam.RequiredSecret, values []string, readers bool) {
+	readBy := func(s oam.RequiredSecret) string {
+		if !readers || len(s.ReadBy) == 0 {
+			return ""
+		}
+		return "   read by " + shown(strings.Join(s.ReadBy, ", "), values)
+	}
 	var stores, namespaces []string
 	for _, s := range secrets {
 		switch {
@@ -69,7 +76,7 @@ func printSecrets(w io.Writer, secrets []oam.RequiredSecret, values []string) {
 			// With a store every key needs its property there, so one the
 			// application does not require may be empty, not absent.
 			keys := keyList(s.Keys, func(k oam.RequiredSecretKey) string { return k.Property }, "may be empty")
-			printf(w, "  put %s at %s in store %s%s\n", keys, s.RemoteKey, s.Store, description(s, values))
+			printf(w, "  put %s at %s in store %s%s%s\n", keys, s.RemoteKey, s.Store, description(s, values), readBy(s))
 		}
 	}
 	for _, namespace := range namespaces {
@@ -79,7 +86,7 @@ func printSecrets(w io.Writer, secrets []oam.RequiredSecret, values []string) {
 				continue
 			}
 			keys := keyList(s.Keys, func(k oam.RequiredSecretKey) string { return k.Key }, "optional")
-			printf(w, "  %s with %s%s\n", s.SecretName, keys, description(s, values))
+			printf(w, "  %s with %s%s%s\n", s.SecretName, keys, description(s, values), readBy(s))
 		}
 	}
 }

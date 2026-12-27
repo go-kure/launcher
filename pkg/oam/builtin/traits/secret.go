@@ -185,12 +185,11 @@ func (h *SecretHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *
 	if err != nil {
 		return err
 	}
-	if first {
-		trait.AddRequiredSecret(source.required(app.Namespace))
-		if source.store != "" {
-			if err := addExternalSecret(trait, app, bundle, application, source); err != nil {
-				return err
-			}
+	// Every declaration, so that each component is listed as a reader.
+	trait.AddRequiredSecret(source.required(app.Namespace))
+	if first && source.store != "" {
+		if err := addExternalSecret(trait, app, bundle, application, source); err != nil {
+			return err
 		}
 	}
 	if len(deliveries) > 0 {

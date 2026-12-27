@@ -173,6 +173,14 @@ func AppliedSelfAndMembers(obj client.Object) []client.Object {
 	return appliedSelfAndMembers(obj)
 }
 
+// AppliedObjects returns the objects obj stands for when Kustomize and Flux
+// apply it: obj itself, or the members of a list envelope and not the envelope,
+// none for a list whose items are null. A member of an envelope can be a copy,
+// so this is for reading, not for writing.
+func AppliedObjects(obj client.Object) []client.Object {
+	return kindAppliedObjects(obj)
+}
+
 // appliedSelfAndMembers returns obj, and every object it stands for when Flux
 // applies it (appliedObjects) that is not obj itself.
 func appliedSelfAndMembers(obj client.Object) []client.Object {

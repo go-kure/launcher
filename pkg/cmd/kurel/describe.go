@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	libkurel "github.com/go-kure/launcher/pkg/kurel"
+	"github.com/go-kure/launcher/pkg/oam"
 )
 
 type describeOptions struct {
@@ -100,22 +101,24 @@ func describe(res *libkurel.BuildResult, secrets []string) string {
 	report := res.Report
 	sections := []string{
 		describeHead(report),
+		section("Features", featureRows(report.Features)),
 		section("Components", componentRows(report.Components, secrets)),
 		section("Not built", notBuiltRows(report.NotBuilt, secrets)),
 		section("Classes", classRows(report)),
 		section("Platform questions", questionRows(report.Questions, secrets)),
+		section("Hosts", hostRows(report.Hosts, secrets)),
 	}
 
 	var filled, unrestarted bytes.Buffer
-	printSecrets(&filled, report.Secrets, secrets)
+	printSecrets(&filled, report.Secrets, secrets, true)
 	printUnrestarted(&unrestarted, report.UnrestartedSecrets)
 
 	var each, objects []string
 	for _, w := range report.ReadsEachRun {
 		each = append(each, w.Kind+" "+w.Name)
 	}
-	for _, o := range res.Objects {
-		objects = append(objects, (*o).GetObjectKind().GroupVersionKind().Kind+" "+(*o).GetName())
+	for _, o := range report.Objects {
+		objects = append(objects, o.Kind+" "+shown(o.Name, secrets))
 	}
 
 	sections = append(sections,
@@ -163,6 +166,32 @@ func section(heading string, rows []string) string {
 	// A buffer takes every write.
 	_ = table.Flush()
 	return out.String()
+}
+
+// featureRows say of each feature whether it is on, and who decided it.
+func featureRows(features []libkurel.BuiltFeature) []string {
+	var rows []string
+	for _, f := range features {
+		state := "off"
+		if f.On {
+			state = "on"
+		}
+		rows = append(rows, cell(f.Name)+"\t"+state+"\t"+cell(f.Source))
+	}
+	return rows
+}
+
+// hostRows are the host names by component, one row each.
+func hostRows(hosts []oam.RouteHost, secrets []string) []string {
+	var rows []string
+	for _, h := range hosts {
+		host := "every host name"
+		if h.Host != "" {
+			host = shown(h.Host, secrets)
+		}
+		rows = append(rows, shown(h.Component, secrets)+"\t"+host)
+	}
+	return rows
 }
 
 func componentRows(components []libkurel.BuiltComponent, secrets []string) []string {
