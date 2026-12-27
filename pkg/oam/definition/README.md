@@ -28,7 +28,8 @@ be registered on several transformers and used by them at once.
 
 `Load` refuses a document with a field it does not know, a `crd` path that leaves the definition's
 directory (by `..`, an absolute path or a symlink), a digest that differs, a CRD whose `spec.scope` is neither `Namespaced` nor `Cluster`, a CRD that does not define the emitted kind in a served
-version, and a schema that is not structural. `Register` refuses a Component Kind name the transformer
+version, and a schema that is not structural. It refuses a `metadata.name`, the name the Kind is
+registered under, that holds `@`: in a type reference an `@` starts a version. `Register` refuses a Component Kind name the transformer
 already holds (the error names the declared Kind that holds it), and an identity that would take
 over a registered Kind, a handler or a lowering rule: its short name or its qualified name is the
 plain name of one, and no declared Kind claims that name. A name a declared Kind claims is not

@@ -202,6 +202,7 @@ func TestLoad_Refusals(t *testing.T) {
 			edit(t, def, "launcher.gokure.dev/v1alpha1", "launcher.gokure.dev/v1")
 		}, "apiVersion"},
 		{"no metadata.name", func(t *testing.T, def string) { edit(t, def, "  name: batch-job\n", "") }, "metadata.name"},
+		{"metadata.name that reads as a version", func(t *testing.T, def string) { edit(t, def, "  name: batch-job\n", "  name: batch-job@v1\n") }, "plain name"},
 		{"emits without a group", func(t *testing.T, def string) {
 			edit(t, def, "example.gokure.dev/v1alpha1", "v1alpha1")
 		}, "spec.emits"},
