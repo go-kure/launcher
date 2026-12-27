@@ -725,7 +725,7 @@ Ingress that launcher does not write. An Ingress that a `manifests` or `helmtemp
 carries stays as written, and a report line names the component where one of its paths reads
 differently as a pattern. The Ingress is read as the component renders it, before a trait such as
 `metadata` changes it; where its application strips a path on that host name itself, its own
-`Transform` has said so, and the call does not read its sources. It reads those of the other
+`Transform` has said so, and the call does not read its sources for that IngressClass and host name. It reads those of the other
 applications, and returns the error of one it cannot read. `Transform` gives such a component no line, and its generation returns
 the error.
 
