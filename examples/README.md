@@ -39,10 +39,13 @@ renders them through the library (`internal/tools/renderapp`).
 | 13 | [13-statefulset.yaml](13-statefulset.yaml) | statefulset, service (headless) | — | minimal |
 | 14 | [14-full-stack.yaml](14-full-stack.yaml) | webservice×3, worker, cronjob, postgresql, helm, daemonset, statefulset, service | expose (classes `public` and `internal`), certificate, external-secret, configmap, scaler | gateway-certmanager-aws |
 | 15 | [15-passthrough-minimal.yaml](15-passthrough-minimal.yaml) | passthrough (SparkApplication CRD + cluster-scoped ClusterRole) | — | minimal |
+| 16 | [16-expose-paths.yaml](16-expose-paths.yaml) | webservice×2 | expose (`path`, `stripPath`, `redirectTo`) | nginx-certmanager-vault or gateway-certmanager-aws |
 
 **Profile compatibility notes:**
 - Examples 03–04, 06, 08 and 14 also work with `gateway-certmanager-aws.yaml`
 - Examples 01, 05, 07, 09–11, 13, 15 work with any profile
+- Example 16 builds with `nginx-certmanager-vault.yaml` and `gateway-certmanager-aws.yaml`, not with `minimal.yaml`,
+  whose class names no controller that can redirect
 - Example 12 does not build with any profile, by design: it mounts a `hostPath` volume, and
   none is supplied, so the default-deny `NoopPolicy` rejects it
   (`volume "host-proc": hostPath volumes are not allowed by environment policy`). It stays in

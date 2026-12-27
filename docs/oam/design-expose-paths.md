@@ -1,6 +1,6 @@
 # Design: paths and redirects on `expose`
 
-Status: accepted on 2026-12-25 and built in part: see "Build order" for each step. The routes were tested on two
+Status: accepted on 2026-12-25 and built: see "Build order" for each step. The routes were tested on two
 controllers, see "Test". What is built is described under "The expose trait" in the README of the built-in trait
 handlers (`pkg/oam/builtin/traits`).
 
@@ -150,7 +150,7 @@ alone, except step 1, which is two.
    in; on an ingress-nginx class as below.
 4. `stripPath`. **Built**: on a Gateway class the standard filter; on an ingress-nginx class as below.
 
-Then a consumer takes the new launcher release, and an example application moves from hand-written `rules` to the new fields.
+`examples/16-expose-paths.yaml` is the example above, and builds on a class of each type.
 
 ## One certificate per hostname
 
@@ -182,7 +182,8 @@ Secret holds no certificate yet, the hostname has no valid one until it is issue
   by hand, alternates a host name and a path redirect, or runs through a redirect whose target only another redirect's
   wildcard hostname matches, is not found.
 - A path redirect behind a proxy that ends TLS, on an ingress-nginx class with no managed certificate, sends to `http://`.
-- Paths of two applications on one hostname are not checked against each other.
+- Paths of two applications on one hostname are not checked against each other (go-kure/launcher#2213).
+- An Ingress marked canary on a redirected host name, with no main path there, was not measured.
 - Certificates are compared by the managed TLS entry only: a written `tls` list, a component of kind `ingress` and the
   `certificate` trait are left out. Hostnames are compared as written, so a wildcard covers nothing.
 - The remedy in the report does not look at the hostnames a class accepts. Where the IngressClass of the component that
