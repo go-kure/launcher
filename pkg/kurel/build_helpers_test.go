@@ -13,10 +13,10 @@ import (
 
 // buildBytes renders the application and profile files with buildInto. The
 // build must succeed; it returns stdout and stderr as one string.
-func buildBytes(t *testing.T, appPath, profilePath string) string {
+func buildBytes(t *testing.T, appPath, profilePath string, from ...PackageMetadata) string {
 	t.Helper()
 	var out bytes.Buffer
-	if err := buildInto(&out, &out, appPath, profilePath); err != nil {
+	if err := buildInto(&out, &out, appPath, profilePath, from...); err != nil {
 		t.Fatalf("build %s: %v\n%s", appPath, err, out.String())
 	}
 	return out.String()

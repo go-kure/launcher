@@ -1083,8 +1083,9 @@ func TestLoweringPurity_BuildIsRepeatable(t *testing.T) {
 		dir := filepath.Dir(appPath)
 		t.Run(filepath.Base(dir), func(t *testing.T) {
 			profilePath := filepath.Join(dir, "cluster.yaml")
-			first := buildBytes(t, appPath, profilePath)
-			second := buildBytes(t, appPath, profilePath)
+			from := packagedFixtures[filepath.Base(dir)]
+			first := buildBytes(t, appPath, profilePath, from)
+			second := buildBytes(t, appPath, profilePath, from)
 			if first != second {
 				t.Errorf("two builds of %s differ\nfirst:\n%s\nsecond:\n%s", dir, first, second)
 			}
