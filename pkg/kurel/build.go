@@ -192,7 +192,7 @@ func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
 		Warnings:               warnings,
 	}
 	for i, c := range got.application.Spec.Components {
-		declared := conditions(in.Package.Spec.Components, got.ids[i])
+		declared := entryConditions(in.Package.Spec.Components, got.ids[i])
 		report.Components = append(report.Components, BuiltComponent{
 			ID: got.ids[i], Name: c.Name, Type: c.Type, When: declared.When, ForEach: declared.ForEach,
 		})
@@ -232,14 +232,14 @@ func notBuilt(declared []model.Component, built []string) []SkippedComponent {
 		if slices.Contains(built, c.ID) {
 			continue
 		}
-		out = append(out, conditions(declared, c.ID))
+		out = append(out, entryConditions(declared, c.ID))
 	}
 	slices.SortFunc(out, func(a, b SkippedComponent) int { return strings.Compare(a.ID, b.ID) })
 	return out
 }
 
-// conditions is what the entry id of declared says about being built.
-func conditions(declared []model.Component, id string) SkippedComponent {
+// entryConditions is what the entry id of declared says about being built.
+func entryConditions(declared []model.Component, id string) SkippedComponent {
 	out := SkippedComponent{ID: id}
 	for _, c := range declared {
 		if c.ID != id {
