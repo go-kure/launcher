@@ -27,7 +27,7 @@ Put these values in store "vault" before you apply:
   put sessionKey at apps/notes-prod/notes/app in store vault   (Session signing key)
   put password and username at apps/notes-prod/notes/db in store vault   (Login for the database; with the bundled PostgreSQL the username must be app)
 
-A change to these Secrets restarts no pod; restart the workload yourself
+A change to these Secrets does not restart the workload named; restart it yourself
   notes-app  read by Deployment notes-app
   notes-db   read by Deployment notes-app
 
@@ -79,7 +79,7 @@ Create these Secrets in namespace notes-dev before you apply (no secret store in
   notes-app with sessionKey   (Session signing key)
   notes-db with password and username   (Login for the database; with the bundled PostgreSQL the username must be app)
 
-A change to these Secrets restarts no pod; restart the workload yourself
+A change to these Secrets does not restart the workload named; restart it yourself
   notes-app  read by Deployment notes-app
   notes-db   read by Deployment notes-app
 

@@ -94,9 +94,15 @@ func TestDescribe_Sections(t *testing.T) {
 			Components: []libkurel.BuiltComponent{
 				{ID: "web", Name: "shop-a", Type: "webservice@v1", ForEach: "${ inputs.list }", When: "${\n inputs.on }"},
 			},
-			NotBuilt:     []libkurel.SkippedComponent{{ID: "db", When: "${ inputs.db }"}},
-			Classes:      []oam.ClassResolution{class, class},
-			Questions:    []libkurel.PlatformQuestion{{Function: "domain", Args: []string{""}}, {Function: "fact", Args: []string{"region"}, Answer: "eu", Source: "p.yaml"}},
+			NotBuilt: []libkurel.SkippedComponent{{ID: "db", When: "${ inputs.db == 'a  b' }"}, {ID: "cache", When: "${ inputs.t == 'hunter2' }"}},
+			Classes:  []oam.ClassResolution{class, class},
+			Questions: []libkurel.PlatformQuestion{
+				{Function: "domain", Args: []string{""}},
+				{Function: "hasClass", Args: []string{"a/v1/Store", ""}, Answer: "false"},
+				{Function: "fact", Args: []string{"region"}, Answer: "eu", Source: "p.yaml"},
+				{Function: "fact", Args: []string{"custom/note"}, Answer: "a\tb\nc", Source: "p.yaml"},
+				{Function: "fact", Args: []string{"custom/token"}, Answer: "hunter2", Source: "p.yaml"},
+			},
 			ReadsEachRun: []oam.WorkloadRef{{Kind: "Job", Name: "once"}},
 			UnrestartedSecrets: []oam.UnrestartedSecret{
 				{SecretName: "shop-db", Workloads: []oam.WorkloadRef{{Kind: "Deployment", Name: "a"}, {Kind: "StatefulSet", Name: "b"}}},
@@ -105,18 +111,26 @@ func TestDescribe_Sections(t *testing.T) {
 			OmittedPeers: []string{"peer"},
 			Warnings:     []libkurel.Warning{{Path: "spec", Text: "one"}, {Text: "two"}},
 		},
-	}, nil)
+	}, []string{"hunter2"})
 
+	if strings.Contains(got, "hunter2") {
+		t.Errorf("a value of a Secret is printed:\n%s", got)
+	}
 	requireHolds(t, got,
 		"Profile      none given\n",
 		"Values       defaults, then a.yaml, --set x\n",
-		"  web  webservice@v1  shop-a  forEach ${ inputs.list }, when ${ inputs.on }\n",
-		"Not built\n  db  when ${ inputs.db }\n",
-		"  platform.domain()      (none)\n",
-		"  platform.fact(region)  eu  (from p.yaml)\n",
-		"A change to these Secrets restarts no pod; restart the workload yourself\n"+
+		// A condition with a line break is quoted; spaces stay as written.
+		"  web  webservice@v1  shop-a  forEach ${ inputs.list }, when \"${\\n inputs.on }\"\n",
+		"  db     when ${ inputs.db == 'a  b' }\n",
+		"  cache  when (left out: it holds a value of a Secret)\n",
+		"  platform.domain(the default class)  (none)\n",
+		"  platform.hasClass(a/v1/Store)       false\n",
+		"eu",
+		"\"a\\tb\\nc\"",
+		"(left out: it holds a value of a Secret)  (from p.yaml)\n",
+		"A change to these Secrets does not restart the workload named; restart it yourself\n"+
 			"  shop-db  read by Deployment a, StatefulSet b\n"+
-			"  x        read by no workload that launcher sees\n",
+			"  x        launcher sees no workload to restart\n",
 		"Read at each run\n  Job once\n",
 		"Left out of the NetworkPolicy rules\n  peer\n",
 		"Warnings\n  spec: one\n  two\n",
@@ -134,7 +148,7 @@ func TestBuild_SaysWhichSecretsRestartNothing(t *testing.T) {
 	}
 
 	requireHolds(t, stderr,
-		"A change to these Secrets restarts no pod; restart the workload yourself\n",
+		"A change to these Secrets does not restart the workload named; restart it yourself\n",
 		"  notes-app  read by Deployment notes-app\n",
 		"  notes-db   read by Deployment notes-app\n",
 	)

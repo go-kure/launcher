@@ -94,17 +94,19 @@ func printUnrestarted(w io.Writer, secrets []oam.UnrestartedSecret) {
 	for _, s := range secrets {
 		width = max(width, len(s.SecretName))
 	}
-	printf(w, "A change to these Secrets restarts no pod; restart the workload yourself\n")
+	printf(w, "A change to these Secrets does not restart the workload named; restart it yourself\n")
 	for _, s := range secrets {
 		var readers []string
 		for _, workload := range s.Workloads {
 			readers = append(readers, workload.Kind+" "+workload.Name)
 		}
-		read := strings.Join(readers, ", ")
-		if read == "" {
-			read = "no workload that launcher sees"
+		read := "read by " + strings.Join(readers, ", ")
+		// No reader to restart: a Job or a CronJob reads the content at each run,
+		// and launcher does not see every reader.
+		if len(readers) == 0 {
+			read = "launcher sees no workload to restart"
 		}
-		printf(w, "  %-*s  read by %s\n", width, s.SecretName, read)
+		printf(w, "  %-*s  %s\n", width, s.SecretName, read)
 	}
 }
 
@@ -185,12 +187,20 @@ func description(s oam.RequiredSecret, values []string) string {
 	if text == "" {
 		return ""
 	}
-	for _, value := range values {
-		if v := oneLine(value); v != "" && strings.Contains(text, v) {
-			return "   (description left out: it holds a value of a Secret)"
-		}
+	if holdsSecret(text, values) {
+		return "   (description left out: it holds a value of a Secret)"
 	}
 	return "   (" + text + ")"
+}
+
+// holdsSecret reports whether text holds one of values, whatever the white space
+// between their words.
+func holdsSecret(text string, values []string) bool {
+	text = oneLine(text)
+	return slices.ContainsFunc(values, func(value string) bool {
+		v := oneLine(value)
+		return v != "" && strings.Contains(text, v)
+	})
 }
 
 // oneLine is s with each run of white space as one space, and none around it.
