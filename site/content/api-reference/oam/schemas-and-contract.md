@@ -71,13 +71,15 @@ of every registered handler and lowering rule that declares one, so the downstre
 component's, trait's or policy's properties before the handler is invoked. Built-in examples: the `configmap` trait and the
 `passthrough` component.
 
-`Transformer.ComponentSchema(componentType)` returns the schema of one component type, as
-`HandlerSchemas().Components` holds it, for a caller that wants one type. It asks that type alone for
-its schema; a type whose schema takes fields from a kind's (`oci`, for one) builds that kind's schema
-on the way. `componentType` is the registered name, a key of that map: an identity that is not such a key, such as
-`webservice@v1`, is not resolved. It returns false where nothing registered under the name declares a
-schema. The caller must not change what it returns. The type's `Exclusive` and `AtLeastOne` groups are
-in `HandlerSchemas()`.
+`Transformer.ComponentPropertySchema(ref)` returns the schema of one component type, for a caller that
+wants one type. `ref` is the type as an application writes it: a short or a qualified name, with or
+without a version, such as `webservice` or `webservice@v1`. It answers for the handler or rule a build
+takes for that type, and holds what `HandlerSchemas().Components` holds under that one's registered
+name, which can differ from `ref`. It does not ask the other types for their schemas; a type whose
+schema takes fields from a kind's (`oci`, for one) may build that kind's schema on the way. It returns
+nil where the type is unknown, ambiguous or declares no schema. The caller must not change what it
+returns. The type's `Exclusive` and `AtLeastOne` groups are in `HandlerSchemas()`, under the
+registered name.
 
 `Exclusive` is the one-of idiom: on an `object` node it lists groups of that
 object's `Properties` keys, `ExclusiveGroup{ Keys, Required }`, of which a value sets at most one, and

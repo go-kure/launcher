@@ -6,14 +6,18 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
 	"github.com/go-kure/launcher/pkg/oam/shipped"
 )
 
-// TestComponentSchema_EqualsHandlerSchemas holds Transformer.ComponentSchema to
-// HandlerSchemas().Components for every component type kurel ships: built-in handlers
-// and lowering rules, definitions and models. It shows that the two answer the same,
-// and not that a schema is right: they read it through the same code.
-func TestComponentSchema_EqualsHandlerSchemas(t *testing.T) {
+// TestComponentPropertySchema_EqualsHandlerSchemas holds
+// Transformer.ComponentPropertySchema to HandlerSchemas().Components for every
+// component type kurel ships: built-in handlers and lowering rules, definitions and
+// models, each asked by its identity and, where one type alone claims it, by its short
+// name. It shows that the two answer the same, and not that a schema is right: they read
+// it through the same code.
+func TestComponentPropertySchema_EqualsHandlerSchemas(t *testing.T) {
 	t.Parallel()
 	tr := NewBuiltinTransformer()
 	if _, err := shipped.Load(tr); err != nil {
@@ -21,27 +25,43 @@ func TestComponentSchema_EqualsHandlerSchemas(t *testing.T) {
 	}
 	published := tr.HandlerSchemas().Components
 
-	// The names are listed apart from the published map, so that a type the map
+	// The identities are listed apart from the published map, so that a type the map
 	// lacks is still asked for.
-	names := slices.Sorted(maps.Keys(published))
-	names = slices.AppendSeq(names, maps.Keys(builtinComponentHandlers()))
-	// The lowering rules, built-in and shipped models.
-	names = append(names, tr.LowerableTypes().ComponentTypes...)
+	identities := registry.ComponentTypeIDs()
 	definitions, err := shipped.Definitions()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, d := range definitions {
-		names = append(names, d.Handler.TypeName())
+		identities[d.Handler.TypeName()] = d.Handler.Identity()
 	}
-	slices.Sort(names)
+	models, err := shipped.Models()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range models {
+		identities[m.Model.Key()] = m.Model.Identity()
+	}
+	for _, key := range slices.Sorted(maps.Keys(published)) {
+		if _, ok := identities[key]; !ok {
+			t.Errorf("HandlerSchemas().Components holds %q, which no identity is listed for", key)
+		}
+	}
 
-	for _, name := range slices.Compact(names) {
-		got, ok := tr.ComponentSchema(name)
-		want, present := published[name]
-		if ok != present || !reflect.DeepEqual(got, want) {
-			t.Errorf("ComponentSchema(%q) = %v properties, %v; HandlerSchemas().Components holds %v, %v",
-				name, len(got), ok, len(want), present)
+	claims := map[string]int{}
+	for _, id := range identities {
+		claims[id.ShortName()]++
+	}
+	check := func(ref string, want map[string]oam.PropertySchema) {
+		if got := tr.ComponentPropertySchema(ref); !reflect.DeepEqual(got, want) {
+			t.Errorf("ComponentPropertySchema(%q) = %d properties; want %d", ref, len(got), len(want))
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(identities)) {
+		id := identities[key]
+		check(id.String(), published[key])
+		if claims[id.ShortName()] == 1 {
+			check(id.ShortName(), published[key])
 		}
 	}
 }
