@@ -293,8 +293,8 @@ In `hello`, `kurel` names the objects after the application:
 - the objects of a component: `<application>-<id>`, so `hello-web` and `hello-worker`;
 - the Secret: `<application>-<secret name>`, so `hello-api`.
 
-A very long name is shortened. The application name is the first label of the package name, or
-`--name`. Inside the package it is `self.name`.
+The application name is the first label of the package name, or `--name`. Inside the package it
+is `self.name`.
 
 A second install in the same namespace needs its own `--name`, so that the object names differ,
 and its own `host`, so that the two do not ask for one address.
