@@ -4,14 +4,13 @@ import (
 	stderrors "errors"
 	"math"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack"
 )
 
-// --- go-kure/launcher#612: a document rule renders a PlatformReserved value ---------
+// --- go-kure/launcher#612: a lowering rule renders a PlatformReserved value ---------
 
 // capturingReservedSink is reservedSinkHandler that keeps the properties it was
 // dispatched with, so a test can see the value that reached the handler.
@@ -32,30 +31,38 @@ func capturingSinkTransformer() (*Transformer, *capturingReservedSink) {
 	return tr, sink
 }
 
-// renderingDocRule builds one component "web" of type typ in a document of kind out
-// (the terminal kind when empty), and lets fill write its properties.
-type renderingDocRule struct {
-	kind, out, typ string
-	fill           func(comp *Component, doc *Application, lctx LoweringContext) error
+// renderingRule lowers a "renders" component into one component "web" of type typ,
+// and lets fill write its properties. It declares no schema, so nothing checks its
+// input and its output is checked as authored: a reserved value is accepted only
+// where the rule recorded it.
+type renderingRule struct {
+	typ  string
+	fill func(comp *Component, doc *Application, lctx LoweringContext) error
 }
 
-func (r renderingDocRule) Kind() string { return r.kind }
+func (renderingRule) ComponentType() string { return "renders" }
 
-func (r renderingDocRule) LowerDocument(doc *Application, lctx LoweringContext) (LoweringResult, error) {
+func (r renderingRule) LowerComponent(_ *Component, lctx LoweringContext) (LoweringResult, error) {
 	comp := Component{Name: "web", Type: r.typ, Properties: map[string]any{"image": "nginx"}}
-	if err := r.fill(&comp, doc, lctx); err != nil {
+	if err := r.fill(&comp, lctx.Document, lctx); err != nil {
 		return LoweringResult{}, err
 	}
-	out := r.out
-	if out == "" {
-		out = terminalDocumentKind
+	return LoweringResult{Components: []Component{comp}}, nil
+}
+
+// relabelingRule lowers a "later" component into a reserved-sink, either as a copy
+// of the value it was handed or as a new component built from its fields.
+type relabelingRule struct{ byValue bool }
+
+func (relabelingRule) ComponentType() string { return "later" }
+
+func (r relabelingRule) LowerComponent(comp *Component, _ LoweringContext) (LoweringResult, error) {
+	out := Component{Name: comp.Name, Type: "reserved-sink", Properties: comp.Properties, Traits: comp.Traits}
+	if r.byValue {
+		out = *comp
+		out.Type = "reserved-sink"
 	}
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       out,
-		Metadata:   Metadata{Name: doc.Metadata.Name, Namespace: doc.Metadata.Namespace},
-		Spec:       ApplicationSpec{Components: []Component{comp}},
-	}}}, nil
+	return LoweringResult{Components: []Component{out}}, nil
 }
 
 // renderNetpol renders the reserved networkPolicy from ruleNetworkPolicy, a fresh
@@ -66,23 +73,9 @@ func renderNetpol(comp *Component, _ *Application, lctx LoweringContext) error {
 	})
 }
 
-// copyingComponentsDocRule forwards the components it was handed as by-value copies
-// in a new slice: not pointer-identical, so not forwarded (isForwardedComponent).
-type copyingComponentsDocRule struct{ kind string }
-
-func (r copyingComponentsDocRule) Kind() string { return r.kind }
-
-func (r copyingComponentsDocRule) LowerDocument(doc *Application, _ LoweringContext) (LoweringResult, error) {
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name, Namespace: doc.Metadata.Namespace},
-		Spec:       ApplicationSpec{Components: slices.Clone(doc.Spec.Components)},
-	}}}, nil
-}
-
-func emptyDoc(kind string) *Application {
-	return &Application{APIVersion: SupportedAPIVersion, Kind: kind, Metadata: Metadata{Name: "myapp", Namespace: "test"}}
+// renderingApp is a document with the one component a rendering rule claims.
+func renderingApp() *Application {
+	return singleComponentApp(terminalDocumentKind, "renders", map[string]any{})
 }
 
 func expectRenderedNetpol(t *testing.T, sink *capturingReservedSink) {
@@ -93,42 +86,29 @@ func expectRenderedNetpol(t *testing.T, sink *capturingReservedSink) {
 	}
 }
 
-// TestTransform_DocumentRuleRenderedReservedIsAccepted: a document rule that renders
-// the reserved value through RenderReserved has it
-// accepted end to end, and the value reaches the handler.
-func TestTransform_DocumentRuleRenderedReservedIsAccepted(t *testing.T) {
+// TestTransform_RuleRenderedReservedIsAccepted: a rule that renders the reserved
+// value through RenderReserved has it accepted end to end, and the value reaches
+// the handler.
+func TestTransform_RuleRenderedReservedIsAccepted(t *testing.T) {
 	tr, sink := capturingSinkTransformer()
-	tr.RegisterDocumentLowering(renderingDocRule{kind: "Rendering", typ: "reserved-sink", fill: renderNetpol})
+	tr.RegisterComponentLowering(renderingRule{typ: "reserved-sink", fill: renderNetpol})
 
-	app := singleComponentApp("Rendering", "reserved-sink", map[string]any{"image": "nginx"})
-	if _, err := tr.Transform(app, TransformContext{}); err != nil {
+	if _, err := tr.Transform(renderingApp(), TransformContext{}); err != nil {
 		t.Fatalf("a rendered reserved value must be accepted, got: %v", err)
 	}
 	expectRenderedNetpol(t, sink)
 }
 
-// TestTransform_EmptyDocumentRuleRenderedReservedIsAccepted: the same from a document
-// with no components at all — the rule's only input is the document.
-func TestTransform_EmptyDocumentRuleRenderedReservedIsAccepted(t *testing.T) {
-	tr, sink := capturingSinkTransformer()
-	tr.RegisterDocumentLowering(renderingDocRule{kind: "Rendering", typ: "reserved-sink", fill: renderNetpol})
-
-	if _, err := tr.Transform(emptyDoc("Rendering"), TransformContext{}); err != nil {
-		t.Fatalf("a rendered reserved value from an empty document must be accepted, got: %v", err)
-	}
-	expectRenderedNetpol(t, sink)
-}
-
-// TestTransform_DocumentRuleRenderedTypedReservedIsAccepted: emission validation
+// TestTransform_RuleRenderedTypedReservedIsAccepted: emission validation
 // rewrites a rule's typed Go collection to map[string]any; the record still matches,
 // since the value it serializes to is unchanged.
-func TestTransform_DocumentRuleRenderedTypedReservedIsAccepted(t *testing.T) {
+func TestTransform_RuleRenderedTypedReservedIsAccepted(t *testing.T) {
 	tr, sink := capturingSinkTransformer()
-	tr.RegisterDocumentLowering(renderingDocRule{kind: "Rendering", typ: "reserved-sink", fill: func(comp *Component, _ *Application, _ LoweringContext) error {
+	tr.RegisterComponentLowering(renderingRule{typ: "reserved-sink", fill: func(comp *Component, _ *Application, _ LoweringContext) error {
 		return comp.RenderReserved("networkPolicy", map[string]string{"mode": "platform"})
 	}})
 
-	if _, err := tr.Transform(emptyDoc("Rendering"), TransformContext{}); err != nil {
+	if _, err := tr.Transform(renderingApp(), TransformContext{}); err != nil {
 		t.Fatalf("a rendered typed reserved value must be accepted, got: %v", err)
 	}
 	if got, want := sink.props["networkPolicy"], map[string]any{"mode": "platform"}; !reflect.DeepEqual(got, want) {
@@ -136,7 +116,7 @@ func TestTransform_DocumentRuleRenderedTypedReservedIsAccepted(t *testing.T) {
 	}
 }
 
-// copiedSources are the parts of a document rule's input an authored value can be
+// copiedSources are the parts of a rule's document an authored value can be
 // copied from: a trait property, a policy property, metadata, and another authored
 // component's property. The seed component's Component Kind has no schema, so nothing refuses
 // its own value before the rule runs.
@@ -156,12 +136,13 @@ var copiedSources = []struct {
 }
 
 // sourcedApp carries an authored networkPolicy, differing from the rendered one, in
-// every place copiedSources reads.
-func sourcedApp(kind string) *Application {
+// every place copiedSources reads, and ends with the component a rendering rule
+// claims.
+func sourcedApp() *Application {
 	authored := func() map[string]any { return map[string]any{"trafficSources": []any{}} }
 	return &Application{
 		APIVersion: SupportedAPIVersion,
-		Kind:       kind,
+		Kind:       terminalDocumentKind,
 		Metadata: Metadata{
 			Name: "myapp", Namespace: "test",
 			Labels:      map[string]string{"source": "from-label"},
@@ -172,16 +153,16 @@ func sourcedApp(kind string) *Application {
 				Name: "seed", Type: "unchecked",
 				Properties: map[string]any{"networkPolicy": authored()},
 				Traits:     []Trait{{Type: "anything", Properties: map[string]any{"networkPolicy": authored()}}},
-			}},
+			}, {Name: "web", Type: "renders", Properties: map[string]any{}}},
 			Policies: []ApplicationPolicy{{Name: "p", Type: "anything", Properties: map[string]any{"networkPolicy": authored()}}},
 		},
 	}
 }
 
-// TestTransform_DocumentRuleCopiedReservedIsRejected: an authored value a document
-// rule copies into the reserved key is refused, from every part of its input — both
+// TestTransform_RuleCopiedReservedIsRejected: an authored value a rule
+// copies into the reserved key is refused, from every part of its input — both
 // with no record at all and over a value the rule did render, which the copy replaced.
-func TestTransform_DocumentRuleCopiedReservedIsRejected(t *testing.T) {
+func TestTransform_RuleCopiedReservedIsRejected(t *testing.T) {
 	for _, src := range copiedSources {
 		for _, renderFirst := range []bool{false, true} {
 			name := src.name
@@ -190,7 +171,7 @@ func TestTransform_DocumentRuleCopiedReservedIsRejected(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				tr, _ := capturingSinkTransformer()
-				tr.RegisterDocumentLowering(renderingDocRule{kind: "Copying", typ: "reserved-sink", fill: func(comp *Component, doc *Application, lctx LoweringContext) error {
+				tr.RegisterComponentLowering(renderingRule{typ: "reserved-sink", fill: func(comp *Component, doc *Application, lctx LoweringContext) error {
 					if renderFirst {
 						if err := renderNetpol(comp, doc, lctx); err != nil {
 							return err
@@ -199,17 +180,17 @@ func TestTransform_DocumentRuleCopiedReservedIsRejected(t *testing.T) {
 					comp.Properties["networkPolicy"] = src.read(doc)
 					return nil
 				}})
-				_, err := tr.Transform(sourcedApp("Copying"), TransformContext{})
+				_, err := tr.Transform(sourcedApp(), TransformContext{})
 				expectPlatformReserved(t, err)
 			})
 		}
 	}
 }
 
-// TestTransform_DocumentRuleEditedRenderedReservedIsRejected: the record vouches for
+// TestTransform_RuleEditedRenderedReservedIsRejected: the record vouches for
 // the value it took, not for the key. Changing the rendered value afterwards, in
 // place or by assignment, leaves the key authored.
-func TestTransform_DocumentRuleEditedRenderedReservedIsRejected(t *testing.T) {
+func TestTransform_RuleEditedRenderedReservedIsRejected(t *testing.T) {
 	tests := map[string]func(comp *Component) error{
 		"edited in place": func(comp *Component) error {
 			comp.Properties["networkPolicy"].(map[string]any)["mode"] = "open"
@@ -226,13 +207,13 @@ func TestTransform_DocumentRuleEditedRenderedReservedIsRejected(t *testing.T) {
 	for name, edit := range tests {
 		t.Run(name, func(t *testing.T) {
 			tr, _ := capturingSinkTransformer()
-			tr.RegisterDocumentLowering(renderingDocRule{kind: "Editing", typ: "reserved-sink", fill: func(comp *Component, doc *Application, lctx LoweringContext) error {
+			tr.RegisterComponentLowering(renderingRule{typ: "reserved-sink", fill: func(comp *Component, doc *Application, lctx LoweringContext) error {
 				if err := renderNetpol(comp, doc, lctx); err != nil {
 					return err
 				}
 				return edit(comp)
 			}})
-			_, err := tr.Transform(emptyDoc("Editing"), TransformContext{})
+			_, err := tr.Transform(renderingApp(), TransformContext{})
 			expectPlatformReserved(t, err)
 		})
 	}
@@ -246,9 +227,9 @@ func TestLower_RenderedReservedSurvivesIntoAComponentRule(t *testing.T) {
 	next := &reservingComponentRule{}
 	tr := NewTransformer(nil, nil)
 	tr.RegisterComponentLowering(next)
-	tr.RegisterDocumentLowering(renderingDocRule{kind: "Rendering", typ: next.ComponentType(), fill: renderNetpol})
+	tr.RegisterComponentLowering(renderingRule{typ: next.ComponentType(), fill: renderNetpol})
 
-	if _, err := tr.lower(emptyDoc("Rendering"), TransformContext{}); err != nil {
+	if _, err := tr.lower(renderingApp(), TransformContext{}); err != nil {
 		t.Fatalf("a rendered reserved value must survive into the next round's rule, got: %v", err)
 	}
 	if next.seen["networkPolicy"] == nil {
@@ -256,28 +237,19 @@ func TestLower_RenderedReservedSurvivesIntoAComponentRule(t *testing.T) {
 	}
 }
 
-// TestTransform_RenderedReservedSurvivesALaterDocumentRule: a later document rule
-// that forwards the component, or copies it by value, keeps its record through that
-// round and into createApplications; one that rebuilds the component from its fields
-// emits a new component with no record, and the value is refused.
-func TestTransform_RenderedReservedSurvivesALaterDocumentRule(t *testing.T) {
-	tests := []struct {
-		name   string
-		later  DocumentLoweringRule
-		accept bool
-	}{
-		{"forwarded", forwardingComponentsDocRule{kind: "Later"}, true},
-		{"copied by value", copyingComponentsDocRule{kind: "Later"}, true},
-		{"rebuilt from its fields", forwardingDocRule{kind: "Later"}, false},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+// TestTransform_RenderedReservedSurvivesALaterComponentRule: a later rule that
+// copies the component by value keeps its record through that round and into
+// createApplications; one that rebuilds the component from its fields emits a new
+// component with no record, and the value is refused.
+func TestTransform_RenderedReservedSurvivesALaterComponentRule(t *testing.T) {
+	for name, byValue := range map[string]bool{"copied by value": true, "rebuilt from its fields": false} {
+		t.Run(name, func(t *testing.T) {
 			tr, sink := capturingSinkTransformer()
-			tr.RegisterDocumentLowering(renderingDocRule{kind: "Rendering", out: "Later", typ: "reserved-sink", fill: renderNetpol})
-			tr.RegisterDocumentLowering(tc.later)
+			tr.RegisterComponentLowering(renderingRule{typ: "later", fill: renderNetpol})
+			tr.RegisterComponentLowering(relabelingRule{byValue: byValue})
 
-			_, err := tr.Transform(emptyDoc("Rendering"), TransformContext{})
-			if !tc.accept {
+			_, err := tr.Transform(renderingApp(), TransformContext{})
+			if !byValue {
 				expectPlatformReserved(t, err)
 				return
 			}
@@ -517,7 +489,7 @@ func TestEnforcePlatformReserved_HonoursTheRecord(t *testing.T) {
 	}
 }
 
-// --- go-kure/launcher#612: the same for a trait a document rule builds -------------
+// --- go-kure/launcher#612: the same for a trait a rule builds ----------------------
 
 // capturingReservedTrait is reservedTraitHandler that keeps the properties it was
 // applied with, so a test can see the value that reached the handler.
@@ -538,27 +510,23 @@ func capturingTraitTransformer() (*Transformer, *capturingReservedTrait) {
 	return tr, h
 }
 
-// traitRenderingDocRule builds one component "web" of type compType (reserved-sink
-// when empty) carrying one trait of type traitType (reserved-trait when empty), in a
-// document of kind out (the terminal kind when empty), and lets fill write the
-// trait's properties.
-type traitRenderingDocRule struct {
-	kind, out, compType, traitType string
-	fill                           func(trait *Trait, doc *Application, lctx LoweringContext) error
+// traitRenderingRule is renderingRule for a trait: it emits one component "web" of
+// type compType (reserved-sink when empty) carrying one trait of type traitType
+// (reserved-trait when empty), and lets fill write the trait's properties.
+type traitRenderingRule struct {
+	compType, traitType string
+	fill                func(trait *Trait, doc *Application, lctx LoweringContext) error
 }
 
-func (r traitRenderingDocRule) Kind() string { return r.kind }
+func (traitRenderingRule) ComponentType() string { return "renders" }
 
-func (r traitRenderingDocRule) LowerDocument(doc *Application, lctx LoweringContext) (LoweringResult, error) {
-	compType, traitType, out := r.compType, r.traitType, r.out
+func (r traitRenderingRule) LowerComponent(_ *Component, lctx LoweringContext) (LoweringResult, error) {
+	compType, traitType := r.compType, r.traitType
 	if compType == "" {
 		compType = "reserved-sink"
 	}
 	if traitType == "" {
 		traitType = "reserved-trait"
-	}
-	if out == "" {
-		out = terminalDocumentKind
 	}
 	comp := Component{
 		Name:       "web",
@@ -566,15 +534,10 @@ func (r traitRenderingDocRule) LowerDocument(doc *Application, lctx LoweringCont
 		Properties: map[string]any{"image": "nginx"},
 		Traits:     []Trait{{Type: traitType, Properties: map[string]any{}}},
 	}
-	if err := r.fill(&comp.Traits[0], doc, lctx); err != nil {
+	if err := r.fill(&comp.Traits[0], lctx.Document, lctx); err != nil {
 		return LoweringResult{}, err
 	}
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       out,
-		Metadata:   Metadata{Name: doc.Metadata.Name, Namespace: doc.Metadata.Namespace},
-		Spec:       ApplicationSpec{Components: []Component{comp}},
-	}}}, nil
+	return LoweringResult{Components: []Component{comp}}, nil
 }
 
 // renderTraitNetpol is renderNetpol for a trait.
@@ -584,28 +547,19 @@ func renderTraitNetpol(trait *Trait, _ *Application, lctx LoweringContext) error
 	})
 }
 
-// rebuildingTraitsDocRule forwards the components it was handed with every trait
-// rebuilt from its type and properties: a new trait, not a forwarded one, and with no
-// record.
-type rebuildingTraitsDocRule struct{ kind string }
+// rebuildingTraitsRule lowers a "later" component into a reserved-sink with every
+// trait rebuilt from its type and properties: a new trait, not a forwarded one, and
+// with no record.
+type rebuildingTraitsRule struct{}
 
-func (r rebuildingTraitsDocRule) Kind() string { return r.kind }
+func (rebuildingTraitsRule) ComponentType() string { return "later" }
 
-func (r rebuildingTraitsDocRule) LowerDocument(doc *Application, _ LoweringContext) (LoweringResult, error) {
-	components := slices.Clone(doc.Spec.Components)
-	for i := range components {
-		traits := make([]Trait, 0, len(components[i].Traits))
-		for _, trait := range components[i].Traits {
-			traits = append(traits, Trait{Type: trait.Type, Properties: trait.Properties})
-		}
-		components[i].Traits = traits
+func (rebuildingTraitsRule) LowerComponent(comp *Component, _ LoweringContext) (LoweringResult, error) {
+	traits := make([]Trait, 0, len(comp.Traits))
+	for _, trait := range comp.Traits {
+		traits = append(traits, Trait{Type: trait.Type, Properties: trait.Properties})
 	}
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name, Namespace: doc.Metadata.Namespace},
-		Spec:       ApplicationSpec{Components: components},
-	}}}, nil
+	return LoweringResult{Components: []Component{{Name: comp.Name, Type: "reserved-sink", Properties: comp.Properties, Traits: traits}}}, nil
 }
 
 func expectRenderedTraitNetpol(t *testing.T, h *capturingReservedTrait) {
@@ -623,32 +577,24 @@ func expectReservedTraitRefused(t *testing.T, err error) {
 	expectReservedTraitRejected(t, err, `trait "reserved-trait"`)
 }
 
-// TestTransform_DocumentRuleRenderedReservedTraitIsAccepted: a trait a document rule
-// builds, with the reserved value written by the rule through
-// Trait.RenderReserved, is accepted end to end, and the value reaches the handler.
-func TestTransform_DocumentRuleRenderedReservedTraitIsAccepted(t *testing.T) {
-	inputs := map[string]*Application{
-		"from a document with a component": singleComponentApp("Rendering", "reserved-sink", map[string]any{"image": "nginx"}),
-		"from an empty document":           emptyDoc("Rendering"),
-	}
-	for name, app := range inputs {
-		t.Run(name, func(t *testing.T) {
-			tr, h := capturingTraitTransformer()
-			tr.RegisterDocumentLowering(traitRenderingDocRule{kind: "Rendering", fill: renderTraitNetpol})
+// TestTransform_RuleRenderedReservedTraitIsAccepted: a trait a rule builds, with
+// the reserved value written through Trait.RenderReserved, is accepted end to end,
+// and the value reaches the handler.
+func TestTransform_RuleRenderedReservedTraitIsAccepted(t *testing.T) {
+	tr, h := capturingTraitTransformer()
+	tr.RegisterComponentLowering(traitRenderingRule{fill: renderTraitNetpol})
 
-			if _, err := tr.Transform(app, TransformContext{}); err != nil {
-				t.Fatalf("a rendered reserved trait value must be accepted, got: %v", err)
-			}
-			expectRenderedTraitNetpol(t, h)
-		})
+	if _, err := tr.Transform(renderingApp(), TransformContext{}); err != nil {
+		t.Fatalf("a rendered reserved trait value must be accepted, got: %v", err)
 	}
+	expectRenderedTraitNetpol(t, h)
 }
 
-// TestTransform_DocumentRuleCopiedReservedTraitIsRejected is
-// TestTransform_DocumentRuleCopiedReservedIsRejected for a trait: an authored value a
-// document rule copies into the trait's reserved key is refused, from every part of
+// TestTransform_RuleCopiedReservedTraitIsRejected is
+// TestTransform_RuleCopiedReservedIsRejected for a trait: an authored value a
+// rule copies into the trait's reserved key is refused, from every part of
 // its input, with no record and over a value the rule did render.
-func TestTransform_DocumentRuleCopiedReservedTraitIsRejected(t *testing.T) {
+func TestTransform_RuleCopiedReservedTraitIsRejected(t *testing.T) {
 	for _, src := range copiedSources {
 		for _, renderFirst := range []bool{false, true} {
 			name := src.name
@@ -657,7 +603,7 @@ func TestTransform_DocumentRuleCopiedReservedTraitIsRejected(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				tr, _ := capturingTraitTransformer()
-				tr.RegisterDocumentLowering(traitRenderingDocRule{kind: "Copying", fill: func(trait *Trait, doc *Application, lctx LoweringContext) error {
+				tr.RegisterComponentLowering(traitRenderingRule{fill: func(trait *Trait, doc *Application, lctx LoweringContext) error {
 					if renderFirst {
 						if err := renderTraitNetpol(trait, doc, lctx); err != nil {
 							return err
@@ -666,16 +612,16 @@ func TestTransform_DocumentRuleCopiedReservedTraitIsRejected(t *testing.T) {
 					trait.Properties["networkPolicy"] = src.read(doc)
 					return nil
 				}})
-				_, err := tr.Transform(sourcedApp("Copying"), TransformContext{})
+				_, err := tr.Transform(sourcedApp(), TransformContext{})
 				expectReservedTraitRefused(t, err)
 			})
 		}
 	}
 }
 
-// TestTransform_DocumentRuleEditedRenderedReservedTraitIsRejected: changing a trait's
+// TestTransform_RuleEditedRenderedReservedTraitIsRejected: changing a trait's
 // rendered value after recording it leaves the key authored.
-func TestTransform_DocumentRuleEditedRenderedReservedTraitIsRejected(t *testing.T) {
+func TestTransform_RuleEditedRenderedReservedTraitIsRejected(t *testing.T) {
 	tests := map[string]func(trait *Trait) error{
 		"edited in place": func(trait *Trait) error {
 			trait.Properties["networkPolicy"].(map[string]any)["mode"] = "open"
@@ -692,13 +638,13 @@ func TestTransform_DocumentRuleEditedRenderedReservedTraitIsRejected(t *testing.
 	for name, edit := range tests {
 		t.Run(name, func(t *testing.T) {
 			tr, _ := capturingTraitTransformer()
-			tr.RegisterDocumentLowering(traitRenderingDocRule{kind: "Editing", fill: func(trait *Trait, doc *Application, lctx LoweringContext) error {
+			tr.RegisterComponentLowering(traitRenderingRule{fill: func(trait *Trait, doc *Application, lctx LoweringContext) error {
 				if err := renderTraitNetpol(trait, doc, lctx); err != nil {
 					return err
 				}
 				return edit(trait)
 			}})
-			_, err := tr.Transform(emptyDoc("Editing"), TransformContext{})
+			_, err := tr.Transform(renderingApp(), TransformContext{})
 			expectReservedTraitRefused(t, err)
 		})
 	}
@@ -711,9 +657,9 @@ func TestLower_RenderedReservedTraitSurvivesIntoATraitRule(t *testing.T) {
 	next := &reservingRule{}
 	tr := reservedSinkTransformer()
 	tr.RegisterTraitLowering(next)
-	tr.RegisterDocumentLowering(traitRenderingDocRule{kind: "Rendering", traitType: next.TraitType(), fill: renderTraitNetpol})
+	tr.RegisterComponentLowering(traitRenderingRule{traitType: next.TraitType(), fill: renderTraitNetpol})
 
-	if _, err := tr.lower(emptyDoc("Rendering"), TransformContext{}); err != nil {
+	if _, err := tr.lower(renderingApp(), TransformContext{}); err != nil {
 		t.Fatalf("a rendered reserved trait value must survive into the next round's rule, got: %v", err)
 	}
 	if next.seen["networkPolicy"] == nil {
@@ -721,45 +667,28 @@ func TestLower_RenderedReservedTraitSurvivesIntoATraitRule(t *testing.T) {
 	}
 }
 
-// TestTransform_RenderedReservedTraitSurvivesALaterRule: a later rule that forwards
-// the trait — a document rule forwarding, copying or rebuilding the component around
-// it, or a component rule forwarding the component's traits — keeps the trait's
-// record through that round and into applyTraits; a document rule that rebuilds the
+// TestTransform_RenderedReservedTraitSurvivesALaterRule: a later component rule
+// that forwards the trait — copying or rebuilding the component around it — keeps
+// the trait's record through that round and into applyTraits; one that rebuilds the
 // trait itself emits a new trait with no record, and the value is refused.
 func TestTransform_RenderedReservedTraitSurvivesALaterRule(t *testing.T) {
 	tests := []struct {
-		name     string
-		compType string
-		register func(tr *Transformer)
-		accept   bool
+		name   string
+		later  ComponentLoweringRule
+		accept bool
 	}{
-		{"document rule forwarding the component", "", func(tr *Transformer) {
-			tr.RegisterDocumentLowering(forwardingComponentsDocRule{kind: "Later"})
-		}, true},
-		{"document rule copying the component by value", "", func(tr *Transformer) {
-			tr.RegisterDocumentLowering(copyingComponentsDocRule{kind: "Later"})
-		}, true},
-		{"document rule rebuilding the component around its traits", "", func(tr *Transformer) {
-			tr.RegisterDocumentLowering(forwardingDocRule{kind: "Later"})
-		}, true},
-		{"component rule forwarding the traits", "forwards", func(tr *Transformer) {
-			tr.RegisterComponentLowering(forwardingComponentRule{fromType: "forwards", toType: "reserved-sink"})
-		}, true},
-		{"document rule rebuilding the trait", "", func(tr *Transformer) {
-			tr.RegisterDocumentLowering(rebuildingTraitsDocRule{kind: "Later"})
-		}, false},
+		{"copying the component by value", relabelingRule{byValue: true}, true},
+		{"rebuilding the component around its traits", relabelingRule{}, true},
+		{"forwarding the traits", forwardingComponentRule{fromType: "later", toType: "reserved-sink"}, true},
+		{"rebuilding the trait", rebuildingTraitsRule{}, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			out := "Later"
-			if tc.compType != "" {
-				out = ""
-			}
 			tr, h := capturingTraitTransformer()
-			tr.RegisterDocumentLowering(traitRenderingDocRule{kind: "Rendering", out: out, compType: tc.compType, fill: renderTraitNetpol})
-			tc.register(tr)
+			tr.RegisterComponentLowering(traitRenderingRule{compType: "later", fill: renderTraitNetpol})
+			tr.RegisterComponentLowering(tc.later)
 
-			_, err := tr.Transform(emptyDoc("Rendering"), TransformContext{})
+			_, err := tr.Transform(renderingApp(), TransformContext{})
 			if !tc.accept {
 				expectReservedTraitRefused(t, err)
 				return

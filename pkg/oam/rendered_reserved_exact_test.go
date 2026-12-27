@@ -59,7 +59,7 @@ func (h *typedReservedTrait) Apply(trait *Trait, _ *stack.Application, _ *stack.
 	return nil
 }
 
-// typedElement drives one element kind — a component or a trait a document rule
+// typedElement drives one element kind — a component or a trait a rule
 // builds — through Transform: write fills the element's properties map and lets the
 // test render into it, and run returns Transform's error and the properties that
 // reached the element's handler.
@@ -74,7 +74,7 @@ var typedElements = []typedElement{
 		sink := &typedReservedSink{}
 		tr := NewTransformer(nil, nil)
 		tr.RegisterComponent("typed-sink", sink)
-		tr.RegisterDocumentLowering(renderingDocRule{kind: app.Kind, typ: "typed-sink", fill: func(comp *Component, doc *Application, _ LoweringContext) error {
+		tr.RegisterComponentLowering(renderingRule{typ: "typed-sink", fill: func(comp *Component, doc *Application, _ LoweringContext) error {
 			return write(&comp.Properties, comp.RenderReserved, doc)
 		}})
 		_, err := tr.Transform(app, TransformContext{})
@@ -86,7 +86,7 @@ var typedElements = []typedElement{
 		tr := NewTransformer(nil, nil)
 		tr.RegisterComponent("typed-sink", &typedReservedSink{})
 		tr.RegisterTrait("typed-trait", h)
-		tr.RegisterDocumentLowering(traitRenderingDocRule{kind: app.Kind, compType: "typed-sink", traitType: "typed-trait", fill: func(trait *Trait, doc *Application, _ LoweringContext) error {
+		tr.RegisterComponentLowering(traitRenderingRule{compType: "typed-sink", traitType: "typed-trait", fill: func(trait *Trait, doc *Application, _ LoweringContext) error {
 			return write(&trait.Properties, trait.RenderReserved, doc)
 		}})
 		_, err := tr.Transform(app, TransformContext{})
@@ -96,13 +96,13 @@ var typedElements = []typedElement{
 
 // policyPortApp is a document whose policy carries an authored port, decoded from
 // YAML the way a user's document is.
-func policyPortApp(t *testing.T, kind, port string) *Application {
+func policyPortApp(t *testing.T, port string) *Application {
 	t.Helper()
 	var props map[string]any
 	if err := yaml.Unmarshal([]byte("port: "+port+"\n"), &props); err != nil {
 		t.Fatalf("decode policy properties: %v", err)
 	}
-	app := emptyDoc(kind)
+	app := renderingApp()
 	app.Spec.Policies = []ApplicationPolicy{{Name: "p", Type: "anything", Properties: props}}
 	return app
 }
@@ -134,7 +134,7 @@ func TestTransform_RenderedReservedNumberReplacedByAnotherIsRefused(t *testing.T
 	for _, el := range typedElements {
 		for _, tc := range tests {
 			t.Run(el.name+"/"+tc.name, func(t *testing.T) {
-				app := policyPortApp(t, "Copying", tc.authored)
+				app := policyPortApp(t, tc.authored)
 				_, err := el.run(t, app, func(props *map[string]any, render func(string, any) error, doc *Application) error {
 					if err := render("port", tc.rendered); err != nil {
 						return err
@@ -168,7 +168,7 @@ func TestTransform_RenderedReservedSignedZeroReplacedIsRefused(t *testing.T) {
 	for _, el := range typedElements {
 		for _, tc := range tests {
 			t.Run(el.name+"/"+tc.name, func(t *testing.T) {
-				app := policyRatioApp(t, "Copying", tc.authored)
+				app := policyRatioApp(t, tc.authored)
 				_, err := el.run(t, app, func(props *map[string]any, render func(string, any) error, doc *Application) error {
 					if err := render("ratio", tc.rendered); err != nil {
 						return err
@@ -193,7 +193,7 @@ func TestTransform_RenderedReservedSignedZeroSurvivesValidation(t *testing.T) {
 	for _, el := range typedElements {
 		for _, rendered := range []float64{0.0, math.Copysign(0, -1)} {
 			t.Run(fmt.Sprintf("%s/signbit=%v", el.name, math.Signbit(rendered)), func(t *testing.T) {
-				got, err := el.run(t, emptyDoc("Rendering"), func(_ *map[string]any, render func(string, any) error, _ *Application) error {
+				got, err := el.run(t, renderingApp(), func(_ *map[string]any, render func(string, any) error, _ *Application) error {
 					return render("ratio", rendered)
 				})
 				if err != nil {
@@ -210,13 +210,13 @@ func TestTransform_RenderedReservedSignedZeroSurvivesValidation(t *testing.T) {
 
 // policyRatioApp is a document whose policy carries an authored ratio, decoded from
 // YAML the way a user's document is.
-func policyRatioApp(t *testing.T, kind, ratio string) *Application {
+func policyRatioApp(t *testing.T, ratio string) *Application {
 	t.Helper()
 	var props map[string]any
 	if err := yaml.Unmarshal([]byte("ratio: "+ratio+"\n"), &props); err != nil {
 		t.Fatalf("decode policy properties: %v", err)
 	}
-	app := emptyDoc(kind)
+	app := renderingApp()
 	app.Spec.Policies = []ApplicationPolicy{{Name: "p", Type: "anything", Properties: props}}
 	return app
 }
@@ -243,7 +243,7 @@ func TestTransform_RenderedReservedNumberSurvivesValidation(t *testing.T) {
 	for _, el := range typedElements {
 		for _, tc := range tests {
 			t.Run(el.name+"/"+tc.name, func(t *testing.T) {
-				got, err := el.run(t, emptyDoc("Rendering"), func(_ *map[string]any, render func(string, any) error, _ *Application) error {
+				got, err := el.run(t, renderingApp(), func(_ *map[string]any, render func(string, any) error, _ *Application) error {
 					return render("port", tc.rendered)
 				})
 				if err != nil {
@@ -276,7 +276,7 @@ func TestTransform_RenderedReservedCollectionSurvivesValidation(t *testing.T) {
 	for _, el := range typedElements {
 		for _, tc := range tests {
 			t.Run(el.name+"/"+tc.name, func(t *testing.T) {
-				got, err := el.run(t, emptyDoc("Rendering"), func(_ *map[string]any, render func(string, any) error, _ *Application) error {
+				got, err := el.run(t, renderingApp(), func(_ *map[string]any, render func(string, any) error, _ *Application) error {
 					return render(tc.key, tc.rendered)
 				})
 				if err != nil {
@@ -361,13 +361,13 @@ var undeclaredChildCases = []struct {
 
 // policyDataApp is a document whose policy carries an authored data object holding
 // payload, decoded from YAML the way a user's document is.
-func policyDataApp(t *testing.T, kind, payload string) *Application {
+func policyDataApp(t *testing.T, payload string) *Application {
 	t.Helper()
 	var props map[string]any
 	if err := yaml.Unmarshal([]byte("data: {payload: "+payload+"}\n"), &props); err != nil {
 		t.Fatalf("decode policy properties: %v", err)
 	}
-	app := emptyDoc(kind)
+	app := renderingApp()
 	app.Spec.Policies = []ApplicationPolicy{{Name: "p", Type: "anything", Properties: props}}
 	return app
 }
@@ -381,7 +381,7 @@ func TestTransform_RenderedReservedUndeclaredChildReplacedIsRefused(t *testing.T
 	for _, el := range typedElements {
 		for _, tc := range undeclaredChildCases {
 			t.Run(el.name+"/"+tc.name, func(t *testing.T) {
-				app := policyDataApp(t, "Copying", tc.authored)
+				app := policyDataApp(t, tc.authored)
 				_, err := el.run(t, app, func(props *map[string]any, render func(string, any) error, doc *Application) error {
 					if err := render("data", map[string]any{"payload": tc.rendered}); err != nil {
 						return err
@@ -402,7 +402,7 @@ func TestTransform_RenderedReservedUndeclaredChildSurvivesValidation(t *testing.
 	for _, el := range typedElements {
 		for _, tc := range undeclaredChildCases {
 			t.Run(el.name+"/"+tc.name, func(t *testing.T) {
-				got, err := el.run(t, emptyDoc("Rendering"), func(_ *map[string]any, render func(string, any) error, _ *Application) error {
+				got, err := el.run(t, renderingApp(), func(_ *map[string]any, render func(string, any) error, _ *Application) error {
 					return render("data", map[string]any{"payload": tc.rendered})
 				})
 				if err != nil {
@@ -426,7 +426,7 @@ func TestTransform_RenderedReservedUndeclaredChildSurvivesValidation(t *testing.
 func TestTransform_RenderedReservedSharedValueIsAccepted(t *testing.T) {
 	for _, el := range typedElements {
 		t.Run(el.name, func(t *testing.T) {
-			got, err := el.run(t, emptyDoc("Rendering"), func(_ *map[string]any, render func(string, any) error, _ *Application) error {
+			got, err := el.run(t, renderingApp(), func(_ *map[string]any, render func(string, any) error, _ *Application) error {
 				shared := map[string]any{"cpu": renderedPort(2)}
 				if err := render("data", shared); err != nil {
 					return err
