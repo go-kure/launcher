@@ -366,7 +366,8 @@ on both, and so does `hostnames` with `path`.
   [`oam.SettleSharedRoutes`](/site/content/api-reference/oam/pipeline.md#applications-that-share-a-cluster).
   Where a `manifests` component or a chart that `helmtemplate` renders carries an Ingress on such
   a host name, of that class or of none and no canary, with a path other than a root one, a report
-  line names the component and the host name; the Ingress stays as written. Nothing reads a
+  line names the component and the host name; the Ingress stays as written, and is read as the
+  component renders it, before a trait such as `metadata` changes it. Nothing reads a
   `passthrough` component or a chart that Flux renders. The controller settings
   `no-auth-locations` and `no-tls-redirect-locations` are compared with the path as written here,
   so an entry for a path with a `.` or another character of a regular expression stops matching.

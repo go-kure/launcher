@@ -135,7 +135,7 @@ func writePathPatterns(cluster *stack.Cluster, componentMap map[string]component
 	for _, at := range sortedHosts(stripped) {
 		by := stripped[at]
 		patterns := ingressnginx.NewPatterns()
-		refusal := writeClusterPatterns(cluster, at, patterns, by, name)
+		_, refusal := writeClusterPatterns(cluster, at, patterns, by, name)
 		if refusal == nil {
 			refusal = redirectedInAnyCase(claims, at, by)
 		}
@@ -146,10 +146,9 @@ func writePathPatterns(cluster *stack.Cluster, componentMap map[string]component
 			" strips "+strconv.Quote(by.path)+" with a pattern, so ingress-nginx reads every path of host name "+
 			strconv.Quote(at.host)+" as a pattern: upper and lower case then match alike, also in the routes of "+
 			"another application on that host name")
-		unwritten, err := unwrittenIngressLines(cluster, at, by, name)
-		if err != nil {
-			return nil, err
-		}
+		// The line is no reason to fail a transform: a component whose source
+		// cannot be read gets none, and its generation returns the error.
+		unwritten, _ := unwrittenIngressLines(cluster, at, by, name)
 		lines = append(lines, unwritten...)
 	}
 	return lines, nil
@@ -205,15 +204,13 @@ func componentOfRoute(app *stack.Application) string {
 // unwrittenIngressLines returns a line for each component of cluster that
 // carries its own objects (ObjectRenderer) and has among them an Ingress on the
 // host name of at with a path that a pattern reading changes. Launcher writes
-// none of them. A line names the component and the host name alone: what the
-// objects say may come from a secret value.
+// none of them. No line holds the name, a path or other text of a carried object,
+// which may come from a secret value. The error is that of the first component
+// whose objects cannot be read; the lines of the others are returned with it.
 func unwrittenIngressLines(cluster *stack.Cluster, at strippedHost, by stripper, name nameIn) ([]string, error) {
 	var lines []string
 	var failed error
 	walkOwnedRoutes(cluster, func(owner, app *stack.Application) {
-		if failed != nil {
-			return
-		}
 		renderer, ok := rendererOf(app.Config)
 		if !ok {
 			return
@@ -222,7 +219,9 @@ func unwrittenIngressLines(cluster *stack.Cluster, at strippedHost, by stripper,
 		rendered, ok, err := renderer.RenderedObjects()
 		switch {
 		case err != nil:
-			failed = errors.Wrapf(err, "%s: reading its objects, for host name %q is read as patterns", component, at.host)
+			if failed == nil {
+				failed = errors.Wrapf(err, "%s: reading its objects, for host name %q is read as patterns", component, at.host)
+			}
 		case ok && slices.ContainsFunc(rendered.Objects, func(o *client.Object) bool {
 			return o != nil && *o != nil && takesUnwrittenPath(*o, at)
 		}):
@@ -290,25 +289,29 @@ func takesUnwrittenPath(object client.Object, at strippedHost) bool {
 }
 
 // writeClusterPatterns hands every route of cluster the writer of the patterns
-// of at, and returns the first refusal.
+// of at, says whether a route wrote a path with it, and returns the first
+// refusal.
 func writeClusterPatterns(cluster *stack.Cluster, at strippedHost, patterns *ingressnginx.Patterns,
 	by stripper, name nameIn,
-) error {
+) (bool, error) {
+	var wrote bool
 	var refusal error
 	walkOwnedRoutes(cluster, func(owner, app *stack.Application) {
-		if refusal == nil {
-			refusal = writeRoutePatterns(owner, app, at, patterns, by, name)
+		if refusal != nil {
+			return
 		}
+		written, err := writeRoutePatterns(owner, app, at, patterns, by, name)
+		wrote, refusal = wrote || written, err
 	})
-	return refusal
+	return wrote, refusal
 }
 
-// writeRoutePatterns hands app's route the writer of the patterns of at, or
-// refuses one that cannot be handed it and takes a path there. owner is the
+// writeRoutePatterns hands app's route the writer of the patterns of at, says
+// whether the route wrote a path with it, or refuses one that cannot be handed it and takes a path there. owner is the
 // bundle application that holds the route.
 func writeRoutePatterns(owner, app *stack.Application, at strippedHost, patterns *ingressnginx.Patterns,
 	by stripper, name nameIn,
-) error {
+) (bool, error) {
 	claims := RouteClaimsOf(app.Config)
 	component := componentOfRoute(app)
 	if len(claims) > 0 {
@@ -317,14 +320,19 @@ func writeRoutePatterns(owner, app *stack.Application, at strippedHost, patterns
 	refused := name(owner, RouteClaim{Component: cmp.Or(component, app.Name)})
 	// refuse names first and other in the typed refusal, and attached as the
 	// class of first; the text is about the refused route and the stripper.
-	refuse := func(first, other routeName, attached, rest string) error {
-		return routeError(first, other, attached, at.host,
+	refuse := func(first, other routeName, attached, rest string) (bool, error) {
+		return false, routeError(first, other, attached, at.host,
 			"%s: host name %q is read as patterns, because %s strips a path there%s",
 			refused, at.host, by.said(), rest)
 	}
 	class := "class " + strconv.Quote(at.class)
 	// own is what the writer records with each path of app's route.
 	own := namedClaim{name: refused, strips: cutsPath(app.Config, RouteClaim{Class: class, Ingress: true, Host: at.host})}
+	// The claims of one route name one class, or none. A route that claims
+	// nothing names no class.
+	if len(claims) > 0 {
+		own.Class = claims[0].Class
+	}
 	// The route keeps write for Generate, which a caller may run at once.
 	var written atomic.Bool
 	if route, ok := PathPatternRouteOf(app.Config); ok {
@@ -333,30 +341,21 @@ func writeRoutePatterns(owner, app *stack.Application, at strippedHost, patterns
 			return patterns.WriteBy(own, path, pathType)
 		}
 		if err := route.RewritePaths(at.class, at.host, write); err != nil {
-			first, other, attached := refused, by.name, ""
-			// The claims of one route name one class, or none. A route that
-			// claims nothing names no class.
-			if len(claims) > 0 {
-				attached = claims[0].Class
-			}
+			first, other, attached := refused, by.name, own.Class
 			// Two paths that are one address are about the components that wrote
 			// them. Where one component wrote both, the stripping one stays named.
 			var collision *ingressnginx.Collision
 			if errors.As(err, &collision) {
 				if recorded, ok := collision.By.(namedClaim); ok && recorded.name != refused {
 					a, b := blameFirst(own, recorded)
-					first, other = a.name, b.name
-					if first != refused {
-						// The other one wrote into the patterns of this class.
-						attached = class
-					}
+					first, other, attached = a.name, b.name, a.Class
 				}
 			}
 			return refuse(first, other, attached, ", so "+err.Error())
 		}
 	}
 	if written.Load() {
-		return nil
+		return true, nil
 	}
 	// A route that takes "/" alone is read the same as a pattern.
 	for _, claim := range claims {
@@ -375,5 +374,5 @@ func writeRoutePatterns(owner, app *stack.Application, at strippedHost, patterns
 				" names no IngressClass, so it may take the cluster's default one: set ingressClassName")
 		}
 	}
-	return nil
+	return false, nil
 }

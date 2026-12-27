@@ -131,6 +131,27 @@ func TestUnwrittenIngressLine_SaidByItsOwnTransform(t *testing.T) {
 	}
 }
 
+// The line is never a reason for Transform to fail: a component whose source
+// cannot be read is left out, the others are still read, and generation returns
+// the error.
+func TestUnwrittenIngressLine_UnreadableSourceInItsOwnTransform(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+	kept := oam.Component{
+		Name: "zz-kept", Type: "manifests",
+		Properties: map[string]any{"inline": ingressYAML("nginx", "", "/api", "Prefix")},
+	}
+	app, lines := withManifests(t, "one/shop", map[string]any{"url": srv.URL + "/a.yaml"}, strippingWeb(), kept)
+	if got := unwrittenLines(lines); len(got) != 1 || !strings.Contains(got[0], `component "zz-kept"`) {
+		t.Errorf("lines = %q, want one for zz-kept", got)
+	}
+	if _, err := oam.GenerateApplications(app.Cluster); err == nil {
+		t.Error("GenerateApplications = nil, want the source to fail")
+	}
+}
+
 // A source that cannot be read stops the call, as it stops that application's
 // own generation.
 func TestUnwrittenIngressLine_UnreadableSource(t *testing.T) {
