@@ -83,10 +83,10 @@ func TestRouteClass_Taken(t *testing.T) {
 		{"ingress default", ingressRoute(""), ingressDefault, "nginx", "ingress-nginx"},
 		{"ingress alias", ingressRoute("class: public"), gatewayDefault, "nginx", "ingress-nginx"},
 		{"ingress quiet class", ingressRoute(""), quietIngress, "lan", ""},
-		{"httproute default", gatewayRoute(""), gatewayDefault, "infra/edge", "envoy"},
-		{"httproute alias", gatewayRoute("class: internal"), ingressDefault, "infra/edge", "envoy"},
+		{"httproute default", gatewayRoute("hostnames: [app.example.com]"), gatewayDefault, "infra/edge", "envoy"},
+		{"httproute alias", gatewayRoute("class: internal, hostnames: [app.example.com]"), ingressDefault, "infra/edge", "envoy"},
 		{"httproute quiet class", gatewayRoute(""), quietGateway, "gateway-system/office", ""},
-		{"httproute empty parentRefs", gatewayRoute("parentRefs: []"), gatewayDefault, "infra/edge", "envoy"},
+		{"httproute empty parentRefs", gatewayRoute("parentRefs: [], hostnames: [app.example.com]"), gatewayDefault, "infra/edge", "envoy"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -39,7 +39,7 @@ var bothOrders = []bool{false, true}
 func TestRoutePair_Taken(t *testing.T) {
 	const (
 		web  = "rules: [{host: app.web.example.com, paths: [{}]}]"
-		edge = "rules: [{}]"
+		edge = "rules: [{}], hostnames: [app.edge.example.com]"
 	)
 	cases := []struct {
 		name, def, trait, props, want, from string
