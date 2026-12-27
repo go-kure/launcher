@@ -226,7 +226,7 @@ own.
 
 ## Lowering
 
-Some documents, components, traits, and policies are authored in a
+Some components, traits, and policies are authored in a
 vocabulary that has no direct dispatchable handler — a Kind a platform wants expanded
 into one or more terminal Kinds before the transform's own component/trait dispatch
 runs. Where a component lowering rule places each object it emits (a same-name
@@ -235,10 +235,10 @@ how a trait builds the same object as its kind twin, is set out in
 `docs/oam/design-lowering-engine.md`, section "Where a lowering rule places each
 object".
 The lowering engine (`lowering.go`) is the shared fixpoint that performs that expansion.
-It runs inside `Transform`/`TransformWithPolicy`, over the `DocumentLoweringRule`,
-`ComponentLoweringRule`, `TraitLoweringRule` and `PolicyLoweringRule` registrations. A
-document reaches it through `ParseWithExtraTypes`, so its fields must fit
-`ApplicationSpec` (`components` and `policies`, nothing else).
+It runs inside `Transform`/`TransformWithPolicy`, over the `ComponentLoweringRule`,
+`TraitLoweringRule` and `PolicyLoweringRule` registrations. A document reaches it through
+`ParseWithExtraTypes`, so its fields must fit `ApplicationSpec` (`components` and
+`policies`, nothing else). No rule rewrites the document itself.
 
 `NameAllocator`'s generated-name collision detection (D2) is scoped by `Origin.Namespace`,
 not by name alone: two documents authored in different namespaces may generate the same
@@ -440,22 +440,19 @@ spans documents (a caller's own shared allocator); within
 `Transform` every claim comes from one document. Errors name an identity only by a short
 SHA-256 digest, never its text, so an identity may include sensitive inputs.
 
-Three caller constraints the allocator does not check. The shared element must be of a terminal
+Two caller constraints the allocator does not check. The shared element must be of a terminal
 type, one no lowering rule claims: claims outlive the round, so a lowerable element could be
 replaced under another name while a later adopter still references the claimed one. Adoption
 covers only the shared element: the adopting rule still emits its own output, because the
 engine rejects an empty `LoweringResult` as a deletion, so a rule whose whole expansion is the
-shared element cannot use this pair. And the document check sees only the authored document:
-when a document rule fans one authored document out into several documents, their elements
-share that origin, so adoption must not be relied on across them.
+shared element cannot use this pair.
 
-Four registration interfaces, one per position in the document tree, each with its own
+Three registration interfaces, one per position in the document tree, each with its own
 registrar on `*Transformer` and a duplicate/dispatchable-collision guard (a type
 claimed by a lowering rule must not also be a dispatchable handler type):
 
 | Interface | Registrar | Position | May emit |
 |---|---|---|---|
-| `DocumentLoweringRule` | `RegisterDocumentLowering` | whole document (`ApplicationSpec`-shaped only) | `Documents` |
 | `ComponentLoweringRule` | `RegisterComponentLowering` | `spec.components[]` | `Components`, `Policies` |
 | `TraitLoweringRule` | `RegisterTraitLowering` | `spec.components[].traits[]` | `Traits`, `Components`, `Policies` |
 | `PolicyLoweringRule` | `RegisterPolicyLowering` | `spec.policies[]` | `Policies` |
@@ -529,7 +526,7 @@ trait rule, the trait.
 Every rule returns a `LoweringResult`; an entirely empty result is rejected — a
 registered rule that emits nothing is indistinguishable from deleting the authored
 element, which is not permitted. `Transformer.LowerableTypes()` reports every
-kind/Component Kind/Trait Kind/Policy Kind claimed by rules registered on a
+Component Kind/Trait Kind/Policy Kind claimed by rules registered on a
 transformer, for
 a caller to pass into `ParseWithExtraTypes` ahead of a transform that will lower them
 (see [Parsing](parsing-and-types.md#parsing)).
@@ -604,10 +601,10 @@ The build refuses a group:
   renamed onto it) is refused by name.
 
 An authored duplicate name is still refused. So is a name repeated by different
-rule invocations, or by a trait or document rule, including a copy of a member.
+rule invocations, or by a trait rule, including a copy of a member.
 
-Expansion runs to a **fixpoint**: every round, every current document's non-terminal
-kind, components, traits, and policies are lowered once via their registered rule (if
+Expansion runs to a **fixpoint**: every round, the document's non-terminal
+components, traits, and policies are lowered once via their registered rule (if
 any); the loop repeats until a round changes nothing, bounded by `MaxLoweringDepth`
 (9) — a rule that keeps re-emitting its own (or another registered) type fails the
 build with the full expansion chain rather than looping forever. A transformer with no
@@ -655,18 +652,13 @@ chain. `""` means the element was never itself the direct output of a lowering r
 (authored as-is, or carried through untouched).
 
 A trait a rule builds is sealed: its properties are final. A trait a
-`ComponentLoweringRule` or `DocumentLoweringRule` merely forwards stays an ordinary
-authored trait (unsealed). Forwarding covers returning
-`comp.Traits` itself and returning unchanged copies of its elements inside a new
-slice, for example to add one trait of its own next to the authored ones or, in a
-document rule, to rebuild a component around the authored traits; a copy whose type
-or properties map the rule replaced counts as built by the rule. A forwarded trait's
-`Origin.Index` stays its authored slot even when the rule places its own trait ahead
-of it, and a trait a document rule moves to another component keeps the component it
-was authored on in its `Origin`. A `DocumentLoweringRule` is handed a copy of the document whose component and
-trait slices are its own, so neither the rule nor the engine's stamping of what it
-forwards writes through to the authored document; properties maps are shared, and a
-rule still must not mutate them.
+`ComponentLoweringRule` merely forwards stays an ordinary authored trait (unsealed).
+Forwarding covers returning `comp.Traits` itself and returning unchanged copies of its
+elements inside a new slice, for example to add one trait of its own next to the
+authored ones; a copy whose type or properties map the rule replaced counts as built by
+the rule. A forwarded trait's `Origin.Index` stays its authored slot even when the rule
+places its own trait ahead of it. A rule must not mutate a properties map it was
+handed.
 
 Sealing says nothing about whether the trait's content was checked. A component or
 trait a rule emits is synthesized when its properties are the rule's own output from
@@ -676,10 +668,8 @@ holds only when the rule's input was checked before it ran: a
 `ComponentLoweringRule` that declares a schema (`PropertySchemaProvider`) or whose
 input component is itself synthesized, or a `TraitLoweringRule` that declares a
 schema over an unsealed trait or whose input trait is itself synthesized. A trait
-nested in an emitted component gets the same classification as that component. A
-`DocumentLoweringRule`'s output is never synthesized: the rule
-sees trait and policy properties and metadata too, which nothing checks before it
-runs. Such a rule writes a reserved value it takes from a class
+nested in an emitted component gets the same classification as that component. A rule
+whose input was not checked writes a reserved value it takes from a class
 with `Component.RenderReserved(path, value)`, or `Trait.RenderReserved(path, value)`
 for a trait it builds, which writes a deep copy of `value` at the dot-separated
 object-key `path` in `Properties` (`"networkPolicy"`,
@@ -705,8 +695,8 @@ handler tells apart with `math.Signbit`. `RenderReserved`
 refuses a value that is or holds a `null`, NaN or ±Inf, any Go type other than strings, booleans, numbers, slices, arrays and
 string-keyed maps, or a collection that contains itself. The record follows the component
 through copies and later lowering rounds; a rule that rebuilds a component from its
-fields, or a document that is serialized and parsed again,
-leaves it behind. A trait works the same way against its own type's schema; its
+fields leaves it behind, and so does serializing the document and parsing it
+again. A trait works the same way against its own type's schema; its
 record covers the trait's own properties, checked before `applyTraits` fills a
 class in. Output of any other rule whose
 input was not checked stays authored too (`RenderReserved` works there the same way)
@@ -729,15 +719,10 @@ a value it takes from a class and writes with `Trait.RenderReserved` is accepted
 key still holds it. A
 sealed trait that passes that check is still not checked input for what the rule
 emits: its schema covers the trait's own reserved keys, not those of the components
-or traits the rule builds, so that rule's output stays authored. A
-component a `DocumentLoweringRule` forwards — the same element of the
-`doc.Spec.Components` it was handed, not a copy — keeps the classification it arrived with:
-forwarding neither makes it synthesized nor resets it to authored. What a user wrote is checked
-before any rule can rewrite it: before a `ComponentLoweringRule` claims the
-component, and for every component of a document before its `DocumentLoweringRule`
-runs, so rebuilding a component by value does not launder an authored reserved
-value. Every component and every trait no rule synthesized is also checked at the
-start of each lowering round, before any rule of that round runs, so a rule that
+or traits the rule builds, so that rule's output stays authored. What a user wrote is
+checked before any rule can rewrite it, so rebuilding a component by value does not
+launder an authored reserved value. Every component and every trait no rule synthesized
+is also checked at the start of each lowering round, before any rule of that round runs, so a rule that
 emits an element sharing a component's or trait's properties map cannot have
 emission validation strip an authored `null` from it.
 
