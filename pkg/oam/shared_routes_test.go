@@ -1,0 +1,286 @@
+package oam
+
+import (
+	"errors"
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/go-kure/kure/pkg/stack"
+)
+
+const sharedNginx = `class "nginx"`
+
+// sharedClaim is a prefix claim of an Ingress on the class "nginx".
+func sharedClaim(host, path string) RouteClaim {
+	return RouteClaim{
+		Component: "emitted", Class: sharedNginx, Ingress: true, Host: host, Path: path,
+		Match: `path "` + path + `" (prefix)`,
+	}
+}
+
+func sharedRoute(host, path string) stack.ApplicationConfig {
+	return claimingRoute{sharedClaim(host, path)}
+}
+
+func sharedRedirect(path, to string) stack.ApplicationConfig {
+	claim := sharedClaim("www.example.com", path)
+	claim.RedirectTo = to
+	return claimingRoute{claim}
+}
+
+// sharedApp is one application whose cluster holds routes, each under the
+// ownership wrapper a transform puts on it for the component it is named for.
+func sharedApp(application string, routes map[string]stack.ApplicationConfig) ApplicationRoutes {
+	bundle := &stack.Bundle{}
+	for component, config := range routes {
+		owned := wrapOwnedConfig(config, component, selectorScope{})
+		bundle.Applications = append(bundle.Applications, stack.NewApplication(component, "default", owned))
+	}
+	slices.SortFunc(bundle.Applications, func(a, b *stack.Application) int {
+		if a.Name < b.Name {
+			return -1
+		}
+		return 1
+	})
+	return ApplicationRoutes{Application: application, Cluster: &stack.Cluster{Node: &stack.Node{Bundle: bundle}}}
+}
+
+type sharedRoutes = map[string]stack.ApplicationConfig
+
+func TestSettleSharedRoutes_Refusals(t *testing.T) {
+	const host = "www.example.com"
+	whole := sharedClaim(host, "/")
+	whole.RedirectTo, whole.TakesHost = "other.example.com", true
+	strip := strippingRoute{claimingRoute{sharedClaim(host, "/api")}}
+
+	cases := []struct {
+		name string
+		apps []ApplicationRoutes
+		want RouteError
+		text string
+	}{
+		{
+			name: "one address",
+			apps: []ApplicationRoutes{
+				sharedApp("a/shop", sharedRoutes{"web": sharedRoute(host, "/p")}),
+				sharedApp("b/shop", sharedRoutes{"web": sharedRoute(host, "/p")}),
+			},
+			want: RouteError{Application: "b/shop", Component: "web", OtherApplication: "a/shop", OtherComponent: "web"},
+			text: `component "web" of application "a/shop" and component "web" of application "b/shop": ` +
+				`hostname "www.example.com", class "nginx", path "/p" (prefix) is claimed twice; give each its own path`,
+		},
+		{
+			name: "a redirect of the whole host name in the first",
+			apps: []ApplicationRoutes{
+				sharedApp("a", sharedRoutes{"apex": claimingRoute{whole}}),
+				sharedApp("b", sharedRoutes{"web": sharedRoute(host, "/p")}),
+			},
+			want: RouteError{Application: "b", Component: "web", OtherApplication: "a", OtherComponent: "apex"},
+			text: `component "apex" of application "a" and component "web" of application "b": ` +
+				`hostname "www.example.com", class "nginx", is redirected as a whole, so no other route takes a path of it`,
+		},
+		{
+			name: "a redirect of the whole host name in the second",
+			apps: []ApplicationRoutes{
+				sharedApp("a", sharedRoutes{"web": sharedRoute(host, "/p")}),
+				sharedApp("b", sharedRoutes{"apex": claimingRoute{whole}}),
+			},
+			want: RouteError{Application: "a", Component: "web", OtherApplication: "b", OtherComponent: "apex"},
+			text: `component "apex" of application "b" and component "web" of application "a": ` +
+				`hostname "www.example.com", class "nginx", is redirected as a whole, so no other route takes a path of it`,
+		},
+		{
+			name: "a redirect chain",
+			apps: []ApplicationRoutes{
+				sharedApp("a", sharedRoutes{"web": sharedRedirect("/old", "/new")}),
+				sharedApp("b", sharedRoutes{"web": sharedRedirect("/new", "/newer")}),
+			},
+			want: RouteError{Application: "b", Component: "web", OtherApplication: "a", OtherComponent: "web"},
+			text: `component "web" of application "a" and component "web" of application "b": ` +
+				`component "web" of application "a" writes redirectTo "/new", which is redirected again; ` +
+				`change one of the two so that no request is redirected twice`,
+		},
+		{
+			name: "redirected again once case matches alike",
+			apps: []ApplicationRoutes{
+				sharedApp("a", sharedRoutes{"moved": sharedRedirect("/old", "/NEW")}),
+				sharedApp("b", sharedRoutes{"moved": sharedRedirect("/new", "/x")}),
+				sharedApp("c", sharedRoutes{"api": strip}),
+			},
+			want: RouteError{Application: "a", Component: "moved", OtherApplication: "c", OtherComponent: "api"},
+			text: `component "moved" of application "a": host name "www.example.com" is read as patterns, because ` +
+				`component "api" of application "c" strips a path there, so upper and lower case match alike and ` +
+				`redirectTo "/NEW" is redirected again; change it, or the path that takes it`,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			want := c.want
+			want.Class, want.Host, want.message = sharedNginx, host, c.text
+			reversed := slices.Clone(c.apps)
+			slices.Reverse(reversed)
+			for _, apps := range [][]ApplicationRoutes{c.apps, reversed} {
+				given := slices.Clone(apps)
+				lines, err := SettleSharedRoutes(apps)
+				var refusal *RouteError
+				if !errors.As(err, &refusal) {
+					t.Fatalf("SettleSharedRoutes = %v, want a *RouteError", err)
+				}
+				if *refusal != want {
+					t.Errorf("refusal = %#v, want %#v", *refusal, want)
+				}
+				if lines != nil {
+					t.Errorf("lines = %q beside a refusal", lines)
+				}
+				if !reflect.DeepEqual(apps, given) {
+					t.Error("SettleSharedRoutes reordered the caller's slice")
+				}
+			}
+		})
+	}
+}
+
+func TestSettleSharedRoutes_SignIn(t *testing.T) {
+	const host = "www.example.com"
+	signed := sharedClaim(host, "/admin")
+	signed.SignIn = true
+	admin := claimingRoute{signed}
+
+	cases := []struct {
+		name string
+		apps []ApplicationRoutes
+		want []string
+	}{
+		{
+			// The components share a name, and the application tells them apart.
+			name: "signed in one, open in another",
+			apps: []ApplicationRoutes{
+				sharedApp("a", sharedRoutes{"web": admin}),
+				sharedApp("b", sharedRoutes{"web": sharedRoute(host, "/p")}),
+			},
+			want: []string{`hostname "www.example.com": component "web" of application "a" asks for a sign-in; ` +
+				`open without one: "/p" (component "web" of application "b")`},
+		},
+		{
+			// What one application leaves open beside its own sign-in its
+			// transform reported.
+			name: "only what another application leaves open",
+			apps: []ApplicationRoutes{
+				sharedApp("a", sharedRoutes{"admin": admin, "web": sharedRoute(host, "/b")}),
+				sharedApp("b", sharedRoutes{"web": sharedRoute(host, "/c")}),
+			},
+			want: []string{`hostname "www.example.com": component "admin" of application "a" asks for a sign-in; ` +
+				`open without one: "/c" (component "web" of application "b")`},
+		},
+		{
+			name: "one application",
+			apps: []ApplicationRoutes{sharedApp("a", sharedRoutes{"admin": admin, "web": sharedRoute(host, "/b")})},
+		},
+		{
+			name: "nothing signed",
+			apps: []ApplicationRoutes{
+				sharedApp("a", sharedRoutes{"web": sharedRoute(host, "/a")}),
+				sharedApp("b", sharedRoutes{"web": sharedRoute(host, "/b")}),
+			},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lines, err := SettleSharedRoutes(c.apps)
+			if err != nil {
+				t.Fatalf("SettleSharedRoutes: %v", err)
+			}
+			if !reflect.DeepEqual(lines, c.want) {
+				t.Errorf("lines = %q, want %q", lines, c.want)
+			}
+		})
+	}
+}
+
+// A caller's cluster may hold nothing but its Node, and its configs may wrap a
+// transform's more than once.
+func TestSettleSharedRoutes_ThroughACallersWrappers(t *testing.T) {
+	const host = "www.example.com"
+	apps := []ApplicationRoutes{
+		sharedApp("a", sharedRoutes{"web": sharedRoute(host, "/p")}),
+		sharedApp("b", sharedRoutes{"web": sharedRoute(host, "/p")}),
+	}
+	for _, a := range apps {
+		held := a.Cluster.Node.Bundle.Applications[0]
+		held.Config = wrappedRoute{wrappedRoute{held.Config}}
+	}
+	// One in a child node, one in a child bundle: both are walked.
+	apps[0].Cluster.Node = &stack.Node{Children: []*stack.Node{apps[0].Cluster.Node}}
+	apps[1].Cluster.Node.Bundle = &stack.Bundle{Children: []*stack.Bundle{apps[1].Cluster.Node.Bundle}}
+
+	_, err := SettleSharedRoutes(apps)
+	var refusal *RouteError
+	if !errors.As(err, &refusal) {
+		t.Fatalf("SettleSharedRoutes = %v, want a *RouteError", err)
+	}
+	if refusal.Component != "web" || refusal.OtherComponent != "web" {
+		t.Errorf("components = %q and %q, want the owning component of each", refusal.Component, refusal.OtherComponent)
+	}
+}
+
+func TestSettleSharedRoutes_Input(t *testing.T) {
+	one := sharedApp("a", sharedRoutes{"web": sharedRoute("www.example.com", "/p")})
+	twice := ApplicationRoutes{Application: "b", Cluster: one.Cluster}
+	cases := []struct {
+		name string
+		apps []ApplicationRoutes
+		want string
+	}{
+		{"no name", []ApplicationRoutes{{Cluster: one.Cluster}}, "SettleSharedRoutes: an application has no name"},
+		{
+			"one name twice", []ApplicationRoutes{one, one},
+			`SettleSharedRoutes: application "a" is given twice; give each a name that is unique on the cluster`,
+		},
+		{"no cluster", []ApplicationRoutes{{Application: "a"}}, `SettleSharedRoutes: application "a" has no cluster`},
+		{
+			// One cluster under two names takes every address twice.
+			"one cluster under two names", []ApplicationRoutes{one, twice},
+			`component "web" of application "a" and component "web" of application "b": ` +
+				`hostname "www.example.com", class "nginx", path "/p" (prefix) is claimed twice; give each its own path`,
+		},
+		{"one application", []ApplicationRoutes{one}, ""},
+		{"none", nil, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lines, err := SettleSharedRoutes(c.apps)
+			got := ""
+			if err != nil {
+				got = err.Error()
+			}
+			if got != c.want || lines != nil {
+				t.Errorf("SettleSharedRoutes = %q, %q, want no line and %q", lines, got, c.want)
+			}
+		})
+	}
+}
+
+// Transform refuses with the same type, and names no application.
+func TestRouteError_OfOneApplication(t *testing.T) {
+	const host = "www.example.com"
+	bundle := &stack.Bundle{Applications: []*stack.Application{
+		stack.NewApplication("api", "default", strippingRoute{claimingRoute{
+			RouteClaim{Component: "api", Class: sharedNginx, Ingress: true, Host: host, Path: "/api", Match: `path "/api" (prefix)`},
+		}}),
+		stack.NewApplication("x", "default", claimingRoute{
+			RouteClaim{Component: "x", Class: sharedNginx, Ingress: true, Host: host, Path: "/p", Match: `path "/p" (prefix)`},
+		}),
+	}}
+	_, err := writePathPatterns(&stack.Cluster{Node: &stack.Node{Bundle: bundle}}, nil)
+	var refusal *RouteError
+	if !errors.As(err, &refusal) {
+		t.Fatalf("writePathPatterns = %v, want a *RouteError", err)
+	}
+	got := *refusal
+	got.message = ""
+	want := RouteError{Component: "x", OtherComponent: "api", Class: sharedNginx, Host: host}
+	if got != want {
+		t.Errorf("refusal = %#v, want %#v", got, want)
+	}
+}

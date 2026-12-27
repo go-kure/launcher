@@ -662,6 +662,62 @@ application, which for a sibling group is the group. The result does not say whi
 a route came from. A consumer that has already transformed the document pays for a second
 transform; recording the result in `PolicyResult` is a deliberate later step.
 
+## Applications that share a cluster
+
+`Transform` compares the routes of the one application it is given. A caller that transforms several
+applications on their own and puts them on one cluster hands their clusters to
+`oam.SettleSharedRoutes` (go-kure/launcher#2213): once, with every application of the cluster, after
+the last transform and before the first `Generate`.
+
+```go
+var apps []oam.ApplicationRoutes
+for _, doc := range docs {
+	cluster, err := transformer.Transform(doc, ctx)
+	if err != nil {
+		return err
+	}
+	name := doc.Metadata.Namespace + "/" + doc.Metadata.Name
+	apps = append(apps, oam.ApplicationRoutes{Application: name, Cluster: cluster})
+}
+lines, err := oam.SettleSharedRoutes(apps)
+```
+
+`Application` is only printed, never looked up. It has to be unique on the cluster, and two
+applications of one name can live in two namespaces. An empty name, a name given twice and a missing
+cluster are refused.
+
+The call refuses these, with the two routes in two applications (see
+[One address, one route](/pkg/oam/builtin/traits/README.md#one-address-one-route) for what an address
+is):
+
+- two routes that take one address;
+- a path of a host name that another application redirects as a whole;
+- a redirect whose requests another application's redirect takes again;
+- where a route cuts a path off on ingress-nginx, a path redirect that is redirected again once upper
+  and lower case match alike.
+
+It returns a report line for each host name on which one application asks for a sign-in and another
+leaves a path open. What one application leaves open beside its own sign-in its own transform reports.
+
+A refusal about two routes is a `*oam.RouteError`, which `errors.As` finds: `Application`,
+`Component`, `OtherApplication`, `OtherComponent`, `Class` and `Host`. The first pair names the route
+that cannot stay as written: not the redirect of a whole host name, and not the one that cuts a path
+off. Where neither is more to blame, it is the one that sorts later, by application and then
+component. `Transform` returns the same type, with both application fields empty.
+
+**Not covered yet** (go-kure/launcher#2213). A route that cuts a path off (`expose` `stripPath`) on
+ingress-nginx makes the controller read every path of its host name as a pattern, those of other
+applications too. `Transform` writes such paths as patterns within one application, and this call
+writes none for another: there a path `/api` also takes `/apis` and `/API`. The call adds no report
+line for that host name, does not refuse paths that differ only in case or a route whose paths cannot
+be written as patterns, and does not read the Ingresses of a `manifests` component.
+
+Of a cluster the call reads `Node` alone. It reaches a route through every `ConfigWrapper` around its
+config; a config that wraps another one without being a `ConfigWrapper`, and forwards neither
+`RouteClaimer` nor `PathPatternRoute`, hides its route here as it does from `Transform`. After an
+error, generate from none of the clusters. After a change to the set of applications, transform them
+anew.
+
 ## Stopping a transform
 
 A caller stops a transform with a context in `TransformContext.Cancellation`

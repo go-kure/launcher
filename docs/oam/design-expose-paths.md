@@ -182,7 +182,9 @@ Secret holds no certificate yet, the hostname has no valid one until it is issue
   by hand, alternates a host name and a path redirect, or runs through a redirect whose target only another redirect's
   wildcard hostname matches, is not found.
 - A path redirect behind a proxy that ends TLS, on an ingress-nginx class with no managed certificate, sends to `http://`.
-- Paths of two applications on one hostname are not checked against each other (go-kure/launcher#2213).
+- The build of one application does not check its paths against another's. A caller that transforms the applications
+  of a cluster one by one checks them with `oam.SettleSharedRoutes`, which does not yet write one application's paths as
+  patterns for another's `stripPath` (go-kure/launcher#2213).
 - An Ingress marked canary on a redirected host name, with no main path there, was not measured.
 - Certificates are compared by the managed TLS entry only: a written `tls` list, a component of kind `ingress` and the
   `certificate` trait are left out. Hostnames are compared as written, so a wildcard covers nothing.

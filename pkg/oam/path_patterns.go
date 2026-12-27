@@ -10,7 +10,6 @@ import (
 
 	"github.com/go-kure/kure/pkg/stack"
 
-	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam/internal/ingressnginx"
 )
 
@@ -62,16 +61,16 @@ type strippedHost struct{ class, host string }
 
 // stripper is the first component that cuts a path off on a host name, and the
 // path its claims name.
-type stripper struct{ component, path string }
+type stripper struct {
+	name routeName
+	path string
+}
 
-// writePathPatterns hands the writer of its patterns to every route of an
-// IngressClass and host name on which one route cuts a path off, and returns a
-// line for each such host name. The paths themselves change in Generate, so the
-// claims, the certificates and the network rules read them as written.
-func writePathPatterns(cluster *stack.Cluster, componentMap map[string]componentEntry) ([]string, error) {
-	// The map stays nil, and nothing is allocated, where no route strips a path.
-	var stripped map[strippedHost]stripper
-	walkRoutes(cluster, func(app *stack.Application) {
+// addStrippedHosts adds to stripped the host names on which a route of cluster
+// cuts a path off, each under the first such route. The map stays nil, and
+// nothing is allocated, where no route strips a path.
+func addStrippedHosts(stripped map[strippedHost]stripper, cluster *stack.Cluster, name nameIn) map[strippedHost]stripper {
+	walkOwnedRoutes(cluster, func(owner, app *stack.Application) {
 		route, ok := PathPatternRouteOf(app.Config)
 		if !ok {
 			return
@@ -85,7 +84,7 @@ func writePathPatterns(cluster *stack.Cluster, componentMap map[string]component
 			by := stripper{}
 			for _, claim := range RouteClaimsOf(app.Config) {
 				if claim.Host == host {
-					by = stripper{authoredName(componentMap, claim.Component), claim.Path}
+					by = stripper{name(owner, claim), claim.Path}
 					break
 				}
 			}
@@ -95,13 +94,29 @@ func writePathPatterns(cluster *stack.Cluster, componentMap map[string]component
 			stripped[at] = by
 		}
 	})
+	return stripped
+}
+
+// sortedHosts returns the hosts of stripped by host name and class.
+func sortedHosts(stripped map[strippedHost]stripper) []strippedHost {
+	order := func(a, b strippedHost) int { return cmp.Or(cmp.Compare(a.host, b.host), cmp.Compare(a.class, b.class)) }
+	return slices.SortedFunc(maps.Keys(stripped), order)
+}
+
+// writePathPatterns hands the writer of its patterns to every route of an
+// IngressClass and host name on which one route cuts a path off, and returns a
+// line for each such host name. The paths themselves change in Generate, so the
+// claims, the certificates and the network rules read them as written.
+func writePathPatterns(cluster *stack.Cluster, componentMap map[string]componentEntry) ([]string, error) {
+	name := nameInDocument(componentMap)
+	stripped := addStrippedHosts(nil, cluster, name)
 	if len(stripped) == 0 {
 		return nil, nil
 	}
 
+	claims := namedClaims(cluster, name)
 	var lines []string
-	order := func(a, b strippedHost) int { return cmp.Or(cmp.Compare(a.host, b.host), cmp.Compare(a.class, b.class)) }
-	for _, at := range slices.SortedFunc(maps.Keys(stripped), order) {
+	for _, at := range sortedHosts(stripped) {
 		by := stripped[at]
 		patterns := ingressnginx.NewPatterns()
 		var refusal error
@@ -112,12 +127,12 @@ func writePathPatterns(cluster *stack.Cluster, componentMap map[string]component
 			refusal = writeRoutePatterns(app, at, patterns, by, componentMap)
 		})
 		if refusal == nil {
-			refusal = redirectedInAnyCase(cluster, at, by, componentMap)
+			refusal = redirectedInAnyCase(claims, at, by)
 		}
 		if refusal != nil {
 			return nil, refusal
 		}
-		lines = append(lines, "component "+strconv.Quote(by.component)+": the IngressClass "+strconv.Quote(at.class)+
+		lines = append(lines, by.name.String()+": the IngressClass "+strconv.Quote(at.class)+
 			" strips "+strconv.Quote(by.path)+" with a pattern, so ingress-nginx reads every path of host name "+
 			strconv.Quote(at.host)+" as a pattern: upper and lower case then match alike, also in the routes of "+
 			"another application on that host name")
@@ -129,27 +144,26 @@ func writePathPatterns(cluster *stack.Cluster, componentMap map[string]component
 // takes once upper and lower case match alike: redirectChain, which compares the
 // paths as written, does not see it, and one to its own path in another case
 // never ends.
-func redirectedInAnyCase(cluster *stack.Cluster, at strippedHost, by stripper, componentMap map[string]componentEntry) error {
+func redirectedInAnyCase(claims []namedClaim, at strippedHost, by stripper) error {
 	class := "class " + strconv.Quote(at.class)
-	var written, folded []RouteClaim
-	walkRoutes(cluster, func(app *stack.Application) {
-		for _, claim := range RouteClaimsOf(app.Config) {
-			if claim.Ingress && claim.Class == class && claim.Host == at.host {
-				written = append(written, claim)
-				claim.Path = strings.ToLower(claim.Path)
-				folded = append(folded, claim)
-			}
+	var written, folded []namedClaim
+	for _, claim := range claims {
+		if claim.Ingress && claim.Class == class && claim.Host == at.host {
+			written = append(written, claim)
+			claim.Path = strings.ToLower(claim.Path)
+			folded = append(folded, claim)
 		}
-	})
+	}
 	for _, first := range written {
 		if !strings.HasPrefix(first.RedirectTo, "/") {
 			continue
 		}
 		next, ok := answering(folded, class, at.host, strings.ToLower(first.RedirectTo))
 		if ok && strings.HasPrefix(next.RedirectTo, "/") {
-			return errors.Errorf("component %q: host name %q is read as patterns, because component %q strips a path there, "+
-				"so upper and lower case match alike and redirectTo %q is redirected again; change it, or the path that takes it",
-				authoredName(componentMap, first.Component), at.host, by.component, first.RedirectTo)
+			return routeError(first.name, by.name, class, at.host,
+				"%s: host name %q is read as patterns, because %s strips a path there, "+
+					"so upper and lower case match alike and redirectTo %q is redirected again; change it, or the path that takes it",
+				first.name, at.host, by.name, first.RedirectTo)
 		}
 	}
 	return nil
@@ -169,8 +183,10 @@ func writeRoutePatterns(app *stack.Application, at strippedHost, patterns *ingre
 		component = claims[0].Component
 	}
 	refuse := func(rest string) error {
-		return errors.Errorf("component %q: host name %q is read as patterns, because component %q strips a path there%s",
-			authoredName(componentMap, cmp.Or(component, app.Name)), at.host, by.component, rest)
+		refused := routeName{component: authoredName(componentMap, cmp.Or(component, app.Name))}
+		return routeError(refused, by.name, "class "+strconv.Quote(at.class), at.host,
+			"%s: host name %q is read as patterns, because %s strips a path there%s",
+			refused, at.host, by.name, rest)
 	}
 	// The route keeps write for Generate, which a caller may run at once.
 	var written atomic.Bool

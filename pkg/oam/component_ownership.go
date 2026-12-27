@@ -325,6 +325,21 @@ func sensitiveRendererOf(cfg stack.ApplicationConfig) SensitiveRenderer {
 	}
 }
 
+// owningComponentOf returns the authored component that the ownership wrapper
+// cfg is or says it wraps (ConfigWrapper) belongs to, "" where there is none.
+func owningComponentOf(cfg stack.ApplicationConfig) string {
+	for {
+		if owned, ok := cfg.(componentOwner); ok {
+			return owned.owningComponent()
+		}
+		w, ok := cfg.(ConfigWrapper)
+		if !ok {
+			return ""
+		}
+		cfg = w.WrappedApplicationConfig()
+	}
+}
+
 // stamp holds obj to the object kind policy, the reserved metadata keys and the
 // component label as the wrapped config left it, then labels it with the owning
 // component (checkAndLabel). A refusal of an object that can repeat a sensitive
