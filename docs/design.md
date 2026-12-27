@@ -80,7 +80,6 @@ Examples:
 - Which ingress controller is in use (Nginx, Traefik, Gateway API)
 - Which certificate authority backs the cert manager (Let's Encrypt, internal CA)
 - Which secret store implementation is active (Vault, AWS Secrets Manager, Azure Key Vault via External Secrets)
-- Which GitOps engine is in use (FluxCD, ArgoCD)
 
 Platform profiles express the trait implementation choices made by the platform operator. The OAM spec in the package stays generic (it says "needs ingress"); the platform profile says "ingress on this cluster means a Gateway API HTTPRoute".
 

@@ -23,6 +23,7 @@ consumer-owned group via `RawDocumentAPIVersioner` (see [Lowering](/site/content
 facts, listed in [Vocabulary](https://github.com/go-kure/launcher/blob/main/docs/oam/vocabulary.md).
 `ParseClusterProfile` holds a profile's aliases and facts to it. `(*ClusterFacts).Fact(name)` returns what a
 profile states for a well-known name or `custom.<name>`, and false where it states nothing.
+A profile names no GitOps engine: `ParseClusterProfile` refuses `spec.gitopsEngine` as an unknown field.
 
 The `platform.` functions of a package read a profile's `apis`, `classes` and `facts`. On
 `ClusterProfileSpec`, `HasAPI` answers whether the cluster serves a group, a group/version or a

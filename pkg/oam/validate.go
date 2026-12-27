@@ -574,14 +574,6 @@ func validateClusterProfile(profile *ClusterProfile) error {
 		return profileValidationError("metadata.name", fmt.Sprintf("metadata.name %q is not a valid DNS-1123 subdomain",
 			profile.Metadata.Name))
 	}
-	switch profile.Spec.GitopsEngine {
-	case "", "fluxcd":
-		// normalize the absent-field default
-		profile.Spec.GitopsEngine = "fluxcd"
-	default:
-		return profileValidationError("spec.gitopsEngine",
-			fmt.Sprintf("unsupported gitopsEngine %q; supported values: fluxcd", profile.Spec.GitopsEngine))
-	}
 	if profile.Spec.KubernetesVersion != "" {
 		if _, err := ParseKubernetesVersion(profile.Spec.KubernetesVersion); err != nil {
 			return profileValidationError("spec.kubernetesVersion", "spec.kubernetesVersion: "+err.Error())

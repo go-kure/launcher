@@ -29,10 +29,6 @@ type ClusterProfileMetadata struct {
 
 // ClusterProfileSpec holds what a cluster states about itself.
 type ClusterProfileSpec struct {
-	// GitopsEngine names the GitOps engine whose delivery CRs the built-in
-	// components emit. Accepted values: "fluxcd" (default). Empty string is normalized to
-	// "fluxcd" by ParseClusterProfile. Reserved for future ArgoCD support.
-	GitopsEngine string `yaml:"gitopsEngine,omitempty" json:"gitopsEngine,omitempty"`
 	// KubernetesVersion is the Kubernetes release the cluster runs, as "1.35",
 	// "v1.35" or "v1.35.2" (the form `helm template --kube-version` takes; the patch
 	// level is ignored). When set, a build refuses an authored field whose feature
