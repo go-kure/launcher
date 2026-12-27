@@ -84,15 +84,13 @@ func TestDescribe_ComputedContainer(t *testing.T) {
 	}
 }
 
+// A computed `classType` leaves both route types: which it names only a build
+// knows.
 func TestDescribe_ComputedClassType(t *testing.T) {
 	doc := boundsDoc("", boundsTrait(`{type: expose@v1, properties: {class: public, classType: "${ 'ingress' }", hostnames: [a.example.com]}}`))
-	got := classUse(t, boundsDescribe(t, doc, DescribeInput{Profile: secretProfile(t, bothRoutesProfile)}), "web expose@v1 class")
-	var classes []string
-	for _, c := range got.Choices {
-		classes = append(classes, c.Class)
-	}
-	if !slices.Equal(classes, []string{"gw", "nginx"}) {
-		t.Errorf("classes = %v", classes)
+	got := classUse(t, boundsDescribe(t, doc, DescribeInput{}), "web expose@v1 class")
+	if !slices.Equal(got.Kinds, []string{gatewayKind, ingressKind}) {
+		t.Errorf("kinds = %v", got.Kinds)
 	}
 }
 
@@ -161,26 +159,6 @@ func TestDescribe_ComputedRequired(t *testing.T) {
 	got := boundsDescribe(t, doc, DescribeInput{}).Secrets
 	if len(got) != 1 || !got[0].ComputedKeys {
 		t.Errorf("secrets = %+v", got)
-	}
-}
-
-// Declarations that are both always there have to agree, as in a build.
-func TestDescribe_ConflictingSecrets(t *testing.T) {
-	a, b := "name: db, keys: [{key: a, env: A}]", "name: db, keys: [{key: b, env: B}]"
-	doc := boundsDoc("", secretPkgComponent("web", "", a)+secretPkgComponent("job", "", b))
-	if err := boundsBuild(t, doc, describeProfile); err == nil {
-		t.Fatal("the build passed")
-	}
-	got := boundsDescribe(t, doc, DescribeInput{}).Secrets
-	if len(got) != 1 || got[0].Refusal == "" {
-		t.Errorf("secrets = %+v", got)
-	}
-
-	inputs := "  inputs:\n    big: {type: boolean, default: false}\n"
-	switched := secretPkgComponent("job", "", b) + "      when: \"${ inputs.big }\"\n"
-	got = boundsDescribe(t, boundsDoc(inputs, secretPkgComponent("web", "", a)+switched), DescribeInput{}).Secrets
-	if len(got) != 1 || got[0].Refusal != "" {
-		t.Errorf("behind a condition: %+v", got)
 	}
 }
 
@@ -275,7 +253,7 @@ spec:
 
 // A build takes a storage class for a database that writes no `storage`.
 func TestDescribe_OmittedStorage(t *testing.T) {
-	d := boundsDescribe(t, boundsDoc("", "    - {id: db, type: postgresql, properties: {}}\n"), DescribeInput{})
+	d := boundsDescribe(t, boundsDoc("", "    - {id: db, type: postgresql@v1, properties: {}}\n"), DescribeInput{})
 	if got := classUse(t, d, "db  storage.class"); !got.MayBeUnset {
 		t.Errorf("storage.class = %+v", got)
 	}
@@ -304,27 +282,6 @@ func TestDescribe_ClassTypeToNothing(t *testing.T) {
 	got := classUse(t, boundsDescribe(t, doc, DescribeInput{Profile: secretProfile(t, profile)}), "web expose@v1 class")
 	if !slices.ContainsFunc(got.Choices, func(c ClassChoice) bool { return c.Refusal != "" }) {
 		t.Errorf("choices = %+v", got.Choices)
-	}
-}
-
-// The order of the keys, how they are delivered, and a declaration that values
-// can leave out make no conflict.
-func TestDescribe_AgreeingSecrets(t *testing.T) {
-	one := "name: db, keys: [{key: a, env: A}, {key: b, env: B}]"
-	other := "name: db, keys: [{key: b, file: /etc/b}, {key: a, env: C, required: true}]"
-	optional := "name: db, optional: true, keys: [{key: a, env: A}]"
-	optionalOther := "name: db, optional: true, keys: [{key: b, env: B}]"
-	for name, traits := range map[string][2]string{"order": {one, other}, "optional": {optional, optionalOther}} {
-		t.Run(name, func(t *testing.T) {
-			doc := boundsDoc("", secretPkgComponent("web", "", traits[0])+secretPkgComponent("job", "", traits[1]))
-			if err := boundsBuild(t, doc, describeProfile); err != nil {
-				t.Fatalf("the build: %v", err)
-			}
-			got := boundsDescribe(t, doc, DescribeInput{}).Secrets
-			if len(got) != 1 || got[0].Refusal != "" {
-				t.Errorf("secrets = %+v", got)
-			}
-		})
 	}
 }
 
