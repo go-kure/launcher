@@ -8,8 +8,7 @@ import (
 
 // go-kure/launcher#2006: a lowering refusal at component, trait or policy position
 // returns a *LoweringError whose Origin names that element, so a caller reads the
-// refused component from the struct and never from the message. A refusal at
-// document position names the document only.
+// refused component from the struct and never from the message.
 
 var errOriginProbe = stderrors.New("origin probe refusal")
 

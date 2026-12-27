@@ -637,9 +637,9 @@ document that fails the whole-document check after the rules settle, name the el
 fault the same way. An element a rule emitted has the origin of the element it descends
 from, so the cause keeps the emitted element's own name when it differs. The check is the
 one `Parse` runs, so its cause keeps its own text and may repeat a name that the origin
-carries. A refusal at document position names the document only, and so does a failure
-that no element carries: the apiVersion, kind, `metadata.name` or `metadata.namespace` of
-the document, or a document with no components. `Origin.Rule` is never set on a
+carries. A failure that no element carries names the document only: one of the apiVersion,
+kind, `metadata.name` or `metadata.namespace` of the document, or a document with no
+components. `Origin.Rule` is never set on a
 `LoweringError`: its `Chain` names the rules. The message leads with the origin once, as in
 `lowering component "web" (type "helm") in document "shop" (kind "Application"): <cause>`.
 

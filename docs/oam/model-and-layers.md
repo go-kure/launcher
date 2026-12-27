@@ -52,7 +52,7 @@ The transform runs in four steps.
    `ingress` or an `httproute` trait, which one the type of the class it gets from the profile
    decides.
    Rules run until nothing is left to expand, and a lowered type may itself be lowered
-   again. Four positions have rules: the document, a component, a trait and a policy.
+   again. Three positions have rules: a component, a trait and a policy.
 4. **Generate.** Each terminal type has a *handler* that builds the Kubernetes object through
    kure. A caller then checks that no two applications generate an object of the same identity.
 

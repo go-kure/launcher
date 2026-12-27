@@ -146,7 +146,7 @@ func TestParseWithExtraTypes_TraitType(t *testing.T) {
 }
 
 // TestTransformer_LowerableTypes proves the accessor reflects exactly what is
-// registered, on all four positions.
+// registered, on all three positions.
 func TestTransformer_LowerableTypes(t *testing.T) {
 	tr := NewTransformer(nil, nil)
 	lt := tr.LowerableTypes()
