@@ -361,8 +361,10 @@ on both, and so does `hostnames` with `path`.
 
   Launcher writes the paths of the Ingresses it builds itself, from `expose`, the `ingress`
   trait and the `ingress` component. It does not reach an Ingress carried by a `manifests` or
-  `passthrough` component or rendered by a chart, another application, or another IngressClass of
-  the same controller. The controller settings `no-auth-locations` and
+  `passthrough` component or rendered by a chart, or another IngressClass of the same controller.
+  A build reaches its own application; the Ingresses of another one on the cluster are written by
+  [`oam.SettleSharedRoutes`](/site/content/api-reference/oam/pipeline.md#applications-that-share-a-cluster).
+ The controller settings `no-auth-locations` and
   `no-tls-redirect-locations` are compared with the path as written here, so an entry for a path
   with a `.` or another character of a regular expression stops matching.
 

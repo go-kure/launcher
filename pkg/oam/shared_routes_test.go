@@ -28,10 +28,11 @@ func sharedRoute(host, path string) stack.ApplicationConfig {
 	return claimingRoute{sharedClaim(host, path)}
 }
 
+// It takes patterns, as the built-in redirects do.
 func sharedRedirect(path, to string) stack.ApplicationConfig {
 	claim := sharedClaim("www.example.com", path)
 	claim.RedirectTo = to
-	return claimingRoute{claim}
+	return patternedRoute{claimingRoute{claim}}
 }
 
 // sharedApp is one application whose cluster holds routes, each under the
@@ -334,6 +335,126 @@ func TestSettleSharedRoutes_ThroughACallersWrappers(t *testing.T) {
 	}
 	if refusal.Component != "web" || refusal.OtherComponent != "web" {
 		t.Errorf("components = %q and %q, want the owning component of each", refusal.Component, refusal.OtherComponent)
+	}
+}
+
+// On a host name one application strips a path on, the routes of every
+// application get the writer of its patterns, and what cannot be written so is
+// refused with both applications (go-kure/launcher#2213).
+func TestSettleSharedRoutes_PatternRefusals(t *testing.T) {
+	const host = "www.example.com"
+	strips := func() ApplicationRoutes {
+		return sharedApp("a", sharedRoutes{"web": strippingRoute{claimingRoute{sharedClaim(host, "/api")}}})
+	}
+	classless := sharedClaim(host, "/web")
+	classless.Class = "no class"
+
+	cases := []struct {
+		name  string
+		route stack.ApplicationConfig
+		want  RouteError
+		text  string
+	}{
+		{
+			name:  "a path that differs in case",
+			route: patternedRoute{claimingRoute{sharedClaim(host, "/API")}},
+			want:  RouteError{Component: "api", OtherComponent: "web", Class: sharedNginx},
+			text: `component "api" of application "b": host name "www.example.com" is read as patterns, ` +
+				`because component "web" of application "a" strips a path there, so the paths`,
+		},
+		{
+			name:  "a route that takes no writer",
+			route: claimingRoute{sharedClaim(host, "/p")},
+			want:  RouteError{Component: "api", OtherComponent: "web", Class: sharedNginx},
+			text:  `launcher cannot write the paths of component "api" of application "b" as patterns`,
+		},
+		{
+			name:  "an Ingress with no class",
+			route: patternedRoute{claimingRoute{classless}},
+			want:  RouteError{Component: "api", OtherComponent: "web", Class: "no class"},
+			text:  `an Ingress with no ingressClassName may be read there too`,
+		},
+		{
+			name:  "a route that claims nothing",
+			route: unclaimedRefusal{},
+			want:  RouteError{Component: "api", OtherComponent: "web"},
+			text:  `so its paths cannot be written`,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			other := func() ApplicationRoutes { return sharedApp("b", sharedRoutes{"api": c.route}) }
+			for _, apps := range [][]ApplicationRoutes{{strips(), other()}, {other(), strips()}} {
+				_, err := SettleSharedRoutes(apps)
+				var refusal *RouteError
+				if !errors.As(err, &refusal) {
+					t.Fatalf("SettleSharedRoutes = %v, want a *RouteError", err)
+				}
+				if !strings.Contains(refusal.message, c.text) {
+					t.Errorf("text = %q, want it to hold %q", refusal.message, c.text)
+				}
+				got, want := *refusal, c.want
+				got.message = ""
+				want.Application, want.OtherApplication, want.Host = "b", "a", host
+				if got != want {
+					t.Errorf("refusal = %#v, want %#v", got, want)
+				}
+			}
+		})
+	}
+}
+
+// The call says once, for each host name and class, that it wrote the patterns of
+// its own applications alone, where another one than the stripping one has a
+// route there.
+func TestSettleSharedRoutes_PatternLines(t *testing.T) {
+	const host = "www.example.com"
+	strips := func(application, path string) ApplicationRoutes {
+		return sharedApp(application, sharedRoutes{"web": strippingRoute{claimingRoute{sharedClaim(host, path)}}})
+	}
+	patterned := func(application, host, path string) ApplicationRoutes {
+		return sharedApp(application, sharedRoutes{"api": patternedRoute{claimingRoute{sharedClaim(host, path)}}})
+	}
+	const line = `component "web" of application "a" strips a path of host name "www.example.com" on the IngressClass "nginx", ` +
+		`so every path of that host name is read as a pattern: the paths of the routes of this call were written as patterns, ` +
+		`those of anything else on that host name were not`
+	cases := []struct {
+		name string
+		apps []ApplicationRoutes
+		want []string
+	}{
+		{"one application", []ApplicationRoutes{strips("a", "/x")}, nil},
+		{"another application", []ApplicationRoutes{strips("a", "/x"), patterned("b", host, "/p")}, []string{line}},
+		{"another host name", []ApplicationRoutes{strips("a", "/x"), patterned("b", "other.example.com", "/p")}, nil},
+		{"two that strip", []ApplicationRoutes{strips("a", "/x"), strips("b", "/y")}, []string{line}},
+		{"the same, the other way round", []ApplicationRoutes{strips("b", "/y"), strips("a", "/x")}, []string{line}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lines, err := SettleSharedRoutes(c.apps)
+			if err != nil || !slices.Equal(lines, c.want) {
+				t.Errorf("SettleSharedRoutes = %q, %v, want %q", lines, err, c.want)
+			}
+		})
+	}
+}
+
+// A member of a sibling group is handed the writer as any other route is.
+func TestSettleSharedRoutes_SiblingGroupMember(t *testing.T) {
+	const host = "www.example.com"
+	var write PathWriter
+	member := stack.NewApplication("api", "default",
+		keptRoute{strippingRoute{claimingRoute{sharedClaim(host, "/p")}}, &write})
+	group := &siblingGroupConfig{members: []*stack.Application{member}}
+	grouped := ApplicationRoutes{Application: "b", Cluster: &stack.Cluster{Node: &stack.Node{Bundle: &stack.Bundle{
+		Applications: []*stack.Application{stack.NewApplication("api", "default", group)},
+	}}}}
+	strips := sharedApp("a", sharedRoutes{"web": strippingRoute{claimingRoute{sharedClaim(host, "/x")}}})
+	if _, err := SettleSharedRoutes([]ApplicationRoutes{strips, grouped}); err != nil {
+		t.Fatalf("SettleSharedRoutes: %v", err)
+	}
+	if write == nil {
+		t.Fatal("the member was handed no writer")
 	}
 }
 

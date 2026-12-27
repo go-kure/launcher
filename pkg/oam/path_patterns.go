@@ -132,13 +132,7 @@ func writePathPatterns(cluster *stack.Cluster, componentMap map[string]component
 	for _, at := range sortedHosts(stripped) {
 		by := stripped[at]
 		patterns := ingressnginx.NewPatterns()
-		var refusal error
-		walkRoutes(cluster, func(app *stack.Application) {
-			if refusal != nil {
-				return
-			}
-			refusal = writeRoutePatterns(app, at, patterns, by, componentMap)
-		})
+		refusal := writeClusterPatterns(cluster, at, patterns, by, name)
 		if refusal == nil {
 			refusal = redirectedInAnyCase(claims, at, by)
 		}
@@ -200,17 +194,32 @@ func componentOfRoute(app *stack.Application) string {
 	return app.Name
 }
 
+// writeClusterPatterns hands every route of cluster the writer of the patterns
+// of at, and returns the first refusal.
+func writeClusterPatterns(cluster *stack.Cluster, at strippedHost, patterns *ingressnginx.Patterns,
+	by stripper, name nameIn,
+) error {
+	var refusal error
+	walkOwnedRoutes(cluster, func(owner, app *stack.Application) {
+		if refusal == nil {
+			refusal = writeRoutePatterns(owner, app, at, patterns, by, name)
+		}
+	})
+	return refusal
+}
+
 // writeRoutePatterns hands app's route the writer of the patterns of at, or
-// refuses one that cannot be handed it and takes a path there.
-func writeRoutePatterns(app *stack.Application, at strippedHost, patterns *ingressnginx.Patterns,
-	by stripper, componentMap map[string]componentEntry,
+// refuses one that cannot be handed it and takes a path there. owner is the
+// bundle application that holds the route.
+func writeRoutePatterns(owner, app *stack.Application, at strippedHost, patterns *ingressnginx.Patterns,
+	by stripper, name nameIn,
 ) error {
 	claims := RouteClaimsOf(app.Config)
 	component := componentOfRoute(app)
 	if len(claims) > 0 {
 		component = claims[0].Component
 	}
-	refused := routeName{component: authoredName(componentMap, cmp.Or(component, app.Name))}
+	refused := name(owner, RouteClaim{Component: cmp.Or(component, app.Name)})
 	// refuse names first and other in the typed refusal, and attached as the
 	// class of first; the text is about the refused route and the stripper.
 	refuse := func(first, other routeName, attached, rest string) error {
@@ -259,15 +268,15 @@ func writeRoutePatterns(app *stack.Application, at strippedHost, patterns *ingre
 		if !claim.Ingress || claim.Host != at.host || (claim.Path == "/" && !strings.HasSuffix(claim.Match, " (exact)")) {
 			continue
 		}
-		taker := strconv.Quote(authoredName(componentMap, claim.Component))
+		taker := name(owner, claim).String()
 		switch {
 		case claim.Class == class:
-			return refuse(refused, by.name, claim.Class, ", and launcher cannot write the paths of component "+taker+
+			return refuse(refused, by.name, claim.Class, ", and launcher cannot write the paths of "+taker+
 				" as patterns: an Ingress has to set ingressClassName, and a route config of a library has to "+
 				"implement oam.PathPatternRoute")
 		case !strings.HasPrefix(claim.Class, "class "):
 			// The cluster may hand it its default class, which launcher cannot know.
-			return refuse(refused, by.name, claim.Class, ", and the Ingress of component "+taker+
+			return refuse(refused, by.name, claim.Class, ", and the Ingress of "+taker+
 				" names no IngressClass, so it may take the cluster's default one: set ingressClassName")
 		}
 	}

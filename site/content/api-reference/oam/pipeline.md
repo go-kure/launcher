@@ -711,13 +711,16 @@ only that one is of another application. `Class` is empty where the route that c
 nothing, as a canary Ingress does. `Transform` returns the same type, with both application fields
 empty.
 
-**Not covered yet** (go-kure/launcher#2213). A route that cuts a path off (`expose` `stripPath`) on
-ingress-nginx makes the controller read every path of its host name as a pattern, those of other
-applications too. `Transform` writes such paths as patterns within one application, and this call
-writes none for another: where the other application strips nothing on that host name itself, its
-path `/api` there also takes `/apis` and `/API`. The call adds no report line about patterns, does not
-refuse paths of two applications that differ only in case or a route whose paths cannot be written as
-patterns, and does not read the Ingresses of a `manifests` component.
+A route that cuts a path off (`expose` `stripPath`) on ingress-nginx makes the controller read every
+path of its host name as a pattern, those of other applications too. `Transform` writes such paths
+as patterns within one application, and this call writes those of every application it is given, so a
+path `/api` of another one does not take `/apis`. It changes what the configs generate, so it runs
+before the first `Generate`. It refuses, with both applications named, what `Transform` refuses there
+(see [the traits README](/pkg/oam/builtin/traits/README.md#the-expose-trait)): two paths that differ
+in case and would take each other's requests, and a route whose paths cannot be written as patterns.
+Where an application other than the stripping one has a route there, a report line says that the
+paths of anything else on the host name were not written: an application that was not given, or an
+Ingress that launcher does not write. The call does not read the Ingresses of a `manifests` component.
 
 Of a cluster the call reads `Node` alone. It reaches a route through every `ConfigWrapper` around its
 config; a config that wraps another one without being a `ConfigWrapper`, and forwards neither
