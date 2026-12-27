@@ -18,6 +18,8 @@ take (see [the traits README](../../builtin/traits/README.md#one-address-one-rou
   applies to the whole host name, so it leaves no path of it open and is not one). It leaves the
   claims of an HTTPRoute as they are.
 - `IsCanary` says whether annotations mark an Ingress canary, for `Annotate` and for the
-  certificate the `ingress` trait manages.
+  certificate the `ingress` trait manages. The two annotations it and `Annotate` read by name
+  are [`ingressnginx`](../ingressnginx/README.md)'s, which reads them on an Ingress that launcher
+  did not build.
 
 A `/` at the end of a path prefix is dropped, as both APIs read it.
