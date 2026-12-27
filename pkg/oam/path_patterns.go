@@ -64,6 +64,17 @@ type strippedHost struct{ class, host string }
 type stripper struct {
 	name routeName
 	path string
+	// unclaimed says that the route claims nothing on the host name.
+	unclaimed bool
+}
+
+// said is what a text calls the stripper. Transform, which sees one
+// application, names no component for a route that claims nothing there.
+func (s stripper) said() routeName {
+	if s.unclaimed && s.name.application == "" {
+		return routeName{}
+	}
+	return s.name
 }
 
 // addStrippedHosts adds to stripped the host names on which a route of cluster
@@ -82,10 +93,10 @@ func addStrippedHosts(stripped map[strippedHost]stripper, cluster *stack.Cluster
 				continue
 			}
 			// A route that claims nothing on the host name is still named.
-			by := stripper{name: name(owner, RouteClaim{Component: componentOfRoute(app)})}
+			by := stripper{name: name(owner, RouteClaim{Component: componentOfRoute(app)}), unclaimed: true}
 			for _, claim := range RouteClaimsOf(app.Config) {
 				if claim.Host == host {
-					by = stripper{name(owner, claim), claim.Path}
+					by = stripper{name: name(owner, claim), path: claim.Path}
 					break
 				}
 			}
@@ -133,7 +144,7 @@ func writePathPatterns(cluster *stack.Cluster, componentMap map[string]component
 		if refusal != nil {
 			return nil, refusal
 		}
-		lines = append(lines, by.name.String()+": the IngressClass "+strconv.Quote(at.class)+
+		lines = append(lines, by.said().String()+": the IngressClass "+strconv.Quote(at.class)+
 			" strips "+strconv.Quote(by.path)+" with a pattern, so ingress-nginx reads every path of host name "+
 			strconv.Quote(at.host)+" as a pattern: upper and lower case then match alike, also in the routes of "+
 			"another application on that host name")
@@ -175,7 +186,7 @@ func redirectedInAnyCase(claims []namedClaim, at strippedHost, by stripper) erro
 		return routeError(first.name, other, class, at.host,
 			"%s: host name %q is read as patterns, because %s strips a path there, "+
 				"so upper and lower case match alike and redirectTo %q is redirected again%s; change it, or the path that takes it",
-			first.name, at.host, by.name, first.RedirectTo, taker)
+			first.name, at.host, by.said(), first.RedirectTo, taker)
 	}
 	return nil
 }
@@ -188,23 +199,31 @@ func componentOfRoute(app *stack.Application) string {
 	return app.Name
 }
 
-// otherSpelling returns the component, other than own's, that claims on at one
-// of own's paths spelled in another case.
-func otherSpelling(all []namedClaim, at strippedHost, own []RouteClaim, name routeName) (routeName, bool) {
+// twoSpellings returns the component refused, which claims path on at, and one
+// that claims it there spelled in another case, the one that cannot stay as
+// written first.
+func twoSpellings(all []namedClaim, at strippedHost, refused routeName, path string) (routeName, routeName, bool) {
 	class := "class " + strconv.Quote(at.class)
+	path = strings.TrimRight(path, "/")
+	var own, other *namedClaim
 	for _, c := range all {
-		if c.Class != class || c.Host != at.host || c.name == name {
+		if c.Class != class || c.Host != at.host {
 			continue
 		}
-		written := strings.TrimRight(c.Path, "/")
-		for _, claim := range own {
-			path := strings.TrimRight(claim.Path, "/")
-			if claim.Host == at.host && written != path && strings.EqualFold(written, path) {
-				return c.name, true
+		switch written := strings.TrimRight(c.Path, "/"); {
+		case c.name == refused:
+			if written == path {
+				own = &c
 			}
+		case written != path && strings.EqualFold(written, path):
+			other = &c
 		}
 	}
-	return routeName{}, false
+	if own == nil || other == nil {
+		return routeName{}, routeName{}, false
+	}
+	first, second := blameFirst(*own, *other)
+	return first.name, second.name, true
 }
 
 // writeRoutePatterns hands app's route the writer of the patterns of at, or
@@ -219,35 +238,41 @@ func writeRoutePatterns(app *stack.Application, all []namedClaim, at strippedHos
 		component = claims[0].Component
 	}
 	refused := routeName{component: authoredName(componentMap, cmp.Or(component, app.Name))}
-	refuse := func(rest string) error {
-		first := refused
-		// Refused for its own path, the route that strips is not the one to
-		// name: the one that spells the path otherwise is.
-		if refused == by.name {
-			if other, ok := otherSpelling(all, at, claims, refused); ok {
-				first = other
-			}
-		}
-		return routeError(first, by.name, "class "+strconv.Quote(at.class), at.host,
+	// refuse names first and other in the typed refusal, and attached as the
+	// class of first; the text is about the refused route and the stripper.
+	refuse := func(first, other routeName, attached, rest string) error {
+		return routeError(first, other, attached, at.host,
 			"%s: host name %q is read as patterns, because %s strips a path there%s",
-			refused, at.host, by.name, rest)
+			refused, at.host, by.said(), rest)
 	}
+	class := "class " + strconv.Quote(at.class)
 	// The route keeps write for Generate, which a caller may run at once.
 	var written atomic.Bool
+	// spelled is a path the writer refused for how another one spells it.
+	var spelled atomic.Pointer[string]
 	if route, ok := PathPatternRouteOf(app.Config); ok {
 		write := func(path, pathType string) (string, string, error) {
 			written.Store(true)
-			return patterns.Write(path, pathType)
+			pattern, patternType, err := patterns.Write(path, pathType)
+			if err != nil && (pathType == "Prefix" || pathType == "Exact") {
+				spelled.Store(&path)
+			}
+			return pattern, patternType, err
 		}
 		if err := route.RewritePaths(at.class, at.host, write); err != nil {
-			return refuse(", so " + err.Error())
+			first, other := refused, by.name
+			if path := spelled.Load(); path != nil {
+				if a, b, ok := twoSpellings(all, at, refused, *path); ok {
+					first, other = a, b
+				}
+			}
+			return refuse(first, other, class, ", so "+err.Error())
 		}
 	}
 	if written.Load() {
 		return nil
 	}
 	// A route that takes "/" alone is read the same as a pattern.
-	class := "class " + strconv.Quote(at.class)
 	for _, claim := range claims {
 		if !claim.Ingress || claim.Host != at.host || (claim.Path == "/" && !strings.HasSuffix(claim.Match, " (exact)")) {
 			continue
@@ -255,12 +280,12 @@ func writeRoutePatterns(app *stack.Application, all []namedClaim, at strippedHos
 		taker := strconv.Quote(authoredName(componentMap, claim.Component))
 		switch {
 		case claim.Class == class:
-			return refuse(", and launcher cannot write the paths of component " + taker +
-				" as patterns: an Ingress has to set ingressClassName, and a route config of a library has to " +
+			return refuse(refused, by.name, claim.Class, ", and launcher cannot write the paths of component "+taker+
+				" as patterns: an Ingress has to set ingressClassName, and a route config of a library has to "+
 				"implement oam.PathPatternRoute")
 		case !strings.HasPrefix(claim.Class, "class "):
 			// The cluster may hand it its default class, which launcher cannot know.
-			return refuse(", and the Ingress of component " + taker +
+			return refuse(refused, by.name, claim.Class, ", and the Ingress of component "+taker+
 				" names no IngressClass, so it may take the cluster's default one: set ingressClassName")
 		}
 	}

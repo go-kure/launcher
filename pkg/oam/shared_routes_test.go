@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack"
@@ -144,7 +145,7 @@ func TestSettleSharedRoutes_Refusals(t *testing.T) {
 				`redirectTo "/NEW" is redirected again by component "moved" of application "b"; change it, or the path that takes it`,
 		},
 		{
-			// The route that cuts its path off is the one that cannot stay, also
+			// The route that cuts no path off is the one that cannot stay, also
 			// where it sorts earlier.
 			name: "one address, the second strips",
 			apps: []ApplicationRoutes{
@@ -384,6 +385,72 @@ func TestRouteError_TwoSpellingsOfOnePath(t *testing.T) {
 	}
 	if *refusal != want {
 		t.Errorf("refusal = %#v, want %#v", *refusal, want)
+	}
+}
+
+// What a refusal of one application's patterns names, where the route that
+// strips first is not the other one at issue.
+func TestRouteError_PatternRefusals(t *testing.T) {
+	const host = "www.example.com"
+	route := func(name, class, path string) claimingRoute {
+		return claimingRoute{RouteClaim{Component: name, Class: class, Ingress: true, Host: host, Path: path, Match: `path "` + path + `" (prefix)`}}
+	}
+	app := func(name string, cfg stack.ApplicationConfig) *stack.Application {
+		return stack.NewApplication(name, "default", cfg)
+	}
+	setup := app("setup", strippingRoute{route("setup", sharedNginx, "/setup")})
+	web := app("web", patternedRoute{route("web", sharedNginx, "/API")})
+	api := app("api", strippingRoute{route("api", sharedNginx, "/api")})
+
+	cases := []struct {
+		name string
+		apps []*stack.Application
+		want RouteError
+		text string
+	}{
+		{
+			name: "two spellings, the second stripper refused",
+			apps: []*stack.Application{setup, web, api},
+			want: RouteError{Component: "web", OtherComponent: "api", Class: sharedNginx},
+			text: `component "api": host name "www.example.com" is read as patterns, because component "setup" strips`,
+		},
+		{
+			name: "two spellings, the route that strips nothing refused",
+			apps: []*stack.Application{setup, api, web},
+			want: RouteError{Component: "web", OtherComponent: "api", Class: sharedNginx},
+			text: `component "web": host name "www.example.com" is read as patterns, because component "setup" strips`,
+		},
+		{
+			// The text of one application is as it was; the fields name it.
+			name: "a stripper that claims nothing",
+			apps: []*stack.Application{app("bare", unclaimedStrip{host}), app("x", route("x", sharedNginx, "/p"))},
+			want: RouteError{Component: "x", OtherComponent: "bare", Class: sharedNginx},
+			text: `component "x": host name "www.example.com" is read as patterns, because component "" strips`,
+		},
+		{
+			name: "an Ingress with no class",
+			apps: []*stack.Application{api, app("x", route("x", "no class", "/web"))},
+			want: RouteError{Component: "x", OtherComponent: "api", Class: "no class"},
+			text: `names no IngressClass`,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			bundle := &stack.Bundle{Applications: c.apps}
+			_, err := writePathPatterns(&stack.Cluster{Node: &stack.Node{Bundle: bundle}}, nil)
+			var refusal *RouteError
+			if !errors.As(err, &refusal) {
+				t.Fatalf("writePathPatterns = %v, want a *RouteError", err)
+			}
+			if !strings.Contains(refusal.message, c.text) {
+				t.Errorf("text = %q, want it to hold %q", refusal.message, c.text)
+			}
+			got, want := *refusal, c.want
+			got.message, want.Host = "", host
+			if got != want {
+				t.Errorf("refusal = %#v, want %#v", got, want)
+			}
+		})
 	}
 }
 
