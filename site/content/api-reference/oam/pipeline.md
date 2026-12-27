@@ -721,7 +721,11 @@ before the first `Generate`. It refuses, with both applications named, what `Tra
 in case and would take each other's requests, and a route whose paths cannot be written as patterns.
 Where an application other than the stripping one has a route there, a report line says that the
 paths of anything else on the host name were not written: an application that was not given, or an
-Ingress that launcher does not write. The call does not read the Ingresses of a `manifests` component.
+Ingress that launcher does not write. An Ingress that a `manifests` or `helmtemplate` component
+carries stays as written, and a report line names the component where one of its paths reads
+differently as a pattern; where its application strips a path on that host name itself, its own
+`Transform` has said so. The call therefore reads the sources of those components, and returns the
+error of one it cannot read.
 
 Of a cluster the call reads `Node` alone. It reaches a route through every `ConfigWrapper` around its
 config; a config that wraps another one without being a `ConfigWrapper`, and forwards neither

@@ -133,6 +133,8 @@ out.
   with no `ingressClassName` that has a path other than a root one (a `Prefix` of `/` characters alone, or an
   `ImplementationSpecific` `/` or empty path); and a route launcher cannot write the paths of, on a path other than a
   `/` that is not `Exact`. The two annotation stops read an Ingress that names the class.
+- An Ingress a `manifests` or `helmtemplate` component carries stays as written; a report line names the component where
+  one of its paths reads differently as a pattern.
 - `stripPath` on a canary stops the build: the canary is handed requests as the route it shadows rewrites them.
 - A canary that sends to the same Service and port as the route that strips its path can take that route away, and with
   its rewrite gone the other paths of the hostname written as patterns can stop answering. Launcher does not stop such a

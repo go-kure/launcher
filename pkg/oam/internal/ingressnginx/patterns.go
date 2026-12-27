@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -17,6 +18,9 @@ import (
 
 const (
 	prefix = "nginx.ingress.kubernetes.io/"
+	// canaryAnnotation marks, with a value that reads as true, an Ingress that
+	// ingress-nginx serves beside another one of the same address.
+	canaryAnnotation = prefix + "canary"
 	// RewriteTargetAnnotation rewrites the path a request arrives with.
 	RewriteTargetAnnotation     = prefix + "rewrite-target"
 	useRegexAnnotation          = prefix + "use-regex"
@@ -100,6 +104,12 @@ func CheckClassless(path, pathType string) error {
 			"and remove a kubernetes.io/ingress.class annotation")
 	}
 	return nil
+}
+
+// IsCanary says that annotations mark an Ingress canary.
+func IsCanary(annotations map[string]string) bool {
+	canary, _ := strconv.ParseBool(annotations[canaryAnnotation])
+	return canary
 }
 
 // Collision refuses a path that differs in case from a recorded one, where the

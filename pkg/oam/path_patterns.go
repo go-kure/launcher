@@ -2,6 +2,7 @@ package oam
 
 import (
 	"cmp"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -9,6 +10,8 @@ import (
 	"sync/atomic"
 
 	"github.com/go-kure/kure/pkg/stack"
+	networkingv1 "k8s.io/api/networking/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam/internal/ingressnginx"
@@ -143,6 +146,11 @@ func writePathPatterns(cluster *stack.Cluster, componentMap map[string]component
 			" strips "+strconv.Quote(by.path)+" with a pattern, so ingress-nginx reads every path of host name "+
 			strconv.Quote(at.host)+" as a pattern: upper and lower case then match alike, also in the routes of "+
 			"another application on that host name")
+		unwritten, err := unwrittenIngressLines(cluster, at, by, name)
+		if err != nil {
+			return nil, err
+		}
+		lines = append(lines, unwritten...)
 	}
 	return lines, nil
 }
@@ -192,6 +200,88 @@ func componentOfRoute(app *stack.Application) string {
 		return cmp.Or(named.ComponentName(), app.Name)
 	}
 	return app.Name
+}
+
+// unwrittenIngressLines returns a line for each component of cluster that
+// carries its own objects (ObjectRenderer) and has among them an Ingress on the
+// host name of at with a path that a pattern reading changes. Launcher writes
+// none of them. A line names the component and the host name alone: what the
+// objects say may come from a secret value.
+func unwrittenIngressLines(cluster *stack.Cluster, at strippedHost, by stripper, name nameIn) ([]string, error) {
+	var lines []string
+	var failed error
+	walkOwnedRoutes(cluster, func(owner, app *stack.Application) {
+		if failed != nil {
+			return
+		}
+		renderer, ok := rendererOf(app.Config)
+		if !ok {
+			return
+		}
+		component := name(owner, RouteClaim{Component: componentOfRoute(app)})
+		rendered, ok, err := renderer.RenderedObjects()
+		switch {
+		case err != nil:
+			failed = errors.Wrapf(err, "%s: reading its objects, for host name %q is read as patterns", component, at.host)
+		case ok && slices.ContainsFunc(rendered.Objects, func(o *client.Object) bool {
+			return o != nil && *o != nil && takesUnwrittenPath(*o, at)
+		}):
+			lines = append(lines, fmt.Sprintf("%s: an Ingress it carries takes a path of host name %q that "+
+				"ingress-nginx reads as a pattern, because %s strips a path there on the IngressClass %q; "+
+				"launcher does not write that path, so check what it takes",
+				component, at.host, by.said(), at.class))
+		}
+	})
+	return lines, failed
+}
+
+// rendererOf returns cfg, or the first config a ConfigWrapper around it holds,
+// as an ObjectRenderer.
+func rendererOf(cfg stack.ApplicationConfig) (ObjectRenderer, bool) {
+	if r, ok := cfg.(ObjectRenderer); ok {
+		return r, true
+	}
+	if w, ok := cfg.(ConfigWrapper); ok {
+		if inner := w.WrappedApplicationConfig(); inner != nil {
+			return rendererOf(inner)
+		}
+	}
+	return nil, false
+}
+
+// takesUnwrittenPath says whether object is, or holds, an Ingress that takes on
+// the host name of at, through its class or through none, a path that a pattern
+// reading changes. A canary claims no address, and an Ingress that does not
+// decode is left out: the build takes it as it is.
+func takesUnwrittenPath(object client.Object, at strippedHost) bool {
+	for _, o := range keyedObjects(object) {
+		gvk := o.GetObjectKind().GroupVersionKind()
+		if gvk.Group != networkingv1.GroupName || gvk.Kind != "Ingress" {
+			continue
+		}
+		var ing networkingv1.Ingress
+		if decodeObject(o, &ing) != nil || ingressnginx.IsCanary(ing.Annotations) {
+			continue
+		}
+		if class := ing.Spec.IngressClassName; class != nil && *class != "" && *class != at.class {
+			continue
+		}
+		for _, rule := range ing.Spec.Rules {
+			if rule.Host != at.host || rule.HTTP == nil {
+				continue
+			}
+			for _, p := range rule.HTTP.Paths {
+				var pathType networkingv1.PathType
+				if p.PathType != nil {
+					pathType = *p.PathType
+				}
+				if ingressnginx.CheckClassless(p.Path, string(pathType)) != nil {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // writeClusterPatterns hands every route of cluster the writer of the patterns
