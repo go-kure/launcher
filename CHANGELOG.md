@@ -1,6 +1,111 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.29] - 2026-12-27
+
+### Added
+
+- Restart pods when a build's ConfigMap or Secret changes
+- Start a package and list its images
+- Describe a package without values
+- Describe one install
+- Hold routes of applications that share a cluster
+- Write path patterns across applications of one cluster
+- Report an Ingress whose paths launcher does not write
+- Return the schema of one component type
+- Take the type as written in the component schema lookup
+- Describe a package without values
+
+### Build
+
+- Rule the schema copy out of the document format
+
+### CI
+
+- Give validate-manifests 30 minutes
+
+### Changed
+
+- **Breaking:** Remove ParsePackage, ResolveParameters and the types of the two-file package
+
+### Document Format
+
+- **Breaking:** A network rule in a model names a part of the same model
+- Count only a model part's own pods for its network rule
+- Do not take a trait's workload for a model part by its name
+- Look for a model part's pods in the asking trait's own tree
+- A package build refuses two contents that need one checksum annotation
+- Name the collision writer and the shared-route file
+- **Breaking:** A platform file no longer takes gitopsEngine
+- **Breaking:** Refuse a definition name that holds an at sign
+
+### Documentation
+
+- Say why the restart pass is outside the format scope
+- Say which images are listed and what a build checks
+- Add an example of paths and a redirect on expose
+- Say which component states a path in the paths example
+- State the store key a description gives without a profile
+- Say what describe prints, and that commands run the package build
+- Show the examples' reports as kurel describe prints them
+- Keep the function's sentence within the catalog's limit
+- Say that Describe is built and the command does not call it yet
+- List the package kinds the kurel loader reads
+- Drop the last text that told a reader to substitute parameters
+- Say which form of the property check a build applies
+- Say where the route claims take their annotation names from
+- Say for which class the call skips a stripping application's sources
+- Say what ComponentSchema builds and tighten its tests
+
+### Fixed
+
+- Read the restart pass's objects as Flux applies them
+- Keep a stamped object's numbers, and narrow what the restart text promises
+- Keep every number of a stamped object, and correct the report text
+- Copy only the way to the annotation when stamping, and keep a null a null
+- Build the restart annotation key from the built object's name
+- Build an indented package fence as a package
+- Write init's files where it looked, and quote its commands
+- Print a directory that starts with a dash as a path
+- Look again at the directory init has made
+- Describe a class read from a key of an open map
+- Pass the exhaustive-switch lint in Describe
+- Describe what a build takes and refuses
+- Describe defaults and agreeing secrets as a build takes them
+- Describe what a package declares, and leave verdicts to a build
+- Give no reason for a class that a choice does not get
+- Keep describe and the restart lines to what the build knows
+- Show a fact's answer and a question as the build has them
+- Name the build report's condition helper apart from Describe's
+- Name the right routes in a shared-route refusal
+- Name both spellings in a refusal of one address
+- Take both routes of one address from the pattern writer
+- Keep the stripping route named for one component's two spellings
+- Name no class for a refused route that claims nothing
+- Read an Ingress's class by its annotation where no field names it
+- Repair what the review found in the shared-route patterns
+- Give an earlier writer's collision the class it wrote into
+- Show all that describe without values promises
+- Show the whole declaration of an input
+- Keep two declarations from printing alike
+
+### Testing
+
+- Expect the restart checksum, and refuse a case without a namespace
+- Build the paths example with a class of each type
+- Compare each route of the paths example whole
+- Repair the describe fixtures and document the new names
+- Name each class use by its trait as written
+- Hold a description to what a build takes and refuses
+- Hold a description to defaults and agreeing secrets
+- Hold a description to a settings group that is not written
+- Hold a description to the storage class of a database
+- Hold a description to what a package declares, no further
+- Hold a choice without a class to say no reason for one
+- Build the packaged scenario with its metadata in the repeat test
+- Keep a pattern a transform wrote as it is across the call
+- Give only the slow server the short fetch timeout
+
 ## [0.2.0-beta.28] - 2026-12-27
 
 ### Added
