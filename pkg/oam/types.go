@@ -93,6 +93,11 @@ type Component struct {
 	// component rules, so that a peer reaches every pod of a part that is itself
 	// a model (partPods).
 	lineage []string
+	// tree says which tree of components this one belongs to: nil for what comes
+	// of the application's own component, else the trait rule invocation that added
+	// it or what it was lowered from. A part's pods are looked for in its own tree
+	// only, whatever names another tree gives (partPods).
+	tree *Origin
 	// rendered records the PlatformReserved values a lowering rule rendered into
 	// Properties (RenderReserved, rendered_reserved.go): a reserved key holding the
 	// recorded value at its own path is exempt from the D3 check even on a component

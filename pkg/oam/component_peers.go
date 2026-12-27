@@ -121,7 +121,7 @@ func (s peerSource) below(authored, name string) ([]string, error) {
 	var names []string
 	for _, e := range s.entries {
 		c := e.component
-		if authoredComponent(c) != authored || !slices.Contains(c.lineage, name) {
+		if authoredComponent(c) != authored || c.tree != s.tree || !slices.Contains(c.lineage, name) {
 			continue
 		}
 		var got peerPods
@@ -136,14 +136,12 @@ func (s peerSource) below(authored, name string) ([]string, error) {
 }
 
 // partPods is what the part named name runs: the emitted component of that name,
-// and every one lowered from it. A component a trait rule added has no lineage, so
-// one named like a part is not taken for it. labelled are the names of those whose
-// pods launcher labels.
+// and every one lowered from it, in the tree of the trait that asks (s.tree).
+// labelled are the names of those whose pods launcher labels.
 func (s peerSource) partPods(authored, name string) (got peerPods, labelled []string, err error) {
 	for _, e := range s.entries {
 		c := e.component
-		named := c.Name == name && len(c.lineage) > 0
-		if authoredComponent(c) != authored || !named && !slices.Contains(c.lineage, name) {
+		if authoredComponent(c) != authored || c.tree != s.tree || c.Name != name && !slices.Contains(c.lineage, name) {
 			continue
 		}
 		var one peerPods
@@ -232,6 +230,8 @@ type peerSource struct {
 	sourceLevel            ImageReferenceLevel
 	// cancellation is TransformContext.Cancellation, for the endpoint query.
 	cancellation context.Context
+	// tree is that of the component carrying the trait that asks (Component.tree).
+	tree *Origin
 }
 
 // peerPods is what the emitted components of one authored component add up to.
