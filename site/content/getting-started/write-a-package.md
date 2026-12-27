@@ -3,7 +3,7 @@ title: "Write a package"
 weight: 4
 ---
 
-A package is one application, written once and built for any cluster. This page starts with the
+A package is one application, written once and built for each cluster. This page starts with the
 smallest package and ends with one that has settings, a switch, a Secret and a public address.
 
 Writing and building a package is a **published prerelease** (see the
@@ -50,8 +50,8 @@ spec:
 ```
 
 - An **input** is a setting the package takes. This one is a container image, and it is required.
-- A **component** is one thing to run. `webservice@v1` is a Deployment with a Service.
-- `"${ ... }"` is an expression. It reads the inputs.
+- A **component** is one part of the application. `webservice@v1` is a Deployment with a Service.
+- `"${ ... }"` is an expression. Here it reads the inputs.
 
 `hello/values.yaml` gives the image:
 
@@ -91,8 +91,8 @@ spec:
         replicas: "${ inputs.replicas }"
 ```
 
-An input has a `default`, or is `required: true`, or has neither and is `null` until a person
-sets it. A person changes it in a values file, or with `--set`:
+An input can have a `default` or be `required: true`. A plain setting with neither is `null`
+until a person sets it. A person changes `replicas` in a values file, or with `--set`:
 
 ```bash
 kurel build hello --values hello/values.yaml --set replicas=2
@@ -102,7 +102,7 @@ A file of your own works the same way. Put `replicas: 3` in `prod.yaml` and add 
 `--values hello/values.yaml --values prod.yaml`. Values are applied in this order: the defaults,
 the `--values` files in the order given, then `--set`.
 
-A name the package does not declare is an error:
+A misspelled input name is an error:
 
 ```text
 Error: inputs: unsupported field "replica" (allowed: image, replicas) (--set replica)
@@ -110,8 +110,8 @@ Error: inputs: unsupported field "replica" (allowed: image, replicas) (--set rep
 
 ## 3. Give the image a default
 
-With a default, the package builds with no values at all. An image is written in parts, so that a
-person can change only the tag (`--set image.tag=1.0.1`), and tools can list it (`kurel images`).
+With this default, `hello` builds with no values at all. Here the image is written in parts, so
+that a person can change only the tag (`--set image.tag=1.0.1`). `kurel images` lists it.
 
 This is the package, apart from `examples`: keep that block at the end of `spec`, as `init` wrote
 it.
@@ -189,8 +189,8 @@ kurel build hello
 kurel build hello --set worker.enabled=true
 ```
 
-Once you write any setting of a feature, write `enabled` too: `--set worker.replicas=2` alone
-is refused.
+`worker` is off by default, so once you write one of its settings, write `enabled` too:
+`--set worker.replicas=2` alone is refused.
 
 A value that breaks a check stops the build. With `--set replicas=0`:
 
@@ -201,7 +201,7 @@ Error: package hello.example.org: replicas must be at least 1 (spec.checks[0])
 ## 5. Ask for a Secret and a public address
 
 A **trait** adds something to one component. `secret@v1` says that the component reads a Secret
-with these keys; the package holds no secret value. `expose@v1` makes the component reachable on
+with these keys; here the package holds no secret value. `expose@v1` makes the component reachable on
 a host name. `class: public` says who may reach it; the platform file says how.
 
 This is the whole package now, apart from `examples`: keep that block as `init` wrote it.
@@ -288,10 +288,10 @@ says little about its ingress class.
 
 ### Names
 
-`kurel` names the objects after the application:
+In `hello`, `kurel` names the objects after the application:
 
-- a component is `<application>-<id>`: `hello-web`, `hello-worker`;
-- a Secret is `<application>-<secret name>`: `hello-api`.
+- the objects of a component: `<application>-<id>`, so `hello-web` and `hello-worker`;
+- the Secret: `<application>-<secret name>`, so `hello-api`.
 
 A very long name is shortened. The application name is the first label of the package name, or
 `--name`. Inside the package it is `self.name`.
