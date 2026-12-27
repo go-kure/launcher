@@ -221,6 +221,11 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 	if doc.Metadata.Name == "" {
 		return nil, errors.New("metadata.name is required")
 	}
+	// The name is the one the Kind is registered under, and what a rule emits takes a
+	// registered name before an identity: `leaf.example@v1` would stand in for one.
+	if strings.Contains(doc.Metadata.Name, "@") {
+		return nil, errors.Errorf("metadata.name %q holds \"@\", which starts a version in a type reference; give the definition a plain name", doc.Metadata.Name)
+	}
 	group, version, ok := strings.Cut(doc.Spec.Emits.APIVersion, "/")
 	if !ok || doc.Spec.Emits.Kind == "" {
 		return nil, errors.New("spec.emits needs an apiVersion of the form group/version and a kind")
