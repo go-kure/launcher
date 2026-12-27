@@ -573,9 +573,10 @@ func exclusiveTraits(e *HandlerExclusiveSet) *map[string][]ExclusiveGroup     { 
 func exclusivePolicies(e *HandlerExclusiveSet) *map[string][]ExclusiveGroup   { return &e.Policies }
 
 // ComponentSchema returns the property schema of one component type, as
-// HandlerSchemas().Components holds it, and builds no other type's. componentType is
-// the registered name, a key of that map: an identity that is not such a key is not
-// resolved. It returns false where no handler or lowering rule registered under that
+// HandlerSchemas().Components holds it. It asks that type alone for its schema. A
+// type whose schema takes fields from a kind's (oci, for one) builds that kind's
+// schema on the way. componentType is the registered name, a key of that map: an
+// identity that is not such a key is not resolved. It returns false where no handler or lowering rule registered under that
 // name implements PropertySchemaProvider.
 //
 // The caller must not change what it returns, which can be the provider's own map.

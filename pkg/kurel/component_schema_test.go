@@ -21,19 +21,27 @@ func TestComponentSchema_EqualsHandlerSchemas(t *testing.T) {
 	}
 	published := tr.HandlerSchemas().Components
 
+	// The names are listed apart from the published map, so that a type the map
+	// lacks is still asked for.
 	names := slices.Sorted(maps.Keys(published))
 	names = slices.AppendSeq(names, maps.Keys(builtinComponentHandlers()))
-	names = slices.AppendSeq(names, maps.Keys(builtinComponentLoweringRules()))
+	// The lowering rules, built-in and shipped models.
+	names = append(names, tr.LowerableTypes().ComponentTypes...)
+	definitions, err := shipped.Definitions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range definitions {
+		names = append(names, d.Handler.TypeName())
+	}
 	slices.Sort(names)
 
 	for _, name := range slices.Compact(names) {
 		got, ok := tr.ComponentSchema(name)
-		if !ok {
-			t.Errorf("ComponentSchema(%q) = false", name)
-			continue
-		}
-		if !reflect.DeepEqual(got, published[name]) {
-			t.Errorf("ComponentSchema(%q) differs from HandlerSchemas().Components[%q]", name, name)
+		want, present := published[name]
+		if ok != present || !reflect.DeepEqual(got, want) {
+			t.Errorf("ComponentSchema(%q) = %v properties, %v; HandlerSchemas().Components holds %v, %v",
+				name, len(got), ok, len(want), present)
 		}
 	}
 }

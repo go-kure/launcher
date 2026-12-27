@@ -60,8 +60,9 @@ component's, trait's or policy's properties before the handler is invoked. Built
 `passthrough` component.
 
 `Transformer.ComponentSchema(componentType)` returns the schema of one component type, as
-`HandlerSchemas().Components` holds it, and builds no other type's, for a caller that wants one type.
-`componentType` is the registered name, a key of that map: an identity that is not such a key, such as
+`HandlerSchemas().Components` holds it, for a caller that wants one type. It asks that type alone for
+its schema; a type whose schema takes fields from a kind's (`oci`, for one) builds that kind's schema
+on the way. `componentType` is the registered name, a key of that map: an identity that is not such a key, such as
 `webservice@v1`, is not resolved. It returns false where nothing registered under the name declares a
 schema. The caller must not change what it returns. The type's `Exclusive` and `AtLeastOne` groups are
 in `HandlerSchemas()`.
