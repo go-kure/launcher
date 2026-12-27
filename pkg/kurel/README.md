@@ -18,6 +18,9 @@ res, err := kurel.Render(t, kurel.RenderInput{
 `Render` takes a parsed `Application`; no `kurel` command calls it. A package is built with `Build` (below,
 "Building a package"), which runs the same pipeline.
 
+A package is one `Package` document. `Load` and `LoadDocuments` read it, `Expand` turns it and the values
+into an `Application`, and `CheckValues` checks values alone.
+
 `RenderInput.PackageName` and `PackageVersion` are the package an application was built from. With a name
 set, the objects carry the plain `app.kubernetes.io/*` labels;
 without one, none.

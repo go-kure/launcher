@@ -166,6 +166,7 @@ func TestCheckValues_Refused(t *testing.T) {
 		{"set an unknown input", Values{Set: []string{"nope=1"}}, []string{"nope", "--set nope"}},
 		{"file unknown input", Values{Files: files("nope: 1\n")}, []string{"nope", "a.yaml"}},
 		{"file wrong type", Values{Files: files("replicas: many\n")}, []string{"inputs.replicas", "integer", "a.yaml"}},
+		{"file fraction for an integer", Values{Files: files("replicas: 1.5\n")}, []string{"inputs.replicas", "integer", "a.yaml"}},
 		{"file unknown field", Values{Files: files("tls: {key: x}\n")}, []string{"key", "a.yaml"}},
 		{"later file named", Values{Files: files("replicas: 2\n", "replicas: x\n")}, []string{"inputs.replicas", "b.yaml"}},
 		{"required when", Values{Set: []string{"tls.mode=secret"}}, []string{"secretName", "--set tls.mode"}},
@@ -182,6 +183,20 @@ func TestCheckValues_Refused(t *testing.T) {
 			requireRefusal(t, CheckValues(context.Background(), pkg, tc.values, ProfileSource{}), tc.want...)
 		})
 	}
+}
+
+// A required input has no default, so a value must give it.
+func TestCheckValues_RequiredInput(t *testing.T) {
+	pkg := valuesPkg(t, `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata: {name: required.example.org, version: v1.0.0}
+spec:
+  inputs:
+    image: {type: string, required: true}
+  components: [{id: web, type: webservice@v1}]
+`)
+	requireRefusal(t, CheckValues(context.Background(), pkg, Values{}, ProfileSource{}), "inputs", `"image" is required`)
+	requireValues(t, pkg, Values{Set: []string{"image=nginx:1.27"}}, ProfileSource{})
 }
 
 // A value may be a credential written in the wrong place, so no refusal prints one.

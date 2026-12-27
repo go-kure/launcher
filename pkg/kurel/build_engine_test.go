@@ -18,7 +18,7 @@ func TestBuildCommand_CRDAndManifestsComponents(t *testing.T) {
 	appPath := writeTempFile(t, dir, "app.yaml", testCRDManifestsAppYAML)
 	profilePath := writeTempFile(t, dir, "cluster.yaml", testClusterYAML)
 	var out bytes.Buffer
-	if err := buildInto(&out, &out, appPath, profilePath, ""); err != nil {
+	if err := buildInto(&out, &out, appPath, profilePath); err != nil {
 		t.Fatalf("build with crd/manifests components failed: %v\noutput: %s", err, out.String())
 	}
 
@@ -56,7 +56,7 @@ spec:
 	appPath := writeTempFile(t, dir, "app.yaml", unknownApp)
 	profilePath := writeTempFile(t, dir, "cluster.yaml", testClusterYAML)
 	var out bytes.Buffer
-	err := buildInto(&out, &out, appPath, profilePath, "")
+	err := buildInto(&out, &out, appPath, profilePath)
 	if err == nil {
 		t.Fatal("expected error for unsupported component type 'unknownxyz'")
 	}
@@ -86,7 +86,7 @@ spec:
 	appPath := writeTempFile(t, dir, "app.yaml", appYAML)
 	profilePath := writeTempFile(t, dir, "cluster.yaml", testClusterYAML)
 	var out bytes.Buffer
-	err := buildInto(&out, &out, appPath, profilePath, "")
+	err := buildInto(&out, &out, appPath, profilePath)
 	if err == nil {
 		t.Fatalf("expected invalid-tier error (proving kurel reads launcher.gokure.dev/tier), got nil\noutput: %s", out.String())
 	}
@@ -151,7 +151,7 @@ spec:
 	appPath := writeTempFile(t, dir, "app.yaml", appYAML)
 	profilePath := writeTempFile(t, dir, "cluster.yaml", testClusterYAML)
 	var out bytes.Buffer
-	if err := buildInto(&out, &out, appPath, profilePath, ""); err != nil {
+	if err := buildInto(&out, &out, appPath, profilePath); err != nil {
 		t.Fatalf("build failed: %v\noutput: %s", err, out.String())
 	}
 
@@ -198,7 +198,7 @@ spec:
 	appPath := writeTempFile(t, dir, "app.yaml", appYAML)
 	profilePath := writeTempFile(t, dir, "cluster.yaml", testClusterYAML)
 	var out bytes.Buffer
-	err := buildInto(&out, &out, appPath, profilePath, "")
+	err := buildInto(&out, &out, appPath, profilePath)
 	if err == nil {
 		t.Fatalf("expected build to reject targetNamespace on a helmtemplate component, got success, output:\n%s", out.String())
 	}
@@ -263,7 +263,7 @@ spec:
 		appPath := writeTempFile(t, dir, "app.yaml", appYAML)
 		profilePath := writeTempFile(t, dir, "cluster.yaml", testClusterYAML)
 		var out bytes.Buffer
-		err := buildInto(&out, &out, appPath, profilePath, "")
+		err := buildInto(&out, &out, appPath, profilePath)
 		return out.String(), err
 	}
 	const releaseName = "\n        releaseName: other"
@@ -314,7 +314,7 @@ func TestBuildCommand_TopologySpreadTrait(t *testing.T) {
 	appPath := writeTempFile(t, dir, "app.yaml", fmt.Sprintf(topologySpreadAppYAML, ""))
 	profilePath := writeTempFile(t, dir, "cluster.yaml", testClusterYAML)
 	var out bytes.Buffer
-	if err := buildInto(&out, &out, appPath, profilePath, ""); err != nil {
+	if err := buildInto(&out, &out, appPath, profilePath); err != nil {
 		t.Fatalf("build failed: %v\noutput: %s", err, out.String())
 	}
 
@@ -340,7 +340,7 @@ func TestBuildCommand_TopologySpreadTrait_RejectsProperties(t *testing.T) {
 		fmt.Sprintf(topologySpreadAppYAML, "\n          properties:\n            maxSkew: 2"))
 	profilePath := writeTempFile(t, dir, "cluster.yaml", testClusterYAML)
 	var out bytes.Buffer
-	err := buildInto(&out, &out, appPath, profilePath, "")
+	err := buildInto(&out, &out, appPath, profilePath)
 	if err == nil {
 		t.Fatalf("expected build to fail for an authored topology-spread property, output:\n%s", out.String())
 	}
@@ -383,7 +383,7 @@ func TestBuildCommand_SecurityContextTraitRefusesWhatTheLevelForbids(t *testing.
 	appPath := writeTempFile(t, dir, "app.yaml", fmt.Sprintf(appYAML, "            psaLevel: baseline"))
 	profilePath := writeTempFile(t, dir, "cluster.yaml", testClusterYAML)
 	var out bytes.Buffer
-	err := buildInto(&out, &out, appPath, profilePath, "")
+	err := buildInto(&out, &out, appPath, profilePath)
 	if err == nil {
 		t.Fatalf("expected the build to refuse SYS_ADMIN at baseline, output:\n%s", out.String())
 	}
@@ -510,6 +510,6 @@ func buildSecurityContextMerge(t *testing.T, traitProps string) (string, error) 
 	profilePath := writeTempFile(t, dir, "cluster.yaml", testClusterYAML)
 
 	var out bytes.Buffer
-	err := buildInto(&out, &out, appPath, profilePath, "")
+	err := buildInto(&out, &out, appPath, profilePath)
 	return out.String(), err
 }

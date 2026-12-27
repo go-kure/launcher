@@ -23,17 +23,11 @@ const (
 
 // PropertySchema is the single constrained schema vocabulary describing one
 // declared property across launcher: handler properties (via the
-// PropertySchemaProvider interface, handler.go), kurel package parameters
-// (ParameterDecl, package.go). Launcher-origin handlers expose it so
-// the downstream runtime can validate a component/trait's user-facing properties before invoking
-// the handler.
-//
-// The rich fields (Enum, Properties, Items, AdditionalProperties,
-// AdditionalPropertiesSchema) express nested
-// and constrained schemas. They are only meaningful for handler properties: the
-// flat call site (kurel parameters) rejects them at
-// decode time so unifying the type does not silently widen accepted behavior
-// (see rejectUnsupportedSchemaKeys and flatschema.go).
+// PropertySchemaProvider interface, handler.go) and the declared inputs of a
+// package, a model or a `kind: Trait` document. Launcher-origin handlers expose it
+// so the downstream runtime can validate a component/trait's user-facing properties
+// before invoking the handler. An input refuses some keys: which ones is recorded
+// by TestLoad_InputSchemaFieldDecisions (pkg/oam/model).
 //
 // AdditionalProperties defaults to false: a handler that accepts arbitrary keys
 // (an escape hatch, e.g. the passthrough component's `object`) sets it true.
@@ -61,9 +55,7 @@ type PropertySchema struct {
 	//
 	// Type stays empty on a union leaf, deliberately: a consumer that predates Types
 	// reads an empty Type as "no declared type" and keeps accepting every member,
-	// so the field is additive for it. Like Enum/Properties/Items, Types is only
-	// meaningful for handler properties — the flat call site rejects the key
-	// at decode time (flatschema.go's key allow-sets).
+	// so the field is additive for it.
 	Types []PropertyType `json:"types,omitempty" yaml:"types,omitempty"`
 	// Description is human-facing prose for the property, surfaced in generated
 	// API references (e.g. the downstream runtime's Handler API Reference). Optional.
@@ -109,9 +101,7 @@ type PropertySchema struct {
 	// and a value schema together are legal: a declared key uses its own schema, every
 	// other key this one. A null under such a key is stripped, as a declared optional
 	// key's null is, and the value that remains is validated. Meaningful only on a
-	// Type==object node: elsewhere it is a schema error, as Exclusive is. Like
-	// Enum/Properties/Items, only meaningful for handler properties — the flat call site
-	// rejects the key at decode time (flatschema.go's key allow-sets).
+	// Type==object node: elsewhere it is a schema error, as Exclusive is.
 	//
 	// A consumer that predates it ignores the key and reads the node as it read it before
 	// the field existed: the keys AdditionalProperties allows, and no more. A handler
@@ -120,10 +110,7 @@ type PropertySchema struct {
 	AdditionalPropertiesSchema *PropertySchema `json:"additionalPropertiesSchema,omitempty" yaml:"additionalPropertiesSchema,omitempty"`
 	// PlatformReserved marks a property as platform-supplied only (D3): its value
 	// is never authored inline. enforcePlatformReserved (property_validate.go)
-	// rejects an authored value. Meaningful only for handler
-	// properties, like Enum/Properties/Items/AdditionalProperties above — the two
-	// flat call site (kurel parameters) rejects it at decode time (flatschema.go's
-	// key allow-set).
+	// rejects an authored value.
 	//
 	// Reservation belongs to each SCHEMA DECLARATION, never to a shared schema
 	// fragment: a fragment shared by several handler schemas takes reservation as an
@@ -138,9 +125,7 @@ type PropertySchema struct {
 	// API's "exactly one of" (go-kure/launcher#790). Meaningful only on a Type==object
 	// node; a handler's top-level keys take their groups from
 	// ExclusivePropertiesProvider, since the top level is a map with no node of its
-	// own. Like Enum/Properties/Items, Exclusive is only meaningful for handler
-	// properties — the flat call site rejects the key at decode time
-	// (flatschema.go's key allow-sets).
+	// own.
 	//
 	// A consumer that predates Exclusive reads each key as the optional key it is
 	// declared as, so it accepts a value setting both or neither, as it did before
@@ -153,9 +138,7 @@ type PropertySchema struct {
 	// at least one (AtLeastOneGroup): the published form of an API's "at least one
 	// of", where every key may be set together (go-kure/launcher#1770). Meaningful
 	// only on a Type==object node; a handler's top-level keys take their groups from
-	// AtLeastOnePropertiesProvider. Like Exclusive, only meaningful for handler
-	// properties: the flat call site rejects the key at decode time
-	// (flatschema.go's key allow-sets leave it out).
+	// AtLeastOnePropertiesProvider.
 	//
 	// A consumer that predates AtLeastOne reads each key as the optional key it is
 	// declared as, so it accepts a value setting none; the field is additive for it. A
@@ -169,9 +152,7 @@ type PropertySchema struct {
 	// gate is on by default, an authored value is refused
 	// (go-kure/launcher#1183), unless the profile's spec.featureGates sets the gate on
 	// (go-kure/launcher#1231); a gate set off there refuses it at any version. With no
-	// target version nothing is checked. Like
-	// PlatformReserved, only meaningful for handler properties: the flat call site
-	// rejects the key at decode time (flatschema.go's key allow-sets).
+	// target version nothing is checked.
 	//
 	// A consumer that predates Gate ignores it and accepts the value, as it did
 	// before the field existed; the field is additive for it.
@@ -185,9 +166,7 @@ type PropertySchema struct {
 	// keys case-insensitively, as the decode does; the value is the gate, a row
 	// of the lifecycle table in featuregates.go, with Gate's meaning. Only the gate
 	// check reads it: property validation does not, so what a document is accepted
-	// as, and the text of its other refusals, are the same with or without it. Like
-	// Gate, only meaningful for handler properties: the flat call site rejects the
-	// key at decode time (flatschema.go's key allow-sets).
+	// as, and the text of its other refusals, are the same with or without it.
 	//
 	// A consumer that predates GatedPaths ignores it and accepts the value, as it did
 	// before the field existed; the field is additive for it.
@@ -203,8 +182,7 @@ type PropertySchema struct {
 	// the target, as ValueGates refuses it. The value match is exact. Any other value of
 	// the field, a null and a value that is not a string are accepted. Like GatedPaths,
 	// only the gate check reads it, so what a document is accepted as is the same with or
-	// without it, and it is only meaningful for handler properties: the flat call site
-	// rejects the key at decode time (flatschema.go's key allow-sets leave it out).
+	// without it.
 	//
 	// A consumer that predates ValueGatedPaths ignores it and accepts the value, as it did
 	// before the field existed; the field is additive for it.
@@ -219,9 +197,7 @@ type PropertySchema struct {
 	// either is a launcher defect. The schema tests report both; at run time the
 	// gate pass reports only an unknown gate, and only when an authored value
 	// reaches that key, and never checks a key against Enum.
-	// Meaningful on a Type==string node with an Enum, and only for handler
-	// properties: the flat call site rejects the key at decode time, as they do
-	// Gate (flatschema.go's key allow-sets leave it out).
+	// Meaningful on a Type==string node with an Enum.
 	//
 	// A consumer that predates ValueGates ignores it and accepts the value, as it
 	// did before the field existed; the field is additive for it.
@@ -257,9 +233,7 @@ type PropertySchema struct {
 	// The classes are listed in RefusalClasses order.
 	//
 	// Like PlatformReserved, it belongs to each schema declaration and never to a
-	// shared schema fragment (DeclareBounds), and it is only meaningful for
-	// handler properties: the flat call site rejects the key at decode time
-	// (flatschema.go's key allow-sets leave it out), and an input of a model or of a
+	// shared schema fragment (DeclareBounds), and an input of a model or of a
 	// `kind: Trait` document may not declare it (pkg/oam/model). The schema a trait
 	// document publishes does carry classes on an input, derived and not declared:
 	// an input that is the whole value of one property of one entry of
@@ -284,10 +258,8 @@ type PropertySchema struct {
 	// The transform reads it on a policy handler's schema: the handler is told the
 	// name of a component lowering left only parts of where a marked string holds
 	// it, and on a handler that marks none such a name is unknown
-	// (go-kure/launcher#2080). Only meaningful for handler properties: the flat
-	// call site rejects the key at decode time (flatschema.go's key allow-sets
-	// leave it out), and an input of a model or of a `kind: Trait` document may not
-	// mark itself with it (pkg/oam/model).
+	// (go-kure/launcher#2080). An input of a model or of a `kind: Trait` document may
+	// not mark itself with it (pkg/oam/model).
 	//
 	// A consumer that predates ComponentRef ignores it; the field is additive for it.
 	ComponentRef bool `json:"componentRef,omitempty" yaml:"componentRef,omitempty"`
@@ -302,10 +274,8 @@ type PropertySchema struct {
 	// mark.
 	//
 	// It is a published fact, not a rule: nothing reads it to accept or refuse a
-	// value. A built-in type declares it only where a test shows the value. Only
-	// meaningful for handler properties: the flat call site rejects the key at
-	// decode time (flatschema.go's key allow-sets leave it out), and an input of a
-	// model or of a `kind: Trait` document may not declare it (pkg/oam/model).
+	// value. A built-in type declares it only where a test shows the value. An input
+	// of a model or of a `kind: Trait` document may not declare it (pkg/oam/model).
 	//
 	// A consumer that predates Derived ignores it; the field is additive for it.
 	Derived string `json:"derived,omitempty" yaml:"derived,omitempty"`
@@ -315,8 +285,8 @@ type PropertySchema struct {
 	// object (or the prefix of such names); DerivedValue for everything else, a reference to an object included,
 	// even where the text is a name. A
 	// property that names a created object in one mode and refers to an existing
-	// one in another carries DerivedName. The flat call site and a model input reject
-	// it as they reject Derived.
+	// one in another carries DerivedName. A model input rejects it as it rejects
+	// Derived.
 	DerivedKind DerivedKind `json:"derivedKind,omitempty" yaml:"derivedKind,omitempty"`
 	// GoValue marks a node whose handler decodes it into a Kubernetes API type
 	// (go-kure/launcher#1946): a Go struct, a pointer, a json.Marshaler or a

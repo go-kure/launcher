@@ -9,13 +9,12 @@ The implementation and history of the section below are on the
 ## Pipeline
 
 ```
-parse → resolve parameters → transform (component + trait handlers) → manifests
+parse → transform (component + trait handlers) → manifests
 ```
 
-1. **Parse** an Application/Package/ClusterProfile from YAML.
-2. **Resolve parameters** (`ResolveParameters`) — apply `kurel.yaml` declarations,
-   values files, and `--set` overrides via `${var}` substitution.
-3. **Transform** (`Transformer`) — dispatch each component to its
+1. **Parse** an Application or a ClusterProfile from YAML. A kurel package is loaded and
+   expanded into an application by `pkg/kurel` instead.
+2. **Transform** (`Transformer`) — dispatch each component to its
    `ComponentHandler` and each trait to its `TraitHandler`, resolving class
    properties against the `ClusterProfile`'s classes.
 

@@ -22,7 +22,6 @@
 #   pkg/oam/certificates.go                which Ingress asks for the certificate of a host name
 #   pkg/oam/parser.go      the parse entry point
 #   pkg/oam/authored.go    how every reader of an authored document reads its YAML
-#   pkg/oam/package.go     the kurel.yaml document type
 #   pkg/oam/profile.go     the cluster.yaml document type
 #   pkg/oam/property_validate.go           the property validators
 #   pkg/oam/property_validate_authored.go  the authored-property validators
@@ -41,7 +40,6 @@
 #                                          kurel's app.yaml path does not
 #   pkg/oam/transform.go                   the transform: unknown types, missing classes, defaults
 #   pkg/oam/pod_check.go                   the pod check after each trait: which trait-written pods are refused
-#   pkg/oam/resolver.go                    the kurel.yaml parameters and the --values/--set values
 #   pkg/oam/typeid.go                      the name@version grammar and type-reference lookup
 #   pkg/oam/typeid_transformer.go          authored type references resolved before dispatch
 #   pkg/oam/naming.go                      authored names and the name-collision check
@@ -51,7 +49,6 @@
 #   pkg/oam/object_metadata.go             the authored labels and annotations properties
 #   pkg/oam/object_name.go                 the authored objectName property
 #   pkg/oam/part_selector.go               a selector that has two parts with pods to choose from
-#   pkg/oam/flatschema.go                  the parameter schema documents
 #   pkg/oam/featuregates.go                spec.kubernetesVersion and the feature-gate lookup
 #   pkg/oam/service_name_gate.go           a Service name that starts with a digit
 #   pkg/oam/ordering.go                    ordering tiers, dependencies and cycles
@@ -133,7 +130,6 @@ ACCEPT_PATHS=(
   pkg/oam/certificates.go
   pkg/oam/parser.go
   pkg/oam/authored.go
-  pkg/oam/package.go
   pkg/oam/profile.go
   pkg/oam/profile_classes.go
   pkg/oam/profile_questions.go
@@ -155,7 +151,6 @@ ACCEPT_PATHS=(
   pkg/oam/lowering_raw.go
   pkg/oam/transform.go
   pkg/oam/pod_check.go
-  pkg/oam/resolver.go
   pkg/oam/typeid.go
   pkg/oam/typeid_transformer.go
   pkg/oam/naming.go
@@ -165,7 +160,6 @@ ACCEPT_PATHS=(
   pkg/oam/object_metadata.go
   pkg/oam/object_name.go
   pkg/oam/part_selector.go
-  pkg/oam/flatschema.go
   pkg/oam/featuregates.go
   pkg/oam/service_name_gate.go
   pkg/oam/ordering.go

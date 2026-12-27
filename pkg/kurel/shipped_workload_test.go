@@ -41,7 +41,7 @@ func buildApp(t *testing.T, app string) (string, error) {
 	t.Helper()
 	appPath := writeTempFile(t, t.TempDir(), "app.yaml", app)
 	var out bytes.Buffer
-	err := buildInto(&out, io.Discard, appPath, workloadProfile, "")
+	err := buildInto(&out, io.Discard, appPath, workloadProfile)
 	return out.String(), err
 }
 

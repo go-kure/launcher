@@ -14,6 +14,6 @@ The launcher design, the OAM data model, and the decisions behind them.
    each own, and what is not implemented. It is a dated design record, so check its status
    line before relying on a section.
 4. [API Group & GVK](oam-gvk/), [Cluster Profiles](oam-cluster-profile/) and
-   [Parameter Syntax](oam-param-syntax/): the formats you author.
+   [Kurel Design](kurel-design/): the formats you author.
 
 The remaining pages in the sidebar are design records for single decisions.

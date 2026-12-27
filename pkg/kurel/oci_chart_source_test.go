@@ -46,7 +46,7 @@ func buildStdoutDocs(t *testing.T, appYAML string) ([]map[string]any, string) {
 	profilePath := writeTempFile(t, dir, "cluster.yaml", testClusterYAML)
 
 	var out, errOut bytes.Buffer
-	if err := buildInto(&out, &errOut, appPath, profilePath, ""); err != nil {
+	if err := buildInto(&out, &errOut, appPath, profilePath); err != nil {
 		t.Fatalf("build failed: %v\nstderr: %s", err, errOut.String())
 	}
 

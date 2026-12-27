@@ -236,7 +236,7 @@ error adds a pointer to `helm`.
 ## Parser Strictness
 
 Launcher rejects unknown fields in all launcher-native documents. An `app.yaml`,
-`kurel.yaml`, or `cluster.yaml` with unrecognised keys is a build error.
+a `Package` document or `cluster.yaml` with unrecognised keys is a build error.
 
 Rationale: unknown fields are most often typos or stale config carried over from a
 different tool (e.g. a `cluster.yaml` derived from a downstream runtime's profile that still
@@ -287,10 +287,9 @@ int-or-string leaf declares a `Types` union instead (go-kure/launcher#383): the 
 when any member's single `Type` accepts it, and is normalised by the first member, in declared order,
 that does.
 
-**Ordering is load-bearing.** The authored-properties check runs *after* `ResolveParameters`
-(`pkg/cmd/kurel/build.go`). In package mode an authored value may be a `${...}` placeholder,
-which is a bare string until substitution; type-checking before substitution would reject a
-document whose integer- or boolean-typed property is supplied by a parameter.
+**Ordering is load-bearing.** The authored-properties check runs on the application as it is
+built (`pkg/kurel/pipeline.go`). A package's expressions are evaluated before that, so a property
+that an expression gives is checked as its value, not as the expression's text.
 
 ### One carve-out
 
@@ -318,8 +317,8 @@ enforced on an authored document, so a handler that needs it there refuses it it
 
 ## Document-Format Lifecycle
 
-`launcher.gokure.dev/v1alpha1` names a document *format* for `app.yaml`, `kurel.yaml`
-and `cluster.yaml`. This section states what stays true
+`launcher.gokure.dev/v1alpha1` names a document *format* for `app.yaml`, a package's
+documents and `cluster.yaml`. This section states what stays true
 while that string is unchanged, and what must change it, from launcher's first stable GA
 release on ("When these rules apply" below) — binding on launcher itself, and
 relied on by any consumer that pins the version string, including a dialect that declares
@@ -366,7 +365,7 @@ observe a breaking change without a version-string move to signal it. Before it,
 change ships under `v1alpha1`, signalled by its `format` changelog entry and its PR description
 ("When these rules apply" above).
 
-**Evolution style.** Launcher's primary audience hand-writes `app.yaml`/`kurel.yaml`/
+**Evolution style.** Launcher's primary audience hand-writes `app.yaml`/`package.yaml`/
 `cluster.yaml` directly in git, rather than generating them from a higher-level API. That
 places launcher's document format at the kustomize/Compose end of the versioning-precedent
 spectrum, not the Kubernetes-API-graduation end: a long-lived version string, additive-only

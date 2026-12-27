@@ -64,8 +64,8 @@ type rawDocKey struct {
 // in-transform rule, class resolution, platform-reserved check and post-settle
 // validation runs there, once, with the full MaxLoweringDepth budget. Transform does
 // not shape-check authored trait properties: as for any authored document, the caller
-// runs ValidateAuthoredProperties on each parsed output document, after parameter
-// substitution, before Transform. A rule that writes a platform-reserved value into
+// runs ValidateAuthoredProperties on each parsed output document before
+// Transform. A rule that writes a platform-reserved value into
 // a trait it emits is therefore writing it into authored input, and Transform rejects
 // it with ErrPlatformReserved; emit the trait as a person would write it.
 //
@@ -413,8 +413,8 @@ func (t *Transformer) lowerRawOnce(d loweringDoc, ctx TransformContext, namer *N
 		// Component and policy properties are checked against their target's schema
 		// now, so a malformed emission is attributed to the authored raw document.
 		// Traits are not: a trait the rule wrote is authored input, so its property
-		// shapes are checked by the caller's ValidateAuthoredProperties (after
-		// parameter substitution) and its platform-reserved keys by Transform.
+		// shapes are checked by the caller's ValidateAuthoredProperties and its
+		// platform-reserved keys by Transform.
 		if err := t.validateEmittedDocument(emitted[i]); err != nil {
 			return nil, nil, errors.Wrapf(err, "%s", d.origin)
 		}

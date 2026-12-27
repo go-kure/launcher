@@ -45,7 +45,7 @@ func buildDocs(t *testing.T, appYAML string) ([]map[string]any, string, error) {
 	profilePath := writeTempFile(t, dir, "cluster.yaml", testClusterYAML)
 
 	var out bytes.Buffer
-	if err := buildInto(&out, &out, appPath, profilePath, ""); err != nil {
+	if err := buildInto(&out, &out, appPath, profilePath); err != nil {
 		return nil, out.String(), err
 	}
 

@@ -189,7 +189,7 @@ func TestBuild_ForcedClaimWarnsOnStderr(t *testing.T) {
 	build := func(appPath string) (string, string) {
 		t.Helper()
 		var stdout, stderr bytes.Buffer
-		if err := buildInto(&stdout, &stderr, appPath, profile, ""); err != nil {
+		if err := buildInto(&stdout, &stderr, appPath, profile); err != nil {
 			t.Fatalf("build %s: %v\nstderr: %s", appPath, err, stderr.String())
 		}
 		return stdout.String(), stderr.String()

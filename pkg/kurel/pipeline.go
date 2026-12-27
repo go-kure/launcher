@@ -19,11 +19,9 @@ func runPipeline(t *oam.Transformer, app *oam.Application, subject string, profi
 	// or trait property no handler declares was accepted and silently dropped
 	// (go-kure/launcher#408).
 	//
-	// It runs HERE, and the order is load-bearing. It follows
-	// ResolveParameters: a package-mode document authors `${...}` placeholders
-	// that are still bare strings until parameters are substituted, so checking before
-	// that point would fail an integer- or boolean-typed property on the placeholder's
-	// own type.
+	// It runs HERE, on the application as it is built: a package's expressions
+	// are evaluated before this (Build), so no property still holds an
+	// expression's text where its type wants a number or a boolean.
 	//
 	// The profile's kubernetesVersion, when it states one, makes the same pass refuse
 	// an authored field whose Kubernetes feature gate is off by default at that release

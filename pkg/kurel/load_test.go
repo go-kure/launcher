@@ -206,6 +206,10 @@ func TestLoadRefuses(t *testing.T) {
 			map[string]string{"p.yaml": valid + "      annotations: {}\n  celEnv: \"1\"\n"},
 			[]string{`field annotations not found in component "web"`, "field celEnv not found"},
 		},
+		"unknown field of an input": {
+			map[string]string{"p.yaml": packageHead + strings.Replace(packageBody, "default: 1\n", "default: 1\n      colour: red\n", 1)},
+			[]string{"p.yaml: line ", "colour"},
+		},
 		"anchor": {
 			map[string]string{"p.yaml": packageHead + "  locals: &l []\n" + packageBody},
 			[]string{"p.yaml: line 7: YAML anchors, aliases and merge keys are not supported"},

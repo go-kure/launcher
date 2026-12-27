@@ -116,7 +116,7 @@ runs the same build once and prints its report and the names of its objects inst
   `kurel.Load`), with `Model` (`pkg/oam/model`), `Trait` and `ComponentDefinition` (`pkg/oam/definition`)
   documents beside it; `ClusterProfile` (`pkg/oam/profile.go`, its served APIs and classes in
   `pkg/oam/profile_classes.go`); and `Application` (`pkg/oam/parser.go`), which the library takes and the
-  command does not. `oam.ParsePackage` still reads the earlier `kurel.yaml` form, for no command. The binary
+  command does not. The binary
   also ships definitions and models of its own (`pkg/oam/shipped`), registered before a package's.
 - **What a consumer extends.** `ComponentHandler` and `TraitHandler` (`pkg/oam/handler.go`),
   `PolicyHandler` (`pkg/oam/pipeline.go`), the lowering rule interfaces (`pkg/oam/lowering.go`), the `EnvironmentPolicy`

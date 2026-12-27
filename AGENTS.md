@@ -157,14 +157,14 @@ exit `2`, so use it only for pass/fail. See `docs/github-workflows.md` § Which 
   string.
   CI enforces the scope (the `issue-refs` job, `make check-format-scope`,
   `scripts/check-format-scope.sh`, go-kure/launcher#1279): a commit that changes a non-test
-  file of `pkg/oam/validate.go`, `types.go`, `parser.go`, `authored.go`, `package.go`,
+  file of `pkg/oam/validate.go`, `types.go`, `parser.go`, `authored.go`,
   `vocabulary.go`, `profile.go`, `profile_classes.go`, `profile_questions.go`, `class.go`, `property_validate.go`, `property_validate_authored.go`, `lowering.go`,
   `featuregate_check.go`, `in_document_collisions.go`, `controller_claims.go`,
   `reserved_metadata.go`, `rendered_reserved.go`, `object_kind_policy.go`,
   `component_ownership.go`, `component_label_check.go`, `component_label_mariadb.go`,
   `component_label_vm.go`, `lowering_raw.go`, `transform.go`,
-  `resolver.go`, `typeid.go`, `typeid_transformer.go`, `naming.go`, `naming_lowering.go`,
-  `netpol_synthesis.go`, `netpol_metrics.go`, `object_metadata.go`, `object_name.go`, `part_selector.go`, `flatschema.go`,
+  `typeid.go`, `typeid_transformer.go`, `naming.go`, `naming_lowering.go`,
+  `netpol_synthesis.go`, `netpol_metrics.go`, `object_metadata.go`, `object_name.go`, `part_selector.go`,
   `featuregates.go`, `service_name_gate.go`, `ordering.go`, `flux_namespace_inputs.go`,
   `classify.go`, `sibling_group.go`, `bundle_application_names.go`,
   `cross_document_collisions.go`, `component_label.go`, `component_peers.go`, `force_warnings.go`,

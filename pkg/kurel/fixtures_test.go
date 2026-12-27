@@ -12,9 +12,14 @@ import (
 // Each scenario directory must contain app.yaml and cluster.yaml.
 // The expected output is compared against expected.yaml; it is what
 // `kurel build <app.yaml> --profile <cluster.yaml>` prints to stdout and stderr
-// together (a scenario's values.yaml resolves its kurel.yaml parameters).
+// together. A scenario listed in packaged is built as an application from a
+// package of that name and version, so its output carries the plain labels.
 // Set UPDATE_GOLDEN=1 to regenerate expected.yaml files.
 func TestFixtures(t *testing.T) {
+	packaged := map[string]PackageMetadata{
+		"webservice-packaged": {Name: "simple", Version: "1.0.0"},
+	}
+
 	scenarios, err := filepath.Glob("testdata/*/app.yaml")
 	if err != nil {
 		t.Fatalf("globbing fixture scenarios: %v", err)
@@ -33,12 +38,8 @@ func TestFixtures(t *testing.T) {
 			profilePath := filepath.Join(dir, "cluster.yaml")
 			expectedPath := filepath.Join(dir, "expected.yaml")
 
-			valuesPath := ""
-			if vp := filepath.Join(dir, "values.yaml"); fileExists(vp) {
-				valuesPath = vp
-			}
 			var out bytes.Buffer
-			if err := buildInto(&out, &out, appPath, profilePath, valuesPath); err != nil {
+			if err := buildInto(&out, &out, appPath, profilePath, packaged[name]); err != nil {
 				t.Fatalf("build failed: %v\noutput: %s", err, out.String())
 			}
 			got := out.String()

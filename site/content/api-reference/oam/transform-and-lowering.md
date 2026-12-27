@@ -174,8 +174,8 @@ the workload kinds that report them and of the twelve traits listed above only w
 reports them (`policy` and `builtin`
 above; the typed config, not the property map, holds them). It does not cover a policy
 default or a fill of a config that reports nothing, defaults any other handler applies
-while it builds its typed config, parameter
-substitution, the names, labels and annotations the engine stamps on an object, or a
+while it builds its typed config, the evaluation
+of a package's expressions, the names, labels and annotations the engine stamps on an object, or a
 statement about the generated objects: entries key property paths.
 
 ### Registering the builtins
@@ -258,7 +258,7 @@ checked on its own copy of its properties, so checking it cannot strip a reserve
 `Transform` does not
 shape-check trait properties either (it enforces only their platform-reserved keys): like
 any authored document, each parsed output document must go through
-`ValidateAuthoredProperties`, after parameter substitution, before `Transform`, which then
+`ValidateAuthoredProperties` before `Transform`, which then
 takes the document the validator returned (see its paragraph under [Property schemas](schemas-and-contract.md#property-schemas)). Without it, a raw rule's `enablePDB: "true"` on
 a trait whose schema declares a boolean builds cleanly and is silently dropped.
 `LowerRaws` does not schema-check emitted traits itself; a caller that
