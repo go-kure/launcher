@@ -123,8 +123,9 @@ out.
   `Prefix` path `/x` as `/x(/|$)(.*)`, an `Exact` path as `/x(?:$)(?:$)`, one character longer so that it is tried first;
   `/` stays unless it is `Exact`. So they take the requests they took before, with two differences: `/API` now matches
   where `/api` does, which a Gateway does not do, and a `Prefix` `/docs/` also takes `/docs`, as the Kubernetes API says
-  and ingress-nginx did not. It cannot see another application on the same hostname, where a path `/x` then takes `/xyz`
-  too; the build report says that the hostname is read as patterns.
+  and ingress-nginx did not. A build cannot see another application on the same hostname, where a path `/x` then takes
+  `/xyz` too; the build report says that the hostname is read as patterns. `oam.SettleSharedRoutes` writes the paths of
+  the applications it is given (go-kure/launcher#2213).
 - On that hostname these stop the build: an `ImplementationSpecific` path other than `/` or an empty one; a
   `rewrite-target` or `use-regex` annotation written by hand (other than a copy of one the platform writes);
   `affinity: cookie` without `session-cookie-path` written in the same place; two paths that differ in case and would
@@ -184,8 +185,8 @@ Secret holds no certificate yet, the hostname has no valid one until it is issue
   only another redirect's wildcard hostname matches.
 - A path redirect behind a proxy that ends TLS, on an ingress-nginx class with no managed certificate, sends to `http://`.
 - The build of one application does not check its paths against another's. A caller that transforms the applications
-  of a cluster one by one checks them with `oam.SettleSharedRoutes`, which does not yet write one application's paths as
-  patterns for another's `stripPath` (go-kure/launcher#2213).
+  of a cluster one by one checks them with `oam.SettleSharedRoutes`, which also writes one application's paths as
+  patterns for another's `stripPath`, and reaches no Ingress of an application it is not given (go-kure/launcher#2213).
 - An Ingress marked canary on a redirected host name, with no main path there, was not measured.
 - Certificates are compared by the managed TLS entry only: a written `tls` list, a component of kind `ingress` and the
   `certificate` trait are left out. Hostnames are compared as written, so a wildcard covers nothing.

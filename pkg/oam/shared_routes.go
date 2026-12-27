@@ -9,6 +9,7 @@ import (
 	"github.com/go-kure/kure/pkg/stack"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam/internal/ingressnginx"
 )
 
 // ApplicationRoutes is one application of a cluster that several are put on.
@@ -59,9 +60,11 @@ func (e *RouteError) Error() string { return e.message }
 // another leaves a path of open, in a component that asks for none on that host
 // name. A refusal about two routes is a *RouteError.
 //
-// It does not yet write the paths of one application as patterns where another
-// cuts a path off on the host name, which ingress-nginx reads so all the same
-// (go-kure/launcher#2213).
+// Where a route of one application cuts a path off on a host name, the routes of
+// every application are handed the writer of its patterns (PathPatternRoute),
+// which changes what their configs generate. What one transform would refuse
+// there is refused here too, and a report line says for which host names the
+// call did so for applications other than the stripping one.
 //
 // Call it once, with every application of the cluster, before the first Generate
 // of any of their configs. After an error, generate from none of these
@@ -98,12 +101,35 @@ func SettleSharedRoutes(apps []ApplicationRoutes) ([]string, error) {
 	if err := checkRouteClaims(claims); err != nil {
 		return nil, err
 	}
+	var lines []string
 	for _, at := range sortedHosts(stripped) {
-		if err := redirectedInAnyCase(claims, at, stripped[at]); err != nil {
+		by := stripped[at]
+		patterns := ingressnginx.NewPatterns()
+		for _, a := range sorted {
+			if err := writeClusterPatterns(a.Cluster, at, patterns, by, nameAmongApplications(a.Application)); err != nil {
+				return nil, err
+			}
+		}
+		if err := redirectedInAnyCase(claims, at, by); err != nil {
 			return nil, err
 		}
+		if routedByAnother(claims, at, by.name.application) {
+			lines = append(lines, fmt.Sprintf("%s strips a path of host name %q on the IngressClass %q, "+
+				"so every path of that host name is read as a pattern: the paths of the routes of this call "+
+				"were written as patterns, those of anything else on that host name were not",
+				by.said(), at.host, at.class))
+		}
 	}
-	return openPaths(claims, true), nil
+	return append(openPaths(claims, true), lines...), nil
+}
+
+// routedByAnother says whether an application other than application routes a
+// path of the host name of at through its class.
+func routedByAnother(claims []namedClaim, at strippedHost, application string) bool {
+	class := "class " + strconv.Quote(at.class)
+	return slices.ContainsFunc(claims, func(c namedClaim) bool {
+		return c.Ingress && c.Class == class && c.Host == at.host && c.name.application != application
+	})
 }
 
 // routeName is the component a route is of and, among several applications, its
