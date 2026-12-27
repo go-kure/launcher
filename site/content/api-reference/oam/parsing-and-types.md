@@ -13,7 +13,7 @@ The implementation, history and tests of each section below are on the
 | `Parse` / `ParseMulti` / `MustParse` | Parse one / many Application documents. |
 | `ParseClusterProfile` | Parse a `ClusterProfile`. `spec.kubernetesVersion`, when set, must be `1.N`, `v1.N` or `v1.N.P`; see `ValidateAuthoredPropertiesForTarget`. `spec.featureGates` (gate name to bool) overrides a gate's state; a name the gate table lacks is refused, and the map needs `spec.kubernetesVersion`; see `ValidateAuthoredPropertiesForTargetWithGates`. An IngressClass class may name its `controller`: only `ingress-nginx`, any other value is refused, and a class with `auth` must name it. |
 | `ParseWithExtraTraitTypes` | Parse allowing additional (custom) Trait Kinds. |
-| `ParseWithExtraTypes` | Parse allowing custom Trait Kinds **and** a `LowerableTypes` set — the document kinds, Component Kinds, Trait Kinds and Policy Kinds claimed by a transformer's registered lowering rules, the Policy Kinds it has a handler for, and the Component Kinds it was given with `RegisterAuthoredComponent`. |
+| `ParseWithExtraTypes` | Parse allowing custom Trait Kinds **and** a `LowerableTypes` set — the Component Kinds, Trait Kinds and Policy Kinds claimed by a transformer's registered lowering rules, the Policy Kinds it has a handler for, and the Component Kinds it was given with `RegisterAuthoredComponent`. |
 
 These functions read an unquoted date or time, such as `2026-01-01`, as its text, as a value and as
 a map key. A map key that is a number or a boolean is its text as written, so `0x10` stays `0x10`.

@@ -77,7 +77,7 @@ func ParseWithExtraTraitTypes(data []byte, extraTraitTypes []string) (*Applicati
 }
 
 // ParseWithExtraTypes is like ParseWithExtraTraitTypes but also accepts a
-// LowerableTypes set (lowering.go): a document kind, Component Kind, or Trait Kind
+// LowerableTypes set (lowering.go): a Component Kind, Trait Kind or Policy Kind
 // claimed by a registered lowering rule passes validation even though it is not a
 // dispatchable Kind, because the lowering fixpoint removes it before dispatch ever
 // sees it. Pass Transformer.LowerableTypes() from the transformer that will lower the
@@ -89,8 +89,8 @@ func ParseWithExtraTraitTypes(data []byte, extraTraitTypes []string) (*Applicati
 //
 // The channel is strictly additive and per position: with an empty LowerableTypes this
 // is ParseWithExtraTraitTypes exactly, and a name claimed for one position never
-// widens another. Decoding is unchanged — still strict, KnownFields(true) — so a kind
-// whose authored fields do not fit ApplicationSpec cannot be admitted here at all.
+// widens another. The document kind is not part of the set, and decoding is strict,
+// KnownFields(true).
 func ParseWithExtraTypes(data []byte, extraTraitTypes []string, lowerable LowerableTypes) (*Application, error) {
 	var app Application
 

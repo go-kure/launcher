@@ -9,9 +9,7 @@ import (
 // LoweringTargets names the types a lowering rule lowers into, by the position
 // each is emitted at: the components it emits, the traits it emits or attaches
 // to a component it emits, and the policies it emits. A type the rule only
-// forwards from its input is not a target: the author wrote it. Document kinds
-// are not listed either: a kind no rule claims is refused where the document is
-// read.
+// forwards from its input is not a target: the author wrote it.
 type LoweringTargets struct {
 	ComponentTypes []string
 	TraitTypes     []string
@@ -19,7 +17,7 @@ type LoweringTargets struct {
 }
 
 // LoweringTargetDeclarer is an optional interface for a lowering rule of any
-// kind (document, component, trait, policy). A rule that
+// kind (component, trait, policy). A rule that
 // implements it declares every type it can emit, over all of its inputs, and
 // Transformer.Seal refuses the registry while one of them is claimed by neither
 // a handler nor a lowering rule at that position.

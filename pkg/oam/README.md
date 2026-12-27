@@ -426,7 +426,7 @@ nothing. `kurel.Images` lists what it answers.
 
 ## Lowering
 
-Some documents, components, traits, and policies are authored in a
+Some components, traits, and policies are authored in a
 vocabulary that has no direct dispatchable handler — a Kind a platform wants expanded
 into one or more terminal Kinds before the transform's own component/trait dispatch
 runs. Where a component lowering rule places each object it emits (a same-name

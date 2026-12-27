@@ -880,11 +880,10 @@ rule without them fails only when a document reaches the gap. A rule that
 implements `LoweringTargetDeclarer` declares, in a `LoweringTargets{ ComponentTypes,
 TraitTypes, PolicyTypes }`, every type it can emit over all of its inputs: the
 components it emits, the traits it emits or attaches to a component it emits, and
-the policies it emits. A type it only forwards from its input is not a target, and
-document kinds are not listed.
+the policies it emits. A type it only forwards from its input is not a target.
 
 `Transformer.Seal()` checks every registered rule that declares targets, of any
-kind (document, component, trait, policy): each declared type must be
+kind (component, trait, policy): each declared type must be
 registered at its position, as a handler or as another lowering rule. The check
 cannot run at registration, because a rule and the handlers of its targets are
 registered in any order. `Transform` and `TransformWithPolicy` call `Seal` first, so
@@ -1130,10 +1129,8 @@ A trait the author wrote, forwarded by a rule onto a component the rule emitted 
 another name, names that component and, through it, the rule and the authored
 component: `no handler for Trait Kind "x" (on component "web-rendered", itself emitted
 by lowering rule component/role for component "web" (type "role") in document "app"
-(kind "Application"))`. One a document rule moved to another component names the
-component it was written on: `(on component "worker", authored on component "web" (type
-"webservice") in document "app" (kind "Moving"))`. On the component the author wrote it
-on, by name, the clause is left out.
+(kind "Application"))`. On the component the author wrote it on, by name, the clause is left
+out.
 
 The emitted form is reached only for a type the package knows and the registry holds no
 handler for, and only for a rule that does not declare the type as a target (`Seal`

@@ -234,16 +234,12 @@ hook is asked under `sub-application` for the one holding a `helm` component's v
 ConfigMap and for the one holding its values Secret, each with the object's name as the
 default.
 
-`NameRequest.Application` is the document's name at the moment the name is made, which a later
-document rule may still change. Most names are made after lowering, and carry the lowered
-name where a `DocumentLoweringRule` renamed the document, as their defaults use it. A name a
-lowering rule makes (`pooler`, `database`, `helm-source`, `values-configmap`, `values-secret`,
-`helm-release`, `oci-kustomization`, `oci-source`, `workload-deployment`, `workload-service`,
-`workload-serviceaccount`, `workload-volume-claim`, `postgresql-cluster`, `postgresql-objectstore`,
-`postgresql-scheduledbackup`, `postgresql-recovery-objectstore`) carries the name of the document the rule is lowering. A component, trait or policy rule runs only once the document's kind is final, so
-for those that is the lowered name too; a document rule that resolves a name of its own is
-asked with the name of the document it was given, which it or a later document rule may then
-change.
+`NameRequest.Application` is the document's name, `metadata.name`. No lowering rule changes it,
+so a name a lowering rule makes (`pooler`, `database`, `helm-source`, `values-configmap`,
+`values-secret`, `helm-release`, `oci-kustomization`, `oci-source`, `workload-deployment`,
+`workload-service`, `workload-serviceaccount`, `workload-volume-claim`, `postgresql-cluster`,
+`postgresql-objectstore`, `postgresql-scheduledbackup`, `postgresql-recovery-objectstore`)
+carries the same one as every other name.
 
 A lowering rule resolves such a name with `LoweringContext.ResolveName(base, suffix, spec)`:
 the same order, the default being `<base>-<suffix>` as `Namer.Name` builds it. The hook is
@@ -339,7 +335,7 @@ transform's message. The names come from the rule's own lowering of the componen
 hook is asked every request the transform asks for it: the ObjectStore's and each Database's
 as well.
 `application` is the document's name as the transform puts it in that request: its
-`metadata.name`, or the name it has after lowering where a document rule renames it.
+`metadata.name`.
 
 An endpoint answered by either entry is not the build's verdict on the document. Each is
 given one component, and holds to one rule: **an endpoint entry answers only for a component
@@ -696,8 +692,7 @@ build refuses what the handler's parse refuses. It does not see what only the do
 component, two objects that collide), the schema check of authored properties, or the policy.
 A query made under an `application` other than the one the transform asks with is not held
 against a build: the hook is asked a different `NameRequest`, and a hook that answers by
-application can answer differently. `application` is the document's `metadata.name`, or the
-name it has after lowering where a document rule renames it.
+application can answer differently. `application` is the document's `metadata.name`.
 
 ### `objectName`: the object of a kind component
 
@@ -763,10 +758,7 @@ own role: `LoweringContext.ResolveName` for an object it names apart (`pooler`, 
 `LoweringContext.ResolveMemberName` for the object of a member it emits under the
 component's name (`helm-release`, `oci-kustomization`, `oci-source`, `workload-deployment`,
 `workload-service`, `workload-serviceaccount`, `postgresql-cluster`,
-`postgresql-objectstore`). What a document rule returns is
-authored input, the components it built as much as the ones it forwarded: the property and
-the request apply there, so a document rule that wants to fix a kind component's object name
-writes `objectName` itself.
+`postgresql-objectstore`).
 
 The party that writes a reference names its target. What launcher writes to a renamed
 component's object carries the object name:

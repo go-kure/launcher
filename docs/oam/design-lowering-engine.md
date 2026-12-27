@@ -27,15 +27,16 @@ stated "model + parser + validator" — the lowering engine is now part of the
 package's production surface, not a spike-only detour that reverts before merge.
 `pkg/oam/doc.go`'s package comment was updated in this PR to say so.
 
-## D1 — one engine for all four positions
+## D1 — one engine for every position
 
-Holds. `DocumentLoweringRule` / `ComponentLoweringRule` / `TraitLoweringRule` /
-`PolicyLoweringRule` (`lowering.go`) share one `LoweringResult` type, one
-fixpoint loop (`runLowering`), and one `LoweringContext`. `loweringPositionRules`
-(`lowering.go`) is the only position-specific logic — a lookup table, not a
-branch per position in the engine body. The four positions did not need separate
-mechanisms; they needed a shared result type wide enough to express "this rule may
-touch traits, components, and policies, but not documents" declaratively.
+Holds. `ComponentLoweringRule` / `TraitLoweringRule` / `PolicyLoweringRule`
+(`lowering.go`) share one `LoweringResult` type, one fixpoint loop (`runLowering`),
+and one `LoweringContext`. `loweringPositionRules` (`lowering.go`) is the only
+position-specific logic — a lookup table, not a branch per position in the engine
+body. The positions did not need separate mechanisms; they needed a shared result
+type wide enough to express which of traits, components and policies a rule may
+emit declaratively. The document itself is no position: no rule rewrites its kind,
+name or namespace.
 
 ## D2 — 1→N everywhere
 
@@ -69,25 +70,22 @@ document, as `kurel build` does. Adoption is sound only for a
 terminal-type shared element (claims outlive the round, so a lowerable one could be
 replaced under another name behind an adopter), and it covers only that element: the
 adopting rule must still emit its own output, since an empty result remains a forbidden
-deletion. The document check sees only the authored `Origin`, so documents fanned out from
-one authored document are not told apart for adoption. `Origin` provenance
-(`lowering.go`) rides as unexported `origin *Origin` / `sealed bool` fields on
-`Trait`/`Component`/`ApplicationPolicy`/`Application` — yaml.v3 ignores unexported
-fields, so this cost nothing in the wire format, and value-copy semantics at existing
-call sites (`transform.go` cluster-building) preserve it without a pointer-keyed side
-table.
+deletion. `Origin` provenance (`lowering.go`) rides as an unexported `origin *Origin`
+field on `Trait`/`Component`/`ApplicationPolicy`, beside `Trait.sealed` — yaml.v3
+ignores unexported fields, so this cost nothing in the wire format, and value-copy
+semantics at existing call sites (`transform.go` cluster-building) preserve it without
+a pointer-keyed side table.
 
 `Origin` carries one field, `Rule` (`Origin.Rule`, `lowering.go`), that breaks its own
 "stamped once, copied verbatim" rule: every other field names the AUTHORED location
 and is fixed forever once stamped, but `Rule` names whichever lowering rule MOST
 RECENTLY produced the element, so it is deliberately re-derived at every hop rather
 than copied — a verbatim copy would leave a round-1 rule's identity on an element a
-round-2 rule actually went on to produce. A component, policy, or trait a rule only
-*forwards* verbatim (rather than constructs) is exempted from that re-stamp via
-pointer-identity checks (`isForwardedComponent`, `isForwardedPolicy`,
-`isForwardedTrait`) and keeps whatever `Rule` it already carried — possibly `""`, if
-never itself the direct output of a rule invocation. At the component position a
-forwarded trait may also be a by-value copy: a rule that forwards the authored traits
+round-2 rule actually went on to produce. A trait a component rule only *forwards*
+(rather than constructs) is exempted from that re-stamp (`isForwardedTrait`) and keeps
+whatever `Rule` it already carried — possibly `""`, if never itself the direct output
+of a rule invocation. A forwarded trait may also be a by-value copy:
+a rule that forwards the authored traits
 and adds one of its own (the built-in `worker` rule synthesizes `topology-spread`)
 needs a new slice, so no element keeps its address. The engine therefore hands every
 `ComponentLoweringRule` a copy of the component's traits whose elements carry an
@@ -100,11 +98,6 @@ A forwarded trait also keeps the index it had in the slice the rule was handed
 (`Trait.authoredIndex`), because a rule that places its own trait first shifts the
 forwarded ones in its output: the origin it is given afterwards still names its
 authored `traits[]` slot. The trait itself stays unstamped.
-
-A `DocumentLoweringRule` may return more than one document, but `Transform` refuses an
-authored document that settles as more than one: no shipped API turns several documents
-into several clusters (see "Document-level splitting fragments cluster-wide passes" under
-Frictions below, and `TransformAll` under "What this does not resolve").
 
 ## D3 — platform-reserved precedence
 
@@ -174,17 +167,13 @@ checked synthesizes: a component rule that declares a schema or whose input comp
 synthesized, or a trait rule whose input trait is synthesized or that declares a schema
 over an unsealed one, and the traits nested in what it emits share that classification.
 A sealed, unsynthesized trait that passes the check is still not checked input, so a
-trait rule's output over one stays authored, schema or not;
-a document rule's output is never synthesized, since nothing checks its whole input,
-and a component it forwards keeps the classification it arrived with; a reserved value
-such a rule takes from a class is written with `Component.RenderReserved` (or
-`Trait.RenderReserved` for a trait it builds), which records it per property, and is
-accepted only while the key still holds the recorded value, so an authored value
-copied from anywhere in the input is still refused
-(go-kure/launcher#612) — and
-an authored component is checked before any rule can rewrite it: before a
-`ComponentLoweringRule` claims it (`lowerDocumentBody`) and before a
-`DocumentLoweringRule` runs (`enforceAuthoredReservations`, which checks authored traits the same way).
+trait rule's output over one stays authored, schema or not. A reserved value that a
+rule whose input was not checked takes from a class is written with
+`Component.RenderReserved` (or `Trait.RenderReserved` for a trait it builds), which
+records it per property, and is accepted only while the key still holds the recorded
+value, so an authored value copied from anywhere in the input is still refused
+(go-kure/launcher#612). And an authored component is checked before any rule can
+rewrite it (`enforceAuthoredReservations`, which checks authored traits the same way).
 
 ## D4 — re-validate emitted elements, plus whole-document validation
 
@@ -274,22 +263,13 @@ Pipeline page of the API reference (`site/content/api-reference/oam/pipeline.md`
 
 ## Frictions
 
-Three were recorded as findings in the plan rather than designed around; two of the
-three resolved themselves once `expose` was actually implemented as a rule, and are
-recorded here as *resolved* rather than *open*.
+Two were recorded as findings in the plan rather than designed around; both resolved
+themselves once `expose` was actually implemented as a rule.
 
-1. **Document-level splitting fragments cluster-wide passes (still open).** Netpol
-   synthesis (`synthesizeNetworkPolicies` et al., post-fixpoint in
-   `TransformWithPolicy`) and source dedup both operate per-cluster. A document-position
-   rule producing more than one output document has no shipped API to turn those
-   multiple documents into multiple `*stack.Cluster`s in the first place — see
-   `TransformAll` under "What this does not resolve" below — so this friction has not
-   yet been exercised against real multi-cluster output. This stays open: no fix was
-   attempted, since no consumer of split output exists yet to design against.
-2. **Moving `expose` out of `traitHandlers` (resolved).** Code that looked a trait type up
+1. **Moving `expose` out of `traitHandlers` (resolved).** Code that looked a trait type up
    only in `t.traitHandlers` stopped seeing `expose` once `ExposeRule` replaced its handler.
    A lookup by trait type reads `t.traitLoweringRules` as well.
-3. **An emitted trait is not authored input (resolved).** Covered under D5 above — the
+2. **An emitted trait is not authored input (resolved).** Covered under D5 above — the
    `sealed` field and the `!trait.sealed` guard in `applyTraits`.
 
 ## Byte-identity cost
@@ -355,8 +335,8 @@ the lowering engine's prefix, as on `worker`.
 ## Entry point
 
 The engine runs inside `Transform` / `TransformWithPolicy` (`pkg/oam/transform.go`),
-downstream of `Parse`, on a decoded `Application`. `DocumentLoweringRule`,
-`ComponentLoweringRule`, `TraitLoweringRule` and `PolicyLoweringRule` operate on it with
+downstream of `Parse`, on a decoded `Application`. `ComponentLoweringRule`,
+`TraitLoweringRule` and `PolicyLoweringRule` operate on it with
 `LoweringContext`, `Origin` provenance, `NameAllocator` and the `MaxLoweringDepth`
 fixpoint bound (D1–D7 above). There is no entry point on undecoded bytes: a document
 must unmarshal into the `Application`/`ApplicationSpec` shape.
@@ -440,18 +420,6 @@ ConfigMap, and an unchanged `helm` values ConfigMap.
 
 ## What this does not resolve
 
-- **`TransformAll` (document-level 1→N producing multiple `*stack.Cluster`s) is not
-  implemented on this branch.** It remains the one piece of the original mechanics that
-  stayed unshipped: `Transform`/`TransformWithPolicy`'s single-`*stack.Cluster` return
-  cannot express a document splitting into two, and no equivalent multi-cluster API
-  exists in `pkg/oam/transform.go` today. Whether the lowering engine's
-  document-splitting support ever needs a production `TransformAll` (or some other
-  shape) is still undecided and unimplemented; No shipped mechanism consumes split
-  output.
-- Document-level 1→N is, correspondingly, not exercised against a cluster-wide pass (netpol
-  synthesis, source dedup; Friction #1 above, still open).
-- No `WebApplication`-style higher-level-kind builtin ships in this repo.
 - The static type allowlists (`LowerableTypes`, `validComponentTypes`, etc.) were
   proven necessary but whether they should become a real type-registry document is
-  still undecided — unchanged from the original design doc, and extends to whatever
-  `kind` registry a future higher-level-kind rule ends up needing.
+  still undecided — unchanged from the original design doc.
