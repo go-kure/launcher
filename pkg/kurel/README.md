@@ -104,7 +104,8 @@ It holds, in this order:
    features are read as a model reads them: a feature is switched by `enabled`, as in
    `--set database.enabled=true`. An input cannot be named `facts`, `presets` or `secrets`, which are keys of the
    values. A package input may also have the type `image` (below); a model input may not. `Load` holds the same
-   rules, so this step refuses only a `Package` built by hand.
+   rules, so this step refuses only a `Package` built by hand. A `default` has the type its input states, and
+   for an `integer` is inside the 64-bit range.
 2. Each values file: a mapping or nothing, one document, at most 1 MiB, at most 10000 keys in one mapping at any
    depth, no anchors, aliases or merge keys (as in a package document), no NaN or Inf. The key and alias rules
    bound the time to read a file: the YAML library compares every pair of keys of a mapping, again for each
@@ -145,6 +146,26 @@ named, with the line where one is known. Any other refusal names the path and, w
 it, which one; a group inside an object names none. No refusal prints a value the user gave, which may be a
 credential written in the wrong place (go-kure/launcher#1878), with one exception: a refused change of a stated fact
 prints both values.
+
+## Inspecting a package
+
+`Inspect` reports what a package author should look at and no build says. It builds nothing and reads no values.
+
+```go
+findings, err := kurel.Inspect(ctx, pkg)
+```
+
+A `Finding` has a `Path`, a `Text` and `Error`, which is false for a warning. It reports:
+
+- as an error, each `.yaml`, `.yml` or `.json` file, on disk or inline, that is no package document and that none
+  names. A document names a data file as a `values` or `profile` path of an example, as `files['<path>']` or
+  `filesBase64['<path>']` in an expression, or as the `spec.schema.crd` of a `ComponentDefinition`;
+- as a warning, a component whose text `properties.image` reads no input of `type: image`;
+- as a warning, a component whose written `name` does not read `self.name`.
+
+Neither warning is given for a text that reads a local, another component, its loop variable or `inputs` whole:
+the text does not say where the value comes from. An image written in a trait or inside a `Model` is not looked
+at. A package whose documents or expressions do not compile is refused.
 
 ## Expanding a package
 

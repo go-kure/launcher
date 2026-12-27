@@ -22,10 +22,15 @@ func newValidateCommand() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "validate <package>",
-		Short: "Build the examples of a package and report what fails",
-		Long: `Validate builds every entry of spec.examples, each with its profile, values,
-name and namespace, and writes what it finds to stderr. It writes no manifests.
-It exits with 1 where an example fails.
+		Short: "Check a package, build its examples and report what fails",
+		Long: `Validate checks the package and builds every entry of spec.examples, each with
+its profile, values, name and namespace, and writes what it finds to stderr. It
+writes no manifests. It exits with 1 where an example fails or a check finds an
+error.
+
+The checks need no build. A .yaml, .yml or .json file that is neither a package
+document nor named by one is an error. A component's image that is not read from
+an image input, and a component's name without self.name, are warnings.
 
 With --values or --profile it runs one build with those instead of the
 examples: it says whether the package can go to a given cluster.`,
@@ -49,6 +54,37 @@ func runValidate(cmd *cobra.Command, dir string, opts *validateOptions) error {
 	if err != nil {
 		return err
 	}
+
+	// The findings come first and stop no build. Where the package does not
+	// compile, each build says so in its own words.
+	findings, inspectErr := libkurel.Inspect(ctx, pkg)
+	if found := printInspected(out, findings); inspectErr == nil && found > 0 {
+		inspectErr = errors.Errorf("errors in the package: %d", found)
+	}
+	if err := validateBuilds(cmd, pkg, opts); err != nil {
+		return err
+	}
+	return inspectErr
+}
+
+// printInspected writes the findings and returns how many are errors.
+func printInspected(w io.Writer, findings []libkurel.Finding) int {
+	found := 0
+	for _, f := range findings {
+		level := "warning"
+		if f.Error {
+			level, found = "error", found+1
+		}
+		printf(w, "%s: %s: %s\n", level, f.Path, f.Text)
+	}
+	return found
+}
+
+// validateBuilds builds the examples of pkg, or once with the files opts names.
+func validateBuilds(cmd *cobra.Command, pkg *libkurel.Package, opts *validateOptions) error {
+	ctx := cmd.Context()
+	out := cmd.ErrOrStderr()
+	var err error
 
 	if cmd.Flags().Changed("profile") || cmd.Flags().Changed("values") {
 		in := libkurel.BuildInput{Package: pkg, Name: defaultName(pkg)}

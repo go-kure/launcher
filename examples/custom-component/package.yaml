@@ -6,12 +6,19 @@ metadata:
   name: reports.example.org
   version: v1.0.0
 spec:
+  inputs:
+    image:
+      type: image
+      default:
+        registry: registry.example.com
+        repository: reports
+        tag: 1.4.2
+
   components:
     - id: nightly
-      name: nightly
       type: batchjob.example.gokure.dev@v1alpha1
       properties:
-        image: registry.example.com/reports:1.4.2
+        image: "${ inputs.image.ref }"
         mode: batch
         parallelism: 4
         port: 8080

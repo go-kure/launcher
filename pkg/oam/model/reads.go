@@ -20,8 +20,9 @@ type scopeReads struct {
 }
 
 // scopeReadsOf reads an expression, parsed or type-checked. In a checked one an
-// input is a variable of its own, `inputs.<name>`, and so is the switch of a
-// feature. A name that a comprehension or cel.bind binds is not a read.
+// input is a variable of its own, `inputs.<name>`, and so are the switch of a
+// feature, a local and the record of an entry. A name that a comprehension or
+// cel.bind binds is not a read.
 func scopeReadsOf(e celast.Expr) scopeReads {
 	var r scopeReads
 	walkScope(e, func(x celast.Expr, global globalName) bool {
@@ -35,8 +36,8 @@ func scopeReadsOf(e celast.Expr) scopeReads {
 			return true
 		}
 		slices.Reverse(fields)
-		if name, ok := strings.CutPrefix(root, inputsPrefix); ok {
-			root, fields = "inputs", append(strings.Split(name, "."), fields...)
+		if scope, name, dotted := strings.Cut(root, "."); dotted {
+			root, fields = scope, append(strings.Split(name, "."), fields...)
 		}
 		switch {
 		case root == "inputs":

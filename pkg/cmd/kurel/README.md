@@ -20,7 +20,7 @@ kurel
 ├── describe <package>                      Say what one install of a package produces
 ├── images <package>                        List the images a package uses
 ├── init <dir>                              Start a package in an empty directory
-├── validate <package>                      Build the examples of a package and report what fails
+├── validate <package>                      Check a package, build its examples and report what fails
 ├── completion [bash|zsh|fish|powershell]   Generate a shell completion script
 └── version                                 Print version information
 ```
@@ -193,6 +193,19 @@ Error: 1 of 2 examples failed
 A package with no examples is loaded and nothing is built; the command says so and exits with 0. With
 `--values` or `--profile` it runs one build with those instead of the examples, and says whether the
 package can go to a given cluster.
+
+Before the builds, in both forms and for a package with no examples too, it prints what it finds in the package
+without building it:
+
+```text
+error: stray.yaml: is neither a package document nor named by one
+warning: spec.components[0].name: the name does not hold self.name, so two installs in one namespace ask for the same name
+warning: spec.components[0].properties.image: the image is not read from an input of type image, so `kurel images` and update bots do not see it
+```
+
+An error stops no build, and the command exits with 1. A warning does not change the exit status. What each
+finding covers is in the library README,
+[Inspecting a package](https://github.com/go-kure/launcher/blob/main/pkg/kurel/README.md#inspecting-a-package).
 
 ## What a build does
 

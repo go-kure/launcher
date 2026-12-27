@@ -100,6 +100,48 @@ func TestValidate_RepositoryExamples(t *testing.T) {
 				t.Fatalf("validate: %v\n%s", err, stderr)
 			}
 			requireHolds(t, stderr, ": ok, ")
+			requireNoFindings(t, stderr)
 		})
 	}
+}
+
+func requireNoFindings(t *testing.T, stderr string) {
+	t.Helper()
+	if strings.Contains(stderr, "warning: ") || strings.Contains(stderr, "error: ") {
+		t.Errorf("stderr holds a finding:\n%s", stderr)
+	}
+}
+
+// The findings are printed before the builds, an error among them stops none,
+// and the command exits with 1.
+func TestValidate_Findings(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"package.yaml": strings.Replace(shopPackage, "    - id: web\n", "    - id: web\n      name: web\n", 1) +
+			"  examples:\n    laptop:\n      profile: profile.yaml\n",
+		"profile.yaml": plainProfile,
+		"stray.yaml":   "a: 1\n",
+	})
+
+	stdout, stderr, err := run(t, "validate", dir)
+	requireError(t, err, "errors in the package: 1")
+	if stdout != "" {
+		t.Errorf("stdout = %q, want nothing", stdout)
+	}
+	requireHolds(t, stderr,
+		"error: stray.yaml: is neither a package document nor named by one\n",
+		"warning: spec.components[0].name: the name does not hold self.name, so two installs in one namespace ask for the same name\n",
+		"warning: spec.components[0].properties.image: the image is not read from an input of type image, so `kurel images` and update bots do not see it\n",
+		"example laptop: ok, ")
+	if strings.Index(stderr, "error: stray.yaml") > strings.Index(stderr, "example laptop") {
+		t.Errorf("the findings come after the builds:\n%s", stderr)
+	}
+}
+
+// A package with no examples is checked too.
+func TestValidate_FindingsWithoutExamples(t *testing.T) {
+	dir := writeFiles(t, map[string]string{"package.yaml": shopPackage, "stray.json": "{}\n"})
+
+	_, stderr, err := run(t, "validate", dir)
+	requireError(t, err, "errors in the package: 1")
+	requireHolds(t, stderr, "error: stray.json: ", "nothing was built")
 }

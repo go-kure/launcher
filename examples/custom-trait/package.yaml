@@ -5,12 +5,18 @@ metadata:
   name: shop.example.org
   version: v1.0.0
 spec:
+  inputs:
+    image:
+      type: image
+      default:
+        repository: myregistry/shop
+        tag: v1.0.0
+
   components:
     - id: web
-      name: web
       type: webservice@v1
       properties:
-        image: myregistry/shop:v1.0.0
+        image: "${ inputs.image.ref }"
         port: 8080
         replicas: 1
       traits:
