@@ -143,6 +143,24 @@ func TestRule_BoundNameFollowsTheNamingHook(t *testing.T) {
 	}
 }
 
+// Case 2c: a hook that names by the Application reads its name where the bound name is read,
+// as it does in the build.
+func TestRule_BoundNameUnderAHookThatReadsTheApplicationName(t *testing.T) {
+	tr, _ := registered(t, modelHeader+dbThenWorker)
+	objs := objectsOK(t, tr, orders(), func(r oam.NameRequest) (string, bool) {
+		if r.Role != oam.NameRolePostgresqlCluster {
+			return "", false
+		}
+		return r.Application + "-" + r.Default, true
+	})
+	if _, ok := objs[[2]string{"Cluster", "shop-orders-db"}]; !ok {
+		t.Fatalf("the build made no Cluster named shop-orders-db: %v", names(objs, "Cluster"))
+	}
+	if got := workerSecretName(t, objs); got != "shop-orders-db-app" {
+		t.Fatalf("the worker reads the Secret %v, want shop-orders-db-app", got)
+	}
+}
+
 // Case 2b: the hook is not asked for the object of an emitted kind part (a Secret), so the name a
 // later part reads equals the name the build gives.
 func TestRule_BoundNameOfAKindPartIsTheBuiltName(t *testing.T) {

@@ -448,9 +448,9 @@ A lowering refusal reports which element it refused. The origin of the lowering 
 the component, the trait or the authored policy that a rule refused, so a caller reads it from
 the error and never from the message. This holds for a type of an emitted element that does
 not resolve and for a document that fails validation after the rules settle: each names the
-component, the trait or the policy at fault. A refusal at document position names the
-document only, and so does a failure that no element carries, such as the apiVersion, kind,
-name or namespace of the document, or a document with no components.
+component, the trait or the policy at fault. A failure that no element carries names the
+document only, such as one of the apiVersion, kind, name or namespace of the document, or a
+document with no components.
 
 `Origin.Position` says which kind of element an origin names: `component`, `trait` or
 `policy`. It is empty at the document, and an empty value on an `Origin` built by hand means

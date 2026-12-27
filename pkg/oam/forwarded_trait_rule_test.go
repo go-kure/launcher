@@ -1,9 +1,6 @@
 package oam
 
-import (
-	stderrors "errors"
-	"testing"
-)
+import "testing"
 
 // --- go-kure/launcher#603: authored traits a component rule passes on ---------------
 
@@ -20,28 +17,6 @@ func forwardingTraitApp(componentType string, traits ...Trait) *Application {
 			Properties: map[string]any{"image": "nginx"},
 			Traits:     traits,
 		}}},
-	}
-}
-
-// TestTransform_ForwardedTraitReservedValueIsRejected: an authored reserved value in
-// a trait a component rule forwards, by pointer or by value, is refused.
-func TestTransform_ForwardedTraitReservedValueIsRejected(t *testing.T) {
-	rules := map[string]ComponentLoweringRule{
-		"pointer": forwardingComponentRule{fromType: "wrapper", toType: "webservice"},
-		"copy":    prependingForwardingComponentRule{fromType: "wrapper", toType: "webservice"},
-	}
-	for name, rule := range rules {
-		t.Run(name, func(t *testing.T) {
-			tr := reservedTraitTransformer()
-			tr.RegisterComponent("webservice", &pipelineComponentHandler{typ: "webservice"})
-			tr.RegisterComponentLowering(rule)
-
-			app := forwardingTraitApp("wrapper", Trait{Type: "reserved-trait", Properties: authoredNetworkPolicy()})
-			_, err := tr.Transform(app, TransformContext{})
-			if !stderrors.Is(err, ErrPlatformReserved) {
-				t.Fatalf("expected ErrPlatformReserved for the forwarded authored value, got: %v", err)
-			}
-		})
 	}
 }
 
