@@ -251,13 +251,13 @@ func TestModelPeer_Nested(t *testing.T) {
 
 // copyRule adds beside its carrier a copy of it under a name of its own, as a
 // trait that adds a second workload does.
-type copyRule struct{}
+type copyRule struct{ name func(carrier string) string }
 
 func (copyRule) TraitType() string { return "copy" }
 
-func (copyRule) LowerTrait(_ *oam.Trait, lctx oam.LoweringContext) (oam.LoweringResult, error) {
+func (r copyRule) LowerTrait(_ *oam.Trait, lctx oam.LoweringContext) (oam.LoweringResult, error) {
 	added := *lctx.Component
-	added.Name += "-copy"
+	added.Name = r.name(added.Name)
 	added.Traits = nil
 	return oam.LoweringResult{Components: []oam.Component{added}}, nil
 }
@@ -270,16 +270,24 @@ func TestModelPeer_TraitAddedWorkload(t *testing.T) {
 	outer := modelDoc("outer.example.test", "  components:\n"+
 		entry("app", "inner.example.test@v1", "{}")+
 		entry("db", "webservice@v1", webProperties, netpolOf(fromPeer("app"))))
-	tr := kurel.NewBuiltinTransformer()
-	tr.RegisterTraitLowering(copyRule{})
-	if err := tr.DeclareTraitTypes(map[string]oam.TypeID{"copy": {Name: "copy", Version: "v1"}}); err != nil {
-		t.Fatalf("DeclareTraitTypes: %v", err)
+	for name, rename := range map[string]func(string) string{
+		"a name of its own": func(carrier string) string { return carrier + "-copy" },
+		// The name the nested part had before its model replaced it.
+		"the name of the part": func(string) string { return "front-app" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			tr := kurel.NewBuiltinTransformer()
+			tr.RegisterTraitLowering(copyRule{name: rename})
+			if err := tr.DeclareTraitTypes(map[string]oam.TypeID{"copy": {Name: "copy", Version: "v1"}}); err != nil {
+				t.Fatalf("DeclareTraitTypes: %v", err)
+			}
+			got, err := buildModelsOn(t, tr, frontApp("outer.example.test", ""), inner, outer)
+			if err != nil {
+				t.Fatalf("Transform: %v", err)
+			}
+			wantPolicy(t, got, "front-db-allow", partLabels("front", "front-db"), partLabels("front", "front-app-web"))
+		})
 	}
-	got, err := buildModelsOn(t, tr, frontApp("outer.example.test", ""), inner, outer)
-	if err != nil {
-		t.Fatalf("Transform: %v", err)
-	}
-	wantPolicy(t, got, "front-db-allow", partLabels("front", "front-db"), partLabels("front", "front-app-web"))
 }
 
 // A part that is a model of one workload and objects without pods has one set of
