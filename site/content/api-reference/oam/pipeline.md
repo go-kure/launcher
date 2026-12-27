@@ -714,7 +714,9 @@ empty.
 A route that cuts a path off (`expose` `stripPath`) on ingress-nginx makes the controller read every
 path of its host name as a pattern, those of other applications too. `Transform` writes such paths
 as patterns within one application, and this call writes those of every application it is given, so a
-path `/api` of another one does not take `/apis`. It changes what the configs generate, so it runs
+path `/api` of another one does not take `/apis`. So an application's output can change when another
+application on the same host name and IngressClass starts or stops cutting a path off with
+`stripPath` on ingress-nginx. It changes what the configs generate, so it runs
 before the first `Generate`. It refuses, with both applications named, what `Transform` refuses there
 (see [the traits README](/pkg/oam/builtin/traits/README.md#the-expose-trait)): two paths that differ
 in case and would take each other's requests, and a route whose paths cannot be written as patterns.

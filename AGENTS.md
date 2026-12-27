@@ -184,6 +184,8 @@ exit `2`, so use it only for pass/fail. See `docs/github-workflows.md` § Which 
   guard reads the branch's own commits, never a pull request's merge commit: CI runs it on
   `pull_request.base.sha..pull_request.head.sha` and `make check-format-scope` on
   `ISSUE_REFS_BASE..HEAD` (default `origin/main..HEAD`), and the script skips merge commits. A
+  reviewer judges the scope from the pull request's own commit list too, not from one combined
+  commit. A
   commit whose body carries `Format-Scope: none (<reason>)` with a non-empty reason satisfies it
   (go-kure/launcher#1728). The guard does not see a semantic change inside a counted file that the path rule cannot tell
   apart (some counted files hold Go-API refusals beside the refusals of an authored document,
