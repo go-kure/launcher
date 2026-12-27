@@ -75,7 +75,9 @@ type PolicyResult struct {
 	// each once, sorted by Component and then Host. Those are the routes of
 	// ingress and httproute traits and components, and of a decorating trait on
 	// one; a route that another object writes, such as a manifests component's,
-	// is not read. Nil when there is none.
+	// is not read. A canary Ingress takes no address of its own and has no entry,
+	// and the default backend of an Ingress with rules adds none for every host
+	// name. Nil when there is none.
 	Hosts []RouteHost
 }
 

@@ -2745,7 +2745,9 @@ place of the list.
 A component that reads a Secret without declaring it is not named as a reader: a `postgresql`
 component that takes a declared Secret as its `credentialsSecret` reads it, and only the components
 with the `secret` trait are listed. A route that another object writes, such as one of a `manifests`
-component, names no host. The report does not hold the following either, so they are not printed: the
+component, names no host. A host is listed for the address a route takes: a canary Ingress takes none of
+its own, so its component has no row, and the default backend of an Ingress that also has rules adds no
+`every host name` row. The report does not hold the following either, so they are not printed: the
 checks, the value that decided a condition, the file a part came from, and preset paths. `build` prints
 the Secrets or store keys to fill, the Secrets whose change restarts nothing and the warnings.
 
@@ -2794,7 +2796,7 @@ What a service can rely on:
    `Build`; such a service decides them for itself.
 3. **The report says what the build depended on:** every feature and who decided it, every platform
    question with its answer, every class property and the class it got (by `serves` or by fallback),
-   every API kind needed, every host name a route answers on, every Secret or store key to fill with
+   every API kind needed, the host names of the routes (with the gaps of §10), every Secret or store key to fill with
    the components that declare it, every Secret whose change does not restart a workload that reads it, every preset path skipped,
    every synthesized NetworkPolicy written or omitted. `kurel describe` with values and a profile
    prints this report (§10), so the command and a service read the same answers; the command leaves out a

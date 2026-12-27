@@ -101,7 +101,7 @@ func describe(res *libkurel.BuildResult, secrets []string) string {
 	report := res.Report
 	sections := []string{
 		describeHead(report),
-		section("Features", featureRows(report.Features)),
+		section("Features", featureRows(report.Features, secrets)),
 		section("Components", componentRows(report.Components, secrets)),
 		section("Not built", notBuiltRows(report.NotBuilt, secrets)),
 		section("Classes", classRows(report)),
@@ -118,7 +118,11 @@ func describe(res *libkurel.BuildResult, secrets []string) string {
 		each = append(each, w.Kind+" "+w.Name)
 	}
 	for _, o := range report.Objects {
-		objects = append(objects, o.Kind+" "+shown(o.Name, secrets))
+		objects = append(objects, shown(o.Kind, secrets)+" "+shown(o.Name, secrets))
+	}
+	var apis []string
+	for _, api := range report.APIs {
+		apis = append(apis, shown(api, secrets))
 	}
 
 	sections = append(sections,
@@ -127,7 +131,7 @@ func describe(res *libkurel.BuildResult, secrets []string) string {
 		section("Read at each run", each),
 		section("Left out of the NetworkPolicy rules", report.OmittedPeers),
 		section("Warnings", warningRows(report.Warnings)),
-		section("API kinds", report.APIs),
+		section("API kinds", apis),
 		// The count is said also where there is no object to list.
 		cmp.Or(section(sprintf("Objects (%d)", len(objects)), objects), "Objects (0)\n"),
 	)
@@ -169,14 +173,14 @@ func section(heading string, rows []string) string {
 }
 
 // featureRows say of each feature whether it is on, and who decided it.
-func featureRows(features []libkurel.BuiltFeature) []string {
+func featureRows(features []libkurel.BuiltFeature, secrets []string) []string {
 	var rows []string
 	for _, f := range features {
 		state := "off"
 		if f.On {
 			state = "on"
 		}
-		rows = append(rows, cell(f.Name)+"\t"+state+"\t"+cell(f.Source))
+		rows = append(rows, shown(f.Name, secrets)+"\t"+state+"\t"+shown(f.Source, secrets))
 	}
 	return rows
 }
