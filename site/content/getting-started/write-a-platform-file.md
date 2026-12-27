@@ -283,7 +283,8 @@ kurel build hello --profile examples/cluster-profiles/getting-started.yaml
 
 ## What a missing line does
 
-A build stops and names what is missing. Another package, `ask.example.org`, reads
+Where a build cannot do without a line, it stops and names what is missing. Elsewhere it goes on,
+sometimes with a warning. Another package, `ask.example.org`, reads
 `platform.domain('public')` and `platform.fact('clusterName')`. On a file with no `hostnames`:
 
 ```text

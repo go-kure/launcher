@@ -91,8 +91,8 @@ spec:
         replicas: "${ inputs.replicas }"
 ```
 
-An input has a `default`, or is `required: true`, or has neither and is empty until a person sets
-it. A person changes it in a values file, or with `--set`:
+An input has a `default`, or is `required: true`, or has neither and is `null` until a person
+sets it. A person changes it in a values file, or with `--set`:
 
 ```bash
 kurel build hello --values hello/values.yaml --set replicas=2
@@ -265,7 +265,7 @@ spec:
         replicas: "${ inputs.worker.replicas }"
 ```
 
-To build it, the platform file must have a class that serves `public`. In a checkout of
+To build it, the platform file must have an ingress or Gateway class that serves `public`. In a checkout of
 launcher, `examples/cluster-profiles/minimal.yaml` has one:
 
 ```bash
@@ -288,14 +288,16 @@ says little about its ingress class.
 
 ### Names
 
-`kurel` names the objects after the application, so two installs with different names in one
-namespace do not collide:
+`kurel` names the objects after the application:
 
 - a component is `<application>-<id>`: `hello-web`, `hello-worker`;
 - a Secret is `<application>-<secret name>`: `hello-api`.
 
-The application name is the first label of the package name, or `--name`. Inside the package it
-is `self.name`.
+A very long name is shortened. The application name is the first label of the package name, or
+`--name`. Inside the package it is `self.name`.
+
+A second install in the same namespace needs its own `--name`, so that the object names differ,
+and its own `host`, so that the two do not ask for one address.
 
 ## 6. Keep examples that are built
 
