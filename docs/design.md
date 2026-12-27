@@ -349,7 +349,7 @@ type EnvironmentPolicy interface {
 ## 14. Open Questions
 
 1. **Conditional inclusion syntax** — Settled: a component or a trait of a package
-   takes `when` (see the [Kurel Design](kurel/design.md#35-components-conditions-and-loops)).
+   takes `when` (see the [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md#35-components-conditions-and-loops)).
 
 2. **Generic/raw YAML escape hatch** — Implemented as the `passthrough` component
    (go-kure/launcher#105): it emits an arbitrary Kubernetes object declared inline under `object:`,
