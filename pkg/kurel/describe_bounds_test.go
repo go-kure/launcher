@@ -105,7 +105,7 @@ func TestDescribe_NoClassToTake(t *testing.T) {
 				t.Fatal("the build passed")
 			}
 			got := classUse(t, boundsDescribe(t, doc, DescribeInput{Profile: secretProfile(t, bareProfile)}), tc.key)
-			if len(got.Choices) != 1 || got.Choices[0].Refusal == "" {
+			if len(got.Choices) != 1 || got.Choices[0].Refusal == "" || got.Choices[0].How != "" {
 				t.Errorf("choices = %+v", got.Choices)
 			}
 		})
