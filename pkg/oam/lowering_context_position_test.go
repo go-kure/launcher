@@ -1,7 +1,6 @@
 package oam
 
 import (
-	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -75,22 +74,6 @@ func (r carryDocumentRule) LowerDocument(doc *Application, lctx LoweringContext)
 	return LoweringResult{Documents: []Application{out}}, nil
 }
 
-type carryRawRule struct{ seen carrySeen }
-
-func (carryRawRule) Kind() string                         { return "RawProbe" }
-func (carryRawRule) DecodeDocument(_ []byte) (any, error) { return struct{}{}, nil }
-func (r carryRawRule) LowerDocument(_ any, lctx LoweringContext) (LoweringResult, error) {
-	r.seen.note("raw", lctx)
-	name, err := lctx.Namer.Name("r", "1", lctx.Origin)
-	if err != nil {
-		return LoweringResult{}, err
-	}
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion, Kind: terminalDocumentKind, Metadata: Metadata{Name: name},
-		Spec: ApplicationSpec{Components: []Component{{Name: "w", Type: "widget"}}},
-	}}}, nil
-}
-
 // carryFillerHandler is a handler whose class filler is asked for every
 // widget. It records under the position it was given, so the two branches of the
 // filler (provenance off and on) are told apart.
@@ -125,9 +108,8 @@ func TestLoweringContext_PositionsCarryTheirFields(t *testing.T) {
 	tr.RegisterTraitLowering(carryTraitRule{seen})
 	tr.RegisterPolicyLowering(carryPolicyRule{seen})
 	tr.RegisterDocumentLowering(carryDocumentRule{seen})
-	tr.RegisterRawDocumentLowering(carryRawRule{seen})
 
-	positions := []string{"document", "component", "trait", "policy", "raw", "filler", "filler (provenance)"}
+	positions := []string{"document", "component", "trait", "policy", "filler", "filler (provenance)"}
 	// The levels differ from each other and from the defaults, so one cannot stand in
 	// for the other and a lost field reads as the default.
 	newCtx := func() TransformContext {
@@ -169,14 +151,6 @@ func TestLoweringContext_PositionsCarryTheirFields(t *testing.T) {
 		reported[c.Path] = true
 	}
 
-	// A raw rule's class is not reported: LowerRaws returns no PolicyResult.
-	rawJSON, _ := json.Marshal(map[string]any{
-		"apiVersion": SupportedAPIVersion, "kind": "RawProbe", "metadata": map[string]any{"name": "r"},
-	})
-	if _, err := tr.LowerRaws([]json.RawMessage{rawJSON}, newCtx()); err != nil {
-		t.Fatalf("LowerRaws: %v", err)
-	}
-
 	fields := func(document, component bool) ctxSnapshot {
 		return ctxSnapshot{document: document, component: component, origin: true, namer: true, classFound: true, image: ImageLevelDigest, source: ImageLevelVersion}
 	}
@@ -185,7 +159,6 @@ func TestLoweringContext_PositionsCarryTheirFields(t *testing.T) {
 		"component": fields(true, true),
 		"trait":     fields(true, true),
 		"policy":    fields(true, false),
-		"raw":       fields(false, false),
 		// The filler is handed a context with no element and no allocator.
 		"filler":              {classFound: true, image: ImageLevelDigest, source: ImageLevelVersion},
 		"filler (provenance)": {classFound: true, image: ImageLevelDigest, source: ImageLevelVersion},
@@ -201,10 +174,10 @@ func TestLoweringContext_PositionsCarryTheirFields(t *testing.T) {
 		}
 	}
 
-	// Every position but the raw one records the class it asked for, in the list
-	// the result reports.
+	// Every position records the class it asked for, in the list the result
+	// reports.
 	for _, p := range positions {
-		if p != "raw" && !reported[p] {
+		if !reported[p] {
 			t.Errorf("position %q: the class it asked for is not in PolicyResult.Classes", p)
 		}
 	}

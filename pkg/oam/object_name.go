@@ -48,9 +48,9 @@ const (
 // itself, under its own role (LoweringContext.ResolveName for an object the
 // rule names apart, LoweringContext.ResolveMemberName for the object of a kind
 // component it emits under the component's name). What a document
-// rule or a raw document rule returns is authored input, the components it
-// built included: the property and the hook apply there, and a document rule
-// that wants to fix a kind component's object name writes `objectName` itself.
+// rule returns is authored input, the components it built included: the
+// property and the hook apply there, and a document rule that wants to fix a
+// kind component's object name writes `objectName` itself.
 type ComponentObjectProvider interface {
 	ComponentObject() (kind schema.GroupKind, scope ObjectScope)
 }
@@ -78,8 +78,7 @@ func (c Component) ObjectName() string {
 // emitted reports whether the component is a member a component or trait
 // lowering rule emitted. An authored component is not, and neither is one a
 // document rule returned, forwarded or built: what a document rule returns is
-// authored input (lowerDocumentOnce). What a raw document rule writes carries no
-// rule at all.
+// authored input (lowerDocumentOnce).
 func (c Component) emitted() bool {
 	return c.origin != nil && c.origin.Rule != "" && !isDocumentRuleIdentity(c.origin.Rule)
 }

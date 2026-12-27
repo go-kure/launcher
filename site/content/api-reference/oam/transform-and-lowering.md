@@ -81,7 +81,7 @@ properties, in place of its static list, and a trait handler that implements
 `TraitPlatformNeeds` answers for each trait it is applied to. It
 is a report: nothing is enforced, the `ClusterProfile` is not
 consulted, and it is populated only by `TransformWithPolicy`, nil when nothing declared a
-need and not produced under `LowerRaws`. It reads the components of the lowered
+need. It reads the components of the lowered
 document and the traits left on them: a component a trait lowering rule emits is among
 them, a trait rule's own declaration is not read, as the trait it lowered into is, and a
 sub-application a trait adds after lowering is not, though the trait that added it is.
@@ -234,59 +234,19 @@ sibling member, a trait on one member, or a separately named kind component), an
 how a trait builds the same object as its kind twin, is set out in
 `docs/oam/design-lowering-engine.md`, section "Where a lowering rule places each
 object".
-The lowering engine (`lowering.go`, `lowering_raw.go`) is the shared fixpoint
-that performs that expansion, reachable from two entry points:
-
-| Entry point | Reachable rules | Use when |
-|---|---|---|
-| `(*Transformer).lower`, invoked from `Transform`/`TransformWithPolicy` | `DocumentLoweringRule`, `ComponentLoweringRule`, `TraitLoweringRule`, `PolicyLoweringRule` | The authored document's field set already fits `ApplicationSpec` (`Components`/`Policies`, nothing else), so `ParseWithExtraTypes` can decode it before the transform lowers it away. |
-| `(*Transformer).LowerRaws` — standalone, called by the caller BEFORE its own parse fan-out | `RawDocumentLoweringRule` only, for round 0 only. Nothing it emits is sealed; every other rule runs later, in `Transform`. | The authored document is a whole document kind of its own, carrying fields that don't fit `ApplicationSpec`, so it can never survive a strict `ParseWithExtraTypes` decode. `LowerRaws(raws []json.RawMessage, ctx TransformContext) ([]json.RawMessage, error)` rewrites only the inputs whose `(apiVersion, kind)` pair a registered `RawDocumentLoweringRule` claims — `SupportedAPIVersion` unless the rule implements the optional `RawDocumentAPIVersioner` hook (`RawDocumentAPIVersion() string` — a plain `APIVersion()` accessor does not opt a rule in), which a consumer that owns its own API group uses so its documents are claimed rather than silently passed through (everything else passes through byte-identical) — decoding each claimed input via that rule's own `DecodeDocument` and running its `LowerDocument` once. The emitted `Application` bytes then re-enter the caller's parse and `Transform` exactly as if authored: the in-transform rules run there, under that call's `MaxLoweringDepth` budget, and the Cluster Profile's classes are resolved there. Before claiming a document, `LowerRaws` validates its `metadata.name` (required, DNS-1123 subdomain) and `metadata.namespace` (DNS-1123 label, if set) itself — the in-transform path gets the same check from `ParseWithExtraTypes`, which a raw-entered document never goes through. |
-
-**Raw-rule contract: a raw rule rewrites authored input; it does not lower.** Emit what a
-person would author — for example an `expose` trait carrying only its `hostnames` — and
-let `Transform` run the in-transform rules and resolve the classes. A raw rule
-that writes a `PlatformReserved` field (such as `platformClass`)
-into what it emits is writing platform-reserved values into authored input, and
-`Transform` rejects them with `ErrPlatformReserved`. `ctx TransformContext` is still
-passed to the raw rule; `LowerRaws` itself reads no `ClusterProfile`. Besides metadata,
-`LowerRaws` checks duplicates and generated-name collisions across the call (pass-through
-identities included), rule arity, component and policy schemas of each emitted document,
-and that each emitted document's apiVersion is `SupportedAPIVersion` or the group its
-rule claims. Emitted traits are not checked in `LowerRaws`. A component or policy is
-checked on its own copy of its properties, so checking it cannot strip a reserved
-`null` from a trait or another element that shares its map before `Transform` sees it.
-`Transform` does not
-shape-check trait properties either (it enforces only their platform-reserved keys): like
-any authored document, each parsed output document must go through
-`ValidateAuthoredProperties` before `Transform`, which then
-takes the document the validator returned (see its paragraph under [Property schemas](schemas-and-contract.md#property-schemas)). Without it, a raw rule's `enablePDB: "true"` on
-a trait whose schema declares a boolean builds cleanly and is silently dropped.
-`LowerRaws` does not schema-check emitted traits itself; a caller that
-relied on that must now add the `ValidateAuthoredProperties` call.
-
-The returned bytes cannot say which rule produced them: the element origin is unexported
-and does not survive serialization. A caller that records provenance calls
-`LowerRawsWithSteps(raws, ctx) ([]json.RawMessage, []LoweringStep, error)` instead, which
-returns the same documents plus one `LoweringStep` per claimed input, in input order: `Rule`
-is the rule identity (`rawdocument/<apiVersion>/<kind>`, suffixed `@<version>` when the rule
-declares `ContractMetadata().Version`), `From` the authored `metadata.name` and `To` the
-`metadata.name` of each document it emitted. `From` is a name, not a full identity, so two
-claimed inputs of one kind and name in different namespaces are told apart only by their
-position. A pass-through input has no step; on error the steps are nil and the
-`LoweringError`'s `Chain` reports the failing document's steps. `LowerRaws` is
-`LowerRawsWithSteps` with the steps dropped. The source of each property value after
-`TransformWithPolicy` is a separate report, `TransformWithProvenance` (see "Property
-provenance" above).
+The lowering engine (`lowering.go`) is the shared fixpoint that performs that expansion.
+It runs inside `Transform`/`TransformWithPolicy`, over the `DocumentLoweringRule`,
+`ComponentLoweringRule`, `TraitLoweringRule` and `PolicyLoweringRule` registrations. A
+document reaches it through `ParseWithExtraTypes`, so its fields must fit
+`ApplicationSpec` (`components` and `policies`, nothing else).
 
 `NameAllocator`'s generated-name collision detection (D2) is scoped by `Origin.Namespace`,
 not by name alone: two documents authored in different namespaces may generate the same
 child name without colliding, since they lower to namespace-disjoint resources — the same
-reason two identically-named Kubernetes objects in different namespaces coexist. Two raw
-inputs sharing both a name and a namespace are rejected earlier, as a duplicate authored
-document, before either reaches the allocator.
+reason two identically-named Kubernetes objects in different namespaces coexist.
 
 Every rule receives the run's one shared allocator as `LoweringContext.Namer`, which the
-engine never leaves nil at any position (raw documents included), so a rule derives every
+engine never leaves nil at any position, so a rule derives every
 generated child name through `lctx.Namer.Name(base, suffix, origin)` with no nil-guard
 fallback. A nil `Namer` is a contract violation by whoever built the `LoweringContext`.
 A name that has a name role is resolved with `lctx.ResolveName(base, suffix, spec)` instead
@@ -296,9 +256,8 @@ Code that drives a rule directly, outside the engine — a rule's own unit test 
 module, a pre-pass, a golden-file or fixture harness — builds the `Namer` with
 `NewNameAllocator()` (the zero value is not usable) and shares that one allocator across
 every call belonging to the same run, so collisions between those calls are detected.
-`LowerRaws` shares one allocator across its raw inputs, but only for round-0 raw-rule
-claims; in-transform rules run inside each document's own `Transform` with a fresh
-allocator, so a name an in-transform rule generates is never compared across documents.
+Rules run inside each document's own `Transform` with a fresh allocator, so a name a rule
+generates is never compared across documents.
 A caller that transforms several documents detects that collision with
 `CheckCrossDocumentCollisions`: it takes each document's identity and generated objects
 (a `GeneratedDocument` per document, including any objects a layout walk adds) and reports
@@ -477,7 +436,7 @@ different identity at the same name, the same identity claimed from another auth
 (each settled document is transformed on its own, so it would lack the adopted element), an
 empty identity, and a name already held by `Reserve` stay hard errors, and `Reserve` still
 refuses a name claimed this way. The cross-document refusal fires only where one allocator
-spans documents (`LowerRaws`' raw rules, or a caller's own shared allocator); within
+spans documents (a caller's own shared allocator); within
 `Transform` every claim comes from one document. Errors name an identity only by a short
 SHA-256 digest, never its text, so an identity may include sensitive inputs.
 
@@ -492,13 +451,11 @@ share that origin, so adoption must not be relied on across them.
 
 Four registration interfaces, one per position in the document tree, each with its own
 registrar on `*Transformer` and a duplicate/dispatchable-collision guard (a type
-claimed by a lowering rule must not also be a dispatchable handler type, and a
-document kind must not be claimed by both document registrars):
+claimed by a lowering rule must not also be a dispatchable handler type):
 
 | Interface | Registrar | Position | May emit |
 |---|---|---|---|
 | `DocumentLoweringRule` | `RegisterDocumentLowering` | whole document (`ApplicationSpec`-shaped only) | `Documents` |
-| `RawDocumentLoweringRule` | `RegisterRawDocumentLowering` | whole document (any shape; own `DecodeDocument`) | `Documents` |
 | `ComponentLoweringRule` | `RegisterComponentLowering` | `spec.components[]` | `Components`, `Policies` |
 | `TraitLoweringRule` | `RegisterTraitLowering` | `spec.components[].traits[]` | `Traits`, `Components`, `Policies` |
 | `PolicyLoweringRule` | `RegisterPolicyLowering` | `spec.policies[]` | `Policies` |
@@ -506,8 +463,7 @@ document kind must not be claimed by both document registrars):
 A `TraitLoweringRule` receives the name of the resolved class, not the alias, in a `class`
 property the engine resolves: a StorageClass, ClusterIssuer, Gateway or IngressClass name, by the
 kinds in the property's `of`. A rule that passes a StorageClass name on to a trait it emits sets it with
-`Trait.SetStorageClassName`: written back into `class` it is read as an alias. A
-`RawDocumentLoweringRule` cannot set that name, and `LowerRaws` refuses a trait that holds one.
+`Trait.SetStorageClassName`: written back into `class` it is read as an alias.
 
 A rule that implements `oam.ClassAliasReader` and answers true receives the alias instead, as it
 is written. The alias is still checked against the aliases of the property, and a property that
@@ -574,7 +530,7 @@ Every rule returns a `LoweringResult`; an entirely empty result is rejected — 
 registered rule that emits nothing is indistinguishable from deleting the authored
 element, which is not permitted. `Transformer.LowerableTypes()` reports every
 kind/Component Kind/Trait Kind/Policy Kind claimed by rules registered on a
-transformer (excluding raw-only rules, which are reachable only via `LowerRaws`), for
+transformer, for
 a caller to pass into `ParseWithExtraTypes` ahead of a transform that will lower them
 (see [Parsing](parsing-and-types.md#parsing)).
 
@@ -656,8 +612,7 @@ any); the loop repeats until a round changes nothing, bounded by `MaxLoweringDep
 (9) — a rule that keeps re-emitting its own (or another registered) type fails the
 build with the full expansion chain rather than looping forever. A transformer with no
 lowering rules registered anywhere returns the input `*Application` unchanged (the
-same pointer — no copy, no allocation); registering rules only on the raw entry point
-leaves that guarantee intact for the in-transform path.
+same pointer — no copy, no allocation).
 
 Every emitted element carries an `Origin` — the AUTHORED location it descends from,
 stamped once and copied verbatim onto every element expanded from it at any depth —
@@ -750,7 +705,7 @@ handler tells apart with `math.Signbit`. `RenderReserved`
 refuses a value that is or holds a `null`, NaN or ±Inf, any Go type other than strings, booleans, numbers, slices, arrays and
 string-keyed maps, or a collection that contains itself. The record follows the component
 through copies and later lowering rounds; a rule that rebuilds a component from its
-fields, or a document that is serialized and parsed again (what `LowerRaws` returns),
+fields, or a document that is serialized and parsed again,
 leaves it behind. A trait works the same way against its own type's schema; its
 record covers the trait's own properties, checked before `applyTraits` fills a
 class in. Output of any other rule whose

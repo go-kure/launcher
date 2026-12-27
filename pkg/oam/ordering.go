@@ -29,12 +29,11 @@ import (
 // anything else fails the transform.
 //
 // The order is part of the component value, as a step attached with
-// AfterPolicy is: it survives copies of the component, but not serialization,
-// so a RawDocumentLoweringRule cannot use it. It survives further lowering
-// too: when a ComponentLoweringRule lowers a component carrying one, the
-// engine gives the order to the components that rule emits for it, whatever
-// the rule built them from, so what the component became waits as it did
-// (inheritOrder).
+// AfterPolicy is: it survives copies of the component, but not serialization.
+// It survives further lowering too: when a ComponentLoweringRule lowers a
+// component carrying one, the engine gives the order to the components that
+// rule emits for it, whatever the rule built them from, so what the component
+// became waits as it did (inheritOrder).
 //
 // An order after a generated source (orderComponents) also says that c reads
 // through it: when c is a Flux object, the source's reads decide, with c's

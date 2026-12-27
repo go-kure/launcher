@@ -317,7 +317,7 @@ Runs on main and `release/*` branches only (not PRs):
   `property_validate_authored.go`, `lowering.go`, `featuregate_check.go`,
   `in_document_collisions.go`, `controller_claims.go`, `reserved_metadata.go`,
   `rendered_reserved.go`, `object_kind_policy.go`, `component_ownership.go`,
-  `component_label_check.go`, `lowering_raw.go`, `transform.go`, `typeid.go`,
+  `component_label_check.go`, `transform.go`, `typeid.go`,
   `typeid_transformer.go`, `naming.go`, `naming_lowering.go`, `netpol_synthesis.go`,
   `object_metadata.go`, `object_name.go`, `featuregates.go`,
   `service_name_gate.go`, `ordering.go`, `flux_namespace_inputs.go`, `classify.go`,

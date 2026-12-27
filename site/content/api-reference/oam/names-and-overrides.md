@@ -247,10 +247,9 @@ change.
 
 A lowering rule resolves such a name with `LoweringContext.ResolveName(base, suffix, spec)`:
 the same order, the default being `<base>-<suffix>` as `Namer.Name` builds it. The hook is
-there only inside `Transform`. `LowerRaws`, and a rule driven directly on a `LoweringContext`
-built outside the engine, keep the defaults: the name is the author's or the default, and the
-hook is not asked. A consumer whose raw rule needs a consumer-chosen name writes it into the
-document it emits. Where `<base>-<suffix>` is no valid name (a suffix with a character no
+there only inside `Transform`. A rule driven directly on a `LoweringContext`
+built outside the engine keeps the defaults: the name is the author's or the default, and the
+hook is not asked. Where `<base>-<suffix>` is no valid name (a suffix with a character no
 object name takes), an authored name is still used; without one the name is refused, and the
 hook, which has no default to be asked about, is not asked.
 
@@ -303,19 +302,16 @@ resolves the same kind and name is refused with both named, whichever rule made 
 rules of one component, or the first rule asked again. A name resolved after lowering for the
 same object is refused as well, also where its component, role and default are the rule's own
 (a rule naming the NetworkPolicy the transform synthesizes for its component): the rule's
-object and the later one are two. Under `LowerRaws`, which lowers several
-documents with one allocator, two documents may resolve one kind and name only where their
-`metadata.namespace` differs. A document without one counts as a document of `default`, the
-namespace `Transform` gives it when its context names none. The comparison is by the authored
-namespace: `LowerRaws` does not see a `TransformContext.Namespace` a later `Transform` lands a
-document in. A caller that lands two documents in one namespace that way compares the objects
-they generate with `CheckCrossDocumentCollisions`, which reads each object's own namespace.
+object and the later one are two. Where one allocator serves several documents, two of
+them may resolve one kind and name only where their `metadata.namespace` differs. A
+document without one counts as a document of `default`, the namespace `Transform` gives
+it when its context names none.
 
 A rule takes its object to land in the document's namespace: `NameSpec.Namespace` chooses
 none for it. A cluster-scoped object (a ClusterRole) has no namespace, and the rule says so
 with `NameSpec.ClusterScoped`. Its name is then one object whatever the document's namespace
 is: it is refused against a trait's cluster-scoped object of the same kind and name (the
-`rbac` trait's ClusterRole with `clusterWide`), and under `LowerRaws` against the same kind
+`rbac` trait's ClusterRole with `clusterWide`), and where one allocator serves several documents, against the same kind
 and name resolved for a document of another namespace. A rule and a trait handler say it the
 same way, and a `NameSpec` that sets both `ClusterScoped` and `Namespace` is refused for
 either. For a rule the field is the only way: without it the document's namespace applies. A
@@ -767,7 +763,7 @@ own role: `LoweringContext.ResolveName` for an object it names apart (`pooler`, 
 `LoweringContext.ResolveMemberName` for the object of a member it emits under the
 component's name (`helm-release`, `oci-kustomization`, `oci-source`, `workload-deployment`,
 `workload-service`, `workload-serviceaccount`, `postgresql-cluster`,
-`postgresql-objectstore`). What a document rule or a raw document rule returns is
+`postgresql-objectstore`). What a document rule returns is
 authored input, the components it built as much as the ones it forwarded: the property and
 the request apply there, so a document rule that wants to fix a kind component's object name
 writes `objectName` itself.

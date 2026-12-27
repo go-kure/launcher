@@ -90,9 +90,7 @@ type Origin struct {
 	// declares a non-empty ContractMetadata().Version (e.g. "trait/expose@v1"), unless
 	// the type already ends in it, as a model's `name@version` key does. label
 	// is "document"/"component"/"trait"/"policy" (the Position the rule occupies).
-	// A RawDocumentLoweringRule never stamps an Origin: LowerRaws serializes its
-	// output as authored input, and only the LoweringStep.Rule of its step in a
-	// LoweringError chain names it, as "rawdocument/<apiVersion>/<kind>". ""
+	// ""
 	// means the element was never itself the direct output of a lowering rule
 	// invocation — it is exactly as authored, or a descendant carried through
 	// untouched (e.g. a component forwarded verbatim by a document rule — see
@@ -110,7 +108,7 @@ type Origin struct {
 	// AUTHORED origin, which by definition never changes across rounds; Rule names
 	// the most recent SYNTHESIS step, which by definition does. Every call site that
 	// stamps a rule's LoweringResult onto Origin sets Rule immediately before doing
-	// so (lowering.go, lowering_raw.go) via loweringRuleIdentity; a call site that
+	// so (lowering.go) via loweringRuleIdentity; a call site that
 	// merely carries an existing Origin forward (no rule fired this round) leaves it
 	// untouched, so it keeps whatever value — possibly "" — it already had.
 	//
@@ -208,21 +206,12 @@ func (o Origin) atComponentLevel() Origin {
 // — suffixed with "@<version>" when rule also implements ContractDescriber
 // (handler.go) and declares a non-empty ContractMetadata().Version.
 //
-// label is a plain string, not Position, because the raw-document call site
-// (lowering_raw.go) must pass "rawdocument" — the rule-class label LoweringStep.Rule
-// already used there before Origin.Rule existed, distinguishing a
-// RawDocumentLoweringRule from an ordinary DocumentLoweringRule — even though both
-// validate their LoweringResult against PositionDocument (the tree slot the two rule
-// kinds occupy is identical; only the provenance label differs). That call site
-// passes "<apiVersion>/<kind>" as typeName, since the raw registry is keyed on the
-// pair and two raw rules may claim one kind under different groups; a kind alone
-// would not name the rule that fired. Every other call site passes
-// string(PositionX) and a bare type name, so Origin.Rule and LoweringStep.Rule stay
-// in lockstep by construction.
+// Every call site passes string(PositionX) as label, so Origin.Rule and
+// LoweringStep.Rule stay in lockstep by construction.
 //
-// rule is `any` rather than one of the five lowering-rule interfaces
-// (DocumentLoweringRule, RawDocumentLoweringRule, ComponentLoweringRule,
-// TraitLoweringRule, PolicyLoweringRule) because they share no common type; the only
+// rule is `any` rather than one of the four lowering-rule interfaces
+// (DocumentLoweringRule, ComponentLoweringRule, TraitLoweringRule,
+// PolicyLoweringRule) because they share no common type; the only
 // thing this function actually needs is the optional ContractDescriber assertion.
 //
 // A type name that already ends in "@<version>", as a configuration model's registry key
@@ -241,8 +230,7 @@ func loweringRuleIdentity(label string, typeName string, rule any) string {
 
 // isDocumentRuleIdentity reports whether id, an Origin.Rule, names a
 // DocumentLoweringRule: the label loweringRuleIdentity gave it is
-// PositionDocument's. A raw document rule's "rawdocument" label is not, and
-// never reaches an Origin.
+// PositionDocument's.
 func isDocumentRuleIdentity(id string) bool {
 	return strings.HasPrefix(id, string(PositionDocument)+"/")
 }
@@ -268,9 +256,9 @@ func (o Origin) sameAuthoredLocation(other Origin) bool {
 // components, traits or policies of one document match while elements of two different
 // documents never do. NameAllocator.EmitOrAdopt uses it to keep adoption inside one
 // document: each settled document is transformed on its own, so an element adopted from
-// another document would be missing from the adopter's output. Only an allocator shared
-// across documents — LowerRaws' round-0 raw-rule claims, or a caller's own — can see a
-// claim from another document; Transform's holds one authored document's claims.
+// another document would be missing from the adopter's output. Only an allocator a
+// caller shares across documents can see a claim from another document; Transform's
+// holds one authored document's claims.
 func (o Origin) sameAuthoredDocument(other Origin) bool {
 	return o.Namespace == other.Namespace && o.Document == other.Document && o.DocumentKind == other.DocumentKind
 }
@@ -346,9 +334,7 @@ func validatePositionResult(pos Position, result LoweringResult) error {
 type LoweringContext struct {
 	// Document is the enclosing document as it stands at this round (for a
 	// DocumentLoweringRule, the same copy passed to LowerDocument). Read-only: a
-	// rule must not mutate it or the element pointer it was handed. nil for a
-	// RawDocumentLoweringRule, whose document is the decoded value passed to
-	// LowerDocument and has no *Application form yet (lowering_raw.go).
+	// rule must not mutate it or the element pointer it was handed.
 	Document *Application
 	// Component is the enclosing component; nil at document and policy position.
 	Component *Component
@@ -364,7 +350,7 @@ type LoweringContext struct {
 	// position: what ResolveClass and Warnf name beside the component.
 	trait string
 	// resolutions is TransformContext.classResolutions, the list ResolveClass
-	// records into. nil where nothing collects them (LowerRaws, a test driver).
+	// records into. nil where nothing collects them (a test driver).
 	resolutions *[]ClassResolution
 	// warn is the Transformer's warning handler, read through Warnf.
 	warn func(string)
@@ -374,9 +360,8 @@ type LoweringContext struct {
 	// Origin is the authored location of the element being lowered.
 	Origin Origin
 	// Namer allocates deterministic collision-free names (D2). Never nil when the
-	// engine calls a rule: every position, including a RawDocumentLoweringRule
-	// reached through LowerRaws, receives the one allocator shared across the whole
-	// run. A rule may therefore call Namer.Name unconditionally and must not carry
+	// engine calls a rule: every position receives the one allocator shared across
+	// the whole run. A rule may therefore call Namer.Name unconditionally and must not carry
 	// a nil-guard fallback — that would be a second naming path with no collision
 	// detection. A nil Namer is a contract violation by whoever built the
 	// LoweringContext; code that drives a rule directly supplies NewNameAllocator().
@@ -531,8 +516,7 @@ type NameAllocator struct {
 	// no trait of their own allocates nothing for it.
 	emittedTraitTypes map[string]struct{}
 	// round is the fixpoint round currently being processed, set by runLowering
-	// before it dispatches any rule in that round (lowerRawRound, which runs round 0
-	// only, sets 0). Recorded on every claim purely
+	// before it dispatches any rule in that round. Recorded on every claim purely
 	// to make Reserve's error message more specific (same round vs. an earlier
 	// round) — see Reserve. It is NOT used to treat any repeat claim as a
 	// legitimate no-op: Origin carries no per-sibling discriminator (two elements
@@ -595,7 +579,7 @@ func (a *NameAllocator) recordEmittedTrait(typ string) {
 }
 
 // NewNameAllocator returns an empty NameAllocator — the same constructor the
-// engine uses once per LowerRaws / Transform invocation. The zero value is NOT
+// engine uses once per Transform invocation. The zero value is NOT
 // usable (its reservation table is nil), so code that drives a lowering rule
 // directly, outside the engine (a rule's own unit test, a pre-pass, a golden-file
 // or fixture harness), builds its LoweringContext.Namer with this. Share ONE
@@ -604,13 +588,6 @@ func (a *NameAllocator) recordEmittedTrait(typ string) {
 // allocator per call detects nothing across calls.
 func NewNameAllocator() *NameAllocator {
 	return &NameAllocator{taken: make(map[string]nameClaim)}
-}
-
-// reservedIdentity is one pre-existing document identity lowerRawRound claims against
-// its NameAllocator before any rule runs — see lowerRawRound's preReserved parameter.
-type reservedIdentity struct {
-	name   string
-	origin Origin
 }
 
 // Reserve claims name for origin. Reserving an already-claimed name is always an
@@ -636,8 +613,7 @@ func (n *NameAllocator) Reserve(name string, origin Origin) error {
 	// different namespaces (Origin.Namespace) may legitimately generate the same
 	// child name — they lower to namespace-disjoint resources, exactly as two
 	// same-named Kubernetes resources in different namespaces do not collide. A
-	// bare-name key would reject that valid case, undermining LowerRaws's own
-	// namespace-scoped duplicate-document detection (rawDocKey, lowering_raw.go).
+	// bare-name key would reject that valid case.
 	key := origin.Namespace + "\x00" + name
 	if prior, ok := n.taken[key]; ok {
 		// sameAuthoredLocation, not a raw !=: Origin.Rule deliberately differs across
@@ -677,11 +653,10 @@ func (n *NameAllocator) Reserve(name string, origin Origin) error {
 // Reserve likewise still refuses a name claimed here. The cross-document case stays a
 // collision because every settled document is transformed on its own: an element
 // adopted from another document would be missing from the adopter's output. The engine
-// can only see it where one allocator spans documents: LowerRaws shares one across its
-// raw inputs for round-0 raw-rule claims, but in-transform rules run inside each
-// document's own Transform with a fresh allocator, so a name they generate is never
-// compared across documents — a caller detects that collision with
-// CheckCrossDocumentCollisions over every document's generated objects.
+// does not see it: rules run inside each document's own Transform with a fresh
+// allocator, so a name they generate is never compared across documents — a caller
+// detects that collision with CheckCrossDocumentCollisions over every document's
+// generated objects.
 // Keyed on (namespace, name), like Reserve. Errors identify an identity only by a short
 // SHA-256 digest, never its text, so an identity may include sensitive inputs.
 //
@@ -778,8 +753,7 @@ func generatedName(base, suffix string) (string, error) {
 // ApplicationSpec (types.go — Components and Policies, nothing else), so
 // ParseWithExtraTypes can decode it into *Application with KnownFields(true)
 // (parser.go) before any transform runs. Registered with RegisterDocumentLowering;
-// reachable only from the in-transform entry point, where lowerDocumentOnce always
-// supplies a genuine *Application.
+// lowerDocumentOnce supplies a genuine *Application.
 //
 // Every component and trait the rule builds is checked as authored, since nothing
 // checks the whole document it reads. A PlatformReserved value it renders from
@@ -791,54 +765,6 @@ type DocumentLoweringRule interface {
 	// the terminal kind "Application".
 	Kind() string
 	LowerDocument(doc *Application, lctx LoweringContext) (LoweringResult, error)
-}
-
-// RawDocumentLoweringRule lowers a whole authored document whose field set does NOT
-// fit ApplicationSpec — a whole-noun document kind with authored fields
-// of its own. Such a document cannot survive ParseWithExtraTypes at all, so this rule is
-// reachable ONLY from LowerRaws, which hands it the authored bytes and lets it choose
-// its own decode target.
-//
-// Contract: a raw rule rewrites authored input; it does not lower. LowerRaws runs it
-// once (round 0) and returns what it emits unsealed and otherwise untouched, and the
-// caller's parse and Transform then treat that output exactly as if a person had
-// authored it. Emit the Application a person would write — for example an expose
-// trait with only its hostnames — and let Transform run the in-transform rules
-// against the ClusterProfile. A rule that writes a platform-reserved value into
-// what it emits is writing it into authored input, and Transform rejects it with
-// ErrPlatformReserved.
-//
-// This interface deliberately does NOT embed DocumentLoweringRule. The two
-// LowerDocument signatures differ, and Go forbids two methods of the same name on one
-// concrete type, so no single type can satisfy both interfaces: passing a
-// RawDocumentLoweringRule value to RegisterDocumentLowering does not compile (the
-// mutual exclusion is structural, enforced at compile time rather than by a runtime
-// guard). What the type system cannot catch is two DIFFERENT concrete types, one of
-// each flavour, claiming the same Kind() string — that is what the registrars below
-// check.
-type RawDocumentLoweringRule interface {
-	Kind() string
-	// DecodeDocument decodes ONE authored document's raw bytes into whatever Go
-	// type this rule wants LowerDocument to receive. Decode strictly —
-	// yaml.NewDecoder + KnownFields(true) — so an authored typo in a
-	// kind-specific field fails here instead of being silently dropped; this
-	// pass is the only place that document is ever parsed against its own
-	// schema.
-	DecodeDocument(raw []byte) (any, error)
-	// LowerDocument receives exactly what this rule's own DecodeDocument
-	// returned, so the assertion doc.(*MyKind) holds as long as the SAME
-	// concrete type implements both methods consistently. Go does not check
-	// that across two methods of one interface, so it is a convention this
-	// interface relies on, not a compiler guarantee — assert with the
-	// two-value form and return an error on failure rather than panicking.
-	//
-	// lctx.Namer is never nil when LowerRaws calls this (unlike lctx.Document,
-	// which always is here — see LoweringContext): derive every generated child name through
-	// lctx.Namer.Name, with no nil fallback. A nil Namer is a contract violation
-	// by whoever built lctx; a caller driving the rule outside LowerRaws (e.g.
-	// the rule's own unit test in another module) passes NewNameAllocator(),
-	// shared across every call that belongs to the same run.
-	LowerDocument(doc any, lctx LoweringContext) (LoweringResult, error)
 }
 
 // ComponentLoweringRule lowers a component in spec.components[].
@@ -934,9 +860,7 @@ type PolicyLoweringRule interface {
 }
 
 // LoweringStep is one edge of the expansion chain. A LoweringError carries the
-// failing element's chain (D7); LowerRawsWithSteps returns the steps of a
-// successful raw lowering, so a caller can attribute each emitted document to the
-// rule that produced it.
+// failing element's chain (D7).
 type LoweringStep struct {
 	Rule     string // e.g. "trait/expose"
 	Position Position
@@ -1088,20 +1012,14 @@ func originNamesElement(origin Origin, doc *Application, ref elemRef) bool {
 	return false
 }
 
-// hasLoweringRules reports whether any rule registered on t can fire on the
-// IN-TRANSFORM path. t.rawDocLoweringRules is excluded on purpose: nothing on that
-// path ever consults it — lowerDocumentOnce reads t.docLoweringRules only — so
-// counting it would make lower() copy and re-validate a document no reachable rule
-// can touch, losing the pointer-identity guarantee for a Transformer that registers
-// raw rules only.
+// hasLoweringRules reports whether any lowering rule is registered on t.
 func (t *Transformer) hasLoweringRules() bool {
 	return len(t.docLoweringRules) > 0 || len(t.componentLoweringRules) > 0 ||
 		len(t.traitLoweringRules) > 0 || len(t.policyLoweringRules) > 0
 }
 
-// RegisterDocumentLowering registers an in-transform document rule. Panics if kind is
-// empty, is the terminal kind, is already registered here, or is already claimed by
-// RegisterRawDocumentLowering.
+// RegisterDocumentLowering registers a document-position rule. Panics if kind is
+// empty, is the terminal kind, or is already registered.
 func (t *Transformer) RegisterDocumentLowering(r DocumentLoweringRule) {
 	kind := r.Kind()
 	if kind == "" {
@@ -1110,121 +1028,10 @@ func (t *Transformer) RegisterDocumentLowering(r DocumentLoweringRule) {
 	if kind == terminalDocumentKind {
 		panic("oam: document lowering rule may not claim the terminal kind " + terminalDocumentKind)
 	}
-	if t.rawRuleClaimsKind(kind) {
-		panic("oam: kind " + kind + " is already registered via RegisterRawDocumentLowering; a kind may be claimed by at most one registrar")
-	}
 	if _, exists := t.docLoweringRules[kind]; exists {
 		panic("oam: document lowering rule already registered for kind " + kind)
 	}
 	t.docLoweringRules[kind] = r
-}
-
-// RawDocumentAPIVersioner is the optional hook a RawDocumentLoweringRule implements
-// when the documents it claims are authored under an apiVersion other than
-// SupportedAPIVersion — the case of a consumer that owns its own API group and hands
-// LowerRaws documents declared under it. A rule that does not implement it claims
-// SupportedAPIVersion, so every rule written before this hook existed keeps its
-// exact dispatch. LowerRaws dispatches on the full (apiVersion, kind) pair: a
-// document sharing a registered kind string under an apiVersion no rule claims still
-// passes through byte-identical, exactly as before.
-//
-// The hook is deliberately raw-entry only. The in-transform path decodes through
-// ParseWithExtraTypes, which gates on SupportedAPIVersion before any rule can run
-// (validate.go), so a DocumentLoweringRule never sees another group's document and
-// has nothing to declare.
-//
-// The method is named for the hook, not the value: Go interfaces are satisfied
-// structurally, so a plain APIVersion() string — a common accessor a rule may carry
-// for unrelated reasons (an embedded document type, a Kubernetes-style envelope) —
-// would silently opt an existing rule into the hook and re-key it away from
-// SupportedAPIVersion. Only a method spelled RawDocumentAPIVersion is an opt-in.
-type RawDocumentAPIVersioner interface {
-	RawDocumentAPIVersion() string
-}
-
-// rawDocRuleKey is the raw-rule registry key: the (apiVersion, kind) pair a
-// RawDocumentLoweringRule claims. See RawDocumentAPIVersioner.
-type rawDocRuleKey struct {
-	apiVersion string
-	kind       string
-}
-
-// rawRuleAPIVersion is the apiVersion r claims: its RawDocumentAPIVersioner value
-// when it implements the hook, SupportedAPIVersion otherwise.
-func rawRuleAPIVersion(r RawDocumentLoweringRule) string {
-	if v, ok := r.(RawDocumentAPIVersioner); ok {
-		return v.RawDocumentAPIVersion()
-	}
-	return SupportedAPIVersion
-}
-
-// rawRuleClaimsKind reports whether a registered raw rule, under any apiVersion,
-// claims kind. The cross-registrar guard is kind-wide on purpose: a kind string is
-// claimed by at most one registrar regardless of group, so the two rule flavours can
-// never disagree about what the same kind means.
-func (t *Transformer) rawRuleClaimsKind(kind string) bool {
-	for key := range t.rawDocLoweringRules {
-		if key.kind == kind {
-			return true
-		}
-	}
-	return false
-}
-
-// rawClaimedGroups is the set of API groups LowerRaws treats as its own: the group
-// of every apiVersion a registered raw rule claims, plus SupportedAPIVersion's group
-// always — the one this package's own parser accepts and the one a rule emits into
-// by default. Keyed by group, not by the full apiVersion (apiGroup): the identity
-// model of the raw pass is version-blind, so an Application authored at another
-// version of a claimed group names the same collidable resource as one at the
-// claimed version. Used only to decide which pass-through Application identities
-// LowerRaws pre-reserves; settled-document validation deliberately does NOT consult
-// it (see loweringDoc.apiVersion).
-func (t *Transformer) rawClaimedGroups() map[string]bool {
-	groups := map[string]bool{apiGroup(SupportedAPIVersion): true}
-	for key := range t.rawDocLoweringRules {
-		groups[apiGroup(key.apiVersion)] = true
-	}
-	return groups
-}
-
-// apiGroup is the group half of a Kubernetes-style "group/version" apiVersion. A
-// bare version with no group segment (the core group, "v1") maps to "".
-func apiGroup(apiVersion string) string {
-	group, _, found := strings.Cut(apiVersion, "/")
-	if !found {
-		return ""
-	}
-	return group
-}
-
-// RegisterRawDocumentLowering registers a raw-entry document rule under the
-// (apiVersion, kind) pair it claims — SupportedAPIVersion unless the rule implements
-// RawDocumentAPIVersioner. Same four guards as RegisterDocumentLowering, in the other
-// direction, plus two of its own: an implemented APIVersion may not be empty, and one
-// pair may be registered once. Two rules claiming the same kind under different
-// apiVersions are distinct registrations; the cross-registrar guard against
-// RegisterDocumentLowering stays kind-wide (see rawRuleClaimsKind).
-func (t *Transformer) RegisterRawDocumentLowering(r RawDocumentLoweringRule) {
-	kind := r.Kind()
-	if kind == "" {
-		panic("oam: raw document lowering rule may not claim an empty kind")
-	}
-	if kind == terminalDocumentKind {
-		panic("oam: raw document lowering rule may not claim the terminal kind " + terminalDocumentKind)
-	}
-	apiVersion := rawRuleAPIVersion(r)
-	if apiVersion == "" {
-		panic("oam: raw document lowering rule for kind " + kind + " may not claim an empty apiVersion")
-	}
-	if _, exists := t.docLoweringRules[kind]; exists {
-		panic("oam: kind " + kind + " is already registered via RegisterDocumentLowering; a kind may be claimed by at most one registrar")
-	}
-	key := rawDocRuleKey{apiVersion: apiVersion, kind: kind}
-	if _, exists := t.rawDocLoweringRules[key]; exists {
-		panic("oam: raw document lowering rule already registered for kind " + kind + " under apiVersion " + apiVersion)
-	}
-	t.rawDocLoweringRules[key] = r
 }
 
 // RegisterComponentLowering registers a component-position lowering rule. Panics if
@@ -1333,14 +1140,6 @@ type LowerableTypes struct {
 
 // LowerableTypes reports the type names claimed by rules registered on t, for callers
 // that parse with ParseWithExtraTypes ahead of a transform that will use t to lower.
-//
-// It reads t.docLoweringRules and deliberately never t.rawDocLoweringRules. A
-// raw-registered kind is by definition a kind whose authored field set ApplicationSpec
-// cannot hold, so it is reachable only from LowerRaws, which runs BEFORE any parse.
-// Admitting it here would tell ParseWithExtraTypes to accept a document its strict
-// decode must then reject on the unknown fields anyway — with a worse message, and
-// only after the one entry point that could have lowered it was skipped. Do not "fix"
-// this by merging the two maps.
 func (t *Transformer) LowerableTypes() LowerableTypes {
 	lt := LowerableTypes{
 		Kinds:          make([]string, 0, len(t.docLoweringRules)),
@@ -1373,44 +1172,18 @@ func (t *Transformer) LowerableTypes() LowerableTypes {
 }
 
 // loweringDoc is one in-flight document inside a lowering run.
-//
-// Exactly one of doc and raw is set. raw is non-nil only for a LowerRaws seed entry
-// that has not been decoded yet; lowerRawRound decodes and lowers it in round 0, the
-// only round LowerRaws runs, and its output is a doc-carrying loweringDoc that is
-// serialized, never handed to runLowering. runLowering therefore only ever sees
-// doc-carrying entries.
 type loweringDoc struct {
-	doc  *Application            // set once parsed (in-transform) or emitted by a raw rule
-	raw  []byte                  // set only on an undecoded LowerRaws seed entry
-	rule RawDocumentLoweringRule // the rule claiming raw's kind; set iff raw != nil
+	doc *Application
 
 	// origin is AUTHORED provenance, for error attribution only. Children
 	// inherit their parent's verbatim at any depth (see Origin) — an Origin is
 	// never re-derived from a synthesized element.
 	origin Origin
-	// slot is the index of the LowerRaws input this document descends from,
-	// used ONLY to splice output back into input order. Always 0 for t.lower,
-	// which has exactly one input. Distinct from origin by construction:
-	// unique per raw input, whereas two raw inputs could share an Origin
-	// (same authored name and kind).
-	slot int
-	// apiVersion is the ONE API group, besides SupportedAPIVersion, a document a raw
-	// rule emits may carry: the registry key its raw seed was dispatched under (the
-	// envelope's apiVersion, never a re-evaluation of the rule's hook — that is
-	// evaluated exactly once, at registration). Empty on the in-transform path,
-	// which is single-group by construction. Carried per document rather than read
-	// from the transformer's raw registry so a DocumentLoweringRule dispatched during
-	// Transform can never settle under a group that merely happens to be registered
-	// on the same Transformer for the raw entry point (see checkLoweredAPIVersion).
-	apiVersion string
 }
 
-// runLowering is the in-transform fixpoint: t.lower calls it exactly once per
-// Transform, so one NameAllocator (D2), one expansion chain and one MaxLoweringDepth
-// budget (D7) are shared by every document the authored one expands into. seed must be
-// non-empty. LowerRaws does not use it: a raw rule's output is authored input to a
-// later Transform, which runs this fixpoint over it with a full budget of its own
-// (go-kure/launcher#357).
+// runLowering is the fixpoint: t.lower calls it exactly once per Transform, so one
+// NameAllocator (D2), one expansion chain and one MaxLoweringDepth budget (D7) are
+// shared by every document the authored one expands into. seed must be non-empty.
 func (t *Transformer) runLowering(seed []loweringDoc, ctx TransformContext) ([]loweringDoc, error) {
 	// A transform hands in its own allocator, which carries the Naming hook and
 	// goes on to hold the names resolved after lowering.
@@ -1470,13 +1243,13 @@ func (t *Transformer) runLowering(seed []loweringDoc, ctx TransformContext) ([]l
 					}
 					doc = resolved
 				}
-				next = append(next, loweringDoc{doc: doc, origin: d.origin, slot: d.slot, apiVersion: d.apiVersion})
+				next = append(next, loweringDoc{doc: doc, origin: d.origin})
 			}
 		}
 		cur = next
 		if !changed {
 			for _, d := range cur {
-				if ref, err := t.validateSettled(d.doc, d.apiVersion); err != nil {
+				if ref, err := t.validateSettled(d.doc); err != nil {
 					if ref == (elemRef{}) {
 						// No element carries the failure: it is the document's.
 						return nil, &LoweringError{Origin: d.origin, Chain: chain, Cause: err}
@@ -1505,11 +1278,7 @@ func (t *Transformer) runLowering(seed []loweringDoc, ctx TransformContext) ([]l
 // through the custom sets built below: the Trait Kinds
 // of every registered TraitHandler, and the Component and Policy Kinds of every
 // registered ComponentHandler and PolicyHandler.
-// allowedAPIVersion is the one API group besides SupportedAPIVersion doc may settle
-// under (loweringDoc.apiVersion). runLowering serves only the in-transform path, whose
-// seed carries none, so it is "" there; LowerRaws applies the same group rule to what
-// a raw rule emits through checkLoweredAPIVersion directly.
-func (t *Transformer) validateSettled(doc *Application, allowedAPIVersion string) (elemRef, error) {
+func (t *Transformer) validateSettled(doc *Application) (elemRef, error) {
 	customTraitTypes := make(map[string]bool, len(t.traitHandlers))
 	// A registered TraitHandler (transform.go) is a terminal type — e.g. one accepted
 	// via ParseWithExtraTypes/ParseWithExtraTraitTypes.
@@ -1539,44 +1308,7 @@ func (t *Transformer) validateSettled(doc *Application, allowedAPIVersion string
 	for name := range t.policyHandlers {
 		customPolicyTypes[name] = true
 	}
-	// Accept allowedAPIVersion as well as SupportedAPIVersion (checkLoweredAPIVersion),
-	// validating a shallow copy under SupportedAPIVersion so every other check runs
-	// unchanged — validateWithExtraTypes enforces SupportedAPIVersion because it also
-	// serves authored input.
-	if err := checkLoweredAPIVersion(doc, allowedAPIVersion); err != nil {
-		return elemRef{}, err
-	}
-	if doc.APIVersion != SupportedAPIVersion {
-		normalized := *doc
-		normalized.APIVersion = SupportedAPIVersion
-		doc = &normalized
-	}
 	return validateWithExtraTypesAt(doc, customTraitTypes, customComponentTypes, customPolicyTypes, LowerableTypes{})
-}
-
-// checkLoweredAPIVersion accepts a lowered document under SupportedAPIVersion or
-// allowedAPIVersion (loweringDoc.apiVersion) and rejects any other group. A document a
-// RawDocumentLoweringRule emits legitimately carries the API group that rule claims
-// (RawDocumentAPIVersioner): the consumer that owns that group is the one parsing
-// LowerRaws' output, and it would reject SupportedAPIVersion exactly as this package
-// rejects the consumer's group. The allowed group travels with the document, never
-// from t.rawDocLoweringRules: the in-transform path passes "" and so stays exactly as
-// strict as before — a DocumentLoweringRule dispatched during Transform that emits a
-// foreign group is rejected even when a raw rule for that group is registered on the
-// same Transformer, and a raw rule claiming group G may emit only G or
-// SupportedAPIVersion, never some other rule's group.
-func checkLoweredAPIVersion(doc *Application, allowedAPIVersion string) error {
-	if doc.APIVersion == SupportedAPIVersion {
-		return nil
-	}
-	if allowedAPIVersion != "" && doc.APIVersion == allowedAPIVersion {
-		return nil
-	}
-	want := fmt.Sprintf("expected %q", SupportedAPIVersion)
-	if allowedAPIVersion != "" {
-		want = fmt.Sprintf("expected %q or %q (the group the claiming RawDocumentLoweringRule declares)", SupportedAPIVersion, allowedAPIVersion)
-	}
-	return oamValidationError("apiVersion", fmt.Sprintf("unsupported apiVersion %q on lowered document, %s", doc.APIVersion, want))
 }
 
 // lower runs the recursive fixpoint expansion over app (D1/D2): every round, every
@@ -1584,8 +1316,7 @@ func checkLoweredAPIVersion(doc *Application, allowedAPIVersion string) error {
 // once via their registered rule (if any); the loop repeats until a round changes
 // nothing. With no rules registered anywhere, lower returns []*Application{app}
 // unchanged — the SAME pointer, so no copy, no validation, and no allocation happen on
-// any path that never uses lowering (the bit-identity guarantee). Registering raw
-// rules only leaves that guarantee intact: they are unreachable from here.
+// any path that never uses lowering (the bit-identity guarantee).
 func (t *Transformer) lower(app *Application, ctx TransformContext) ([]*Application, error) {
 	if !t.hasLoweringRules() {
 		return []*Application{app}, nil
@@ -1596,7 +1327,6 @@ func (t *Transformer) lower(app *Application, ctx TransformContext) ([]*Applicat
 	seed := []loweringDoc{{
 		doc:    &appCopy,
 		origin: Origin{Document: app.Metadata.Name, DocumentKind: app.Kind, Namespace: app.Metadata.Namespace},
-		slot:   0,
 	}}
 	settled, err := t.runLowering(seed, ctx)
 	if err != nil {

@@ -33,7 +33,7 @@ document authored in Kinds that only a lowering rule understands parses ahead of
 transform that will lower them away. The widening is additive and per position: an
 empty `LowerableTypes` is exactly the strict behaviour, a name claimed for one position
 never admits it at another, and decoding stays strict (`KnownFields(true)`), so a kind
-carrying its own authored fields still belongs to the raw lowering entry point.
+carrying its own authored fields cannot be admitted.
 
 A policy `type` is checked the same way. Standalone parsing accepts `dependency` and
 `placement` (the built-in handlers) and `app-dependency`, `health-checks` and
@@ -52,8 +52,7 @@ name of a handler it registered): where no policy identity is declared, a litera
 kept as written.
 
 **Every namespace is a DNS-1123 label** (at most 63 characters, no dots), the rule the
-apiserver applies. Parsing refuses any other `metadata.namespace`, `LowerRaws` refuses it
-on a raw input, and `Transform` refuses a `TransformContext.Namespace` (the kurel
+apiserver applies. Parsing refuses any other `metadata.namespace`, and `Transform` refuses a `TransformContext.Namespace` (the kurel
 `--namespace` override) or `TransformContext.FluxNamespace` that breaks it, before
 lowering. The message names the value, e.g.
 `namespace "team.prod" is not a valid DNS-1123 label (…)`.

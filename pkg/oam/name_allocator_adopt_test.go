@@ -1,7 +1,6 @@
 package oam
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -250,8 +249,7 @@ func (sharedSourceRule) LowerComponent(comp *Component, lctx LoweringContext) (L
 	return lowerWithSharedSource(comp, url, lctx)
 }
 
-// imageSourceRule is sharedSourceRule keyed on the image property, which is what a
-// testRawRule-emitted component carries.
+// imageSourceRule is sharedSourceRule keyed on the image property.
 type imageSourceRule struct{}
 
 func (imageSourceRule) ComponentType() string { return "image-source-user" }
@@ -405,51 +403,6 @@ func TestLower_EmitOrAdopt_SharedOnlyExpansionFails(t *testing.T) {
 	for _, want := range []string{"emitted nothing", `component "b"`} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not contain %s", err, want)
-		}
-	}
-}
-
-// TestLowerRaws_InTransformAdoptionRunsPerDocument: LowerRaws runs raw rules only, so
-// an in-transform rule's EmitOrAdopt claim never meets another document's in the
-// LowerRaws allocator. Two same-namespace documents whose rules would both emit
-// "shared-source" leave LowerRaws with that component unlowered, and each document's
-// own Transform, with a fresh allocator, emits its own shared element. The
-// cross-document refusal itself is covered at allocator level by TestEmitOrAdopt.
-func TestLowerRaws_InTransformAdoptionRunsPerDocument(t *testing.T) {
-	tr := NewTransformer(map[string]ComponentHandler{
-		"webservice": &pipelineComponentHandler{typ: "webservice"},
-		"worker":     &pipelineComponentHandler{typ: "worker"},
-	}, nil)
-	tr.RegisterRawDocumentLowering(testRawRule{kind: "WebApplication", compType: "image-source-user"})
-	tr.RegisterComponentLowering(imageSourceRule{})
-
-	out, err := tr.LowerRaws([]json.RawMessage{rawWebApplication("shop"), rawWebApplication("cart")}, TransformContext{})
-	if err != nil {
-		t.Fatalf("LowerRaws: %v", err)
-	}
-	if len(out) != 2 {
-		t.Fatalf("LowerRaws returned %d documents, want 2", len(out))
-	}
-	for _, raw := range out {
-		app := parseLoweredOutput(t, tr, raw)
-		if c := app.Spec.Components; len(c) != 1 || c[0].Type != "image-source-user" {
-			t.Fatalf("document %q components = %+v, want the one image-source-user component unlowered", app.Metadata.Name, c)
-		}
-		// Transform returns a cluster, not the lowered document, so the shared element
-		// is observed as the stack application its component became.
-		cluster, err := tr.Transform(app, TransformContext{})
-		if err != nil {
-			t.Fatalf("Transform %q: %v", app.Metadata.Name, err)
-		}
-		names := bundleAppNames(cluster.Node.Bundle)
-		sources := 0
-		for _, n := range names {
-			if n == "shared-source" {
-				sources++
-			}
-		}
-		if sources != 1 {
-			t.Errorf("document %q transformed to applications %v, want exactly one shared-source", app.Metadata.Name, names)
 		}
 	}
 }

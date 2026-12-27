@@ -124,14 +124,6 @@ func (r targetDocRule) LowerDocument(*Application, LoweringContext) (LoweringRes
 	return LoweringResult{}, nil
 }
 
-// targetRawRule is a raw document rule that declares targets; it is never run here.
-type targetRawRule struct {
-	testRawRule
-	targets LoweringTargets
-}
-
-func (r targetRawRule) LoweringTargets() LoweringTargets { return r.targets }
-
 // terminalApp is an authored Application of the terminal kind.
 func terminalApp(components ...Component) *Application {
 	app := makeApp("app", components...)
@@ -257,9 +249,6 @@ func TestSeal_EveryRulePositionIsChecked(t *testing.T) {
 		"document": {func(tr *Transformer) {
 			tr.RegisterDocumentLowering(targetDocRule{kind: "WebApplication", targets: missing})
 		}, "document/WebApplication"},
-		"raw document": {func(tr *Transformer) {
-			tr.RegisterRawDocumentLowering(targetRawRule{testRawRule{kind: "WebApplication"}, missing})
-		}, "rawdocument/" + SupportedAPIVersion + "/WebApplication"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tr := NewTransformer(nil, nil)

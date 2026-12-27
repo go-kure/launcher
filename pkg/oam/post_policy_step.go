@@ -29,7 +29,7 @@ type PostPolicyStep func(config stack.ApplicationConfig) error
 // component that carries one was emitted by a rule. The step is part of the
 // component value: it survives copies of the component and later lowering
 // rounds, including a trait rule rewriting the component's traits, but not
-// serialization, so a RawDocumentLoweringRule cannot use it. A
+// serialization. A
 // ComponentLoweringRule that lowers a component carrying a step must carry the
 // step over itself, by copying the component it was handed; a component it
 // builds anew has no step, and the engine cannot tell one was dropped.

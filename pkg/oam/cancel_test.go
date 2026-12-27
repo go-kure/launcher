@@ -2,7 +2,6 @@ package oam
 
 import (
 	"context"
-	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -98,7 +97,6 @@ func TestCancellation_DoneBeforeTheCall(t *testing.T) {
 	expired, stop := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer stop()
 
-	raws := []json.RawMessage{json.RawMessage(`{"apiVersion":"core.oam.dev/v1beta1","kind":"Application","metadata":{"name":"a"}}`)}
 	app := stepApp("step", "a")
 	calls := map[string]func(*Transformer, TransformContext) (bool, error){
 		"Transform": func(tr *Transformer, c TransformContext) (bool, error) {
@@ -116,14 +114,6 @@ func TestCancellation_DoneBeforeTheCall(t *testing.T) {
 		"RoutedBackends": func(tr *Transformer, c TransformContext) (bool, error) {
 			rows, err := tr.RoutedBackends(app, c)
 			return rows == nil, err
-		},
-		"LowerRaws": func(tr *Transformer, c TransformContext) (bool, error) {
-			out, err := tr.LowerRaws(raws, c)
-			return out == nil, err
-		},
-		"LowerRawsWithSteps": func(tr *Transformer, c TransformContext) (bool, error) {
-			out, steps, err := tr.LowerRawsWithSteps(raws, c)
-			return out == nil && steps == nil, err
 		},
 	}
 	for name, call := range calls {

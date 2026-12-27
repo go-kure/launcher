@@ -19,7 +19,7 @@ type LoweringTargets struct {
 }
 
 // LoweringTargetDeclarer is an optional interface for a lowering rule of any
-// kind (document, raw document, component, trait, policy). A rule that
+// kind (document, component, trait, policy). A rule that
 // implements it declares every type it can emit, over all of its inputs, and
 // Transformer.Seal refuses the registry while one of them is claimed by neither
 // a handler nor a lowering rule at that position.
@@ -41,8 +41,7 @@ type LoweringTargetDeclarer interface {
 // its targets are registered in any order. A caller that has finished
 // registering calls Seal to learn of a gap before it has a document; Transform
 // and TransformWithPolicy call it themselves, first, so a gap is refused
-// whether or not the document uses the rule. LowerRaws does not: it dispatches
-// no handler.
+// whether or not the document uses the rule.
 //
 // Seal stores nothing and locks nothing. It reads the registry as it stands, so
 // it may be called any number of times, and a type registered after a refusal
@@ -77,9 +76,6 @@ func (t *Transformer) Seal() error {
 	}
 	for kind, r := range t.docLoweringRules {
 		check(string(PositionDocument), kind, r)
-	}
-	for key, r := range t.rawDocLoweringRules {
-		check("rawdocument", key.apiVersion+"/"+key.kind, r)
 	}
 	for typ, r := range t.componentLoweringRules {
 		check(string(PositionComponent), typ, r)

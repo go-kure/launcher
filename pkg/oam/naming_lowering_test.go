@@ -1,7 +1,6 @@
 package oam
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
@@ -406,89 +405,6 @@ func TestTransform_LoweredNameIsNotALaterOwners(t *testing.T) {
 		`component "web" (role "netpol-synth", its default); give one of them another name`
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("err = %v\nwant one containing %s", err, want)
-	}
-}
-
-// resolvingRawRule is testRawRule, resolving a pooler name and writing it into
-// the document it emits. authored, when set, is the name the document's author
-// wrote for it.
-type resolvingRawRule struct {
-	testRawRule
-	authored string
-}
-
-func (r resolvingRawRule) LowerDocument(doc any, lctx LoweringContext) (LoweringResult, error) {
-	spec := NameSpec{Role: NameRolePooler, Kind: poolerKind}
-	if r.authored != "" {
-		spec.Property, spec.Authored = "poolerName", r.authored
-	}
-	name, err := lctx.ResolveName(doc.(*testRawDoc).Metadata.Name, "pooler", spec)
-	if err != nil {
-		return LoweringResult{}, err
-	}
-	res, err := r.testRawRule.LowerDocument(doc, lctx)
-	if err == nil {
-		res.Documents[0].Spec.Components[0].Properties["poolerName"] = name
-	}
-	return res, err
-}
-
-// LowerRaws keeps the defaults: its rules are not asked through the context's
-// Naming hook.
-func TestLowerRaws_ResolveNameKeepsTheDefault(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	tr.RegisterRawDocumentLowering(resolvingRawRule{testRawRule: testRawRule{kind: "WebApplication"}})
-	asked := 0
-	out, err := tr.LowerRaws([]json.RawMessage{rawWebApplication("shop")}, TransformContext{Naming: func(NameRequest) (string, bool) {
-		asked++
-		return "theirs", true
-	}})
-	if err != nil || len(out) != 1 {
-		t.Fatalf("LowerRaws = %d documents, %v; want one", len(out), err)
-	}
-	if asked != 0 {
-		t.Errorf("the Naming hook was asked %d times under LowerRaws, want none", asked)
-	}
-	if !strings.Contains(string(out[0]), "poolerName: shop-pooler") {
-		t.Errorf("the raw rule's name is not the default shop-pooler:\n%s", out[0])
-	}
-}
-
-// LowerRaws lowers several documents with one allocator: one name resolved for
-// two of them is one object only where they share a namespace.
-func TestLowerRaws_ResolveNameAcrossDocuments(t *testing.T) {
-	tr := NewTransformer(nil, nil)
-	tr.RegisterRawDocumentLowering(resolvingRawRule{testRawRule: testRawRule{kind: "WebApplication"}, authored: "shared"})
-
-	apart := []json.RawMessage{rawWebApplicationNS("a", "one"), rawWebApplicationNS("b", "two")}
-	if _, err := tr.LowerRaws(apart, TransformContext{}); err != nil {
-		t.Fatalf("one name in two namespaces: %v", err)
-	}
-
-	together := []json.RawMessage{rawWebApplicationNS("a", "one"), rawWebApplicationNS("b", "one")}
-	_, err := tr.LowerRaws(together, TransformContext{})
-	const want = `name collision: Pooler.postgresql.cnpg.io "shared" is named by ` +
-		`document "a" (role "pooler", set by poolerName) and by ` +
-		`document "b" (role "pooler", set by poolerName); give one of them another name`
-	if err == nil || !strings.Contains(err.Error(), want) {
-		t.Fatalf("err = %v\nwant one containing %s", err, want)
-	}
-
-	// A document that authors no namespace lands in default unless the transform
-	// is given one, and then both land there: it is not held apart from a
-	// document that authors default, in either order.
-	for _, raws := range [][]json.RawMessage{
-		{rawWebApplicationNS("a", ""), rawWebApplicationNS("b", "default")},
-		{rawWebApplicationNS("a", "default"), rawWebApplicationNS("b", "")},
-		{rawWebApplicationNS("a", ""), rawWebApplicationNS("b", "")},
-	} {
-		if _, err := tr.LowerRaws(raws, TransformContext{}); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("err = %v\nwant one containing %s", err, want)
-		}
-	}
-	unnamed := []json.RawMessage{rawWebApplicationNS("a", ""), rawWebApplicationNS("b", "two")}
-	if _, err := tr.LowerRaws(unnamed, TransformContext{}); err != nil {
-		t.Errorf("one name in no namespace and in another than default: %v", err)
 	}
 }
 

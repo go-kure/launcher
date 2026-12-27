@@ -113,8 +113,8 @@ expect "internal required-fields table" 1 "pkg/oam/internal/requiredfields/ciliu
 expect "internal Flux duration forms" 1 "pkg/oam/internal/fluxduration/fluxduration.go" $DEV pkg/oam/internal/fluxduration/fluxduration.go 'fix(oam): x'
 expect "lowering engine with an empty trailer reason" 1 "Format-Scope" $DEV pkg/oam/lowering.go $'fix(oam): x\n\nFormat-Scope: none ()'
 # The collision, ownership, reserved-key and kind-policy checks refuse what an authored document
-# puts into its generated objects. The raw lowering path refuses authored raw documents. The
-# Model document loader refuses an authored Model (go-kure/launcher#1362).
+# puts into its generated objects. The Model document loader refuses an authored Model
+# (go-kure/launcher#1362).
 expect "in-document collision check" 1 "pkg/oam/in_document_collisions.go" $DEV pkg/oam/in_document_collisions.go 'fix(oam): x'
 expect "controller claims" 1 "pkg/oam/controller_claims.go" $DEV pkg/oam/controller_claims.go 'fix(oam): x'
 expect "reserved metadata keys" 1 "pkg/oam/reserved_metadata.go" $DEV pkg/oam/reserved_metadata.go 'fix(oam): x'
@@ -122,7 +122,6 @@ expect "rendered reserved values" 1 "pkg/oam/rendered_reserved.go" $DEV pkg/oam/
 expect "object kind policy" 1 "pkg/oam/object_kind_policy.go" $DEV pkg/oam/object_kind_policy.go 'feat(oam): x'
 expect "component ownership" 1 "pkg/oam/component_ownership.go" $DEV pkg/oam/component_ownership.go 'fix(oam): x'
 expect "component label check" 1 "pkg/oam/component_label_check.go" $DEV pkg/oam/component_label_check.go 'fix(oam): x'
-expect "raw lowering path" 1 "pkg/oam/lowering_raw.go" $DEV pkg/oam/lowering_raw.go 'fix(oam): x'
 expect "Model document loader" 1 "pkg/oam/model/load.go" $DEV pkg/oam/model/load.go 'test(format): x'
 # The rest of pkg/oam/ was audited in go-kure/launcher#1367: every file that refuses an authored
 # document, or holds both such refusals and Go-API ones, counts.

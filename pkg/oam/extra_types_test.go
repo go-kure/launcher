@@ -222,7 +222,7 @@ spec:
 
 // TestParseWithExtraTypes_DecodeStaysStrict proves the channel widens VALIDATION only.
 // Decoding is still KnownFields(true), so an authored field ApplicationSpec cannot hold
-// fails even for a claimed kind — that document belongs to the raw entry point instead.
+// fails even for a claimed kind.
 func TestParseWithExtraTypes_DecodeStaysStrict(t *testing.T) {
 	const doc = `apiVersion: launcher.gokure.dev/v1alpha1
 kind: WebApplication

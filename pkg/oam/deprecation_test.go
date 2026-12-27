@@ -1,10 +1,8 @@
 package oam
 
 import (
-	"encoding/json"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -155,38 +153,5 @@ func TestTransform_DeprecationWarningDoesNotChangeOutput(t *testing.T) {
 	}
 	if !reflect.DeepEqual(silent, warned) {
 		t.Error("the cluster differs with and without a warning handler")
-	}
-}
-
-// TestLowerRaws_DeprecatedTypeWarnsOnceInTransform covers the raw entry point:
-// LowerRaws only rewrites authored input, so it warns nothing itself; the document it
-// emits re-enters Transform as authored and warns there, once.
-func TestLowerRaws_DeprecatedTypeWarnsOnceInTransform(t *testing.T) {
-	tr := deprecationTransformer()
-	tr.RegisterRawDocumentLowering(testRawRule{kind: "WebApplication"})
-	var got []string
-	tr.SetWarningHandler(func(msg string) { got = append(got, msg) })
-
-	out, err := tr.LowerRaws([]json.RawMessage{rawWebApplication("shop")}, TransformContext{})
-	if err != nil {
-		t.Fatalf("LowerRaws: %v", err)
-	}
-	if len(got) != 0 {
-		t.Fatalf("LowerRaws warned; the warning belongs to Transform: %q", got)
-	}
-	if len(out) != 1 {
-		t.Fatalf("expected 1 output document, got %d", len(out))
-	}
-	app := parseLoweredOutput(t, tr, out[0])
-	if _, err := tr.Transform(app, TransformContext{Namespace: "default"}); err != nil {
-		t.Fatalf("Transform: %v", err)
-	}
-	if len(got) != len(app.Spec.Components) || len(got) == 0 {
-		t.Fatalf("expected one warning per emitted webservice component, got %q", got)
-	}
-	for _, msg := range got {
-		if !strings.HasSuffix(msg, `: Component Kind webservice is deprecated: use web2`) {
-			t.Errorf("unexpected warning %q", msg)
-		}
 	}
 }

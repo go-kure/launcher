@@ -6,9 +6,7 @@ is which.
 
 ## The documents
 
-Every document launcher parses uses `apiVersion: launcher.gokure.dev/v1alpha1`. The one
-exception is the raw-document lowering seam, where a consumer registers a rule for a kind of
-its own under its own `apiVersion`; this page does not cover it (see the `pkg/oam` README).
+Every document launcher parses uses `apiVersion: launcher.gokure.dev/v1alpha1`.
 
 | Kind | Who writes it | What it holds |
 |---|---|---|

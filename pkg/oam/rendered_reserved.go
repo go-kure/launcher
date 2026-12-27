@@ -76,8 +76,7 @@ type renderedValues map[string]any
 // afterwards — through a map it holds, by assignment, or by a later RenderReserved
 // call below its path — is checked as authored until it is rendered again. The
 // record survives copies of the component and later lowering rounds, but not
-// serialization, so a RawDocumentLoweringRule cannot use it: what LowerRaws returns
-// is parsed again before Transform.
+// serialization.
 func (c *Component) RenderReserved(path string, value any) error {
 	if c == nil {
 		return errors.Errorf("render reserved %q: nil component", path)

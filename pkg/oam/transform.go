@@ -21,8 +21,8 @@ import (
 )
 
 // checkModelBuildTimeout refuses a negative ModelBuildTimeout. Every entry that takes a
-// TransformContext and starts a build of its own calls it: Transform and LowerRaws, so a
-// negative value never reads as the default.
+// TransformContext and starts a build of its own calls it, so a negative value never
+// reads as the default.
 func (ctx TransformContext) checkModelBuildTimeout() error {
 	if ctx.ModelBuildTimeout < 0 {
 		return errors.Errorf("invalid TransformContext.ModelBuildTimeout %s: must not be negative", ctx.ModelBuildTimeout)
@@ -192,7 +192,7 @@ type TransformContext struct {
 	// ModelBuildTimeout is the time one build may spend on the renders of its
 	// configuration-defined models, counted from the first (go-kure/launcher#1663).
 	// Zero is the default of the model engine, one second; a negative value is
-	// refused by Transform and LowerRaws. A caller that runs the engine on a loaded host, or that
+	// refused by Transform. A caller that runs the engine on a loaded host, or that
 	// sizes the limit to its own capacity, sets it. It holds inside a transform: a
 	// query for the outputs of a component made outside one (ComponentOutputs,
 	// ComponentOutputsNamed) keeps the default. The other limits of a build are
@@ -378,16 +378,6 @@ type Transformer struct {
 	componentLoweringRules map[string]ComponentLoweringRule
 	traitLoweringRules     map[string]TraitLoweringRule
 	policyLoweringRules    map[string]PolicyLoweringRule
-	// rawDocLoweringRules is the raw-document entry point's own registry
-	// (lowering_raw.go). Deliberately a second map rather than an entry in
-	// docLoweringRules: the two rule flavours have different LowerDocument
-	// signatures, are reachable from different entry points, and a kind may be
-	// claimed by at most one of them. Keyed on the (apiVersion, kind) pair a rule
-	// claims — see RawDocumentAPIVersioner (lowering.go) — because a raw-entered
-	// document may be authored under a consumer's own API group, which the
-	// in-transform path (single-group by construction) never sees.
-	rawDocLoweringRules map[rawDocRuleKey]RawDocumentLoweringRule
-
 	// Type identities (typeid_transformer.go), one index per position. nil until
 	// the position's types are declared; every handler and rule stays keyed by
 	// its plain type name above.
@@ -418,7 +408,6 @@ func NewTransformer(componentHandlers map[string]ComponentHandler, traitHandlers
 		componentLoweringRules:    make(map[string]ComponentLoweringRule),
 		traitLoweringRules:        make(map[string]TraitLoweringRule),
 		policyLoweringRules:       make(map[string]PolicyLoweringRule),
-		rawDocLoweringRules:       make(map[rawDocRuleKey]RawDocumentLoweringRule),
 	}
 	for typeName, h := range componentHandlers {
 		t.RegisterComponent(typeName, h)

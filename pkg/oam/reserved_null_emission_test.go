@@ -1,13 +1,10 @@
 package oam
 
 import (
-	"bytes"
-	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack"
-	"gopkg.in/yaml.v3"
 )
 
 // --- go-kure/launcher#609: an authored reserved null through a lowering rule ------
@@ -50,36 +47,6 @@ func (checkedPassThroughComponentRule) PropertySchema() map[string]PropertySchem
 
 func (checkedPassThroughComponentRule) LowerComponent(comp *Component, _ LoweringContext) (LoweringResult, error) {
 	return LoweringResult{Components: []Component{{Name: comp.Name, Type: "reserved-sink", Properties: comp.Properties}}}, nil
-}
-
-// rawReservedSinkRule is a RawDocumentLoweringRule that writes one reserved-sink
-// component with the given properties.
-type rawReservedSinkRule struct{ props map[string]any }
-
-func (rawReservedSinkRule) Kind() string { return "WebApplication" }
-
-func (rawReservedSinkRule) DecodeDocument(raw []byte) (any, error) {
-	var doc testRawDoc
-	dec := yaml.NewDecoder(bytes.NewReader(raw))
-	dec.KnownFields(true)
-	if err := dec.Decode(&doc); err != nil {
-		return nil, err
-	}
-	return &doc, nil
-}
-
-func (r rawReservedSinkRule) LowerDocument(doc any, _ LoweringContext) (LoweringResult, error) {
-	src := doc.(*testRawDoc)
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: src.Metadata.Name + "-lowered"},
-		Spec: ApplicationSpec{Components: []Component{{
-			Name:       "web",
-			Type:       "reserved-sink",
-			Properties: r.props,
-		}}},
-	}}}, nil
 }
 
 // TestTransform_AuthoredReservedNullIsRejected is the authored-surface baseline the
@@ -136,17 +103,6 @@ func TestTransform_DocumentRuleCopyingUncheckedReservedNullIsRejected(t *testing
 
 	_, err := tr.Transform(singleComponentApp("Retyping", "pass-through", authoredReservedNull()), TransformContext{})
 	expectReservedNullRefusedAtEmission(t, err, "document/Retyping")
-}
-
-// TestLowerRaws_RawRuleWritingReservedNullIsRejected: a raw rule's output is authored
-// input, and the reserved null it writes is refused before LowerRaws serializes the
-// document — after that, the null would be gone.
-func TestLowerRaws_RawRuleWritingReservedNullIsRejected(t *testing.T) {
-	tr := reservedSinkTransformer()
-	tr.RegisterRawDocumentLowering(rawReservedSinkRule{props: authoredReservedNull()})
-
-	_, err := tr.LowerRaws([]json.RawMessage{rawWebApplication("shop")}, TransformContext{})
-	expectReservedNullRefusedAtEmission(t, err, "rawdocument/"+SupportedAPIVersion+"/WebApplication")
 }
 
 // TestTransform_SynthesizedReservedNullIsAccepted pins the exemption the check keeps:
