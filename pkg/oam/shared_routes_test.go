@@ -81,13 +81,28 @@ func (unclaimedRefusal) RewritePaths(string, string, PathWriter) error {
 	return errors.New("its paths cannot be written")
 }
 
+// unclaimedPath writes one path as a pattern and claims no address, as a canary.
+type unclaimedPath struct{ path string }
+
+func (unclaimedPath) Generate(*stack.Application) ([]*client.Object, error) { return nil, nil }
+
+func (unclaimedPath) StrippedHosts() (string, []string) { return "nginx", nil }
+
+func (r unclaimedPath) RewritePaths(_, _ string, write PathWriter) error {
+	_, _, err := write(r.path, "Prefix")
+	return err
+}
+
 // patternedRoute takes patterns and cuts nothing off.
 type patternedRoute struct{ claimingRoute }
 
 func (patternedRoute) StrippedHosts() (string, []string) { return "nginx", nil }
 
 // It refuses an Ingress with no class as the built-in routes do.
-func (r patternedRoute) RewritePaths(_, _ string, write PathWriter) error {
+func (r patternedRoute) RewritePaths(_, host string, write PathWriter) error {
+	if host != r.claim.Host {
+		return nil
+	}
 	pathType := "Prefix"
 	if strings.HasSuffix(r.claim.Match, " (exact)") {
 		pathType = "Exact"
@@ -404,6 +419,27 @@ func TestSettleSharedRoutes_PatternRefusals(t *testing.T) {
 	}
 }
 
+// A refused route that claims nothing names no class, also where it wrote its
+// path first and the other one is refused against it.
+func TestSettleSharedRoutes_CollisionWithAClaimlessRoute(t *testing.T) {
+	const host = "www.example.com"
+	apps := []ApplicationRoutes{
+		sharedApp("a", sharedRoutes{"canary": unclaimedPath{"/API"}}),
+		sharedApp("b", sharedRoutes{"web": strippingRoute{claimingRoute{sharedClaim(host, "/api")}}}),
+	}
+	_, err := SettleSharedRoutes(apps)
+	var refusal *RouteError
+	if !errors.As(err, &refusal) {
+		t.Fatalf("SettleSharedRoutes = %v, want a *RouteError", err)
+	}
+	got := *refusal
+	got.message = ""
+	want := RouteError{Application: "a", Component: "canary", OtherApplication: "b", OtherComponent: "web", Host: host}
+	if got != want {
+		t.Errorf("refusal = %#v, want %#v", got, want)
+	}
+}
+
 // The call says once, for each host name and class, that it wrote the patterns of
 // its own applications alone, where another one than the stripping one has a
 // route there.
@@ -428,6 +464,8 @@ func TestSettleSharedRoutes_PatternLines(t *testing.T) {
 		{"another host name", []ApplicationRoutes{strips("a", "/x"), patterned("b", "other.example.com", "/p")}, nil},
 		{"two that strip", []ApplicationRoutes{strips("a", "/x"), strips("b", "/y")}, []string{line}},
 		{"the same, the other way round", []ApplicationRoutes{strips("b", "/y"), strips("a", "/x")}, []string{line}},
+		// A canary claims no address, and its paths are written all the same.
+		{"another application's canary", []ApplicationRoutes{strips("a", "/x"), sharedApp("b", sharedRoutes{"canary": unclaimedPath{"/p"}})}, []string{line}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

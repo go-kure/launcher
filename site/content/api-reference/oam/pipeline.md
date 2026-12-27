@@ -723,9 +723,11 @@ Where an application other than the stripping one has a route there, a report li
 paths of anything else on the host name were not written: an application that was not given, or an
 Ingress that launcher does not write. An Ingress that a `manifests` or `helmtemplate` component
 carries stays as written, and a report line names the component where one of its paths reads
-differently as a pattern; where its application strips a path on that host name itself, its own
+differently as a pattern. The Ingress is read as the component renders it, before a trait such as
+`metadata` changes it; where its application strips a path on that host name itself, its own
 `Transform` has said so. The call therefore reads the sources of those components, and returns the
-error of one it cannot read.
+error of one it cannot read. `Transform` gives such a component no line, and its generation returns
+the error.
 
 Of a cluster the call reads `Node` alone. It reaches a route through every `ConfigWrapper` around its
 config; a config that wraps another one without being a `ConfigWrapper`, and forwards neither

@@ -105,11 +105,14 @@ func SettleSharedRoutes(apps []ApplicationRoutes) ([]string, error) {
 	for _, at := range sortedHosts(stripped) {
 		by := stripped[at]
 		patterns := ingressnginx.NewPatterns()
+		var wroteAnother bool
 		for _, a := range sorted {
 			name := nameAmongApplications(a.Application)
-			if err := writeClusterPatterns(a.Cluster, at, patterns, by, name); err != nil {
+			wrote, err := writeClusterPatterns(a.Cluster, at, patterns, by, name)
+			if err != nil {
 				return nil, err
 			}
+			wroteAnother = wroteAnother || (wrote && a.Application != by.name.application)
 			// Where it strips there itself, its own transform has said it.
 			if _, own := addStrippedHosts(nil, a.Cluster, name)[at]; own {
 				continue
@@ -123,7 +126,7 @@ func SettleSharedRoutes(apps []ApplicationRoutes) ([]string, error) {
 		if err := redirectedInAnyCase(claims, at, by); err != nil {
 			return nil, err
 		}
-		if routedByAnother(claims, at, by.name.application) {
+		if wroteAnother {
 			lines = append(lines, fmt.Sprintf("%s strips a path of host name %q on the IngressClass %q, "+
 				"so every path of that host name is read as a pattern: the paths of the routes of this call "+
 				"were written as patterns, those of anything else on that host name were not",
@@ -131,15 +134,6 @@ func SettleSharedRoutes(apps []ApplicationRoutes) ([]string, error) {
 		}
 	}
 	return append(openPaths(claims, true), lines...), nil
-}
-
-// routedByAnother says whether an application other than application routes a
-// path of the host name of at through its class.
-func routedByAnother(claims []namedClaim, at strippedHost, application string) bool {
-	class := "class " + strconv.Quote(at.class)
-	return slices.ContainsFunc(claims, func(c namedClaim) bool {
-		return c.Ingress && c.Class == class && c.Host == at.host && c.name.application != application
-	})
 }
 
 // routeName is the component a route is of and, among several applications, its
