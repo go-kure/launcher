@@ -106,8 +106,12 @@ func fileIn(dir, name string) string {
 // plainWord is a word a shell takes as it is written.
 var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
 
-// shellWord is s as one word of a command to copy.
+// shellWord is the path s as one word of a command to copy. A leading dash
+// would be read as a flag.
 func shellWord(s string) string {
+	if strings.HasPrefix(s, "-") {
+		s = "./" + s
+	}
 	if plainWord.MatchString(s) {
 		return s
 	}
