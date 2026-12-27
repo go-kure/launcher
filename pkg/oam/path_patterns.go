@@ -234,10 +234,11 @@ func writeRoutePatterns(app *stack.Application, at strippedHost, patterns *ingre
 			if len(claims) > 0 {
 				attached = claims[0].Class
 			}
-			// Two paths that are one address are about the routes that wrote them.
+			// Two paths that are one address are about the components that wrote
+			// them. Where one component wrote both, the stripping one stays named.
 			var collision *ingressnginx.Collision
 			if errors.As(err, &collision) {
-				if recorded, ok := collision.By.(namedClaim); ok {
+				if recorded, ok := collision.By.(namedClaim); ok && recorded.name != refused {
 					a, b := blameFirst(own, recorded)
 					first, other = a.name, b.name
 				}

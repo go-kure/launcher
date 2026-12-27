@@ -102,8 +102,8 @@ func CheckClassless(path, pathType string) error {
 	return nil
 }
 
-// Collision refuses a path that differs in case from a recorded one the two
-// take the requests of.
+// Collision refuses a path that differs in case from a recorded one, where the
+// two take each other's requests.
 type Collision struct {
 	// By is what the recorded path was written by (Patterns.WriteBy).
 	By any

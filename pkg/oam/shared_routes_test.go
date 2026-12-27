@@ -398,6 +398,26 @@ func TestRouteError_TwoSpellingsOfOnePath(t *testing.T) {
 	}
 }
 
+// twoSpellingsRoute is one component's route that takes two paths.
+type twoSpellingsRoute struct{ first, second claimingRoute }
+
+func (twoSpellingsRoute) Generate(*stack.Application) ([]*client.Object, error) { return nil, nil }
+
+func (r twoSpellingsRoute) RouteClaims() []RouteClaim {
+	return []RouteClaim{r.first.claim, r.second.claim}
+}
+
+func (twoSpellingsRoute) StrippedHosts() (string, []string) { return "nginx", nil }
+
+func (r twoSpellingsRoute) RewritePaths(_, _ string, write PathWriter) error {
+	for _, claim := range r.RouteClaims() {
+		if _, _, err := write(claim.Path, "Prefix"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // What a refusal of one application's patterns names, where the route that
 // strips first is not the other one at issue.
 func TestRouteError_PatternRefusals(t *testing.T) {
@@ -436,6 +456,16 @@ func TestRouteError_PatternRefusals(t *testing.T) {
 			apps: []*stack.Application{app("bare", unclaimedStrip{host}), app("x", route("x", sharedNginx, "/p"))},
 			want: RouteError{Component: "x", OtherComponent: "bare", Class: sharedNginx},
 			text: `component "x": host name "www.example.com" is read as patterns, because component "" strips`,
+		},
+		{
+			// Its own two spellings are no refusal between two components: the
+			// route that strips stays named.
+			name: "two spellings of one component",
+			apps: []*stack.Application{setup, app("web", twoSpellingsRoute{
+				route("web", sharedNginx, "/API"), route("web", sharedNginx, "/api"),
+			})},
+			want: RouteError{Component: "web", OtherComponent: "setup", Class: sharedNginx},
+			text: `component "web": host name "www.example.com" is read as patterns, because component "setup" strips`,
 		},
 		{
 			name: "an Ingress with no class",
