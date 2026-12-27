@@ -442,6 +442,11 @@ func checkDefaultTypes(schema PropertySchema, value any, path string) error {
 		}
 		return nil
 	}
+	// A mapping with a key that is no string is free-form content: the load
+	// refuses one under declared fields.
+	if _, ok := value.(map[any]any); ok && takes(PropertyTypeObject) && len(schema.Properties) == 0 && schema.AdditionalPropertiesSchema == nil {
+		return nil
+	}
 	if object, ok := asObjectValue(value); ok && takes(PropertyTypeObject) {
 		for _, key := range slices.Sorted(maps.Keys(object)) {
 			field, declared := schema.Properties[key]
@@ -482,7 +487,7 @@ func checkIntegerRange(schema PropertySchema, value any, path string) error {
 			}
 		}
 	}
-	object, _ := value.(map[string]any)
+	object, _ := asObjectValue(value)
 	for _, key := range slices.Sorted(maps.Keys(object)) {
 		field, declared := schema.Properties[key]
 		if !declared {
