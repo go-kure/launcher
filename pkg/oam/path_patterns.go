@@ -263,7 +263,12 @@ func takesUnwrittenPath(object client.Object, at strippedHost) bool {
 		if decodeObject(o, &ing) != nil || ingressnginx.IsCanary(ing.Annotations) {
 			continue
 		}
-		if class := ing.Spec.IngressClassName; class != nil && *class != "" && *class != at.class {
+		// The annotation names the class where the field does not.
+		class := ing.Annotations[ingressnginx.ClassAnnotation]
+		if name := ing.Spec.IngressClassName; name != nil && *name != "" {
+			class = *name
+		}
+		if class != "" && class != at.class {
 			continue
 		}
 		for _, rule := range ing.Spec.Rules {

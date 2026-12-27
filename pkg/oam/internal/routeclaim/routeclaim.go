@@ -16,8 +16,6 @@ import (
 )
 
 const (
-	// classAnnotation names the class of an Ingress with no ingressClassName.
-	classAnnotation = "kubernetes.io/ingress.class"
 	// noClass is the class of an Ingress that names none.
 	noClass = "no class"
 )
@@ -44,7 +42,7 @@ func IsCanary(annotations map[string]string) bool {
 func Annotate(claims []oam.RouteClaim, annotations map[string]string) []oam.RouteClaim {
 	canary := IsCanary(annotations)
 	signIn := slices.ContainsFunc(signInAnnotations, func(key string) bool { return annotations[key] != "" })
-	class := annotations[classAnnotation]
+	class := annotations[ingressnginx.ClassAnnotation]
 	var out []oam.RouteClaim
 	for _, claim := range claims {
 		if claim.Ingress {

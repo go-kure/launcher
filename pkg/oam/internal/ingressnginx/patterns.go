@@ -16,6 +16,9 @@ import (
 	"github.com/go-kure/launcher/pkg/errors"
 )
 
+// ClassAnnotation names the class of an Ingress with no ingressClassName.
+const ClassAnnotation = "kubernetes.io/ingress.class"
+
 const (
 	prefix = "nginx.ingress.kubernetes.io/"
 	// canaryAnnotation marks, with a value that reads as true, an Ingress that
