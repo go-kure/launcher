@@ -33,6 +33,11 @@ All launcher-native input files share a single API group and version:
 | `package.yaml` | `launcher.gokure.dev/v1alpha1` | `Package` |
 | `cluster.yaml` | `launcher.gokure.dev/v1alpha1` | `ClusterProfile` |
 | a model file of a package directory | `launcher.gokure.dev/v1alpha1` | `Model` |
+| a trait file of a package directory | `launcher.gokure.dev/v1alpha1` | `Trait` |
+| a definition file of a package directory | `launcher.gokure.dev/v1alpha1` | `ComponentDefinition` |
+
+`PackagePart` and `Schema` are package kinds too. They are planned
+(go-kure/launcher#1723), and the loader does not read them yet.
 
 A package directory's `.yaml`, `.yml` and `.json` documents are told apart by their `kind`, not by
 their file name; the names above are the usual ones.
