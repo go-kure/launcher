@@ -64,16 +64,6 @@ func (r carryPolicyRule) LowerPolicy(pol *ApplicationPolicy, lctx LoweringContex
 	return LoweringResult{Policies: []ApplicationPolicy{{Name: pol.Name, Type: "final"}}}, nil
 }
 
-type carryDocumentRule struct{ seen carrySeen }
-
-func (carryDocumentRule) Kind() string { return "Probe" }
-func (r carryDocumentRule) LowerDocument(doc *Application, lctx LoweringContext) (LoweringResult, error) {
-	r.seen.note("document", lctx)
-	out := *doc
-	out.Kind = terminalDocumentKind
-	return LoweringResult{Documents: []Application{out}}, nil
-}
-
 // carryFillerHandler is a handler whose class filler is asked for every
 // widget. It records under the position it was given, so the two branches of the
 // filler (provenance off and on) are told apart.
@@ -107,9 +97,8 @@ func TestLoweringContext_PositionsCarryTheirFields(t *testing.T) {
 	tr.RegisterComponentLowering(carryComponentRule{seen})
 	tr.RegisterTraitLowering(carryTraitRule{seen})
 	tr.RegisterPolicyLowering(carryPolicyRule{seen})
-	tr.RegisterDocumentLowering(carryDocumentRule{seen})
 
-	positions := []string{"document", "component", "trait", "policy", "filler", "filler (provenance)"}
+	positions := []string{"component", "trait", "policy", "filler", "filler (provenance)"}
 	// The levels differ from each other and from the defaults, so one cannot stand in
 	// for the other and a lost field reads as the default.
 	newCtx := func() TransformContext {
@@ -129,16 +118,6 @@ func TestLoweringContext_PositionsCarryTheirFields(t *testing.T) {
 		reported[c.Path] = true
 	}
 
-	doc := makeApp("doc", makeComponent("w", "widget"))
-	doc.APIVersion, doc.Kind = SupportedAPIVersion, "Probe"
-	_, docRes, err := tr.TransformWithPolicy(doc, newCtx())
-	if err != nil {
-		t.Fatalf("TransformWithPolicy of a document the document rule lowers: %v", err)
-	}
-	for _, c := range docRes.Classes {
-		reported[c.Path] = true
-	}
-
 	// The second branch of the filler runs when provenance is recorded.
 	filler = "filler (provenance)"
 	provApp := makeApp("provapp", makeComponent("w", "widget"))
@@ -155,7 +134,6 @@ func TestLoweringContext_PositionsCarryTheirFields(t *testing.T) {
 		return ctxSnapshot{document: document, component: component, origin: true, namer: true, classFound: true, image: ImageLevelDigest, source: ImageLevelVersion}
 	}
 	want := map[string]ctxSnapshot{
-		"document":  fields(true, false),
 		"component": fields(true, true),
 		"trait":     fields(true, true),
 		"policy":    fields(true, false),

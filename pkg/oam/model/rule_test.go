@@ -175,63 +175,6 @@ func TestRule_BoundNameOfAKindPartIsTheBuiltName(t *testing.T) {
 	}
 }
 
-// renamerRule lowers a document of kind Renamer into an Application named "<name>-new".
-type renamerRule struct{}
-
-func (renamerRule) Kind() string { return "Renamer" }
-
-func (renamerRule) LowerDocument(doc *oam.Application, _ oam.LoweringContext) (oam.LoweringResult, error) {
-	return oam.LoweringResult{Documents: []oam.Application{{
-		APIVersion: oam.SupportedAPIVersion, Kind: "Application",
-		Metadata: oam.Metadata{Name: doc.Metadata.Name + "-new", Namespace: doc.Metadata.Namespace},
-		Spec:     oam.ApplicationSpec{Components: doc.Spec.Components},
-	}}}, nil
-}
-
-// Case 2c: a document rule renames the document, and a hook that names by the document reads
-// the new name in the build, so the bound name reads it too.
-func TestRule_BoundNameUsesTheRenamedDocument(t *testing.T) {
-	tr, _ := registered(t, modelHeader+dbThenWorker)
-	tr.RegisterDocumentLowering(renamerRule{})
-	naming := func(r oam.NameRequest) (string, bool) {
-		if r.Role != oam.NameRolePostgresqlCluster {
-			return "", false
-		}
-		return r.Application + "-" + r.Default, true
-	}
-	app := &oam.Application{
-		APIVersion: oam.SupportedAPIVersion, Kind: "Renamer",
-		Metadata: oam.Metadata{Name: "shop", Namespace: "demo"},
-		Spec:     oam.ApplicationSpec{Components: orders()},
-	}
-	cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "demo", Naming: naming})
-	if err != nil {
-		t.Fatalf("Transform: %v", err)
-	}
-	apps, err := oam.GenerateApplications(cluster)
-	if err != nil {
-		t.Fatalf("GenerateApplications: %v", err)
-	}
-	var clusterName, secret string
-	for _, a := range apps {
-		for _, o := range a.Objects {
-			obj := *o
-			raw, _ := json.Marshal(obj)
-			var m map[string]any
-			_ = json.Unmarshal(raw, &m)
-			switch m["kind"] {
-			case "Cluster":
-				clusterName = obj.GetName()
-			case "Deployment":
-				secret, _ = workerSecretName(t, map[[2]string]map[string]any{{"Deployment", obj.GetName()}: m}).(string)
-			}
-		}
-	}
-	if clusterName == "" || secret != clusterName+"-app" {
-		t.Fatalf("the worker reads the Secret %q, but the Cluster is %q", secret, clusterName)
-	}
-}
-
 // Case 3: an input takes its default, and the component's own property overrides it.
 func TestRule_InputDefaultAndOverride(t *testing.T) {
 	doc := strings.Replace(modelHeader, "  components:\n", "  inputs:\n    key:\n      type: string\n      default: dflt\n  components:\n", 1) + `

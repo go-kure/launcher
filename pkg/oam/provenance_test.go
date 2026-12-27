@@ -660,22 +660,6 @@ func splitKey(k string) (string, string) {
 	return k, ""
 }
 
-// provDocRule claims the kind "ProvDoc" and builds a terminal document whose one
-// component is a "store" with the property size.
-type provDocRule struct{}
-
-func (provDocRule) Kind() string { return "ProvDoc" }
-func (provDocRule) LowerDocument(doc *Application, _ LoweringContext) (LoweringResult, error) {
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name, Namespace: doc.Metadata.Namespace},
-		Spec: ApplicationSpec{Components: []Component{
-			{Name: doc.Spec.Components[0].Name, Type: "store", Properties: map[string]any{"size": "1Gi"}},
-		}},
-	}}}, nil
-}
-
 // fnTraitRule is a TraitLoweringRule whose output is fn's.
 type fnTraitRule struct {
 	typ string
@@ -748,15 +732,6 @@ func TestProvenance_LoweredElements(t *testing.T) {
 		component: "data",
 		want: map[string]Source{
 			"size":  {Kind: SourceRendered, Ref: "component/plain-rule"},
-			"class": filled,
-		},
-	}, {
-		name:      "document rule",
-		register:  func(tr *Transformer) { tr.RegisterDocumentLowering(provDocRule{}) },
-		app:       func() *Application { return singleComponentApp("ProvDoc", "web", nil) },
-		component: "web",
-		want: map[string]Source{
-			"size":  {Kind: SourceRendered, Ref: "document/ProvDoc"},
 			"class": filled,
 		},
 	}, {

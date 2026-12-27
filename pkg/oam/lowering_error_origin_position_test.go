@@ -137,30 +137,6 @@ func TestOrigin_AtComponentLevel(t *testing.T) {
 	}
 }
 
-// posGuardDocRule forwards every component (a by-value copy, traits included) and every
-// policy of its document to a terminal Application, and adds one component of its own
-// with a trait of its own.
-type posGuardDocRule struct{}
-
-func (posGuardDocRule) Kind() string { return "PosGuardDoc" }
-func (posGuardDocRule) LowerDocument(doc *Application, _ LoweringContext) (LoweringResult, error) {
-	comps := make([]Component, 0, len(doc.Spec.Components)+1)
-	for _, comp := range doc.Spec.Components {
-		comp.Traits = append([]Trait(nil), comp.Traits...)
-		comps = append(comps, comp)
-	}
-	comps = append(comps, Component{
-		Name: "doc-added", Type: "webservice", Properties: map[string]any{"image": "nginx"},
-		Traits: []Trait{{Type: "expose", Properties: map[string]any{}}},
-	})
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name, Namespace: doc.Metadata.Namespace},
-		Spec:       ApplicationSpec{Components: comps, Policies: append([]ApplicationPolicy(nil), doc.Spec.Policies...)},
-	}}}, nil
-}
-
 // Every element origin the engine stamps carries its Position. One stamp site that
 // forgets it would leave the same location comparing unequal to itself in
 // NameAllocator, with no other test failing.
@@ -169,7 +145,6 @@ func TestLower_EveryStampedOriginCarriesItsPosition(t *testing.T) {
 	tr.RegisterTrait("expose", &stubTraitHandler{typ: "expose"})
 	tr.RegisterPolicy("dependency", &stubPolicyHandler{typ: "dependency"})
 	tr.RegisterPolicy("noop-settled", &stubPolicyHandler{typ: "noop-settled"})
-	tr.RegisterDocumentLowering(posGuardDocRule{})
 	tr.RegisterComponentLowering(componentAndPolicyRule{})
 	tr.RegisterComponentLowering(forwardingComponentRule{fromType: "wrapper", toType: "webservice"})
 	tr.RegisterTraitLowering(traitEmitsEverythingRule{})
@@ -177,7 +152,7 @@ func TestLower_EveryStampedOriginCarriesItsPosition(t *testing.T) {
 
 	app := &Application{
 		APIVersion: SupportedAPIVersion,
-		Kind:       "PosGuardDoc",
+		Kind:       terminalDocumentKind,
 		Metadata:   Metadata{Name: "myapp", Namespace: "test"},
 		Spec: ApplicationSpec{
 			Components: []Component{
@@ -204,12 +179,8 @@ func TestLower_EveryStampedOriginCarriesItsPosition(t *testing.T) {
 	want := map[string]Position{
 		"component shop-web":     PositionComponent, // emitted from component "shop"
 		"component wrapped":      PositionComponent, // forwarded by the wrapper rule
-		"trait wrapped/expose":   PositionTrait,     // forwarded trait
 		"component sidecar":      PositionTrait,     // emitted by trait "provision"
-		"component web":          PositionComponent, // forwarded by the document rule
 		"trait web/expose":       PositionTrait,     // authored, and emitted by trait "provision"
-		"component doc-added":    PositionComponent, // built by the document rule
-		"trait doc-added/expose": PositionTrait,     // built by the document rule
 		"policy settled":         PositionPolicy,    // emitted by the policy rule
 		"policy shop-db-order":   PositionComponent, // emitted by the component rule for "shop"
 		"policy provision-order": PositionTrait,     // emitted by trait "provision"

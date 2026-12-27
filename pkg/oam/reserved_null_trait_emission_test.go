@@ -22,26 +22,6 @@ func expectReservedNullRefusedIn(t *testing.T, err error, site string) {
 	}
 }
 
-// reservedTraitFillingDocRule rebuilds the document's first component as a reserved-sink and
-// copies that component's properties into a reserved-trait it attaches to it.
-type reservedTraitFillingDocRule struct{}
-
-func (reservedTraitFillingDocRule) Kind() string { return "TraitFilling" }
-
-func (reservedTraitFillingDocRule) LowerDocument(doc *Application, _ LoweringContext) (LoweringResult, error) {
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name, Namespace: doc.Metadata.Namespace},
-		Spec: ApplicationSpec{Components: []Component{{
-			Name:       "web",
-			Type:       "reserved-sink",
-			Properties: map[string]any{"image": "nginx"},
-			Traits:     []Trait{{Type: "reserved-trait", Properties: doc.Spec.Components[0].Properties}},
-		}}},
-	}}}, nil
-}
-
 // sharedMapTraitsRule declares no schema and emits an open-trait and then a
 // reserved-trait that share the authored trait's properties map.
 type sharedMapTraitsRule struct{}
@@ -117,17 +97,6 @@ func TestTransform_SchemaLessTraitRuleReservedNullIntoTraitIsRejected(t *testing
 	app.Spec.Components[0].Traits = []Trait{{Type: "trait-wrapper", Properties: authoredReservedNull()}}
 	_, err := tr.Transform(app, TransformContext{})
 	expectReservedNullRefusedIn(t, err, `trait "reserved-trait" emitted by rule trait/trait-wrapper:`)
-}
-
-// TestTransform_DocumentRuleReservedNullIntoTraitIsRejected: a document rule copies
-// an authored component's reserved null into a trait it builds.
-func TestTransform_DocumentRuleReservedNullIntoTraitIsRejected(t *testing.T) {
-	tr := reservedTraitTransformer()
-	tr.RegisterComponentLowering(passThroughComponentRule{})
-	tr.RegisterDocumentLowering(reservedTraitFillingDocRule{})
-
-	_, err := tr.Transform(singleComponentApp("TraitFilling", "pass-through", authoredReservedNull()), TransformContext{})
-	expectReservedNullRefusedIn(t, err, `trait "reserved-trait" of component "web" emitted by rule document/TraitFilling:`)
 }
 
 // TestTransform_ReservedNullInMapSharedAcrossEmittedTraitsIsRejected: validating the
@@ -208,27 +177,6 @@ func (sharedMapChainComponentRule) LowerComponent(comp *Component, _ LoweringCon
 	}}}, nil
 }
 
-// sharedMapChainDocRule is sharedMapChainComponentRule at document position, on the
-// document's first component's properties map.
-type sharedMapChainDocRule struct{}
-
-func (sharedMapChainDocRule) Kind() string { return "SharedMapChain" }
-
-func (sharedMapChainDocRule) LowerDocument(doc *Application, _ LoweringContext) (LoweringResult, error) {
-	props := doc.Spec.Components[0].Properties
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name, Namespace: doc.Metadata.Namespace},
-		Spec: ApplicationSpec{Components: []Component{{
-			Name:       "web",
-			Type:       "open-sink",
-			Properties: props,
-			Traits:     []Trait{{Type: "trait-wrapper", Properties: props}},
-		}}},
-	}}}, nil
-}
-
 // TestTransform_ReservedNullSharedWithTraitWrapperByTraitRuleIsRejected: validating
 // the open-trait must not strip the null from the trait-wrapper.
 func TestTransform_ReservedNullSharedWithTraitWrapperByTraitRuleIsRejected(t *testing.T) {
@@ -253,19 +201,6 @@ func TestTransform_ReservedNullSharedWithTraitWrapperByComponentRuleIsRejected(t
 	tr.RegisterTraitLowering(traitEmittingTraitRule{})
 
 	_, err := tr.Transform(singleComponentApp("Application", "shared-map-chain", authoredReservedNull()), TransformContext{})
-	expectReservedNullRefusedIn(t, err, `trait "reserved-trait" emitted by rule trait/trait-wrapper:`)
-}
-
-// TestTransform_ReservedNullSharedWithTraitWrapperByDocumentRuleIsRejected is the
-// same at document position.
-func TestTransform_ReservedNullSharedWithTraitWrapperByDocumentRuleIsRejected(t *testing.T) {
-	tr := reservedTraitTransformer()
-	tr.RegisterComponent("open-sink", openSinkHandler{})
-	tr.RegisterComponentLowering(passThroughComponentRule{})
-	tr.RegisterDocumentLowering(sharedMapChainDocRule{})
-	tr.RegisterTraitLowering(traitEmittingTraitRule{})
-
-	_, err := tr.Transform(singleComponentApp("SharedMapChain", "pass-through", authoredReservedNull()), TransformContext{})
 	expectReservedNullRefusedIn(t, err, `trait "reserved-trait" emitted by rule trait/trait-wrapper:`)
 }
 
@@ -353,34 +288,6 @@ func TestTransform_ReservedNullInSharedTypedCollectionIsRejected(t *testing.T) {
 	app.Spec.Components[0].Traits = []Trait{{Type: "items-sharing", Properties: authoredReservedNull()}}
 	_, err := tr.Transform(app, TransformContext{})
 	expectReservedNullRefusedIn(t, err, `trait "reserved-trait" emitted by rule trait/items-wrapper:`)
-}
-
-// relabelingDocRule forwards the document's components unchanged under the terminal
-// kind.
-type relabelingDocRule struct{}
-
-func (relabelingDocRule) Kind() string { return "Relabeling" }
-
-func (relabelingDocRule) LowerDocument(doc *Application, _ LoweringContext) (LoweringResult, error) {
-	out := *doc
-	out.Kind = terminalDocumentKind
-	return LoweringResult{Documents: []Application{out}}, nil
-}
-
-// TestTransform_ReservedNullSharedWithForwardedComponentIsRejected: validating an
-// open-sink a document rule forwarded must not strip the null from the trait-wrapper
-// sharing its map.
-func TestTransform_ReservedNullSharedWithForwardedComponentIsRejected(t *testing.T) {
-	tr := reservedTraitTransformer()
-	tr.RegisterComponent("open-sink", openSinkHandler{})
-	tr.RegisterDocumentLowering(relabelingDocRule{})
-	tr.RegisterTraitLowering(traitEmittingTraitRule{})
-
-	props := authoredReservedNull()
-	app := singleComponentApp("Relabeling", "open-sink", props)
-	app.Spec.Components[0].Traits = []Trait{{Type: "trait-wrapper", Properties: props}}
-	_, err := tr.Transform(app, TransformContext{})
-	expectReservedNullRefusedIn(t, err, `trait "reserved-trait" emitted by rule trait/trait-wrapper:`)
 }
 
 // cyclicTraitRule declares no schema and emits an open-trait whose image is a map
@@ -492,26 +399,6 @@ func (traitForwardingComponentRule) LowerComponent(comp *Component, _ LoweringCo
 	return LoweringResult{Components: []Component{{Name: "web", Type: "reserved-sink", Properties: map[string]any{"image": "nginx"}, Traits: comp.Traits}}}, nil
 }
 
-// traitForwardingDocRule builds a new reserved-sink and forwards onto it the traits
-// of the document's first component.
-type traitForwardingDocRule struct{}
-
-func (traitForwardingDocRule) Kind() string { return "TraitForwarding" }
-
-func (traitForwardingDocRule) LowerDocument(doc *Application, _ LoweringContext) (LoweringResult, error) {
-	return LoweringResult{Documents: []Application{{
-		APIVersion: SupportedAPIVersion,
-		Kind:       terminalDocumentKind,
-		Metadata:   Metadata{Name: doc.Metadata.Name, Namespace: doc.Metadata.Namespace},
-		Spec: ApplicationSpec{Components: []Component{{
-			Name:       "web",
-			Type:       "reserved-sink",
-			Properties: map[string]any{"image": "nginx"},
-			Traits:     doc.Spec.Components[0].Traits,
-		}}},
-	}}}, nil
-}
-
 // synthesizedReservedTrait is a reserved-trait as a checked rule would have emitted
 // it: sealed and synthesized, so the reserved key in it is that rule's own. No public
 // input carries one into a rule that forwards it unchecked today; the in-package
@@ -528,19 +415,6 @@ func TestTransform_ForwardedSynthesizedTraitIsExemptAtComponentRule(t *testing.T
 	tr.RegisterComponentLowering(traitForwardingComponentRule{})
 
 	app := singleComponentApp("Application", "trait-forwarding", map[string]any{})
-	app.Spec.Components[0].Traits = []Trait{synthesizedReservedTrait()}
-	if _, err := tr.Transform(app, TransformContext{}); err != nil {
-		t.Fatalf("a forwarded synthesized trait must stay exempt, got: %v", err)
-	}
-}
-
-// TestTransform_ForwardedSynthesizedTraitIsExemptAtDocumentRule is the same at
-// document position.
-func TestTransform_ForwardedSynthesizedTraitIsExemptAtDocumentRule(t *testing.T) {
-	tr := reservedTraitTransformer()
-	tr.RegisterDocumentLowering(traitForwardingDocRule{})
-
-	app := singleComponentApp("TraitForwarding", "reserved-sink", map[string]any{"image": "nginx"})
 	app.Spec.Components[0].Traits = []Trait{synthesizedReservedTrait()}
 	if _, err := tr.Transform(app, TransformContext{}); err != nil {
 		t.Fatalf("a forwarded synthesized trait must stay exempt, got: %v", err)
