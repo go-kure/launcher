@@ -7,6 +7,7 @@ import (
 	"io"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 
@@ -209,9 +210,10 @@ func nameList(names []string) string {
 }
 
 // valueText writes a declared value: a list or a map as JSON, which tells one
-// text with a space in it from two.
+// text with a space in it from two. A text that would read as one of those is
+// quoted.
 func valueText(value any) string {
-	switch value.(type) {
+	switch v := value.(type) {
 	case []any, map[string]any:
 		var out bytes.Buffer
 		enc := json.NewEncoder(&out)
@@ -220,8 +222,8 @@ func valueText(value any) string {
 			return cell(strings.TrimSuffix(out.String(), "\n"))
 		}
 	case string:
-		if value == "" {
-			return `""`
+		if v == "" || strings.HasPrefix(v, "[") || strings.HasPrefix(v, "{") {
+			return strconv.Quote(v)
 		}
 	}
 	return cell(sprintf("%v", value))
@@ -230,7 +232,7 @@ func valueText(value any) string {
 // declarationNotes are what a schema says beyond type, default and values.
 func declarationNotes(field oam.PropertySchema) []string {
 	var notes []string
-	if field.AdditionalProperties && field.AdditionalPropertiesSchema == nil {
+	if field.Type == oam.PropertyTypeObject && field.AdditionalProperties && field.AdditionalPropertiesSchema == nil {
 		notes = append(notes, "takes other keys")
 	}
 	for _, group := range field.Exclusive {
@@ -245,8 +247,13 @@ func declarationNotes(field oam.PropertySchema) []string {
 	}
 	if when := field.RequiredWhen; when != nil {
 		state := "set"
-		if when.Equals != nil {
-			state = valueText(when.Equals)
+		switch equals := when.Equals.(type) {
+		case nil:
+		case string:
+			// Quoted, so the text "set" does not read as the rule of presence.
+			state = strconv.Quote(equals)
+		default:
+			state = valueText(equals)
 		}
 		notes = append(notes, "required when "+cell(when.Key)+" is "+state)
 	}

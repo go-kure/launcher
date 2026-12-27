@@ -367,8 +367,16 @@ func TestDescribe_PackageDeclarations(t *testing.T) {
 			"mode": {Type: oam.PropertyTypeString, Default: "", RequiredWhen: &oam.RequiredWhen{Key: "tls", Equals: true}},
 			"one":  {Type: oam.PropertyTypeArray, Default: []any{"a b"}},
 			"two":  {Type: oam.PropertyTypeArray, Default: []any{"a", "<b>"}, Enum: []any{[]any{"a", "<b>"}}},
+			// Text that reads as a list, or as the word of the presence rule, and a
+			// flag that opens only an object.
+			"raw":  {Types: []oam.PropertyType{oam.PropertyTypeArray, oam.PropertyTypeString}, Default: `["a b"]`},
+			"when": {Type: oam.PropertyTypeString, AdditionalProperties: true, RequiredWhen: &oam.RequiredWhen{Key: "mode", Equals: "set"}},
 		},
 	}, "", "")
+
+	if n := strings.Count(got, "takes other keys"); n != 1 {
+		t.Errorf("takes other keys %d times, want once:\n%s", n, got)
+	}
 
 	requireHolds(t, got,
 		"integer or string  no default\n",
@@ -377,6 +385,8 @@ func TestDescribe_PackageDeclarations(t *testing.T) {
 		"required when a is set\n",
 		`default ""`,
 		"required when tls is true\n",
+		`required when mode is "set"`,
+		`default "[\"a b\"]"`,
 		`default ["a b"]`,
 		`default ["a","<b>"]`,
 		`one of ["a","<b>"]`,
@@ -409,8 +419,8 @@ func TestDescribe_PackageTextStaysInItsLine(t *testing.T) {
 		t.Errorf("text broke a line or a column:\n%s", got)
 	}
 
-	// A line separator is no control character, and a byte that is no text is
-	// what the table writer takes for an escape.
+	// A line separator is no control character, and the table writer takes the
+	// byte 0xff for an escape.
 	for _, odd := range []string{"a\u2028b", "a\u2029b", "a\xffb"} {
 		if got := cell(odd); !strings.HasPrefix(got, `"a\`) {
 			t.Errorf("cell(%q) = %q, not quoted", odd, got)

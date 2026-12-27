@@ -138,7 +138,7 @@ to say:
 - `Inputs`: each setting and feature with its type, its default or whether a feature is on, its allowed
   values and description, `[]` for what an item of an array is and `*` for what a value of an open map is,
   whether an object takes other keys, which of its fields go together or are required only with another,
-  and the groups of which one, or at most one, is switched on;
+  and which inputs exclude each other;
 - `Classes`: each place that takes a class alias, its API kinds and aliases; a place that an expression
   computes says so, with every alias it takes. With `--profile`, below each place, what each alias gets on
   that cluster, and what a place with no alias gets: the class, its kind, the rule, and the host names it
