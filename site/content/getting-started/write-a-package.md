@@ -1,0 +1,334 @@
+---
+title: "Write a package"
+weight: 4
+---
+
+A package is one application, written once and built for any cluster. This page starts with the
+smallest package and ends with one that has settings, a switch, a Secret and a public address.
+
+Packages are in **development** (see the [status words](../../#status-words)): they are on `main`,
+and no published release carries them yet. Build `kurel` from a checkout; the
+[install guide](install/) shows how.
+
+## 1. Start a package
+
+```bash
+kurel init hello --name hello.example.org
+```
+
+The directory `hello` now holds three files:
+
+- `package.yaml`, the package;
+- `values.yaml`, the values a person gives to a build;
+- `profile.yaml`, an empty platform file. A platform file says what one cluster offers; see
+  [Write a platform file](write-a-platform-file/).
+
+`hello/package.yaml`:
+
+```yaml {check="snippet"}
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: hello.example.org
+  version: v1.0.0
+spec:
+  inputs:
+    image:
+      type: image
+      required: true
+  components:
+    - id: web
+      type: webservice@v1
+      properties:
+        image: "${ inputs.image.ref }"
+        port: 8080
+  examples:
+    default:
+      values:
+        - values.yaml
+      profile: profile.yaml
+```
+
+- An **input** is a setting the package takes. This one is a container image, and it is required.
+- A **component** is one thing to run. `webservice@v1` is a Deployment with a Service.
+- `"${ ... }"` is an expression. It reads the inputs.
+
+`hello/values.yaml` gives the image:
+
+```yaml {check="snippet"}
+image: example.org/hello:1.0.0
+```
+
+Build it:
+
+```bash
+kurel build hello --values hello/values.yaml
+```
+
+The manifests go to stdout. They are a ServiceAccount, a Deployment and a Service, each named
+`hello-web`.
+
+## 2. Add a setting
+
+Add an input below `image`, and read it in the component:
+
+```yaml {check="snippet"}
+spec:
+  inputs:
+    image:
+      type: image
+      required: true
+    replicas:
+      type: integer
+      default: 1
+      description: How many copies of the web component run
+  components:
+    - id: web
+      type: webservice@v1
+      properties:
+        image: "${ inputs.image.ref }"
+        port: 8080
+        replicas: "${ inputs.replicas }"
+```
+
+An input has a `default`, or is `required: true`, or has neither and is empty until a person sets
+it. A person changes it in a values file, or with `--set`:
+
+```bash
+kurel build hello --values hello/values.yaml --set replicas=2
+```
+
+A file of your own works the same way: `--values prod.yaml`, with `replicas: 3` in it. Values are
+applied in this order: the defaults, the `--values` files in the order given, then `--set`.
+
+A name the package does not declare is an error:
+
+```text
+Error: inputs: unsupported field "replica" (allowed: image, replicas) (--set replica)
+```
+
+## 3. Give the image a default
+
+With a default, the package builds with no values at all. An image is written in parts, so that a
+person can change only the tag (`--set image.tag=1.0.1`), and tools can list it (`kurel images`).
+
+```yaml {check="build" profile="examples/cluster-profiles/minimal.yaml"}
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: hello.example.org
+  version: v1.0.0
+spec:
+  inputs:
+    image:
+      type: image
+      default:
+        registry: example.org
+        repository: hello
+        tag: 1.0.0
+    replicas:
+      type: integer
+      default: 1
+      description: How many copies of the web component run
+  components:
+    - id: web
+      type: webservice@v1
+      properties:
+        image: "${ inputs.image.ref }"
+        port: 8080
+        replicas: "${ inputs.replicas }"
+```
+
+`values.yaml` still sets the image, and wins over the default. Make it an empty file, or delete
+the line, to use the default.
+
+## 4. Add a part that can be switched on
+
+A group of settings with `enabledByDefault` is a **feature**: a person switches it on or off with
+`enabled`. A component with `when` is built only when the expression is true. A **check** is a
+rule the values must meet.
+
+Add this to `spec`:
+
+```yaml {check="snippet"}
+  inputs:
+    worker:
+      type: object
+      enabledByDefault: false
+      properties:
+        replicas:
+          type: integer
+          default: 1
+  checks:
+    - expr: "${ inputs.replicas >= 1 }"
+      message: "replicas must be at least 1"
+```
+
+and this to `spec.components`:
+
+```yaml {check="snippet"}
+    - id: worker
+      type: worker@v1
+      when: "${ inputs.worker.enabled }"
+      properties:
+        image: "${ inputs.image.ref }"
+        replicas: "${ inputs.worker.replicas }"
+```
+
+```bash
+# Without the worker
+kurel build hello
+
+# With it: also a Deployment and a ServiceAccount named hello-worker
+kurel build hello --set worker.enabled=true
+```
+
+Once you write any setting of a feature, write `enabled` too: `--set worker.replicas=2` alone
+is refused.
+
+A value that breaks a check stops the build. With `--set replicas=0`:
+
+```text
+Error: package hello.example.org: replicas must be at least 1 (spec.checks[0])
+```
+
+## 5. Ask for a Secret and a public address
+
+A **trait** adds something to one component. `secret@v1` says that the component reads a Secret
+with these keys; the package holds no secret value. `expose@v1` makes the component reachable on
+a host name. `class: public` says who may reach it; the platform file says how.
+
+This is the whole package now, apart from `examples`: keep that block as `init` wrote it.
+
+```yaml {check="build" profile="examples/cluster-profiles/minimal.yaml"}
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: hello.example.org
+  version: v1.0.0
+spec:
+  inputs:
+    image:
+      type: image
+      default:
+        registry: example.org
+        repository: hello
+        tag: 1.0.0
+    replicas:
+      type: integer
+      default: 1
+      description: How many copies of the web component run
+    worker:
+      type: object
+      enabledByDefault: false
+      properties:
+        replicas:
+          type: integer
+          default: 1
+    host:
+      type: string
+      default: hello.example.com
+  checks:
+    - expr: "${ inputs.replicas >= 1 }"
+      message: "replicas must be at least 1"
+  components:
+    - id: web
+      type: webservice@v1
+      properties:
+        image: "${ inputs.image.ref }"
+        port: 8080
+        replicas: "${ inputs.replicas }"
+      traits:
+        - type: secret@v1
+          properties:
+            name: api
+            description: The token the web component reads
+            keys:
+              - key: token
+                env: API_TOKEN
+        - type: expose@v1
+          properties:
+            class: public
+            hostnames:
+              - "${ inputs.host }"
+    - id: worker
+      type: worker@v1
+      when: "${ inputs.worker.enabled }"
+      properties:
+        image: "${ inputs.image.ref }"
+        replicas: "${ inputs.worker.replicas }"
+```
+
+To build it, the platform file must have a class that serves `public`. In a checkout of
+launcher, `examples/cluster-profiles/minimal.yaml` has one:
+
+```bash
+kurel build hello --profile examples/cluster-profiles/minimal.yaml
+```
+
+`kurel` writes what you have to do to stderr:
+
+```text
+namespace "default": no -n given
+Create these Secrets in namespace default before you apply (no secret store in the platform file):
+  hello-api with token   (The token the web component reads)
+A change to these Secrets does not restart the workload named; restart it yourself
+  hello-api  read by Deployment hello-web
+...
+```
+
+The lines left out are warnings about HTTP, host names and network rules: this platform file
+says little about its ingress class.
+
+### Names
+
+`kurel` names the objects, so two installs of one package do not collide:
+
+- a component is `<application>-<id>`: `hello-web`, `hello-worker`;
+- a Secret is `<application>-<secret name>`: `hello-api`.
+
+The application name is the first label of the package name, or `--name`. Inside the package it
+is `self.name`.
+
+## 6. Keep examples that are built
+
+`spec.examples` names builds that must work: values files, a platform file, and optionally a name
+and a namespace. Paths are relative to the package. `kurel validate` builds each one:
+
+```bash
+kurel validate hello
+```
+
+The example that `init` wrote now fails, because its platform file is empty and the package asks
+for a `public` class:
+
+```text
+example default: failed: ... no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable
+...
+Error: 1 of 1 examples failed
+```
+
+Give `hello/profile.yaml` that class, and it passes:
+
+```yaml {check="snippet"}
+spec:
+  classes:
+    - name: traefik
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      serves:
+        - public
+```
+
+[Write a platform file](write-a-platform-file/) explains each line.
+
+## Next
+
+- `kurel describe hello` lists the settings, features, classes and Secrets of a package.
+- [Write a platform file](write-a-platform-file/) for your cluster.
+- Component types: [Component Handlers](../api-reference/oam-components/). Trait types:
+  [Trait Handlers](../api-reference/oam-traits/).
+- A larger package:
+  [`docs/kurel/examples/notes`](https://github.com/go-kure/launcher/tree/main/docs/kurel/examples/notes).
+  The reasons behind the format: the
+  [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md).

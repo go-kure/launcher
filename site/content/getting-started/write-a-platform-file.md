@@ -1,0 +1,307 @@
+---
+title: "Write a platform file"
+weight: 5
+---
+
+A platform file says what one cluster offers. It holds one `ClusterProfile`. A package says what
+it needs; the platform file says what that is on this cluster.
+
+Building a package is in **development** (see the [status words](../../#status-words)): it is on
+`main`, and no published release carries it yet. Build `kurel` from a checkout; the
+[install guide](install/) shows how.
+
+## The package this page uses
+
+This is the package that [Write a package](write-a-package/) ends with. Save it as
+`hello/package.yaml`.
+
+```yaml {check="build" profile="examples/cluster-profiles/getting-started.yaml"}
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: hello.example.org
+  version: v1.0.0
+spec:
+  inputs:
+    image:
+      type: image
+      default:
+        registry: example.org
+        repository: hello
+        tag: 1.0.0
+    replicas:
+      type: integer
+      default: 1
+      description: How many copies of the web component run
+    worker:
+      type: object
+      enabledByDefault: false
+      properties:
+        replicas:
+          type: integer
+          default: 1
+    host:
+      type: string
+      default: hello.example.com
+  checks:
+    - expr: "${ inputs.replicas >= 1 }"
+      message: "replicas must be at least 1"
+  components:
+    - id: web
+      type: webservice@v1
+      properties:
+        image: "${ inputs.image.ref }"
+        port: 8080
+        replicas: "${ inputs.replicas }"
+      traits:
+        - type: secret@v1
+          properties:
+            name: api
+            description: The token the web component reads
+            keys:
+              - key: token
+                env: API_TOKEN
+        - type: expose@v1
+          properties:
+            class: public
+            hostnames:
+              - "${ inputs.host }"
+    - id: worker
+      type: worker@v1
+      when: "${ inputs.worker.enabled }"
+      properties:
+        image: "${ inputs.image.ref }"
+        replicas: "${ inputs.worker.replicas }"
+```
+
+## 1. Start with the empty file
+
+`profile.yaml`:
+
+```yaml {check="snippet"}
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: my-cluster
+spec: {}
+```
+
+It says that the cluster offers nothing beyond plain Kubernetes. Many packages build with it.
+
+**No platform team? This is all you have to remember:** start with the empty file, ask what the
+package needs, and add the line it asks for.
+
+```bash
+kurel describe hello --profile profile.yaml
+```
+
+```text
+...
+Classes
+  web  expose@v1 class  Gateway or IngressClass  public
+      public  -> (none)
+        if needed, a build says: no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable
+...
+Secrets
+  {name}-api  The token the web component reads
+    keys token
+    no secret store in the platform file
+    read by web
+...
+```
+
+A build stops for the same reason:
+
+```bash
+kurel build hello --profile profile.yaml
+```
+
+```text
+Error: ... property "class": no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable
+...
+```
+
+## 2. Classes and aliases
+
+A **class** is one real thing on your cluster: an ingress class, a storage class, a certificate
+issuer, a secret store. You give its real name and its full type.
+
+A package does not know your names. It writes an **alias**, a word from a fixed list, and the
+class says which aliases it serves:
+
+| Kind of class | Aliases |
+|---|---|
+| StorageClass | `fast`, `bulk`, `shared` |
+| Gateway, IngressClass | `public`, `internal` |
+| ClusterIssuer | `public`, `internal` |
+
+`default: true` marks the class that is used when nothing is named.
+
+Add the ingress class that the package asked for. Use the name of your own:
+
+```yaml {check="snippet"}
+spec:
+  classes:
+    - name: traefik
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      serves:
+        - public
+```
+
+`hello` now builds. `kurel` prints what you have to do:
+
+```text
+namespace "default": no -n given
+Create these Secrets in namespace default before you apply (no secret store in the platform file):
+  hello-api with token   (The token the web component reads)
+...
+```
+
+## 3. Domains, certificates and a secret store
+
+- `hostnames` on an ingress class says which host names it can serve.
+- A `ClusterIssuer` class signs certificates; its `zones` say for which domains.
+- A `ClusterSecretStore` class is a secret store. With one, the build writes an `ExternalSecret`
+  and tells you what to put in the store, so you create no Secret by hand.
+
+```yaml {check="snippet"}
+spec:
+  classes:
+    - name: traefik
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      serves:
+        - public
+      hostnames:
+        - "*.example.com"
+    - name: letsencrypt
+      type: cert-manager.io/v1/ClusterIssuer
+      default: true
+      serves:
+        - public
+      zones:
+        - example.com
+    - name: vault
+      type: external-secrets.io/v1/ClusterSecretStore
+      default: true
+```
+
+With this file, the build asks for a value in the store:
+
+```text
+namespace "default": no -n given
+Put these values in store "vault" before you apply:
+  put token at hello/api in store vault   (The token the web component reads)
+...
+```
+
+The warnings left out are not errors. Read them: they say what `kurel` could not decide from your
+file, such as the HTTPS redirect of a class that names no `controller`.
+
+## 4. Traffic rules and served APIs
+
+`trafficFrom` says which pods the ingress controller runs in. With it, `kurel` writes a
+NetworkPolicy that lets them reach your application.
+
+```yaml {check="snippet"}
+      trafficFrom:
+        - namespace: traefik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+```
+
+A NetworkPolicy does nothing on a cluster whose network plugin does not enforce it, so the file
+has to say which kind of cluster this is. With `trafficFrom` alone, the build stops:
+
+```text
+Error: component "hello-web": NetworkPolicy "hello-web-allow-ingress-traffic" (networking.k8s.io/NetworkPolicy) is refused in a package build: this build generates NetworkPolicies; the profile lists neither networking.k8s.io/v1/NetworkPolicy nor networkPolicies: unenforced
+```
+
+Where your network plugin enforces NetworkPolicy, add this:
+
+```yaml {check="snippet"}
+spec:
+  apis:
+    - networking.k8s.io/v1/NetworkPolicy
+```
+
+`apis` lists the API kinds your cluster serves and acts on. A class's type counts already; list
+only what no class covers. Where the plugin does not enforce NetworkPolicy, write
+`networkPolicies: unenforced` instead.
+
+## 5. Facts
+
+A **fact** is something true of your cluster that no object can tell: `clusterName`,
+`environment`, `region`, `baseDomain`, `provider`, or one of your own under `custom`. A package
+reads it with `platform.fact('clusterName')`.
+
+This is the whole file:
+
+```yaml {check="snippet"}
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: my-cluster
+spec:
+  apis:
+    - networking.k8s.io/v1/NetworkPolicy
+  classes:
+    - name: traefik
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      serves:
+        - public
+      hostnames:
+        - "*.example.com"
+      trafficFrom:
+        - namespace: traefik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+    - name: letsencrypt
+      type: cert-manager.io/v1/ClusterIssuer
+      default: true
+      serves:
+        - public
+      zones:
+        - example.com
+    - name: vault
+      type: external-secrets.io/v1/ClusterSecretStore
+      default: true
+  facts:
+    clusterName: prod-eu-1
+```
+
+It is also `examples/cluster-profiles/getting-started.yaml` in a checkout of launcher:
+
+```bash
+kurel build hello --profile examples/cluster-profiles/getting-started.yaml
+```
+
+## What a missing line does
+
+A build stops and names what is missing. Another package, `ask.example.org`, reads
+`platform.domain('public')` and `platform.fact('clusterName')`. On a file with no `hostnames`:
+
+```text
+Error: package ask.example.org: evaluate spec.locals[0].expr: platform.domain('public'): the platform file has no domain for it: a Gateway or IngressClass class has one by its one wildcard hostname, or by `preferred`; or give a default as a second argument
+```
+
+With `hostnames` added, but no facts:
+
+```text
+Error: package ask.example.org: evaluate spec.components[0].properties.env[0].value: platform.fact('clusterName'): the platform file has no fact clusterName; or give a default as a second argument
+```
+
+A package can give its own default (`platform.fact('region', 'unknown')`), or skip a part:
+`when: "${ platform.hasAPI('...') }"`.
+
+## Next
+
+- `kurel describe <package> --profile <file>` shows what each alias gets on your cluster.
+- [`docs/kurel/examples/profiles`](https://github.com/go-kure/launcher/tree/main/docs/kurel/examples/profiles):
+  a small development cluster and a production cluster.
+- Every field of a platform file, with the reasons:
+  [Kurel Design, the platform file](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md#5-the-platform-file).
