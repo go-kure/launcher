@@ -399,8 +399,8 @@ on both, and so does `hostnames` with `path`.
   [`oam.SettleSharedRoutes`](/site/content/api-reference/oam/pipeline.md#applications-that-share-a-cluster),
   not by a build, where the same loop inside one application would be. Neither finds a loop through
   another class, the DNS or a redirect written by hand (a `RequestRedirect` filter in `rules`, an
-  annotation), or one through a redirect whose target only another redirect's wildcard hostname
-  matches.
+  annotation), one that alternates a host name and a path redirect, or one through a redirect whose
+  target only another redirect's wildcard hostname matches.
 
   On a **Gateway** class the route is a `RequestRedirect` filter with status 301 and no scheme,
   so the request keeps its own, and it has no backend. A path redirect keeps the query string

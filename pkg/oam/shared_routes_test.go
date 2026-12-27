@@ -10,6 +10,8 @@ import (
 
 	"github.com/go-kure/kure/pkg/stack"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/go-kure/launcher/pkg/oam/internal/ingressnginx"
 )
 
 const sharedNginx = `class "nginx"`
@@ -72,8 +74,16 @@ type patternedRoute struct{ claimingRoute }
 
 func (patternedRoute) StrippedHosts() (string, []string) { return "nginx", nil }
 
+// It refuses an Ingress with no class as the built-in routes do.
 func (r patternedRoute) RewritePaths(_, _ string, write PathWriter) error {
-	_, _, err := write(r.claim.Path, "Prefix")
+	pathType := "Prefix"
+	if strings.HasSuffix(r.claim.Match, " (exact)") {
+		pathType = "Exact"
+	}
+	if r.claim.Class == "no class" {
+		return ingressnginx.CheckClassless(r.claim.Path, pathType)
+	}
+	_, _, err := write(r.claim.Path, pathType)
 	return err
 }
 
@@ -451,6 +461,82 @@ func TestRouteError_PatternRefusals(t *testing.T) {
 				t.Errorf("refusal = %#v, want %#v", got, want)
 			}
 		})
+	}
+}
+
+// Every order of three routes, each an Exact or a Prefix path in one of three
+// spellings, with a class or without, beside one that strips: the refusal is of
+// the first route that cannot be written, and names it, the route that has a
+// part in it, its class and the host name.
+func TestRouteError_SpellingShapes(t *testing.T) {
+	const host = "www.example.com"
+	type shape struct {
+		path             string
+		exact, classless bool
+	}
+	var shapes []shape
+	for _, path := range []string{"/API", "/api", "/API/"} {
+		for _, exact := range []bool{false, true} {
+			shapes = append(shapes, shape{path, exact, false}, shape{path, exact, true})
+		}
+	}
+	// Two paths are one address where they differ in case, a last "/" not
+	// counted, unless both are Exact and only one of them has it.
+	collide := func(a, b shape) bool {
+		lastSlash := func(s shape) bool { return strings.HasSuffix(s.path, "/") }
+		return strings.TrimRight(a.path, "/") != strings.TrimRight(b.path, "/") &&
+			(!a.exact || !b.exact || lastSlash(a) == lastSlash(b))
+	}
+	names := []string{"x", "y", "z"}
+	expected := func(three []shape) (RouteError, bool) {
+		for i, s := range three {
+			if s.classless {
+				return RouteError{Component: names[i], OtherComponent: "setup", Class: "no class", Host: host}, true
+			}
+			for j, was := range three[:i] {
+				if collide(was, s) {
+					return RouteError{Component: names[i], OtherComponent: names[j], Class: sharedNginx, Host: host}, true
+				}
+			}
+		}
+		return RouteError{}, false
+	}
+	build := func(three []shape) *stack.Cluster {
+		apps := []*stack.Application{stack.NewApplication("setup", "default", strippingRoute{claimingRoute{
+			RouteClaim{Component: "setup", Class: sharedNginx, Ingress: true, Host: host, Path: "/setup", Match: `path "/setup" (prefix)`},
+		}})}
+		for i, s := range three {
+			claim := RouteClaim{Component: names[i], Class: sharedNginx, Ingress: true, Host: host, Path: s.path, Match: `path "` + s.path + `" (prefix)`}
+			if s.exact {
+				claim.Match = `path "` + s.path + `" (exact)`
+			}
+			if s.classless {
+				claim.Class = "no class"
+			}
+			apps = append(apps, stack.NewApplication(names[i], "default", patternedRoute{claimingRoute{claim}}))
+		}
+		return &stack.Cluster{Node: &stack.Node{Bundle: &stack.Bundle{Applications: apps}}}
+	}
+	for _, x := range shapes {
+		for _, y := range shapes {
+			for _, z := range shapes {
+				three := []shape{x, y, z}
+				want, refused := expected(three)
+				_, err := writePathPatterns(build(three), nil)
+				var refusal *RouteError
+				if !errors.As(err, &refusal) {
+					if refused || err != nil {
+						t.Fatalf("%+v: writePathPatterns = %v, want %#v", three, err, want)
+					}
+					continue
+				}
+				got := *refusal
+				got.message = ""
+				if got != want {
+					t.Fatalf("%+v: refusal = %#v, want %#v", three, got, want)
+				}
+			}
+		}
 	}
 }
 

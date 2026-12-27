@@ -6,6 +6,7 @@
 package ingressnginx
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -38,10 +39,12 @@ type Patterns struct {
 	written map[string][]writtenPath
 }
 
-// writtenPath is a path as written, and whether it is an Exact one.
+// writtenPath is a path as written, whether it is an Exact one, and what wrote
+// it first.
 type writtenPath struct {
 	path  string
 	exact bool
+	by    any
 }
 
 // NewPatterns returns the writer of one host name.
@@ -51,18 +54,24 @@ func NewPatterns() *Patterns { return &Patterns{written: map[string][]writtenPat
 // name, the requests path and pathType took among its plain paths, case aside. A
 // path with no pathType is returned as it is: the API takes none.
 func (p *Patterns) Write(path, pathType string) (string, string, error) {
+	return p.WriteBy(nil, path, pathType)
+}
+
+// WriteBy is Write for a path written by by, which the *Collision of a later
+// path gives back.
+func (p *Patterns) WriteBy(by any, path, pathType string) (string, string, error) {
 	switch pathType {
 	case "Prefix":
 		trimmed := strings.TrimRight(path, "/")
 		if trimmed == "" {
 			return path, pathType, nil
 		}
-		if err := p.note(trimmed, false); err != nil {
+		if err := p.note(by, trimmed, false); err != nil {
 			return "", "", err
 		}
 		return regexp.QuoteMeta(trimmed) + "(/|$)(.*)", implementationSpecific, nil
 	case "Exact":
-		if err := p.note(path, true); err != nil {
+		if err := p.note(by, path, true); err != nil {
 			return "", "", err
 		}
 		// One character longer than the Prefix pattern of the same path, so that
@@ -93,10 +102,25 @@ func CheckClassless(path, pathType string) error {
 	return nil
 }
 
-// note records path, and refuses it where it differs from a recorded one in case
-// and the two take each other's requests. A last "/" does not count, except
-// between two Exact paths: one with it and one without take different requests.
-func (p *Patterns) note(path string, exact bool) error {
+// Collision refuses a path that differs in case from a recorded one the two
+// take the requests of.
+type Collision struct {
+	// By is what the recorded path was written by (Patterns.WriteBy).
+	By any
+
+	recorded, refused string
+}
+
+// Error implements error.
+func (c *Collision) Error() string {
+	return fmt.Sprintf("the paths %q and %q are one address there: rename one", c.recorded, c.refused)
+}
+
+// note records path as written by by, and refuses it with a *Collision where it
+// differs from a recorded one in case and the two take each other's requests. A
+// last "/" does not count, except between two Exact paths: one with it and one
+// without take different requests.
+func (p *Patterns) note(by any, path string, exact bool) error {
 	spelled := strings.TrimRight(path, "/")
 	key := strings.ToLower(spelled)
 
@@ -106,11 +130,12 @@ func (p *Patterns) note(path string, exact bool) error {
 		was := strings.TrimRight(other.path, "/")
 		apart := exact && other.exact && len(path)-len(spelled) != len(other.path)-len(was)
 		if was != spelled && !apart {
-			return errors.Errorf("the paths %q and %q are one address there: rename one", was, spelled)
+			return &Collision{By: other.by, recorded: was, refused: spelled}
 		}
 	}
-	if entry := (writtenPath{path, exact}); !slices.Contains(p.written[key], entry) {
-		p.written[key] = append(p.written[key], entry)
+	same := func(w writtenPath) bool { return w.path == path && w.exact == exact }
+	if !slices.ContainsFunc(p.written[key], same) {
+		p.written[key] = append(p.written[key], writtenPath{path, exact, by})
 	}
 	return nil
 }
