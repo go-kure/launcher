@@ -192,16 +192,11 @@ func rejectListEnvelope(componentName, kind string, object map[string]any) error
 	//
 	// Residual, scoped rather than merely disclosed: IsList requires exactly
 	// []interface{}, so a Go-assembled []map[string]any under `items` would slip past.
-	// NO IN-REPO PRODUCER CAN CONSTRUCT THAT TODAY — the authored path decodes through
-	// yaml.v3 into any, which yields []interface{}, and the one production
-	// ComponentLoweringRule, WorkerRule (worker.go), emits only `role-deployment`
-	// members, never a passthrough; every other LowerComponent implementation in
-	// this module is in a _test.go. Two events make it live, and the second is the
-	// smaller edit: a production ComponentLoweringRule that emits a passthrough
-	// component, OR any trait rule populating LoweringResult.Components, which
-	// PositionTrait already permits (lowering.go loweringPositionRules) and which the
-	// one production trait rule today, traits.ExposeRule, does not do. Whoever does
-	// either is the trigger. Same class as go-kure/launcher#428.
+	// A YAML or JSON decode into any yields []interface{}, so a decoded document
+	// holds none, and a component definition (pkg/oam/definition), which emits
+	// through this handler, passes the authored values on as they are. A Go caller
+	// that builds the value with that type is the case left open. Same class as
+	// go-kure/launcher#428.
 	if (&unstructured.Unstructured{Object: object}).IsList() {
 		return errors.Errorf(
 			"passthrough component %q: 'object' is a list (kind %q with an 'items' array), but passthrough emits a single object verbatim — declare one passthrough component per object",
