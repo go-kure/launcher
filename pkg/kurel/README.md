@@ -361,9 +361,9 @@ the image inputs that have a default; the class inputs and class properties with
 the entries and traits under a `when` or a `forEach`; the secrets with their keys, Secret names and store
 keys; the platform questions; the documents of the package and their files; and the warnings. It uses the
 built-in handlers and the shipped types. It refuses a package whose inputs or own documents a build refuses,
-whose secret traits do not write their names as plain text, or whose expressions do not compile, and with a `Name`
-one with a secret that makes no valid Secret name from it. It runs no `check` and no other check of a component or
-trait.
+whose secret traits do not write their names as plain text, whose expressions do not compile, or whose written
+`classType` of `expose` is no legal value, and with a `Name` one with a secret that makes no valid Secret name from
+it. It runs no `check` and no other check of a component or trait.
 
 - **Without a profile** no class is chosen and no question answered, and a secret has the key that a store
   with no pattern takes, `<name>/<secret>`. This differs from `Build`, to which no profile is the

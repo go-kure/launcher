@@ -581,6 +581,7 @@ func (d *describer) choice(kinds []string, alias string, written, expose, needed
 	choice.Class, choice.Kind, choice.How = class.Name, class.Type, how
 	choice.Hosts = slices.Clone(class.Hostnames)
 	if needed && class.Name == "" {
+		choice.How = ""
 		choice.Refusal = "no class to take: give the Cluster Profile a default class of " + strings.Join(kinds, " or ") + ", or write an alias that one of its classes serves"
 	}
 	if expose && class.Type == ingressClass && slices.ContainsFunc(classes, func(c oam.ClusterClass) bool { return c.Type == issuerClassKind }) {
