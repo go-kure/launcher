@@ -60,7 +60,8 @@ func printSecrets(w io.Writer, secrets []oam.RequiredSecret, values []string, re
 		for i, name := range s.ReadBy {
 			names[i] = shown(name, values)
 		}
-		return "   read by " + strings.Join(names, ", ")
+		// And the list as a whole: names together can spell a value.
+		return "   read by " + shown(strings.Join(names, ", "), values)
 	}
 	var stores, namespaces []string
 	for _, s := range secrets {

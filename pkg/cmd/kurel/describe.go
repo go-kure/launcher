@@ -100,7 +100,7 @@ func runDescribe(cmd *cobra.Command, dir string, opts *describeOptions) error {
 func describe(res *libkurel.BuildResult, secrets []string) string {
 	report := res.Report
 	sections := []string{
-		describeHead(report),
+		describeHead(report, secrets),
 		section("Features", featureRows(report.Features, secrets)),
 		section("Components", componentRows(report.Components, secrets)),
 		section("Not built", notBuiltRows(report.NotBuilt, secrets)),
@@ -138,7 +138,7 @@ func describe(res *libkurel.BuildResult, secrets []string) string {
 	return strings.Join(slices.DeleteFunc(sections, func(s string) bool { return s == "" }), "\n")
 }
 
-func describeHead(report libkurel.BuildReport) string {
+func describeHead(report libkurel.BuildReport, secrets []string) string {
 	namespace := report.Namespace
 	if report.NamespaceDefaulted {
 		namespace += " (no -n given)"
@@ -149,7 +149,13 @@ func describeHead(report libkurel.BuildReport) string {
 	}
 	values := "defaults"
 	if len(report.ValueSources) > 0 {
-		values += ", then " + strings.Join(report.ValueSources, ", ")
+		for i, source := range report.ValueSources {
+			separator := ", "
+			if i == 0 {
+				separator = ", then "
+			}
+			values += separator + shown(source, secrets)
+		}
 	}
 	return sprintf("Package      %s %s\nApplication  %s in namespace %s\nProfile      %s\nValues       %s\n",
 		report.PackageName, report.PackageVersion, report.Name, namespace, profile, values)

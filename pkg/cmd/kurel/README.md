@@ -171,7 +171,8 @@ has nothing to say:
   `fallback`, `named` or `copyStorageClass`). A line that repeats an earlier one is left out;
 - `Platform questions`: what the package asked, the answer, and for a fact who states it;
 - `Hosts`: the host names the install's routes answer on, by component, or `every host name`. A route that a
-  `manifests` component or a custom resource writes is not read. A canary Ingress takes no address of its
+  `manifests` component or a custom resource writes is not read, and neither is a `grpcroute` or `tlsroute`
+  component: the hosts are those of `ingress` and `httproute` routes. A canary Ingress takes no address of its
   own, so its component has no row, and the default backend of an Ingress that also has rules adds no
   `every host name` row;
 - the Secrets or store keys to fill, each with `read by` and the components that declare it, and the Secrets
