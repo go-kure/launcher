@@ -70,6 +70,9 @@ type chartSource struct {
 	ScopeOverrides map[schema.GroupVersionKind]manifest.ScopeResult
 	Content        oam.ContentSource
 	InternalHosts  []string
+	// HookEvents is HelmTemplateConfig.HookPhases as a set (keptHookEvents): nil
+	// keeps today's hooks, else parseChartManifests keeps only these events'.
+	HookEvents map[string]bool
 	// Cancellation is the context the config was given (oam.CancellationBound);
 	// nil for none.
 	Cancellation context.Context
@@ -587,7 +590,7 @@ func renderChartGroups(renderFn renderChartFunc, componentType, name string, src
 		}
 		return nil, errors.Wrapf(err, "%s %q: rendering chart", componentType, name)
 	}
-	return parseChartManifests(raw)
+	return parseChartManifests(raw, src.HookEvents)
 }
 
 // chartFetchStages are the wraps kure puts around a fetch that failed, each with
@@ -944,11 +947,12 @@ func (r *chartRender) partition(naming hookGroupNaming, ml *layout.ManifestLayou
 // of groups: render alone assigns hookGroups, once (it returns early when
 // rendered is set); objects alone assigns emitted, as one group per group of
 // hookGroups, at the same index, with its Phase and Weight and a copy of every
-// one of its objects. Nothing is left out between the two: an object of a phase
-// with no place in a GitOps lifecycle (a test hook, a delete or rollback hook)
-// is dropped by the split in parseChartManifests, before hookGroups exists, so
-// its group is in neither. That is also why the names can be checked as soon as
-// the chart is rendered, before any Generate.
+// one of its objects. Nothing is left out between the two: a hook the render
+// does not keep (by default a test, delete or rollback hook; with
+// HelmTemplateConfig.HookPhases set, one it does not list) is left out by
+// parseChartManifests, before hookGroups exists, so its group is in neither.
+// That is also why the names can be checked as soon as the chart is rendered,
+// before any Generate.
 func (r *chartRender) childSuffixes() []string {
 	if len(r.hookGroups) <= 1 {
 		return nil
@@ -969,6 +973,11 @@ func (r *chartRender) childSuffixes() []string {
 // Go type, which is what lets ApplyPolicy read a rendered workload's pod spec,
 // and any other object is unstructured.
 //
+// With events nil, every object is grouped as below. With events set
+// (HelmTemplateConfig.HookPhases), keptHookGrouping decides instead which
+// objects are returned at all and in which group: what it leaves out is in no
+// group, so nothing after the decode reads it.
+//
 // kure's SplitByHookWeight documents (pkg/stack/helm/hooks.go:35-36) that a
 // comma-separated helm.sh/hook annotation (e.g. "pre-install,pre-upgrade") is
 // treated as one opaque phase string and sorted into the alphabetical
@@ -981,24 +990,36 @@ func (r *chartRender) childSuffixes() []string {
 // only object copy (normalizeHookAnnotationForGrouping) — the original
 // objects, with their original unmodified annotations, are what land in
 // HookGroup.Resources and therefore in emitted output.
-func parseChartManifests(raw []byte) ([]helm.HookGroup, error) {
+func parseChartManifests(raw []byte, events map[string]bool) ([]helm.HookGroup, error) {
 	objs, err := decodeChartManifests(raw)
 	if err != nil {
 		return nil, err
 	}
 
-	groupingObjs := make([]client.Object, len(objs))
+	groupingObjs := make([]client.Object, 0, len(objs))
 	origByGroupingObj := make(map[client.Object]client.Object, len(objs))
-	for i, obj := range objs {
-		normalized := normalizeHookAnnotationForGrouping(obj)
-		groupingObjs[i] = normalized
-		if normalized != obj {
-			origByGroupingObj[normalized] = obj
+	for _, obj := range objs {
+		var grouping client.Object
+		if events == nil {
+			grouping = normalizeHookAnnotationForGrouping(obj)
+		} else {
+			kept, keep := keptHookGrouping(obj, events)
+			if !keep {
+				continue
+			}
+			grouping = kept
+		}
+		groupingObjs = append(groupingObjs, grouping)
+		if grouping != obj {
+			origByGroupingObj[grouping] = obj
 		}
 	}
 
 	groups := helm.SplitByHookWeight(groupingObjs)
 	for gi := range groups {
+		if events != nil {
+			groups[gi].Phase = strings.TrimPrefix(groups[gi].Phase, lateHookPrefix)
+		}
 		for ri, r := range groups[gi].Resources {
 			if orig, ok := origByGroupingObj[r]; ok {
 				groups[gi].Resources[ri] = orig

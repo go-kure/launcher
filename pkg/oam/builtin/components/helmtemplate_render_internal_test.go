@@ -425,7 +425,7 @@ items:
 				_, err := decodeChartManifests([]byte(stream))
 				assertErrorMentions(t, err, append([]string{"decoding rendered manifests"}, tc.wants...)...)
 			}
-			if _, err := parseChartManifests([]byte(hooked)); err == nil {
+			if _, err := parseChartManifests([]byte(hooked), nil); err == nil {
 				t.Error("parseChartManifests: got no error, want the refusal")
 			}
 
@@ -910,14 +910,14 @@ func assertErrorMentions(t *testing.T, err error, wants ...string) {
 func TestDecodeChartManifests_UndecodableDocumentOfADroppedHookIsAnError(t *testing.T) {
 	const hooked = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: hooked\n  annotations:\n    helm.sh/hook: test\n"
 	const mainDoc = "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: main\n"
-	groups, err := parseChartManifests([]byte(hooked + mainDoc))
+	groups, err := parseChartManifests([]byte(hooked+mainDoc), nil)
 	if err != nil {
 		t.Fatalf("parseChartManifests: %v", err)
 	}
 	if len(groups) != 1 || len(groups[0].Resources) != 1 || groups[0].Resources[0].GetName() != "main" {
 		t.Fatalf("control: a decodable test hook is dropped and main kept; got %d group(s)", len(groups))
 	}
-	_, err = parseChartManifests([]byte(hooked + "data: not-a-mapping\n" + mainDoc))
+	_, err = parseChartManifests([]byte(hooked+"data: not-a-mapping\n"+mainDoc), nil)
 	assertErrorMentions(t, err, "decoding rendered manifests")
 }
 

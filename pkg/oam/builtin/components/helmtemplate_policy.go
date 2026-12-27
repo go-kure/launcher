@@ -29,8 +29,9 @@ import (
 // Then the chart is rendered — the one render Generate and AugmentLayout
 // return (chartRender.render) — and every object it emits is checked
 // (enforceRenderedObjectPolicy). A violation names the rendered object and the
-// path of what it refuses; the transform adds the component's name. An object
-// hook grouping drops is never emitted and is not checked.
+// path of what it refuses; the transform adds the component's name. A hook the
+// render does not keep (by default a test, delete or rollback hook; with
+// HookPhases set, one it does not list) is never emitted and is not checked.
 //
 // Every request of the render, the archive a Helm repository's index names and
 // any redirect included, is held to two checks whatever the policy holds

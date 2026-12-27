@@ -317,7 +317,7 @@ func TestScopeOverrides_ManifestsAndTemplateDeliveryResolveAlike(t *testing.T) {
 			t.Run(obj.kind+"/"+tc.name, func(t *testing.T) {
 				raw := nsRender(crds, nsDoc(obj.apiVersion, obj.kind, "o", "", ""))
 				parse := func() []helm.HookGroup {
-					groups, err := parseChartManifests([]byte(raw))
+					groups, err := parseChartManifests([]byte(raw), nil)
 					if err != nil {
 						t.Fatalf("parseChartManifests: %v", err)
 					}

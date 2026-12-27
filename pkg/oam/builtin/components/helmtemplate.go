@@ -317,6 +317,29 @@ type HelmTemplateConfig struct {
 	// Kubernetes API scopes, and must agree with a CustomResourceDefinition the
 	// chart renders for the kind.
 	ScopeOverrides map[schema.GroupVersionKind]manifest.ScopeResult
+	// HookPhases, when not nil, names the Helm hook events whose objects the
+	// render keeps (go-kure/launcher#2231), for a caller that knows which hooks
+	// its delivery runs. Set it before ApplyPolicy: the chart is rendered once.
+	//
+	// Nil renders as without the field: install and upgrade hooks are kept and
+	// test, delete and rollback hooks dropped. Set, an object without a
+	// helm.sh/hook annotation is kept, and a hook only when an event it names is
+	// listed, any of the nine; an empty list keeps no hook. A hook naming an
+	// empty or unknown event is left out, as Helm skips it. Entries and
+	// annotation are read as Helm reads an event (case, space, "test-success"),
+	// and an entry that is no event is refused.
+	//
+	// What is left out is gone before the first check: no policy or object check
+	// reads it, and no CustomResourceDefinition in it gives a scope. The decode
+	// comes first, so a chart it refuses (an undeclared field, a hook on a list)
+	// is still refused.
+	//
+	// Only the listed events a hook names decide its group. Generate returns a
+	// kept test, delete or rollback hook with the rest, so whoever applies that
+	// output runs it. AugmentLayout refuses a render that keeps a group of one.
+	//
+	// No component property sets this field.
+	HookPhases []string
 
 	// prefixAuthored says the author wrote hookGroupNamePrefix, also where what
 	// the author wrote is the empty string, which the transform refuses.
@@ -381,7 +404,11 @@ func (c *HelmTemplateConfig) source() (chartSource, error) {
 			return chartSource{}, errors.Errorf("%s: the scope override for %s %s is neither Namespaced nor Cluster", helmTemplateType, gvk.GroupVersion().String(), gvk.Kind)
 		}
 	}
-	return chartSource{URL: c.SourceURL, Kind: kind, Chart: c.Chart, Version: c.Version, Values: c.Values, SecretValues: c.SecretValues, Namespace: c.Namespace, ReleaseName: releaseName, ScopeOverrides: c.ScopeOverrides, InternalHosts: c.internalHosts, Cancellation: c.cancellation}, nil
+	hookEvents, err := keptHookEvents(c.HookPhases)
+	if err != nil {
+		return chartSource{}, err
+	}
+	return chartSource{URL: c.SourceURL, Kind: kind, Chart: c.Chart, Version: c.Version, Values: c.Values, SecretValues: c.SecretValues, Namespace: c.Namespace, ReleaseName: releaseName, ScopeOverrides: c.ScopeOverrides, HookEvents: hookEvents, InternalHosts: c.internalHosts, Cancellation: c.cancellation}, nil
 }
 
 // SetCancellation implements oam.CancellationBound: the chart is rendered under
@@ -401,7 +428,8 @@ func (c *HelmTemplateConfig) ensureRendered() error {
 // Generate renders the chart and returns every manifest it emits flat, in
 // Helm hook execution order (chartRender.objects). Objects in a phase kure
 // has no GitOps equivalent for (pre-delete, post-delete, pre-rollback,
-// post-rollback, test) are dropped.
+// post-rollback, test) are dropped. With HookPhases set, the hooks kept are
+// those of the listed events instead.
 func (c *HelmTemplateConfig) Generate(_ *stack.Application) ([]*client.Object, error) {
 	if err := c.ensureRendered(); err != nil {
 		return nil, err
@@ -533,9 +561,18 @@ func (c *HelmTemplateConfig) SetLayoutKustomizationName(name string) {
 //
 // Whatever the number of hook groups, c.LayoutKustomizationName, when set,
 // becomes ml's KustomizationName, unless ml already carries one.
+//
+// A render that keeps a group of an event with no place in a GitOps lifecycle,
+// which only c.HookPhases can ask for, is refused and ml left as it was, also
+// when that group is the only one: applying the layout would run that hook.
 func (c *HelmTemplateConfig) AugmentLayout(ml *layout.ManifestLayout) error {
 	if err := c.ensureRendered(); err != nil {
 		return err
+	}
+	for _, g := range c.hookGroups {
+		if excludedHookPhases[g.Phase] {
+			return errors.Errorf("%s %q: the render keeps a %s hook, which has no place in a GitOps lifecycle: applying the layout would run it; leave %s out of HookPhases to build a layout", helmTemplateType, c.Name, g.Phase, g.Phase)
+		}
 	}
 	if err := c.onlyEmitted(helmTemplateType, c.Name, len(c.SecretValues) > 0, ml); err != nil {
 		return err
