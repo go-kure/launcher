@@ -111,11 +111,17 @@ func checkRouteClass(trait *oam.Trait, props map[string]any, class oam.ClusterCl
 	return nil
 }
 
+// acceptsEveryHost says whether the class restricts no host name: it states no
+// hostnames, or "*". AcceptsHost("") does not answer this, as an empty entry
+// matches "".
+func acceptsEveryHost(class oam.ClusterClass) bool {
+	return len(class.Hostnames) == 0 || slices.Contains(class.Hostnames, "*")
+}
+
 // reportNoHostName reports a Gateway route that names no host name on a class
-// that states hostnames: nothing holds it to them (go-kure/launcher#2131).
+// that restricts them: nothing holds it to them (go-kure/launcher#2131).
 func reportNoHostName(class oam.ClusterClass, hosts []string, warnf func(string, ...any)) {
-	anyHost, _ := class.AcceptsHost("")
-	if class.Type == gatewayClassType && len(hosts) == 0 && !anyHost {
+	if class.Type == gatewayClassType && len(hosts) == 0 && !acceptsEveryHost(class) {
 		warnf("the class %q states hostnames (%s) and the route names none, so it answers every host name its listener takes",
 			class.Name, strings.Join(class.Hostnames, ", "))
 	}
@@ -132,7 +138,7 @@ const serverAliasAnnotation = "nginx.ingress.kubernetes.io/server-alias"
 // cannot be compared with hostnames, and a regular expression can end as one of
 // them does. A class that accepts every host is not checked.
 func checkServerAliases(class oam.ClusterClass, value, component string) error {
-	if anyHost, _ := class.AcceptsHost(""); anyHost {
+	if acceptsEveryHost(class) {
 		return nil
 	}
 	for name := range strings.SplitSeq(value, ",") {
@@ -146,9 +152,15 @@ func checkServerAliases(class oam.ClusterClass, value, component string) error {
 				name, serverAliasAnnotation, class.Name, strings.Join(class.Hostnames, ", ")))
 			return err
 		}
-		if err := checkClassHosts(class, []string{name}, component); err != nil {
+		hosts := []string{name}
+		// nginx reads ".example.com" as example.com and *.example.com.
+		if apex, dotted := strings.CutPrefix(name, "."); dotted {
+			hosts = []string{apex, "*" + name}
+		}
+		if err := checkClassHosts(class, hosts, component); err != nil {
 			var refusal *errors.ValidationError
 			if errors.As(err, &refusal) {
+				refusal.Field = "annotations." + serverAliasAnnotation
 				refusal.Message += "; written in annotation " + serverAliasAnnotation
 			}
 			return err
