@@ -982,7 +982,8 @@ what the chart wrote, since the application does not author a chart:
   so one without a namespace is given the application namespace. Whoever applies
   the output decides where it lands (Flux's `targetNamespace`, a client's
   default namespace). A chart's `crds/` directory is not rendered, and a CRD
-  under a dropped hook is not emitted, so neither gives a kind a scope.
+  under a dropped hook (by default, or left out by `HookPhases`) is not emitted,
+  so neither gives a kind a scope.
 
 The policy check runs on the stamped objects, so a violation names an object
 with the namespace it is emitted in. A `HelmTemplateConfig` built directly with
@@ -1059,6 +1060,28 @@ dropped outright (kure does not surface them as static manifests) — mostly a b
 fix, since a `test` Pod rendered as a static GitOps object would otherwise be
 reconciled on every apply, but it is silent data loss for a chart that relies on
 one of those hooks; `pkg/oam` has no logging channel to flag it.
+
+**Selecting hooks** (go-kure/launcher#2231). A caller that holds a
+`HelmTemplateConfig` and knows which hooks its delivery runs sets `HookPhases`
+before `ApplyPolicy`; no component property sets it. Unset (`nil`), the paragraph
+above holds. Set:
+
+- An object with no `helm.sh/hook` annotation is kept. A hook is kept only when an
+  event it names is listed: any of the nine, `test`, delete and rollback ones
+  included. An empty list keeps no hook.
+- Annotation values and list entries are read as Helm reads an event
+  (lower-cased, trimmed, `test-success` as `test`). A hook naming an empty or
+  unknown event is left out, as Helm skips it. A list entry that is no event is
+  refused (`helmtemplate: HookPhases entry "tests" is no Helm hook event`).
+- What is left out is gone before the first check: no policy or object check reads
+  it, and a `CustomResourceDefinition` in it gives no scope. The decode runs
+  before the selection, so its refusals (an undeclared field, a list involving a
+  hook) still apply.
+- Only the listed events decide a hook's group: `pre-install,post-upgrade` with
+  only `post-upgrade` listed is grouped as `post-upgrade`. A hook whose listed
+  events are all test, delete or rollback ones comes last in what `Generate`
+  returns, and whoever applies that output runs it. `AugmentLayout` refuses a
+  render that keeps such a group, since applying the layout would run it.
 
 **Rendered objects.** The render is decoded with kure's manifest parser
 (`io.ParseYAMLWithOptions`, unstructured allowed), the decode the `manifests`
