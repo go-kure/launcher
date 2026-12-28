@@ -616,6 +616,14 @@ The Cluster Profile lists the stores an application may name:
   `provider` and `scope` are refused: for a namespaced SecretStore, or a store the profile does not
   list, write an `externalsecret` component.
 
+  A `dataFrom[]` entry takes `extract` (`key`, `decodingStrategy`, `conversionStrategy`,
+  `metadataPolicy`) and `find` (`name.regexp`, `tags`). Any other key is refused with its path, and
+  one that External Secrets has and the trait does not support, `sourceRef` among them, is named as
+  such (go-kure/launcher#2131). A value of another type is refused, except a tag's, which is
+  written as its text. These are checks of the published property schema, which
+  `ValidateAuthoredProperties` holds a document to.
+  **Pre-GA tightening:** these used to be dropped.
+
   `data[]` entries derive by absence: a bare `- secretKey: FOO` defaults
   `remoteRef.key` to `"<namespace>/<secretName>"` and `remoteRef.property` to
   `secretKey`; author any `remoteRef` field to override. Because absence is meaningful,

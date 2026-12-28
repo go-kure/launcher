@@ -42,6 +42,27 @@ func (h *ExternalSecretHandler) UnsupportedFieldHint(key string) string {
 	return ""
 }
 
+// dataFromUnsupported are the fields External Secrets has in a `dataFrom` entry
+// that the trait does not support, by the object that takes them.
+var dataFromUnsupported = map[string][]string{
+	"dataFrom":         {"rewrite", "sourceRef"},
+	"dataFrom.extract": {"nullBytePolicy", "property", "version"},
+	"dataFrom.find":    {"conversionStrategy", "decodingStrategy", "nullBytePolicy", "path"},
+}
+
+// NestedUnsupportedFieldHint tells a refused field External Secrets has apart
+// from a misspelt one (go-kure/launcher#2131).
+func (h *ExternalSecretHandler) NestedUnsupportedFieldHint(parents []string, key string) string {
+	if !slices.Contains(dataFromUnsupported[strings.Join(parents, ".")], key) {
+		return ""
+	}
+	hint := "External Secrets has it and this trait does not support it: write an `externalsecret` component"
+	if key == "sourceRef" {
+		hint += ", or, for another ClusterSecretStore of the profile, write `store`"
+	}
+	return hint
+}
+
 // Apply creates an ExternalSecret resource appended to the bundle.
 func (h *ExternalSecretHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *stack.Bundle) error {
 	config, err := h.parseProperties(trait.Properties, app)
@@ -144,6 +165,39 @@ func (h *ExternalSecretHandler) PropertySchema() map[string]oam.PropertySchema {
 			"decodingStrategy": {Type: oam.PropertyTypeString, Description: "How the fetched value is decoded (e.g. Base64, None)."},
 		},
 	}
+	// dataFromEntry declares what parseProperties reads and no more, so a field it
+	// would drop is refused by the document check.
+	text := func(description string) oam.PropertySchema {
+		return oam.PropertySchema{Type: oam.PropertyTypeString, Description: description}
+	}
+	dataFromEntry := oam.PropertySchema{
+		Type:        oam.PropertyTypeObject,
+		Description: "A single extract or find query pulling multiple keys.",
+		Properties: map[string]oam.PropertySchema{
+			"extract": {
+				Type:        oam.PropertyTypeObject,
+				Description: "Takes every property of one remote secret.",
+				Properties: map[string]oam.PropertySchema{
+					"key":                text("Key or path of the secret in the remote store."),
+					"decodingStrategy":   text("How the fetched values are decoded (e.g. Base64, None)."),
+					"conversionStrategy": text("How the fetched keys are converted to Secret keys."),
+					"metadataPolicy":     text("Whether the provider's metadata is fetched (Fetch or None)."),
+				},
+			},
+			"find": {
+				Type:        oam.PropertyTypeObject,
+				Description: "Takes the remote secrets that a name or tags match.",
+				Properties: map[string]oam.PropertySchema{
+					"name": {
+						Type:        oam.PropertyTypeObject,
+						Description: "Matches secrets by name.",
+						Properties:  map[string]oam.PropertySchema{"regexp": text("Regular expression the name matches.")},
+					},
+					"tags": {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Tags the secrets have."},
+				},
+			},
+		},
+	}
 	schema := map[string]oam.PropertySchema{
 		"secretName": {Type: oam.PropertyTypeString, Required: true, Description: "Name of the generated ExternalSecret and the default target Secret."},
 		"store": {
@@ -185,7 +239,7 @@ func (h *ExternalSecretHandler) PropertySchema() map[string]oam.PropertySchema {
 		"dataFrom": {
 			Type:        oam.PropertyTypeArray,
 			Description: "Bulk imports of secret data via extract or find queries.",
-			Items:       &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "A single extract or find query pulling multiple keys."},
+			Items:       &dataFromEntry,
 		},
 		"remoteRef": remoteRef,
 	}
