@@ -111,7 +111,8 @@ patterns, formats, array items, `additionalProperties`, int-or-string values and
   field of its own, and a document that lists a pod spec or a marker path for such a CRD, are refused.
 - A CRD with a field marked `x-kubernetes-embedded-resource` is refused: the API server checks
   that field's apiVersion, kind and metadata apart from the schema, and this loader does not.
-- A definition file and a pinned CRD file each hold one YAML document; a second is refused.
+- A definition file and a pinned CRD file each hold one YAML document, read with
+  `go.yaml.in/yaml/v3`; a second is refused.
 - A definition file is read as every authored document is (`oam.DecodeAuthored`): an unquoted date is
   its text, and a map key that is a number or a boolean is its text as written.
 

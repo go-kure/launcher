@@ -59,7 +59,7 @@ name.
 
 Beside each class whose type has aliases, a comment lists them. The well-known facts that the draft
 does not set are comments under `facts`, or at the end of the file where it sets none. These two are
-hints of the YAML text, not notes.
+hints of the YAML text, not notes. `go.yaml.in/yaml/v3` writes the file.
 
 A draft never states `networkPolicies` or `metrics`: the cluster does not show whether
 NetworkPolicies are enforced. The comment at the top of the draft gives the two statements to

@@ -75,7 +75,7 @@ kurel images ./notes --values prod.yaml --set image.tag=3.3.0 --profile prod-clu
 Prints each image of the package once, one reference per line, sorted: what its `image` inputs give
 after the values, and what the type of a component chooses, such as the database image of
 `postgresql`. A component that is switched off is left out. An image that a component writes itself,
-not read from an image input, is **not** listed.
+not read from an image input, is **not** listed. `go.yaml.in/yaml/v3` writes the `-o yaml` form.
 
 | Flag | Description |
 |------|-------------|
