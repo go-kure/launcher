@@ -1669,8 +1669,9 @@ The draft goes to stdout, and the user finishes it by hand. Three limits, stated
 
 Launcher already has an environment policy, as a Go interface only (`oam.EnvironmentPolicy` in
 `pkg/oam/policy.go`). With no policy the transform takes `oam.NoopPolicy`: no limit is set, and
-no host access is allowed in the pods the transform reads. What it does not read is not held: the
-pods a controller makes from a custom resource written as it is
+every host access switch is off for the pods the transform reads. What it does not read is not held:
+what a CSI or FlexVolume driver reaches on the node, the pods a controller makes from a custom
+resource written as it is
 ([go-kure/launcher#2246](https://github.com/go-kure/launcher/issues/2246): a `VLAgent`, `VMAgent`
 or `Alertmanager` written so takes the host network), those of a chart Flux renders on the
 cluster, and what backs a claim that already exists. `spec.policy` is the document form of
