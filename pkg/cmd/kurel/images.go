@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	libkurel "github.com/go-kure/launcher/pkg/kurel"

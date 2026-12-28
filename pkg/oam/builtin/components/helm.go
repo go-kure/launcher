@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	helmv2 "github.com/fluxcd/helm-controller/api/v2"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -858,18 +858,17 @@ func yamlValueNode(v any) (*yaml.Node, error) {
 
 // yamlStringNode returns the node of a string, in the style the encoder picks
 // for it: quoted where the plain form would read as another type (including
-// the YAML 1.1 words Flux's reader knows), a block for a multi-line text. It is
-// quoted by force where the encoder's own choice does not read back: "<<",
-// which a reader takes for a merge key where it is a map key, and any text the
-// encoder writes as a block that a reader does not read as written (a text that
-// starts with a newline or a Unicode line separator, or one the encoder's own
-// parser rejects, such as a multi-line text that starts with a tab).
+// the YAML 1.1 words Flux's reader knows, and "<<", which a reader takes for a
+// merge key where it is a map key), a block for a multi-line text. It is quoted
+// by force where the encoder's own choice does not read back: any text the
+// encoder writes as a block that a reader does not read as written (such as one
+// the encoder's own parser rejects, a multi-line text that starts with a tab).
 func yamlStringNode(s string) (*yaml.Node, error) {
 	// Node.Encode writes s and reads the output back, so on success its Value is
 	// the text a reader sees: where that is not s, or where reading it fails, the
 	// style the encoder chose is wrong for s.
 	var node yaml.Node
-	if err := node.Encode(s); err != nil || node.Value != s || s == "<<" {
+	if err := node.Encode(s); err != nil || node.Value != s {
 		node = yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s, Style: yaml.DoubleQuotedStyle}
 	}
 	return &node, nil

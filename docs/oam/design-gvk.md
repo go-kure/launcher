@@ -281,7 +281,7 @@ lowering rule supplies in a Go type the readers do not assert are rewritten too:
 predeclared type, and an `integer`-typed value of kind `int8`, `int16`, any unsigned kind, or of
 any named integer type (`type Replicas int32`) is written back as `int`. A value outside the
 `int` range is a build error rather than a silently defaulted field. The
-one YAML shape this reaches is an integer literal above the int64 maximum, which yaml.v3 decodes
+one YAML shape this reaches is an integer literal above the int64 maximum, which go.yaml.in/yaml/v3 decodes
 to `uint64`: it is now rejected at build instead of being dropped by the reader. Compound `Enum`
 members are compared element by element with the same exact numeric equality as scalar members, so a
 member declared with `uint16(80)` still matches the normalised value. `int`, `int32`, `int64` and

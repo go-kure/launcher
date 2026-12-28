@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/go-kure/launcher/pkg/errors"
@@ -273,7 +273,8 @@ func (doc *YAMLDocument) ApplyPatchesToDocument(patches []PatchOp) error {
 // mergeBack merges the patched node into the document. The document is written from the patched
 // resource as it stands, and so loses its comments, in two cases: the merge reports an error, or the
 // merged text does not load to the data of the patched resource (an alias key whose anchor now sits
-// after it, or reads another declaration of one anchor name, after a list is reordered).
+// after it, or reads another declaration of one anchor name, after a list is reordered, or a value
+// written under an authored merge key, which the next load would merge into its mapping).
 // The merge changes the patched node (it gives its keys and items the authored text and comments), so
 // the fallback is a second parse of the same bytes, made before the merge: it holds nothing of the
 // document, and it loads.
@@ -282,80 +283,18 @@ func (doc *YAMLDocument) mergeBack(patchedYAML []byte, patched *yaml.Node, touch
 	if err := yaml.Unmarshal(patchedYAML, &fallback); err != nil {
 		return errors.Wrap(err, "failed to parse patched YAML")
 	}
-	// The marshaled resource writes a string key `<<` as a merge key, and the merge can give it
-	// its authored quotes back, so the text that has to load is the one the document ends with.
-	// A resource with a merge key keeps a copy of the document to restore: the merge changes it.
-	var authored *yaml.Node
-	if hasMergeKey(patched) {
-		var err error
-		if authored, err = snapshotNode(doc.Node); err != nil {
-			return err
-		}
-	}
 	keepAuthoredTimestampStyle(doc.Node, patched, touched)
 	keepAuthoredTimestampStyle(doc.Node, &fallback, touched)
 	if err := mergeYAMLNodes(doc.Node, patched); err != nil || !keepsTheData(doc.Node, patchedYAML) {
 		doc.Node = &fallback
 	}
-	if authored != nil {
-		if err := refuseUnloadableMergeKey(doc.Node); err != nil {
-			doc.Node = authored
-			return err
-		}
-	}
 	return nil
-}
-
-// snapshotNode returns a copy of a node made by writing it and reading it again, so that the
-// aliases of the copy point at the nodes of the copy.
-func snapshotNode(n *yaml.Node) (*yaml.Node, error) {
-	out, err := yaml.Marshal(n)
-	if err != nil {
-		return nil, errors.Wrap(err, "failed to write the document")
-	}
-	var copied yaml.Node
-	if err := yaml.Unmarshal(out, &copied); err != nil {
-		return nil, errors.Wrap(err, "failed to read the document again")
-	}
-	return &copied, nil
-}
-
-// refuseUnloadableMergeKey returns an error when the document node, written, does not load.
-// The loader refuses a merge key (`<<`) whose value is not a mapping or a list of mappings, and
-// yaml.v3 writes a string key `<<` as a merge key, so a patch that sets `<<` to a scalar has no
-// loadable text. A caller restores the document it held before it returns the error.
-func refuseUnloadableMergeKey(node *yaml.Node) error {
-	out, err := yaml.Marshal(node)
-	if err == nil {
-		_, err = LoadResourcesWithStructure(bytes.NewReader(out))
-	}
-	if err != nil {
-		return errors.Wrap(err, "the patched resource has a merge key (<<) that does not load again")
-	}
-	return nil
-}
-
-// hasMergeKey reports whether a node holds a mapping key that is a merge key.
-func hasMergeKey(n *yaml.Node) bool {
-	if n.Kind == yaml.MappingNode {
-		for i := 0; i < len(n.Content)-1; i += 2 {
-			if k := n.Content[i]; k.Kind == yaml.ScalarNode && k.ShortTag() == "!!merge" {
-				return true
-			}
-		}
-	}
-	for _, c := range n.Content {
-		if hasMergeKey(c) {
-			return true
-		}
-	}
-	return false
 }
 
 // keepsTheData reports whether the document node, written out, loads again to the data of the
-// patched resource (patchedYAML is that resource, written). A document with no alias, no anchor and
-// no two keys that read alike cannot load to other data or fail to load, so it is not written out:
-// the check costs a write and a load of the whole document.
+// patched resource (patchedYAML is that resource, written). A document with no alias, no anchor, no
+// merge key and no two keys that read alike cannot load to other data or fail to load, so it is not
+// written out: the check costs a write and a load of the whole document.
 func keepsTheData(node *yaml.Node, patchedYAML []byte) bool {
 	if !mayReadOtherwise(node) {
 		return true
@@ -372,9 +311,9 @@ func keepsTheData(node *yaml.Node, patchedYAML []byte) bool {
 	return err == nil && bytes.Equal(again, patchedYAML)
 }
 
-// mayReadOtherwise reports whether a node holds an alias, an anchor, or a mapping with two keys that
-// read alike: the three things a merge of authored key text can turn into another reading or into
-// text that does not load.
+// mayReadOtherwise reports whether a node holds an alias, an anchor, a merge key, or a mapping with
+// two keys that read alike: the things a merge of authored key text can turn into another reading or
+// into text that does not load.
 func mayReadOtherwise(n *yaml.Node) bool {
 	if n.Kind == yaml.AliasNode || n.Anchor != "" {
 		return true
@@ -382,6 +321,9 @@ func mayReadOtherwise(n *yaml.Node) bool {
 	if n.Kind == yaml.MappingNode {
 		seen := make(map[string]bool, len(n.Content)/2)
 		for i := 0; i < len(n.Content)-1; i += 2 {
+			if isMergeKey(n.Content[i]) {
+				return true
+			}
 			if !isScalarKey(n.Content[i]) {
 				continue
 			}
@@ -1356,12 +1298,6 @@ func (doc *YAMLDocument) updateDocumentFromResource(touched [][]string) error {
 	var updatedNode yaml.Node
 	if err := yaml.Unmarshal(updatedYAML, &updatedNode); err != nil {
 		return errors.Wrap(err, "failed to parse updated YAML")
-	}
-
-	if hasMergeKey(&updatedNode) {
-		if err := refuseUnloadableMergeKey(&updatedNode); err != nil {
-			return err
-		}
 	}
 
 	// For now, use the updated node directly to ensure correctness

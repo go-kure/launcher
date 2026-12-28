@@ -6,11 +6,10 @@ import (
 	"io"
 	"os"
 	"reflect"
-	"runtime"
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/go-kure/kure/pkg/logger"
@@ -328,11 +327,11 @@ func keepTimestampText(n *yaml.Node) {
 // the key type the decoder gives that mapping, and compares what comes out. top is decoded into
 // a string-keyed map, which keeps the text of each key. Any other mapping is decoded into a
 // string-keyed map when every own key is a string or the merge key, and into a general map
-// otherwise. These choices are yaml.v3 v3.0.1 as pinned in go.mod: isStringMap (decode.go:864),
+// otherwise. These choices are go.yaml.in/yaml/v3 v3.0.6 as pinned in go.mod: isStringMap (decode.go:864),
 // the choice in mapping (decode.go:790-795), and a merge source decoded into the map of the
-// mapping that names it (merge, decode.go:959-996). The one rule copied by hand is the merge
+// mapping that names it (merge, decode.go:977-1014). The one rule copied by hand is the merge
 // precedence: an entry of a merge source whose key the mapping or an earlier source already
-// holds is skipped before its value is read (decode.go:828-838 and :960-968), so it loses
+// holds is skipped before its value is read (decode.go:828-838 and :978-987), so it loses
 // nothing and is not checked. A pair of keys is refused when the decoder reads it as one key
 // and does not report it: the decoder reports only a literal repeat, which has the same kind and
 // text (decode.go:769-778). Keys of different Go types that read the same after conversion
@@ -548,7 +547,7 @@ func decodeText(key *yaml.Node) (string, bool) {
 }
 
 // ownKeys is the set the decoder starts a merge with: every own key of n decoded into an
-// interface value (merge, decode.go:960-968).
+// interface value (merge, decode.go:978-987).
 func ownKeys(n *yaml.Node) map[any]bool {
 	taken := map[any]bool{}
 	for i := 0; i+1 < len(n.Content); i += 2 {
@@ -566,7 +565,7 @@ func hashable(v any) bool {
 }
 
 // isMergeKey reports whether key is the merge key `<<`, which names sources and is no entry.
-// It is yaml.v3's isMerge (decode.go:998) as pinned in go.mod: a quoted "<<" or a !!binary key
+// It is the library's isMerge (decode.go:1016) as pinned in go.mod: a quoted "<<" or a !!binary key
 // that reads "<<" is an ordinary key.
 func isMergeKey(key *yaml.Node) bool {
 	return key.Kind == yaml.ScalarNode && key.Value == "<<" &&
@@ -586,7 +585,7 @@ func isStringMap(n *yaml.Node) bool {
 }
 
 // mergeSources returns the mappings that the value of a merge key names: a mapping, an alias of
-// one, or a sequence of those (merge, decode.go:959-996). Anything else is the decoder's error.
+// one, or a sequence of those (merge, decode.go:977-1014). Anything else is the decoder's error.
 func mergeSources(value *yaml.Node) []*yaml.Node {
 	switch value.Kind {
 	case yaml.MappingNode:
@@ -607,28 +606,21 @@ func mergeSources(value *yaml.Node) []*yaml.Node {
 	return nil
 }
 
-// decodeChecked runs check on node and then decodes node into out. yaml.v3 panics where it merges
-// a mapping that has a key which is a list or a mapping, because it hashes the keys (decode.go:835
-// and :960-968). That panic comes back as an error. check runs inside the guard, because it decodes
-// keys too. Any other panic goes on, another runtime error beside such a key included.
-func decodeChecked(node *yaml.Node, out any, check func(*yaml.Node) error) (err error) {
-	defer func() {
-		r := recover()
-		if r == nil {
-			return
-		}
-		if failed, ok := r.(runtime.Error); ok && strings.Contains(failed.Error(), "unhashable type") {
-			if key := mergedComplexKey(node); key != nil {
-				err = errors.Errorf("line %d: a key that is a list or a mapping cannot be read where a merge key \"<<\" applies: write the key as text", key.Line)
-				return
-			}
-		}
-		panic(r)
-	}()
+// decodeChecked runs check on node and then decodes node into out. The decoder gives an error
+// where it merges a mapping that has a key which is a list or a mapping, because it cannot hash the
+// key. That error names no line, so one that does replaces it. The library gives no type for it,
+// only the text of the runtime error it recovered.
+func decodeChecked(node *yaml.Node, out any, check func(*yaml.Node) error) error {
 	if err := check(node); err != nil {
 		return err
 	}
-	return node.Decode(out)
+	err := node.Decode(out)
+	if err != nil && strings.HasPrefix(err.Error(), "yaml: runtime error: hash of unhashable type") {
+		if key := mergedComplexKey(node); key != nil {
+			return errors.Errorf("line %d: a key that is a list or a mapping cannot be read where a merge key \"<<\" applies: write the key as text", key.Line)
+		}
+	}
+	return err
 }
 
 // mergedComplexKey returns the first key that is a list or a mapping, itself or through an alias,

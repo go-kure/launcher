@@ -2638,7 +2638,7 @@ switched off (§6.4).
    text as written (`!!int 0x1A`, `!!float 1.50`, `!!bool True`), because the same text loads
    differently into a text field and a number field. So `0x1A` and `26` differ. That text is the
    scalar as YAML reads it, without quotes and with its escapes resolved: `!!int "\x31"` stands as
-   `!!int 1`. The type is the one `gopkg.in/yaml.v3` gives the scalar, or the tag written on it, in
+   `!!int 1`. The type is the one `go.yaml.in/yaml/v3` gives the scalar, or the tag written on it, in
    its short form (`!!int`) also where the long form is written; a
    value tagged `!!merge`, which a plain `<<` is, counts as a string. `metadata.annotations` of any
    document, and `spec` of the `Package`, are left out where they are empty or null, or held only
@@ -2932,7 +2932,7 @@ terms page (row 13) exists for the names in use today (go-kure/launcher#2050).
 | Distribution, dependencies between packages, a package inside a package (go-kure/launcher#35): packages and shared schemas as **OCI artifacts in a registry**, with their own media type (§3.3.2, §3.9) | After the format is stable. |
 | Launcher-shipped schemas (a database connection, a mail server) in the vocabulary; schemas from another package (§3.3.2) | Two real packages need the same object, or package dependencies exist. |
 | A kurel manager in Renovate, if its Helm values manager does not find image inputs (§3.3.1) | The first package repository wants automatic image updates. |
-| `kurel pack` and `kurel unpack` (§3.9) | The package format has settled. The digest of §9 item 7 is built now, in `Load`, so both forms will compare. `pack` cannot write a parsed YAML tree as it is: `gopkg.in/yaml.v3` adds a line break inside a folded `>-` text. |
+| `kurel pack` and `kurel unpack` (§3.9) | The package format has settled. The digest of §9 item 7 is built now, in `Load`, so both forms will compare. `pack` cannot write a parsed YAML tree as it is: `go.yaml.in/yaml/v3` adds a line break inside a folded `>-` text. |
 | `madeBy: <component id>` on the `secret` trait: a Secret another component of the build makes, such as the database operator's login Secret | Users ask for dev installs with nothing to create by hand. |
 | A `default` member of an `exclusive` group, switched off when another member is enabled | Switching between two members takes users more than the lines the build error names. |
 | The other "later" rows of §14 (Gateway mode `listenerSet`, the `reloader` section, Sets and Network functions, `explain`, the API group parameter, presets, `Schema`, `PackagePart`, policy in the profile) | The event in each row of §14. |

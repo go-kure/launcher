@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/go-kure/launcher/pkg/errors"
 )
@@ -30,9 +30,9 @@ import (
 // with its value without a word, and so is the key "<<" of a mapping that a `<<` merges. The merge
 // key `<<` and a key that is a mapping or a sequence are left as they are. It refuses nothing else.
 //
-// yaml.v3 can panic when it decodes a key that is a list or a mapping in a mapping that has a merge key
-// or that one merges. ReadAuthored does not refuse it, so its caller does before it decodes;
-// AuthoredDecoder.Decode refuses it itself.
+// yaml.v3 cannot decode a key that is a list or a mapping in a mapping that has a merge key or that
+// one merges, and its error names no line. ReadAuthored does not refuse it, so its caller does
+// before it decodes; AuthoredDecoder.Decode refuses it itself.
 //
 // Every read of an authored document in this module calls it: see NewAuthoredDecoder.
 func ReadAuthored(n *yaml.Node) (bool, error) {
@@ -98,6 +98,9 @@ func (r *refusedKey) Error() string {
 	}
 	return strings.TrimPrefix(path.String(), ".") + ": " + msg
 }
+
+// Line is the line of the key in the input.
+func (r *refusedKey) Line() int { return r.line }
 
 // asText is what the refusal of a key that is not written as text asks for.
 const asText = ": write the key as plain or quoted text"
@@ -220,10 +223,41 @@ func NewAuthoredDecoder(data []byte) *AuthoredDecoder {
 // call it again.
 //
 // The nodes are read first, to refuse what the checks of a document cannot see and what a decode
-// into a value can panic on: see refuseEarlierAliases and refuseUnhashableKeys. The decode into v then
+// into a value reports without a line: see refuseEarlierAliases and refuseUnhashableKeys. The decode into v then
 // reads the bytes, so that an unknown field and a type error are reported as ever: yaml.v3 refuses
 // no unknown field when it decodes a node.
+//
+// A type error, an unknown field and a refused key give their line: errors.As finds them as
+// interface{ Line() int }.
 func (d *AuthoredDecoder) Decode(v any) error {
+	return withLine(d.decode(v))
+}
+
+// typeError is a type error of the YAML library with the line of its first entry.
+type typeError struct {
+	err  error
+	line int
+}
+
+func (e *typeError) Error() string { return e.err.Error() }
+
+func (e *typeError) Unwrap() error { return e.err }
+
+// Line is the line of the error in the input.
+func (e *typeError) Line() int { return e.line }
+
+// withLine gives a type error of the YAML library the Line method that a refused key has, so that a
+// caller reads the line of either without knowing the library. Any other error stays as it is.
+func withLine(err error) error {
+	var typed *yaml.TypeError
+	if !stderrors.As(err, &typed) || len(typed.Errors) == 0 {
+		return err
+	}
+	return &typeError{err: err, line: extractYAMLLine(typed.Errors[0])}
+}
+
+// decode is Decode without the line of a type error.
+func (d *AuthoredDecoder) decode(v any) error {
 	var doc yaml.Node
 	nodeErr := d.nodes.Decode(&doc)
 	if nodeErr == nil {
@@ -268,9 +302,9 @@ func refuseEarlierAliases(n *yaml.Node, own map[*yaml.Node]bool) error {
 }
 
 // refuseUnhashableKeys refuses, below n, a key that is a list or a mapping in a mapping that has a
-// merge key or that such a key merges. yaml.v3 puts those keys in a Go map of its own to merge, and
-// can panic on one that cannot be a map key. read holds the mappings already read, which bounds the
-// work over aliases.
+// merge key or that such a key merges. yaml.v3 puts those keys in a Go map of its own to merge,
+// and its error for one that cannot be a map key names no line. read holds the mappings already
+// read, which bounds the work over aliases.
 func refuseUnhashableKeys(n *yaml.Node, read map[*yaml.Node]bool) error {
 	for i := 0; n.Kind == yaml.MappingNode && i+1 < len(n.Content); i += 2 {
 		if !isMergeKey(n.Content[i]) {

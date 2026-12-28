@@ -7,8 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/go-kure/launcher/pkg/errors"
 )
 
@@ -128,13 +126,9 @@ func yamlParseError(err error) *errors.ParseError {
 
 // errorLine is the line of a type error or of a refused key, and 0 for another error.
 func errorLine(err error) int {
-	var refused *refusedKey
-	if stderrors.As(err, &refused) {
-		return refused.line
-	}
-	var typeErr *yaml.TypeError
-	if stderrors.As(err, &typeErr) && len(typeErr.Errors) > 0 {
-		return extractYAMLLine(typeErr.Errors[0])
+	var lined interface{ Line() int }
+	if stderrors.As(err, &lined) {
+		return lined.Line()
 	}
 	return 0
 }

@@ -40,7 +40,7 @@ func TestIsNullValue(t *testing.T) {
 		// Null: every shape the predicate calls null — a bare nil interface and
 		// each nil-able kind. Most of them are also the shapes encoding/json
 		// marshals as null, which is where the contract's wording comes from
-		// (gopkg.in/yaml.v3 renders a nil map/slice as `{}`/`[]` instead — see
+		// (go.yaml.in/yaml/v3 renders a nil map/slice as `{}`/`[]` instead — see
 		// IsNullValue's doc on why the predicate is keyed on nil-ness rather than
 		// on rendered output). The channel and func rows are the two that do not
 		// marshal at all, kept because the reflect.Kind switch names them.

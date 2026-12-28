@@ -134,7 +134,7 @@ A number, boolean or date key is the text written, in every mapping, so `1` and 
 keys, and so are `true` and `True`. `Load` refuses two keys that read as one text, such as `image`
 and `"image"`, with the line of the second and, below the top
 of the document, the path of the mapping. A null key is refused in the same way, in every mapping,
-because yaml.v3 can drop it with its value: it is written `~`, `null`, `Null`, `NULL`, with the
+because go.yaml.in/yaml/v3 can drop it with its value: it is written `~`, `null`, `Null`, `NULL`, with the
 `!!null` tag, or left empty, as in `{? : x}`. Quote it to keep it as text, or remove the entry
 (go-kure/launcher#2131).
 
@@ -953,7 +953,7 @@ under the cost limit. Launcher sets their cost: one unit for each 32 bytes of a 
 each 4 bytes of a YAML text, so one site parses about 32 MB of JSON or 4 MB of YAML at most, and the
 usual cost of its length for an encoded text. `json.encode` pays one step of the budget for each
 value it visits and `yaml.encode` four, and both stop before they write more than 1,000,000 bytes,
-by a bound that can refuse a value whose text is somewhat smaller. yaml.v3 compares the keys of a
+by a bound that can refuse a value whose text is somewhat smaller. go.yaml.in/yaml/v3 compares the keys of a
 mapping in pairs, so `yaml.parse` also pays one step for each 256 pairs: one mapping holds at most
 about 22,600 keys. It gives none for a key that is a map or a list, and refuses a text with a
 `%TAG` directive, a line that starts with `%TAG`: the parser copies the prefix of the directive into

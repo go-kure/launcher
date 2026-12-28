@@ -8,7 +8,7 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // failingMarshaler is a resource value that yaml cannot marshal.

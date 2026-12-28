@@ -6,7 +6,7 @@ Package `builtin` holds the decoding helpers the built-in handlers share, among 
 `DecodeStrict[T]` and `DecodeStrictJSON[T]`, which decode a property map into a type and
 refuse a key it does not declare.
 
-`DecodeStrict` decodes through yaml.v3, which keys on yaml tags and otherwise on the lowercased
+`DecodeStrict` decodes through go.yaml.in/yaml/v3, which keys on yaml tags and otherwise on the lowercased
 Go field name, so it suits launcher's own schema types only. An external API type that carries
 json tags only (Flux, Cilium) is decoded with `DecodeStrictJSON[T](props, owned...)` instead:
 the launcher-owned keys named in `owned` (matched case-insensitively, as `encoding/json` matches

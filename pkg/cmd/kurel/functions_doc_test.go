@@ -21,7 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	libkurel "github.com/go-kure/launcher/pkg/kurel"
 	"github.com/go-kure/launcher/pkg/oam/shipped"

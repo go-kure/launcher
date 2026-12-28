@@ -21,6 +21,10 @@ The implementation, history and tests of each section below are on the
 does not parse is an error. `ParseMulti` reads a stream. A caller of `AuthoredDecoder` that wants
 one document calls `End` after `Decode`.
 
+A type error, an unknown field and a refused key from these readers give their line without the
+caller knowing the YAML library: `errors.As` finds the error as `interface{ Line() int }`. Where
+the type errors are of several lines, it is the first one.
+
 These functions read an unquoted date or time, such as `2026-01-01`, as its text, as a value and as
 a map key. A map key that is a number or a boolean is its text as written, so `0x10` stays `0x10`.
 Number and boolean values keep their type. A map key is written as plain or quoted text: a key that
@@ -29,7 +33,7 @@ become one text, each with its line. A null key is refused because the decode ca
 value: quote it to keep it as text, or remove the entry. An anchor or a tag on the merge key `<<`
 itself is not refused. In a mapping that a `<<` merges, a quoted `"<<"` key is
 refused, because the decode can drop it. A key that is a list or a map, in a mapping that has a
-`<<` or that one merges, is refused too: the YAML library can panic on it. An alias whose anchor is in an
+`<<` or that one merges, is refused too: the YAML library cannot merge it. An alias whose anchor is in an
 earlier document of a stream is refused too: YAML gives an anchor one document. `ReadAuthored` takes
 a node tree and checks neither: its caller refuses a list or map key beside a merge key before it
 decodes. A caller that reads a document of its own uses `DecodeAuthored`,

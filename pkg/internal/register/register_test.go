@@ -31,9 +31,9 @@ func TestModels_ModelAndTraitOfOneIdentityAreNotOneName(t *testing.T) {
 	}
 }
 
-// The kind is read from the node tree, as the loaders read a document: a decode into a struct
-// panics on a sequence key beside a merge key (pkg/oam/model load_repair_test.go), and a panic
-// in the preliminary read would crash a build the loaders refuse with an error.
+// The kind is read from the node tree, as the loaders read a document, so a document that the
+// loaders refuse, such as one with a sequence key beside a merge key, does not stop the
+// preliminary read.
 func TestModels_KindOfAMalformedDocumentIsReadWithoutAPanic(t *testing.T) {
 	for name, doc := range map[string]string{
 		"merge key beside a sequence key": "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\n? [x]\n: null\n<<: {}\n",
