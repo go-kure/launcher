@@ -138,6 +138,9 @@ func decodes(n *yaml.Node) bool {
 	return n.Decode(&v) == nil
 }
 
+// ErrMoreThanOneDocument is the refusal of a second document where one document is read.
+var ErrMoreThanOneDocument = stderrors.New("more than one document")
+
 // AuthoredDecoder decodes the documents of a stream an author wrote, strictly: an unknown field is
 // refused. Each document is read by ReadAuthored.
 type AuthoredDecoder struct {
@@ -184,6 +187,36 @@ func (d *AuthoredDecoder) Skip() error {
 	return nodeErr //nolint:wrapcheck // the same stream, read a second time
 }
 
+// End reads what is left of the stream, for a caller that reads one document. An empty or null
+// document passes. Any other is refused with ErrMoreThanOneDocument and its line, and what does not
+// parse is its YAML error. Do not call Decode after End.
+func (d *AuthoredDecoder) End() error {
+	for {
+		var doc yaml.Node
+		if err := d.nodes.Decode(&doc); stderrors.Is(err, io.EOF) {
+			return nil
+		} else if err != nil {
+			return errors.Wrap(err, "reading the document")
+		}
+		if len(doc.Content) == 0 {
+			continue
+		}
+		// a `!!null` tag written over a text is not an empty document
+		if n := doc.Content[0]; n.Kind != yaml.ScalarNode || n.ShortTag() != "!!null" || !decodes(n) {
+			return errors.Errorf("line %d: %w: one is read, so remove this one or put it in a file of its own", n.Line, ErrMoreThanOneDocument)
+		}
+	}
+}
+
+// decodeOne decodes the one document of data into v.
+func decodeOne(data []byte, v any) error {
+	dec := NewAuthoredDecoder(data)
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	return dec.End()
+}
+
 // decodeAuthoredNode decodes the document a second time into v where ReadAuthored changes it.
 func decodeAuthoredNode(doc *yaml.Node, v any) error {
 	changed, err := ReadAuthored(doc)
@@ -194,10 +227,10 @@ func decodeAuthoredNode(doc *yaml.Node, v any) error {
 	return doc.Decode(v) // a YAML error, as from the first decode
 }
 
-// DecodeAuthored decodes the first document of data as an AuthoredDecoder does. Data with no
-// document leaves v as it is.
+// DecodeAuthored decodes the one document of data as an AuthoredDecoder does, and refuses a second
+// one as End does. Data with no document leaves v as it is.
 func DecodeAuthored(data []byte, v any) error {
-	if err := NewAuthoredDecoder(data).Decode(v); !stderrors.Is(err, io.EOF) {
+	if err := decodeOne(data, v); !stderrors.Is(err, io.EOF) {
 		return err
 	}
 	return nil

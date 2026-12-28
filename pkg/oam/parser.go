@@ -17,7 +17,7 @@ import (
 func Parse(data []byte) (*Application, error) {
 	var app Application
 
-	if err := NewAuthoredDecoder(data).Decode(&app); err != nil {
+	if err := decodeOne(data, &app); err != nil {
 		return nil, yamlParseError(err)
 	}
 
@@ -60,7 +60,7 @@ func ParseMulti(data []byte) ([]*Application, error) {
 func ParseWithExtraTraitTypes(data []byte, extraTraitTypes []string) (*Application, error) {
 	var app Application
 
-	if err := NewAuthoredDecoder(data).Decode(&app); err != nil {
+	if err := decodeOne(data, &app); err != nil {
 		return nil, yamlParseError(err)
 	}
 
@@ -94,7 +94,7 @@ func ParseWithExtraTraitTypes(data []byte, extraTraitTypes []string) (*Applicati
 func ParseWithExtraTypes(data []byte, extraTraitTypes []string, lowerable LowerableTypes) (*Application, error) {
 	var app Application
 
-	if err := NewAuthoredDecoder(data).Decode(&app); err != nil {
+	if err := decodeOne(data, &app); err != nil {
 		return nil, yamlParseError(err)
 	}
 
