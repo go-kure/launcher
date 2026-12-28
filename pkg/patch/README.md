@@ -95,7 +95,12 @@ imagePullPolicy: Always
 ### YAML Format
 
 The loader reads a YAML patch file in one of two shapes, chosen by the first node. A file that
-holds anything else is refused.
+holds anything else is refused. It holds one document: the file is read to its end, only empty
+and null documents may follow the first, and any other is an error that names its line.
+
+`LoadPatchFile` reads a file as TOML when its first line that is neither blank nor a comment
+starts with `[`, holds `]`, is not `[]`, and holds no `{` other than that of a `${` variable.
+Every other file is read as YAML.
 
 A mapping is a flat list of `path: value` entries. A path whose first part is a resource name
 picks that resource (`myapp.spec.replicas`; `kind.name` is not accepted here, because the path is
