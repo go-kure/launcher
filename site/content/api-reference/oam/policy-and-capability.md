@@ -544,7 +544,8 @@ nothing else in it gives a trait or a component a platform value. A profile that
 class through a class property (see
 [Transform, extension and lowering](transform-and-lowering.md#transform--extension)), a
 component takes a default class through `ComponentClassFiller`, and a lowering rule reads one
-from its `LoweringContext`. Each choice is listed in `PolicyResult.Classes`.
+from its `LoweringContext`. Each choice is listed in `PolicyResult.Classes`, except one that a
+trait handler which implements `oam.ClassUser` says its output does not take (`volsync`).
 
 **A class the Cluster Profile does not give.** Such a refusal is an `*oam.MissingClassError`, and
 `errors.Is(err, oam.ErrMissingClass)` tells it from every other build failure. `Kinds` holds the

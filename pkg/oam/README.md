@@ -44,7 +44,7 @@ is written: the class's `keyPattern` filled in, else `<application>/<secret>`.
 A `VolumeSnapshotClass` class may name the StorageClass of a backup's copy (`copyStorageClass`). A
 trait that takes such a class by name or default, declares `storageClassName` and writes none gets
 that StorageClass, listed in `PolicyResult.Classes` with `How` `copyStorageClass`
-(`oam.ClassCopy`).
+(`oam.ClassCopy`) where the output takes it (below).
 
 `PolicyResult.Classes` lists no class that a trait handler which implements `oam.ClassUser` says its
 output does not take (`volsync`).

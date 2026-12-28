@@ -1791,10 +1791,11 @@ spec:
   a listed entry, so it is refused on a profile that lists no `VolumeSnapshotClass`.
 - A trait that writes no `storageClassName` takes the `copyStorageClass` of its snapshot class,
   where that class has one. A written one wins.
-- `PolicyResult.Classes` lists each of the two that an object takes; the StorageClass row's `How`
-  is `copyStorageClass`. A backup takes the StorageClass unless `copyMethod` is `Direct`, and the
-  snapshot class only under `Snapshot`; a `restore` takes each of the two it does not write itself
-  (go-kure/launcher#2131).
+- `PolicyResult.Classes` lists the snapshot class, written or default, and a `copyStorageClass`,
+  each only where an object takes it; the StorageClass row's `How` is `copyStorageClass`. A written
+  `storageClassName` is no class of the profile and is not listed. A backup takes the StorageClass
+  unless `copyMethod` is `Direct`, and the snapshot class only under `Snapshot`; a `restore` takes
+  each of the two it does not write itself (go-kure/launcher#2131).
 - A profile that lists no `VolumeSnapshotClass` fills neither, so the cluster's own default
   applies. A snapshot taken with no class named then warns: a `copyMethod: Snapshot` backup, or a
   `restore` that writes no class of its own.
