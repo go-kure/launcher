@@ -191,11 +191,53 @@ func resolveClassAlias(classes []ClusterClass, kinds []string, alias string) (Cl
 		if a.Name != alias || a.Fallback != FallbackError || !slices.ContainsFunc(a.APIKinds, func(k string) bool { return slices.Contains(kinds, k) }) {
 			continue
 		}
-		return ClusterClass{}, "", NewMissingClassError(kinds, alias, errors.Errorf("no %s class of the Cluster Profile serves %q, and the default does not stand in: %s",
-			kindNames(kinds), alias, a.Refusal))
+		return ClusterClass{}, "", NewMissingClassError(kinds, alias, errors.Errorf("no %s class of the Cluster Profile serves %q, and the default does not stand in: %s; %s",
+			kindNames(kinds), alias, a.Refusal, listedClasses(classes, kinds)))
 	}
 	c, _ := defaultClass(classes, kinds)
 	return c, ClassFellBack, nil
+}
+
+// listedClassesMax bounds how many classes a refusal names.
+const listedClassesMax = 5
+
+// listedClasses says which classes of kinds the profile lists, in its order, and
+// what each serves (go-kure/launcher#2131).
+func listedClasses(classes []ClusterClass, kinds []string) string {
+	var named []string
+	for _, c := range classes {
+		if !slices.Contains(kinds, c.Type) {
+			continue
+		}
+		name := fmt.Sprintf("%q", c.Name)
+		if len(kinds) > 1 {
+			name = kindNames([]string{c.Type}) + " " + name
+		}
+		var notes []string
+		if c.Default {
+			notes = append(notes, "default")
+		}
+		if len(c.Serves) > 0 {
+			serves := make([]string, len(c.Serves))
+			for i, alias := range c.Serves {
+				serves[i] = fmt.Sprintf("%q", alias)
+			}
+			notes = append(notes, "serves "+strings.Join(serves, ", "))
+		}
+		if len(notes) > 0 {
+			name += " (" + strings.Join(notes, ", ") + ")"
+		}
+		named = append(named, name)
+	}
+	if len(named) == 0 {
+		return fmt.Sprintf("the Cluster Profile lists no %s class", kindNames(kinds))
+	}
+	var more string
+	if len(named) > listedClassesMax {
+		more = fmt.Sprintf(" and %d more", len(named)-listedClassesMax)
+		named = named[:listedClassesMax]
+	}
+	return fmt.Sprintf("the Cluster Profile lists these %s classes: %s%s", kindNames(kinds), strings.Join(named, ", "), more)
 }
 
 // namesClass reports whether a property names a class by its name: a string with

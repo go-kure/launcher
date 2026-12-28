@@ -312,7 +312,7 @@ The example that `init` wrote now fails, because its platform file is empty and 
 for a `public` class:
 
 ```text
-example default: failed: transforming application: lowering trait "expose" on component "hello-web" in document "hello" (kind "Application"): property "class": no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable
+example default: failed: transforming application: lowering trait "expose" on component "hello-web" in document "hello" (kind "Application"): property "class": no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable; the Cluster Profile lists no Gateway or IngressClass class
 ...
 Error: 1 of 1 examples failed
 ```

@@ -63,7 +63,7 @@ func TestMissingClassError(t *testing.T) {
 		onExpose      = `lowering trait "expose" on component "web" in document "myapp" (kind "Application"): `
 		rounds        = "\n  round 0: component/webservice@v1alpha1 \"web\" -> [web web web]"
 		noIssuer      = "no ClusterIssuer to sign the certificate: give the Cluster Profile a default cert-manager.io/v1/ClusterIssuer class under spec.classes, or write a `class` (public or internal) that one of its classes serves"
-		notPublic     = `no ClusterIssuer class of the Cluster Profile serves "public", and the default does not stand in: browsers trust a private CA only where it is installed`
+		notPublic     = `no ClusterIssuer class of the Cluster Profile serves "public", and the default does not stand in: browsers trust a private CA only where it is installed; the Cluster Profile lists these ClusterIssuer classes: "office-ca" (default)`
 		noStore       = "no ClusterSecretStore for the ExternalSecret: list the cluster's stores under spec.classes of the Cluster Profile, as entries of type external-secrets.io/v1/ClusterSecretStore"
 	)
 
