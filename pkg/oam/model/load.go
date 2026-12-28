@@ -102,8 +102,9 @@ func decodeDocument(data []byte, v any) (*yaml.Node, error) {
 }
 
 // checkEnvelope is the check after the decode that every document loader makes: the
-// apiVersion, the kind (wantKind) and the null elements of the typed lists of the document,
-// which doc is the Go type of. It runs before the rules of the document.
+// apiVersion, the kind (wantKind), the null elements of the typed lists of the document,
+// which doc is the Go type of, and the optional texts written as "". It runs before the rules of
+// the document.
 func checkEnvelope(root *yaml.Node, apiVersion, kind, wantKind string, doc reflect.Type) error {
 	if apiVersion != oam.SupportedAPIVersion {
 		return errors.Errorf("model: apiVersion %q, want %q", apiVersion, oam.SupportedAPIVersion)
@@ -112,7 +113,10 @@ func checkEnvelope(root *yaml.Node, apiVersion, kind, wantKind string, doc refle
 		return errors.Errorf("model: kind %q, want %q", kind, wantKind)
 	}
 	if len(root.Content) == 1 {
-		return refuseNullElements(root.Content[0], doc, "")
+		if err := refuseNullElements(root.Content[0], doc, ""); err != nil {
+			return err
+		}
+		return refuseEmptyText(root.Content[0])
 	}
 	return nil
 }

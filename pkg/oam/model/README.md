@@ -127,6 +127,9 @@ A null entry in a list of strings or of objects with fixed fields is refused wit
 because YAML would drop it. Examples are `types`, `locals`, `components`, `traits`, `exclusive` and the
 `keys` of an exclusive group. A list of free-form items keeps its nulls. Examples are `enum` and
 any list inside a `default` or inside the `properties` of a component or a trait.
+An optional text written as `""` is refused with its path, because it would read as left out: the
+`name` and `when` of a component, and the `when` of a trait and of a carrier trait. Write a value
+or leave the key out. A `when:` with no value, or `when: null`, is left out (go-kure/launcher#2131).
 A number, boolean or date key is the text written, in every mapping, so `1` and `01` are two
 keys, and so are `true` and `True`. `Load` refuses two keys that read as one text, such as `image`
 and `"image"`, with the line of the second and, below the top

@@ -479,6 +479,10 @@ func (l *loader) decodePackage(src packageSource) *Package {
 		l.failErr(src.path, err.Error())
 		return nil
 	}
+	if err := model.RefuseEmptyText(src.node.Content[0]); err != nil {
+		l.failErr(src.path, err.Error())
+		return nil
+	}
 	l.refuseAnnotations(src)
 	// The whole stream is decoded again, so that an error names the line of the file.
 	dec := oam.NewAuthoredDecoder(src.data)

@@ -193,7 +193,8 @@ subdomain, the namespace a DNS-1123 label. In this order:
    the other locals and the components, each after what it reads and otherwise in document order. The
    Application lists the components by `id`, those of one `forEach` in the order of the list, wherever the
    package writes them. A component
-   whose `when` is false is left out. A component that states no name takes
+   whose `when` is false is left out. A `name` or a `when` written as `""`, and the `name` of an
+   example written so, is refused when the package is loaded. A component that states no name takes
    `<name>-<id>`; each name is a DNS-1123 subdomain that no other component has. The name of a component with
    `forEach` must read the loop variable, and not a variable of the same name that a comprehension or
    `cel.bind` binds: one without it, or with no name, is refused when compiled. So is a loop variable named
