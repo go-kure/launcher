@@ -9,6 +9,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/internal/hostname"
 )
 
 // SupportedAPIVersion is the only apiVersion this package's parser and validator
@@ -587,6 +588,12 @@ func validateClusterProfile(profile *ClusterProfile) error {
 				return profileValidationError("spec.featureGates", fmt.Sprintf("spec.featureGates: unknown gate %q; known gates: %s",
 					name, strings.Join(FeatureGateNames(), ", ")))
 			}
+		}
+	}
+	// An application's hosts are built from it (`platform.fact`).
+	if facts := profile.Spec.Facts; facts != nil && facts.BaseDomain != "" {
+		if err := hostname.Check(facts.BaseDomain, false, false); err != nil {
+			return profileValidationError("spec.facts.baseDomain", "spec.facts.baseDomain: "+err.Error())
 		}
 	}
 	return validateClusterServes(profile.Spec)

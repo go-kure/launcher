@@ -165,6 +165,9 @@ Create these Secrets in namespace default before you apply (no secret store in t
   writes an `ExternalSecret` for the Secret of `hello` and tells you what to put in the store, so
   you do not create that Secret by hand.
 
+`kurel` checks the names in this file when it reads it. One that Kubernetes would refuse, such as a
+host name with upper case, stops every build, and the error says where in the file it is.
+
 ```yaml {check="snippet"}
 spec:
   classes:

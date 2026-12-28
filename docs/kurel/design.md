@@ -1128,6 +1128,14 @@ entry; one list can hold a StorageClass `standard` and an IngressClass `standard
 | `default: true` | The class used where a package writes no class, and where an alias falls back (table below). At most one per set of types that one class property accepts (§6.3). |
 | The settings of the type | Only what the type needs beside its name: a Gateway's `namespace`, `tls`, `hostnames`, `preferred` and `trafficFrom`; an IngressClass's `hostnames`, `preferred`, `trafficFrom`, `auth` (external sign-in: `url`, `signinURL`, `responseHeaders`; it works only with the ingress-nginx controller, so it needs `controller`; only `expose` with `allowedGroups` uses it) and `controller` (only `ingress-nginx`; `auth` needs it, and so does `expose` with `redirectTo` or `stripPath` on an IngressClass; without it launcher writes no HTTPS redirect annotation on an Ingress with TLS), all optional except a Gateway's `namespace` and `tls: gateway`; an issuer's `zones`; a store's `keyPattern`; a snapshot class's `copyStorageClass`. A StorageClass needs nothing: its name is the value kurel writes. |
 
+**Names are checked when the file is read** (go-kure/launcher#2131). A value that Kubernetes would
+refuse in the object it goes to is refused with its path in the file, so it does not wait for the
+first application that meets it: a class's `name` (a DNS-1123 subdomain); every `namespace` (a
+DNS-1123 label); a `hostnames` entry (`"*"`, or a subdomain, or one behind `*.`); a `zones` entry and
+`facts.baseDomain` (a subdomain, without `*.`); the keys and values of a `trafficFrom` entry's
+`podSelector.matchLabels`. An IP address is refused where a host name is meant. `keyPattern` and the
+other facts are not checked.
+
 The list has one entry per instance, with its full API kind as `type`. There is no group word of our
 own per kind of class:
 

@@ -2,6 +2,7 @@ package oam
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -9,8 +10,10 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/internal/hostname"
 )
 
 // The parts of a Cluster Profile that state what the cluster serves
@@ -134,6 +137,10 @@ func validateClusterClasses(classes []ClusterClass) error {
 		if c.Name == "" {
 			return refuse("name", "a class needs a name")
 		}
+		// An application names a class, and the name goes into the object.
+		if err := checkName(c.Name, validation.IsDNS1123Subdomain); err != nil {
+			return refuse("name", "%v", err)
+		}
 		t := slices.IndexFunc(types, func(t classType) bool { return t.kind == c.Type })
 		if t < 0 {
 			known := make([]string, len(types))
@@ -152,12 +159,33 @@ func validateClusterClasses(classes []ClusterClass) error {
 			if c.Namespace == "" {
 				return refuse("namespace", "a Gateway class needs a namespace")
 			}
+			if err := checkName(c.Namespace, validation.IsDNS1123Label); err != nil {
+				return refuse("namespace", "%v", err)
+			}
 			switch c.TLS {
 			case "gateway":
 			case "listenerSet":
 				return refuse("tls", "listenerSet is not built yet (design §14); write \"tls: gateway\"")
 			default:
 				return refuse("tls", "a Gateway class needs \"tls: gateway\", got %q", c.TLS)
+			}
+		}
+		for j, host := range c.Hostnames {
+			// "*" alone says any host; it is written into no object.
+			if host == "*" {
+				continue
+			}
+			if err := hostname.Check(host, true, false); err != nil {
+				return refuse(fmt.Sprintf("hostnames[%d]", j), "%v", err)
+			}
+		}
+		for j, zone := range c.Zones {
+			field := fmt.Sprintf("zones[%d]", j)
+			if below, ok := strings.CutPrefix(zone, "*."); ok {
+				return refuse(field, "%q: a zone holds every name below it: write %q", zone, below)
+			}
+			if err := hostname.Check(zone, false, false); err != nil {
+				return refuse(field, "%v", err)
 			}
 		}
 		if c.Preferred != "" && (!strings.HasPrefix(c.Preferred, "*.") || !slices.Contains(c.Hostnames, c.Preferred)) {
@@ -263,17 +291,48 @@ func aliasesOf(aliases []ClassAlias, kind string) string {
 	return kind + " takes the aliases " + strings.Join(names, ", ")
 }
 
+// checkName refuses a value in which problems, one of apimachinery's name rules,
+// finds a fault, with the spelling to write where only upper case is at fault.
+func checkName(value string, problems func(string) []string) error {
+	faults := problems(value)
+	if len(faults) == 0 {
+		return nil
+	}
+	if lower := strings.ToLower(value); lower != value && len(problems(lower)) == 0 {
+		return errors.Errorf("%q has upper case, which Kubernetes refuses: write %q", value, lower)
+	}
+	return errors.Errorf("%q is not a name Kubernetes takes: %s", value, strings.Join(faults, "; "))
+}
+
 // validateTrafficSources holds a source to the rule the trait setting
-// networkPolicy.trafficSources has: a namespace, and matchLabels in a
-// podSelector.
+// networkPolicy.trafficSources has, a namespace and matchLabels in a
+// podSelector, and to names and labels that Kubernetes takes.
 func validateTrafficSources(path string, sources []ClusterTrafficSource) error {
 	for i, s := range sources {
 		at := fmt.Sprintf("%s[%d]", path, i)
-		if s.Namespace == "" {
-			return profileValidationError(at+".namespace", at+".namespace: a traffic source needs a namespace")
+		refuse := func(field, format string, args ...any) error {
+			return profileValidationError(at+"."+field, at+"."+field+": "+fmt.Sprintf(format, args...))
 		}
-		if s.PodSelector != nil && s.PodSelector.MatchLabels == nil {
-			return profileValidationError(at+".podSelector", at+".podSelector: a podSelector needs matchLabels")
+		if s.Namespace == "" {
+			return refuse("namespace", "a traffic source needs a namespace")
+		}
+		if err := checkName(s.Namespace, validation.IsDNS1123Label); err != nil {
+			return refuse("namespace", "%v", err)
+		}
+		if s.PodSelector == nil {
+			continue
+		}
+		if s.PodSelector.MatchLabels == nil {
+			return refuse("podSelector", "a podSelector needs matchLabels")
+		}
+		for _, key := range slices.Sorted(maps.Keys(s.PodSelector.MatchLabels)) {
+			if faults := validation.IsQualifiedName(key); len(faults) > 0 {
+				return refuse("podSelector.matchLabels", "%q is not a label key Kubernetes takes: %s", key, strings.Join(faults, "; "))
+			}
+			value := s.PodSelector.MatchLabels[key]
+			if faults := validation.IsValidLabelValue(value); len(faults) > 0 {
+				return refuse("podSelector.matchLabels", "%q is not a label value Kubernetes takes: %s", value, strings.Join(faults, "; "))
+			}
 		}
 	}
 	return nil

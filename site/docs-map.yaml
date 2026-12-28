@@ -113,6 +113,10 @@ packages:
     readme: pkg/internal/addrcheck/README.md
     mounted: false
     reason: "Internal address check shared by the URL source fetch and the chart render."
+  - path: pkg/internal/hostname
+    readme: pkg/internal/hostname/README.md
+    mounted: false
+    reason: "Internal host name rule shared by the route traits, the platform file checks and the draft from a cluster."
   - path: pkg/internal/register
     readme: pkg/internal/register/README.md
     mounted: false

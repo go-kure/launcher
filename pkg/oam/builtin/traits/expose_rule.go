@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/internal/hostname"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/internal/ingressnginx"
 )
@@ -211,7 +212,7 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 		hosts []string
 	}{{"rules", ruleHosts(props)}, {"hostnames", hostnameList(props)}} {
 		for _, host := range written.hosts {
-			if err := checkHostName(host, true, false); err != nil {
+			if err := hostname.Check(host, true, false); err != nil {
 				_, refusal := refuseExpose(component, written.field, err.Error())
 				return oam.LoweringResult{}, refusal
 			}

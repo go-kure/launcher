@@ -429,17 +429,17 @@ metadata: {name: "2026-01-01"}
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata: {name: web, namespace: "123"}
-spec: {listeners: [{protocol: HTTP, hostname: "not a host"}]}
+spec: {listeners: [{protocol: HTTP, hostname: "null"}]}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata: {name: web, namespace: "on"}
-spec: {listeners: [{protocol: HTTP, hostname: "~"}]}
+spec: {listeners: [{protocol: HTTP, hostname: "true"}]}
 ---
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata: {name: "1e3"}
-spec: {acme: {solvers: [{selector: {dnsNames: ["", "with space"]}}]}}
+spec: {acme: {solvers: [{selector: {dnsNames: ["123", "on"]}}]}}
 ---
 apiVersion: v1
 kind: Node
@@ -501,7 +501,8 @@ spec:
       - selector: {dnsZones: [example.org], dnsNames: [App.example.org, app.example.com]}
       - selector: {dnsNames: [mail.example.com]}
 `)})
-	if len(profile.Spec.Classes) != 1 || !slices.Equal(profile.Spec.Classes[0].Zones, []string{"App.example.org", "mail.example.com"}) {
+	// Written in lower case, which names the same host; the note quotes the issuer.
+	if len(profile.Spec.Classes) != 1 || !slices.Equal(profile.Spec.Classes[0].Zones, []string{"app.example.org", "mail.example.com"}) {
 		t.Errorf("classes = %#v", profile.Spec.Classes)
 	}
 	if !noteHas(d.Notes, discover.NoteGuess, "one name only: App.example.org, mail.example.com:") {
@@ -522,13 +523,67 @@ apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata: {name: nothing}
 spec: {acme: {solvers: [{selector: {dnsZones: [example.org], dnsNames: [app.example.com, badexample.org]}}]}}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: plain}
+spec: {acme: {solvers: [{selector: {dnsZones: [example.org]}}]}}
 `)})
-	if len(profile.Spec.Classes) != 1 || !slices.Equal(profile.Spec.Classes[0].Zones, []string{"*.example.org"}) {
+	if len(profile.Spec.Classes) != 1 || profile.Spec.Classes[0].Name != "plain" {
 		t.Fatalf("classes = %#v", profile.Spec.Classes)
 	}
-	// The one class that is written is the only issuer a draft can offer.
-	if !profile.Spec.Classes[0].Default || !noteHas(d.Notes, discover.NoteSkipped, "ClusterIssuer nothing") {
+	// The one class that is written is the only issuer a draft can offer. A zone
+	// with a "*" meets no name, here as in cert-manager, so its issuer gets none.
+	if !profile.Spec.Classes[0].Default || !noteHas(d.Notes, discover.NoteSkipped, "ClusterIssuer nothing") ||
+		!noteHas(d.Notes, discover.NoteSkipped, "ClusterIssuer literal", `"*.example.org"`) {
 		t.Errorf("classes = %#v, notes = %#v", profile.Spec.Classes, d.Notes)
+	}
+}
+
+// go-kure/launcher#2131: a host name or zone of the cluster that a platform file
+// does not take is left out and noted, and a class that had some and keeps none
+// is not written, as a class with none would take every name.
+func TestFromCluster_NamesThePlatformFileRefuses(t *testing.T) {
+	d, profile, _ := draft(t, discover.Cluster{Objects: objects(t, `
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: some, namespace: gateway-system}
+spec:
+  listeners:
+    - {protocol: HTTP, hostname: 10.0.0.1}
+    - {protocol: HTTPS, hostname: "*.Example.com"}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: none, namespace: gateway-system}
+spec: {listeners: [{protocol: HTTP, hostname: 10.0.0.2}]}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: le}
+spec: {acme: {solvers: [{selector: {dnsZones: ["example.com.", "Example.com", "b_c.example.com"]}}]}}
+`)})
+	got := map[string][]string{}
+	for _, c := range profile.Spec.Classes {
+		got[c.Name] = slices.Concat(c.Hostnames, c.Zones)
+	}
+	want := map[string][]string{"some": {"*.example.com"}, "le": {"example.com"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("classes = %#v, want %#v", got, want)
+	}
+	if profile.Spec.Facts == nil || profile.Spec.Facts.BaseDomain != "example.com" {
+		t.Errorf("facts = %#v", profile.Spec.Facts)
+	}
+	for _, parts := range [][]string{
+		{"gateway-system/some", `"10.0.0.1"`},
+		{"gateway-system/none", `"10.0.0.2"`},
+		{"gateway-system/none", "no class is written"},
+		{"ClusterIssuer le", `"example.com."`},
+		{"ClusterIssuer le", `"b_c.example.com"`},
+	} {
+		if !noteHas(d.Notes, discover.NoteSkipped, parts...) {
+			t.Errorf("no skipped note holds %q: %#v", parts, d.Notes)
+		}
 	}
 }
 
