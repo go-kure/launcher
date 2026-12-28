@@ -1,6 +1,6 @@
 # `pkg/internal/hostname`
 
-The one rule for a host name that launcher writes into an object
+The rules for a host name that launcher writes into an object
 (go-kure/launcher#2131).
 
 `Check(host, wildcard, ip)` refuses a name that Kubernetes would refuse, and says
@@ -9,3 +9,9 @@ upper case (with the spelling to write), or an IP address where `ip` is false.
 
 Callers: the route traits (`pkg/oam/builtin/traits`), the checks of the platform
 file (`pkg/oam`) and the drafting of one from a cluster (`pkg/discover`).
+
+`CheckCertificate(names)` holds a certificate's `dnsNames` to the form of a DNS
+name. It is wider than `Check`, since a private CA signs upper case and `_`: it
+refuses a name written twice, an IP address, and what is no DNS name, bare or
+behind `*.`. No refusal prints the entry, which can be a URL with a password.
+Callers: the `certificate` trait and the `certificate` component.

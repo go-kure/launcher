@@ -1,6 +1,7 @@
-// Package hostname holds the one rule for a host name that launcher writes into
-// an object, so that a platform file, a route trait and a discovered draft say
-// the same of it.
+// Package hostname holds the rules for a host name that launcher writes into an
+// object. Check is the one a platform file, a route trait and a discovered draft
+// share, so that they say the same of a name; CheckCertificate is the wider one
+// for a certificate's dnsNames.
 package hostname
 
 import (

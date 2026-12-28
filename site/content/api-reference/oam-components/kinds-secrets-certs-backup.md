@@ -37,6 +37,14 @@ decoded strictly at every depth: an unknown key is refused wherever it sits
   `encodeUsagesInRequest`, `isCA`, `nameConstraints`), and what is written
   to the Secret (`secretTemplate`, `keystores`, `additionalOutputFormats`),
   with `revisionHistoryLimit`.
+- **A `dnsNames` entry that is no DNS name is refused**
+  (go-kure/launcher#2131): an IP address (write it under `ipAddresses`), a
+  name written twice, and what is no DNS name, bare or behind `*.` (a URL, a
+  path, a port, a space, a trailing dot, a letter outside ASCII). Upper case
+  and `_` pass: a private CA signs them, a public issuer lowercases the first
+  and refuses the second. The refusal names the entry by its index and does not
+  print it, since a pasted URL can carry a password. The `certificate` trait
+  holds its `dnsNames` to the same rule.
 - **An ML-DSA private key** (`privateKey.algorithm: MLDSA`, cert-manager
   v1.22.0 or later) is behind cert-manager's `MLDSAPrivateKeys` feature gate,
   alpha and off by default, in the webhook and in the controller. With it off
@@ -213,8 +221,9 @@ capability; the kind of the same name does not read it.
   beside an authored `password` is not one); a certificate that names no
   subject and no alternative name; `subject` or `commonName` beside
   `literalSubject`.
-  Launcher repeats none of them, so an `issuer` with no property builds,
-  and is refused at apply where the webhook runs.
+  Launcher repeats none of these, so an `issuer` with no property builds,
+  and is refused at apply where the webhook runs. It does repeat the
+  webhook's refusal of a `dnsNames` entry written twice (above).
 
 **Policy.**
 - **An issuer's ACME HTTP01 solver pod is held to the cpu and memory
