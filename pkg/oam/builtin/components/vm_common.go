@@ -119,6 +119,12 @@ func vmSchema(kind string, spec reflect.Type, notes map[string]string) map[strin
 		out[name] = s
 		return nil
 	})
+	eachJSONField(spec, func(owner reflect.Type, name string, _ reflect.StructField) {
+		if node, ok := out[name]; ok && refusedEmpty(owner, name) {
+			node.Enum = slices.DeleteFunc(node.Enum, isEmptyString)
+			out[name] = node
+		}
+	})
 	return withTypedEnums(spec, out)
 }
 

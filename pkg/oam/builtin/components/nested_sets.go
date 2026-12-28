@@ -365,7 +365,8 @@ func withFieldEnums(node oam.PropertySchema, typ reflect.Type) oam.PropertySchem
 
 // fieldSet is the fixed set of the field name of the struct type owner, whose
 // values are of the type ft, or nil: the field's own, else its type's, else, for
-// a core/v1 type, the one a pod's schema holds for it (apiFieldEnums).
+// a core/v1 type, the one a pod's schema holds for it (apiFieldEnums). It holds
+// no "" the API server would refuse there (refusedEmpty).
 func fieldSet(owner reflect.Type, name string, ft reflect.Type) []any {
 	set := fieldSets[owner][name]
 	if set == nil {
@@ -374,8 +375,14 @@ func fieldSet(owner reflect.Type, name string, ft reflect.Type) []any {
 	if set == nil && owner.PkgPath() == reflect.TypeFor[corev1.Container]().PkgPath() {
 		set = apiFieldEnums[owner.Name()+"."+name]
 	}
-	return slices.Clone(set) // a table's slice is not a caller's to write
+	set = slices.Clone(set) // a table's slice is not a caller's to write
+	if refusedEmpty(owner, name) {
+		set = slices.DeleteFunc(set, isEmptyString)
+	}
+	return set
 }
+
+func isEmptyString(v any) bool { return v == "" }
 
 // eachJSONField calls visit for each field of the struct type t that has a json
 // name, those of an embedded struct among them, with the struct that declares it.

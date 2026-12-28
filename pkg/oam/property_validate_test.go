@@ -265,6 +265,34 @@ func TestValidateProperties_UntypedSchemaChecksEnumOnly(t *testing.T) {
 	}
 }
 
+// A refused "" says the key can be left out only where it is a key that can: an
+// entry of a list cannot be left out by itself (go-kure/launcher#2131).
+func TestValidateProperties_EmptyStringHint(t *testing.T) {
+	set := PropertySchema{Type: PropertyTypeString, Enum: []any{"a"}}
+	schema := map[string]PropertySchema{
+		"optional": set,
+		"required": {Type: PropertyTypeString, Enum: []any{"a"}, Required: true},
+		"list":     {Type: PropertyTypeArray, Items: &set},
+		"open":     {Type: PropertyTypeObject, AdditionalPropertiesSchema: &set},
+	}
+	const refusal, hint = `value "" not in allowed set [a]`, "; where the property is optional, leave it out"
+	for name, tc := range map[string]struct {
+		props map[string]any
+		want  string
+	}{
+		"an optional key": {map[string]any{"optional": "", "required": "a"}, "properties.optional: " + refusal + hint},
+		"a required key":  {map[string]any{"required": ""}, "properties.required: " + refusal},
+		"a list entry":    {map[string]any{"required": "a", "list": []any{""}}, "properties.list[0]: " + refusal},
+		// A key of an open object can be left out, whatever it is spelled like.
+		"a map key": {map[string]any{"required": "a", "open": map[string]any{"item[0]": ""}}, "item[0]: " + refusal + hint},
+	} {
+		err := validateProperties(schema, tc.props, "properties")
+		if err == nil || !strings.HasSuffix(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want it to end %q", name, err, tc.want)
+		}
+	}
+}
+
 // TestValidateProperties_DeterministicMessage proves the reported problem does not
 // depend on Go's map iteration order: two required fields are missing and the same
 // one is always named.

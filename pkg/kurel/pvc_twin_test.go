@@ -455,9 +455,9 @@ func TestPVCTwin_SameRefusalsBothWays(t *testing.T) {
 		{name: "invalid storage class", props: map[string]any{"size": "1Gi", "storageClassName": "Fast_SSD"}, want: "storageClassName: invalid storageClass", kindOnly: true},
 		{name: "non-array access modes", props: map[string]any{"size": "1Gi", "accessModes": "ReadWriteOnce"}, want: "properties.accessModes: expected array"},
 		{name: "empty access modes", props: map[string]any{"size": "1Gi", "accessModes": []any{}}, want: "accessModes: at least one access mode is required"},
-		{name: "empty access mode element", props: map[string]any{"size": "1Gi", "accessModes": []any{""}}, want: "properties.accessModes[0]: value  not in allowed set"},
+		{name: "empty access mode element", props: map[string]any{"size": "1Gi", "accessModes": []any{""}}, want: `properties.accessModes[0]: value "" not in allowed set`},
 		{name: "read write once pod combined", props: map[string]any{"size": "1Gi", "accessModes": []any{"ReadWriteOncePod", "ReadOnlyMany"}}, want: "cannot be combined with other access modes"},
-		{name: "empty volume mode", props: map[string]any{"size": "1Gi", "volumeMode": ""}, want: "properties.volumeMode: value  not in allowed set"},
+		{name: "empty volume mode", props: map[string]any{"size": "1Gi", "volumeMode": ""}, want: `properties.volumeMode: value "" not in allowed set`},
 		{name: "unknown volume mode", props: map[string]any{"size": "1Gi", "volumeMode": "Raw"}, want: "properties.volumeMode: value Raw not in allowed set"},
 		{
 			name: "data source", props: map[string]any{"size": "1Gi", "dataSource": map[string]any{"kind": "PersistentVolumeClaim", "name": "golden"}},

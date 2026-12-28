@@ -134,9 +134,10 @@ func TestCiliumPolicySchemas_StillTake(t *testing.T) {
 	}
 }
 
-// Every published set of a rule but the operator's takes "", as the strict
-// decode does. An empty operator built before, and the schema check refuses it.
-// Each row's listed value builds first, so a refusal of "" is of "".
+// A published set of a rule takes "", as the strict decode does, where the
+// object leaves it out. Where the object would carry it to the CRD's set, which
+// lacks it, the schema check refuses it. Each row's listed value builds first,
+// so a refusal of "" is of "".
 func TestCiliumPolicySchemas_EmptyString(t *testing.T) {
 	for name, tc := range map[string]struct {
 		rule    func(value string) map[string]any
@@ -153,7 +154,7 @@ func TestCiliumPolicySchemas_EmptyString(t *testing.T) {
 			func(v string) map[string]any {
 				return ingressOf(map[string]any{"authentication": map[string]any{"mode": v}})
 			},
-			"required", false,
+			"required", true,
 		},
 		"an ICMP family": {
 			func(v string) map[string]any {
@@ -163,7 +164,7 @@ func TestCiliumPolicySchemas_EmptyString(t *testing.T) {
 		},
 		"an entity": {
 			func(v string) map[string]any { return ingressOf(map[string]any{"fromEntities": []any{v}}) },
-			"world", false,
+			"world", true,
 		},
 		"a protocol": {
 			func(v string) map[string]any {
@@ -175,7 +176,7 @@ func TestCiliumPolicySchemas_EmptyString(t *testing.T) {
 			func(v string) map[string]any {
 				return portsOf(map[string]any{"listener": map[string]any{"name": "l", "envoyConfig": map[string]any{"kind": v, "name": "c"}}})
 			},
-			"CiliumEnvoyConfig", false,
+			"CiliumEnvoyConfig", true,
 		},
 		"a header mismatch": {
 			func(v string) map[string]any {
@@ -237,8 +238,10 @@ func TestCiliumPolicySchemas_EndpointSelector(t *testing.T) {
 	}
 }
 
-// Every published set of a rule takes "" but a match expression's operator,
-// under spec and specs and in every selector.
+// Every published set of a rule takes "" under spec and specs, but a match
+// expression's operator, in every selector, and the three the object would carry
+// it from to a CRD set without it: an authentication mode, an entity and an
+// Envoy configuration's kind.
 func TestCiliumPolicySchemas_SetsAndTheEmptyString(t *testing.T) {
 	for kind, h := range policyKinds {
 		var fields []enumField
@@ -247,8 +250,10 @@ func TestCiliumPolicySchemas_SetsAndTheEmptyString(t *testing.T) {
 		for _, f := range fields {
 			path := strings.Join(f.path, ".")
 			seen[path] = true
-			operator := f.path[len(f.path)-1] == "operator"
-			if takes := slices.Contains(f.enum, any("")); takes == operator {
+			leaf := f.path[len(f.path)-1]
+			refused := leaf == "operator" || leaf == "fromEntities" || leaf == "toEntities" ||
+				strings.HasSuffix(path, "authentication.mode") || strings.HasSuffix(path, "envoyConfig.kind")
+			if takes := slices.Contains(f.enum, any("")); takes == refused {
 				t.Errorf(`%s %s: the set %q takes "": %v`, kind, path, f.enum, takes)
 			}
 		}

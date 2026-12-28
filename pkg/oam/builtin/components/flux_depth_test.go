@@ -729,7 +729,7 @@ func TestDepth_Refused(t *testing.T) {
 		{"externalsecret", nil, "target/template/engineVersion", "v1", "target.template.engineVersion: value v1 not in allowed set"},
 		// The object would leave an authored "" out and the API server apply its
 		// default, so the handler refuses it, and the schema does too.
-		{"externalsecret", nil, "target/template/engineVersion", "", "target.template.engineVersion: value  not in allowed set"},
+		{"externalsecret", nil, "target/template/engineVersion", "", `target.template.engineVersion: value "" not in allowed set`},
 		{"externalsecret", nil, "refreshPolicy", "Never", "refreshPolicy: value Never not in allowed set"},
 		{"externalsecret", nil, "target/creationPolicy", "Adopt", "target.creationPolicy: value Adopt not in allowed set"},
 		{"externalsecret", nil, "dataFrom", []any{map[string]any{"sourceRef": map[string]any{"generatorRef": map[string]any{"kind": "Deployment", "name": "g"}}}}, "dataFrom[0].sourceRef.generatorRef.kind: value Deployment not in allowed set"},

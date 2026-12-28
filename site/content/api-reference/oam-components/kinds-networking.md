@@ -324,9 +324,11 @@ match expression, an `authentication`'s `mode`, an ICMP field's `family`, an
 entry of `fromEntities` and `toEntities`, a port's `protocol`, the `kind` of a
 listener's `envoyConfig` and a header match's `mismatch`. Cilium reads a
 `protocol` in any case and the CRD takes the upper case only, so `tcp`, which
-built before, is refused; so is an empty `operator`. An empty string passes the
-schema check in each of the other sets, as the strict decode takes it: where the
-object is written with one the CRD does not list, the API server refuses it.
+built before, is refused. So is an empty string as an `operator`, an
+`authentication`'s `mode`, an entry of `fromEntities` or `toEntities` and an
+`envoyConfig`'s `kind`: the object would carry it to a set that lacks it
+(go-kure/launcher#2131). In the other sets an empty string passes the schema
+check, as the strict decode takes it, and the object leaves it out.
 
 **Required.** Inside a rule the CRD requires 59 fields that the Cilium type
 writes whether or not they were authored, so that the object would not show the
@@ -355,10 +357,10 @@ expressions as well, and so does the list: an incomplete one is refused by this
 rule, a complete one by the rule below, in Validation (a rule with a
 `nodeSelector`). A rule label without its `key` is
 refused earlier, by Cilium's own decoding. An authored empty value in a
-required field is the API server's to refuse, but for two: a match expression's
-`operator`, which the schema check refuses (Fixed sets, above), and the `key` of
-a rule label in its object form, which the decoding refuses. A string label such
-as `"k8s:=value"` is taken with an empty key.
+required field is the API server's to refuse, but for two cases: a fixed set
+that refuses it at the schema check (Fixed sets, above), and the `key` of a rule
+label in its object form, which the decoding refuses. A string label such as
+`"k8s:=value"` is taken with an empty key.
 
 **The list is kept by hand, not generated**, as the
 `cilium-clusterwidenetworkpolicy` kind's is, while the other Cilium kinds' lists
@@ -752,16 +754,16 @@ reworded. **Checked:**
 **Fixed sets.** The schema check refuses a value outside the set the CRD gives a
 field, at any depth: `afi`, `safi`, a service address type, a well-known
 community, an `autoDiscovery`'s `mode`, the `addressFamily` of a
-`defaultGateway`, and a match expression's `operator`. An empty string passes
-the schema check wherever the build takes it, though the CRD's set does not
-hold it, except as an `operator`: that one built before and is now refused, as
-the API server refuses it.
+`defaultGateway`, and a match expression's `operator`. None of these sets takes
+an empty string: the object would carry it, and the API server refuses it
+(go-kure/launcher#2131).
 
 **Not checked**, and the API server's to refuse:
 - an authored empty value in a required field (`bgpInstances: []`, an instance's
   `name: ""`). It is a value. An advertisement's `interface.name` and
-  `service.addresses` are the exception: the type leaves an empty one out. A match expression's empty
-  `operator` is refused by the schema check;
+  `service.addresses` are the exception: the type leaves an empty one out. An
+  empty value of a field with a fixed set (Fixed sets, above) is refused by the
+  schema check;
 - every other value rule of the API: the ranges of
   an ASN, a port, a timer, an aggregation length and `ebgpMultihop`, the forms
   of an address, a router ID and a community, the number of instances (one to
@@ -915,10 +917,10 @@ that is added or reworded.
 **Fixed sets.** The schema check refuses a value outside the set the CRD gives a
 field, at any depth: `allowFirstLastIPs`, the `protocol` of a redirect policy's
 port (`TCP` or `UDP`, in that spelling) and a match expression's `operator`,
-which a `cilium-nodeconfig`'s CRD gives no set. An empty string passes the
-schema check wherever the build takes it, though the CRD's set does not hold it,
-except as an `operator`: that one built before and is now refused, as the API
-server refuses it.
+which a `cilium-nodeconfig`'s CRD gives no set. An empty string is refused as a
+`protocol` and as an `operator`: the object would carry it, and the API server
+refuses it (go-kure/launcher#2131). `allowFirstLastIPs` takes it, and the object
+leaves it out.
 
 **Not checked**, and the API server's to refuse:
 - a gateway's `egressIP` being an IP address, the CRD's rule on
@@ -932,8 +934,9 @@ server refuses it.
 - what a `cilium-nodeconfig`'s `defaults` means: any key is taken, a key Cilium
   does not know included, and a value is held to being a string and no more;
 - an authored empty value in a required field (`selectors: []`, a `serviceName:
-  ""`). It is a value. A match expression's empty `operator` is refused by the schema check, except
-  on a `cilium-nodeconfig`;
+  ""`). It is a value. An empty redirect port `protocol` is refused by the schema
+  check, and so is a match expression's empty `operator`, except on a
+  `cilium-nodeconfig`;
 - every other value rule of the API: the forms of a CIDR, an address, a port and
   a port name, and the number of `egressGateways` (at most 64);
 - what Cilium itself decides of an object the API server has admitted: a
@@ -1070,9 +1073,10 @@ A null entry of `specs` is refused by its path.
   `dns`.
 - the value rules the schema does not publish: patterns, ranges, lengths and
   formats (a port, a CIDR), and an authored empty value in a required field,
-  apart from a match expression's `operator`, which the schema check refuses,
-  and the `key` of a rule label in its object form, which Cilium's decoding
-  refuses;
+  apart from a fixed set that refuses it at the schema check (a match
+  expression's `operator`, an `authentication`'s `mode`, an `envoyConfig`'s
+  `kind`), and the `key` of a rule label in its object form, which Cilium's
+  decoding refuses;
 - what Cilium's own reader refuses of an object the API server has admitted
   (which peers may be combined, a port's range). The `cilium-networkpolicy`
   kind leaves these too;
@@ -1155,7 +1159,9 @@ listener, a certificate reference, a validation).
 it was authored, so that the object would not show the omission: the rule every
 kind follows (see the Prometheus operator's kinds). Each must be authored
 (`gatewayClassName: required (…)`, `listeners[1].port: required (…)`); an
-authored empty value is a value, and the API server's to refuse.
+authored empty value is a value: the schema check refuses it where the field's
+fixed set lacks it (a listener filter's `type`), and otherwise it is the API
+server's to refuse.
 - A `gatewayclass`: `controllerName`.
 - A `gateway`: `gatewayClassName` and `listeners`, and of each listener its
   `name`, `port` and `protocol`. Of a Gateway-wide `tls.frontend` that is

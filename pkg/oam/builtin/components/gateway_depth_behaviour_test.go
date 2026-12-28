@@ -66,7 +66,7 @@ func TestGatewayDepth_Documents(t *testing.T) {
 	}{
 		{name: "a valid route", kind: "httproute", props: depthRoute(nil, nil, nil)},
 		{name: "a value outside a set", kind: "httproute", props: depthRoute(map[string]any{"type": "Foo"}, nil, nil), check: "rules[0].matches[0].path.type"},
-		{name: "an empty value of a set", kind: "httproute", props: depthRoute(map[string]any{"type": ""}, nil, nil)},
+		{name: "an empty value of a set", kind: "httproute", props: depthRoute(map[string]any{"type": ""}, nil, nil), check: `rules[0].matches[0].path.type: value "" not in allowed set`},
 		{name: "an empty value the kind refuses", kind: "gateway", props: depthGateway(""), check: "tls.frontend.default.validation.mode"},
 		{name: "a value of that set", kind: "gateway", props: depthGateway("AllowInsecureFallback")},
 		// The CRDs put no set on a namespace selector's operator, and a listener's

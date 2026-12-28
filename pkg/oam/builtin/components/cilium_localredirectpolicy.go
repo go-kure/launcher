@@ -57,7 +57,7 @@ func (h *CiliumLocalRedirectPolicyHandler) declaredSchema() map[string]oam.Prope
 					Items: &oam.PropertySchema{
 						Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "One port of the pods.",
 						Properties: map[string]oam.PropertySchema{
-							"protocol": withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "The protocol of the port."}, orEmpty(ciliumRedirectProtocols)...),
+							"protocol": withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "The protocol of the port."}, ciliumRedirectProtocols...),
 						},
 					},
 				},

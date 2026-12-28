@@ -1036,7 +1036,11 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (_ any
 			if schema.Items == nil {
 				continue
 			}
-			normalized, err := validatePropertyValue(*schema.Items, item, elemPath)
+			// An entry cannot be left out by itself, so it is validated as
+			// required: no refusal of one says that it can.
+			entry := *schema.Items
+			entry.Required = true
+			normalized, err := validatePropertyValue(entry, item, elemPath)
 			if err != nil {
 				return value, err
 			}
@@ -1128,7 +1132,14 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (_ any
 			}
 		}
 		if !enumContainsValue(schema.Enum, value) {
-			return value, propertyErrorf(PropertyErrorEnum, path, "value %v not in allowed set %v", shownEnumValue(value), schema.Enum)
+			shown, hint := shownEnumValue(value), ""
+			if shown == "" {
+				shown = `""`
+				if !schema.Required {
+					hint = "; where the property is optional, leave it out"
+				}
+			}
+			return value, propertyErrorf(PropertyErrorEnum, path, "value %v not in allowed set %v%s", shown, schema.Enum, hint)
 		}
 	}
 	return value, nil

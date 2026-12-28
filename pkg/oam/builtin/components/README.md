@@ -1384,7 +1384,8 @@ Opening lines of an entry:
   (`driftDetection.ignore`, a rule's `paths`, `test.filters`), and so is a value outside a
   field's fixed set, among them `install.strategy.name` and `upgrade.strategy.name`
   (`RemediateOnFailure`, `RetryOnFailure`) and `upgrade.remediation.strategy` (`rollback`,
-  `uninstall`); `""` stays accepted.
+  `uninstall`). An authored `""` is refused on those three, since the object would carry it and
+  the CRD's set lacks it (go-kure/launcher#2131), and stays accepted where the object leaves it out.
   **Reserved metadata keys (go-kure/launcher#1857):** under `delivery: flux`, `helm` holds
   every map key of its own `values` and `secretValues` to `TransformContext.ReservedMetadataKeys`
   when lowered (`LoweringContext.CheckHelmValues`), in every `valuesMode`, except the keys of a

@@ -109,7 +109,7 @@ func (h *FluxcdKustomizationHandler) declaredSchema() map[string]oam.PropertySch
 		"timeout":                 str("Kustomization spec.timeout for build, apply and health checks, as a Flux duration: unsigned, units ms, s, m, h; 0s or at least 1ms."),
 		"force":                   boolean("Kustomization spec.force: recreate an object when a patch fails on an immutable field."),
 		"wait":                    boolean("Kustomization spec.wait: wait for every applied object to become ready. healthChecks are ignored when true."),
-		"buildMetadata":           withEnum(strs("Kustomization spec.buildMetadata: kustomize build metadata to add to the built objects.", "originAnnotations or transformerAnnotations."), orEmpty(buildMetadataSet)...),
+		"buildMetadata":           withEnum(strs("Kustomization spec.buildMetadata: kustomize build metadata to add to the built objects.", "originAnnotations or transformerAnnotations."), buildMetadataSet...),
 		"components":              strs("Kustomization spec.components: relative paths of kustomize Components.", "One path."),
 		"ignoreMissingComponents": boolean("Kustomization spec.ignoreMissingComponents: skip components paths missing from the source."),
 		"healthCheckExprs":        objects("Kustomization spec.healthCheckExprs: custom CEL health checks.", "One custom health check."),

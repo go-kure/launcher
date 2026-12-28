@@ -345,9 +345,10 @@ outside a set is refused by the schema check (see
 
 **Required** follows the rule of the Prometheus operator's kinds: a
 field the API requires that the Go type writes whether or not it was
-authored. Each must be authored; an authored empty value is a value, and the
-API server's to refuse. A required field under a parent the author left out
-is not asked for: the list follows what was authored.
+authored. Each must be authored; an authored empty value is a value: the schema
+check refuses it where the field's fixed set lacks it (a CA provider's `type`),
+and otherwise it is the API server's to refuse. A required field under a parent
+the author left out is not asked for: the list follows what was authored.
 - **A store's `provider`, and inside the provider that is authored
   everything the API requires of it.** The list is not written by hand: it
   is generated from the types of the linked module

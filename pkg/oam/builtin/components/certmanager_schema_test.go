@@ -158,7 +158,7 @@ func TestCertManagerSchemas_HandSetValuesStillBuild(t *testing.T) {
 			map[string]any{"privateKey": map[string]any{"rotationPolicy": "Never"}},
 		},
 		"an output format": {
-			spec["additionalOutputFormats"].Items.Properties["type"], []any{"CombinedPEM", "DER", ""},
+			spec["additionalOutputFormats"].Items.Properties["type"], []any{"CombinedPEM", "DER"},
 			map[string]any{"additionalOutputFormats": []any{map[string]any{"type": "CombinedPEM"}}},
 		},
 		"a renewal policy": {

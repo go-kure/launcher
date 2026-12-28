@@ -139,8 +139,8 @@ func TestHelmActionSchema_FixedSets(t *testing.T) {
 	}
 }
 
-// The strategy fields take only the values the CRD takes, and "", which is what
-// an unset field reads as. Before they were declared, any string built.
+// The strategy fields take only the values the CRD takes. An authored "" is
+// refused too: the object would carry it, and the CRD's set lacks it.
 func TestHelmActionSchema_StrategySets(t *testing.T) {
 	paths := map[string]struct {
 		member string
@@ -158,13 +158,13 @@ func TestHelmActionSchema_StrategySets(t *testing.T) {
 	}
 	for path, c := range paths {
 		for _, kind := range []string{"helm", "helmrelease"} {
-			if _, err := validateAction(kind, c.extra("bogus")); err == nil || !strings.Contains(err.Error(), path) {
-				t.Errorf("%s: %s: bogus: error = %v, want a refusal naming the field", kind, path, err)
-			}
-			for _, v := range []string{c.member, ""} {
-				if _, err := validateAction(kind, c.extra(v)); err != nil {
-					t.Errorf("%s: %s: %q refused: %v", kind, path, v, err)
+			for _, v := range []string{"bogus", ""} {
+				if _, err := validateAction(kind, c.extra(v)); err == nil || !strings.Contains(err.Error(), path) {
+					t.Errorf("%s: %s: %q: error = %v, want a refusal naming the field", kind, path, v, err)
 				}
+			}
+			if _, err := validateAction(kind, c.extra(c.member)); err != nil {
+				t.Errorf("%s: %s: %q refused: %v", kind, path, c.member, err)
 			}
 		}
 	}
