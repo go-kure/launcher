@@ -229,11 +229,15 @@ func TestRawHostAccess_PartSpecs(t *testing.T) {
 			}
 		})
 	}
-	// A component's check that does not finish refuses the object.
+	// A component's check that does not finish refuses the object, and one
+	// access allowed does not allow another.
 	for _, route := range rawRoutes {
 		spec := map[string]any{"zones": []any{map[string]any{"name": "EAST"}}}
 		_, err := route.build(t, rawObject(rawVMv1alpha1, "VMDistributed", spec), &oam.NoopPolicy{})
 		rcWantClass(t, err, oam.RefusalUnreadableObject)
+		host := rawObject(rawVMv1beta1, "VMAgent", map[string]any{"hostNetwork": true})
+		_, err = route.build(t, host, rawHostOnly{&oam.NoopPolicy{}, "hostPath"})
+		rcWantClass(t, err, oam.RefusalHostNamespace)
 	}
 }
 

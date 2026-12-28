@@ -319,7 +319,8 @@ These lines hold what the build itself reads, not everything that runs on the cl
   `VMAgent` or an `Alertmanager`, is refused for the host access that component refuses. Any
   other custom resource is not read for it, and neither is one written in another API version
   than its component reads. Written under `manifests` or `passthrough`, such an object builds
-  only where `apis` serves it, which an entry for its kind, its version or its group does.
+  only where the file serves its API: by an `apis` entry for its kind, its version or its group,
+  or by a class of the same group and version.
 - A chart that Flux renders on the cluster is not rendered by the build.
 - A claim that already exists can be backed by a directory of the node.
 - A CSI or FlexVolume volume is not judged: only its driver says what it reaches on the node.
