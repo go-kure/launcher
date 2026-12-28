@@ -43,7 +43,8 @@ and encodes the objects as YAML. The errors name a Component Kind, a Trait Kind 
 
 `Load` reads a kurel package from a file system, in any file layout. `LoadDocuments` reads one stored as YAML
 documents, with its data files inline. Both give the same `*Package`. `kurel build` and `kurel validate` use
-`Load`.
+`Load`. `InlineFile` decodes through `go.yaml.in/yaml/v3`, so a caller that decodes one itself uses
+that module.
 
 ```go
 pkg, err := kurel.Load(ctx, os.DirFS("./hello"))

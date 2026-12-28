@@ -16,3 +16,5 @@ an error quotes that name.
 A document that names a type launcher ships (go-kure/launcher#1735) is refused by both.
 A name a built-in holds, and one name declared twice, are refused by the registration
 of the library. A refusal can leave `t` with the documents before it registered.
+
+The kind of a document is read from its node tree (`go.yaml.in/yaml/v3`), before any decode.

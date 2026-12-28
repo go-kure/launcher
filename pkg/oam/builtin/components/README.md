@@ -1375,6 +1375,9 @@ Opening lines of an entry:
   `delivery: template` only, see below),
   and the HelmRelease keys `interval`, `releaseName`,
   `targetNamespace`, `driftDetection`, `install`, `upgrade`, `valuesFrom`.
+  **Values text:** `go.yaml.in/yaml/v3` writes the text of the values ConfigMap and Secret. A text
+  that starts with a line break can be written as a block (`|2-`), and the name of the object is
+  computed from the written text.
   **Action fields (go-kure/launcher#1992):** `helm` and `helmrelease` declare the fields of
   `driftDetection`, `install` and `upgrade` in their property schema, and `helmrelease` those of
   `test`, `rollback` and `uninstall` too: names and types derived from the Flux types, descriptions
