@@ -26,7 +26,10 @@ a map key. A map key that is a number or a boolean is its text as written, so `0
 Number and boolean values keep their type. A map key is written as plain or quoted text: a key that
 is an alias, that has an anchor or that has a tag is refused, and so are two keys that become one
 text, each with its line. In a mapping that a `<<` merges, a null key and a quoted `"<<"` key are
-refused, because the decode can drop them. A caller that reads a document of its own uses `DecodeAuthored`,
+refused, because the decode can drop them. A key that is a list or a map, in a mapping that has a
+`<<` or that one merges, is refused too: the YAML library panics on it. `ReadAuthored` takes a node
+tree and does not check this: its caller refuses a list or map key beside a merge key before it
+decodes. A caller that reads a document of its own uses `DecodeAuthored`,
 `NewAuthoredDecoder` or `ReadAuthored`.
 
 Standalone parsing validates each trait's `type` against this package's own allowlist
