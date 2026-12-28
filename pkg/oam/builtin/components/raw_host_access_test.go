@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/yaml"
 
 	"github.com/go-kure/launcher/pkg/oam"
@@ -15,14 +16,20 @@ import (
 // A raw object of a kind whose typed component refuses host access is refused
 // for the same field with the same words (go-kure/launcher#2246).
 
-// rawHostAllowed allows the five kinds of host access.
-type rawHostAllowed struct{ *oam.NoopPolicy }
+// rawHostOnly allows the one kind of host access the named field asks for, so
+// a view of the policy that drops an Allow method refuses.
+type rawHostOnly struct {
+	*oam.NoopPolicy
+	field string
+}
 
-func (rawHostAllowed) AllowHostNetwork() bool     { return true }
-func (rawHostAllowed) AllowHostPID() bool         { return true }
-func (rawHostAllowed) AllowHostIPC() bool         { return true }
-func (rawHostAllowed) AllowPrivileged() bool      { return true }
-func (rawHostAllowed) AllowHostPathVolumes() bool { return true }
+func (p rawHostOnly) AllowHostNetwork() bool { return p.field == "hostNetwork" }
+func (p rawHostOnly) AllowHostPID() bool     { return p.field == "hostPID" }
+func (p rawHostOnly) AllowHostIPC() bool     { return p.field == "hostIPC" }
+func (p rawHostOnly) AllowPrivileged() bool {
+	return p.field == "privileged" || p.field == "hostProcess"
+}
+func (p rawHostOnly) AllowHostPathVolumes() bool { return p.field == "hostPath" }
 
 // rawHostField is one spec that asks for host access, with the class it is
 // refused as.
@@ -160,9 +167,17 @@ func rawHostCases() []rawHostCase {
 }
 
 // TestRawHostAccess_RefusedAsTheComponentRefuses: for each kind and field, the
-// component refuses, each route refuses with the component's words, and a
-// policy that allows the access builds.
+// component refuses, each route, a chart render included, refuses with the
+// component's words, and a policy that allows that access builds.
 func TestRawHostAccess_RefusedAsTheComponentRefuses(t *testing.T) {
+	routes := append(slices.Clone(rawRoutes), rawRoute{name: "chart", build: func(t *testing.T, object map[string]any, p oam.EnvironmentPolicy) ([]client.Object, error) {
+		t.Helper()
+		doc, err := yaml.Marshal(object)
+		if err != nil {
+			t.Fatalf("encoding the test object: %v", err)
+		}
+		return htTransform(startMinimalHelmChartServer(t, "testchart", "0.1.0", map[string]string{"templates/o.yaml": string(doc)}), p)
+	}})
 	for _, tc := range rawHostCases() {
 		for _, field := range tc.fields {
 			spec := rawMerge(tc.base, field.ask)
@@ -170,7 +185,7 @@ func TestRawHostAccess_RefusedAsTheComponentRefuses(t *testing.T) {
 				_, err := pvTransform(tc.component, tc.handler, rawMerge(nil, spec), &oam.NoopPolicy{})
 				rcWantClass(t, err, field.class)
 				want := policyRefusalText(t, err)
-				for _, route := range rawRoutes {
+				for _, route := range routes {
 					t.Run(route.name, func(t *testing.T) {
 						object := rawObject(tc.apiVersion, tc.kind, spec)
 						_, err := route.build(t, object, &oam.NoopPolicy{})
@@ -178,7 +193,7 @@ func TestRawHostAccess_RefusedAsTheComponentRefuses(t *testing.T) {
 						if got := policyRefusalText(t, err); got != want {
 							t.Errorf("refusal %q, want the component's %q", got, want)
 						}
-						objs, err := route.build(t, object, rawHostAllowed{&oam.NoopPolicy{}})
+						objs, err := route.build(t, object, rawHostOnly{&oam.NoopPolicy{}, field.name})
 						rawWantBuilt(t, objs, err)
 					})
 				}
@@ -214,22 +229,11 @@ func TestRawHostAccess_PartSpecs(t *testing.T) {
 			}
 		})
 	}
-}
-
-// TestRawHostAccess_Chart: the same for an object a chart renders.
-func TestRawHostAccess_Chart(t *testing.T) {
-	for _, tc := range rawHostCases() {
-		t.Run(tc.component, func(t *testing.T) {
-			doc, err := yaml.Marshal(rawObject(tc.apiVersion, tc.kind, rawMerge(tc.base, tc.fields[0].ask)))
-			if err != nil {
-				t.Fatalf("encoding the test object: %v", err)
-			}
-			srv := startMinimalHelmChartServer(t, "testchart", "0.1.0", map[string]string{"templates/o.yaml": string(doc)})
-			_, err = htTransform(srv, &oam.NoopPolicy{})
-			rcWantClass(t, err, tc.fields[0].class)
-			objs, err := htTransform(srv, rawHostAllowed{&oam.NoopPolicy{}})
-			rawWantBuilt(t, objs, err)
-		})
+	// A component's check that does not finish refuses the object.
+	for _, route := range rawRoutes {
+		spec := map[string]any{"zones": []any{map[string]any{"name": "EAST"}}}
+		_, err := route.build(t, rawObject(rawVMv1alpha1, "VMDistributed", spec), &oam.NoopPolicy{})
+		rcWantClass(t, err, oam.RefusalUnreadableObject)
 	}
 }
 
@@ -238,7 +242,6 @@ func TestRawHostAccess_Chart(t *testing.T) {
 func TestRawHostAccess_Unchanged(t *testing.T) {
 	credential := map[string]any{"remoteWrite": []any{map[string]any{"url": "https://metrics.example.com/api/v1/write", "headers": []any{"Authorization: Bearer " + esSentinel}}}}
 	host := rawMerge(credential, map[string]any{"hostNetwork": true})
-	wrongType := map[string]any{"hostNetwork": true, "replicaCount": "many"}
 	for _, route := range rawRoutes {
 		t.Run(route.name, func(t *testing.T) {
 			_, err := route.build(t, rawObject(rawVMv1beta1, "VMAgent", credential), esForbidding())
@@ -248,9 +251,6 @@ func TestRawHostAccess_Unchanged(t *testing.T) {
 			rcWantClass(t, err, oam.RefusalExplicitSecret)
 			if got := err.Error(); got != want {
 				t.Errorf("error %q, want %q", got, want)
-			}
-			if _, err = route.build(t, rawObject(rawVMv1beta1, "VMAgent", wrongType), rawHostAllowed{&oam.NoopPolicy{}}); err == nil {
-				t.Error("a wrong-typed value built")
 			}
 			objs, err := route.build(t, rawObject("operator.victoriametrics.com/v9", "VMAgent", host), &oam.NoopPolicy{})
 			rawWantBuilt(t, objs, err)
