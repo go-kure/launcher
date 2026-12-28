@@ -262,7 +262,8 @@ keys and keys that are a map or a list are outside this rule. In a mapping that 
 null key and a quoted `"<<"` key are refused, because the decode can drop them
 (go-kure/launcher#2131). The readers of bytes, `AuthoredDecoder` among them, also refuse a key that
 is a list or a map in a mapping that has a `<<` or that one merges: the YAML library panics on it.
-`ReadAuthored` takes a node tree and does not check this: its caller refuses a list or map key
+An alias whose anchor is in an earlier document of a stream is refused too: YAML gives an anchor
+one document. `ReadAuthored` takes a node tree and checks neither: its caller refuses a list or map key
 beside a merge key before it decodes. A caller that reads a document of its
 own uses `DecodeAuthored`, `NewAuthoredDecoder` or, on a node tree, `ReadAuthored`.
 

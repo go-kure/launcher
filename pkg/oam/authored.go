@@ -213,14 +213,19 @@ func NewAuthoredDecoder(data []byte) *AuthoredDecoder {
 // key, the next call reads the next document; after a syntax error or an unknown anchor, do not
 // call it again.
 //
-// The nodes are read first, to refuse the input that a decode into a value panics on: see
-// refuseUnhashableKeys. The decode into v then reads the bytes, so that an unknown field and a type
-// error are reported as ever: yaml.v3 refuses no unknown field when it decodes a node.
+// The nodes are read first, to refuse what the checks of a document cannot see and what a decode
+// into a value panics on: see refuseEarlierAliases and refuseUnhashableKeys. The decode into v then
+// reads the bytes, so that an unknown field and a type error are reported as ever: yaml.v3 refuses
+// no unknown field when it decodes a node.
 func (d *AuthoredDecoder) Decode(v any) error {
 	var doc yaml.Node
 	nodeErr := d.nodes.Decode(&doc)
 	if nodeErr == nil {
-		if refused := refuseUnhashableKeys(&doc, map[*yaml.Node]bool{}); refused != nil {
+		refused := refuseEarlierAliases(&doc, map[*yaml.Node]bool{})
+		if refused == nil {
+			refused = refuseUnhashableKeys(&doc, map[*yaml.Node]bool{})
+		}
+		if refused != nil {
 			var passed yaml.Node // the other stream passes over the document too
 			if err := d.strict.Decode(&passed); err != nil {
 				return err // as it is, as below
@@ -237,6 +242,23 @@ func (d *AuthoredDecoder) Decode(v any) error {
 		return errors.Wrap(nodeErr, "reading the document")
 	}
 	return decodeAuthoredNode(&doc, v)
+}
+
+// refuseEarlierAliases refuses an alias below n that names a node of an earlier document. YAML
+// gives an anchor one document, but yaml.v3 keeps the anchors for the whole stream, so the checks
+// of this document would not see what such an alias brings in. own holds the nodes of the document
+// read so far: an anchor stands before its aliases.
+func refuseEarlierAliases(n *yaml.Node, own map[*yaml.Node]bool) error {
+	own[n] = true
+	if n.Kind == yaml.AliasNode && !own[n.Alias] {
+		return errors.Errorf("line %d: the alias *%.64s names an anchor of an earlier document: define the anchor in this document, or write the value out", n.Line, n.Value)
+	}
+	for _, c := range n.Content {
+		if err := refuseEarlierAliases(c, own); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // refuseUnhashableKeys refuses, below n, a key that is a list or a mapping in a mapping that has a
