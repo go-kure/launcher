@@ -688,7 +688,16 @@ func (w *walker) component(base string, p Component, ownRead bool) error {
 		spec.loop, spec.loopType = p.ForEach.As, in.out.Parameters()[0]
 	}
 	if p.Name != "" {
-		if _, err := w.site(base+".name", p.Name, spec); err != nil {
+		// A name that can only give something else than a string fails every build that emits
+		// the component, so the model is refused. A dyn is known when it is built.
+		named := spec
+		named.check = func(out *cel.Type) error {
+			if k := out.Kind(); k != types.StringKind && k != types.DynKind {
+				return invalid(base+".name", "must give a string, got %s", out)
+			}
+			return nil
+		}
+		if _, err := w.site(base+".name", p.Name, named); err != nil {
 			return err
 		}
 	}
