@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"reflect"
+	"runtime"
 	"strings"
 	"time"
 
@@ -89,11 +90,8 @@ func LoadYAMLPatchFile(r io.Reader, varCtx *VariableContext) ([]PatchSpec, error
 	var patches []PatchSpec
 
 	if firstToken.Kind == yaml.MappingNode {
-		if err := refuseEquivalentKeys(&firstToken); err != nil {
-			return nil, errors.Wrap(err, "invalid simple patch map")
-		}
 		var raw map[string]any
-		if err := firstToken.Decode(&raw); err != nil {
+		if err := decodeChecked(&firstToken, &raw, refuseEquivalentKeys); err != nil {
 			return nil, errors.Wrap(err, "invalid simple patch map")
 		}
 		for k, v := range raw {
@@ -118,11 +116,8 @@ func LoadYAMLPatchFile(r io.Reader, varCtx *VariableContext) ([]PatchSpec, error
 			patches = append(patches, PatchSpec{Patch: op})
 		}
 	} else if firstToken.Kind == yaml.SequenceNode {
-		if err := refuseEquivalentPatchKeys(&firstToken); err != nil {
-			return nil, errors.Wrap(err, "invalid patch list")
-		}
 		var list []TargetedPatch
-		if err := firstToken.Decode(&list); err != nil {
+		if err := decodeChecked(&firstToken, &list, refuseEquivalentPatchKeys); err != nil {
 			return nil, errors.Wrap(err, "invalid patch list")
 		}
 		for _, entry := range list {
@@ -587,6 +582,81 @@ func mergeSources(value *yaml.Node) []*yaml.Node {
 	return nil
 }
 
+// decodeChecked runs check on node and then decodes node into out. yaml.v3 panics where it merges
+// a mapping that has a key which is a list or a mapping, because it hashes the keys (decode.go:835
+// and :960-968). That panic comes back as an error. check runs inside the guard, because it decodes
+// keys too. Any other panic goes on.
+func decodeChecked(node *yaml.Node, out any, check func(*yaml.Node) error) (err error) {
+	defer func() {
+		r := recover()
+		if r == nil {
+			return
+		}
+		if _, ok := r.(runtime.Error); ok {
+			if key := mergedComplexKey(node); key != nil {
+				err = errors.Errorf("line %d: a key that is a list or a mapping cannot be read where a merge key \"<<\" applies: write the key as text", key.Line)
+				return
+			}
+		}
+		panic(r)
+	}()
+	if err := check(node); err != nil {
+		return err
+	}
+	return node.Decode(out)
+}
+
+// mergedComplexKey returns the first key that is a list or a mapping, itself or through an alias,
+// in a mapping that has a merge key or in a source of one. It returns nil when there is none.
+func mergedComplexKey(top *yaml.Node) *yaml.Node {
+	walked := map[*yaml.Node]bool{}
+	merged := map[*yaml.Node]bool{}
+	var inMerge, walk func(*yaml.Node) *yaml.Node
+	inMerge = func(n *yaml.Node) *yaml.Node {
+		if merged[n] {
+			return nil
+		}
+		merged[n] = true
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			key := n.Content[i]
+			if kind := resolveAlias(key).Kind; kind == yaml.SequenceNode || kind == yaml.MappingNode {
+				return key
+			}
+			if !isMergeKey(key) {
+				continue
+			}
+			for _, source := range mergeSources(n.Content[i+1]) {
+				if found := inMerge(source); found != nil {
+					return found
+				}
+			}
+		}
+		return nil
+	}
+	walk = func(n *yaml.Node) *yaml.Node {
+		if n == nil || walked[n] {
+			return nil
+		}
+		walked[n] = true
+		if n.Kind == yaml.MappingNode {
+			for i := 0; i+1 < len(n.Content); i += 2 {
+				if isMergeKey(n.Content[i]) {
+					if found := inMerge(n); found != nil {
+						return found
+					}
+				}
+			}
+		}
+		for _, child := range n.Content {
+			if found := walk(child); found != nil {
+				return found
+			}
+		}
+		return walk(n.Alias)
+	}
+	return walk(top)
+}
+
 // keyLabel is the text a user wrote for a key: an alias reads as `*name`.
 func keyLabel(key *yaml.Node) string {
 	if key.Kind == yaml.AliasNode {
@@ -676,11 +746,8 @@ func LoadResourcesFromMultiYAML(r io.Reader) ([]*unstructured.Unstructured, erro
 			return nil, errors.Wrap(err, "failed to decode resource document")
 		}
 		keepTimestampText(&node)
-		if err := refuseEquivalentKeys(&node); err != nil {
-			return nil, errors.Wrap(err, "failed to decode resource document")
-		}
 		var raw map[string]any
-		if err := node.Decode(&raw); err != nil {
+		if err := decodeChecked(&node, &raw, refuseEquivalentKeys); err != nil {
 			return nil, errors.Wrap(err, "failed to decode resource document")
 		}
 		if len(raw) > 0 {
