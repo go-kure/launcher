@@ -598,17 +598,41 @@ func TestRead_Failures(t *testing.T) {
 			t.Errorf("the error carries the login: %q", err)
 		}
 	})
+	// A server written without a scheme is asked over http, unless the config has TLS settings.
+	for scheme, tls := range map[string]rest.TLSClientConfig{"http": {}, "https": {Insecure: true}} {
+		t.Run("an address without a scheme, asked over "+scheme, func(t *testing.T) {
+			server := httptest.NewServer(http.NotFoundHandler())
+			server.Close()
+			host := strings.TrimPrefix(server.URL, "http://")
+			refused(t, &rest.Config{Host: host, TLSClientConfig: tls}, "asking "+scheme+"://"+host+" for its version: ")
+		})
+	}
+	t.Run("the address without its query and fragment", func(t *testing.T) {
+		server := httptest.NewServer(http.NotFoundHandler())
+		server.Close()
+		_, err := cluster.Read(context.Background(), &rest.Config{Host: server.URL + "/p?token=hunter2#hunter3"})
+		want := "asking " + server.URL + "/p for its version: "
+		if err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Fatalf("err = %v, want it to start %q", err, want)
+		}
+		if strings.Contains(err.Error(), "hunter") {
+			t.Errorf("the error carries the query or the fragment: %q", err)
+		}
+	})
 	t.Run("discovery without an answer keeps the login", func(t *testing.T) {
 		server := newAPIServer(t, fullAPIs(), documents)
 		server.drop["/apis"] = true
 		config := server.config()
-		config.Host = strings.Replace(config.Host, "://", "://someone:hunter2@", 1)
+		want := "reading which APIs the server at " + config.Host + " serves: "
+		config.Host = strings.Replace(config.Host, "://", "://someone:hunter2@", 1) + "?token=hunter3#hunter4"
 		_, err := cluster.Read(context.Background(), config)
-		if err == nil || !strings.HasPrefix(err.Error(), "reading which APIs the server serves: ") {
-			t.Fatalf("err = %v", err)
+		if err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Fatalf("err = %v, want it to start %q", err, want)
 		}
-		if strings.Contains(err.Error(), "someone") {
-			t.Errorf("the error carries the login: %q", err)
+		for _, secret := range []string{"someone", "hunter"} {
+			if strings.Contains(err.Error(), secret) {
+				t.Errorf("the error carries %q: %q", secret, err)
+			}
 		}
 	})
 	t.Run("an address that is none", func(t *testing.T) {
@@ -634,7 +658,8 @@ func TestRead_Failures(t *testing.T) {
 	t.Run("discovery fails as a whole", func(t *testing.T) {
 		server := newAPIServer(t, fullAPIs(), documents)
 		server.status["/apis"] = http.StatusInternalServerError
-		refused(t, server.config(), "reading which APIs the server serves: ")
+		config := server.config()
+		refused(t, config, "reading which APIs the server at "+config.Host+" serves: ")
 	})
 	t.Run("a cancelled read", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())

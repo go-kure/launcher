@@ -40,4 +40,5 @@ The reason of an `Unread` entry goes into the draft, a file people commit. A ref
 request had), so that the text of a refusal, which names the user, is not written. Any other reason
 is the client's own text without the request's URL, cut where it is long; a text that names a user
 as `User "..."` is left out whole. No error of `Read` carries the login or the password of a server
-URL.
+URL. An error about the server's version or its list of APIs names the server, with the scheme the
+client uses and without the query and fragment of its URL.

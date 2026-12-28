@@ -52,7 +52,7 @@ func Read(ctx context.Context, config *rest.Config) (discover.Cluster, error) {
 	config.WarningHandlerWithContext = rest.NoWarnings{}
 
 	// Before a client is made: the library quotes an address it cannot use.
-	at, err := address(config.Host)
+	at, err := address(config)
 	if err != nil {
 		return out, err
 	}
@@ -89,7 +89,7 @@ func Read(ctx context.Context, config *rest.Config) (discover.Cluster, error) {
 	case apierrors.IsUnauthorized(err):
 		return out, errors.Wrap(cause(err), "the server refused the login")
 	case err != nil && !partial:
-		return out, errors.Wrap(cause(err), "reading which APIs the server serves")
+		return out, errors.Wrapf(cause(err), "reading which APIs the server at %s serves", at)
 	}
 	versions := make([]schema.GroupVersion, 0, len(failed))
 	for gv := range failed {
@@ -109,7 +109,7 @@ func Read(ctx context.Context, config *rest.Config) (discover.Cluster, error) {
 		out.APIs = append(out.APIs, *list)
 		gv, err := schema.ParseGroupVersion(list.GroupVersion)
 		if err != nil {
-			return out, errors.Wrap(err, "reading which APIs the server serves")
+			return out, errors.Wrapf(err, "reading which APIs the server at %s serves", at)
 		}
 		for _, r := range list.APIResources {
 			listed[gv.WithResource(r.Name)] = true
@@ -156,17 +156,17 @@ func list(ctx context.Context, client dynamic.ResourceInterface) ([]unstructured
 	}
 }
 
-// address is the server's URL as the client reads it, without the login it may
-// carry.
-func address(host string) (string, error) {
-	if host == "" {
-		host = "localhost" // the client's own default
-	}
-	server, _, err := rest.DefaultServerURL(host, "", schema.GroupVersion{}, true)
+// address is the server's URL as the client asks it, without the login, the
+// query and the fragment it may carry. The client's own function picks the
+// scheme of an address that has none.
+func address(config *rest.Config) (string, error) {
+	server, _, err := rest.DefaultServerUrlFor(config)
 	if err != nil {
 		return "", errors.New("the server address is not a URL or a host:port pair")
 	}
 	server.User = nil
+	server.RawQuery, server.ForceQuery = "", false
+	server.Fragment, server.RawFragment = "", ""
 	return server.String(), nil
 }
 
