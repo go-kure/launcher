@@ -418,9 +418,13 @@ func (d *Draft) facts(regions map[string]bool) error {
 		d.note(NoteGuess, "spec.facts.region", "",
 			"facts.region is left out, the nodes name several: "+strings.Join(names, ", "))
 	}
-	if domain := commonDomain(d.Profile.Spec.Classes); domain != "" && hostname.Check(domain, false, false) == nil {
-		facts.BaseDomain = domain
-		d.note(NoteGuess, "spec.facts.baseDomain", "", `baseDomain is the longest suffix shared by the host names of the Gateways' HTTP and HTTPS listeners, a leading "*." dropped; a listener for any host is not counted: check it`)
+	if domain := commonDomain(d.Profile.Spec.Classes); domain != "" {
+		if err := hostname.Check(domain, false, false); err != nil {
+			d.note(NoteSkipped, "spec.facts.baseDomain", "", fmt.Sprintf("facts.baseDomain is left out, a platform file does not take it: %v", err))
+		} else {
+			facts.BaseDomain = domain
+			d.note(NoteGuess, "spec.facts.baseDomain", "", `baseDomain is the longest suffix shared by the host names of the Gateways' HTTP and HTTPS listeners, a leading "*." dropped; a listener for any host is not counted: check it`)
+		}
 	}
 	if facts.Region != "" || facts.BaseDomain != "" {
 		d.Profile.Spec.Facts = &facts
