@@ -258,7 +258,9 @@ one document calls `End` after `Decode` (go-kure/launcher#2131).
 A map key is written as plain or quoted text. A key that is an alias (`*a`), that has an anchor
 (`&a k`) or that has a tag (`!!str`, `!!binary`, `!local`) is refused, and so are two keys that
 become one text, each with its line. Anchors, aliases and tags on values, the merge key `<<`, null
-keys and keys that are a map or a list are outside this rule. A caller that reads a document of its
+keys and keys that are a map or a list are outside this rule. In a mapping that a `<<` merges, a
+null key and a quoted `"<<"` key are refused, because the decode can drop them
+(go-kure/launcher#2131). A caller that reads a document of its
 own uses `DecodeAuthored`, `NewAuthoredDecoder` or, on a node tree, `ReadAuthored`.
 
 A library caller's own Component Kind is registered with `Transformer.RegisterAuthoredComponent`
