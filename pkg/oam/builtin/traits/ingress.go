@@ -17,6 +17,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/internal/hostname"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin"
 	"github.com/go-kure/launcher/pkg/oam/internal/ingressnginx"
@@ -398,7 +399,7 @@ func managedTLSOf(raw any) (*managedTLS, error) {
 		return nil, errors.Errorf("%s.hosts: at least one host is required", managedTLSProperty)
 	}
 	for _, host := range value.Hosts {
-		if err := checkHostName(host, true, true); err != nil {
+		if err := hostname.Check(host, true, true); err != nil {
 			return nil, errors.Errorf("%s.hosts: %w", managedTLSProperty, err)
 		}
 	}
@@ -565,7 +566,7 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 		if !ok || host == "" {
 			return nil, errors.Errorf("rules[%d]: required field 'host' missing or not a string", i)
 		}
-		if err := checkHostName(host, true, false); err != nil {
+		if err := hostname.Check(host, true, false); err != nil {
 			return nil, errors.Errorf("rules[%d].host: %w", i, err)
 		}
 
@@ -717,7 +718,7 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 					if !ok {
 						return nil, errors.Errorf("tls[%d].hosts entries must be strings", i)
 					}
-					if err := checkHostName(s, true, true); err != nil {
+					if err := hostname.Check(s, true, true); err != nil {
 						return nil, errors.Errorf("tls[%d].hosts: %w", i, err)
 					}
 					tlsEntry.Hosts = append(tlsEntry.Hosts, s)

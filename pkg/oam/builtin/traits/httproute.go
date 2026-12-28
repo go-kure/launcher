@@ -14,6 +14,7 @@ import (
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/internal/hostname"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/internal/routeclaim"
 	"github.com/go-kure/launcher/pkg/oam/netpol"
@@ -291,7 +292,7 @@ func (h *HTTPRouteHandler) parseProperties(props map[string]any, app *stack.Appl
 		if !ok {
 			return nil, errors.Errorf("hostnames[%d]: hostnames entries must be strings", i)
 		}
-		if err := checkHostName(s, true, false); err != nil {
+		if err := hostname.Check(s, true, false); err != nil {
 			return nil, errors.Errorf("hostnames[%d]: %w", i, err)
 		}
 		config.Hostnames = append(config.Hostnames, s)
@@ -638,11 +639,11 @@ func parseRequestRedirect(filterMap map[string]any, scope string) (*HTTPRequestR
 		rr.Scheme = scheme
 	}
 	// "" is unwritten: the filter then names no host.
-	if hostname, ok := raw["hostname"].(string); ok && hostname != "" {
-		if err := checkHostName(hostname, false, false); err != nil {
+	if host, ok := raw["hostname"].(string); ok && host != "" {
+		if err := hostname.Check(host, false, false); err != nil {
 			return nil, errors.Errorf("%s.requestRedirect.hostname: %w", scope, err)
 		}
-		rr.Hostname = hostname
+		rr.Hostname = host
 	}
 	if rawPort, ok := raw["port"]; ok {
 		port, err := coerceInt32(rawPort)
@@ -685,11 +686,11 @@ func parseURLRewrite(filterMap map[string]any, scope string) (*HTTPURLRewrite, e
 		return nil, errors.Errorf("%s: urlRewrite block is required", scope)
 	}
 	rw := &HTTPURLRewrite{}
-	if hostname, ok := raw["hostname"].(string); ok && hostname != "" {
-		if err := checkHostName(hostname, false, false); err != nil {
+	if host, ok := raw["hostname"].(string); ok && host != "" {
+		if err := hostname.Check(host, false, false); err != nil {
 			return nil, errors.Errorf("%s.urlRewrite.hostname: %w", scope, err)
 		}
-		rw.Hostname = hostname
+		rw.Hostname = host
 	}
 	if rawPath, ok := raw["path"].(map[string]any); ok && rawPath != nil {
 		pm, err := parsePathModifier(rawPath, scope)

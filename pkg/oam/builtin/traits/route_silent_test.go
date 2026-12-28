@@ -80,8 +80,6 @@ func TestRouteWithoutHostNameIsReported(t *testing.T) {
 			stated string // the hostnames the report line names; "" is no line
 		}{
 			{"no host name", []string{"*.example.com"}, obj{"rules": list{obj{}}}, "*.example.com"},
-			// An empty entry names no host: the class still restricts.
-			{"an empty entry", []string{"", "*.example.com"}, obj{"rules": list{obj{}}}, ", *.example.com"},
 			{"a host name", []string{"*.example.com"}, obj{"rules": list{obj{}}, "hostnames": list{"app.example.com"}}, ""},
 			{"a class of every host", []string{"*"}, obj{"rules": list{obj{}}}, ""},
 			{"a class of no hostnames", nil, obj{"rules": list{obj{}}}, ""},
@@ -144,8 +142,6 @@ func TestServerAliasOutsideClassHostnamesIsRefused(t *testing.T) {
 			{" api.example.com ,, *.example.com,", []string{"*.example.com"}, ""},
 			{"~.*", []string{"*"}, ""},
 			{"web.other.org", nil, ""},
-			// An empty entry names no host: the class still restricts.
-			{"web.other.org", []string{"", "*.example.com"}, `host "web.other.org" is not one the class "nginx" accepts`},
 			// ".name" is nginx for name and every name below it.
 			{".example.com", []string{"example.com", "*.example.com"}, ""},
 			// The refusal names what the author wrote beside the host it stands for.

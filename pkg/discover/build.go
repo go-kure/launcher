@@ -22,6 +22,7 @@ import (
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/internal/hostname"
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
@@ -199,10 +200,14 @@ func (d *Draft) gateway(o object) error {
 		d.note(NoteSkipped, "", o.ref(), "Gateway "+o.ref()+" has no HTTP or HTTPS listener: no class is written for it")
 		return nil
 	}
-	slices.Sort(hostnames)
+	// A class without hostnames takes every name, the opposite of this Gateway.
+	if hostnames = d.hostNames("Gateway "+o.ref(), o.ref(), true, hostnames); len(hostnames) == 0 {
+		d.note(NoteSkipped, "", o.ref(), "Gateway "+o.ref()+": a platform file takes no host name of its listeners, so no class is written for it")
+		return nil
+	}
 	i := d.class(oam.ClusterClass{
 		Name: o.name, Type: o.apiVersion + "/" + o.kind, Namespace: o.namespace, TLS: "gateway",
-		Hostnames:   slices.Compact(hostnames),
+		Hostnames:   hostnames,
 		TrafficFrom: []oam.ClusterTrafficSource{{Namespace: o.namespace}},
 	})
 	d.note(NoteGuess, classField(i, "trafficFrom"), o.ref(),
@@ -243,11 +248,22 @@ func (d *Draft) clusterIssuer(o object, f *found) error {
 		d.note(NoteSkipped, "", "ClusterIssuer "+o.name, text)
 		return nil
 	}
+	if limits != nil {
+		if limits = d.hostNames("ClusterIssuer "+o.name, "ClusterIssuer "+o.name, false, limits); len(limits) == 0 {
+			d.note(NoteSkipped, "", "ClusterIssuer "+o.name,
+				"ClusterIssuer "+o.name+": a platform file takes none of its zones, so no class is written for it")
+			return nil
+		}
+		// The note on exact names speaks of the zones that are written.
+		exact = slices.DeleteFunc(exact, func(name string) bool {
+			return !slices.Contains(limits, strings.ToLower(strings.TrimPrefix(name, "*.")))
+		})
+	}
 	i := d.class(oam.ClusterClass{Name: o.name, Type: o.apiVersion + "/" + o.kind, Zones: limits})
 	f.marked[o.kind] = append(f.marked[o.kind], i)
 	if limits != nil {
 		text := "zones are taken from the ACME solvers' selectors: check them"
-		if exact != nil {
+		if len(exact) > 0 {
 			text = "zones are taken from the ACME solvers' selectors. A zone also holds every name below it, " +
 				"and these dnsNames entries are one name only: " + strings.Join(exact, ", ") + ": check them"
 		}
@@ -261,6 +277,26 @@ func (d *Draft) clusterIssuer(o object, f *found) error {
 			"this ACME issuer has no solver: it serves only names authorized beforehand, and the class takes every name: check it")
 	}
 	return nil
+}
+
+// hostNames are those of names, a Gateway's host names or with wildcard false an
+// issuer's zones, that a platform file takes: in lower case, which names the
+// same host, sorted and each once. Each other one is left out and noted.
+func (d *Draft) hostNames(what, object string, wildcard bool, names []string) []string {
+	var kept []string
+	slices.Sort(names)
+	for _, name := range slices.Compact(names) {
+		lower := strings.ToLower(name)
+		// "*" alone is a listener for any host.
+		if (wildcard && name == "*") || hostname.Check(lower, wildcard, false) == nil {
+			kept = append(kept, lower)
+			continue
+		}
+		d.note(NoteSkipped, "", object, fmt.Sprintf("%s: left out, a platform file does not take it: %v",
+			what, hostname.Check(name, wildcard, false)))
+	}
+	slices.Sort(kept)
+	return slices.Compact(kept)
 }
 
 // solverLabels are the matchLabels of the issuer's solvers, one "key=value, ..."
@@ -382,10 +418,7 @@ func (d *Draft) facts(regions map[string]bool) error {
 		d.note(NoteGuess, "spec.facts.region", "",
 			"facts.region is left out, the nodes name several: "+strings.Join(names, ", "))
 	}
-	if domain := commonDomain(d.Profile.Spec.Classes); domain != "" {
-		if err := checkText("a host name", domain); err != nil {
-			return err
-		}
+	if domain := commonDomain(d.Profile.Spec.Classes); domain != "" && hostname.Check(domain, false, false) == nil {
 		facts.BaseDomain = domain
 		d.note(NoteGuess, "spec.facts.baseDomain", "", `baseDomain is the longest suffix shared by the host names of the Gateways' HTTP and HTTPS listeners, a leading "*." dropped; a listener for any host is not counted: check it`)
 	}
