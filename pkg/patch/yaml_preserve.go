@@ -55,7 +55,8 @@ func LoadResourcesWithStructure(r io.Reader) (*YAMLDocumentSet, error) {
 	}
 
 	for i, docContent := range documents {
-		if strings.TrimSpace(docContent) == "" {
+		// Only what YAML reads as white space: a no-break space is content.
+		if strings.Trim(docContent, " \t\r\n") == "" {
 			continue // Skip empty documents
 		}
 
@@ -177,16 +178,21 @@ func lineOffsets(content []byte) []int {
 // documentText is the text of one document as it is parsed. A bare "---" line at its start
 // is left out, with the blank lines after it, where the rest reads alone: before a "..."
 // line it does not. A separator line that holds more stays. CR LF becomes LF, unless two
-// CR are adjacent, where that would take a line break away.
+// CR are adjacent, where that would take a line break away. Nothing is left out where that
+// would move a U+FEFF to the start, where it is read as a byte order mark and not as content.
 func documentText(text string) string {
 	if !strings.Contains(text, "\r\r") {
 		text = strings.ReplaceAll(text, "\r\n", "\n")
 	}
-	first, rest, _ := strings.Cut(text, "\n")
-	if strings.TrimRight(first, " \t\r") == "---" && oneDocument(rest) == nil {
-		text = rest
+	cut := text
+	if first, rest, _ := strings.Cut(text, "\n"); strings.TrimRight(first, " \t\r") == "---" && oneDocument(rest) == nil {
+		cut = rest
 	}
-	return strings.TrimLeft(text, "\n")
+	cut = strings.TrimLeft(cut, "\n")
+	if strings.HasPrefix(cut, "\ufeff") && !strings.HasPrefix(text, "\ufeff") {
+		return text
+	}
+	return cut
 }
 
 // oneDocument refuses a document text that the decoder reads as more than one document: the

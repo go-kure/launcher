@@ -187,7 +187,12 @@ func refuseSecondDocument(dec *yaml.Decoder) error {
 			}
 			return errors.Wrap(err, "failed to read patch input")
 		}
-		if len(node.Content) > 0 && node.Content[0].ShortTag() != "!!null" {
+		if len(node.Content) == 0 {
+			continue
+		}
+		// A tag does not make a document null: "!!null {a: b}" holds an entry.
+		var value any
+		if root := node.Content[0]; root.Kind != yaml.ScalarNode || root.Decode(&value) != nil || value != nil {
 			return errors.Errorf("line %d: a patch file holds one YAML document", node.Line)
 		}
 	}

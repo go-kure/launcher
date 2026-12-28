@@ -45,6 +45,8 @@ var documentStreams = []struct {
 	{"ended empty document", "---\n...\n---\n" + streamDocA, 1},
 	{"byte order mark", "\ufeff---\n" + streamDocA + "---\n" + streamDocB, 2},
 	{"trailing separator", streamDocA + "---\n", 1},
+	{"U+FEFF after a separator", streamDocA + "---\n\ufeff#x: value\n", 2},
+	{"U+FEFF after a blank first line", "\n\ufeff#x: value\n", 1},
 	{"empty stream", "", 0},
 }
 
@@ -140,6 +142,7 @@ func TestLoadResourcesWithStructureRefusesWhatItCannotCut(t *testing.T) {
 		"content after an end marker":    streamDocA + "...\n" + streamDocB,
 		"two UTF-16 documents":           utf16Stream(streamDocA + "---\n" + streamDocB),
 		"alias into an earlier document": "a: &x 1\n---\nb: *x\n",
+		"a no-break space as a document": streamDocA + "---\n\u00a0\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if set, err := LoadResourcesWithStructure(strings.NewReader(in)); err == nil {

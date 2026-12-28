@@ -396,17 +396,18 @@ func SubstituteVariables(value string, ctx *VariableContext) (any, error) {
 }
 
 // IsTOMLFormat reports whether content is a TOML-style patch file: its first line that is
-// neither blank nor a comment starts with "[", holds "]", is not "[]", and holds no "{"
-// other than that of a "${" variable. Anything else is read as YAML, so that a list written
-// on one line, `[{target: a, patch: {…}}]`, is not taken for a header.
+// neither blank nor a comment starts with "[" and holds "]", and what follows the "[" does
+// not start a YAML list: "{", "]", "#", "&", "*" or "!". Anything else is read as YAML, so
+// that a list written on one line, `[{target: a, patch: {…}}]`, is not taken for a header.
 func IsTOMLFormat(content string) bool {
 	for line := range strings.SplitSeq(content, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		return strings.HasPrefix(line, "[") && strings.Contains(line, "]") && line != "[]" &&
-			!strings.Contains(strings.ReplaceAll(line, "${", ""), "{")
+		rest, bracket := strings.CutPrefix(line, "[")
+		rest = strings.TrimSpace(rest)
+		return bracket && strings.Contains(rest, "]") && !strings.ContainsAny(rest[:1], "{]#&*!")
 	}
 	return false
 }
