@@ -63,7 +63,7 @@ it: its comments say what was guessed, what could not be read and what was left 
 
 It only reads, and asks for no Secret. A kind you may not list is named in the draft, and the rest
 is written. A server that cannot be reached or refuses the login is an error, and nothing is
-written.
+written. An error about a `proxy-url` names the cluster entry, and does not show the URL.
 
 ## `kurel images`
 

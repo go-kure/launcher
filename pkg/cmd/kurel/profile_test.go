@@ -148,30 +148,40 @@ func TestProfileDiscoverKeepsProxyPasswords(t *testing.T) {
 		"no URL":       "http://someone:hunter2@proxy.example:port",
 		"wrong scheme": "ftp://someone:hunter2@proxy.example:21",
 	} {
-		t.Run(name, func(t *testing.T) {
-			config := filepath.Join(writeFiles(t, map[string]string{"config": `apiVersion: v1
+		// The cluster is the one of the current context, or of --context.
+		for current, args := range map[string][]string{"two": nil, "one": {"--context", "two"}} {
+			t.Run(name+", current context "+current, func(t *testing.T) {
+				config := filepath.Join(writeFiles(t, map[string]string{"config": `apiVersion: v1
 kind: Config
-current-context: one
+current-context: ` + current + `
 contexts:
   - name: one
-    context: {cluster: one, user: one}
+    context: {cluster: plain, user: one}
+  - name: two
+    context: {cluster: behind-proxy, user: one}
 clusters:
-  - name: one
+  - name: plain
+    cluster: {server: "http://127.0.0.1:1"}
+  - name: behind-proxy
     cluster: {server: "http://127.0.0.1:1", proxy-url: "` + proxy + `"}
 users:
   - name: one
     user: {token: hunter2}
 `}), "config")
-			kubeconfigIs(t, config)
+				kubeconfigIs(t, config)
 
-			stdout, stderr, err := run(t, "profile", "discover")
-			if err == nil || !strings.Contains(err.Error(), "proxy-url") {
-				t.Fatalf("err = %v, want the proxy-url named", err)
-			}
-			if all := stdout + stderr + err.Error(); strings.Contains(all, "hunter2") {
-				t.Errorf("a password of the kubeconfig is printed:\n%s", all)
-			}
-		})
+				stdout, stderr, err := run(t, append([]string{"profile", "discover"}, args...)...)
+				want := `loading the kubeconfig: the proxy-url of cluster "behind-proxy" is not an http, https or socks5 URL`
+				if err == nil || err.Error() != want {
+					t.Fatalf("err = %v, want %q", err, want)
+				}
+				for _, secret := range []string{"hunter2", "someone", "proxy.example"} {
+					if all := stdout + stderr + err.Error(); strings.Contains(all, secret) {
+						t.Errorf("%q of the kubeconfig is printed:\n%s", secret, all)
+					}
+				}
+			})
+		}
 	}
 }
 

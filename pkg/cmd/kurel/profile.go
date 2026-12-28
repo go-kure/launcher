@@ -1,6 +1,7 @@
 package kurel
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -84,15 +85,16 @@ func runProfileDiscover(cmd *cobra.Command, opts *profileDiscoverOptions) error 
 func kubeConfig(opts *profileDiscoverOptions) (*rest.Config, error) {
 	rules := clientcmd.NewDefaultClientConfigLoadingRules()
 	rules.ExplicitPath = opts.kubeconfig
-	config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules,
-		&clientcmd.ConfigOverrides{CurrentContext: opts.context}).ClientConfig()
+	loader := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules,
+		&clientcmd.ConfigOverrides{CurrentContext: opts.context})
+	config, err := loader.ClientConfig()
 	switch {
 	case clientcmd.IsEmptyConfig(err):
 		return nil, errors.New("no kubeconfig: set KUBECONFIG, give --kubeconfig, or write ~/.kube/config")
 	case err != nil:
 		// The library quotes a proxy-url it cannot use, password and all.
 		if strings.Contains(err.Error(), "'proxy-url'") {
-			return nil, errors.New("loading the kubeconfig: a cluster's proxy-url is not an http, https or socks5 URL")
+			return nil, errors.Errorf("loading the kubeconfig: %s is not an http, https or socks5 URL", proxySetting(loader, opts.context))
 		}
 		// For a name used twice the library prints the whole list the name
 		// stands in, tokens and passwords with it: the list is cut off.
@@ -102,4 +104,19 @@ func kubeConfig(opts *profileDiscoverOptions) (*rest.Config, error) {
 		return nil, errors.Wrap(err, "loading the kubeconfig")
 	}
 	return config, nil
+}
+
+// proxySetting names the proxy-url the library refused: the one of the cluster
+// of the context in use, the only cluster it checks there. The name comes from
+// the loaded file, never from the library's error, which quotes the URL.
+func proxySetting(loader clientcmd.ClientConfig, context string) string {
+	if raw, err := loader.RawConfig(); err == nil {
+		if context == "" {
+			context = raw.CurrentContext
+		}
+		if used := raw.Contexts[context]; used != nil && used.Cluster != "" {
+			return fmt.Sprintf("the proxy-url of cluster %q", used.Cluster)
+		}
+	}
+	return "a cluster's proxy-url"
 }
