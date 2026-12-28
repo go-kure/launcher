@@ -614,7 +614,8 @@ The
 `webservice-pvc-volumes` and `worker-pvc-volumes` fixtures pin the claims both
 role components generate, byte-identical to before the `serviceaccount` member
 and the synthesized `pvc` traits. The five pod kinds generate no ServiceAccount
-and no claim, and do not set `automountServiceAccountToken` on the pod.
+and no claim, and leave `automountServiceAccountToken` unset on the pod unless it
+is authored.
 
 `TestLabelReach_EveryFieldIsHeldOrListed` (`label_reach_test.go`) holds the kind
 components to the component label and the reserved metadata keys of
