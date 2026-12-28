@@ -61,7 +61,11 @@ func Read(ctx context.Context, config *rest.Config) (discover.Cluster, error) {
 
 	version, err := server.ServerVersionWithContext(ctx)
 	if err != nil {
-		return out, errors.Wrapf(err, "asking %s for its version", config.Host)
+		host := config.Host
+		if strings.Contains(host, "@") {
+			host = "the server" // a URL with a login or a password in it
+		}
+		return out, errors.Wrapf(err, "asking %s for its version", host)
 	}
 	out.ServerVersion = version.GitVersion
 
@@ -95,13 +99,29 @@ func Read(ctx context.Context, config *rest.Config) (discover.Cluster, error) {
 			return out, err
 		}
 	}
+	listed := map[schema.GroupResource]bool{}
 	for _, list := range lists {
-		if list != nil {
-			out.APIs = append(out.APIs, *list)
+		if list == nil {
+			continue
+		}
+		out.APIs = append(out.APIs, *list)
+		gv, err := schema.ParseGroupVersion(list.GroupVersion)
+		if err != nil {
+			return out, errors.Wrap(err, "reading which APIs the server serves")
+		}
+		for _, r := range list.APIResources {
+			listed[schema.GroupResource{Group: gv.Group, Resource: r.Name}] = true
 		}
 	}
 
 	for _, r := range discover.Resources() {
+		// A kind discovery does not serve is not asked for: a server judges the
+		// rights first, and would refuse a login a kind that is not there. Of a
+		// group discovery could not read, nothing is known.
+		unknown := slices.ContainsFunc(versions, func(gv schema.GroupVersion) bool { return gv.Group == r.Group })
+		if !unknown && !listed[schema.GroupResource{Group: r.Group, Resource: r.Resource}] {
+			continue
+		}
 		items, err := list(ctx, objects.Resource(schema.GroupVersionResource{Group: r.Group, Version: r.Version, Resource: r.Resource}))
 		switch {
 		case apierrors.IsNotFound(err):

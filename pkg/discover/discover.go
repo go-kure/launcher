@@ -151,8 +151,8 @@ func FromCluster(in Cluster) (*Draft, error) {
 		"(a route on a class with trafficFrom, for one) fails until you state one of these two:\n"+
 		"  spec.apis: add \"networking.k8s.io/v1/NetworkPolicy\"   (the cluster enforces NetworkPolicies)\n"+
 		"  spec.networkPolicies: unenforced                      (it does not)")
-	d.note(NoteGuess, "spec.policy", "", "No spec.policy is written, so host access is off: a build refuses a package "+
-		"that asks for the host network or a host path, until you allow it (spec.policy.allowHostNetwork: true, for one)")
+	d.note(NoteGuess, "spec.policy", "", "No spec.policy is written, so host access is off: where a build reads that a "+
+		"pod asks for the host network or a host path, it refuses, until you allow it (spec.policy.allowHostNetwork: true, for one)")
 	if err := d.unread(in.Unread); err != nil {
 		return nil, err
 	}

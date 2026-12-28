@@ -85,8 +85,8 @@ The build also refuses:
   needs no chart;
 - a namespaced object in a namespace other than the build's, or with none;
 - an object of an API that is neither Kubernetes' own nor declared in the platform file
-  (Kubernetes' NetworkPolicy, `networking.k8s.io/v1`, is the exception: it needs its own entry
-  under `apis`);
+  (Kubernetes' NetworkPolicy is the exception: it needs its own entry,
+  `networking.k8s.io/v1/NetworkPolicy`, under `apis`);
 - a policy other than `dependency`;
 - with `spec.kubernetesVersion` set in the platform file, a property that `kurel` holds behind a
   feature gate (a Kubernetes on/off switch) which is off, and a Service name that starts with a

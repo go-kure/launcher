@@ -241,7 +241,13 @@ func (s *apiServer) fail(w http.ResponseWriter, code int) {
 func served(groupVersion string, kinds ...string) metav1.APIResourceList {
 	list := metav1.APIResourceList{GroupVersion: groupVersion}
 	for _, kind := range kinds {
-		list.APIResources = append(list.APIResources, metav1.APIResource{Name: strings.ToLower(kind) + "s", Kind: kind})
+		name := strings.ToLower(kind) + "s"
+		for _, r := range discover.Resources() {
+			if r.Kind == kind {
+				name = r.Resource
+			}
+		}
+		list.APIResources = append(list.APIResources, metav1.APIResource{Name: name, Kind: kind})
 	}
 	return list
 }
@@ -403,10 +409,18 @@ func TestRead_FullCluster(t *testing.T) {
 }
 
 func TestRead_WithoutAddOns(t *testing.T) {
-	got := read(t, newAPIServer(t, baseAPIs(), documents).config())
+	server := newAPIServer(t, baseAPIs(), documents)
+	// A real server judges the rights before it looks for the kind: a login
+	// without them gets 403, not 404, for a kind that is not there.
+	absent := "/apis/cert-manager.io/v1/clusterissuers"
+	server.status[absent] = http.StatusForbidden
+	got := read(t, server.config())
 
 	if len(got.Unread) != 0 {
 		t.Errorf("Unread = %v, want none: a kind that is not served is no entry", got.Unread)
+	}
+	if asked := "GET " + absent + "?limit=500"; slices.Contains(server.seen(), asked) {
+		t.Errorf("asked for a kind API discovery does not serve: %s", asked)
 	}
 	_, types := draft(t, got)
 	want := []string{"storage.k8s.io/v1/StorageClass", "networking.k8s.io/v1/IngressClass"}
@@ -502,6 +516,18 @@ func TestRead_Failures(t *testing.T) {
 		server.status["/version"] = http.StatusForbidden
 		config := server.config()
 		refused(t, config, "asking "+config.Host+" for its version: ")
+	})
+	t.Run("a password in the server's URL", func(t *testing.T) {
+		server := httptest.NewServer(http.NotFoundHandler())
+		server.Close()
+		host := strings.Replace(server.URL, "://", "://someone:hunter2@", 1)
+		_, err := cluster.Read(context.Background(), &rest.Config{Host: host})
+		if err == nil || !strings.Contains(err.Error(), "for its version: ") {
+			t.Fatalf("err = %v", err)
+		}
+		if strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("the error carries the password: %q", err)
+		}
 	})
 	for name, path := range map[string]string{
 		"login refused at discovery": "/apis",

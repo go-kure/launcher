@@ -120,6 +120,28 @@ func TestProfileDiscover(t *testing.T) {
 	}
 }
 
+// The client library's own text for a name used twice prints the whole list it
+// stands in, tokens and passwords with it.
+func TestProfileDiscoverKeepsCredentials(t *testing.T) {
+	config := filepath.Join(writeFiles(t, map[string]string{"config": `apiVersion: v1
+kind: Config
+users:
+  - name: twice
+    user: {token: hunter2}
+  - name: twice
+    user: {token: hunter2}
+`}), "config")
+	kubeconfigIs(t, config)
+
+	stdout, stderr, err := run(t, "profile", "discover")
+	if err == nil || !strings.Contains(err.Error(), `duplicate name "twice"`) {
+		t.Fatalf("err = %v, want the duplicate name", err)
+	}
+	if all := stdout + stderr + err.Error(); strings.Contains(all, "hunter2") {
+		t.Errorf("a token of the kubeconfig is printed:\n%s", all)
+	}
+}
+
 func TestProfileDiscoverRefuses(t *testing.T) {
 	config := filepath.Join(writeFiles(t, map[string]string{"config": discoverServer(t)}), "config")
 	missing := filepath.Join(t.TempDir(), "missing")
