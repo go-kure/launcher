@@ -1685,10 +1685,10 @@ Launcher already has an environment policy, as a Go interface only (`oam.Environ
 `pkg/oam/policy.go`). With no policy the transform takes `oam.NoopPolicy`: no limit is set, and
 every host access switch is off for the pods the transform reads. What it does not read is not held:
 what a CSI or FlexVolume driver reaches on the node, the pods a controller makes from a custom
-resource written as it is
-([go-kure/launcher#2246](https://github.com/go-kure/launcher/issues/2246): a `VLAgent`, `VMAgent`
-or `Alertmanager` written so takes the host network), those of a chart Flux renders on the
-cluster, and what backs a claim that already exists. `spec.policy` is the document form of
+resource launcher has no typed component for, or from one written in another API version than
+that component reads, those of a chart Flux renders on the cluster, and what backs a claim that
+already exists. A raw object of a kind with a typed component is held for the host access that
+component refuses. `spec.policy` is the document form of
 exactly what that interface and two of its optional companions (`oam.ExplicitSecretPolicy`,
 `oam.ObjectKindPolicy`) hold today. Nothing is added for any consumer.
 

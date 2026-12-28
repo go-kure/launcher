@@ -314,11 +314,12 @@ could not see whether it mounts a host path.
 
 These lines hold what the build itself reads, not everything that runs on the cluster later:
 
-- A custom resource written as it is, under `manifests` or `passthrough`, is read only in part.
-  A `VLAgent`, a `VMAgent` or an `Alertmanager` written this way builds with `hostNetwork: true`
-  in its own `spec`, and no line holds that
-  ([go-kure/launcher#2246](https://github.com/go-kure/launcher/issues/2246)). Such an object builds
-  only where `apis` serves it, which an entry for its kind, its version or its group does.
+- A custom resource written as it is, under `manifests` or `passthrough`, or rendered from a
+  chart by the build, is read only in part. A kind that has a component of its own, such as a
+  `VMAgent` or an `Alertmanager`, is refused for the host access that component refuses. Any
+  other custom resource is not read for it, and neither is one written in another API version
+  than its component reads. Such an object builds only where `apis` serves it, which an entry
+  for its kind, its version or its group does.
 - A chart that Flux renders on the cluster is not rendered by the build.
 - A claim that already exists can be backed by a directory of the node.
 - A CSI or FlexVolume volume is not judged: only its driver says what it reaches on the node.

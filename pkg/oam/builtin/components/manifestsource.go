@@ -676,11 +676,12 @@ type manifestConfig struct {
 // replica rules, on every kind that check reads. Under a policy that forbids
 // explicit secrets a core Secret is refused (enforceExplicitSecretObject), and
 // an object of a kind with a typed component that refuses a credential is held
-// to that component's check (enforceTypedExplicitSecret). An object of any
-// other kind passes, a custom resource included, whatever it holds: the pods
-// its controller creates are not covered. An inline source is
-// checked here, since
-// its objects are already known. A url source is fetched at generation, as it
+// to that component's check (enforceTypedExplicitSecret). One whose typed
+// component refuses host access is held to that check for it
+// (enforceTypedHostAccess). An object of any other kind passes, a custom
+// resource included, whatever it holds: the pods its controller creates are
+// not covered. An inline source is checked here, since its objects are already
+// known. A url source is fetched at generation, as it
 // was, so its objects are checked there: the policy is kept, and Generate
 // checks whatever it emits.
 func (c *manifestConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
@@ -715,6 +716,9 @@ func enforceManifestPolicy(objs []client.Object, p oam.EnvironmentPolicy) error 
 		}
 		if err == nil {
 			err = enforceRenderedObjectPolicy(obj, p)
+		}
+		if err == nil {
+			err = enforceTypedHostAccess(obj, p)
 		}
 		if err != nil {
 			return errors.Wrapf(err, "manifest source: object %s", renderedObjectRef(obj))
