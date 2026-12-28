@@ -94,7 +94,7 @@ func refuseCapabilities(data []byte) error {
 			Capabilities yaml.Node `yaml:"capabilities"`
 		} `yaml:"spec"`
 	}
-	// a node decode builds no map, so it reads what the decode below would panic on; the strict
+	// a node decode builds no map, so it reads what the decode below can panic on; the strict
 	// decode reports either refusal
 	var doc yaml.Node
 	readable := yaml.Unmarshal(data, &doc) == nil && refuseUnhashableKeys(&doc, map[*yaml.Node]bool{}) == nil
