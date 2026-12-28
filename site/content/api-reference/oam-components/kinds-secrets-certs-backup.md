@@ -80,7 +80,9 @@ not it was authored, so that the object would not show the omission: the
 rule every kind follows (see the Prometheus operator's kinds). Each
 must be authored (`secretName: required (…)`,
 `acme.solvers[1].dns01.webhook.groupName: required (…)`); an authored empty
-value is a value, and the API server's to refuse.
+value is a value: the schema check refuses it where the field's fixed set lacks
+it (an additional output format's `type`), and otherwise it is the API server's
+to refuse.
 - A `certificate`: `secretName`, and `issuerRef` with its `name`. No default
   issuer is filled. Of what is authored below them: an additional output
   format's `type`, and a keystore's `create`.
