@@ -7,6 +7,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/internal/hostname"
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
@@ -167,15 +168,19 @@ func (h *CertificateHandler) declaredSchema() map[string]oam.PropertySchema {
 // certificateRequiredText); the type would write each one
 // empty. Of a renewal window it requires `cron` and `windowDuration`, which
 // the type leaves out when they are empty, so that the object would show the
-// omission: validate refuses a window without either. The API's value rules
-// and cert-manager's webhook are left to them (certmanager_common.go). The
-// policy reaches a keystore password written into the object
-// (enforceCertificatePolicy).
+// omission: validate refuses a window without either, and a dnsNames entry that
+// is no DNS name or is written twice (go-kure/launcher#2131). The rest of the
+// API's value rules and of cert-manager's webhook are left to them
+// (certmanager_common.go). The policy reaches a keystore password written into
+// the object (enforceCertificatePolicy).
 var certificateKind = &policyHeldKind[certv1.CertificateSpec]{
 	policyFreeKind: policyFreeKind[certv1.CertificateSpec]{
 		upstream: "cert-manager.io/v1 CertificateSpec",
 		required: generatedKindRequired("certificate"),
 		validate: func(spec *certv1.CertificateSpec) error {
+			if err := hostname.CheckCertificate(spec.DNSNames); err != nil {
+				return err
+			}
 			if spec.Renewal == nil {
 				return nil
 			}

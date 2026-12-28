@@ -11,6 +11,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/internal/hostname"
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
@@ -143,6 +144,9 @@ func (h *CertificateHandler) parseProperties(props map[string]any, classAlias st
 			return nil, errors.Errorf("dnsNames[%d]: expected string, got %T", i, v)
 		}
 		dnsNames = append(dnsNames, s)
+	}
+	if err := hostname.CheckCertificate(dnsNames); err != nil {
+		return nil, err
 	}
 	config.DNSNames = dnsNames
 
