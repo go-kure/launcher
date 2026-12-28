@@ -29,6 +29,9 @@ const (
 	// IsDefaultStorageClassAnnotation in k8s.io/kubernetes,
 	// pkg/apis/storage/util/helpers.go.
 	defaultStorageClass = "storageclass.kubernetes.io/is-default-class"
+	// BetaIsDefaultStorageClassAnnotation in the same file: Kubernetes still
+	// takes it.
+	betaDefaultStorageClass = "storageclass.beta.kubernetes.io/is-default-class"
 	// IsDefaultSnapshotClassAnnotation in
 	// github.com/kubernetes-csi/external-snapshotter, pkg/utils/util.go.
 	defaultSnapshotClass = "snapshot.storage.kubernetes.io/is-default-class"
@@ -76,7 +79,7 @@ func (d *Draft) unread(unread []Unread) error {
 		}
 		what := strings.Trim(u.Group+"/"+u.Resource, "/")
 		// A client's error text may have several lines; a note has one.
-		reason := strings.Join(strings.FieldsFunc(u.Reason, lineBreak), " ")
+		reason := strings.Join(strings.FieldsFunc(strings.ToValidUTF8(u.Reason, "\ufffd"), unwritable), " ")
 		d.note(NoteUnread, "", what, fmt.Sprintf("%s could not be read (%s): the draft lacks what it would show", what, reason))
 	}
 	return nil
@@ -142,7 +145,7 @@ func (d *Draft) storageClass(o object, f *found) error {
 		return err
 	}
 	i := d.class(oam.ClusterClass{Name: o.name, Type: o.apiVersion + "/" + o.kind})
-	if sc.Annotations[defaultStorageClass] == "true" {
+	if sc.Annotations[defaultStorageClass] == "true" || sc.Annotations[betaDefaultStorageClass] == "true" {
 		f.marked[o.kind] = append(f.marked[o.kind], i)
 	}
 	return nil
@@ -205,9 +208,13 @@ func (d *Draft) gateway(o object) error {
 	d.note(NoteGuess, classField(i, "trafficFrom"), o.ref(),
 		"trafficFrom names the Gateway's namespace: check it, the program that forwards the traffic may run elsewhere")
 	if a := gw.Spec.AllowedListeners; a != nil && a.Namespaces != nil && a.Namespaces.From != nil {
-		if from := *a.Namespaces.From; from == gwv1.NamespacesFromAll || from == gwv1.NamespacesFromSelector {
+		admits := map[gwv1.FromNamespaces]string{
+			gwv1.NamespacesFromAll:      "admits other namespaces",
+			gwv1.NamespacesFromSelector: "selects namespaces by label and may admit other namespaces",
+		}[*a.Namespaces.From]
+		if admits != "" {
 			d.note(NoteGuess, classField(i, "tls"), o.ref(),
-				"allowedListeners admits other namespaces; launcher has no tls: listenerSet yet, so tls: gateway is written")
+				"allowedListeners "+admits+"; launcher has no tls: listenerSet yet, so tls: gateway is written")
 		}
 	}
 	return nil
@@ -218,34 +225,41 @@ func (d *Draft) clusterIssuer(o object, f *found) error {
 	if err != nil {
 		return err
 	}
-	c := oam.ClusterClass{Name: o.name, Type: o.apiVersion + "/" + o.kind, Zones: zones(issuer)}
-	i := d.class(c)
+	limits, exact := zones(issuer)
+	i := d.class(oam.ClusterClass{Name: o.name, Type: o.apiVersion + "/" + o.kind, Zones: limits})
 	f.marked[o.kind] = append(f.marked[o.kind], i)
-	if c.Zones != nil {
-		d.note(NoteGuess, classField(i, "zones"), o.name,
-			"zones are taken from the ACME solvers' selectors, a dnsNames entry as a zone: check them")
+	if limits != nil {
+		text := "zones are taken from the ACME solvers' selectors: check them"
+		if exact != nil {
+			text = "zones are taken from the ACME solvers' selectors. A zone also holds every name below it, " +
+				"and these dnsNames entries are one name only: " + strings.Join(exact, ", ") + ": check them"
+		}
+		d.note(NoteGuess, classField(i, "zones"), o.name, text)
 	}
 	return nil
 }
 
-// zones are the names an ACME issuer's solvers are limited to. A solver with no
-// such limit takes any name, so the issuer then has none.
-func zones(issuer *cmv1.ClusterIssuer) []string {
+// zones are the names an ACME issuer's solvers are limited to, and exact the
+// dnsNames among them, which a zone widens. A solver with no such limit takes
+// any name, so the issuer then has none. A platform file has no entry for one
+// exact name, and no zones at all would hold every name.
+func zones(issuer *cmv1.ClusterIssuer) (limits, exact []string) {
 	if issuer.Spec.ACME == nil {
-		return nil
+		return nil, nil
 	}
-	var out []string
 	for _, solver := range issuer.Spec.ACME.Solvers {
 		s := solver.Selector
 		if s == nil || len(s.DNSZones)+len(s.DNSNames) == 0 {
-			return nil
+			return nil, nil
 		}
 		for _, name := range slices.Concat(s.DNSZones, s.DNSNames) {
-			out = append(out, strings.TrimPrefix(name, "*."))
+			limits = append(limits, strings.TrimPrefix(name, "*."))
 		}
+		exact = append(exact, s.DNSNames...)
 	}
-	slices.Sort(out)
-	return slices.Compact(out)
+	slices.Sort(limits)
+	slices.Sort(exact)
+	return slices.Compact(limits), slices.Compact(exact)
 }
 
 func (d *Draft) deployment(o object) error {
@@ -373,20 +387,23 @@ func (d *Draft) apis(lists []metav1.APIResourceList) error {
 			return errors.Errorf("%q is not the group and version of a discovery entry", list.GroupVersion)
 		}
 		for _, r := range list.APIResources {
-			if r.Kind == "" || strings.Contains(r.Kind, "/") {
-				return errors.Errorf("a resource of %s has no kind that can be named: %q", list.GroupVersion, r.Kind)
+			if r.Kind == "" || strings.Contains(r.Kind+r.Group+r.Version, "/") {
+				return errors.Errorf("a resource of %s has no kind, group or version that can be named: %q", list.GroupVersion, r.Name)
 			}
-			if err := checkText("a discovery entry", r.Kind, r.Name); err != nil {
+			if err := checkText("a discovery entry", r.Kind, r.Name, r.Group, r.Version); err != nil {
 				return err
 			}
 			// A subresource, such as deployments/status.
 			if strings.Contains(r.Name, "/") {
 				continue
 			}
-			gk := schema.GroupKind{Group: gv.Group, Kind: r.Kind}
-			served[gk] = append(served[gk], gv.Version)
-			entry := gv.Group + "/" + gv.Version + "/" + r.Kind
-			if !own.IsGroupRegistered(gv.Group) && !classes.ServesAPI(entry) {
+			// A resource names its own group and version where they differ from
+			// the list's.
+			group, version := cmp.Or(r.Group, gv.Group), cmp.Or(r.Version, gv.Version)
+			gk := schema.GroupKind{Group: group, Kind: r.Kind}
+			served[gk] = append(served[gk], version)
+			entry := group + "/" + version + "/" + r.Kind
+			if !own.IsGroupRegistered(group) && !classes.ServesAPI(entry) {
 				entries[entry] = true
 			}
 		}
@@ -394,6 +411,8 @@ func (d *Draft) apis(lists []metav1.APIResourceList) error {
 	d.Profile.Spec.APIs = slices.Sorted(maps.Keys(entries))
 	if len(d.Profile.Spec.APIs) == 0 {
 		d.Profile.Spec.APIs = nil
+	} else {
+		d.note(NoteGuess, "spec.apis", "", "found, check: an installed API does not show that a controller acts on it")
 	}
 	for _, r := range Resources() {
 		versions := served[schema.GroupKind{Group: r.Group, Kind: r.Kind}]

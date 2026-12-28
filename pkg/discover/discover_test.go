@@ -402,6 +402,109 @@ metadata: {name: node1, labels: {topology.kubernetes.io/region: "null"}}
 	}
 }
 
+// The beta annotation marks a default StorageClass as the stable one does.
+func TestFromCluster_BetaDefaultAnnotation(t *testing.T) {
+	const beta = `
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: old, annotations: {storageclass.beta.kubernetes.io/is-default-class: "true"}}
+`
+	const stable = `
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: new, annotations: {storageclass.kubernetes.io/is-default-class: "true"}}
+`
+	_, profile, _ := draft(t, discover.Cluster{Objects: objects(t, beta)})
+	if len(profile.Spec.Classes) != 1 || !profile.Spec.Classes[0].Default {
+		t.Errorf("the beta annotation alone: %#v", profile.Spec.Classes)
+	}
+	d, profile, text := draft(t, discover.Cluster{Objects: objects(t, beta+stable)})
+	for _, c := range profile.Spec.Classes {
+		if c.Default {
+			t.Errorf("%s is the default", c.Name)
+		}
+	}
+	// The note about the two stands at the classes, not at the top.
+	if !noteHas(d.Notes, discover.NoteGuess, "StorageClass", "default") || !strings.Contains(text, "new, old): no default is written, state one\n  classes:\n") {
+		t.Errorf("notes = %#v\n%s", d.Notes, text)
+	}
+}
+
+// An exact name of a solver is written as a zone, which is wider: the note says
+// which names those are.
+func TestFromCluster_ExactNamesOfAnIssuer(t *testing.T) {
+	d, profile, _ := draft(t, discover.Cluster{Objects: objects(t, `
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: le}
+spec: {acme: {solvers: [{selector: {dnsZones: [example.org], dnsNames: [app.example.com]}}]}}
+`)})
+	if len(profile.Spec.Classes) != 1 || !slices.Equal(profile.Spec.Classes[0].Zones, []string{"app.example.com", "example.org"}) {
+		t.Errorf("classes = %#v", profile.Spec.Classes)
+	}
+	if !noteHas(d.Notes, discover.NoteGuess, "one name only: app.example.com") {
+		t.Errorf("notes = %#v", d.Notes)
+	}
+}
+
+// Only a list is opened: an object with a field named items is not one.
+func TestFromCluster_AnObjectWithItems(t *testing.T) {
+	d, _, _ := draft(t, discover.Cluster{Objects: objects(t, `
+apiVersion: example.com/v1
+kind: Menu
+metadata: {name: a}
+items: [{kind: Secret}]
+---
+apiVersion: example.com/v1
+kind: AccessList
+metadata: {name: b}
+items: [{kind: Secret}]
+`)})
+	if !noteHas(d.Notes, discover.NoteSkipped, "Menu") || !noteHas(d.Notes, discover.NoteSkipped, "AccessList") {
+		t.Errorf("notes = %#v", d.Notes)
+	}
+}
+
+// What a draft does not use cannot refuse it, and what a YAML file cannot hold
+// is taken out of an error text.
+func TestFromCluster_WhatIsNotWritten(t *testing.T) {
+	d, _, _ := draft(t, discover.Cluster{
+		Objects: objects(t, "apiVersion: v1\nkind: Node\nmetadata: {name: a, namespace: \"x\\ny\"}"),
+		Unread:  []discover.Unread{{Resource: "nodes", Reason: "bad\ufffe \uffff\xff end"}},
+	})
+	if !noteHas(d.Notes, discover.NoteUnread, "(bad  \ufffd end)") {
+		t.Errorf("notes = %#v", d.Notes)
+	}
+}
+
+// Discovery may name another group and version for a resource than its list.
+func TestFromCluster_ResourceGroupAndVersion(t *testing.T) {
+	list := served("example.com/v1", "Thing")
+	list.APIResources[0].Group, list.APIResources[0].Version = "other.example.com", "v2"
+	d, profile, _ := draft(t, discover.Cluster{APIs: []metav1.APIResourceList{list}})
+	if !slices.Equal(profile.Spec.APIs, []string{"other.example.com/v2/Thing"}) {
+		t.Errorf("apis = %#v", profile.Spec.APIs)
+	}
+	// A program that reads the notes meets the same warning as the text.
+	if !noteHas(d.Notes, discover.NoteGuess, "found, check") {
+		t.Errorf("notes = %#v", d.Notes)
+	}
+}
+
+// A selector may select the Gateway's own namespace only.
+func TestFromCluster_ListenersBySelector(t *testing.T) {
+	d, _, _ := draft(t, discover.Cluster{Objects: objects(t, `
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: web, namespace: infra}
+spec: {listeners: [{protocol: HTTP}], allowedListeners: {namespaces: {from: Selector}}}
+`)})
+	if !noteHas(d.Notes, discover.NoteGuess, "may admit other namespaces") {
+		t.Errorf("notes = %#v", d.Notes)
+	}
+}
+
 func TestFromCluster_TwoDefaults(t *testing.T) {
 	const class = `
 apiVersion: %s

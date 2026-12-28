@@ -10,7 +10,7 @@ metadata:
   name: prod
 spec:
   kubernetesVersion: "1.31"
-  # found, check: an installed API does not show that a controller acts on it
+  # guess: found, check: an installed API does not show that a controller acts on it
   apis:
     # gateway.networking.k8s.io/v1beta1
     - gateway.networking.k8s.io/v1beta1/HTTPRoute
@@ -42,7 +42,7 @@ spec:
       type: networking.k8s.io/v1/IngressClass
       default: true
       controller: ingress-nginx
-    # guess: zones are taken from the ACME solvers' selectors, a dnsNames entry as a zone: check them [letsencrypt]
+    # guess: zones are taken from the ACME solvers' selectors. A zone also holds every name below it, and these dnsNames entries are one name only: *.apps.example.com: check them [letsencrypt]
     # aliases to add under serves: public, internal
     - name: letsencrypt
       type: cert-manager.io/v1/ClusterIssuer

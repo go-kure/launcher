@@ -1638,8 +1638,8 @@ NetworkPolicies of `unenforced`, and each one is a line in the build report. A p
 
 ### 5.5 Writing a platform file from a running cluster
 
-`kurel profile discover` writes a first draft of a platform file by asking a cluster what it has. It
-is the only kurel command that talks to a cluster; a build never does. It is read-only and uses the
+`kurel profile discover` (the command is not built, see below) writes a first draft of a platform
+file by asking a cluster what it has. It is the only kurel command that talks to a cluster; a build never does. It is read-only and uses the
 current context of the user's kubeconfig (or `--context`). It reads as much as it can, and it writes
 each class with the exact `type` of the object it found.
 
@@ -1655,10 +1655,10 @@ reach a draft. The draft copies only the fields the table below names.
 |---|---|
 | The server version | `kubernetesVersion` |
 | API discovery: each served group, version and kind outside Kubernetes' own groups | `apis`, one `group/version/Kind` entry each, except the kinds a class type already covers, under a comment that names their group and version. An installed API proves only that the kind exists, not that a controller acts on it, so the draft says `# found, check` above the list; the profile owner removes a kind no controller acts on |
-| StorageClasses | One class entry each, `type: storage.k8s.io/v1/StorageClass`; the one with the annotation `storageclass.kubernetes.io/is-default-class` gets `default: true` |
+| StorageClasses | One class entry each, `type: storage.k8s.io/v1/StorageClass`; the one with the annotation `storageclass.kubernetes.io/is-default-class` (or its `beta` form) gets `default: true` |
 | IngressClasses | One class entry each, `type: networking.k8s.io/v1/IngressClass`, the default one marked; `controller: ingress-nginx` where it is that controller's |
-| Gateways with an HTTP or HTTPS listener | One class entry each, `type: gateway.networking.k8s.io/v1/Gateway`, with its `namespace`; `hostnames` from the `hostname` of each such listener (`"*"` for a listener with none); `tls: gateway`, with a note where its `allowedListeners` admits other namespaces (`listenerSet` is not built, §14); `trafficFrom` with the Gateway's namespace and no pod selector, marked to check (the data plane may run elsewhere) |
-| cert-manager ClusterIssuers, where that API exists | One class entry each, `type: cert-manager.io/v1/ClusterIssuer`; `zones` from every ACME solver's `selector.dnsZones` and `selector.dnsNames`, none where a solver names no domain or the issuer is not ACME; with exactly one issuer, it gets `default: true` |
+| Gateways with an HTTP or HTTPS listener | One class entry each, `type: gateway.networking.k8s.io/v1/Gateway`, with its `namespace`; `hostnames` from the `hostname` of each such listener (`"*"` for a listener with none); `tls: gateway`, with a note where its `allowedListeners` admits, or by a selector may admit, other namespaces (`listenerSet` is not built, §14); `trafficFrom` with the Gateway's namespace and no pod selector, marked to check (the data plane may run elsewhere) |
+| cert-manager ClusterIssuers, where that API exists | One class entry each, `type: cert-manager.io/v1/ClusterIssuer`; `zones` from every ACME solver's `selector.dnsZones` and `selector.dnsNames`, none where a solver names no domain or the issuer is not ACME; a note names the `dnsNames` entries, since a zone also holds the names below it; with exactly one issuer, it gets `default: true` |
 | External Secrets ClusterSecretStores, where that API exists | One class entry each, `type: external-secrets.io/v1/ClusterSecretStore`; with exactly one, it gets `default: true` |
 | VolumeSnapshotClasses, where that API exists | One class entry each, `type: snapshot.storage.k8s.io/v1/VolumeSnapshotClass`; the one annotated as the default gets `default: true`; no `copyStorageClass`, which no object states |
 | A Deployment of a known reloader (Stakater Reloader), where found | A note: a platform file has no `reloader` section yet |
