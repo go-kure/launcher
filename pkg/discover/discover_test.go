@@ -438,12 +438,62 @@ func TestFromCluster_ExactNamesOfAnIssuer(t *testing.T) {
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata: {name: le}
-spec: {acme: {solvers: [{selector: {dnsZones: [example.org], dnsNames: [app.example.com]}}]}}
+spec:
+  acme:
+    solvers:
+      - selector: {dnsZones: [example.org], dnsNames: [App.example.org, app.example.com]}
+      - selector: {dnsNames: [mail.example.com]}
 `)})
-	if len(profile.Spec.Classes) != 1 || !slices.Equal(profile.Spec.Classes[0].Zones, []string{"app.example.com", "example.org"}) {
+	if len(profile.Spec.Classes) != 1 || !slices.Equal(profile.Spec.Classes[0].Zones, []string{"App.example.org", "mail.example.com"}) {
 		t.Errorf("classes = %#v", profile.Spec.Classes)
 	}
-	if !noteHas(d.Notes, discover.NoteGuess, "one name only: app.example.com") {
+	if !noteHas(d.Notes, discover.NoteGuess, "one name only: App.example.org, mail.example.com:") {
+		t.Errorf("notes = %#v", d.Notes)
+	}
+}
+
+// cert-manager needs a solver's selectors to match together, and compares a zone
+// as it is written.
+func TestFromCluster_ZonesOfASolver(t *testing.T) {
+	d, profile, _ := draft(t, discover.Cluster{Objects: objects(t, `
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: literal}
+spec: {acme: {solvers: [{selector: {dnsZones: ["*.example.org"]}}]}}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: nothing}
+spec: {acme: {solvers: [{selector: {dnsZones: [example.org], dnsNames: [app.example.com, badexample.org]}}]}}
+`)})
+	if len(profile.Spec.Classes) != 1 || !slices.Equal(profile.Spec.Classes[0].Zones, []string{"*.example.org"}) {
+		t.Fatalf("classes = %#v", profile.Spec.Classes)
+	}
+	// The one class that is written is the only issuer a draft can offer.
+	if !profile.Spec.Classes[0].Default || !noteHas(d.Notes, discover.NoteSkipped, "ClusterIssuer nothing") {
+		t.Errorf("classes = %#v, notes = %#v", profile.Spec.Classes, d.Notes)
+	}
+}
+
+// A solver whose two lists share no name adds nothing, a wildcard dnsNames entry
+// counts where it lies in a zone, and the note names the labels a solver asks for.
+func TestFromCluster_SolversOfAnIssuer(t *testing.T) {
+	d, profile, _ := draft(t, discover.Cluster{Objects: objects(t, `
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: le}
+spec:
+  acme:
+    solvers:
+      - selector: {dnsZones: [example.org], dnsNames: [app.example.com]}
+      - selector: {dnsZones: [example.org], dnsNames: ["*.apps.example.org"]}
+        dns01: {}
+      - selector: {dnsZones: [example.net], matchLabels: {use: dns, team: a}}
+`)})
+	if len(profile.Spec.Classes) != 1 || !slices.Equal(profile.Spec.Classes[0].Zones, []string{"apps.example.org", "example.net"}) {
+		t.Errorf("classes = %#v", profile.Spec.Classes)
+	}
+	if !noteHas(d.Notes, discover.NoteGuess, "which zones do not show: team=a, use=dns") {
 		t.Errorf("notes = %#v", d.Notes)
 	}
 }

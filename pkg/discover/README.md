@@ -47,7 +47,7 @@ The draft is a valid platform file, and the same input in any order gives the sa
 | API discovery | `apis`: one `group/version/Kind` entry for each served kind outside Kubernetes' own groups that no class covers |
 | StorageClass, IngressClass, VolumeSnapshotClass | One class each; `default: true` where exactly one is annotated as the default (for a StorageClass, the beta annotation counts too). An IngressClass of ingress-nginx gets `controller: ingress-nginx` |
 | Gateway with an HTTP or HTTPS listener | One class: its namespace, `tls: gateway`, the listeners' host names (`"*"` for a listener with none), `trafficFrom` its namespace |
-| ClusterIssuer | One class; `zones` where every ACME solver names its domains; `default: true` where it is the only one. A `dnsNames` entry is written as a zone, which also holds the names below it: the note on `zones` lists them |
+| ClusterIssuer | One class, or none where the solvers' selectors admit no name; `zones` where every ACME solver names its domains; `default: true` where it is the only one. A `dnsNames` entry is written as a zone, which also holds the names below it: the note on `zones` lists them. A note names the `matchLabels` a solver asks of a Certificate |
 | ClusterSecretStore | One class; `default: true` where it is the only one |
 | Deployment of Stakater Reloader | A note only: a platform file has no `reloader` section yet |
 | Node region labels, Gateway host names | `facts.region` and `facts.baseDomain`, as suggestions |

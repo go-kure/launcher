@@ -54,7 +54,7 @@ func Resources() []Resource {
 		},
 		{
 			Group: "cert-manager.io", Version: "v1", Resource: "clusterissuers", Kind: clusterIssuer,
-			Fields: []string{"metadata.name", "spec.acme.solvers.selector.dnsZones", "spec.acme.solvers.selector.dnsNames"},
+			Fields: []string{"metadata.name", "spec.acme.solvers.selector.dnsZones", "spec.acme.solvers.selector.dnsNames", "spec.acme.solvers.selector.matchLabels"},
 		},
 		{
 			Group: "external-secrets.io", Version: "v1", Resource: "clustersecretstores", Kind: clusterSecretStore,
