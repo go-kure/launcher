@@ -90,6 +90,10 @@ func kubeConfig(opts *profileDiscoverOptions) (*rest.Config, error) {
 	case clientcmd.IsEmptyConfig(err):
 		return nil, errors.New("no kubeconfig: set KUBECONFIG, give --kubeconfig, or write ~/.kube/config")
 	case err != nil:
+		// The library quotes a proxy-url it cannot use, password and all.
+		if strings.Contains(err.Error(), "'proxy-url'") {
+			return nil, errors.New("loading the kubeconfig: a cluster's proxy-url is not an http, https or socks5 URL")
+		}
 		// For a name used twice the library prints the whole list the name
 		// stands in, tokens and passwords with it: the list is cut off.
 		if text, _, found := strings.Cut(err.Error(), " in list: "); found {

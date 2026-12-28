@@ -40,6 +40,8 @@ type apiServer struct {
 	message string
 	// hang are the paths that are never answered.
 	hang map[string]bool
+	// drop are the paths answered by something that is no HTTP.
+	drop map[string]bool
 	// pageSize is the number of items of one page, all of them where zero.
 	pageSize int
 
@@ -60,7 +62,7 @@ func listPath(r discover.Resource) string {
 // list.
 func newAPIServer(t *testing.T, apis []metav1.APIResourceList, documents string) *apiServer {
 	t.Helper()
-	s := &apiServer{t: t, apis: apis, objects: map[string][]map[string]any{}, status: map[string]int{}, hang: map[string]bool{}}
+	s := &apiServer{t: t, apis: apis, objects: map[string][]map[string]any{}, status: map[string]int{}, hang: map[string]bool{}, drop: map[string]bool{}}
 	var objects []map[string]any
 	for _, doc := range strings.Split(documents, "\n---\n") {
 		var object map[string]any
@@ -131,6 +133,14 @@ func (s *apiServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		code, fails = c, true
 	}
 	switch {
+	case s.drop[r.URL.Path]:
+		conn, _, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			s.t.Errorf("taking over the connection: %v", err)
+			return
+		}
+		_, _ = conn.Write([]byte("no HTTP\r\n\r\n"))
+		_ = conn.Close()
 	case s.hang[r.URL.Path]:
 		<-r.Context().Done()
 	case fails:
@@ -460,6 +470,39 @@ func TestRead_ServerTextThatNamesTheUser(t *testing.T) {
 	}
 }
 
+// A kind served only at another version is not asked for at this one.
+func TestRead_OtherVersion(t *testing.T) {
+	apis := append(baseAPIs(), served("gateway.networking.k8s.io/v1beta1", "Gateway"))
+	server := newAPIServer(t, apis, documents)
+	absent := "/apis/gateway.networking.k8s.io/v1/gateways"
+	server.status[absent] = http.StatusForbidden
+	got := read(t, server.config())
+
+	if len(got.Unread) != 0 {
+		t.Errorf("Unread = %v, want none", got.Unread)
+	}
+	if asked := "GET " + absent + "?limit=500"; slices.Contains(server.seen(), asked) {
+		t.Errorf("asked at a version API discovery does not serve: %s", asked)
+	}
+}
+
+// The reason of a request that got no answer goes into the draft, so it does
+// not carry the request's URL, which may hold a login.
+func TestRead_NoAnswerKeepsTheLogin(t *testing.T) {
+	server := newAPIServer(t, fullAPIs(), documents)
+	server.drop["/api/v1/nodes"] = true
+	config := server.config()
+	config.Host = strings.Replace(config.Host, "://", "://someone:hunter2@", 1)
+	got := read(t, config)
+
+	if len(got.Unread) != 1 || got.Unread[0].Resource != "nodes" || got.Unread[0].Reason == "" {
+		t.Fatalf("Unread = %v, want nodes with a reason", got.Unread)
+	}
+	if reason := got.Unread[0].Reason; strings.Contains(reason, "someone") || strings.Contains(reason, "://") {
+		t.Errorf("the reason carries the request's URL: %q", reason)
+	}
+}
+
 func TestRead_FailingGroup(t *testing.T) {
 	server := newAPIServer(t, fullAPIs(), documents)
 	server.status["/apis/monitoring.coreos.com/v1"] = http.StatusInternalServerError
@@ -537,6 +580,28 @@ func TestRead_Failures(t *testing.T) {
 		_, err := cluster.Read(context.Background(), &rest.Config{Host: host})
 		if err == nil || !strings.Contains(err.Error(), "for its version: ") {
 			t.Fatalf("err = %v", err)
+		}
+		if strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("the error carries the password: %q", err)
+		}
+	})
+	t.Run("the address without the login in it", func(t *testing.T) {
+		server := httptest.NewServer(http.NotFoundHandler())
+		server.Close()
+		host := strings.Replace(server.URL, "://", "://someone:hunter2@", 1) + "/clusters/team@prod"
+		_, err := cluster.Read(context.Background(), &rest.Config{Host: host})
+		want := "asking " + server.URL + "/clusters/team@prod for its version: "
+		if err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Fatalf("err = %v, want it to start %q", err, want)
+		}
+		if strings.Contains(err.Error(), "someone") {
+			t.Errorf("the error carries the login: %q", err)
+		}
+	})
+	t.Run("an address that is none", func(t *testing.T) {
+		_, err := cluster.Read(context.Background(), &rest.Config{Host: "someone:hunter2@127.0.0.1:1/path"})
+		if err == nil || !strings.Contains(err.Error(), "server address") {
+			t.Fatalf("err = %v, want the server address named", err)
 		}
 		if strings.Contains(err.Error(), "hunter2") {
 			t.Errorf("the error carries the password: %q", err)

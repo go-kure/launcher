@@ -142,6 +142,39 @@ users:
 	}
 }
 
+// A proxy URL with a login is quoted by the client library where it is wrong.
+func TestProfileDiscoverKeepsProxyPasswords(t *testing.T) {
+	for name, proxy := range map[string]string{
+		"no URL":       "http://someone:hunter2@proxy.example:port",
+		"wrong scheme": "ftp://someone:hunter2@proxy.example:21",
+	} {
+		t.Run(name, func(t *testing.T) {
+			config := filepath.Join(writeFiles(t, map[string]string{"config": `apiVersion: v1
+kind: Config
+current-context: one
+contexts:
+  - name: one
+    context: {cluster: one, user: one}
+clusters:
+  - name: one
+    cluster: {server: "http://127.0.0.1:1", proxy-url: "` + proxy + `"}
+users:
+  - name: one
+    user: {token: hunter2}
+`}), "config")
+			kubeconfigIs(t, config)
+
+			stdout, stderr, err := run(t, "profile", "discover")
+			if err == nil || !strings.Contains(err.Error(), "proxy-url") {
+				t.Fatalf("err = %v, want the proxy-url named", err)
+			}
+			if all := stdout + stderr + err.Error(); strings.Contains(all, "hunter2") {
+				t.Errorf("a password of the kubeconfig is printed:\n%s", all)
+			}
+		})
+	}
+}
+
 func TestProfileDiscoverRefuses(t *testing.T) {
 	config := filepath.Join(writeFiles(t, map[string]string{"config": discoverServer(t)}), "config")
 	missing := filepath.Join(t.TempDir(), "missing")
