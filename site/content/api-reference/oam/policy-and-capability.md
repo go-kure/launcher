@@ -404,12 +404,15 @@ does: a name written in another case sets nothing.
 A raw object of a kind whose typed component refuses host network, host PID, host IPC, a
 privileged container or a hostPath volume is refused for it as that component refuses it
 (`host-namespace`, `privileged`, `host-path`), unless the policy allows the access. That holds
-under `manifests`, under `passthrough` and for an object a chart renders in template delivery.
-Field names are read exactly, and an unknown field does not stop this read (a raw VLAgent with
-one is refused all the same, as the paragraph above says). A spec that does not decode as the
-component reads it is refused as `unreadable-object`. One written in another API version than
-the typed component reads is not read for host access, and neither is any other custom
-resource (go-kure/launcher#2246).
+under `manifests`, under `passthrough` and for an object a chart renders in template delivery,
+where with `secretValues` the message can be withheld, as for every refusal of a rendered
+object. Field names are read exactly, and an unknown field does not stop this read (a raw
+VLAgent with one is refused all the same, as the paragraph above says). A spec this check
+cannot decode, or that the component's check cannot finish on, is refused as
+`unreadable-object`; a `manifests` source or a chart render can refuse a wrong-typed value
+before that, with its parse error. One written in another API version than the typed component
+reads is not read for host access, and neither is any other custom resource
+(go-kure/launcher#2246).
 
 Where such a spec does not decode because of a key the component does not know, the refusal,
 under these policies and under one that forbids explicit secrets, names the path of one such key
