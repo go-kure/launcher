@@ -47,7 +47,8 @@ refused as ambiguous. `AllowedContainerCapabilities`/
 `securityContext.capabilities.add` (e.g. "NET_ADMIN"). Both families share the same nil/empty
 constraint-list convention under `NoopPolicy` — no `Allowed`/`Forbidden`/`Required` entries means
 unconstrained — but only the boolean security flags (`AllowPrivileged`, `AllowHostPathVolumes`,
-etc.) are default-deny; a container capability appearing in both an explicit `Allowed` list and
+etc.) are default-deny (a `ClusterProfile` states them under `spec.policy`, which a kurel build
+reads and a transform does not); a container capability appearing in both an explicit `Allowed` list and
 the `Forbidden` list is rejected, since forbidden always wins, and a nil/empty
 `Allowed`/`Forbidden` list means no restriction/no forbids respectively. Handlers that implement
 `Enforceable` receive it via `ApplyPolicy`; `NoopPolicy` supplies zero values when no policy is
@@ -290,6 +291,10 @@ fetch failures are a refusal by the policy all the same: a redirect to a host ou
 registries, a connection to a non-public address, and a plain `http://` request (the last two on the first
 request or a redirect hop; see `InternalSourcePolicy` above). Each error holds a `PolicyRefusal` of class
 `RefusalRegistry`, which `errors.As` reaches, under no `ViolationError`.
+
+**Which method refused.** `PolicyRefusal.Accessor` names the `EnvironmentPolicy` method where the
+class covers more than one: a built-in `RefusalHostNamespace` holds `AllowHostNetwork`,
+`AllowHostPID` or `AllowHostIPC`. It is empty otherwise.
 
 **A refusal in a `target.manifest`.** An `externalsecret` or a `clusterexternalsecret` may name the
 object the operator would write, and that object is held to the policy as `passthrough` holds one.

@@ -282,6 +282,35 @@ checkout of it:
 kurel build hello --profile examples/cluster-profiles/getting-started.yaml
 ```
 
+## 6. Host access
+
+A package may need the node itself, such as a log collector or a network agent. A build refuses
+that unless the platform file allows it, and the refusal names the line to write:
+
+```text
+Error: transforming application: component "agent-api": hostNetwork is not allowed by environment policy (a platform file allows it with spec.policy.allowHostNetwork: true)
+```
+
+```yaml {check="snippet"}
+spec:
+  policy:
+    allowHostNetwork: true
+```
+
+Each line gives every package built with this file access to the node. Only the platform file can
+set it: a package cannot, and neither can a values file or a flag.
+
+| Line | What you give away |
+|---|---|
+| `allowHostNetwork` | A pod uses the node's network: it can reach what listens on the node, and take its ports. |
+| `allowHostPID` | A pod sees the node's processes. |
+| `allowHostIPC` | A pod shares memory and other inter-process channels with the node. |
+| `allowPrivileged` | A container runs with the node's own privileges, which is full control of the node. |
+| `allowHostPathVolumes` | A pod reads and writes directories of the node, also through a `local` or `hostPath` PersistentVolume. |
+
+`allowHostPathVolumes: true` also lets through an object that was refused only because `kurel`
+could not see whether it mounts a host path.
+
 ## What a missing line does
 
 Where a build cannot do without a line, it stops and names what is missing. Elsewhere it goes on,

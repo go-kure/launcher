@@ -218,6 +218,7 @@ stays an empty string.
 | `spec.metrics.trafficFrom` | list | Optional. Where the metrics collector connects from. A build allows that traffic to a monitored component behind a NetworkPolicy. |
 | `spec.networkPolicies` | string | Optional. `unenforced`, or absent (above). Under `unenforced`, `kurel build` leaves out the NetworkPolicies launcher generates and its report lists them. A NetworkPolicy the package writes itself is refused: guard it with `when`. |
 | `spec.facts` | map | Optional. Well-known facts by name, others under `custom`. A package reads one with `platform.fact`. |
+| `spec.policy` | map | Optional. What the cluster allows that a build refuses otherwise: `allowHostNetwork`, `allowPrivileged`, `allowHostPID`, `allowHostIPC`, `allowHostPathVolumes`, each a bool and false when not written. `kurel build` and `kurel validate` build under them; a library caller of the transformer gives its own `TransformContext.Policy`. |
 
 ### Target Kubernetes version
 

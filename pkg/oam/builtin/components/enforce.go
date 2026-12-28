@@ -774,14 +774,22 @@ func enforcePodResources(cfg PodSpecConfig, maxCPU, maxMemory string) error {
 }
 
 func enforceHostNamespaces(cfg PodSpecConfig, p oam.EnvironmentPolicy) error {
+	refuse := func(field, accessor string) error {
+		err := oam.NewPolicyRefusal(oam.RefusalHostNamespace, field+" is not allowed by environment policy")
+		var refusal *oam.PolicyRefusal
+		if errors.As(err, &refusal) {
+			refusal.Accessor = accessor
+		}
+		return err
+	}
 	if cfg.HostNetwork && !p.AllowHostNetwork() {
-		return oam.NewPolicyRefusal(oam.RefusalHostNamespace, "hostNetwork is not allowed by environment policy")
+		return refuse("hostNetwork", "AllowHostNetwork")
 	}
 	if cfg.HostPID && !p.AllowHostPID() {
-		return oam.NewPolicyRefusal(oam.RefusalHostNamespace, "hostPID is not allowed by environment policy")
+		return refuse("hostPID", "AllowHostPID")
 	}
 	if cfg.HostIPC && !p.AllowHostIPC() {
-		return oam.NewPolicyRefusal(oam.RefusalHostNamespace, "hostIPC is not allowed by environment policy")
+		return refuse("hostIPC", "AllowHostIPC")
 	}
 	return nil
 }

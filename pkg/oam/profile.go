@@ -57,6 +57,20 @@ type ClusterProfileSpec struct {
 	NetworkPolicies string `yaml:"networkPolicies,omitempty" json:"networkPolicies,omitempty"`
 	// Facts are the cluster's facts.
 	Facts *ClusterFacts `yaml:"facts,omitempty" json:"facts,omitempty"`
+	// Policy is what the cluster allows that a build refuses otherwise. A
+	// transform does not read it: it takes its policy from TransformContext.
+	// kurel's build does (docs/kurel/design.md §5.6).
+	Policy *ProfilePolicy `yaml:"policy,omitempty" json:"policy,omitempty"`
+}
+
+// ProfilePolicy is spec.policy of a Cluster Profile. Each field is named after
+// the EnvironmentPolicy method it answers, and is false when not written.
+type ProfilePolicy struct {
+	AllowHostNetwork     bool `yaml:"allowHostNetwork,omitempty" json:"allowHostNetwork,omitempty"`
+	AllowPrivileged      bool `yaml:"allowPrivileged,omitempty" json:"allowPrivileged,omitempty"`
+	AllowHostPID         bool `yaml:"allowHostPID,omitempty" json:"allowHostPID,omitempty"`
+	AllowHostIPC         bool `yaml:"allowHostIPC,omitempty" json:"allowHostIPC,omitempty"`
+	AllowHostPathVolumes bool `yaml:"allowHostPathVolumes,omitempty" json:"allowHostPathVolumes,omitempty"`
 }
 
 // TargetVersion returns the parsed spec.kubernetesVersion, and false when the
