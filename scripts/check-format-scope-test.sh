@@ -111,6 +111,7 @@ expect "lowering engine" 1 "pkg/oam/lowering.go" $DEV pkg/oam/lowering.go 'fix(o
 expect "feature-gate check" 1 "pkg/oam/featuregate_check.go" $DEV pkg/oam/featuregate_check.go 'feat(oam): x'
 expect "internal required-fields table" 1 "pkg/oam/internal/requiredfields/cilium.go" $DEV pkg/oam/internal/requiredfields/cilium.go 'fix(oam): x'
 expect "internal Flux duration forms" 1 "pkg/oam/internal/fluxduration/fluxduration.go" $DEV pkg/oam/internal/fluxduration/fluxduration.go 'fix(oam): x'
+expect "host name rule" 1 "pkg/internal/hostname/hostname.go" $DEV pkg/internal/hostname/hostname.go 'fix(oam): x'
 expect "lowering engine with an empty trailer reason" 1 "Format-Scope" $DEV pkg/oam/lowering.go $'fix(oam): x\n\nFormat-Scope: none ()'
 # The collision, ownership, reserved-key and kind-policy checks refuse what an authored document
 # puts into its generated objects. The Model document loader refuses an authored Model
