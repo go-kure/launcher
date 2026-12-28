@@ -11,12 +11,11 @@ build adds, what it refuses and which warnings it gives. The command and its fla
 
 ## What comes out
 
-The output is the application's objects, and nothing that delivers them to a cluster. Applying
-them, or publishing them for a tool such as Flux, is your step.
+The output is the application's objects. The build adds nothing that delivers them to a
+cluster: applying them, or publishing them for a tool such as Flux, is your step.
 
-When two different parts of a package (two components, two traits, or a component and a trait)
-make an object of the same API group, kind, namespace and name, the build stops, names the
-object and both producers, and writes nothing.
+When two parts of a package would each deploy the same object (same API group, kind, namespace
+and name), the build stops, names the object and both producers, and writes nothing.
 
 The `prune-protection` and `force-replace` traits say how an object should be delivered. The
 output has no place for that, so it holds no trace of the two traits.
@@ -43,9 +42,7 @@ A package may add types of its own, as documents beside its `Package` document:
 A document with the name or identity of a type that `kurel` ships is refused: a shipped type is
 never replaced.
 
-Every object a component owns carries the label `launcher.gokure.dev/component`. The
-NetworkPolicies that the build generates for you select pods by it. A NetworkPolicy you write
-keeps your own selector.
+Every object a component owns carries the label `launcher.gokure.dev/component`.
 
 ## What a build refuses
 
@@ -68,7 +65,8 @@ Error: package shop.example.org: spec.components[0]: spec.components entry "web"
 Give the property the type the message names. Here `port: 8080` is right and `port: "8080"`
 is not.
 
-**Access to the node** (host network, privileged, host PID, host IPC, host path).
+**Access to the node** (host network, privileged, host PID, host IPC, host path) that the
+platform file does not allow.
 
 ```text
 Error: transforming application: component "shop-web": template.spec: hostNetwork is not allowed by environment policy (a platform file allows it with spec.policy.allowHostNetwork: true)
@@ -82,14 +80,14 @@ The build also refuses:
 
 - a `url` to fetch, the Helm kinds and Flux's Helm objects, so a build reads no network and
   needs no chart;
-- an object in a namespace other than the build's, and a namespaced object with no namespace;
-- an object of an API that the platform file does not list, unless Kubernetes serves that kind
-  by itself; a NetworkPolicy always needs its own entry;
+- a namespaced object in a namespace other than the build's, or with none;
+- an object of an API that is neither Kubernetes' own nor declared in the platform file (a
+  NetworkPolicy is the exception: it needs its own entry under `apis`);
 - a policy other than `dependency`;
-- with `spec.kubernetesVersion` set in the platform file, a property that needs a feature gate
-  (a Kubernetes on/off switch) which is off, and a Service name that starts with a digit while
-  the gate for such names is off (by default, below 1.36). `spec.featureGates` says where your
-  cluster differs from its release.
+- with `spec.kubernetesVersion` set in the platform file, a property that `kurel` holds behind a
+  feature gate (a Kubernetes on/off switch) which is off, and a Service name that starts with a
+  digit while the gate for such names is off (by default, below 1.36). `spec.featureGates` says
+  where your cluster differs from its release.
 
 The rules that only a package build has (Helm, namespaces, APIs) are under
 [package build refusals](/pkg/oam/README.md#package-build-refusals).
