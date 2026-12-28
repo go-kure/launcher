@@ -2946,7 +2946,6 @@ terms page (row 13) exists for the names in use today (go-kure/launcher#2050).
 Each line is decided in the pull request that builds it, against the code.
 
 - Whether Renovate's Helm values manager finds an image map below `inputs.<name>.default` (§3.3.1).
-- Whether a map with true and false as keys works in a launcher expression (§3.6).
 - The file `unpack` writes for a `PackagePart` that has no path annotation: a part has no name
   (§3.9).
 - A router whose traffic has no namespace or pod to select (§5.1, `trafficFrom`); the same for a

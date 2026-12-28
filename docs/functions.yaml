@@ -18,7 +18,7 @@ functions:
   - id: package-format
     name: Write a package
     does: Start a package and write it as one Package document with typed inputs, expressions and checks, and build its examples.
-    read: 2026-12-26
+    read: 2026-12-28
     surfaces:
       - /init
       - /validate

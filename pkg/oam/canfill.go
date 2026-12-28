@@ -55,7 +55,7 @@ func (t *Transformer) CanFill(traitType string, profile ClusterProfileSpec) ([]F
 	} else if handler, ok := t.traitHandlers[key]; ok {
 		registered = handler
 	} else {
-		return nil, errors.Errorf("no trait type %q is registered", traitType)
+		return nil, errors.Errorf("no Trait Kind %q is registered", traitType)
 	}
 
 	var gaps []FillGap
@@ -64,7 +64,7 @@ func (t *Transformer) CanFill(traitType string, profile ClusterProfileSpec) ([]F
 		for _, key := range slices.Sorted(maps.Keys(schema)) {
 			s := schema[key]
 			if err := CheckNamedClassSchema(s); err != nil {
-				return nil, errors.Wrapf(err, "trait type %q property %q", traitType, key)
+				return nil, errors.Wrapf(err, "Trait Kind %q property %q", traitType, key)
 			}
 			if (s.Type == PropertyTypeClass || namesClass(s) && !s.OfOptional) && !listsClassOf(profile.Classes, s.Of) {
 				gaps = append(gaps, FillGap{Property: key, Kinds: slices.Clone(s.Of)})
