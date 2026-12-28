@@ -39,16 +39,20 @@ func decode[T any](o object) (*T, error) {
 	return typed, nil
 }
 
-// isList reports a list of objects: a `kind: List`, or a list of one kind,
-// which has items and no name of its own.
+// isCoreList reports the API server's own `kind: List`.
+func isCoreList(content map[string]any) bool {
+	return content["apiVersion"] == "v1" && content["kind"] == "List"
+}
+
+// isList reports a list of objects: the core List, or items and no name under a
+// kind that ends in List. A custom object may have such a kind, and a name.
 func isList(content map[string]any) bool {
-	kind, _ := content["kind"].(string)
-	if kind == "List" {
+	if isCoreList(content) {
 		return true
 	}
+	u := &unstructured.Unstructured{Object: content}
 	_, items := content["items"].([]any)
-	name := (&unstructured.Unstructured{Object: content}).GetName()
-	return items && name == "" && strings.HasSuffix(kind, "List")
+	return items && u.GetName() == "" && strings.HasSuffix(u.GetKind(), "List")
 }
 
 // holdsSecret reports whether content is a Secret or a list with one in it.
@@ -72,9 +76,9 @@ func expand(out []map[string]any, content map[string]any) ([]map[string]any, err
 	kind, _ := content["kind"].(string)
 	items, list := content["items"].([]any)
 	switch {
-	case kind == "List" && !list && content["items"] != nil:
+	case isCoreList(content) && !list && content["items"] != nil:
 		return nil, errors.New("the items of a List are not a list")
-	case kind == "List":
+	case kind == "List" && isList(content):
 		for _, item := range items {
 			m, ok := item.(map[string]any)
 			if !ok {

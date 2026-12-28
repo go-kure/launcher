@@ -58,7 +58,7 @@ spec:
       default: true
   facts:
     # guess: region is the nodes' topology.kubernetes.io/region label: check it
-    # guess: baseDomain is the longest suffix the Gateways' host names share: check it
+    # guess: baseDomain is the longest suffix the Gateways' named hosts share, a listener for any host not counted: check it
     # also well known, state what is true:
     #   clusterName: prod-eu-1   (The cluster's own name, unique in the organisation)
     #   environment: production   (The stage this cluster serves; leave it out when the cluster serves several stages)

@@ -325,7 +325,7 @@ func (d *Draft) facts(regions map[string]bool) error {
 			return err
 		}
 		facts.BaseDomain = domain
-		d.note(NoteGuess, "spec.facts.baseDomain", "", "baseDomain is the longest suffix the Gateways' host names share: check it")
+		d.note(NoteGuess, "spec.facts.baseDomain", "", "baseDomain is the longest suffix the Gateways' named hosts share, a listener for any host not counted: check it")
 	}
 	if facts.Region != "" || facts.BaseDomain != "" {
 		d.Profile.Spec.Facts = &facts

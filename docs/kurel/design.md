@@ -1654,7 +1654,7 @@ reach a draft. The draft copies only the fields the table below names.
 | It reads | It writes |
 |---|---|
 | The server version | `kubernetesVersion` |
-| API discovery: each served group, version and kind outside Kubernetes' own groups | `apis`, one `group/version/Kind` entry each, except the kinds a class type already covers, under a comment that names their group and version. An installed API proves only that the kind exists, not that a controller acts on it, so the draft says `# found, check` above the list; the profile owner removes a kind no controller acts on |
+| API discovery: each served group, version and kind outside Kubernetes' own groups | `apis`, one `group/version/Kind` entry each, except the kinds a class type already covers, under a comment that names their group and version. An installed API proves only that the kind exists, not that a controller acts on it, so the draft says `# guess: found, check` above the list; the profile owner removes a kind no controller acts on |
 | StorageClasses | One class entry each, `type: storage.k8s.io/v1/StorageClass`; the one with the annotation `storageclass.kubernetes.io/is-default-class` (or its `beta` form) gets `default: true` |
 | IngressClasses | One class entry each, `type: networking.k8s.io/v1/IngressClass`, the default one marked; `controller: ingress-nginx` where it is that controller's |
 | Gateways with an HTTP or HTTPS listener | One class entry each, `type: gateway.networking.k8s.io/v1/Gateway`, with its `namespace`; `hostnames` from the `hostname` of each such listener (`"*"` for a listener with none); `tls: gateway`, with a note where its `allowedListeners` admits, or by a selector may admit, other namespaces (`listenerSet` is not built, §14); `trafficFrom` with the Gateway's namespace and no pod selector, marked to check (the data plane may run elsewhere) |
@@ -1663,17 +1663,18 @@ reach a draft. The draft copies only the fields the table below names.
 | VolumeSnapshotClasses, where that API exists | One class entry each, `type: snapshot.storage.k8s.io/v1/VolumeSnapshotClass`; the one annotated as the default gets `default: true`; no `copyStorageClass`, which no object states |
 | A Deployment of a known reloader (Stakater Reloader), where found | A note: a platform file has no `reloader` section yet |
 | Node labels for region, where set | `facts.region`, as a suggestion, where the nodes agree |
-| The hostnames found | `facts.baseDomain`, as a suggestion: the longest suffix they share, of two labels at least |
+| The hostnames found | `facts.baseDomain`, as a suggestion: the longest suffix they share, of two labels at least; a listener with no `hostname` is not counted |
 
 Where several objects of one kind are marked as the default, none is written. The draft never states
-`networkPolicies` or `metrics`; its first comment gives the two NetworkPolicy statements to choose
+`networkPolicies` or `metrics`; its first note gives the two NetworkPolicy statements to choose
 from, since a build that writes a NetworkPolicy fails until one of them is there (§5.1).
 
-The draft goes to stdout, and the user finishes it by hand. Three limits, stated in the output:
+The draft goes to stdout, and the user finishes it by hand. Three limits:
 
 - **Discovery cannot know which class serves `fast` or `public`.** It writes `default: true` where it
-  can see a default, and beside each class a comment listing the aliases of the vocabulary for its
-  type, for the user to add to `serves`. Every well-known fact appears as a comment under `facts`.
+  can see a default, and beside each class whose type has aliases a comment listing them, for the
+  user to add to `serves`. The well-known facts that the draft does not set are comments under
+  `facts`, or at the end of the file where it sets none.
 - **Discovery sees an installed CRD, not a running controller.** The user removes an API nothing
   acts on.
 - **Facts and policy are mostly not on the cluster.** The user writes them.
