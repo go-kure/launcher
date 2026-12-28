@@ -99,7 +99,7 @@ kurel describe hello --profile profile.yaml
 Classes
   web  expose@v1 class  Gateway or IngressClass  public
       public  -> (none)
-        if needed, a build says: no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable
+        if needed, a build says: no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable; the Cluster Profile lists no Gateway or IngressClass class
 ...
 Secrets
   {name}-api  The token the web component reads
@@ -116,7 +116,7 @@ kurel build hello --profile profile.yaml
 ```
 
 ```text
-Error: transforming application: lowering trait "expose" on component "hello-web" in document "hello" (kind "Application"): property "class": no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable
+Error: transforming application: lowering trait "expose" on component "hello-web" in document "hello" (kind "Application"): property "class": no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable; the Cluster Profile lists no Gateway or IngressClass class
 ...
 ```
 

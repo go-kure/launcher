@@ -242,7 +242,7 @@ Objects (6)
 $ kurel build ./notes/kurel --profile cluster-profiles/dev.yaml --set replicas=2 -n notes-dev
 error: transforming application: component "notes-app" trait "pvc": property "class": no StorageClass class
        of the Cluster Profile serves "shared", and the default does not stand in: a single-pod class
-       cannot do it
+       cannot do it; the Cluster Profile lists these StorageClass classes: "local-path" (default)
 
 $ kurel build ./notes/kurel --profile cluster-profiles/dev.yaml --set externalDatabase.enabled=true \
       --set externalDatabase.host=pg.example.org -n notes-dev
