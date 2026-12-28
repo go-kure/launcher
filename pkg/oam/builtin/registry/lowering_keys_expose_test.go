@@ -206,8 +206,11 @@ func exposeKeyVariants(trait string) map[string][]keyVariant {
 		return out
 	}
 	var (
-		hosts  = []any{"a.example.org"}
-		bare   = map[string]any{}
+		hosts = []any{"a.example.org"}
+		// expose refuses a document with neither "hostnames" nor "rules", so the
+		// one without the key writes an empty list of rules, which the rule
+		// takes and only the emitted trait refuses.
+		bare   = map[string]any{"rules": []any{}}
 		hosted = map[string]any{"hostnames": hosts}
 		rules  = []any{map[string]any{"host": "a.example.org", "paths": []any{map[string]any{}}}}
 		routes = []any{map[string]any{"backendRefs": []any{map[string]any{"name": "other", "port": 80}}}}
@@ -247,13 +250,13 @@ func exposeKeyVariants(trait string) map[string][]keyVariant {
 			moves: at("platformClass", "networkPolicy.trafficSources")}}
 		out["rules"] = []keyVariant{{name: "gateway", base: bare, value: routes, moves: at("rules")}}
 		out["hostnames"] = []keyVariant{
-			{name: "gateway", base: bare, value: hosts, moves: at("hostnames", "rules")},
+			{name: "gateway", base: bare, replaces: "rules", value: hosts, moves: at("hostnames", "rules")},
 			{name: "gateway beside rules", base: map[string]any{"rules": routes}, value: hosts,
 				moves: at("hostnames"), idle: at("rules")},
 		}
 		return out
 	}
-	internal := map[string]any{"class": "internal"}
+	internal := with(bare, "class", "internal")
 	out["class"] = []keyVariant{{name: "a class with no issuer", base: hosted, value: "internal",
 		moves: at("platformClass", "platformAnnotations", "managedTLS", "networkPolicy.trafficSources")}}
 	out["rules"] = []keyVariant{
@@ -261,8 +264,8 @@ func exposeKeyVariants(trait string) map[string][]keyVariant {
 		{name: "without one", base: internal, value: rules, moves: at("rules"), idle: at("managedTLS.hosts", "platformAnnotations")},
 	}
 	out["hostnames"] = []keyVariant{
-		{name: "with an issuer", base: bare, value: hosts, moves: at("rules", "managedTLS.hosts", "platformAnnotations")},
-		{name: "without one", base: internal, value: hosts, moves: at("rules"), idle: at("managedTLS.hosts", "platformAnnotations")},
+		{name: "with an issuer", base: bare, replaces: "rules", value: hosts, moves: at("rules", "managedTLS.hosts", "platformAnnotations")},
+		{name: "without one", base: internal, replaces: "rules", value: hosts, moves: at("rules"), idle: at("managedTLS.hosts", "platformAnnotations")},
 		{name: "beside rules", base: map[string]any{"rules": rules}, value: []any{"b.example.org"},
 			idle: at("rules", "managedTLS.hosts", "platformAnnotations")},
 	}

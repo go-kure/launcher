@@ -132,6 +132,8 @@ name and is refused everywhere. The refusal names the host and what is wrong wit
 case the lower-case name. **Pre-GA tightening:** such a name used to be written as it was. The
 platform file holds a class's `hostnames` and `zones` to the same rule when it is read.
 
+`expose` with neither `hostnames` nor `rules` is refused as `expose needs "hostnames" or "rules"`.
+
 On `expose`, a key of the rule itself that the class's type does not take is refused by the
 expose rule ([The expose trait](#the-expose-trait)). The rest of a rule on a Gateway is read by
 `httproute`, the one `expose` emits, from what is written under `expose`.
