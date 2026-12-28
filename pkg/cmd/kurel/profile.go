@@ -1,6 +1,8 @@
 package kurel
 
 import (
+	"strings"
+
 	"github.com/spf13/cobra"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
@@ -88,6 +90,11 @@ func kubeConfig(opts *profileDiscoverOptions) (*rest.Config, error) {
 	case clientcmd.IsEmptyConfig(err):
 		return nil, errors.New("no kubeconfig: set KUBECONFIG, give --kubeconfig, or write ~/.kube/config")
 	case err != nil:
+		// For a name used twice the library prints the whole list the name
+		// stands in, tokens and passwords with it: the list is cut off.
+		if text, _, found := strings.Cut(err.Error(), " in list: "); found {
+			return nil, errors.Errorf("loading the kubeconfig: %s in list", text)
+		}
 		return nil, errors.Wrap(err, "loading the kubeconfig")
 	}
 	return config, nil
