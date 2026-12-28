@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
@@ -150,6 +150,29 @@ func TestAuthoredDecoderAfterAnError(t *testing.T) {
 	}
 	if err := dec.Decode(&second); err != nil || second.A != "2026-02-02" {
 		t.Errorf("got %#v, %v, want the second document", second.A, err)
+	}
+}
+
+// A caller reads the line of a type error and of a refused key from the error itself, without
+// knowing which YAML library decodes.
+func TestAuthoredDecoder_ErrorsGiveTheirLine(t *testing.T) {
+	cases := map[string]struct {
+		in   string
+		line int
+	}{
+		"type error":    {"a: x\nb:\n  - y\n", 3},
+		"unknown field": {"a: x\nc: y\n", 2},
+		"refused key":   {"a: x\nb: z\n~: y\n", 3},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			var doc struct{ A, B string }
+			err := oam.NewAuthoredDecoder([]byte(tc.in)).Decode(&doc)
+			var lined interface{ Line() int }
+			if !stderrors.As(err, &lined) || lined.Line() != tc.line {
+				t.Errorf("got %v, want an error at line %d", err, tc.line)
+			}
+		})
 	}
 }
 

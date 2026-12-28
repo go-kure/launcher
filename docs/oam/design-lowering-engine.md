@@ -71,7 +71,7 @@ terminal-type shared element (claims outlive the round, so a lowerable one could
 replaced under another name behind an adopter), and it covers only that element: the
 adopting rule must still emit its own output, since an empty result remains a forbidden
 deletion. `Origin` provenance (`lowering.go`) rides as an unexported `origin *Origin`
-field on `Trait`/`Component`/`ApplicationPolicy`, beside `Trait.sealed` — yaml.v3
+field on `Trait`/`Component`/`ApplicationPolicy`, beside `Trait.sealed` — go.yaml.in/yaml/v3
 ignores unexported fields, so this cost nothing in the wire format, and value-copy
 semantics at existing call sites (`transform.go` cluster-building) preserve it without
 a pointer-keyed side table.

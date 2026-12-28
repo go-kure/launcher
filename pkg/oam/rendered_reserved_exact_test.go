@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // --- go-kure/launcher#612: a rendered reserved value is compared exactly ----------

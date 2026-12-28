@@ -1490,7 +1490,7 @@ func isAboveMaxInt(value any) bool {
 // builtin/components/common.go on float64/int/int32/int64, toIngressPort on
 // float64/int only — and treat anything else as "not an integer", so a uint32
 // replicas passed validation and then rendered the schema default. Writing the
-// value back as int, the type gopkg.in/yaml.v3 decodes an integer literal to, gave
+// value back as int, the type go.yaml.in/yaml/v3 decodes an integer literal to, gave
 // every reader a shape it handled. The builtin readers now all read through
 // IntegerValue (go-kure/launcher#525) and accept every kind themselves; the
 // rewrite stays so that a handler outside this repository, still switching on
@@ -1616,10 +1616,10 @@ func isNullValue(value any) bool {
 // phrasing that is ENCODER-SPECIFIC. Under encoding/json, and so under
 // sigs.k8s.io/yaml which routes through it, a nil map or slice marshals to `null`
 // where an allocated empty one marshals to `{}`/`[]`; that is the pairing the
-// contract's wording comes from. gopkg.in/yaml.v3 — this package's own YAML
+// contract's wording comes from. go.yaml.in/yaml/v3 — this package's own YAML
 // library — does not agree: its encoder dispatches on reflect.Kind and sends a nil
 // map to the mapping emitter and a nil slice to the sequence emitter
-// (gopkg.in/yaml.v3@v3.0.1 encode.go:160-176), rendering `{}` and `[]`, so under
+// (go.yaml.in/yaml/v3@v3.0.6 encode.go:160-176), rendering `{}` and `[]`, so under
 // that encoder the two shapes are indistinguishable in the output. Nil-ness is
 // what this predicate reports either way, which is precisely why it is the right
 // check: the encoder varies, the value does not.

@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
@@ -181,8 +181,7 @@ func Definitions(t *oam.Transformer, ships *shipped.Set, what string, defs []Def
 
 // documentKind returns the kind a document states, or "" when it states none or does not
 // decode: the loader of the kind it falls to reports the failure. It reads the node tree
-// and decodes nothing into a Go value, as the loaders do before they decode: a decode into a
-// struct panics on a sequence key beside a merge key, where the loaders refuse with an error.
+// and decodes nothing into a Go value, as the loaders do before they decode.
 func documentKind(data []byte) string {
 	var root yaml.Node
 	if err := yaml.Unmarshal(data, &root); err != nil {

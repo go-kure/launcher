@@ -3,8 +3,6 @@ package patch
 import (
 	"strings"
 	"testing"
-
-	"gopkg.in/yaml.v3"
 )
 
 const complexKeyHead = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\n"
@@ -13,8 +11,8 @@ func complexKeyError(line string) string {
 	return "line " + line + `: a key that is a list or a mapping cannot be read where a merge key "<<" applies: write the key as text`
 }
 
-// yaml.v3 panics where it merges a mapping that has a key which is a list or a mapping. Every
-// loader gives an error that names the line of the key instead.
+// The decoder cannot merge a mapping that has a key which is a list or a mapping, and its error
+// names no line. Every loader gives an error that names the line of the key instead.
 func TestLoaders_ComplexKeyBesideMergeKey(t *testing.T) {
 	resources := map[string]struct{ in, line string }{
 		"list key":            {complexKeyHead + "? [a]\n: b\n<<: {}\n", "5"},
@@ -84,41 +82,6 @@ func TestLoaders_ComplexKeyErrorsKeepTheirText(t *testing.T) {
 			if err == nil || err.Error() != want {
 				t.Fatalf("err = %v, want %q", err, want)
 			}
-		})
-	}
-}
-
-// Only the decoder's panic over such a key becomes an error. Any other panic goes on.
-func TestDecodeChecked_KeepsAnotherPanic(t *testing.T) {
-	cases := map[string]struct {
-		in    string
-		check func(*yaml.Node) error
-	}{
-		"not a runtime error, beside such a key": {"? [a]\n: b\n<<: {}\n", func(*yaml.Node) error { panic("boom") }},
-		"a runtime error, with no such key": {"a: b\n", func(*yaml.Node) error {
-			var none []int
-			_ = none[len(none)]
-			return nil
-		}},
-		"another runtime error, beside such a key": {"? [a]\n: b\n<<: {}\n", func(*yaml.Node) error {
-			var none []int
-			_ = none[len(none)]
-			return nil
-		}},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			var node yaml.Node
-			if err := yaml.Unmarshal([]byte(tc.in), &node); err != nil {
-				t.Fatal(err)
-			}
-			defer func() {
-				if recover() == nil {
-					t.Fatal("the panic was swallowed")
-				}
-			}()
-			var out map[string]any
-			t.Fatalf("returned %v", decodeChecked(&node, &out, tc.check))
 		})
 	}
 }

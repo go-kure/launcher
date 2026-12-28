@@ -537,7 +537,7 @@ field is still caught.
 serialization, and that distinction is load-bearing rather than pedantic: whether
 the two shapes serialize differently depends on the ENCODER. `encoding/json` (and
 `sigs.k8s.io/yaml`, which routes through it) writes `null` for a nil map or slice
-and `{}`/`[]` for an allocated empty one, but `gopkg.in/yaml.v3` — the YAML library
+and `{}`/`[]` for an allocated empty one, but `go.yaml.in/yaml/v3` — the YAML library
 this package parses with — renders both as `{}`/`[]`, because its encoder
 dispatches on `reflect.Kind`. Keying the contract on nil-ness rather than on
 rendered output is what makes it hold under either. The predicate parts company

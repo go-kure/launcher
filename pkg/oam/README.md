@@ -255,6 +255,10 @@ as a value and as a map key. A map key that is a number or a boolean is its text
 does not parse is an error. `ParseMulti` reads a stream. A caller of `AuthoredDecoder` that wants
 one document calls `End` after `Decode` (go-kure/launcher#2131).
 
+A type error, an unknown field and a refused key from these readers give their line without the
+caller knowing the YAML library: `errors.As` finds the error as `interface{ Line() int }`. Where
+the type errors are of several lines, it is the first one.
+
 A map key is written as plain or quoted text. A key that is null (`null`, `~`, `!!null` or the
 empty key of `{? : x}`), that is an alias (`*a`), that has an anchor (`&a k`) or that has a tag (`!!str`,
 `!!binary`, `!local`) is refused, and so are two keys that become one text, each with its line. A
@@ -262,7 +266,7 @@ null key is refused because the decode can drop it with its value: quote it to k
 remove the entry. Anchors, aliases and tags on values, the merge key `<<` and keys that are a map or
 a list are outside this rule. In a mapping that a `<<` merges, a quoted `"<<"` key is refused,
 because the decode can drop it (go-kure/launcher#2131). The readers of bytes, `AuthoredDecoder` among them, also refuse a key that
-is a list or a map in a mapping that has a `<<` or that one merges: the YAML library can panic on it.
+is a list or a map in a mapping that has a `<<` or that one merges: the YAML library cannot merge it.
 An alias whose anchor is in an earlier document of a stream is refused too: YAML gives an anchor
 one document. `ReadAuthored` takes a node tree and checks neither: its caller refuses a list or map key
 beside a merge key before it decodes. A caller that reads a document of its

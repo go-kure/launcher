@@ -30,8 +30,8 @@ func withInputs(t *testing.T, block string) []byte {
 }
 
 // The model format has no use for YAML anchors, aliases or merge keys. yaml.v3 does
-// not see a duplicate key when one of the keys is an alias, and it panics on a merge
-// key next to a sequence key. A walk of the node tree refuses all three before decoding.
+// not see a duplicate key when one of the keys is an alias, and it cannot merge beside a
+// sequence key. A walk of the node tree refuses all three before decoding.
 func TestLoad_RefusesYAMLIndirection(t *testing.T) {
 	cases := []struct {
 		name  string

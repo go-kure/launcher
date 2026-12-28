@@ -108,7 +108,7 @@ while the key is not written, or is written `null`.
 
 A number in `default`, `enum` or a condition's `const` is a `json.Number`, so that it keeps its exact text. A caller
 that writes the schema as YAML uses `sigs.k8s.io/yaml`, which goes through JSON and writes a number (an integer
-above the `uint64` range loses digits). `gopkg.in/yaml.v3` writes a `json.Number` as a quoted string.
+above the `uint64` range loses digits). `go.yaml.in/yaml/v3` writes a `json.Number` as a quoted string.
 
 ## Where the schema and launcher differ
 

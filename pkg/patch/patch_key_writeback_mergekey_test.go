@@ -3,7 +3,7 @@ package patch
 import (
 	"testing"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // The tests of go-kure/launcher#1423 for the value of a merge key. The write-back pairs two list

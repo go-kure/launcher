@@ -198,6 +198,51 @@ func TestHelmValuesYAML_ReadsBackTypeForType(t *testing.T) {
 	}
 }
 
+// TestHelmValuesYAML_ShortTextsReadBack: every text of up to four of these units reads back
+// through Flux's reader, as a value, in a list and as a key, below lists and maps. The texts that
+// start with a line break are the ones the encoder writes as a block.
+func TestHelmValuesYAML_ShortTextsReadBack(t *testing.T) {
+	units := []string{"\n", " ", "\t", "\r", "a", "\u0085", "\u2028"}
+	texts := []string{""}
+	for from, length := 0, 1; length <= 4; length++ {
+		to := len(texts)
+		for _, head := range texts[from:to] {
+			for _, unit := range units {
+				texts = append(texts, head+unit)
+			}
+		}
+		from = to
+	}
+	failed := 0
+	for _, s := range texts {
+		one := map[string]any{"a": []any{map[string]any{"b": []any{s, "z"}, "c": s}}, "k": map[string]any{s: "v"}}
+		data, err := helmValuesYAML(one)
+		if err != nil {
+			t.Fatalf("%q: %v", s, err)
+		}
+		if d := readBackDiff(one, data); d != "" {
+			if failed++; failed <= 10 {
+				t.Errorf("%q: %s\n%q", s, d, data)
+			}
+		}
+	}
+	if failed > 0 {
+		t.Errorf("%d of %d texts do not read back", failed, len(texts))
+	}
+}
+
+// TestHelmValuesYAML_LeadingLineBreakIsABlock pins the text of a value that starts with a line
+// break. The values ConfigMap's name carries a digest of this text.
+func TestHelmValuesYAML_LeadingLineBreakIsABlock(t *testing.T) {
+	data, err := helmValuesYAML(map[string]any{"k": "\nabc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "k: |2-\n\n  abc\n"; string(data) != want {
+		t.Errorf("got %q, want %q", data, want)
+	}
+}
+
 // TestHelmValuesYAML_NumbersKeepTheirText: a number is written as the text it
 // was authored with, so no digit is rounded and 1.50 stays 1.50 (the site
 // reference promises numbers kept exact).

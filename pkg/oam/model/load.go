@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
@@ -68,7 +68,7 @@ func decodeDocument(data []byte, v any) (*yaml.Node, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 
 	// Read the document as a node tree first. yaml.v3 does not see a duplicate key
-	// when one key is an alias, and it can panic on a merge key next to a sequence key.
+	// when one key is an alias, and its error for a merge key next to a sequence key names no line.
 	// The format has no use for either, so the tree is checked before the struct decode.
 	var root yaml.Node
 	if err := dec.Decode(&root); err != nil {

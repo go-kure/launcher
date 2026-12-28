@@ -21,8 +21,7 @@ import (
 	"cel.dev/cel-go/common/types/ref"
 	"cel.dev/cel-go/common/types/traits"
 	"cel.dev/cel-go/interpreter"
-	yaml "go.yaml.in/yaml/v3"
-	docyaml "gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
@@ -458,11 +457,11 @@ func (t *boundedText) Write(p []byte) (int, error) {
 // holds more than maxValueSize bytes: it can be much longer than s.
 func writtenAgain(s string) (text string, fits bool, err error) {
 	var out boundedText
-	dec := docyaml.NewDecoder(strings.NewReader(s))
-	enc := docyaml.NewEncoder(&out)
+	dec := yaml.NewDecoder(strings.NewReader(s))
+	enc := yaml.NewEncoder(&out)
 	enc.SetIndent(yamlIndent)
 	for {
-		var doc docyaml.Node
+		var doc yaml.Node
 		if err := dec.Decode(&doc); errors.Is(err, io.EOF) {
 			break
 		} else if err != nil {
@@ -483,12 +482,12 @@ func writtenAgain(s string) (text string, fits bool, err error) {
 }
 
 // quoteStrings gives every string of the node the double quoted style and drops its comments.
-// The yaml.v3 encoder does not write every block string as it read it (a blank line lost or
-// added), and a comment after a block can become a line of it.
-func quoteStrings(n *docyaml.Node) {
+// The encoder does not write every block string as it read it (a blank line lost or added), and
+// a comment after a block can become a line of it.
+func quoteStrings(n *yaml.Node) {
 	n.HeadComment, n.LineComment, n.FootComment = "", "", ""
-	if n.Kind == docyaml.ScalarNode && n.ShortTag() == "!!str" {
-		n.Tag, n.Style = "!!str", docyaml.DoubleQuotedStyle
+	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!str" {
+		n.Tag, n.Style = "!!str", yaml.DoubleQuotedStyle
 	}
 	for _, c := range n.Content {
 		quoteStrings(c)
@@ -566,7 +565,7 @@ func checkYAMLNode(n *yaml.Node, seen *yamlSeen) error {
 	return noValue
 }
 
-// checkKeyIsText is the rule of oam.ReadAuthored for a key, on the nodes of the other yaml.v3: a
+// checkKeyIsText is the rule of oam.ReadAuthored for a key, on the nodes of a yaml.parse text: a
 // key is not null, and is written as plain or quoted text, not as an alias, with an anchor or with a
 // tag. A key that is a mapping or a sequence is not its business.
 func checkKeyIsText(k *yaml.Node) error {

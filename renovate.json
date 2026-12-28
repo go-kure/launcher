@@ -67,7 +67,6 @@
         "github.com/rajsinghtech/garage-operator",
         "go.universe.tf/metallb",
         "golang.org/x/tools",
-        "gopkg.in/yaml.v3",
         "helm.sh/helm/v4",
         "k8s.io/api",
         "k8s.io/apiextensions-apiserver",
