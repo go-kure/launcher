@@ -6,7 +6,7 @@ A `ComponentDefinition` declares a Component Kind for one custom resource kind, 
 It names the kind it emits and a CustomResourceDefinition file, pinned by SHA-256. `kurel build`
 registers the `ComponentDefinition` documents of the package it builds, wherever the package holds them,
 and reads `spec.schema.crd` as a path from the package root (see the
-[kurel CLI reference](https://github.com/go-kure/launcher/blob/main/pkg/cmd/kurel/README.md#the-packages-own-types-and-the-shipped-ones));
+[What a build does](/site/content/api-reference/kurel-cli/what-a-build-does.md#what-a-build-adds));
 a library caller may also use this package directly.
 
 ```go

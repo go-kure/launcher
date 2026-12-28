@@ -408,7 +408,7 @@ map and run `bash site/scripts/gen-docs-tables.sh`.
 <!-- BEGIN GENERATED: reverse-mapping (source: site/docs-map.yaml) -->
 | Package Changed | Auto-Synced (README) | Guides to Review |
 |-----------------|---------------------|------------------|
-| `pkg/cmd/kurel/` | `api-reference/kurel-cli` | — |
+| `pkg/cmd/kurel/` | `api-reference/kurel-cli` | `api-reference/kurel-cli/what-a-build-does` |
 | `pkg/errors/` | `api-reference/errors` | — |
 | `pkg/patch/` | `api-reference/patch` | — |
 | `pkg/oam/` | `api-reference/oam` | `api-reference/oam/pipeline`, `api-reference/oam/labels-and-ownership`, `api-reference/oam/names-and-overrides`, `api-reference/oam/parsing-and-types`, `api-reference/oam/transform-and-lowering`, `api-reference/oam/schemas-and-contract`, `api-reference/oam/policy-and-capability`, `api-reference/oam/fill-report`, `api-reference/oam/trait-documents`, `api-reference/oam/workload-traits` |

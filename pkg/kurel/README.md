@@ -486,3 +486,146 @@ a namespace fails the test. A new case is a new directory, and `UPDATE_GOLDEN=1 
 is built twice, with a default HTTP transport that refuses each request. A case with `expect` also has to meet a
 hand-written expectation of `testdata/reference` by behaviour, so an output that misses it cannot be recorded as a
 pass. The four cases build the two example packages on the two example profiles.
+
+### Fixtures of the kind components
+
+Each kind component of go-kure/launcher#790 but `secret` is built by the fixture named after it, `<type>-component`. The
+table has one row per type, in the order of the types; a new kind's row goes
+at its position.
+
+| `type` | What the fixture builds |
+|---|---|
+| `alertmanager` | An Alertmanager in the build namespace, and nothing else, since the operator runs the pods. What its spec says of those pods is held to the environment policy; no capability is required to build it. |
+| `apiservice` | Two APIServices with no namespace, one named by the component, `<version>.<group>`, and one by `objectName`, each handing its group and version to a Service of the `metrics` namespace. Only the environment policy's object kind rules apply to it. |
+| `artifactgenerator` | Two ArtifactGenerators in the build namespace, no Flux namespace being set for the build, one named by `objectName`, with a `pathPattern`, a source of another namespace, a `serviceAccountName`, an `inputsFrom` and an `optional` copy; one artifact names a literal namespace and one a `{capture}` placeholder. No capability is required to build it. |
+| `backendtlspolicy` | A BackendTLSPolicy in the build namespace. No capability is required of the cluster profile to build it. |
+| `certificate` | A Certificate in the build namespace. No capability is required of the cluster profile to build it; the `certificate` trait, which shares the kind's name, takes its issuer from the profile's `cert-manager.io/v1/ClusterIssuer` classes. |
+| `cilium-bgpadvertisement` | A CiliumBGPAdvertisement with no namespace. No capability is required to build it. |
+| `cilium-bgpclusterconfig` | A CiliumBGPClusterConfig with no namespace. No capability is required to build it. |
+| `cilium-bgpnodeconfigoverride` | A CiliumBGPNodeConfigOverride with no namespace. No capability is required to build it. |
+| `cilium-bgppeerconfig` | A CiliumBGPPeerConfig with no namespace. No capability is required to build it. |
+| `cilium-cidrgroup` | A CiliumCIDRGroup with no namespace. No capability is required to build it. |
+| `cilium-clusterwidenetworkpolicy` | Two CiliumClusterwideNetworkPolicy objects with no namespace, one with a rule for nodes under `spec`, one named by `objectName` with two rules for endpoints under `specs`. No capability is required to build it. |
+| `cilium-egressgatewaypolicy` | A CiliumEgressGatewayPolicy with no namespace. No capability is required to build it. |
+| `cilium-loadbalancerippool` | A CiliumLoadBalancerIPPool with no namespace. No capability is required to build it. |
+| `cilium-localredirectpolicy` | A CiliumLocalRedirectPolicy in the build namespace. No capability is required to build it. |
+| `cilium-networkpolicy` | The authored `spec` and `specs`. The kind refuses a policy Cilium would reject when it reads it. |
+| `cilium-nodeconfig` | A CiliumNodeConfig in the build namespace. No capability is required to build it. |
+| `clusterexternalsecret` | A ClusterExternalSecret with no namespace. No capability is required of the cluster profile to build it, and it does not read the profile's ClusterSecretStore classes, which give the `external-secret` trait its store. |
+| `clusterissuer` | A ClusterIssuer with no namespace. No capability is required of the cluster profile to build it. |
+| `clusterrole` | A ClusterRole with a rule of non-resource URLs and an aggregated one. No capability is required to build it, and no environment policy restricts what it grants. `TestObjectName_CollidesWithAGeneratedName` holds that a component of this type and an `rbac` trait that names the same object are refused. |
+| `clusterrolebinding` | A ClusterRoleBinding with no namespace. No capability is required to build it, and no environment policy restricts what it grants. `TestObjectName_CollidesWithAGeneratedName` holds that a component of this type and an `rbac` trait that names the same object are refused. |
+| `clustersecretstore` | A ClusterSecretStore with no namespace. No capability is required of the cluster profile to build it, and it does not read the profile's ClusterSecretStore classes, which give the `external-secret` trait its store. |
+| `cnpg-backup` | Two Backup objects in the build namespace, the second named by `objectName`. No capability is required to build it. |
+| `cnpg-clusterimagecatalog` | Two ClusterImageCatalog objects with no namespace, the second named by `objectName`. No capability is required to build it. |
+| `cnpg-databaserole` | Two DatabaseRole objects in the build namespace, the second named by `objectName`. The fixture authors a `validUntil` with an offset and expects it in UTC. No capability is required to build it. |
+| `cnpg-imagecatalog` | Two ImageCatalog objects in the build namespace, the second named by `objectName`. No capability is required to build it. |
+| `cnpg-publication` | Two Publication objects in the build namespace, the second named by `objectName`. No capability is required to build it. |
+| `cnpg-scheduledbackup` | Two ScheduledBackup objects in the build namespace, the second named by `objectName`. No capability is required to build it. |
+| `cnpg-subscription` | Two Subscription objects in the build namespace, the second named by `objectName`. No capability is required to build it. |
+| `csidriver` | Each component emits one object, named after the component unless `objectName` names it, with no namespace. |
+| `endpointslice` | A Service named by `objectName`, an EndpointSlice in the build namespace whose authored `kubernetes.io/service-name` label holds that name as a literal, and a slice that authors only its address type. |
+| `externalsecret` | An ExternalSecret in the build namespace. No capability is required of the cluster profile to build it, and it does not read the profile's ClusterSecretStore classes, which give the `external-secret` trait its store. |
+| `fluxcd-alert` | Two Alerts in the build namespace, no Flux namespace being set for the build, one named by `objectName` and reading the events of another namespace's Kustomizations. No capability is required to build it. |
+| `fluxcd-provider` | Two Providers in the build namespace, no Flux namespace being set for the build, a chat provider and a git provider named by `objectName`, with its three Secrets, an address, a commit status expression and a timeout of ninety minutes, written `90m0s`. No capability is required to build it. |
+| `fluxcd-receiver` | Two Receivers in the build namespace, no Flux namespace being set for the build, a GitHub receiver with its Secret and a `generic-oidc` receiver named by `objectName`, reconciling every labelled OCIRepository of another namespace, with an OIDC provider and an interval of two hours, written `2h0m0s`. No capability is required to build it. |
+| `garage-bucket` | A GarageBucket in the build namespace. No capability is required of the cluster profile to build it. |
+| `garage-key` | A GarageKey in the build namespace. No capability is required of the cluster profile to build it. |
+| `gateway` | A Gateway in the build namespace. No capability is required of the cluster profile to build it. |
+| `gatewayclass` | A GatewayClass with no namespace. No capability is required of the cluster profile to build it. |
+| `grpcroute` | A GRPCRoute in the build namespace attaching to a Gateway of another namespace, one rule matching a method and one splitting its traffic over two backends. No capability is required of the cluster profile to build it. |
+| `horizontalpodautoscaler` | A HorizontalPodAutoscaler in the build namespace, holding what was authored. |
+| `httproute` | The authored object and, unlike the trait of the same name, no NetworkPolicy allow rule. |
+| `imagepolicy` | Two ImagePolicies in the build namespace, no Flux namespace being set for the build, one named by `objectName` and selecting from the ImageRepository of another namespace. No capability is required to build it. |
+| `imagerepository` | Two ImageRepositories in the build namespace, no Flux namespace being set for the build, one named by `objectName`, with its three Secrets, an ACL that opens it to the namespaces of one team and a timeout of ninety minutes, written `90m0s`. No capability is required to build it. |
+| `imageupdateautomation` | Two ImageUpdateAutomations in the build namespace, no Flux namespace being set for the build, one named by `objectName`, committing through the GitRepository of another namespace with a signing key and pushing to a branch of its own. No capability is required to build it. |
+| `ingress` | The authored object and, unlike the trait of the same name, no NetworkPolicy allow rule. |
+| `ingressclass` | Each component emits one object, named after the component unless `objectName` names it, with no namespace. |
+| `issuer` | An Issuer in the build namespace. No capability is required of the cluster profile to build it. |
+| `limitrange` | |
+| `listenerset` | A ListenerSet in the build namespace. No capability is required of the cluster profile to build it. |
+| `mariadb` | A three-replica Galera MariaDB (`k8s.mariadb.com/v1alpha1`) with an image, storage, resources and the images of the Galera agent and init container, in the build namespace (`pkg/kurel/testdata/mariadb-component`). No capability is required to build it. |
+| `mariadb-backup` | A scheduled mariadb-operator Backup that names its MariaDB and a claim to write to, in the build namespace. No capability is required to build it. |
+| `mariadb-physicalbackup` | A mariadb-operator PhysicalBackup that names its MariaDB and a claim to write to. No capability is required to build it. |
+| `mariadb-restore` | A mariadb-operator Restore from a named Backup. No capability is required to build it. |
+| `mariadb-sqljob` | A mariadb-operator SqlJob that runs one statement against a named MariaDB. No capability is required to build it. |
+| `metallb-bfdprofile` | Two BFDProfile objects in the build namespace, one with every field, an authored `echoMode: false` among them, and one that authors nothing but its `objectName`. No capability is required to build it. |
+| `metallb-bgpadvertisement` | Three BGPAdvertisement objects in the build namespace: one that rolls addresses up, one with a service selector alone, and one that authors nothing but its `objectName`. No capability is required to build it. |
+| `metallb-bgppeer` | Two BGPPeer objects in the build namespace, at `metallb.io/v1beta2`: one with its address, its timers and the Secret of its password, and an unnumbered one named by `objectName`, which is written with the `passwordSecret: {}` the upstream type always encodes. No capability is required to build it. |
+| `metallb-community` | Two Community objects in the build namespace, one with three aliases, one of them a value the writer quotes (`64512:10`, which YAML 1.1 reads as a base-60 number where it is not quoted), and one that authors nothing but its `objectName`. No capability is required to build it. |
+| `metallb-ipaddresspool` | Two IPAddressPool objects in the build namespace, one with every field, one named by `objectName` with its addresses alone. No capability is required to build it. |
+| `metallb-l2advertisement` | Two L2Advertisement objects in the build namespace, one with every field, one named by `objectName` that authors nothing else and is written with an empty spec. No capability is required to build it. |
+| `mutatingadmissionpolicy` | Two MutatingAdmissionPolicies with no namespace: one with a parameter kind, a selector, a match condition, a variable and an apply-configuration mutation, and one named by `objectName` with a JSON patch. Only the environment policy's object kind rules apply to it. |
+| `mutatingadmissionpolicybinding` | Two MutatingAdmissionPolicyBindings with no namespace: one with a named parameter and a match that excludes a rule, and one named by `objectName` that holds only its `policyName`. Only the environment policy's object kind rules apply to it. |
+| `mutatingwebhookconfiguration` | Two MutatingWebhookConfigurations with no namespace: a pod-injecting webhook with every field the fixture authors, `reinvocationPolicy` among them, and one named by `objectName` that holds no webhook. Only the environment policy's object kind rules apply to it. |
+| `namespace` | |
+| `networkpolicy` | The authored spec. Unlike the trait of the same name, the kind selects every pod of the namespace when no `podSelector` is written. |
+| `persistentvolume` | |
+| `pod` | The authored spec and the selector labels. Not one of the five pod kinds named below. |
+| `poddisruptionbudget` | A PodDisruptionBudget in the build namespace, holding what was authored. |
+| `podmonitor` | A PodMonitor in the build namespace. No capability is required of the cluster profile to build it. |
+| `podtemplate` | The authored template and the selector labels. Not one of the five pod kinds named below. |
+| `priorityclass` | Each component emits one object, named after the component unless `objectName` names it, with no namespace. |
+| `prometheus` | A Prometheus in the build namespace, its `externalLabels` under the spec's own name, a Thanos sidecar image, and an excluded-from-enforcement entry with no group written with the operator's one group. Its pods, those of every shard, are held to the environment policy as the Alertmanager's are; no capability is required to build it. |
+| `prometheus-probe` | A Probe in the build namespace. No capability is required of the cluster profile to build it. |
+| `prometheusrule` | A PrometheusRule in the build namespace. No capability is required of the cluster profile to build it. |
+| `referencegrant` | A ReferenceGrant in the build namespace. No capability is required of the cluster profile to build it. |
+| `replicaset` | The authored spec, with the selector labels on the pod template. Not one of the five pod kinds named below. |
+| `replicationcontroller` | The authored spec, with the selector labels on the pod template. Not one of the five pod kinds named below. |
+| `replicationdestination` | Two ReplicationDestination objects in the build namespace, a Restic restore and an rsync-over-TLS receiver. No capability is required of the cluster profile to build them. |
+| `replicationsource` | Two ReplicationSource objects in the build namespace, a Restic backup on a schedule and a Syncthing source. No capability is required of the cluster profile to build them. |
+| `resourcequota` | |
+| `resourcesetinputprovider` | Two ResourceSetInputProviders in the build namespace, no Flux namespace being set for the build, a GitHub pull-request provider with its Secret, a filter and a schedule whose window of ninety minutes is written `1h30m0s`, and an `ExternalArtifact` provider named by `objectName`, listing the labelled ExternalArtifacts of every namespace. No capability is required to build it. |
+| `role` | A Role with two rules and one that authors none (`rules: null`). No capability is required to build it, and no environment policy restricts what it grants. `TestObjectName_CollidesWithAGeneratedName` holds that a component of this type and an `rbac` trait that names the same object are refused. |
+| `rolebinding` | Two RoleBindings in the build namespace, one of them without `roleRef.apiGroup` (written `apiGroup: ""`). No capability is required to build it, and no environment policy restricts what it grants. `TestObjectName_CollidesWithAGeneratedName` holds that a component of this type and an `rbac` trait that names the same object are refused. |
+| `runtimeclass` | Each component emits one object, named after the component unless `objectName` names it, with no namespace. |
+| `secret` | No fixture, which would be a Secret manifest with entries: `secret_twin_test.go` builds it through the library instead. The kind is the `secret` trait's twin: it emits the same Secret from the same properties, under the component's name, and is refused under a policy that forbids explicit secrets. |
+| `secretstore` | A SecretStore in the build namespace. No capability is required of the cluster profile to build it, and it does not read the profile's ClusterSecretStore classes, which give the `external-secret` trait its store. |
+| `servicecidr` | A ServiceCIDR with no namespace, holding what was authored. |
+| `servicemonitor` | A ServiceMonitor in the build namespace. No capability is required of the cluster profile to build it. |
+| `storageclass` | Each component emits one object, named after the component unless `objectName` names it, with no namespace. |
+| `tcproute` | Two TCPRoutes in the build namespace, one with a single backend, one named by `objectName` that attaches to a Gateway of another namespace and splits its traffic over two backends, one of them in another namespace. No capability is required of the cluster profile to build them. |
+| `thanosruler` | A ThanosRuler in the build namespace, its Prometheus external labels authored as `externalLabels` and its own labels as `labels`, and an excluded-from-enforcement entry with no group written with the operator's one group. Its pods are held to the environment policy as the Alertmanager's are; no capability is required to build it. |
+| `tlsroute` | Two TLSRoutes as the `tcproute` fixture's, each naming its host names, one of them a wildcard. No capability is required of the cluster profile to build them. |
+| `udproute` | Two UDPRoutes as the `tcproute` fixture's. No capability is required of the cluster profile to build them. |
+| `validatingadmissionpolicy` | Two ValidatingAdmissionPolicies with no namespace: one with a parameter kind, a selector, a match condition, a variable, a validation and an audit annotation, and one named by `objectName` that holds only an audit annotation. Only the environment policy's object kind rules apply to it. |
+| `validatingadmissionpolicybinding` | Two ValidatingAdmissionPolicyBindings with no namespace: one with a named parameter and a namespace selector, and one named by `objectName` whose parameters a selector chooses. Only the environment policy's object kind rules apply to it. |
+| `validatingwebhookconfiguration` | Two ValidatingWebhookConfigurations with no namespace: one whose webhook a Service serves, with a rule, a selector and a match condition, and one named by `objectName` whose webhook a URL serves. Only the environment policy's object kind rules apply to it. |
+| `vl-agent` | Each component emits one VLAgent of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no label of the handler's. |
+| `vl-cluster` | Each component emits one VLCluster of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no label of the handler's. |
+| `vl-distributed` | Each component emits one VLDistributed of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no label of the handler's. |
+| `vl-single` | Each component emits one VLSingle of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no label of the handler's. |
+| `vm-agent` | Each component emits one VMAgent of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no label of the handler's. |
+| `vm-alert` | Each component emits one VMAlert of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no label of the handler's. |
+| `vm-alertmanager` | Each component emits one VMAlertmanager of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no label of the handler's. |
+| `vm-alertmanager-config` | Each component emits one VMAlertmanagerConfig of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no label of the handler's. |
+| `vm-anomaly` | Each component emits one VMAnomaly of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no label of the handler's. |
+| `vm-auth` | Each component emits one VMAuth of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no label of the handler's. |
+| `vm-cluster` | Each component emits one VMCluster of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no label of the handler's. |
+| `vm-distributed` | Each component emits one VMDistributed of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no label of the handler's. |
+| `vm-estimator` | Each component emits one VMEstimator of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no label of the handler's. |
+| `vm-single` | Each component emits one VMSingle of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no label of the handler's. |
+| `volumeattributesclass` | Each component emits one object, named after the component unless `objectName` names it, with no namespace. |
+| `vt-agent` | Each component emits one VTAgent of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no label of the handler's. |
+| `vt-cluster` | Each component emits one VTCluster of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no label of the handler's. |
+| `vt-single` | Each component emits one VTSingle of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no label of the handler's. |
+
+The
+`webservice-pvc-volumes` and `worker-pvc-volumes` fixtures pin the claims both
+role components generate, byte-identical to before the `serviceaccount` member
+and the synthesized `pvc` traits. The five pod kinds generate no ServiceAccount
+and no claim: their fixtures emit the workload alone, and these kinds do not set
+`automountServiceAccountToken` on the pod.
+
+`TestLabelReach_EveryFieldIsHeldOrListed` (`label_reach_test.go`) holds the kind
+components to the component label and the reserved metadata keys of
+go-kure/launcher#790. It walks the API type of the object each kind builds from its
+fixture and finds every field through which labels and annotations reach what the
+cluster creates from the object: one that holds `labels` and `annotations`, and a map
+of strings named for labels or annotations. Each such field is either refused through
+by both checks, which a passthrough object of the kind shows; or refused through by the
+reserved keys alone, as metadata an operator copies onto objects that are no pods, and
+listed in `labelReachReservedOnly` with what it reaches; or listed in
+`labelReachNotRead` with its reason. A field a dependency bump adds fails the test until
+it is one of them, and so does a listed field no kind has any more. A field whose name and type say neither is not found; the
+test lists those by hand.

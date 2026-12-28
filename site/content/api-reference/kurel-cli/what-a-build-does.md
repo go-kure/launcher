@@ -1,0 +1,111 @@
+---
+title: "What a build does"
+weight: 10
+---
+
+## What a build does
+
+`kurel build` turns a package into Kubernetes objects. This page says what comes out, what the
+build adds, what it refuses and which warnings it gives. The command and its flags are on
+[kurel CLI](/pkg/cmd/kurel/README.md#kurel-build).
+
+## What comes out
+
+The output is the application's objects, and nothing that delivers them to a cluster. Applying
+them, or publishing them for a tool such as Flux, is your step.
+
+Each object is written once. When two parts of a package make an object of the same API group,
+kind, namespace and name, the build stops, names the object and both producers, and writes
+nothing.
+
+The `prune-protection` and `force-replace` traits say how an object should be delivered. The
+output has no place for that, so it holds no trace of the two traits.
+
+## What a build adds
+
+A package names **types**: a component type says what to make, and a trait type adds something
+to a component. Each type is written `name@version`, such as `webservice@v1`. A name without a
+version is refused, and so is a version that is not registered.
+
+What each type produces is listed under
+[component types](/pkg/oam/builtin/components/README.md#component-types) and
+[trait types](/pkg/oam/builtin/traits/README.md).
+
+A package may add types of its own, as documents beside its `Package` document:
+
+| Document | What it declares | Read | Example |
+|---|---|---|---|
+| `Model` | A component type that expands to other components, written with CEL expressions. | [Component models](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/model) | [`examples/custom-model`](https://github.com/go-kure/launcher/tree/main/examples/custom-model) |
+| `Trait` | A trait type written in YAML. | [Trait documents](/site/content/api-reference/oam/trait-documents.md) | [`examples/custom-trait`](https://github.com/go-kure/launcher/tree/main/examples/custom-trait) |
+| `ComponentDefinition` | A component type for one custom resource, checked against its CRD (the resource's schema), which the document pins by digest. | [Component definitions](/pkg/oam/definition/README.md) | [`examples/custom-component`](https://github.com/go-kure/launcher/tree/main/examples/custom-component) |
+
+A document with the name or identity of a type that `kurel` ships is refused: a shipped type is
+never replaced. The [shipped list](/pkg/oam/shipped/README.md) names the types `kurel` carries as
+such documents.
+
+Every object a component owns, and each of its pod templates, carries the label
+`launcher.gokure.dev/component`. The NetworkPolicies the build writes select pods by it.
+
+## What a build refuses
+
+A refusal ends the build and writes nothing. These are three you are likely to meet.
+
+**A property the type does not have.**
+
+```text
+Error: validating package shop.example.org: component "shop-web" (type "configmap"): properties: unsupported field "imutable" (allowed: annotations, binaryData, data, immutable, labels, objectName)
+```
+
+Correct the spelling, or use one of the names in the list.
+
+**A value of the wrong type.**
+
+```text
+Error: package shop.example.org: spec.components[0]: spec.components entry "web": port: must be an integer, got string
+```
+
+Give the property the type the message names. Here `port: 8080` is right and `port: "8080"`
+is not.
+
+**Access to the node** (host network, privileged, host PID, host IPC, host path).
+
+```text
+Error: transforming application: component "shop-web": template.spec: hostNetwork is not allowed by environment policy (a platform file allows it with spec.policy.allowHostNetwork: true)
+```
+
+Add the line the message names to the platform file, if this cluster allows that access. See
+[host access](/site/content/getting-started/write-a-platform-file.md#6-host-access).
+
+The build also refuses:
+
+- a `url` to fetch, the Helm kinds and Flux's Helm objects, so a build reads no network and
+  needs no chart;
+- a namespaced object in another namespace than the build's, or with none;
+- an object of an API that the platform file does not say the cluster serves;
+- a policy other than `dependency`;
+- with `spec.kubernetesVersion` set in the platform file, a property that needs a feature gate
+  (a Kubernetes on/off switch) which is off in that release; `spec.featureGates` says what your
+  cluster differs in;
+- below Kubernetes 1.36, a Service name that starts with a digit.
+
+The full rules are under [package build refusals](/pkg/oam/README.md#package-build-refusals).
+A custom resource that a package writes as it is, is held to the platform file only where
+`kurel` reads it.
+
+## Warnings
+
+A warning goes to stderr. The build goes on and the output is the same.
+
+- A PersistentVolume or PersistentVolumeClaim that carries Flux's force annotation (Flux then
+  deletes and creates it again when a fixed field changes), or that the `force-replace` trait
+  covers: one warning for each.
+- A platform file that says the cluster enforces no NetworkPolicy: one warning for each
+  NetworkPolicy the build leaves out.
+
+## For contributors
+
+- How types are registered and how one expands into others:
+  [transform and lowering](/site/content/api-reference/oam/transform-and-lowering.md).
+- The build as a Go library: [`pkg/kurel`](/pkg/kurel/README.md#building-a-package).
+- How a property is checked:
+  [schemas and contract](/site/content/api-reference/oam/schemas-and-contract.md).

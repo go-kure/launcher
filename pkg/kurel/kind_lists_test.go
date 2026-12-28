@@ -68,7 +68,7 @@ var kindListKeyFields = map[string]string{
 var kindTables = []struct {
 	file, heading string
 }{
-	{"../cmd/kurel/README.md", "## What a build does"},
+	{"README.md", "### Fixtures of the kind components"},
 	{allowlistTable.file, allowlistTable.heading},
 	{"../oam/builtin/components/README.md", "## Component types"},
 	{"../../docs/oam/design-kurel-package.md", "### 4.2 Supported component types (Phase 1)"},

@@ -26,7 +26,7 @@ component type**, in the order `sort.Strings` gives (`cilium-nodeconfig` before
 | ["Component types"](/pkg/oam/builtin/components/README.md#component-types) | this file | `TestKindLists_InOrder` |
 | "Component type allowlist" | `site/content/api-reference/oam/parsing-and-types.md` | `TestKindLists_InOrder`; `TestKindLists_Complete` fails on a type of `validComponentTypes` with no row and on a row of no type of it |
 | Table 4.2 | `docs/oam/design-kurel-package.md` | `TestKindLists_InOrder` |
-| The table of kind components under "`kurel build`" | `pkg/cmd/kurel/README.md` | `TestKindLists_InOrder` |
+| The table under "Fixtures of the kind components" | `pkg/kurel/README.md` | `TestKindLists_InOrder` |
 | ["Per-type highlights"](/pkg/oam/builtin/components/README.md#per-type-highlights) | this file | no test, and not yet in order: a new entry goes before the first entry whose head names a type that sorts after its own |
 | The "Shipped" entries of §6.2 that ship kinds | `docs/delivery-scope.md` | no test: the same position, before the entries that are not "Shipped" |
 | The `surfaces` of one function, and the generated list of types (`mise run gen-functions`) | `docs/functions.yaml`, `docs/functions-surfaces.txt` | `TestEveryTypeAndCommandBelongsToAFunction` and `TestFunctionSurfacesAreCurrent` (`pkg/cmd/kurel`) |
