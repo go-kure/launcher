@@ -30,7 +30,7 @@ import (
 // with its value without a word, and so is the key "<<" of a mapping that a `<<` merges. The merge
 // key `<<` and a key that is a mapping or a sequence are left as they are. It refuses nothing else.
 //
-// yaml.v3 panics when it decodes a key that is a list or a mapping in a mapping that has a merge key
+// yaml.v3 can panic when it decodes a key that is a list or a mapping in a mapping that has a merge key
 // or that one merges. ReadAuthored does not refuse it, so its caller does before it decodes;
 // AuthoredDecoder.Decode refuses it itself.
 //
@@ -220,7 +220,7 @@ func NewAuthoredDecoder(data []byte) *AuthoredDecoder {
 // call it again.
 //
 // The nodes are read first, to refuse what the checks of a document cannot see and what a decode
-// into a value panics on: see refuseEarlierAliases and refuseUnhashableKeys. The decode into v then
+// into a value can panic on: see refuseEarlierAliases and refuseUnhashableKeys. The decode into v then
 // reads the bytes, so that an unknown field and a type error are reported as ever: yaml.v3 refuses
 // no unknown field when it decodes a node.
 func (d *AuthoredDecoder) Decode(v any) error {
@@ -269,7 +269,7 @@ func refuseEarlierAliases(n *yaml.Node, own map[*yaml.Node]bool) error {
 
 // refuseUnhashableKeys refuses, below n, a key that is a list or a mapping in a mapping that has a
 // merge key or that such a key merges. yaml.v3 puts those keys in a Go map of its own to merge, and
-// panics on one that cannot be a map key. read holds the mappings already read, which bounds the
+// can panic on one that cannot be a map key. read holds the mappings already read, which bounds the
 // work over aliases.
 func refuseUnhashableKeys(n *yaml.Node, read map[*yaml.Node]bool) error {
 	for i := 0; n.Kind == yaml.MappingNode && i+1 < len(n.Content); i += 2 {

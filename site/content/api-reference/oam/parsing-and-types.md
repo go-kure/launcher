@@ -29,7 +29,7 @@ become one text, each with its line. A null key is refused because the decode ca
 value: quote it to keep it as text, or remove the entry. An anchor or a tag on the merge key `<<`
 itself is not refused. In a mapping that a `<<` merges, a quoted `"<<"` key is
 refused, because the decode can drop it. A key that is a list or a map, in a mapping that has a
-`<<` or that one merges, is refused too: the YAML library panics on it. An alias whose anchor is in an
+`<<` or that one merges, is refused too: the YAML library can panic on it. An alias whose anchor is in an
 earlier document of a stream is refused too: YAML gives an anchor one document. `ReadAuthored` takes
 a node tree and checks neither: its caller refuses a list or map key beside a merge key before it
 decodes. A caller that reads a document of its own uses `DecodeAuthored`,
