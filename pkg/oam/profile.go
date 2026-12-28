@@ -111,7 +111,7 @@ func ParseClusterProfile(data []byte) (*ClusterProfile, error) {
 		return nil, err
 	}
 	var profile ClusterProfile
-	if err := NewAuthoredDecoder(data).Decode(&profile); err != nil {
+	if err := decodeOne(data, &profile); err != nil {
 		return nil, errors.Wrap(err, "parsing ClusterProfile")
 	}
 	if err := validateClusterProfile(&profile); err != nil {

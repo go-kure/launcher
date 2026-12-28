@@ -249,6 +249,12 @@ definitions and the files of `kurel`. An unquoted date or time, such as `2026-01
 as a value and as a map key. A map key that is a number or a boolean is its text as written, so
 `0x10` stays `0x10`. Number and boolean values keep their type.
 
+`Parse`, `ParseWithExtraTraitTypes`, `ParseWithExtraTypes`, `ParseClusterProfile` and
+`DecodeAuthored` read one document. A second one is refused with its line
+(`ErrMoreThanOneDocument`). An empty or `null` document after a `---` passes, and text there that
+does not parse is an error. `ParseMulti` reads a stream. A caller of `AuthoredDecoder` that wants
+one document calls `End` after `Decode` (go-kure/launcher#2131).
+
 A map key is written as plain or quoted text. A key that is an alias (`*a`), that has an anchor
 (`&a k`) or that has a tag (`!!str`, `!!binary`, `!local`) is refused, and so are two keys that
 become one text, each with its line. Anchors, aliases and tags on values, the merge key `<<`, null
