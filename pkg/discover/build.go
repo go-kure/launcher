@@ -225,7 +225,13 @@ func (d *Draft) clusterIssuer(o object, f *found) error {
 	if err != nil {
 		return err
 	}
-	limits, exact := zones(issuer)
+	limits, exact, ok := zones(issuer)
+	// A class without zones takes every name, the opposite of this issuer.
+	if !ok {
+		d.note(NoteSkipped, "", "ClusterIssuer "+o.name,
+			"ClusterIssuer "+o.name+": no dnsNames entry of its solvers lies in their dnsZones, so no class is written for it")
+		return nil
+	}
 	i := d.class(oam.ClusterClass{Name: o.name, Type: o.apiVersion + "/" + o.kind, Zones: limits})
 	f.marked[o.kind] = append(f.marked[o.kind], i)
 	if limits != nil {
@@ -236,30 +242,70 @@ func (d *Draft) clusterIssuer(o object, f *found) error {
 		}
 		d.note(NoteGuess, classField(i, "zones"), o.name, text)
 	}
+	if labels := solverLabels(issuer); labels != nil {
+		if err := checkText("a solver's matchLabels", labels...); err != nil {
+			return err
+		}
+		d.note(NoteGuess, classField(i, "zones"), o.name,
+			"a solver takes only Certificates with these labels, which zones do not show: "+strings.Join(labels, ", "))
+	}
 	return nil
+}
+
+// solverLabels are the matchLabels of the issuer's solvers, as key=value.
+func solverLabels(issuer *cmv1.ClusterIssuer) (labels []string) {
+	if issuer.Spec.ACME == nil {
+		return nil
+	}
+	for _, solver := range issuer.Spec.ACME.Solvers {
+		if solver.Selector != nil {
+			for key, value := range solver.Selector.MatchLabels {
+				labels = append(labels, key+"="+value)
+			}
+		}
+	}
+	slices.Sort(labels)
+	return slices.Compact(labels)
 }
 
 // zones are the names an ACME issuer's solvers are limited to, and exact the
 // dnsNames among them, which a zone widens. A solver with no such limit takes
 // any name, so the issuer then has none. A platform file has no entry for one
-// exact name, and no zones at all would hold every name.
-func zones(issuer *cmv1.ClusterIssuer) (limits, exact []string) {
-	if issuer.Spec.ACME == nil {
-		return nil, nil
+// exact name, and no zones at all would hold every name. ok is false where the
+// solvers have limits that no name meets.
+//
+// As in cert-manager's pkg/util/solverpicker, a name must meet both selectors of
+// a solver, and a dnsZones entry is compared as it is written, a "*" included.
+func zones(issuer *cmv1.ClusterIssuer) (limits, exact []string, ok bool) {
+	if issuer.Spec.ACME == nil || len(issuer.Spec.ACME.Solvers) == 0 {
+		return nil, nil, true
 	}
 	for _, solver := range issuer.Spec.ACME.Solvers {
 		s := solver.Selector
 		if s == nil || len(s.DNSZones)+len(s.DNSNames) == 0 {
-			return nil, nil
+			return nil, nil, true
 		}
-		for _, name := range slices.Concat(s.DNSZones, s.DNSNames) {
-			limits = append(limits, strings.TrimPrefix(name, "*."))
+		if len(s.DNSNames) == 0 {
+			limits = append(limits, s.DNSZones...)
+			continue
 		}
-		exact = append(exact, s.DNSNames...)
+		for _, name := range s.DNSNames {
+			if len(s.DNSZones) == 0 || inZone(name, s.DNSZones) {
+				limits = append(limits, strings.TrimPrefix(name, "*."))
+				exact = append(exact, name)
+			}
+		}
 	}
 	slices.Sort(limits)
 	slices.Sort(exact)
-	return slices.Compact(limits), slices.Compact(exact)
+	return slices.Compact(limits), slices.Compact(exact), len(limits) > 0
+}
+
+// inZone reports whether name is one of the zones or below one, in any case of
+// letters.
+func inZone(name string, zones []string) bool {
+	name = "." + strings.ToLower(name)
+	return slices.ContainsFunc(zones, func(zone string) bool { return strings.HasSuffix(name, "."+strings.ToLower(zone)) })
 }
 
 func (d *Draft) deployment(o object) error {
