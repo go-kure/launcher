@@ -205,6 +205,18 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 		delete(props, "rules")
 	}
 	hosts := uniqueStrings(append(ruleHosts(props), hostnameList(props)...))
+	// The name is read before the class: a class can accept what is no name.
+	for _, written := range []struct {
+		field string
+		hosts []string
+	}{{"rules", ruleHosts(props)}, {"hostnames", hostnameList(props)}} {
+		for _, host := range written.hosts {
+			if err := checkHostName(host, true, false); err != nil {
+				_, refusal := refuseExpose(component, written.field, err.Error())
+				return oam.LoweringResult{}, refusal
+			}
+		}
+	}
 	err := checkClassHosts(class, hosts, component)
 	// On a Gateway the annotation is inert: no controller reads it there.
 	if err == nil && class.Type != gatewayClassType {

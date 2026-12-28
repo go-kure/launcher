@@ -397,6 +397,11 @@ func managedTLSOf(raw any) (*managedTLS, error) {
 	if len(value.Hosts) == 0 {
 		return nil, errors.Errorf("%s.hosts: at least one host is required", managedTLSProperty)
 	}
+	for _, host := range value.Hosts {
+		if err := checkHostName(host, true, true); err != nil {
+			return nil, errors.Errorf("%s.hosts: %w", managedTLSProperty, err)
+		}
+	}
 	managed := &managedTLS{hosts: value.Hosts}
 	if value.SecretName != nil {
 		if err := checkAuthoredObjectName(managedTLSProperty+".secretName", "the managed TLS Secret", *value.SecretName); err != nil {
@@ -560,6 +565,9 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 		if !ok || host == "" {
 			return nil, errors.Errorf("rules[%d]: required field 'host' missing or not a string", i)
 		}
+		if err := checkHostName(host, true, false); err != nil {
+			return nil, errors.Errorf("rules[%d].host: %w", i, err)
+		}
 
 		rawPaths, ok := ruleMap["paths"].([]any)
 		if !ok || len(rawPaths) == 0 {
@@ -708,6 +716,9 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 					s, ok := h.(string)
 					if !ok {
 						return nil, errors.Errorf("tls[%d].hosts entries must be strings", i)
+					}
+					if err := checkHostName(s, true, true); err != nil {
+						return nil, errors.Errorf("tls[%d].hosts: %w", i, err)
 					}
 					tlsEntry.Hosts = append(tlsEntry.Hosts, s)
 				}

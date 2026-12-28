@@ -123,6 +123,13 @@ rendered; they used to be dropped. `backendSelector` stays launcher's own backen
 takes `name` and `namespace` only. `hostnames` or `parentRefs` that are not a list are
 refused.
 
+A host name is held to what Kubernetes takes (go-kure/launcher#2131), on `expose`, `ingress` and
+`httproute`. A rule host, a `tls[].hosts` or `managedTLS.hosts` entry and a `hostnames` entry is a
+lower-case DNS-1123 subdomain, or one behind `*.`; `requestRedirect.hostname` and
+`urlRewrite.hostname` take no `*.`. An IP address is refused everywhere but in `tls[].hosts` and
+`managedTLS.hosts`. The refusal names the host and what is wrong with it, and for upper case the
+lower-case name. **Pre-GA tightening:** such a name used to be written as it was.
+
 On `expose`, a key of the rule itself that the class's type does not take is refused by the
 expose rule ([The expose trait](#the-expose-trait)). The rest of a rule on a Gateway is read by
 `httproute`, the one `expose` emits, from what is written under `expose`.
