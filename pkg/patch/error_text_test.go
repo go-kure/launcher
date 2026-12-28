@@ -1,7 +1,6 @@
 package patch
 
 import (
-	"bufio"
 	"errors"
 	"os"
 	"path/filepath"
@@ -36,7 +35,6 @@ func TestPatchErrorText(t *testing.T) {
 		t.Fatal(err)
 	}
 	missingOut := filepath.Join(dir, "no", "such", "out.yaml")
-	long := strings.Repeat("x", 70000)
 
 	emptySet := func() *PatchableAppSet {
 		return &PatchableAppSet{DocumentSet: &YAMLDocumentSet{}}
@@ -168,10 +166,6 @@ func TestPatchErrorText(t *testing.T) {
 			_, err := LoadResourcesWithStructure(strings.NewReader("a: [\n"))
 			return err
 		}, prefix: "failed to parse document 0: yaml: "},
-		{name: "scan yaml documents", call: func() error {
-			_, err := LoadResourcesWithStructure(strings.NewReader("a: " + long + "\n"))
-			return err
-		}, want: "failed to parse YAML documents: error reading YAML content: bufio.Scanner: token too long"},
 		{name: "write file", call: func() error {
 			return (&YAMLDocumentSet{}).WriteToFile(missingOut)
 		}, want: "failed to write file " + missingOut + ": open " + missingOut + ": no such file or directory"},
@@ -312,12 +306,7 @@ func TestPatchErrorChain(t *testing.T) {
 		t.Fatalf("Wrap site: the read error is not on the chain: %v", err)
 	}
 
-	_, err := LoadResourcesWithStructure(strings.NewReader("a: " + strings.Repeat("x", 70000) + "\n"))
-	if !errors.Is(err, bufio.ErrTooLong) {
-		t.Fatalf("Wrap site: the scanner error is not on the chain: %v", err)
-	}
-
-	_, err = LoadResourcesWithStructure(strings.NewReader("a: [\n"))
+	_, err := LoadResourcesWithStructure(strings.NewReader("a: [\n"))
 	if err == nil || errors.Unwrap(err) == nil {
 		t.Fatalf("Wrapf site: no cause on the chain: %v", err)
 	}

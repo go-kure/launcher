@@ -1,7 +1,6 @@
 package patch
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -13,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -44,10 +44,9 @@ func LoadResourcesWithStructure(r io.Reader) (*YAMLDocumentSet, error) {
 		return nil, errors.Wrap(err, "failed to read YAML content")
 	}
 
-	// Split into documents while preserving separators and content
-	documents, err := parseYAMLDocuments(string(content))
+	documents, err := splitYAMLDocuments(content)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to parse YAML documents")
+		return nil, err
 	}
 
 	set := &YAMLDocumentSet{
@@ -63,6 +62,9 @@ func LoadResourcesWithStructure(r io.Reader) (*YAMLDocumentSet, error) {
 		// Parse with yaml.v3 to preserve structure
 		var node yaml.Node
 		if err := yaml.Unmarshal([]byte(docContent), &node); err != nil {
+			return nil, errors.Wrapf(err, "failed to parse document %d", i)
+		}
+		if err := oneDocument(docContent); err != nil {
 			return nil, errors.Wrapf(err, "failed to parse document %d", i)
 		}
 
@@ -92,7 +94,7 @@ func LoadResourcesWithStructure(r io.Reader) (*YAMLDocumentSet, error) {
 		doc := &YAMLDocument{
 			Node:     &node,
 			Resource: resource,
-			Original: docContent,
+			Original: strings.TrimSuffix(docContent, "\n"),
 			Order:    i,
 		}
 
@@ -106,43 +108,103 @@ func LoadResourcesWithStructure(r io.Reader) (*YAMLDocumentSet, error) {
 	return set, nil
 }
 
-// parseYAMLDocuments splits multi-document YAML while preserving content structure
-func parseYAMLDocuments(content string) ([]string, error) {
-	var documents []string
-	var currentDoc strings.Builder
-
-	scanner := bufio.NewScanner(strings.NewReader(content))
-
-	for scanner.Scan() {
-		line := scanner.Text()
-
-		// Check for document separator
-		if strings.TrimSpace(line) == "---" {
-			// Save current document if it has content
-			if currentDoc.Len() > 0 {
-				documents = append(documents, currentDoc.String())
-				currentDoc.Reset()
+// splitYAMLDocuments returns the text of each document of a stream, cut at the lines where
+// the decoder says the documents begin, so that both resource loaders find the same ones.
+// The first text starts at the first byte: what stands before the first "---" stays with
+// the first document. A UTF-16 stream is not cut, so it may hold one document only.
+func splitYAMLDocuments(content []byte) ([]string, error) {
+	dec := yaml.NewDecoder(bytes.NewReader(content))
+	var firstLines []int
+	for {
+		var node yaml.Node
+		if err := dec.Decode(&node); err != nil {
+			if errors.Is(err, io.EOF) {
+				break
 			}
+			return nil, errors.Wrapf(err, "failed to parse document %d", len(firstLines))
+		}
+		firstLines = append(firstLines, node.Line)
+	}
+	if len(firstLines) == 0 {
+		return nil, nil
+	}
+	if bytes.HasPrefix(content, []byte{0xff, 0xfe}) || bytes.HasPrefix(content, []byte{0xfe, 0xff}) {
+		if len(firstLines) > 1 {
+			return nil, errors.New("a UTF-16 stream with more than one document cannot be loaded with its structure: convert it to UTF-8")
+		}
+		return []string{string(content)}, nil
+	}
+
+	offsets := lineOffsets(content)
+	documents := make([]string, 0, len(firstLines))
+	start := 0
+	for i := range firstLines {
+		end := len(content)
+		if i+1 < len(firstLines) {
+			line := firstLines[i+1]
+			if line < 1 || line > len(offsets) || offsets[line-1] < start {
+				return nil, errors.Errorf("failed to find document %d: it begins at line %d", i+1, line)
+			}
+			end = offsets[line-1]
+		}
+		documents = append(documents, documentText(string(content[start:end])))
+		start = end
+	}
+	return documents, nil
+}
+
+// lineOffsets returns the byte offset of each line, counting the line breaks the decoder
+// counts: CR, LF, CR LF, NEL, LS and PS.
+func lineOffsets(content []byte) []int {
+	offsets := []int{0}
+	for i := 0; i < len(content); {
+		r, size := utf8.DecodeRune(content[i:])
+		i += size
+		switch r {
+		case '\r':
+			if i < len(content) && content[i] == '\n' {
+				i++
+			}
+		case '\n', '\u0085', '\u2028', '\u2029':
+		default:
 			continue
 		}
+		offsets = append(offsets, i)
+	}
+	return offsets
+}
 
-		// Add line to current document
-		if currentDoc.Len() > 0 {
-			currentDoc.WriteString("\n")
+// documentText is the text of one document as it is parsed. A bare "---" line at its start
+// is left out, with the blank lines after it, where the rest reads alone: before a "..."
+// line it does not. A separator line that holds more stays. CR LF becomes LF, unless two
+// CR are adjacent, where that would take a line break away.
+func documentText(text string) string {
+	if !strings.Contains(text, "\r\r") {
+		text = strings.ReplaceAll(text, "\r\n", "\n")
+	}
+	first, rest, _ := strings.Cut(text, "\n")
+	if strings.TrimRight(first, " \t\r") == "---" && oneDocument(rest) == nil {
+		text = rest
+	}
+	return strings.TrimLeft(text, "\n")
+}
+
+// oneDocument refuses a document text that the decoder reads as more than one document: the
+// cut between two documents was then wrong, and the second would be lost.
+func oneDocument(text string) error {
+	dec := yaml.NewDecoder(strings.NewReader(text))
+	for count := 0; ; count++ {
+		var node yaml.Node
+		if err := dec.Decode(&node); err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return err
 		}
-		currentDoc.WriteString(line)
+		if count > 0 {
+			return errors.New("its text holds a second document")
+		}
 	}
-
-	// Add final document
-	if currentDoc.Len() > 0 {
-		documents = append(documents, currentDoc.String())
-	}
-
-	if err := scanner.Err(); err != nil {
-		return nil, errors.Wrap(err, "error reading YAML content")
-	}
-
-	return documents, nil
 }
 
 // marshalResource marshals a resource object to YAML. yaml.v3 does not know
