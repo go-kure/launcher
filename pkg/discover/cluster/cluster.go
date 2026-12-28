@@ -165,6 +165,10 @@ func reason(err error, timeout time.Duration) string {
 	case errors.As(err, &network) && network.Timeout():
 		return fmt.Sprintf("no answer within %g s", timeout.Seconds())
 	}
+	// Kubernetes writes the user as `User "name"`.
+	if strings.Contains(strings.ToLower(err.Error()), `user "`) {
+		return "the server's text names a user and is left out"
+	}
 	text := []rune(err.Error())
 	if len(text) > reasonLength {
 		return string(text[:reasonLength]) + "..."

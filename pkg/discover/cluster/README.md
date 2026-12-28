@@ -38,4 +38,5 @@ Every request is a `GET`. It asks for no Secret, watches nothing and writes noth
 The reason of an `Unread` entry goes into the draft, a file people commit. A refusal reads
 `you may not list it` and a request without an answer `no answer within 30 s` (the time limit the
 request had), so that the text of a refusal, which names the user, is not written. Any other reason
-is the client's own text, cut where it is long.
+is the client's own text, cut where it is long; a text that names a user as `User "..."` is left out
+whole.

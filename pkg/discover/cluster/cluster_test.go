@@ -447,6 +447,19 @@ func TestRead_ForbiddenKind(t *testing.T) {
 	}
 }
 
+// Any other answer of the server may name the user too, and the reason goes
+// into a file people commit.
+func TestRead_ServerTextThatNamesTheUser(t *testing.T) {
+	server := newAPIServer(t, fullAPIs(), documents)
+	server.status["/api/v1/nodes"] = http.StatusInternalServerError
+	got := read(t, server.config())
+
+	want := []discover.Unread{{Resource: "nodes", Reason: "the server's text names a user and is left out"}}
+	if !slices.Equal(got.Unread, want) {
+		t.Errorf("Unread = %v, want %v", got.Unread, want)
+	}
+}
+
 func TestRead_FailingGroup(t *testing.T) {
 	server := newAPIServer(t, fullAPIs(), documents)
 	server.status["/apis/monitoring.coreos.com/v1"] = http.StatusInternalServerError
