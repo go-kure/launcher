@@ -46,6 +46,9 @@ trait that takes such a class by name or default, declares `storageClassName` an
 that StorageClass, listed in `PolicyResult.Classes` with `How` `copyStorageClass`
 (`oam.ClassCopy`).
 
+`PolicyResult.Classes` lists no class that a trait handler which implements `oam.ClassUser` says its
+output does not take (`volsync`).
+
 The refusal of an alias that no class serves and nothing stands in for names the profile's classes of
 those kinds, in its order, five at the most, and what each serves.
 

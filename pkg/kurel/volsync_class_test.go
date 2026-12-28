@@ -178,6 +178,38 @@ func snapshotClasses() []oam.ClusterClass {
 	}
 }
 
+// The report lists a class only where an object takes it (go-kure/launcher#2131).
+func TestClass_VolsyncReportsTheClassesItUses(t *testing.T) {
+	const snapshot, storage = "volumeSnapshotClassName", "storageClassName"
+	cases := []struct {
+		name  string
+		props string
+		want  []string
+	}{
+		{name: "Clone leaves the default snapshot class unused", props: ", copyMethod: Clone", want: []string{storage}},
+		{name: "Direct takes neither", props: ", copyMethod: Direct"},
+		{name: "only the restore takes the two", props: ", copyMethod: Direct" + volsyncRestoreProp, want: []string{snapshot, storage}},
+		{name: "only the restore takes the snapshot class", props: ", copyMethod: Clone" + volsyncRestoreProp, want: []string{snapshot, storage}},
+		{name: "a restore with its own storage class", props: ", copyMethod: Direct, restore: {capacity: 1Gi, storageClassName: mine}", want: []string{snapshot}},
+		{name: "a restore with its own two", props: ", copyMethod: Direct, restore: {capacity: 1Gi, storageClassName: mine, volumeSnapshotClassName: theirs}"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := transformClass(t, volsyncApp(tc.props), oam.TransformContext{Classes: snapshotClasses()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, c := range result.Classes {
+				got = append(got, c.Path)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("Classes = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestClass_VolsyncTransformContextBuiltInGo(t *testing.T) {
 	t.Run("the result lists both resolutions", func(t *testing.T) {
 		result, err := transformClass(t, volsyncApp(""), oam.TransformContext{Classes: snapshotClasses()})

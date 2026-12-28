@@ -198,6 +198,25 @@ func resolveClassAlias(classes []ClusterClass, kinds []string, alias string) (Cl
 	return c, ClassFellBack, nil
 }
 
+// ClassUser is an optional interface for a TraitHandler whose output does not
+// take every class its properties resolve to. PolicyResult.Classes leaves out
+// the class of a property UsesClass answers false for (go-kure/launcher#2131).
+// properties are the trait's, the resolved classes among them.
+type ClassUser interface {
+	UsesClass(property string, properties map[string]any) bool
+}
+
+// leaveUnusedClasses drops, from the resolutions from index from on, those
+// handler says its output does not take.
+func leaveUnusedClasses(handler any, resolutions *[]ClassResolution, from int, properties map[string]any) {
+	user, ok := handler.(ClassUser)
+	if !ok {
+		return
+	}
+	used := slices.DeleteFunc((*resolutions)[from:], func(c ClassResolution) bool { return !user.UsesClass(c.Path, properties) })
+	*resolutions = (*resolutions)[:from+len(used)]
+}
+
 // listedClassesMax bounds how many classes a refusal names.
 const listedClassesMax = 5
 
