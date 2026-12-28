@@ -16,12 +16,17 @@ func TestCompileRefusesANameOfNoString(t *testing.T) {
       default: {}
   locals:
 `
+	const noTextOfNull = "got null_type: write a string, a null has no text"
 	cases := []struct {
 		name, expr, want string
 	}{
 		{"an integer", `${ 3 }`, "got int"},
 		{"an input of another type", `${ inputs.replicas }`, "got int"},
-		{"null", `${ null }`, "got null_type"},
+		{"null", `${ null }`, noTextOfNull},
+		{"text before a null", `web-${ null }`, noTextOfNull},
+		{"text after a null", `${ null }web`, noTextOfNull},
+		{"text around a null from a list", `web-${ [null][0] }`, noTextOfNull},
+		{"text around a null from a map", `web-${ {'a': null}.a }`, noTextOfNull},
 		{"a string", `${ self.name }`, ""},
 		{"text around an integer", `app-${ 3 }`, ""},
 		{"an input that may be absent", `${ inputs.tag }`, ""},

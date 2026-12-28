@@ -407,10 +407,12 @@ func (w *walker) outputs(outputs map[string]string) ([]outputSite, error) {
 }
 
 // siteSpec says how one site is read: strict is the exactly-one-hole form of locals,
-// when and forEach.in, loop and loopType declare the loop variable, and check tests the
-// type of a new site before it is cached.
+// when and forEach.in, name is the site of a component name, which no null can be part of,
+// loop and loopType declare the loop variable, and check tests the type of a new site before
+// it is cached.
 type siteSpec struct {
 	strict   bool
+	name     bool
 	loop     string
 	loopType *cel.Type
 	check    func(out *cel.Type) error
@@ -584,6 +586,9 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 			out = cel.StringType
 		}
 		switch {
+		// The whole value or a part of a text: every build would fail on it.
+		case spec.name && out.Kind() == types.NullTypeKind:
+			return nil, invalid(path, "must give a string, got %s: write a string, a null has no text", out)
 		case s.single:
 			if err := stringKeys(out); err != nil {
 				return nil, invalid(path, "%s", err)
@@ -691,6 +696,7 @@ func (w *walker) component(base string, p Component, ownRead bool) error {
 		// A name that can only give something else than a string fails every build that emits
 		// the component, so the model is refused. A dyn is known when it is built.
 		named := spec
+		named.name = true
 		named.check = func(out *cel.Type) error {
 			if k := out.Kind(); k != types.StringKind && k != types.DynKind {
 				return invalid(base+".name", "must give a string, got %s", out)
