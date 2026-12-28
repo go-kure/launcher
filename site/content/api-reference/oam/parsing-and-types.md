@@ -25,7 +25,8 @@ These functions read an unquoted date or time, such as `2026-01-01`, as its text
 a map key. A map key that is a number or a boolean is its text as written, so `0x10` stays `0x10`.
 Number and boolean values keep their type. A map key is written as plain or quoted text: a key that
 is an alias, that has an anchor or that has a tag is refused, and so are two keys that become one
-text, each with its line. A caller that reads a document of its own uses `DecodeAuthored`,
+text, each with its line. In a mapping that a `<<` merges, a null key and a quoted `"<<"` key are
+refused, because the decode can drop them. A caller that reads a document of its own uses `DecodeAuthored`,
 `NewAuthoredDecoder` or `ReadAuthored`.
 
 Standalone parsing validates each trait's `type` against this package's own allowlist

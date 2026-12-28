@@ -147,7 +147,8 @@ func TestParseClusterProfile_Refusals(t *testing.T) {
 		{"null fact name", "facts: {null: production}", "spec", nullRefusal},
 		{"null custom fact", "facts: {custom: {a: null}}", "spec", nullRefusal},
 		{"null under a merge key", "classes: [{<<: {tls: null}, name: a, type: " + scType + "}]", "spec", nullRefusal},
-		{"null fact name under a merge key", "facts: {<<: {null: production}}", "spec", nullRefusal},
+		// the decode drops this key, so the reader of the authored document refuses it first
+		{"null fact name under a merge key", "facts: {<<: {null: production}}", "", "a null key of a merged mapping can be dropped"},
 		{"null key over an unhashable merge key", "facts:\n  null:\n    1: x\n    <<:\n      ? [a]\n      : b", "spec", nullRefusal},
 		// The null is written in a field the check does not walk, and reached only by its alias.
 		{"a null through an alias", "kubernetesVersion: &none null\napis: [*none]", "spec", nullRefusal},
