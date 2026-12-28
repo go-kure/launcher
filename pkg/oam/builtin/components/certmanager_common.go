@@ -27,10 +27,9 @@ import (
 //
 // cert-manager's validating webhook refuses more than the CRDs do: an Issuer
 // that configures no issuer type or more than one, a keystore with a password
-// beside a reference that names a Secret or with neither, a Certificate that
-// names no subject. Those are the webhook's, and launcher repeats none of them;
-// it does repeat the webhook's refusal of a dnsNames entry written twice
-// (hostname.CheckCertificate).
+// beside a reference that names a Secret or with neither. Those are the
+// webhook's, and launcher repeats none of them. Of a Certificate's names it does
+// repeat the webhook's refusals (checkCertificateNames).
 //
 // A host these objects name is one cert-manager reaches, not an artifact
 // source: an ACME directory, a Vault or a certificate platform, a DNS server

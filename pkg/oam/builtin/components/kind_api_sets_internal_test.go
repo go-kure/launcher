@@ -458,7 +458,7 @@ var apiSetKinds = []apiSetKind{
 		build:  handlerBuild(&CertificateHandler{}, "certificate"),
 		documents: []func() map[string]any{func() map[string]any {
 			return map[string]any{
-				"secretName": "web-tls", "issuerRef": map[string]any{"name": "ca"},
+				"secretName": "web-tls", "issuerRef": map[string]any{"name": "ca"}, "dnsNames": []any{"web.example.com"},
 				"renewal": map[string]any{"windows": []any{map[string]any{"cron": "0 2 * * *", "windowDuration": "2h"}}},
 			}
 		}},

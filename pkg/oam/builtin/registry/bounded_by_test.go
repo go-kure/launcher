@@ -1170,7 +1170,7 @@ func boundDocument(t *testing.T, trait bool, typ string) (oam.Component, map[str
 	case "metallb-bgppeer":
 		props = map[string]any{"myASN": 64500}
 	case "certificate":
-		props = map[string]any{"secretName": "tls", "issuerRef": map[string]any{"name": "issuer"}}
+		props = map[string]any{"secretName": "tls", "issuerRef": map[string]any{"name": "issuer"}, "dnsNames": []any{"app.example.com"}}
 	case "issuer", "clusterissuer":
 		props = map[string]any{"acme": map[string]any{"server": "https://acme.example/directory", "privateKeySecretRef": map[string]any{"name": "account"}}}
 	case "secretstore", "clustersecretstore":

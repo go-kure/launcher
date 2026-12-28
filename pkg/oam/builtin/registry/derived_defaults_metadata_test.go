@@ -14,7 +14,7 @@ import (
 func TestDerivedDefaults_ObjectLabelsAndAnnotationsAsOnTheKind(t *testing.T) {
 	const meta = "labels:\n  team: web\nannotations:\n  note: hello\n"
 	cert := func(typ string) string {
-		_, out, err := ddRun(t, oam.Component{Name: "web", Type: typ, Properties: ddProps(t, meta+"secretName: web-tls\nissuerRef:\n  name: ca\n")})
+		_, out, err := ddRun(t, oam.Component{Name: "web", Type: typ, Properties: ddProps(t, meta+"secretName: web-tls\ndnsNames: [web.example.com]\nissuerRef:\n  name: ca\n")})
 		if err != nil {
 			t.Fatalf("%s: %v", typ, err)
 		}

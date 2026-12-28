@@ -20,6 +20,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/internal/hostname"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin"
 	"github.com/go-kure/launcher/pkg/oam/netpol"
@@ -303,6 +304,9 @@ func (h *CnpgClusterHandler) ToApplicationConfig(component *oam.Component, names
 	if err := refuseOmittedClusterFields(spec); err != nil {
 		return nil, err
 	}
+	if err := checkCnpgServerAltDNSNames(spec); err != nil {
+		return nil, err
+	}
 	// Checked here, on the spec as decoded, because it is final for every
 	// authored value: ApplyPolicy only fills values the document left unset.
 	if err := refuseUncarriedSpecValues(props, spec, cnpgDefaultedZeros(cnpgClusterDefaultedZeroFields)); err != nil {
@@ -326,6 +330,19 @@ func (h *CnpgClusterHandler) ToApplicationConfig(component *oam.Component, names
 		explicitInstances:   explicitInstances,
 		explicitStorageSize: authoredStorageRequest(props) || decodedStorageRequest(&spec.StorageConfiguration),
 	}, nil
+}
+
+// checkCnpgServerAltDNSNames holds certificates.serverAltDNSNames to DNS names
+// (go-kure/launcher#2131): the operator adds each to its server certificate as a
+// DNS name, so no client can match an IP address or what is no DNS name. It
+// takes a name written twice, and so does this.
+func checkCnpgServerAltDNSNames(spec *cnpgv1.ClusterSpec) error {
+	if spec.Certificates == nil {
+		return nil
+	}
+	return hostname.CheckNames("certificates.serverAltDNSNames",
+		"these are DNS names, and the operator writes no IP address into the certificate",
+		spec.Certificates.ServerAltDNSNames)
 }
 
 // refuseBarmanAddressingWithoutCredentials refuses an s3AddressingStyle on an
@@ -1087,6 +1104,9 @@ func (c *CnpgClusterConfig) Generate(app *stack.Application) ([]*client.Object, 
 		return nil, err
 	}
 	if err := refuseOmittedClusterFields(&c.Spec); err != nil {
+		return nil, err
+	}
+	if err := checkCnpgServerAltDNSNames(&c.Spec); err != nil {
 		return nil, err
 	}
 	// Storage sizes are checked here, on the effective requests, so an
