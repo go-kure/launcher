@@ -1,0 +1,40 @@
+package patch
+
+import (
+	"strings"
+	"testing"
+)
+
+// A patch file is read as what it is and to its end: no patch is lost without an error.
+func TestLoadPatchFileLosesNoPatch(t *testing.T) {
+	for _, tc := range []struct {
+		name, in string
+		want     int
+		wantErr  string
+	}{
+		{name: "a list on one line", in: "[{target: a, patch: {data.x: y}}]\n", want: 1},
+		{name: "an empty list", in: "[]\n"},
+		{name: "a value that holds =", in: "data.cmd: \"a = b\"\n", want: 1},
+		{name: "a trailing separator", in: "data.x: y\n---\n", want: 1},
+		{name: "a null second document", in: "data.x: y\n---\nnull\n", want: 1},
+		{name: "a TOML file", in: "# c\n[deployment.app]\nreplicas: 3\n", want: 1},
+		{name: "a TOML header with a variable", in: "[deployment.${values.name}]\nreplicas: 3\n", want: 1},
+		{name: "a second document", in: "data.x: y\n---\ndata.z: w\n", wantErr: "line 2: a patch file holds one YAML document"},
+		{name: "content after a null document", in: "data.x: y\n---\n---\ndata.z: w\n", wantErr: "line 3: a patch file holds one YAML document"},
+		{name: "broken text after a separator", in: "data.x: y\n---\n: : [\n", wantErr: "failed to read patch input: yaml: "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			patches, err := LoadPatchFile(strings.NewReader(tc.in))
+			switch {
+			case tc.wantErr != "":
+				if err == nil || !strings.HasPrefix(err.Error(), tc.wantErr) {
+					t.Fatalf("error %v, want %q", err, tc.wantErr)
+				}
+			case err != nil:
+				t.Fatal(err)
+			case len(patches) != tc.want:
+				t.Fatalf("%d patches, want %d", len(patches), tc.want)
+			}
+		})
+	}
+}

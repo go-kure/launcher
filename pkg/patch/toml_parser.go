@@ -395,35 +395,19 @@ func SubstituteVariables(value string, ctx *VariableContext) (any, error) {
 	return result, nil
 }
 
-// IsTOMLFormat detects if the content appears to be TOML-style patch format
+// IsTOMLFormat reports whether content is a TOML-style patch file: its first line that is
+// neither blank nor a comment starts with "[", holds "]", is not "[]", and holds no "{"
+// other than that of a "${" variable. Anything else is read as YAML, so that a list written
+// on one line, `[{target: a, patch: {…}}]`, is not taken for a header.
 func IsTOMLFormat(content string) bool {
-	lines := strings.SplitSeq(content, "\n")
-
-	for line := range lines {
+	for line := range strings.SplitSeq(content, "\n") {
 		line = strings.TrimSpace(line)
-
-		// Skip empty lines and comments
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-
-		// Look for TOML section header
-		if strings.HasPrefix(line, "[") && strings.Contains(line, "]") {
-			return true
-		}
-
-		// Look for TOML key = value pattern (but not in inline tables)
-		if strings.Contains(line, " = ") && !strings.Contains(line, "{") {
-			return true
-		}
-
-		// If we find non-comment, non-empty content that's not a TOML header
-		// but looks like YAML (starts with - or has :), it's probably YAML
-		if strings.HasPrefix(line, "-") || (strings.Contains(line, ":") && !strings.HasPrefix(line, "[")) {
-			return false
-		}
+		return strings.HasPrefix(line, "[") && strings.Contains(line, "]") && line != "[]" &&
+			!strings.Contains(strings.ReplaceAll(line, "${", ""), "{")
 	}
-
 	return false
 }
 

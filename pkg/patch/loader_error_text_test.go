@@ -76,7 +76,7 @@ func TestLoaderErrorText(t *testing.T) {
 		{name: "unrecognized format", call: loadPatchText("hello\n"), want: "unrecognized patch format"},
 		{name: "toml header", call: loadPatchText("[x]\n"),
 			want: "invalid TOML header at line 1: TOML header must have at least kind.name: [x]"},
-		{name: "toml value without header", call: loadPatchText("a = b\n"), want: "patch value without header at line 1: a = b"},
+		{name: "toml value without header", call: loadPatchText("[a.b] # c\n"), want: "patch value without header at line 1: [a.b] # c"},
 		{name: "toml line format", call: loadPatchText("[deployment.app]\nfoo\n"), want: "invalid patch line format at line 2: foo"},
 		{name: "toml patch path", call: loadPatchText("[deployment.app]\na[: 1\n"),
 			want: `invalid patch path syntax: a[: NormalizePath failed for a[: malformed selector in segment "a["`},

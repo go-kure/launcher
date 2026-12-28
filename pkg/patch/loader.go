@@ -82,6 +82,9 @@ func LoadYAMLPatchFile(r io.Reader, varCtx *VariableContext) ([]PatchSpec, error
 	if err := dec.Decode(&firstToken); err != nil {
 		return nil, errors.Wrap(err, "failed to read patch input")
 	}
+	if err := refuseSecondDocument(dec); err != nil {
+		return nil, err
+	}
 	if firstToken.Kind == yaml.DocumentNode && len(firstToken.Content) > 0 {
 		firstToken = *firstToken.Content[0]
 	}
@@ -171,6 +174,23 @@ func LoadYAMLPatchFile(r io.Reader, varCtx *VariableContext) ([]PatchSpec, error
 	}
 
 	return patches, nil
+}
+
+// refuseSecondDocument reads a patch file to its end. Only empty and null documents may
+// follow the first: the patches of any other would be lost.
+func refuseSecondDocument(dec *yaml.Decoder) error {
+	for {
+		var node yaml.Node
+		if err := dec.Decode(&node); err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return errors.Wrap(err, "failed to read patch input")
+		}
+		if len(node.Content) > 0 && node.Content[0].ShortTag() != "!!null" {
+			return errors.Errorf("line %d: a patch file holds one YAML document", node.Line)
+		}
+	}
 }
 
 func LoadTOMLPatchFile(r io.Reader, varCtx *VariableContext) ([]PatchSpec, error) {
