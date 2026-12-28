@@ -58,7 +58,8 @@ func (h *ExternalSecretHandler) NestedUnsupportedFieldHint(parents []string, key
 	}
 	hint := "External Secrets has it and this trait does not support it: write an `externalsecret` component"
 	if key == "sourceRef" {
-		hint += ", or, for another ClusterSecretStore of the profile, write `store`"
+		// `store` is the trait's: it moves every read, not this entry's alone.
+		hint += ", or, where every value of this trait comes from one other ClusterSecretStore of the profile, write `store`"
 	}
 	return hint
 }
@@ -191,7 +192,9 @@ func (h *ExternalSecretHandler) PropertySchema() map[string]oam.PropertySchema {
 					"name": {
 						Type:        oam.PropertyTypeObject,
 						Description: "Matches secrets by name.",
-						Properties:  map[string]oam.PropertySchema{"regexp": text("Regular expression the name matches.")},
+						// Required: a name without it would be dropped, and External
+						// Secrets searches by name where one is written.
+						Properties: map[string]oam.PropertySchema{"regexp": {Type: oam.PropertyTypeString, Required: true, Description: "Regular expression the name matches."}},
 					},
 					"tags": {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Tags the secrets have."},
 				},

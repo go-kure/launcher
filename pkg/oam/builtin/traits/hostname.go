@@ -12,7 +12,8 @@ import (
 // to (go-kure/launcher#2131). An Ingress rule or TLS host and a Gateway API
 // Hostname are a DNS-1123 subdomain, or one behind "*." where wildcard says so;
 // a Gateway API PreciseHostname takes no wildcard. ip says that the field takes
-// an IP address, which only a TLS host does.
+// a dotted IPv4 address, which only a TLS host does: it is a subdomain by form,
+// as an IPv6 address is not.
 func checkHostName(host string, wildcard, ip bool) error {
 	if !ip && len(validation.IsValidIPForLegacyField(nil, host, false, nil)) == 0 {
 		return errors.Errorf("host %q is an IP address, and this takes a host name", host)
