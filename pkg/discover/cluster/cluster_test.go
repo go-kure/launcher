@@ -598,6 +598,19 @@ func TestRead_Failures(t *testing.T) {
 			t.Errorf("the error carries the login: %q", err)
 		}
 	})
+	t.Run("discovery without an answer keeps the login", func(t *testing.T) {
+		server := newAPIServer(t, fullAPIs(), documents)
+		server.drop["/apis"] = true
+		config := server.config()
+		config.Host = strings.Replace(config.Host, "://", "://someone:hunter2@", 1)
+		_, err := cluster.Read(context.Background(), config)
+		if err == nil || !strings.HasPrefix(err.Error(), "reading which APIs the server serves: ") {
+			t.Fatalf("err = %v", err)
+		}
+		if strings.Contains(err.Error(), "someone") {
+			t.Errorf("the error carries the login: %q", err)
+		}
+	})
 	t.Run("an address that is none", func(t *testing.T) {
 		_, err := cluster.Read(context.Background(), &rest.Config{Host: "someone:hunter2@127.0.0.1:1/path"})
 		if err == nil || !strings.Contains(err.Error(), "server address") {

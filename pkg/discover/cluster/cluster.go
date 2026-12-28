@@ -74,7 +74,7 @@ func Read(ctx context.Context, config *rest.Config) (discover.Cluster, error) {
 	// unread adds an entry for what failed, or ends the read.
 	unread := func(group, resource string, err error) error {
 		if apierrors.IsUnauthorized(err) {
-			return errors.Wrap(err, "the server refused the login")
+			return errors.Wrap(cause(err), "the server refused the login")
 		}
 		if ctx.Err() != nil {
 			return errors.Wrap(ctx.Err(), "reading the cluster")
@@ -87,9 +87,9 @@ func Read(ctx context.Context, config *rest.Config) (discover.Cluster, error) {
 	failed, partial := discovery.GroupDiscoveryFailedErrorGroups(err)
 	switch {
 	case apierrors.IsUnauthorized(err):
-		return out, errors.Wrap(err, "the server refused the login")
+		return out, errors.Wrap(cause(err), "the server refused the login")
 	case err != nil && !partial:
-		return out, errors.Wrap(err, "reading which APIs the server serves")
+		return out, errors.Wrap(cause(err), "reading which APIs the server serves")
 	}
 	versions := make([]schema.GroupVersion, 0, len(failed))
 	for gv := range failed {
