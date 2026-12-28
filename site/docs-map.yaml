@@ -19,7 +19,8 @@ packages:
   # ─── Published (CLI) ───
   - path: pkg/cmd/kurel
     readme: pkg/cmd/kurel/README.md
-    mount: {target: api-reference/kurel-cli.md, title: kurel CLI, weight: 10, group: CLI, desc: "kurel command tree, flags, and usage"}
+    mount: {target: api-reference/kurel-cli/_index.md, title: kurel CLI, weight: 10, group: CLI, desc: "kurel command tree, flags, and usage"}
+    guides: [api-reference/kurel-cli/what-a-build-does]
 
   # ─── Published (Libraries) ───
   - path: pkg/errors
