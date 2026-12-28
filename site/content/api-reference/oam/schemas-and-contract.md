@@ -354,7 +354,7 @@ These carry no mark:
 Nothing reads `derived` to accept or refuse a value, and a consumer that predates the key ignores it.
 The built-in types declare a mark only where a test shows the value. A handler states its own with
 `DeclareDerived`, which takes a schema and two maps from a path (`ports[].targetPort`) to its
-sentence, the names and the values, and leaves the schema it was given unchanged. A package, a model or a trait document may not write either key on an input; the
+sentence, the names and the values, and leaves the schema it was given unchanged. A package, a model or a trait document may not write either key with a value on an input (`derived: ""` reads as left out); the
 schema a trait document publishes carries no mark.
 
 Separately, `validateProperties` (`property_validate.go`) checks an EMITTED

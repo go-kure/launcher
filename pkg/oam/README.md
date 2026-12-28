@@ -619,7 +619,7 @@ out, and says how in one sentence; `DerivedKind` (published as `derivedKind`) sa
 `name` of an object created for the component or any other computed `value`. A marked property can
 still be authored, and the authored value wins. Nothing reads either to accept or refuse a value. A
 handler states its marks with `DeclareDerived`. An input of a package, a model or a trait refuses
-both keys (go-kure/launcher#1956).
+both keys with a value; `derived: ""` reads as left out (go-kure/launcher#1956).
 
 Full text: [Property schemas and contract metadata](/site/content/api-reference/oam/schemas-and-contract.md#property-schemas).
 
