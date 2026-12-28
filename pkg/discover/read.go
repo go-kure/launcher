@@ -39,10 +39,25 @@ func decode[T any](o object) (*T, error) {
 	return typed, nil
 }
 
+// isList reports a list of objects: a `kind: List`, or a list of one kind,
+// which has items and no name of its own.
+func isList(content map[string]any) bool {
+	kind, _ := content["kind"].(string)
+	if kind == "List" {
+		return true
+	}
+	_, items := content["items"].([]any)
+	name := (&unstructured.Unstructured{Object: content}).GetName()
+	return items && name == "" && strings.HasSuffix(kind, "List")
+}
+
 // holdsSecret reports whether content is a Secret or a list with one in it.
 func holdsSecret(content map[string]any) bool {
 	if kind, _ := content["kind"].(string); kind == "Secret" || kind == "SecretList" {
 		return true
+	}
+	if !isList(content) {
+		return false
 	}
 	items, _ := content["items"].([]any)
 	return slices.ContainsFunc(items, func(item any) bool {
@@ -71,7 +86,7 @@ func expand(out []map[string]any, content map[string]any) ([]map[string]any, err
 			}
 		}
 		return out, nil
-	case list && strings.HasSuffix(kind, "List"):
+	case isList(content):
 		return nil, errors.Errorf("a %q is not read: send its items, each with its apiVersion and kind, or a kind: List", kind)
 	}
 	return append(out, content), nil
@@ -104,19 +119,19 @@ func readObjects(input []unstructured.Unstructured) ([]object, error) {
 		if o.apiVersion == "" || o.kind == "" || o.name == "" {
 			return nil, errors.Errorf("object %d of the input lacks apiVersion, kind or metadata.name", i+1)
 		}
-		if err := checkText("an object", o.apiVersion, o.kind, o.namespace, o.name); err != nil {
-			return nil, err
-		}
 		o.resource = slices.IndexFunc(resources, func(r Resource) bool {
 			return r.Kind == o.kind && schema.GroupVersion{Group: r.Group, Version: r.Version}.String() == o.apiVersion
 		})
-		if o.resource >= 0 {
-			switch r := resources[o.resource]; {
-			case !r.Namespaced:
-				o.namespace = ""
-			case o.namespace == "":
-				return nil, errors.Errorf("%s %s lacks metadata.namespace", o.kind, o.name)
-			}
+		namespaced := o.resource >= 0 && resources[o.resource].Namespaced
+		// A cluster-scoped object has no namespace to read.
+		if o.resource >= 0 && !namespaced {
+			o.namespace = ""
+		}
+		if err := checkText("an object", o.apiVersion, o.kind, o.namespace, o.name); err != nil {
+			return nil, err
+		}
+		if namespaced && o.namespace == "" {
+			return nil, errors.Errorf("%s %s lacks metadata.namespace", o.kind, o.name)
 		}
 		if seen[o.identity()] {
 			return nil, errors.Errorf("%s %s is in the input twice", o.kind, o.ref())
@@ -166,6 +181,10 @@ func keep(value any, paths [][]string) any {
 				out[path[0]] = field
 				continue
 			}
+			// The paths that share this step were taken together.
+			if _, done := out[path[0]]; done {
+				continue
+			}
 			var below [][]string
 			for _, p := range paths {
 				if len(p) > 1 && p[0] == path[0] {
@@ -183,14 +202,16 @@ func keep(value any, paths [][]string) any {
 // into a draft or a comment of it.
 func checkText(what string, texts ...string) error {
 	for _, text := range texts {
-		if strings.ContainsFunc(text, lineBreak) {
+		if strings.ContainsFunc(text, unwritable) {
 			return errors.Errorf("%s holds a control character: %q", what, text)
 		}
 	}
 	return nil
 }
 
-// lineBreak reports a control character or a Unicode line or paragraph separator.
-func lineBreak(r rune) bool {
-	return unicode.IsControl(r) || r == '\u2028' || r == '\u2029'
+// unwritable reports a rune that a line of a YAML file cannot hold: a control
+// character, a Unicode line or paragraph separator, or one of the two
+// noncharacters YAML forbids.
+func unwritable(r rune) bool {
+	return unicode.IsControl(r) || r == '\u2028' || r == '\u2029' || r == '\ufffe' || r == '\uffff'
 }

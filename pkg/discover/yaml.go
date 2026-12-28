@@ -32,7 +32,7 @@ func (d *Draft) YAML() ([]byte, error) {
 	}
 
 	_, spec := entry(&root, "spec")
-	if _, classes := entry(spec, "classes"); classes != nil {
+	if key, classes := entry(spec, "classes"); classes != nil {
 		for i, item := range classes.Content {
 			lines := take(fmt.Sprintf("spec.classes[%d]", i))
 			if aliases := aliasesOf(d.Profile.Spec.Classes[i].Type); aliases != "" {
@@ -40,10 +40,11 @@ func (d *Draft) YAML() ([]byte, error) {
 			}
 			item.HeadComment = comment(lines...)
 		}
+		// What is about the classes together stands above them.
+		key.HeadComment = comment(take("spec.classes")...)
 	}
 	if key, apis := entry(spec, "apis"); apis != nil {
-		lines := append([]string{"found, check: an installed API does not show that a controller acts on it"}, take("spec.apis")...)
-		key.HeadComment = comment(lines...)
+		key.HeadComment = comment(take("spec.apis")...)
 		group := ""
 		for _, item := range apis.Content {
 			if g := item.Value[:max(strings.LastIndex(item.Value, "/"), 0)]; g != group {
@@ -59,14 +60,15 @@ func (d *Draft) YAML() ([]byte, error) {
 		}
 	}
 	// The comments go under `facts`, before its first fact.
+	lines := take("spec.facts")
 	if _, stated := entry(spec, "facts"); stated != nil && len(stated.Content) > 0 {
-		lines := take("spec.facts")
 		if facts != nil {
 			lines = append(append(lines, "also well known, state what is true:"), facts...)
 		}
 		stated.Content[0].HeadComment = comment(lines...)
 	} else {
-		root.FootComment = comment(append([]string{"spec.facts, state what is true:", "facts:"}, facts...)...)
+		lines = append(lines, "spec.facts, state what is true:", "facts:")
+		root.FootComment = comment(append(lines, facts...)...)
 	}
 
 	// Every note that has no place of its own goes to the top, the first first.
@@ -118,7 +120,7 @@ func comment(lines ...string) string {
 	out := make([]string, len(lines))
 	for i, line := range lines {
 		out[i] = "# " + strings.Map(func(r rune) rune {
-			if lineBreak(r) {
+			if unwritable(r) {
 				return ' '
 			}
 			return r

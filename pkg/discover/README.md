@@ -45,15 +45,16 @@ The draft is a valid platform file, and the same input in any order gives the sa
 |---|---|
 | The server version | `kubernetesVersion`, major and minor |
 | API discovery | `apis`: one `group/version/Kind` entry for each served kind outside Kubernetes' own groups that no class covers |
-| StorageClass, IngressClass, VolumeSnapshotClass | One class each; `default: true` where exactly one is annotated as the default. An IngressClass of ingress-nginx gets `controller: ingress-nginx` |
+| StorageClass, IngressClass, VolumeSnapshotClass | One class each; `default: true` where exactly one is annotated as the default (for a StorageClass, the beta annotation counts too). An IngressClass of ingress-nginx gets `controller: ingress-nginx` |
 | Gateway with an HTTP or HTTPS listener | One class: its namespace, `tls: gateway`, the listeners' host names (`"*"` for a listener with none), `trafficFrom` its namespace |
-| ClusterIssuer | One class; `zones` where every ACME solver names its domains; `default: true` where it is the only one |
+| ClusterIssuer | One class; `zones` where every ACME solver names its domains; `default: true` where it is the only one. A `dnsNames` entry is written as a zone, which also holds the names below it: the note on `zones` lists them |
 | ClusterSecretStore | One class; `default: true` where it is the only one |
 | Deployment of Stakater Reloader | A note only: a platform file has no `reloader` section yet |
 | Node region labels, Gateway host names | `facts.region` and `facts.baseDomain`, as suggestions |
 
-Beside each class is a comment with the aliases its type may serve, and under `facts` the other
-well-known facts as comments.
+Beside each class whose type has aliases, a comment lists them. The well-known facts that the draft
+does not set are comments under `facts`, or at the end of the file where it sets none. These two are
+hints of the YAML text, not notes.
 
 A draft never states `networkPolicies` or `metrics`: the cluster does not show whether
 NetworkPolicies are enforced. The comment at the top of the draft gives the two statements to
