@@ -602,8 +602,8 @@ func (c *secretDeliveryConfig) CheckFinishedPods(objs []*client.Object) error {
 
 // check refuses what the pod cannot take: a Secret of another namespace, a
 // volume name or a mount path it already uses, and a variable a container
-// already has. A mount below a file, and a file's path spelled another way, are
-// refused once every trait has run (CheckFinishedPods).
+// already has. A mount below a file is refused once every trait has run
+// (CheckFinishedPods).
 func (c *secretDeliveryConfig) check(ctx targetContext, objs []*client.Object, t resolvedTarget, namespace string, volumes []secretVolume) error {
 	if err := checkPodNamespace(t, namespace, namespace, secretTraitType, "reads", "Secret", c.secretName,
 		"put the workload in the application's namespace"); err != nil {

@@ -671,9 +671,15 @@ The Cluster Profile lists the stores an application may name:
   `mountPath` already used by another decorator's volume (e.g. `configmap`) is also rejected at
   render time — even when the two volumes have different names, Kubernetes requires every
   `VolumeMount.mountPath` in a container to be unique. The same applies, for both `external-secret`
-  and `configmap`, to a path the workload's main container already uses as the `devicePath` of a
+  and `configmap`, to a path a container already uses as the `devicePath` of a
   raw block volume (`volumeMode: Block`): Kubernetes refuses a `devicePath` that is also a
-  `mountPath` in the same container. (Those two path checks read the main container only.) Both
+  `mountPath` in the same container. Both path checks read each container the mount goes to, and
+  the traits that make a mount (`configmap`, `external-secret`, `pvc`, `secret` and `volume`) hold
+  its path to them **however either is spelled** (go-kure/launcher#2131): `/etc/app/` or `etc/app`
+  beside `/etc/app` is one directory, which the API takes twice and where one mount hides the
+  other. The other mount may be one the component's author wrote. A component's own lists compare
+  the paths as written, and the lists of a `sidecar` or `init-container` trait are taken as a
+  component's are. Both
   traits also refuse a volume name that any container or init container already lists under
   `volumeDevices`, or the main container under `volumeMounts`, even when the pod has no volume
   of that name (the API server checks the backing volume, launcher does not): the decorator's
@@ -1396,8 +1402,8 @@ the component's entry, so it declares the keys of every source and the fields be
 
 - **A volume is added once.** A name the pod already has is refused, whether a volume, a raw block device, a mount in the
   first container or, on a StatefulSet, a claim template of that StatefulSet; a claim template of a StatefulSet the trait
-  does not name never blocks it. A mount path a named container already uses is refused, checked in each named container
-  and not only the first. Both refusals name the property to change. A `Bidirectional` mount in a container that is not
+  does not name never blocks it. A mount path a named container already uses is refused, however it is spelled, checked in each
+  named container and not only the first. Both refusals name the property to change. A `Bidirectional` mount in a container that is not
   `privileged` is refused at that container.
 - **`pvc` is refused by name.** The entry would be a claim the trait has to generate or reference; set it on the
   component, with `claimName` naming an existing claim. The keys of a claim (`size`, `storageClass`, `accessModes`,
