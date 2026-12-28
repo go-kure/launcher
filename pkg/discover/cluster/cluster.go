@@ -167,6 +167,11 @@ func address(config *rest.Config) (string, error) {
 	server.User = nil
 	server.RawQuery, server.ForceQuery = "", false
 	server.Fragment, server.RawFragment = "", ""
+	// client-go reads a kubeconfig's server as a request URI, so a fragment after a path
+	// arrives as part of the path.
+	if path, _, found := strings.Cut(server.Path, "#"); found {
+		server.Path, server.RawPath = path, ""
+	}
 	return server.String(), nil
 }
 
