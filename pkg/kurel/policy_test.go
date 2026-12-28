@@ -28,6 +28,22 @@ var hostSwitches = []struct {
 	{"allowHostNetwork", oam.RefusalHostNamespace, buildPkgManifests("raw", "apiVersion: apps/v1\nkind: DaemonSet\nmetadata: {name: agent}\nspec:\n  selector: {matchLabels: {app: agent}}\n  template:\n    metadata: {labels: {app: agent}}\n    spec:\n      hostNetwork: true\n      containers: [{name: agent, image: \"ghcr.io/example/agent:v1.0.0\"}]")},
 }
 
+// A handler that is not a built-in can refuse with the host namespace class and
+// no method, or one no switch stands for: no field is named then.
+func TestNameProfileField_UnknownMethod(t *testing.T) {
+	for _, accessor := range []string{"", "AllowSomethingElse"} {
+		err := oam.NewPolicyRefusal(oam.RefusalHostNamespace, "not allowed")
+		var refusal *oam.PolicyRefusal
+		if !errors.As(err, &refusal) {
+			t.Fatalf("no PolicyRefusal in %v", err)
+		}
+		refusal.Accessor = accessor
+		if got := nameProfileField(err).Error(); got != "not allowed" {
+			t.Errorf("accessor %q: %q, want the refusal as it is", accessor, got)
+		}
+	}
+}
+
 func policyProfile(t *testing.T, policy string) ProfileSource {
 	t.Helper()
 	p, err := oam.ParseClusterProfile([]byte("apiVersion: launcher.gokure.dev/v1alpha1\nkind: ClusterProfile\nmetadata: {name: nodes}\nspec:\n" + policy))

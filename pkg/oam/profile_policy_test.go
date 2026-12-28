@@ -23,7 +23,7 @@ func TestParseClusterProfile_Policy(t *testing.T) {
 		"policy:":                          "null",
 		"policy: {allowHostNetwork: }":     "null",
 		"policy: {maxReplicas: 3}":         "maxReplicas",
-		"policy: {allowHostNetwork: nope}": "nope",
+		"policy: {allowHostNetwork: nope}": "into bool",
 	} {
 		if _, err := parseProfileSpec(spec); err == nil || !strings.Contains(err.Error(), say) {
 			t.Errorf("%q: err = %v, want one holding %q", spec, err, say)
