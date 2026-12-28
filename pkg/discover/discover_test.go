@@ -240,7 +240,7 @@ func TestFromCluster_FullCluster(t *testing.T) {
 	for _, line := range []string{
 		"#   spec.apis: add \"networking.k8s.io/v1/NetworkPolicy\"",
 		"#   spec.networkPolicies: unenforced",
-		"# found, check",
+		"# guess: found, check",
 		"# monitoring.coreos.com/v1",
 		"fast, bulk, shared",
 		"public, internal",
@@ -252,7 +252,7 @@ func TestFromCluster_FullCluster(t *testing.T) {
 			t.Errorf("the draft lacks %q:\n%s", line, text)
 		}
 	}
-	if n := strings.Count(text, "# found, check"); n != 1 {
+	if n := strings.Count(text, "found, check"); n != 1 {
 		t.Errorf("\"found, check\" %d times", n)
 	}
 	if first := strings.Index(text, "networkPolicies: unenforced"); first < 0 || first > strings.Index(text, "apiVersion:") {
@@ -473,7 +473,7 @@ func TestFromCluster_WhatIsNotWritten(t *testing.T) {
 		Objects: objects(t, "apiVersion: v1\nkind: Node\nmetadata: {name: a, namespace: \"x\\ny\"}"),
 		Unread:  []discover.Unread{{Resource: "nodes", Reason: "bad\ufffe \uffff\xff end"}},
 	})
-	if !noteHas(d.Notes, discover.NoteUnread, "(bad  \ufffd end)") {
+	if !noteHas(d.Notes, discover.NoteUnread, "(bad   \ufffd end)") {
 		t.Errorf("notes = %#v", d.Notes)
 	}
 }
