@@ -311,6 +311,30 @@ func (h *VolSyncHandler) parseProperties(props map[string]any, app *stack.Applic
 	return config, nil
 }
 
+// UsesClass says whether an object takes the class of property, so that the
+// build report lists no other (go-kure/launcher#2131): a Direct backup has no
+// copy volume, only a Snapshot one takes a snapshot class, and a restore takes
+// each of the two it does not write itself (Generate, generateDestination).
+func (h *VolSyncHandler) UsesClass(property string, props map[string]any) bool {
+	copyMethod, _ := props["copyMethod"].(string)
+	var backup bool
+	switch property {
+	case "storageClassName":
+		backup = copyMethod != "Direct"
+	case "volumeSnapshotClassName":
+		backup = copyMethod == "" || copyMethod == "Snapshot"
+	default:
+		return true
+	}
+	raw, ok := props["restore"]
+	if backup || !ok || oam.IsNullValue(raw) {
+		return backup
+	}
+	restore, _ := raw.(map[string]any)
+	own, _ := restore[property].(string)
+	return own == ""
+}
+
 // restoreAccessModes are the access modes a volume the data is received into
 // may ask for.
 var restoreAccessModes = []corev1.PersistentVolumeAccessMode{

@@ -54,7 +54,9 @@ type PolicyResult struct {
 	// the order it chose them: for a class alias or a class name a document
 	// writes, for a claim, a certificate or an external secret that named none,
 	// and for a class a lowering rule asked for (LoweringContext.ResolveClass)
-	// (go-kure/launcher#2074). Nil when it chose none.
+	// (go-kure/launcher#2074). A trait handler that is a ClassUser leaves out a
+	// class its output does not take (go-kure/launcher#2131). Nil when none is
+	// listed.
 	Classes []ClassResolution
 	// OmittedNetworkPolicies lists the generated NetworkPolicies left out, each
 	// with its Reason (go-kure/launcher#2077). One whose Reason names

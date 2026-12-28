@@ -2306,6 +2306,10 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				var classes map[string]ClusterClass
 				var aliases map[string]string
 				schema := BuildSchema(p)
+				var reported int
+				if ctx.classResolutions != nil {
+					reported = len(*ctx.classResolutions)
+				}
 				if resolved, classes, aliases, err = t.resolveTraitClasses(owner, resolved, schema, nil, ctx, rec); err == nil && required != "" {
 					if _, found := classes[required]; !found {
 						err = noClassToTake(required, schema[required])
@@ -2316,6 +2320,9 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 						Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
 						Cause:   err,
 					}
+				}
+				if ctx.classResolutions != nil {
+					leaveUnusedClasses(handler, ctx.classResolutions, reported, resolved.Properties)
 				}
 				resolved.classes = classes
 				resolved.classAliases = aliases
