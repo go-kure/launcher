@@ -560,7 +560,9 @@ member. An `object` member is refused: the node has one set of `Properties` for 
 A value outside an `Enum` is refused with `value <v> not in allowed set [...]`. `<v>` is written only for
 a number, a bool or a string of ASCII letters, digits, `.`, `-` and `_`; anything else is
 `[a value that could not be shown]`, since a value pasted into the wrong field may be a credential
-(go-kure/launcher#1878, go-kure/launcher#1958).
+(go-kure/launcher#1878, go-kure/launcher#1958). An empty string is written `""`, and where the
+property is a key that is not `Required` the refusal adds that it can be left out; an entry of a
+list cannot be left out by itself (go-kure/launcher#2131).
 
 `AdditionalPropertiesSchema` (published as `additionalPropertiesSchema`) types the values of the keys an
 object leaves open, for a map from a free key to a typed value such as `{"<group>": ["name", ...]}`.

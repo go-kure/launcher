@@ -24,6 +24,9 @@ var (
 // set.
 var IssuerUnsetPaths = issuerUnsetPaths
 
+// CRDRefusesEmpty is the rule the schemas are held to.
+var CRDRefusesEmpty = refusedEmpty
+
 // MonitoringServerUnmarked is the fields the server kinds publish without the
 // required mark their type has.
 var MonitoringServerUnmarked = monitoringServerUnmarked

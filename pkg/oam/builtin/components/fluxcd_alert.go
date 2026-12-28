@@ -78,7 +78,7 @@ func (h *FluxcdAlertHandler) declaredSchema() map[string]oam.PropertySchema {
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
 				Description: "One source of events: `kind` and `name` (`*` for every object of the kind), both required, `apiVersion`, `namespace` and `matchLabels`, which narrows the name `*` to the objects that carry those labels and which the API documents as needing that name.",
 				Properties: map[string]oam.PropertySchema{
-					"kind": withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "The kind of the objects."}, orEmpty(fluxObjectKinds)...),
+					"kind": withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "The kind of the objects."}, fluxObjectKinds...),
 				},
 			},
 		},

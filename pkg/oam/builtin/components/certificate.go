@@ -130,7 +130,7 @@ func (h *CertificateHandler) declaredSchema() map[string]oam.PropertySchema {
 			Type:        oam.PropertyTypeArray,
 			Description: spec + "usages: the requested key usages and extended key usages. Unset, cert-manager requests `digital signature` and `key encipherment` for an RSA key and `digital signature` for an ECDSA, Ed25519 or MLDSA key; isCA adds `cert sign`.",
 			Items:       names("One usage, as cert-manager names it (\"server auth\", \"client auth\", \"digital signature\")."),
-		}, orEmpty(certificateUsages)...),
+		}, certificateUsages...),
 		"privateKey": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: spec + "privateKey: the private key's options: algorithm (RSA, ECDSA, Ed25519 or MLDSA), size, encoding (PKCS1 or PKCS8) and rotationPolicy (Always, the default since cert-manager v1.18, or Never). MLDSA needs the MLDSAPrivateKeys feature gate (alpha, off by default); its size is 44, 65 or 87." + decoded + "CertificatePrivateKey in its API reference.",

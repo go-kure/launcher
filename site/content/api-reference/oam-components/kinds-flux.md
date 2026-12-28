@@ -345,7 +345,9 @@ it sits (a source, a reference, a policy).
 not it was authored, the rule every kind follows (see the Prometheus
 operator's kinds below). Each must be authored (`providerRef: required
 (…)`, `eventSources[1].name: required (…)`); an authored empty value is a
-value, and the API server's to refuse.
+value: the schema check refuses it where the field's fixed set lacks it (a
+source's `kind`, a Receiver's `type`), and otherwise it is the API server's to
+refuse.
 - A `fluxcd-alert`: `providerRef` with its `name`, and `eventSources`; of
   each source its `kind` and `name`.
 - A `fluxcd-provider`: `type`; of an authored `secretRef`,

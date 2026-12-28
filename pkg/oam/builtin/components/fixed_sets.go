@@ -358,12 +358,12 @@ var (
 // name: the ones that are a fixed set, and the objects whose `type` is one.
 var (
 	mariadbFixedSets = map[string][]string{
-		"cleanupPolicy":   orEmpty(stringsOf(mariadbCleanupPolicies)),
+		"cleanupPolicy":   stringsOf(mariadbCleanupPolicies),
 		"compression":     stringsOf(mariadbCompressions),
 		"imagePullPolicy": orEmpty(stringsOf(pullPolicies)),
 		"logLevel":        mariadbLogLevels,
 		"restartPolicy":   stringsOf(restartPolicies),
-		"target":          orEmpty(stringsOf(mariadbBackupTargets)),
+		"target":          stringsOf(mariadbBackupTargets),
 	}
 	mariadbTypeSets = map[string][]string{
 		"primaryService":   stringsOf(mariadbServiceTypes),

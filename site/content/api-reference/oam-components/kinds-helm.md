@@ -506,8 +506,9 @@ an unparsable duration). The schema declares the fields of `HelmReleaseSpec`
 at every depth, with their types, required marks, fixed value sets and the
 descriptions of the HelmRelease CRD ([Flux kinds](conventions.md#flux-kinds)). Schema
 validation refuses a value outside a set (`driftDetection.mode`, `install.crds`,
-`install.strategy.name`, `upgrade.remediation.strategy` and the others); `""`
-stays accepted. The objects stay open, so an unknown key is left to the strict
+`install.strategy.name`, `upgrade.remediation.strategy` and the others). `""`
+is refused too where the object would carry it to a CRD set that lacks it, those
+two among them (go-kure/launcher#2131). The objects stay open, so an unknown key is left to the strict
 decode. A declared list takes no null entry: schema validation refuses one in
 `driftDetection.ignore`, a rule's `paths`, `test.filters` and every other list.
 `valuesMode` is refused like any

@@ -359,10 +359,14 @@ func TestKindEnums_WalkReportsAMissingEnum(t *testing.T) {
 }
 
 // An enum holds "" only where the handler accepts "" for the property, and every
-// such enum holds it: publishing a set refuses no document that built before.
+// such enum holds it, so publishing a set refuses no document that built before.
+// The exception is a "" the object would carry to a CRD set that lacks it: the
+// schema check refuses that one, which built before and failed on the cluster
+// (go-kure/launcher#2131).
 func TestKindEnums_EmptyStringMatchesTheHandler(t *testing.T) {
 	t.Parallel()
 	handlers := registry.ComponentHandlers()
+	typesOf := enumKindTypes(t)
 	stricter := map[string]bool{}
 	needed := map[string]bool{}
 	defer func() {
@@ -489,6 +493,9 @@ func TestKindEnums_EmptyStringMatchesTheHandler(t *testing.T) {
 				}
 			}
 			switch {
+			case err == nil && !holds && crdRefuses(typesOf[kind], f.path):
+				// The handler takes "", the object carries it, and the CRD's set
+				// lacks it: the schema check alone refuses it.
 			case err == nil && !holds && enumSchemaStricter[name]:
 				stricter[name] = true
 			case err == nil && !holds:

@@ -23,7 +23,9 @@ narrowed where the validation takes fewer (a webhook's `sideEffects` is `None` o
 `RequestEntityTooLarge`). So a `StorageClass` takes no `Recycle`, and a value behind a feature
 gate that is off by default, such as the `Recreate` update strategy of a StatefulSet, is
 listed (`role-deployment` keeps leaving `RestartAllContainers` out). `""` is listed where the
-kind accepts it. Sets that take other values too declare none: a Secret's `type`, a Gateway
+kind accepts it, but not where the object would carry it to a CRD whose set lacks it: the schema
+check refuses it there (go-kure/launcher#2131), and an optional field is left out instead. Such a
+document built before and the API server refused it. Sets that take other values too declare none: a Secret's `type`, a Gateway
 listener's `protocol`, a Gateway address's `type` and `routability`,
 `validation.wellKnownCACertificates` of a BackendTLSPolicy, a LimitRange's `limits[].type`, an
 `emptyDir.medium`, a namespace's `finalizers`, a readiness gate's `conditionType` and a resource
@@ -75,10 +77,10 @@ depth; further down than the kind declares, the build took such a value before a
 server refused it:
 
 ```text
-properties.rules[0].matches[0].path.type: value Foo not in allowed set [Exact PathPrefix RegularExpression ]
+properties.rules[0].matches[0].path.type: value Foo not in allowed set [Exact PathPrefix RegularExpression]
 ```
 
-`""` is listed where the kind takes it. The two client certificate `validation.mode` fields of a
+`""` is listed as above. The two client certificate `validation.mode` fields of a
 Gateway's `tls.frontend` refuse it, as they did before, and now with the schema check's text.
 
 `issuer`, `clusterissuer` and `certificate` (and `tls-certificate`, which publishes the
@@ -88,7 +90,8 @@ generated from the cert-manager CRDs of the linked module in the same way
 `podTemplate` and `serviceType` carry no set: the CRDs put none there, so the sets of the
 Kubernetes types are not published below them. `dns01.webhook.config` is any JSON value: the schema
 declares no node for it, and `webhook` stays open. A set launcher states itself (a private key's
-`algorithm`, a certificate's `usages`) lists what it listed.
+`algorithm`, a certificate's `usages`) lists what it listed, without `""` where the object would
+carry it (a usage, an output format's `type`).
 
 ### External Secrets kinds
 
@@ -225,7 +228,8 @@ check now refuses a value outside these sets, which the build took and only the 
 policy's frontend port, the `operator` of a match expression of the Cilium kinds other than
 `cilium-nodeconfig`, and the other sets of a network policy rule, which that section lists. An empty
 `operator`, in those Cilium kinds or in a network policy rule, built before and is now refused too. The sets
-published before keep their values, and the check now matches a key of an open object in any letter
+published before keep their values, without `""` where the object would carry it to a CRD set that lacks
+it (go-kure/launcher#2131), and the check now matches a key of an open object in any letter
 case, so a wrong value under `AFI` is refused as one under `afi` is, where the build took it. A
 required field left out, and an empty or unknown `lifecycle.rules[].status`, were refused before and
 are now refused by the schema check. Build output does not change for a document that still builds.
@@ -253,7 +257,8 @@ Build output does not change. A required field left out was refused before and i
 the schema check. A value of the wrong type is refused by the schema check at any depth. A value
 outside a set the CRD has, and the schema did not publish before (`logLevel`,
 `logFormat`), is refused by the schema check, where the build took it and only the API server
-refused it. The sets published before, `updateStrategy` among them, keep their values, and the
+refused it. The sets published before, `updateStrategy` among them, keep their values, without
+`""` where the object would carry it to a CRD set that lacks it, and the
 check now matches a key of an open object in any letter case, so a wrong value under
 `image.PullPolicy` is refused as one under `image.pullPolicy` is, and so is one under a zone's
 `TrafficMode`, where the build took it.

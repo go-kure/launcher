@@ -168,8 +168,9 @@ so a dependency bump that adds, drops or moves one fails until they are
 regenerated; `TestCnpgFurtherKinds_RequiredMatchCRD` holds them to those CRDs as
 well. They are read where the hand-kept lists were, before the kinds' own
 checks, so every refusal reads as it did. An authored empty value satisfies the
-rule and is the API server's to refuse (`schedule: ""`), with three exceptions
-the build refuses itself: a `cluster.name` must be a name CloudNativePG admits
+rule and is the API server's to refuse (`schedule: ""`), except where a fixed set
+that lacks it refuses it at the schema check (a synchronous `method`), and with
+three exceptions the build refuses itself: a `cluster.name` must be a name CloudNativePG admits
 for a Cluster (a DNS-1035 label of at most 50 characters), as on `cnpg-pooler`
 and `cnpg-database`; a role's `name: ""` breaks a rule of its CRD (below); and a
 catalog's `image: ""`, on an image or a component image, is no image reference

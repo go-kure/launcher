@@ -69,7 +69,7 @@ func (h *ArtifactGeneratorHandler) declaredSchema() map[string]oam.PropertySchem
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
 				Description: "One source: `alias` (the name the copies refer to it by), `kind` (Bucket, GitRepository, OCIRepository, HelmChart or ExternalArtifact) and `name`, all required, and `namespace`.",
 				Properties: map[string]oam.PropertySchema{
-					"kind": withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "The kind of the source."}, orEmpty(artifactSourceKinds)...),
+					"kind": withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "The kind of the source."}, artifactSourceKinds...),
 				},
 			},
 		},

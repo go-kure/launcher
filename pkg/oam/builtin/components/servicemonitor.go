@@ -70,7 +70,7 @@ func (h *ServiceMonitorHandler) declaredSchema() map[string]oam.PropertySchema {
 		"selectorMechanism": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: "ServiceMonitor spec.selectorMechanism: how the targets are selected: RelabelConfig (relabel configurations filter the discovered targets) or RoleSelector. Unset, the operator uses relabel configurations. Requires Prometheus v2.17.0 or later.",
-		}, orEmpty(monitoringSelectorMechanisms)...),
+		}, monitoringSelectorMechanisms...),
 		"namespaceSelector": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: "ServiceMonitor spec.namespaceSelector: the namespaces the Services are discovered in: any (every namespace) or matchNames. Unset, the ServiceMonitor's own namespace; the object then carries an empty one.",
@@ -86,7 +86,7 @@ func (h *ServiceMonitorHandler) declaredSchema() map[string]oam.PropertySchema {
 		"serviceDiscoveryRole": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: "ServiceMonitor spec.serviceDiscoveryRole: the service discovery role the targets are discovered with: Endpoints or EndpointSlice. Unset, the one the selecting Prometheus defines.",
-		}, orEmpty(monitoringDiscoveryRoles)...),
+		}, monitoringDiscoveryRoles...),
 	}))
 }
 

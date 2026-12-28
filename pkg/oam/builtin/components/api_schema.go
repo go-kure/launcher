@@ -230,7 +230,7 @@ func keepSets(node oam.PropertySchema, path string, keep []string) oam.PropertyS
 
 // crdFieldSet is the fixed set the CRD puts on the field name of owner, whose
 // type is typ; a set launcher states itself (fieldSet) wins over it. "" is
-// listed with a set of strings, once, as the strict decode takes it.
+// listed with it, once, where the object leaves an empty string out.
 func crdFieldSet(owner reflect.Type, name string, typ reflect.Type) []any {
 	set := crdFieldSets[crdTypeKey(owner)][name]
 	if set == nil {
@@ -243,10 +243,30 @@ func crdFieldSet(owner reflect.Type, name string, typ reflect.Type) []any {
 	if stated := fieldSet(owner, name, typ); stated != nil {
 		return stated
 	}
-	if typ.Kind() == reflect.String && !slices.Contains(set, any("")) {
+	if dropsEmpty(owner, name) && !slices.Contains(set, any("")) {
 		return append(slices.Clone(set), "")
 	}
 	return set
+}
+
+// refusedEmpty says the API server would refuse a "" at the field name of owner:
+// the object carries it there, and the CRD's fixed set lacks it
+// (go-kure/launcher#2131).
+func refusedEmpty(owner reflect.Type, name string) bool {
+	set := crdFieldSets[crdTypeKey(owner)][name]
+	return set != nil && !slices.Contains(set, any("")) && !dropsEmpty(owner, name)
+}
+
+// dropsEmpty says an object leaves the field name of owner out where it is "":
+// a string, not a pointer to one, with omitempty or omitzero.
+func dropsEmpty(owner reflect.Type, name string) bool {
+	for _, f := range reflect.VisibleFields(baseType(owner)) {
+		tag, options, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if tag == name {
+			return f.Type.Kind() == reflect.String && (strings.Contains(options, "omitempty") || strings.Contains(options, "omitzero"))
+		}
+	}
+	return false
 }
 
 // crdTypeKey is the key of typ in crdDescriptions and crdFieldSets.
