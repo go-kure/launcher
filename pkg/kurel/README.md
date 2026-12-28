@@ -325,6 +325,12 @@ objects, a namespaced object of another namespace or of none, an API the profile
 `kurel build` and `kurel validate` call `Build`. A caller with kinds of its own uses `Expand` and its own
 pipeline.
 
+**Host access.** `Build` and `Render` take their environment policy from the profile's `spec.policy`: each of
+`allowHostNetwork`, `allowPrivileged`, `allowHostPID`, `allowHostIPC` and `allowHostPathVolumes` allows what the
+`oam.EnvironmentPolicy` method of its name allows, and is false when not written. A refusal for want of one names
+the field: "(a platform file allows it with spec.policy.allowHostNetwork: true)". Nothing else of the policy
+interface is read from the profile yet. A package cannot set them, and neither can a values file.
+
 **Order.** The objects come in the order of `docs/kurel/design.md` §9 item 6: by dependency level, within a
 level by component `id`, wherever the package writes its components.
 

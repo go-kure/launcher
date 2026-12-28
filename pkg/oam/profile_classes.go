@@ -453,9 +453,9 @@ func refuseEmptySettings(data []byte) error {
 }
 
 // refuseNulls refuses a null, as a key or as a value, in the fields that state
-// what the cluster serves. The typed decode reads a null as a key left out, and
-// drops a null list entry or a null map key: a `podSelector:` with no value
-// would then select every pod of the namespace.
+// what the cluster serves and allows. The typed decode reads a null as a key
+// left out, and drops a null list entry or a null map key: a `podSelector:` with
+// no value would then select every pod of the namespace.
 func refuseNulls(data []byte) error {
 	var written struct {
 		Spec struct {
@@ -464,13 +464,14 @@ func refuseNulls(data []byte) error {
 			NetworkPolicies yaml.Node `yaml:"networkPolicies"`
 			Metrics         yaml.Node `yaml:"metrics"`
 			Facts           yaml.Node `yaml:"facts"`
+			Policy          yaml.Node `yaml:"policy"`
 		} `yaml:"spec"`
 	}
 	if err := yaml.Unmarshal(data, &written); err != nil {
 		return errors.Wrap(err, "parsing ClusterProfile")
 	}
 	spec, seen := &written.Spec, map[*yaml.Node]bool{}
-	for _, n := range []*yaml.Node{&spec.APIs, &spec.Classes, &spec.NetworkPolicies, &spec.Metrics, &spec.Facts} {
+	for _, n := range []*yaml.Node{&spec.APIs, &spec.Classes, &spec.NetworkPolicies, &spec.Metrics, &spec.Facts, &spec.Policy} {
 		if null := findNull(n, seen); null != nil {
 			return profileValidationError("spec",
 				fmt.Sprintf("line %d: null; give it a value or leave the key out", null.Line))

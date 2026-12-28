@@ -12,7 +12,8 @@ import (
 // runPipeline is what Render and Build share: the authored-property check, the
 // transform and the generation of app for profile. subject names the document in
 // the check's refusal. It sets ctx's classes, metrics, target version and
-// feature gates from profile; every other setting is the caller's.
+// feature gates from profile, and its policy where profile states one; every
+// other setting is the caller's.
 func runPipeline(t *oam.Transformer, app *oam.Application, subject string, profile oam.ClusterProfileSpec, ctx oam.TransformContext) ([]oam.GeneratedApplication, *oam.PolicyResult, error) {
 	// Strictness stops at the envelope without this: ParseWithExtraTypes decodes with
 	// KnownFields(true), but every Properties field is map[string]any, so a component
@@ -48,10 +49,14 @@ func runPipeline(t *oam.Transformer, app *oam.Application, subject string, profi
 	ctx.TargetVersion = target
 	// The profile's spec.featureGates ride with it (go-kure/launcher#1231).
 	ctx.FeatureGates = profile.FeatureGates
+	// With no spec.policy the transform takes NoopPolicy, which allows no host access.
+	if profile.Policy != nil {
+		ctx.Policy = &profilePolicy{allow: *profile.Policy}
+	}
 
 	cluster, result, err := t.TransformWithPolicy(validated, ctx)
 	if err != nil {
-		return nil, nil, errors.Wrap(err, "transforming application")
+		return nil, nil, errors.Wrap(nameProfileField(err), "transforming application")
 	}
 
 	if err := rejectLayoutAugmenters(cluster.Node); err != nil {
@@ -60,7 +65,7 @@ func runPipeline(t *oam.Transformer, app *oam.Application, subject string, profi
 
 	apps, err := oam.GenerateApplications(cluster)
 	if err != nil {
-		return nil, nil, errors.Wrap(err, "generating manifests")
+		return nil, nil, errors.Wrap(nameProfileField(err), "generating manifests")
 	}
 	if err := oam.CheckInDocumentCollisions(apps); err != nil {
 		return nil, nil, errors.Wrapf(err, "application %q", app.Metadata.Name)

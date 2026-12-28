@@ -111,6 +111,10 @@ type PolicyRefusal struct {
 	Class RefusalClass
 	// Message is the refusal's text. Error returns it unchanged.
 	Message string
+	// Accessor is the EnvironmentPolicy method that did not allow it, where the
+	// class does not say which: "AllowHostNetwork", "AllowHostPID" or
+	// "AllowHostIPC" for a built-in RefusalHostNamespace, empty otherwise.
+	Accessor string
 }
 
 func (e *PolicyRefusal) Error() string { return e.Message }

@@ -67,6 +67,26 @@ func TestValidate_NoExamples(t *testing.T) {
 	requireHolds(t, stderr, "no examples in spec.examples: the package loads, nothing was built")
 }
 
+// An example is built under its own platform file, with what that file allows of
+// spec.policy: the same package is refused under one that allows nothing.
+func TestValidate_ExampleProfilePolicy(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"package.yaml": strings.Replace(shopPackage, "        port: 8080\n", "        port: 8080\n        hostNetwork: true\n", 1) +
+			"  examples:\n    nodes:\n      profile: nodes.yaml\n",
+		"nodes.yaml": strings.Replace(plainProfile, "spec: {}", "spec:\n  policy: {allowHostNetwork: true}", 1),
+	})
+	_, stderr, err := run(t, "validate", dir)
+	if err != nil {
+		t.Fatalf("validate: %v\n%s", err, stderr)
+	}
+	requireHolds(t, stderr, "example nodes: ok, ")
+
+	other := writeFiles(t, map[string]string{"profile.yaml": plainProfile})
+	_, stderr, err = run(t, "validate", dir, "--profile", filepath.Join(other, "profile.yaml"))
+	requireError(t, err, "the build failed")
+	requireHolds(t, stderr, "spec.policy.allowHostNetwork: true")
+}
+
 // With --values or --profile there is one build with those, whatever the
 // examples are.
 func TestValidate_GivenFiles(t *testing.T) {

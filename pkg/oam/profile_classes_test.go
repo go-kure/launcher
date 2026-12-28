@@ -155,7 +155,7 @@ func TestParseClusterProfile_Refusals(t *testing.T) {
 
 		{"fact outside the vocabulary", "facts: {costCenter: cc-1}", "", "field costCenter not found in type oam.ClusterFacts"},
 		{"reloader is later", "reloader: {name: stakater}", "", "field reloader not found"},
-		{"policy is later", "policy: {maxReplicas: 1}", "", "field policy not found"},
+		{"the rest of the policy is later", "policy: {maxReplicas: 1}", "", "field maxReplicas not found in type oam.ProfilePolicy"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

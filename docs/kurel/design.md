@@ -1668,10 +1668,13 @@ The draft goes to stdout, and the user finishes it by hand. Three limits, stated
 ### 5.6 Policy
 
 Launcher already has an environment policy, as a Go interface only (`oam.EnvironmentPolicy` in
-`pkg/oam/policy.go`). kurel passes none (`pkg/kurel/build.go`), so a kurel build
-has no limits. `spec.policy` is the document form of exactly what that interface and two of its
-optional companions (`oam.ExplicitSecretPolicy`, `oam.ObjectKindPolicy`) hold today. Nothing is
-added for any consumer.
+`pkg/oam/policy.go`). With no policy the transform takes `oam.NoopPolicy`: no limit is set, and
+no host access is allowed. `spec.policy` is the document form of exactly what that interface and
+two of its optional companions (`oam.ExplicitSecretPolicy`, `oam.ObjectKindPolicy`) hold today.
+Nothing is added for any consumer.
+
+Built today: the pod security switches, which a kurel build takes from the platform file
+(`pkg/kurel/policy.go`). The other groups are not built, and a profile that writes one is refused.
 
 | Group | Fields of `spec.policy` (each named after its Go method) |
 |---|---|
@@ -1681,7 +1684,8 @@ added for any consumer.
 | Allowed, forbidden, required | Trait kinds; Linux capabilities of a container; object kinds and cluster-scoped objects |
 | Secret values written in a document | `allowExplicitSecrets` |
 
-Example: with `policy.maxReplicas: 10` a package that asks 20 replicas fails the build.
+Example: with `policy.maxReplicas: 10` a package that asks 20 replicas fails the build (once the
+limits are built).
 
 ---
 
@@ -2837,7 +2841,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 11 | Command | `build` takes a package only; new `validate`, `describe` (with `--name`, `-n`), `explain`, `init`. | partly: `build` takes a package only, and `validate`, `init` and `describe` are built (`pkg/cmd/kurel/`); `explain` is new |
 | 12 | Removed | `${name}` substitution into `app.yaml`, the two-file package, `kind: EnvironmentSet` and `--environment`, `--model`, `--capability-def`, `kurel config`; a component's `annotations` field. | gone: `${name}` substitution, the two-file package, `kind: EnvironmentSet` and `--environment`, `--model`, `--capability-def`, `kurel config`, and the `annotations` of a `Package` component; a component of an `Application` or of a `Model` still has the field (`pkg/oam/types.go`, `pkg/oam/model/types.go`) |
 | 13 | Docs | A terms page with the names of §2; `EnvironmentPolicy`, `base` and `composite` as names in code. | built (`docs/terms.md`) |
-| 14 | Profile | `spec.policy`: the document form of the existing policy interface (§5.6). | `pkg/oam/policy.go` |
+| 14 | Profile | `spec.policy`: the document form of the existing policy interface (§5.6). | partly: the pod security switches (`pkg/oam/profile.go`, `pkg/kurel/policy.go`); the other groups are not built |
 | 15 | Command | `kurel profile discover`, writing each class with its exact type and the TLS mode of each Gateway (§5.5). | new |
 | 16 | Library | The accepted API group as a parser parameter (§11). | `pkg/oam/validate.go` |
 | 17 | Model engine | Enable cel-go's Encoders, Math, Regex, Sets, Network and two-variable comprehensions at pinned versions, with optional types; launcher's own `sha256`, sorted `json.encode`, and `quantity` with `string(quantity)`; the stored function list updated; a twice-built byte comparison per function (§8.1). | `pkg/oam/model/celenv.go`, `testdata/celenv1-functions.txt` |
@@ -2845,7 +2849,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 19 | Docs | An "Expressions" page on the docs site, with the Helm comparison (§8.3). | built (`docs/kurel/expressions.md`) |
 | 20 | Traits | The `secret@v1` trait: one Secret per name, the equality rule for two declarations, per-key `env` and `file` delivery, an `ExternalSecret` through the existing `external-secret` code where the profile has a store, the printed list otherwise; the store chosen by the values or the profile default; the key order values, `keyPattern`, default; the printed "put ... at ... in store ..." line (§7). It replaces today's `secret` trait, which writes a Secret from values in the document. | partly: the trait is in `pkg/oam/builtin/traits/secret.go`, a package's values, reads and optional secrets in `pkg/kurel/secrets.go` and `pkg/oam/model/secrets.go`; the list as data is `PolicyResult.Secrets`; `build` and `describe` print the list and lines (`pkg/cmd/kurel/report.go`) |
 | 21 | Vocabulary | One table of aliases (API kinds, meaning, fallback) and well-known facts; `kurel validate` checks against it; the docs page "Vocabulary" is generated from it (§5.1). | built (`pkg/oam/vocabulary.go`) |
-| 22 | Inputs | The built-in input type `image`: parts, `.ref`, a string split into parts, merge by part; the `allowedRegistries` check on the `registry` part; `kurel images`; the `validate` warning for an image not read from an image input (§3.3.1). | partly: the input type (`pkg/oam/model`), `kurel images` (`pkg/cmd/kurel/images.go`) and the `allowedRegistries` check on image registries (`pkg/oam/builtin/components/enforce.go`), which runs for a caller of the transformer that gives an environment policy (`kurel build` gives none), are built; the `validate` warning is new |
+| 22 | Inputs | The built-in input type `image`: parts, `.ref`, a string split into parts, merge by part; the `allowedRegistries` check on the `registry` part; `kurel images`; the `validate` warning for an image not read from an image input (§3.3.1). | partly: the input type (`pkg/oam/model`), `kurel images` (`pkg/cmd/kurel/images.go`) and the `allowedRegistries` check on image registries (`pkg/oam/builtin/components/enforce.go`), which runs for a caller of the transformer whose environment policy lists registries (a `kurel build` lists none), are built; the `validate` warning is new |
 | 23 | Package | The `Schema` kind, usable as an input type in a `Package` and a `Model` (§3.3.2). | new |
 | 24 | Package | `PackagePart` and its merge rules; locals computed in the order their reads need; component order by level over reads and declared dependencies, within a level by `id`, `forEach` entries in list order, never by document or file (§3.8, §9 item 6). | `PackagePart` new; a package's locals and entries are read in the order their reads need (`readOrder`, `pkg/oam/model/package.go`), and `Build` orders the components (`pkg/kurel/engine.go`, `pkg/oam/ordering.go`) |
 | 25 | Library | The content digest of §9 item 7, computed in `Load`. `kurel pack` and `kurel unpack`, `Pack` and `Unpack` (§3.9) come later (§12.3). | built (`pkg/kurel/digest.go`) |
@@ -2967,7 +2971,7 @@ normal package uses a subset.
 | `PackagePart` | later | the reference packages fit in one `Package`; models already sit in files of their own | 3.8 |
 | Package digest, computed in `Load` | **first** | every loaded package has an identity from the start; a service can tell two packages apart | 9 item 7, 11 |
 | `pack`, `unpack` | later | needed once packages are distributed as one file | 3.9 |
-| Policy in the profile | later | kurel builds without limits today; a platform service passes its own | 5.6 |
+| Policy in the profile | pod security switches built; the rest later | a kurel build sets no limit today; a platform service passes its own | 5.6 |
 | `madeBy` on the `secret` trait | later | removes the hand-made database login on dev installs; the printed list already says what to create | 7, 12.3 |
 | A default member of an `exclusive` group | later | saves one line when switching to the external database; the build error already names it | 3.6, 12.3 |
 
