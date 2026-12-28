@@ -100,6 +100,11 @@ func TestDecodeChecked_KeepsAnotherPanic(t *testing.T) {
 			_ = none[len(none)]
 			return nil
 		}},
+		"another runtime error, beside such a key": {"? [a]\n: b\n<<: {}\n", func(*yaml.Node) error {
+			var none []int
+			_ = none[len(none)]
+			return nil
+		}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

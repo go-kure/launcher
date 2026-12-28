@@ -585,14 +585,14 @@ func mergeSources(value *yaml.Node) []*yaml.Node {
 // decodeChecked runs check on node and then decodes node into out. yaml.v3 panics where it merges
 // a mapping that has a key which is a list or a mapping, because it hashes the keys (decode.go:835
 // and :960-968). That panic comes back as an error. check runs inside the guard, because it decodes
-// keys too. Any other panic goes on.
+// keys too. Any other panic goes on, another runtime error beside such a key included.
 func decodeChecked(node *yaml.Node, out any, check func(*yaml.Node) error) (err error) {
 	defer func() {
 		r := recover()
 		if r == nil {
 			return
 		}
-		if _, ok := r.(runtime.Error); ok {
+		if failed, ok := r.(runtime.Error); ok && strings.Contains(failed.Error(), "unhashable type") {
 			if key := mergedComplexKey(node); key != nil {
 				err = errors.Errorf("line %d: a key that is a list or a mapping cannot be read where a merge key \"<<\" applies: write the key as text", key.Line)
 				return
