@@ -47,6 +47,7 @@ var documentStreams = []struct {
 	{"trailing separator", streamDocA + "---\n", 1},
 	{"U+FEFF after a separator", streamDocA + "---\n\ufeff#x: value\n", 2},
 	{"U+FEFF after a blank first line", "\n\ufeff#x: value\n", 1},
+	{"U+FEFF that a left-out separator moves to a read boundary", "a: b\n---\n" + strings.Repeat(" ", 508) + "\r\r\n\ufeff#x: value\n", 2},
 	{"empty stream", "", 0},
 }
 
@@ -143,6 +144,9 @@ func TestLoadResourcesWithStructureRefusesWhatItCannotCut(t *testing.T) {
 		"two UTF-16 documents":           utf16Stream(streamDocA + "---\n" + streamDocB),
 		"alias into an earlier document": "a: &x 1\n---\nb: *x\n",
 		"a no-break space as a document": streamDocA + "---\n\u00a0\n",
+		// yaml.v3 reads a U+FEFF at the start of a line as a byte order mark when it is also at
+		// the start of its read buffer, so the cut moves what the document says.
+		"a U+FEFF that the cut moves to a read boundary": "a: b\n--- &x\n" + strings.Repeat(" ", 496) + "\r\r\n\ufeff#x: value\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if set, err := LoadResourcesWithStructure(strings.NewReader(in)); err == nil {

@@ -54,19 +54,16 @@ func LoadResourcesWithStructure(r io.Reader) (*YAMLDocumentSet, error) {
 		Separator: "---",
 	}
 
-	for i, docContent := range documents {
-		// Only what YAML reads as white space: a no-break space is content.
-		if strings.Trim(docContent, " \t\r\n") == "" {
-			continue // Skip empty documents
-		}
+	for i, part := range documents {
+		docContent := part.text
 
 		// Parse with yaml.v3 to preserve structure
 		var node yaml.Node
 		if err := yaml.Unmarshal([]byte(docContent), &node); err != nil {
 			return nil, errors.Wrapf(err, "failed to parse document %d", i)
 		}
-		if err := oneDocument(docContent); err != nil {
-			return nil, errors.Wrapf(err, "failed to parse document %d", i)
+		if !sameDocument(&node, part.inStream) {
+			return nil, errors.Errorf("failed to parse document %d: its text alone reads differently than in the stream", i)
 		}
 
 		// Also parse into unstructured for patching. This is a second parse, so that
@@ -109,46 +106,52 @@ func LoadResourcesWithStructure(r io.Reader) (*YAMLDocumentSet, error) {
 	return set, nil
 }
 
-// splitYAMLDocuments returns the text of each document of a stream, cut at the lines where
-// the decoder says the documents begin, so that both resource loaders find the same ones.
-// The first text starts at the first byte: what stands before the first "---" stays with
-// the first document. A UTF-16 stream is not cut, so it may hold one document only.
-func splitYAMLDocuments(content []byte) ([]string, error) {
+// cutDocument is one document of a stream: its own text, and what the stream decoder read.
+type cutDocument struct {
+	text     string
+	inStream *yaml.Node
+}
+
+// splitYAMLDocuments returns each document of a stream, its text cut at the lines where the
+// decoder says the documents begin, so that both resource loaders find the same ones. The
+// first text starts at the first byte: what stands before the first "---" stays with the
+// first document. A UTF-16 stream is not cut, so it may hold one document only.
+func splitYAMLDocuments(content []byte) ([]cutDocument, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(content))
-	var firstLines []int
+	var nodes []*yaml.Node
 	for {
-		var node yaml.Node
-		if err := dec.Decode(&node); err != nil {
+		node := &yaml.Node{}
+		if err := dec.Decode(node); err != nil {
 			if errors.Is(err, io.EOF) {
 				break
 			}
-			return nil, errors.Wrapf(err, "failed to parse document %d", len(firstLines))
+			return nil, errors.Wrapf(err, "failed to parse document %d", len(nodes))
 		}
-		firstLines = append(firstLines, node.Line)
+		nodes = append(nodes, node)
 	}
-	if len(firstLines) == 0 {
+	if len(nodes) == 0 {
 		return nil, nil
 	}
 	if bytes.HasPrefix(content, []byte{0xff, 0xfe}) || bytes.HasPrefix(content, []byte{0xfe, 0xff}) {
-		if len(firstLines) > 1 {
+		if len(nodes) > 1 {
 			return nil, errors.New("a UTF-16 stream with more than one document cannot be loaded with its structure: convert it to UTF-8")
 		}
-		return []string{string(content)}, nil
+		return []cutDocument{{string(content), nodes[0]}}, nil
 	}
 
 	offsets := lineOffsets(content)
-	documents := make([]string, 0, len(firstLines))
+	documents := make([]cutDocument, 0, len(nodes))
 	start := 0
-	for i := range firstLines {
+	for i := range nodes {
 		end := len(content)
-		if i+1 < len(firstLines) {
-			line := firstLines[i+1]
+		if i+1 < len(nodes) {
+			line := nodes[i+1].Line
 			if line < 1 || line > len(offsets) || offsets[line-1] < start {
 				return nil, errors.Errorf("failed to find document %d: it begins at line %d", i+1, line)
 			}
 			end = offsets[line-1]
 		}
-		documents = append(documents, documentText(string(content[start:end])))
+		documents = append(documents, cutDocument{documentText(string(content[start:end]), nodes[i]), nodes[i]})
 		start = end
 	}
 	return documents, nil
@@ -176,41 +179,39 @@ func lineOffsets(content []byte) []int {
 }
 
 // documentText is the text of one document as it is parsed. A bare "---" line at its start
-// is left out, with the blank lines after it, where the rest reads alone: before a "..."
-// line it does not. A separator line that holds more stays. CR LF becomes LF, unless two
-// CR are adjacent, where that would take a line break away. Nothing is left out where that
-// would move a U+FEFF to the start, where it is read as a byte order mark and not as content.
-func documentText(text string) string {
+// is left out, with the blank lines after it, where the rest reads as the document does in
+// the stream. A separator line that holds more stays. CR LF becomes LF, unless two CR are
+// adjacent, where that would take a line break away.
+func documentText(text string, inStream *yaml.Node) string {
 	if !strings.Contains(text, "\r\r") {
 		text = strings.ReplaceAll(text, "\r\n", "\n")
 	}
 	cut := text
-	if first, rest, _ := strings.Cut(text, "\n"); strings.TrimRight(first, " \t\r") == "---" && oneDocument(rest) == nil {
+	if first, rest, _ := strings.Cut(text, "\n"); strings.TrimRight(first, " \t\r") == "---" {
 		cut = rest
 	}
 	cut = strings.TrimLeft(cut, "\n")
-	if strings.HasPrefix(cut, "\ufeff") && !strings.HasPrefix(text, "\ufeff") {
+	var node yaml.Node
+	if yaml.Unmarshal([]byte(cut), &node) != nil || !sameDocument(&node, inStream) {
 		return text
 	}
 	return cut
 }
 
-// oneDocument refuses a document text that the decoder reads as more than one document: the
-// cut between two documents was then wrong, and the second would be lost.
-func oneDocument(text string) error {
-	dec := yaml.NewDecoder(strings.NewReader(text))
-	for count := 0; ; count++ {
-		var node yaml.Node
-		if err := dec.Decode(&node); err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
-			return err
-		}
-		if count > 0 {
-			return errors.New("its text holds a second document")
-		}
+// sameDocument reports whether a text read alone is the document the stream decoder found.
+// A text with no document stands for an empty one.
+func sameDocument(alone, inStream *yaml.Node) bool {
+	if alone.Kind == 0 {
+		return len(inStream.Content) == 1 && inStream.Content[0].ShortTag() == "!!null" && inStream.Content[0].Value == ""
 	}
+	return sameNode(alone, inStream)
+}
+
+// sameNode compares what two parsed nodes read as: kind, resolved tag, value, anchor and
+// children. Position, style and comments do not count.
+func sameNode(a, b *yaml.Node) bool {
+	return a.Kind == b.Kind && a.ShortTag() == b.ShortTag() && a.Value == b.Value &&
+		a.Anchor == b.Anchor && slices.EqualFunc(a.Content, b.Content, sameNode)
 }
 
 // marshalResource marshals a resource object to YAML. yaml.v3 does not know
