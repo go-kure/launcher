@@ -148,9 +148,9 @@ func isNullScalar(n *yaml.Node) bool {
 // `image`, and the later entry replaces the earlier one. Keys that decode to different
 // strings, such as `1` and `01`, stay apart, as in the decoded map. yaml.v3 skips a
 // null key of a string map, so this function skips it too. A key that does not decode
-// into a string is left to yaml.v3. Load has refused a null key, and every key
-// that is no string, already (oam.ReadAuthored); RefuseNullElements may be handed a
-// node that nothing has read.
+// into a string is left to yaml.v3. Load has refused a null key already, and made
+// each number, boolean or time key a string (oam.ReadAuthored); RefuseNullElements
+// may be handed a node that nothing has read.
 func refuseDuplicateStringKeys(n *yaml.Node, path string) error {
 	seen := make(map[string]*yaml.Node, len(n.Content)/2)
 	for i := 0; i+1 < len(n.Content); i += 2 {

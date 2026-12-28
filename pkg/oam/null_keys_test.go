@@ -14,8 +14,8 @@ import (
 // nullKey is the refusal of a mapping key that is null.
 const nullKey = "a mapping key is null: quote it to keep it as text, or remove the entry"
 
-// TestNullKeysAreRefused holds that no authored document reads with a null key: yaml.v3 drops such
-// a key with its value (go-kure/launcher#2131).
+// TestNullKeysAreRefused holds that no authored document reads with a null key: yaml.v3 can drop
+// such a key with its value (go-kure/launcher#2131).
 func TestNullKeysAreRefused(t *testing.T) {
 	cases := []struct{ name, doc, want string }{
 		{"null", "{a: kept, null: lost}", "line 1: " + nullKey},
@@ -23,7 +23,7 @@ func TestNullKeysAreRefused(t *testing.T) {
 		{"NULL", "{NULL: lost}", "line 1: " + nullKey},
 		{"a tilde", "{~: lost}", "line 1: " + nullKey},
 		{"a null tag", `{!!null "": lost}`, "line 1: " + nullKey},
-		{"nothing before the colon", "{? : lost}", "line 1: " + nullKey},
+		{"an empty key", "{? : lost}", "line 1: " + nullKey},
 		{"a tilde beside a null", "{~: a, null: b}", "line 1: " + nullKey},
 		{"nested", "a:\n  b: c\n  null: lost\n", "a: line 3: " + nullKey},
 		{"in a list", "a:\n- {b: {~: lost}}\n", "a[0].b: line 2: " + nullKey},
