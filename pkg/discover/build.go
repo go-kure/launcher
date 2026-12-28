@@ -1,0 +1,409 @@
+package discover
+
+import (
+	"cmp"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+
+	cmv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	storagev1 "k8s.io/api/storage/v1"
+	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	apiregistrationv1 "k8s.io/kube-aggregator/pkg/apis/apiregistration/v1"
+	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
+
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
+)
+
+const (
+	// IsDefaultStorageClassAnnotation in k8s.io/kubernetes,
+	// pkg/apis/storage/util/helpers.go.
+	defaultStorageClass = "storageclass.kubernetes.io/is-default-class"
+	// IsDefaultSnapshotClassAnnotation in
+	// github.com/kubernetes-csi/external-snapshotter, pkg/utils/util.go.
+	defaultSnapshotClass = "snapshot.storage.kubernetes.io/is-default-class"
+	// DefaultControllerName in github.com/kubernetes/ingress-nginx,
+	// internal/ingress/controller/ingressclass/ingressclass.go.
+	ingressNginxController = "k8s.io/ingress-nginx"
+	// The image of deployments/kubernetes/chart/reloader/values.yaml in
+	// github.com/stakater/Reloader, without its registry.
+	reloaderImage = "stakater/reloader"
+)
+
+// found collects what the classes and facts of a draft are decided from.
+type found struct {
+	// marked are the classes the cluster shows as the default, by kind: the
+	// annotated ones, and every issuer and store, which have no annotation.
+	marked  map[string][]int
+	regions map[string]bool
+}
+
+// version writes the server's minor release.
+func (d *Draft) version(server string) {
+	// A distribution adds a suffix: "v1.31.4+k3s1".
+	release := server
+	if i := strings.IndexAny(release, "+-"); i >= 0 {
+		release = release[:i]
+	}
+	v, err := oam.ParseKubernetesVersion(release)
+	if err != nil {
+		d.note(NoteSkipped, "spec.kubernetesVersion", "",
+			fmt.Sprintf("spec.kubernetesVersion is left out: %q is not a server version launcher reads", server))
+		return
+	}
+	d.Profile.Spec.KubernetesVersion = fmt.Sprintf("%d.%d", v.Major, v.Minor)
+}
+
+// unread notes what could not be read.
+func (d *Draft) unread(unread []Unread) error {
+	sorted := slices.Clone(unread)
+	slices.SortFunc(sorted, func(a, b Unread) int {
+		return cmp.Or(strings.Compare(a.Group, b.Group), strings.Compare(a.Resource, b.Resource), strings.Compare(a.Reason, b.Reason))
+	})
+	for _, u := range sorted {
+		if err := checkText("an unread entry", u.Group, u.Resource); err != nil {
+			return err
+		}
+		what := strings.Trim(u.Group+"/"+u.Resource, "/")
+		// A client's error text may have several lines; a note has one.
+		reason := strings.Join(strings.FieldsFunc(u.Reason, lineBreak), " ")
+		d.note(NoteUnread, "", what, fmt.Sprintf("%s could not be read (%s): the draft lacks what it would show", what, reason))
+	}
+	return nil
+}
+
+// classes writes one class for each instance, the facts the objects show and a
+// note for each object that is not read.
+func (d *Draft) classes(objects []object) error {
+	f := found{marked: map[string][]int{}, regions: map[string]bool{}}
+	skipped := map[[2]string]bool{}
+	for _, o := range objects {
+		var err error
+		switch {
+		case o.resource < 0:
+			skipped[[2]string{o.apiVersion, o.kind}] = true
+		case o.kind == storageClass:
+			err = d.storageClass(o, &f)
+		case o.kind == gateway:
+			err = d.gateway(o)
+		case o.kind == ingressClass:
+			err = d.ingressClass(o, &f)
+		case o.kind == clusterIssuer:
+			err = d.clusterIssuer(o, &f)
+		case o.kind == clusterSecretStore:
+			f.marked[o.kind] = append(f.marked[o.kind], d.class(oam.ClusterClass{Name: o.name, Type: o.apiVersion + "/" + o.kind}))
+		case o.kind == volumeSnapshotClass:
+			err = d.snapshotClass(o, &f)
+		case o.kind == deployment:
+			err = d.deployment(o)
+		case o.kind == node:
+			var n *corev1.Node
+			if n, err = decode[corev1.Node](o); err == nil {
+				if region := n.Labels[corev1.LabelTopologyRegion]; region != "" {
+					f.regions[region] = true
+				}
+			}
+		}
+		if err != nil {
+			return err
+		}
+	}
+	for _, k := range slices.SortedFunc(maps.Keys(skipped), func(a, b [2]string) int {
+		return cmp.Or(strings.Compare(a[0], b[0]), strings.Compare(a[1], b[1]))
+	}) {
+		what := k[0] + " " + k[1]
+		d.note(NoteSkipped, "", what, what+" objects are not read")
+	}
+	d.defaults(f.marked)
+	return d.facts(f.regions)
+}
+
+// class appends a class and returns its index.
+func (d *Draft) class(c oam.ClusterClass) int {
+	d.Profile.Spec.Classes = append(d.Profile.Spec.Classes, c)
+	return len(d.Profile.Spec.Classes) - 1
+}
+
+func classField(i int, field string) string { return fmt.Sprintf("spec.classes[%d].%s", i, field) }
+
+func (d *Draft) storageClass(o object, f *found) error {
+	sc, err := decode[storagev1.StorageClass](o)
+	if err != nil {
+		return err
+	}
+	i := d.class(oam.ClusterClass{Name: o.name, Type: o.apiVersion + "/" + o.kind})
+	if sc.Annotations[defaultStorageClass] == "true" {
+		f.marked[o.kind] = append(f.marked[o.kind], i)
+	}
+	return nil
+}
+
+func (d *Draft) ingressClass(o object, f *found) error {
+	ic, err := decode[networkingv1.IngressClass](o)
+	if err != nil {
+		return err
+	}
+	c := oam.ClusterClass{Name: o.name, Type: o.apiVersion + "/" + o.kind}
+	if ic.Spec.Controller == ingressNginxController {
+		c.Controller = oam.IngressControllerNginx
+	}
+	i := d.class(c)
+	if ic.Annotations[networkingv1.AnnotationIsDefaultIngressClass] == "true" {
+		f.marked[o.kind] = append(f.marked[o.kind], i)
+	}
+	return nil
+}
+
+func (d *Draft) snapshotClass(o object, f *found) error {
+	meta, err := decode[metav1.PartialObjectMetadata](o)
+	if err != nil {
+		return err
+	}
+	i := d.class(oam.ClusterClass{Name: o.name, Type: o.apiVersion + "/" + o.kind})
+	if meta.Annotations[defaultSnapshotClass] == "true" {
+		f.marked[o.kind] = append(f.marked[o.kind], i)
+	}
+	return nil
+}
+
+func (d *Draft) gateway(o object) error {
+	gw, err := decode[gwv1.Gateway](o)
+	if err != nil {
+		return err
+	}
+	var hostnames []string
+	for _, l := range gw.Spec.Listeners {
+		if l.Protocol != gwv1.HTTPProtocolType && l.Protocol != gwv1.HTTPSProtocolType {
+			continue
+		}
+		name := "*"
+		if l.Hostname != nil && *l.Hostname != "" {
+			name = string(*l.Hostname)
+		}
+		hostnames = append(hostnames, name)
+	}
+	if hostnames == nil {
+		d.note(NoteSkipped, "", o.ref(), "Gateway "+o.ref()+" has no HTTP or HTTPS listener: no class is written for it")
+		return nil
+	}
+	slices.Sort(hostnames)
+	i := d.class(oam.ClusterClass{
+		Name: o.name, Type: o.apiVersion + "/" + o.kind, Namespace: o.namespace, TLS: "gateway",
+		Hostnames:   slices.Compact(hostnames),
+		TrafficFrom: []oam.ClusterTrafficSource{{Namespace: o.namespace}},
+	})
+	d.note(NoteGuess, classField(i, "trafficFrom"), o.ref(),
+		"trafficFrom names the Gateway's namespace: check it, the program that forwards the traffic may run elsewhere")
+	if a := gw.Spec.AllowedListeners; a != nil && a.Namespaces != nil && a.Namespaces.From != nil {
+		if from := *a.Namespaces.From; from == gwv1.NamespacesFromAll || from == gwv1.NamespacesFromSelector {
+			d.note(NoteGuess, classField(i, "tls"), o.ref(),
+				"allowedListeners admits other namespaces; launcher has no tls: listenerSet yet, so tls: gateway is written")
+		}
+	}
+	return nil
+}
+
+func (d *Draft) clusterIssuer(o object, f *found) error {
+	issuer, err := decode[cmv1.ClusterIssuer](o)
+	if err != nil {
+		return err
+	}
+	c := oam.ClusterClass{Name: o.name, Type: o.apiVersion + "/" + o.kind, Zones: zones(issuer)}
+	i := d.class(c)
+	f.marked[o.kind] = append(f.marked[o.kind], i)
+	if c.Zones != nil {
+		d.note(NoteGuess, classField(i, "zones"), o.name,
+			"zones are taken from the ACME solvers' selectors, a dnsNames entry as a zone: check them")
+	}
+	return nil
+}
+
+// zones are the names an ACME issuer's solvers are limited to. A solver with no
+// such limit takes any name, so the issuer then has none.
+func zones(issuer *cmv1.ClusterIssuer) []string {
+	if issuer.Spec.ACME == nil {
+		return nil
+	}
+	var out []string
+	for _, solver := range issuer.Spec.ACME.Solvers {
+		s := solver.Selector
+		if s == nil || len(s.DNSZones)+len(s.DNSNames) == 0 {
+			return nil
+		}
+		for _, name := range slices.Concat(s.DNSZones, s.DNSNames) {
+			out = append(out, strings.TrimPrefix(name, "*."))
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func (d *Draft) deployment(o object) error {
+	dep, err := decode[appsv1.Deployment](o)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(dep.Spec.Template.Spec.Containers, func(c corev1.Container) bool { return isReloader(c.Image) }) {
+		d.note(NoteGuess, "", o.ref(),
+			"Stakater Reloader seen in "+o.ref()+": a platform file has no reloader section yet, so nothing is written")
+	}
+	return nil
+}
+
+// isReloader reports whether image is Stakater Reloader's, from any registry.
+func isReloader(image string) bool {
+	name, _, _ := strings.Cut(image, "@")
+	if i := strings.LastIndex(name, ":"); i > strings.LastIndex(name, "/") {
+		name = name[:i]
+	}
+	return name == reloaderImage || strings.HasSuffix(name, "/"+reloaderImage)
+}
+
+// defaults marks the default class of each kind where the cluster shows one and
+// only one. IngressClasses share their default with Gateways, which mark none.
+func (d *Draft) defaults(marked map[string][]int) {
+	for _, r := range Resources() {
+		at := marked[r.Kind]
+		switch {
+		case len(at) == 1:
+			d.Profile.Spec.Classes[at[0]].Default = true
+		case len(at) > 1 && r.Kind != clusterIssuer && r.Kind != clusterSecretStore:
+			names := make([]string, len(at))
+			for k, i := range at {
+				names[k] = d.Profile.Spec.Classes[i].Name
+			}
+			d.note(NoteGuess, "spec.classes", "", fmt.Sprintf("%d objects of kind %s are marked default (%s): no default is written, state one",
+				len(at), r.Kind, strings.Join(names, ", ")))
+		}
+	}
+}
+
+// facts writes what the nodes and the host names suggest.
+func (d *Draft) facts(regions map[string]bool) error {
+	var facts oam.ClusterFacts
+	switch names := slices.Sorted(maps.Keys(regions)); len(names) {
+	case 0:
+	case 1:
+		if err := checkText("a region label", names[0]); err != nil {
+			return err
+		}
+		facts.Region = names[0]
+		d.note(NoteGuess, "spec.facts.region", "", "region is the nodes' "+corev1.LabelTopologyRegion+" label: check it")
+	default:
+		if err := checkText("a region label", names...); err != nil {
+			return err
+		}
+		d.note(NoteGuess, "spec.facts.region", "",
+			"facts.region is left out, the nodes name several: "+strings.Join(names, ", "))
+	}
+	if domain := commonDomain(d.Profile.Spec.Classes); domain != "" {
+		if err := checkText("a host name", domain); err != nil {
+			return err
+		}
+		facts.BaseDomain = domain
+		d.note(NoteGuess, "spec.facts.baseDomain", "", "baseDomain is the longest suffix the Gateways' host names share: check it")
+	}
+	if facts.Region != "" || facts.BaseDomain != "" {
+		d.Profile.Spec.Facts = &facts
+	}
+	return nil
+}
+
+// commonDomain is the longest suffix of whole labels, two at least, that every
+// host name of the classes has, or "".
+func commonDomain(classes []oam.ClusterClass) string {
+	var common []string
+	for _, c := range classes {
+		for _, host := range c.Hostnames {
+			if host == "*" {
+				continue
+			}
+			labels := strings.Split(strings.TrimPrefix(host, "*."), ".")
+			if common == nil {
+				common = labels
+				continue
+			}
+			n := 0
+			for n < len(common) && n < len(labels) && common[len(common)-1-n] == labels[len(labels)-1-n] {
+				n++
+			}
+			common = common[len(common)-n:]
+		}
+	}
+	if len(common) < 2 {
+		return ""
+	}
+	return strings.Join(common, ".")
+}
+
+// apiServerScheme holds the groups a Kubernetes API server serves by itself.
+var apiServerScheme = sync.OnceValues(func() (*runtime.Scheme, error) {
+	scheme := runtime.NewScheme()
+	builder := runtime.NewSchemeBuilder(clientgoscheme.AddToScheme, apiextv1.AddToScheme, apiregistrationv1.AddToScheme)
+	return scheme, builder.AddToScheme(scheme)
+})
+
+// apis writes one entry for each served kind outside Kubernetes' own groups
+// that no class covers, and notes a kind of Resources that is served in other
+// versions only.
+func (d *Draft) apis(lists []metav1.APIResourceList) error {
+	own, err := apiServerScheme()
+	if err != nil {
+		return errors.Wrap(err, "listing the API server's own groups")
+	}
+	classes := oam.ClusterProfileSpec{Classes: d.Profile.Spec.Classes}
+	entries := map[string]bool{}
+	served := map[schema.GroupKind][]string{} // the versions of each kind
+	for _, list := range lists {
+		if err := checkText("a discovery entry", list.GroupVersion); err != nil {
+			return err
+		}
+		gv, err := schema.ParseGroupVersion(list.GroupVersion)
+		if err != nil || gv.Version == "" {
+			return errors.Errorf("%q is not the group and version of a discovery entry", list.GroupVersion)
+		}
+		for _, r := range list.APIResources {
+			if r.Kind == "" || strings.Contains(r.Kind, "/") {
+				return errors.Errorf("a resource of %s has no kind that can be named: %q", list.GroupVersion, r.Kind)
+			}
+			if err := checkText("a discovery entry", r.Kind, r.Name); err != nil {
+				return err
+			}
+			// A subresource, such as deployments/status.
+			if strings.Contains(r.Name, "/") {
+				continue
+			}
+			gk := schema.GroupKind{Group: gv.Group, Kind: r.Kind}
+			served[gk] = append(served[gk], gv.Version)
+			entry := gv.Group + "/" + gv.Version + "/" + r.Kind
+			if !own.IsGroupRegistered(gv.Group) && !classes.ServesAPI(entry) {
+				entries[entry] = true
+			}
+		}
+	}
+	d.Profile.Spec.APIs = slices.Sorted(maps.Keys(entries))
+	if len(d.Profile.Spec.APIs) == 0 {
+		d.Profile.Spec.APIs = nil
+	}
+	for _, r := range Resources() {
+		versions := served[schema.GroupKind{Group: r.Group, Kind: r.Kind}]
+		if len(versions) == 0 || slices.Contains(versions, r.Version) {
+			continue
+		}
+		slices.Sort(versions)
+		what := r.Group + " " + r.Kind
+		d.note(NoteSkipped, "", what, fmt.Sprintf("%s is served only as %s and a draft reads %s: none of it is in the draft",
+			what, strings.Join(slices.Compact(versions), ", "), r.Version))
+	}
+	return nil
+}
