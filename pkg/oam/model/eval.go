@@ -586,8 +586,9 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 			out = cel.StringType
 		}
 		switch {
-		// The whole value or a part of a text: every build would fail on it.
-		case spec.name && out.Kind() == types.NullTypeKind:
+		// The literal null, as the whole value or in a text, gives no name. The type null_type is
+		// no proof of that: CEL gives it to `[inputs.tag, null][0]` too.
+		case spec.name && ast.NativeRep().Expr().AsLiteral() == types.NullValue:
 			return nil, invalid(path, "must give a string, got %s: write a string, a null has no text", out)
 		case s.single:
 			if err := stringKeys(out); err != nil {
@@ -694,11 +695,12 @@ func (w *walker) component(base string, p Component, ownRead bool) error {
 	}
 	if p.Name != "" {
 		// A name that can only give something else than a string fails every build that emits
-		// the component, so the model is refused. A dyn is known when it is built.
+		// the component, so the model is refused. A dyn is known when it is built, and so is what
+		// a null_type gives: w.build has refused the literal null before this check.
 		named := spec
 		named.name = true
 		named.check = func(out *cel.Type) error {
-			if k := out.Kind(); k != types.StringKind && k != types.DynKind {
+			if k := out.Kind(); k != types.StringKind && k != types.DynKind && k != types.NullTypeKind {
 				return invalid(base+".name", "must give a string, got %s", out)
 			}
 			return nil
