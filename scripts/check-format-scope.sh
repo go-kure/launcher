@@ -81,6 +81,8 @@
 #   pkg/oam/model/         every .go file below it (the Model document and its loader)
 #   pkg/oam/definition/    every .go file below it (the ComponentDefinition document and its loader,
 #                          go-kure/launcher#1714)
+#   pkg/internal/hostname/ every .go file below it (the host name rule of the route traits and of
+#                          the platform file, go-kure/launcher#2131)
 # Under these prefixes a *_test.go file, a contract.go or doc.go file, and a file under
 # testdata/ never count. A *_test.go file never counts anywhere. The repository holds no
 # standalone schema files; the document schemas are the Go types above.
@@ -238,7 +240,9 @@ LEFT_OUT_PATHS=(
 # pkg/oam/internal/ holds the shared refusal tables and checks the validators call.
 # pkg/oam/model/ is the Model document (a launcher.gokure.dev/v1alpha1 kind) and its loader.
 # pkg/oam/definition/ is the ComponentDefinition document (the same group and version) and its loader.
-ACCEPT_PREFIXES=(pkg/oam/builtin/ pkg/oam/internal/ pkg/oam/model/ pkg/oam/definition/)
+# pkg/internal/hostname/ is the host name rule, which left pkg/oam/builtin/ so that pkg/discover
+# could call it too.
+ACCEPT_PREFIXES=(pkg/oam/builtin/ pkg/oam/internal/ pkg/oam/model/ pkg/oam/definition/ pkg/internal/hostname/)
 ACCEPT_SKIP_NAMES=(contract.go doc.go)
 
 RENOVATE_EMAIL="renovate@whitesourcesoftware.com"
