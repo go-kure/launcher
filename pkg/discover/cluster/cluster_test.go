@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +16,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/rest"
+	"k8s.io/client-go/tools/clientcmd"
 	"sigs.k8s.io/yaml"
 
 	"github.com/go-kure/launcher/pkg/discover"
@@ -617,6 +620,27 @@ func TestRead_Failures(t *testing.T) {
 		}
 		if strings.Contains(err.Error(), "hunter") {
 			t.Errorf("the error carries the query or the fragment: %q", err)
+		}
+	})
+	// client-go reads a kubeconfig's server as a request URI: a fragment after a path becomes
+	// part of the path.
+	t.Run("a fragment in a kubeconfig's server", func(t *testing.T) {
+		server := httptest.NewServer(http.NotFoundHandler())
+		server.Close()
+		path := filepath.Join(t.TempDir(), "kubeconfig")
+		text := "apiVersion: v1\nkind: Config\ncurrent-context: x\ncontexts: [{name: x, context: {cluster: c}}]\n" +
+			"clusters: [{name: c, cluster: {server: \"" + server.URL + "/p#hunter3\"}}]\n"
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		config, err := clientcmd.BuildConfigFromFlags("", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = cluster.Read(context.Background(), config)
+		want := "asking " + server.URL + "/p for its version: "
+		if err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Fatalf("err = %v, want it to start %q", err, want)
 		}
 	})
 	t.Run("discovery without an answer keeps the login", func(t *testing.T) {
