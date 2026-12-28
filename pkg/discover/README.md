@@ -1,0 +1,60 @@
+# discover
+
+Writes a first draft of a platform file (a `ClusterProfile`) from what was read from a cluster
+([design §5.5](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md)). A person
+finishes the draft by hand.
+
+The package reads data, not a cluster. It holds no Kubernetes client: the caller fetches the
+objects in any way it likes and passes them in. There is no `kurel` command for it yet
+(go-kure/launcher#2237).
+
+## Use
+
+```go
+want := discover.Resources() // the kinds to fetch, and the fields of each that are read
+
+draft, err := discover.FromCluster(discover.Cluster{
+    Name:          "prod",       // metadata.name of the draft, "discovered" where empty
+    ServerVersion: "v1.35.2",    // the server's version
+    APIs:          apis,         // []metav1.APIResourceList, from API discovery
+    Objects:       objects,      // []unstructured.Unstructured; a `kind: List` stands for its items
+    Unread:        []discover.Unread{{Group: "gateway.networking.k8s.io", Resource: "gateways", Reason: "forbidden"}},
+})
+
+draft.Profile          // the oam.ClusterProfile
+draft.Notes            // every guess, and everything unread or left out
+text, err := draft.YAML() // the platform file, with the notes as comments
+```
+
+## What goes in
+
+- The objects of the kinds `Resources` names. Only the listed fields of an object are read, so a
+  caller can send just those.
+- **No Secret.** `Resources` asks for none, and an input that holds one is refused, also inside a
+  `kind: List`. The error names nothing of the Secret.
+- A list of one kind, such as a `StorageClassList` as the API server answers it, is refused: its
+  items state no kind. Send a `kind: List`, or the items themselves.
+- An object of another kind, or of another version of a listed kind, is left out with a note.
+- A namespaced object needs `metadata.namespace`. The same object twice is refused.
+
+## What comes out
+
+The draft is a valid platform file, and the same input in any order gives the same bytes.
+
+| From | In the draft |
+|---|---|
+| The server version | `kubernetesVersion`, major and minor |
+| API discovery | `apis`: one `group/version/Kind` entry for each served kind outside Kubernetes' own groups that no class covers |
+| StorageClass, IngressClass, VolumeSnapshotClass | One class each; `default: true` where exactly one is annotated as the default. An IngressClass of ingress-nginx gets `controller: ingress-nginx` |
+| Gateway with an HTTP or HTTPS listener | One class: its namespace, `tls: gateway`, the listeners' host names (`"*"` for a listener with none), `trafficFrom` its namespace |
+| ClusterIssuer | One class; `zones` where every ACME solver names its domains; `default: true` where it is the only one |
+| ClusterSecretStore | One class; `default: true` where it is the only one |
+| Deployment of Stakater Reloader | A note only: a platform file has no `reloader` section yet |
+| Node region labels, Gateway host names | `facts.region` and `facts.baseDomain`, as suggestions |
+
+Beside each class is a comment with the aliases its type may serve, and under `facts` the other
+well-known facts as comments.
+
+A draft never states `networkPolicies` or `metrics`: the cluster does not show whether
+NetworkPolicies are enforced. The comment at the top of the draft gives the two statements to
+choose from, and a build that writes a NetworkPolicy fails until one is there.

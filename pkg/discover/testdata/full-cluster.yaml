@@ -1,0 +1,67 @@
+# A draft platform file, written from what a cluster showed. Check it before use.
+# guess: No NetworkPolicy statement is written: a build that writes a NetworkPolicy (a route on a class with trafficFrom, for one) fails until you state one of these two:
+#   spec.apis: add "networking.k8s.io/v1/NetworkPolicy"   (the cluster enforces NetworkPolicies)
+#   spec.networkPolicies: unenforced                      (it does not)
+# skipped: Gateway infra/database has no HTTP or HTTPS listener: no class is written for it
+# guess: Stakater Reloader seen in tools/reloader: a platform file has no reloader section yet, so nothing is written
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: prod
+spec:
+  kubernetesVersion: "1.31"
+  # found, check: an installed API does not show that a controller acts on it
+  apis:
+    # gateway.networking.k8s.io/v1beta1
+    - gateway.networking.k8s.io/v1beta1/HTTPRoute
+    # monitoring.coreos.com/v1
+    - monitoring.coreos.com/v1/PodMonitor
+    - monitoring.coreos.com/v1/ServiceMonitor
+  classes:
+    # aliases to add under serves: fast, bulk, shared
+    - name: fast
+      type: storage.k8s.io/v1/StorageClass
+    # aliases to add under serves: fast, bulk, shared
+    - name: standard
+      type: storage.k8s.io/v1/StorageClass
+      default: true
+    # guess: trafficFrom names the Gateway's namespace: check it, the program that forwards the traffic may run elsewhere [infra/public]
+    # guess: allowedListeners admits other namespaces; launcher has no tls: listenerSet yet, so tls: gateway is written [infra/public]
+    # aliases to add under serves: public, internal
+    - name: public
+      type: gateway.networking.k8s.io/v1/Gateway
+      namespace: infra
+      tls: gateway
+      hostnames:
+        - '*.apps.example.com'
+        - app.example.com
+      trafficFrom:
+        - namespace: infra
+    # aliases to add under serves: public, internal
+    - name: nginx
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      controller: ingress-nginx
+    # guess: zones are taken from the ACME solvers' selectors, a dnsNames entry as a zone: check them [letsencrypt]
+    # aliases to add under serves: public, internal
+    - name: letsencrypt
+      type: cert-manager.io/v1/ClusterIssuer
+      default: true
+      zones:
+        - apps.example.com
+        - example.com
+    - name: vault
+      type: external-secrets.io/v1/ClusterSecretStore
+      default: true
+    - name: csi
+      type: snapshot.storage.k8s.io/v1/VolumeSnapshotClass
+      default: true
+  facts:
+    # guess: region is the nodes' topology.kubernetes.io/region label: check it
+    # guess: baseDomain is the longest suffix the Gateways' host names share: check it
+    # also well known, state what is true:
+    #   clusterName: prod-eu-1   (The cluster's own name, unique in the organisation)
+    #   environment: production   (The stage this cluster serves; leave it out when the cluster serves several stages)
+    #   provider: hetzner   (Who runs the machines)
+    region: eu-west
+    baseDomain: example.com

@@ -28,6 +28,9 @@ packages:
   - path: pkg/patch
     readme: pkg/patch/README.md
     mount: {target: api-reference/patch.md, title: Patch Engine, weight: 40, group: Libraries, desc: "Declarative JSONPath patching (TOML/YAML, strategic merge)"}
+  - path: pkg/discover
+    readme: pkg/discover/README.md
+    mount: {target: api-reference/discover.md, title: Cluster Discovery, weight: 50, group: Libraries, desc: "A draft platform file from the objects of a cluster"}
 
   # ─── Published (OAM model + handler catalogs) ───
   - path: pkg/oam
