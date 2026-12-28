@@ -10,13 +10,14 @@ upper case (with the spelling to write), or an IP address where `ip` is false.
 Callers: the route traits (`pkg/oam/builtin/traits`), the checks of the platform
 file (`pkg/oam`) and the drafting of one from a cluster (`pkg/discover`).
 
-`CheckNames(field, ipAdvice, names)` holds the DNS names a server certificate is
-made for to the form of a DNS name. It is wider than `Check`, since a private CA
-signs upper case and `_`: it refuses an IP address, with `ipAdvice` as what to do
-instead, and what is no DNS name, bare or behind `*.`. No refusal prints the
-entry, which can be a URL with a password. Caller: `certificates.serverAltDNSNames`
-of the `cnpg-cluster` component.
+`CheckCertificate(names)` holds a certificate's `dnsNames` to the form of a DNS
+name. It is wider than `Check`, since a private CA signs upper case and `_`: it
+refuses a name written twice, an IP address, and what is no DNS name, bare or
+behind `*.`. No refusal prints the entry, which can be a URL with a password.
+Callers: the `certificate` trait and the `certificate` component.
 
-`CheckCertificate(names)` is the same rule for a certificate's `dnsNames`, and
-also refuses a name written twice. Callers: the `certificate` trait and the
-`certificate` component.
+`CheckNames(field, names)` takes the same form of DNS name, and also an IP
+address, for a list whose entries are all written into the certificate as DNS
+names: PostgreSQL's client library (libpq) matches an IP address written so, a
+Go client does not. A name written twice passes. Caller:
+`certificates.serverAltDNSNames` of the `cnpg-cluster` component.

@@ -63,9 +63,9 @@ func TestCertificateKind_Names(t *testing.T) {
 		"not an e-mail address":                 {map[string]any{"emailAddresses": list(secret)}, "emailAddresses[0]: not an e-mail address alone"},
 		"an e-mail address outside ASCII":       {map[string]any{"emailAddresses": list("jé@example.com")}, "emailAddresses[0]: not an e-mail address alone"},
 
-		"a URI without a scheme":   {map[string]any{"uris": list("::" + secret)}, "uris[0]: not a URI"},
-		"a URI with a broken host": {map[string]any{"uris": list("https://user:" + secret + "@[bad")}, "uris[0]: not a URI"},
-		"a URI outside ASCII":      {map[string]any{"uris": list("spiffe://cluster.local/é")}, "uris[0]: not a URI"},
+		"a URI that does not parse": {map[string]any{"uris": list("::" + secret)}, "uris[0]: not a URI"},
+		"a URI with a broken host":  {map[string]any{"uris": list("https://user:" + secret + "@[bad")}, "uris[0]: not a URI"},
+		"a URI outside ASCII":       {map[string]any{"uris": list("spiffe://cluster.local/é")}, "uris[0]: not a URI"},
 
 		"an otherName without an oid":  {map[string]any{"otherNames": other("", secret)}, "otherNames[0].oid: required"},
 		"an otherName without a value": {map[string]any{"otherNames": other("1.2.3", "")}, "otherNames[0].utf8Value: required"},
@@ -89,34 +89,26 @@ func TestCertificateKind_Names(t *testing.T) {
 	}
 }
 
-// certificates.serverAltDNSNames of cnpg-cluster holds DNS names, at both entry
-// points. A repeated one stays accepted: the operator signs it
-// (go-kure/launcher#2131).
+// certificates.serverAltDNSNames of cnpg-cluster holds DNS names and IP
+// addresses, at both entry points. A repeated one stays accepted: the operator
+// signs it (go-kure/launcher#2131).
 func TestCnpgCluster_ServerAltDNSNames(t *testing.T) {
 	props := func(names ...any) map[string]any {
 		return map[string]any{"certificates": map[string]any{"serverAltDNSNames": names}}
 	}
-	const (
-		address = "certificates.serverAltDNSNames[0]: an IP address"
-		notDNS  = "certificates.serverAltDNSNames[0]: not a DNS name"
-	)
-	for name, want := range map[string]string{
-		"10.0.0.1":               address,
-		"::1":                    address,
-		"https://user:s3cret@db": notDNS,
-		"db.example.com:5432":    notDNS,
-	} {
+	const refused = "certificates.serverAltDNSNames[0]: neither an IP address nor a DNS name"
+	for _, name := range []string{"https://user:s3cret@db", "db.example.com:5432", "db.example.com."} {
 		err := cnpgClusterErr(t, props(name))
 		t.Log(err)
-		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "s3cret") {
-			t.Errorf("%q: err = %v, want %q without the value", name, err, want)
+		if err == nil || !strings.Contains(err.Error(), refused) || strings.Contains(err.Error(), "s3cret") {
+			t.Errorf("%q: err = %v, want %q without the value", name, err, refused)
 		}
 	}
 
-	cfg := newCnpgCluster(t, props("DB.example.com", "a_b.example.com", "*.example.com", "db", "db"))
+	cfg := newCnpgCluster(t, props("DB.example.com", "a_b.example.com", "*.example.com", "db", "db", "192.0.2.10", "2001:db8::1"))
 	generateCnpgCluster(t, cfg)
-	cfg.Spec.Certificates.ServerAltDNSNames = []string{"10.0.0.1"}
-	if _, err := cfg.Generate(stack.NewApplication("db", "data", cfg)); err == nil || !strings.Contains(err.Error(), address) {
-		t.Errorf("Generate: err = %v, want %q", err, address)
+	cfg.Spec.Certificates.ServerAltDNSNames = []string{"db:5432"}
+	if _, err := cfg.Generate(stack.NewApplication("db", "data", cfg)); err == nil || !strings.Contains(err.Error(), refused) {
+		t.Errorf("Generate: err = %v, want %q", err, refused)
 	}
 }
