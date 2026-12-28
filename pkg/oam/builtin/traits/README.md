@@ -1795,7 +1795,7 @@ spec:
   each only where an object takes it; the StorageClass row's `How` is `copyStorageClass`. A written
   `storageClassName` is no class of the profile and is not listed. A backup takes the StorageClass
   unless `copyMethod` is `Direct`, and the snapshot class only under `Snapshot`; a `restore` takes
-  each of the two it does not write itself (go-kure/launcher#2131).
+  each of the two for which it writes no non-empty value (go-kure/launcher#2131).
 - A profile that lists no `VolumeSnapshotClass` fills neither, so the cluster's own default
   applies. A snapshot taken with no class named then warns: a `copyMethod: Snapshot` backup, or a
   `restore` that writes no class of its own.
