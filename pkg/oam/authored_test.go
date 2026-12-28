@@ -163,6 +163,7 @@ func TestAuthoredDecoder_ErrorsGiveTheirLine(t *testing.T) {
 		"type error":    {"a: x\nb:\n  - y\n", 3},
 		"unknown field": {"a: x\nc: y\n", 2},
 		"refused key":   {"a: x\nb: z\n~: y\n", 3},
+		"list key":      {"<<: {}\n? [x]\n: y\n", 2},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -173,6 +174,24 @@ func TestAuthoredDecoder_ErrorsGiveTheirLine(t *testing.T) {
 				t.Errorf("got %v, want an error at line %d", err, tc.line)
 			}
 		})
+	}
+}
+
+// ownTypeError is a field whose decoder gives a type error that names no line.
+type ownTypeError struct{}
+
+func (ownTypeError) UnmarshalYAML(*yaml.Node) error {
+	return &yaml.TypeError{Errors: []string{"expected a port"}}
+}
+
+// A type error with no line, from a caller's own UnmarshalYAML, gives no line, and not line 0.
+func TestAuthoredDecoder_NoLineWithoutOne(t *testing.T) {
+	var doc struct{ A ownTypeError }
+	err := oam.NewAuthoredDecoder([]byte("a: x\n")).Decode(&doc)
+	var typed *yaml.TypeError
+	var lined interface{ Line() int }
+	if !stderrors.As(err, &typed) || stderrors.As(err, &lined) {
+		t.Errorf("got %#v, want a type error with no line", err)
 	}
 }
 

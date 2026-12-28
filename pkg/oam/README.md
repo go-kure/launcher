@@ -257,7 +257,8 @@ one document calls `End` after `Decode` (go-kure/launcher#2131).
 
 A type error, an unknown field and a refused key from these readers give their line without the
 caller knowing the YAML library: `errors.As` finds the error as `interface{ Line() int }`. Where
-the type errors are of several lines, it is the first one.
+the type errors are of several lines, it is the first one. A type error that names no line, such as
+one from a caller's own `UnmarshalYAML`, has no `Line`.
 
 A map key is written as plain or quoted text. A key that is null (`null`, `~`, `!!null` or the
 empty key of `{? : x}`), that is an alias (`*a`), that has an anchor (`&a k`) or that has a tag (`!!str`,

@@ -69,7 +69,7 @@ func readAuthored(n *yaml.Node, merged map[*yaml.Node]bool) (bool, *refusedKey) 
 	return changed, nil
 }
 
-// refusedKey is a mapping key that ReadAuthored refuses.
+// refusedKey is a mapping key that ReadAuthored or the readers of bytes refuse.
 type refusedKey struct {
 	// the way to the mapping, from the mapping outwards
 	path []string
@@ -247,13 +247,18 @@ func (e *typeError) Unwrap() error { return e.err }
 func (e *typeError) Line() int { return e.line }
 
 // withLine gives a type error of the YAML library the Line method that a refused key has, so that a
-// caller reads the line of either without knowing the library. Any other error stays as it is.
+// caller reads the line of either without knowing the library. Any other error stays as it is, and
+// so does a type error that names no line, such as one from a caller's own UnmarshalYAML.
 func withLine(err error) error {
 	var typed *yaml.TypeError
 	if !stderrors.As(err, &typed) || len(typed.Errors) == 0 {
 		return err
 	}
-	return &typeError{err: err, line: extractYAMLLine(typed.Errors[0])}
+	line := extractYAMLLine(typed.Errors[0])
+	if line == 0 {
+		return err
+	}
+	return &typeError{err: err, line: line}
 }
 
 // decode is Decode without the line of a type error.
@@ -345,7 +350,7 @@ func refuseListKeys(n *yaml.Node, read map[*yaml.Node]bool) error {
 			named = key.Alias
 		}
 		if named.Kind == yaml.SequenceNode || named.Kind == yaml.MappingNode {
-			return errors.Errorf("line %d: a key that is a list or a mapping cannot be read beside a merge key \"<<\": write the key as plain or quoted text", key.Line)
+			return &refusedKey{line: key.Line, why: "a key that is a list or a mapping cannot be read beside a merge key \"<<\"" + asText}
 		}
 	}
 	return nil
