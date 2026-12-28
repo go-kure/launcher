@@ -9,7 +9,7 @@ from. `kurel profile discover` calls it
 ```go
 read, err := cluster.Read(ctx, config) // config is a *rest.Config of k8s.io/client-go
 if err != nil {
-	return err // nothing was read: there is no draft to write
+	return err // no draft from a reading that ended early
 }
 read.Name = "prod" // Read leaves it empty
 draft, err := discover.FromCluster(read)
@@ -18,8 +18,8 @@ draft, err := discover.FromCluster(read)
 ## What it asks for
 
 - The server's version, and the APIs the server serves (API discovery).
-- A list, over all namespaces, of each kind `discover.Resources` names and the server serves, 500
-  objects a page.
+- A list, over all namespaces, of each kind `discover.Resources` names, 500 objects a page, where
+  the server serves it at the version named there, or discovery could not read that version.
 
 Every request is a `GET`. It asks for no Secret, watches nothing and writes nothing. A request has
 30 seconds where the config states no time limit, and a warning the server sends is not shown.
@@ -38,5 +38,5 @@ Every request is a `GET`. It asks for no Secret, watches nothing and writes noth
 The reason of an `Unread` entry goes into the draft, a file people commit. A refusal reads
 `you may not list it` and a request without an answer `no answer within 30 s` (the time limit the
 request had), so that the text of a refusal, which names the user, is not written. Any other reason
-is the client's own text, cut where it is long; a text that names a user as `User "..."` is left out
-whole.
+is the client's own text without the request's URL, cut where it is long; a text that names a user
+as `User "..."` is left out whole. No error of `Read` carries the password of a server URL.

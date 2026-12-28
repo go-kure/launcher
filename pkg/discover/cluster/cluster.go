@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -50,6 +51,11 @@ func Read(ctx context.Context, config *rest.Config) (discover.Cluster, error) {
 	config.WarningHandler = rest.NoWarnings{}
 	config.WarningHandlerWithContext = rest.NoWarnings{}
 
+	// Before a client is made: the library quotes an address it cannot use.
+	at, err := address(config.Host)
+	if err != nil {
+		return out, err
+	}
 	server, err := discovery.NewDiscoveryClientForConfig(config)
 	if err != nil {
 		return out, errors.Wrap(err, "making a client")
@@ -61,11 +67,7 @@ func Read(ctx context.Context, config *rest.Config) (discover.Cluster, error) {
 
 	version, err := server.ServerVersionWithContext(ctx)
 	if err != nil {
-		host := config.Host
-		if strings.Contains(host, "@") {
-			host = "the server" // a URL with a login or a password in it
-		}
-		return out, errors.Wrapf(err, "asking %s for its version", host)
+		return out, errors.Wrapf(cause(err), "asking %s for its version", at)
 	}
 	out.ServerVersion = version.GitVersion
 
@@ -99,7 +101,7 @@ func Read(ctx context.Context, config *rest.Config) (discover.Cluster, error) {
 			return out, err
 		}
 	}
-	listed := map[schema.GroupResource]bool{}
+	listed := map[schema.GroupVersionResource]bool{}
 	for _, list := range lists {
 		if list == nil {
 			continue
@@ -110,19 +112,19 @@ func Read(ctx context.Context, config *rest.Config) (discover.Cluster, error) {
 			return out, errors.Wrap(err, "reading which APIs the server serves")
 		}
 		for _, r := range list.APIResources {
-			listed[schema.GroupResource{Group: gv.Group, Resource: r.Name}] = true
+			listed[gv.WithResource(r.Name)] = true
 		}
 	}
 
 	for _, r := range discover.Resources() {
 		// A kind discovery does not serve is not asked for: a server judges the
 		// rights first, and would refuse a login a kind that is not there. Of a
-		// group discovery could not read, nothing is known.
-		unknown := slices.ContainsFunc(versions, func(gv schema.GroupVersion) bool { return gv.Group == r.Group })
-		if !unknown && !listed[schema.GroupResource{Group: r.Group, Resource: r.Resource}] {
+		// version discovery could not read, nothing is known.
+		resource := schema.GroupVersionResource{Group: r.Group, Version: r.Version, Resource: r.Resource}
+		if !listed[resource] && !slices.Contains(versions, resource.GroupVersion()) {
 			continue
 		}
-		items, err := list(ctx, objects.Resource(schema.GroupVersionResource{Group: r.Group, Version: r.Version, Resource: r.Resource}))
+		items, err := list(ctx, objects.Resource(resource))
 		switch {
 		case apierrors.IsNotFound(err):
 		case err != nil:
@@ -154,6 +156,30 @@ func list(ctx context.Context, client dynamic.ResourceInterface) ([]unstructured
 	}
 }
 
+// address is the server's URL as the client reads it, without the login it may
+// carry.
+func address(host string) (string, error) {
+	if host == "" {
+		host = "localhost" // the client's own default
+	}
+	server, _, err := rest.DefaultServerURL(host, "", schema.GroupVersion{}, true)
+	if err != nil {
+		return "", errors.New("the server address is not a URL or a host:port pair")
+	}
+	server.User = nil
+	return server.String(), nil
+}
+
+// cause is the error without the request it came from, whose URL may carry the
+// user's login.
+func cause(err error) error {
+	var request *url.Error
+	if errors.As(err, &request) {
+		return request.Err
+	}
+	return err
+}
+
 // reason says why something could not be read. The text of a refusal names the
 // user's login, so a refusal and a request without an answer have words of
 // their own.
@@ -165,6 +191,7 @@ func reason(err error, timeout time.Duration) string {
 	case errors.As(err, &network) && network.Timeout():
 		return fmt.Sprintf("no answer within %g s", timeout.Seconds())
 	}
+	err = cause(err)
 	// Kubernetes writes the user as `User "name"`.
 	if strings.Contains(strings.ToLower(err.Error()), `user "`) {
 		return "the server's text names a user and is left out"
