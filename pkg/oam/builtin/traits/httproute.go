@@ -291,6 +291,9 @@ func (h *HTTPRouteHandler) parseProperties(props map[string]any, app *stack.Appl
 		if !ok {
 			return nil, errors.Errorf("hostnames[%d]: hostnames entries must be strings", i)
 		}
+		if err := checkHostName(s, true, false); err != nil {
+			return nil, errors.Errorf("hostnames[%d]: %w", i, err)
+		}
 		config.Hostnames = append(config.Hostnames, s)
 	}
 
@@ -634,7 +637,11 @@ func parseRequestRedirect(filterMap map[string]any, scope string) (*HTTPRequestR
 		}
 		rr.Scheme = scheme
 	}
-	if hostname, ok := raw["hostname"].(string); ok {
+	// "" is unwritten: the filter then names no host.
+	if hostname, ok := raw["hostname"].(string); ok && hostname != "" {
+		if err := checkHostName(hostname, false, false); err != nil {
+			return nil, errors.Errorf("%s.requestRedirect.hostname: %w", scope, err)
+		}
 		rr.Hostname = hostname
 	}
 	if rawPort, ok := raw["port"]; ok {
@@ -678,7 +685,10 @@ func parseURLRewrite(filterMap map[string]any, scope string) (*HTTPURLRewrite, e
 		return nil, errors.Errorf("%s: urlRewrite block is required", scope)
 	}
 	rw := &HTTPURLRewrite{}
-	if hostname, ok := raw["hostname"].(string); ok {
+	if hostname, ok := raw["hostname"].(string); ok && hostname != "" {
+		if err := checkHostName(hostname, false, false); err != nil {
+			return nil, errors.Errorf("%s.urlRewrite.hostname: %w", scope, err)
+		}
 		rw.Hostname = hostname
 	}
 	if rawPath, ok := raw["path"].(map[string]any); ok && rawPath != nil {
