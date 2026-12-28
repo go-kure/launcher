@@ -24,11 +24,11 @@ import (
 // key is a string. A number or boolean value keeps its type. A value with a tag it does not fit is
 // left for the decoder to report. It reports whether it changed the tree.
 //
-// A mapping key is written as plain or quoted text. It refuses a key that is an alias, that has an
-// anchor or that has a tag, and two keys of one mapping that read as one text, with the path of the
-// mapping and the line of the key. A null key, the merge key `<<` and a key that is a mapping or a
-// sequence are left as they are, except that in a mapping that a `<<` merges a null key and the key
-// "<<" are refused, because the decode can drop either without a word. It refuses nothing else.
+// A mapping key is written as plain or quoted text. It refuses a key that is null, that is an alias,
+// that has an anchor or that has a tag, and two keys of one mapping that read as one text, with the
+// path of the mapping and the line of the key. A null key is refused because the decode can drop it
+// with its value without a word, and so is the key "<<" of a mapping that a `<<` merges. The merge
+// key `<<` and a key that is a mapping or a sequence are left as they are. It refuses nothing else.
 //
 // yaml.v3 panics when it decodes a key that is a list or a mapping in a mapping that has a merge key
 // or that one merges. ReadAuthored does not refuse it, so its caller does before it decodes;
@@ -102,6 +102,9 @@ func (r *refusedKey) Error() string {
 // asText is what the refusal of a key that is not written as text asks for.
 const asText = ": write the key as plain or quoted text"
 
+// nullKey is the refusal of a key that is null.
+const nullKey = "a mapping key is null: quote it to keep it as text, or remove the entry"
+
 // readAuthoredKeys refuses a key of the mapping that is not written as text, makes each number,
 // boolean or time key a string, and refuses two keys of one text.
 func readAuthoredKeys(n *yaml.Node, merged map[*yaml.Node]bool) (bool, *refusedKey) {
@@ -115,8 +118,10 @@ func readAuthoredKeys(n *yaml.Node, merged map[*yaml.Node]bool) (bool, *refusedK
 		switch {
 		case key.Kind == yaml.AliasNode:
 			return false, refuse("mapping key *%.64s is an alias" + asText)
-		case key.Kind != yaml.ScalarNode, key.ShortTag() == "!!null":
+		case key.Kind != yaml.ScalarNode:
 			continue
+		case key.ShortTag() == "!!null":
+			return false, &refusedKey{line: key.Line, why: nullKey}
 		// yaml.v3 merges at a `<<` scalar with this tag only
 		case key.Value == "<<" && key.ShortTag() == "!!merge":
 			if refused := refuseDropped(n.Content[i+1], merged); refused != nil {
@@ -144,8 +149,9 @@ func readAuthoredKeys(n *yaml.Node, merged map[*yaml.Node]bool) (bool, *refusedK
 // refuseDropped refuses a key of a merged mapping that yaml.v3 can drop without a word: a null key,
 // which is lost where the keys decode as text, and the text "<<", which is taken for the merge key.
 // n is the value of a merge key, so a mapping, an alias of one or a list of those. Here an alias is
-// followed, because the mapping it names loses the key where it is merged and keeps it where it
-// stands. read holds the nodes already read, which bounds the walk over aliases.
+// followed: the mapping it names loses the text "<<" where it is merged and keeps it where it stands,
+// and it may stand outside the tree that is read. read holds the nodes already read, which bounds
+// the walk over aliases.
 func refuseDropped(n *yaml.Node, read map[*yaml.Node]bool) *refusedKey {
 	if read[n] {
 		return nil
@@ -171,7 +177,7 @@ func refuseDropped(n *yaml.Node, read map[*yaml.Node]bool) *refusedKey {
 			switch {
 			case key.Kind != yaml.ScalarNode:
 			case key.ShortTag() == "!!null":
-				return &refusedKey{line: key.Line, why: "a null key of a merged mapping can be dropped: quote the key to keep it as text"}
+				return &refusedKey{line: key.Line, why: nullKey}
 			case key.Value != "<<":
 			case key.ShortTag() == "!!merge":
 				if refused := refuseDropped(n.Content[i+1], read); refused != nil {

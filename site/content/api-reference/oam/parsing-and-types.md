@@ -24,10 +24,11 @@ one document calls `End` after `Decode`.
 These functions read an unquoted date or time, such as `2026-01-01`, as its text, as a value and as
 a map key. A map key that is a number or a boolean is its text as written, so `0x10` stays `0x10`.
 Number and boolean values keep their type. A map key is written as plain or quoted text: a key that
-is an alias, that has an anchor or that has a tag is refused, and so are two keys that become one
-text, each with its line. An anchor or a tag on the merge key `<<` itself is not refused. In a
-mapping that a `<<` merges, a null key and a quoted `"<<"` key are
-refused, because the decode can drop them. A key that is a list or a map, in a mapping that has a
+is null, that is an alias, that has an anchor or that has a tag is refused, and so are two keys that
+become one text, each with its line. A null key is refused because the decode can drop it with its
+value: quote it to keep it as text, or remove the entry. An anchor or a tag on the merge key `<<`
+itself is not refused. In a mapping that a `<<` merges, a quoted `"<<"` key is
+refused, because the decode can drop it. A key that is a list or a map, in a mapping that has a
 `<<` or that one merges, is refused too: the YAML library panics on it. An alias whose anchor is in an
 earlier document of a stream is refused too: YAML gives an anchor one document. `ReadAuthored` takes
 a node tree and checks neither: its caller refuses a list or map key beside a merge key before it

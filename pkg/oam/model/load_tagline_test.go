@@ -63,18 +63,14 @@ func TestLoad_YAMLTagErrorNamesTheLine(t *testing.T) {
 }
 
 // The walk names a line only when exactly one tagged scalar is at fault. The strict
-// decode never decodes a value under a null key of a map with string keys, so a walk that
-// took the first failing tagged scalar could name a node the decode never reached. With
-// two or more failing nodes Load keeps the error without a line. The README says so.
+// decode does not reach every value, so a walk that took the first failing tagged scalar
+// could name a node the decode never reached. With two or more failing nodes Load keeps
+// the error without a line. The README says so.
 func TestLoad_YAMLTagErrorNamesNoLineWhenAmbiguous(t *testing.T) {
 	cases := []struct {
 		name  string
 		block string
 	}{
-		{
-			"one failing node under a null key, one the decode reaches",
-			"  inputs:\n    null:\n      required: !!bool first\n    image:\n      type: string\n      required: !!bool second\n",
-		},
 		{
 			"two failing nodes the decode can reach",
 			"  inputs:\n    image:\n      type: string\n      required: !!bool first\n    other:\n      type: string\n      required: !!bool second\n",
@@ -96,23 +92,13 @@ func TestLoad_YAMLTagErrorNamesNoLineWhenAmbiguous(t *testing.T) {
 	}
 }
 
-// A bad tag only under a null key is never decoded, so it is no failure, and the walk
-// is not run. Load behaves as it did.
-func TestLoad_YAMLTagUnderNullKeyStaysAccepted(t *testing.T) {
-	block := "  inputs:\n    null:\n      required: !!bool first\n    image:\n      type: string\n"
-	if m, err := loadNoPanic(withInputs(t, block)); err != nil {
-		t.Fatalf("Load refused a document whose only bad tag sits under a null key: %v (model %+v)", err, m)
-	}
-}
-
 // The walk names a line only when its message equals the message of the strict decode.
-// Here exactly one tagged scalar fails when decoded alone: the `!!bool` under the null key,
-// which the strict decode never reaches. The strict decode fails on something else, a
-// sequence used as a mapping key inside `default`, which is a plain YAML error with no
-// line. Naming the line of the `!!bool` would point at a value that is not at fault, so
-// Load keeps the error as it was.
+// Here exactly one tagged scalar fails when decoded alone: the `!!bool` after a sequence
+// used as a mapping key inside `default`, where the strict decode stops with a plain YAML
+// error with no line. Naming the line of the `!!bool` would point at a value the decode
+// never reached, so Load keeps the error as it was.
 func TestLoad_YAMLTagErrorKeepsTheErrorWhenMessagesDiffer(t *testing.T) {
-	block := "  inputs:\n    null:\n      required: !!bool first\n    image:\n      type: string\n      default:\n        ? [a, b]\n        : c\n"
+	block := "  inputs:\n    image:\n      type: string\n      default:\n        ? [a, b]\n        : c\n    other:\n      required: !!bool first\n"
 	doc := withInputs(t, block)
 
 	// The row proves the equality half only if the strict decode fails with an error that

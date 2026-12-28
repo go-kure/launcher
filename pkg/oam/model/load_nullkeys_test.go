@@ -1,91 +1,77 @@
 package model
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 )
 
-// yaml.v3 does not store a null key in a map with string keys: it skips the key. So a
-// document with null keys, or with a null key beside the empty string, loses nothing
-// and has no duplicate. Load accepts it. The duplicate check once decoded a null key
-// to the empty string and refused these documents with a false duplicate-key error.
-func TestLoad_KeepsNullKeysAndEmptyStringKey(t *testing.T) {
+const nullKey = "a mapping key is null: quote it to keep it as text, or remove the entry"
+
+// yaml.v3 drops a null key of a map with string keys together with its value, so a model that
+// holds one is refused with its path and line (go-kure/launcher#2131).
+func TestLoad_RefusesNullKeys(t *testing.T) {
 	cases := []struct {
-		name string
-		keys string
+		name, keys, key string
 	}{
-		{"empty string beside a null key", "        \"\": kept\n        null: ignored\n"},
-		{"two null spellings", "        ~: a\n        null: b\n"},
-		{"capitalised null spellings", "        Null: a\n        NULL: b\n"},
-		{"explicit null tag", "        !!null \"\": a\n        null: b\n"},
+		{"a null beside the empty string", "        \"\": kept\n        null: lost\n", "null: lost"},
+		{"a tilde", "        ~: lost\n", "~: lost"},
+		{"capitalised", "        Null: lost\n", "Null: lost"},
+		{"a null tag", "        !!null \"\": lost\n", "!!null"},
+		{"a tilde beside a null", "        ~: a\n        null: b\n", "~: a"},
+		// refused before the decode, so the YAML decoder does not answer for the pair
+		{"null twice", "        null: a\n        null: b\n", "null: a"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := replace(t, "        owner: acme\n", "        owner: acme\n"+tc.keys)
-			if _, err := loadNoPanic(doc); err != nil {
-				t.Fatalf("a document with null keys was refused: %v", err)
+			line := strings.Count(string(doc[:strings.Index(string(doc), tc.key)]), "\n") + 1
+			m, err := loadNoPanic(doc)
+			if !errors.Is(err, ErrInvalid) {
+				t.Fatalf("model %+v, err = %v, want ErrInvalid", m, err)
+			}
+			if want := fmt.Sprintf(": line %d: %s", line, nullKey); !strings.Contains(err.Error(), want) {
+				t.Errorf("error %q, want %q", err, want)
 			}
 		})
 	}
 }
 
-// yaml.v3 drops the whole entry of a null key in a map with string keys, so it never
-// decodes the value under that key. Load accepts a document whose only fault sits in
-// such a value, because the fault is not in the loaded model. The null-element walk
-// and the free-form key check once visited those values and refused the document.
-func TestLoad_SkipsValuesUnderNullKeys(t *testing.T) {
-	cases := []struct {
-		name string
-		doc  []byte
-	}{
-		{"null entry in a list under a null input key", withInputs(t, "  inputs:\n    null:\n      types: [string, null]\n    image:\n      type: string\n")},
-		{"null entry in a list under a tilde input key", withInputs(t, "  inputs:\n    ~:\n      types: [string, null]\n    image:\n      type: string\n")},
-		{"duplicate free-form keys under a null property key", replace(t, "        replicas: \"${inputs.replicas}\"\n", "        replicas: \"${inputs.replicas}\"\n        null: {1: a, 01: b}\n")},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if _, err := loadNoPanic(tc.doc); err != nil {
-				t.Fatalf("a value under a null key was checked and refused: %v", err)
-			}
-		})
-	}
-}
-
-// Two null keys with different spelling, such as `~` and `null`, are no duplicate
-// (the first test above). Two keys with the same spelling are a duplicate to the YAML
-// decoder, a null key or not. The README says both. This test pins the second. It
-// passes before and after the text change, so it is a pin and discriminates nothing
-// between the two sides.
-func TestLoad_RefusesSameSpellingKeys(t *testing.T) {
-	cases := []struct {
-		name string
-		keys string
+// The refusal reaches every mapping of a model and of a trait.
+func TestLoad_RefusesNullKeysAnywhere(t *testing.T) {
+	trait := traitWith(t, "  inputs:\n", "  inputs:\n    null: {type: string}\n")
+	cases := map[string]struct {
+		load func() error
 		want string
 	}{
-		{"plain key twice", "        owner: other\n", "duplicate mapping key"},
-		// a null key has no text, so these two are the YAML decoder's to refuse
-		{"null twice", "        null: a\n        null: b\n", "already defined"},
-		{"tilde twice", "        ~: a\n        ~: b\n", "already defined"},
+		"an input": {func() error {
+			_, err := loadNoPanic(withInputs(t, "  inputs:\n    null: {type: string}\n    image:\n      type: string\n"))
+			return err
+		}, "spec.inputs: line "},
+		"the top": {func() error { _, err := loadNoPanic([]byte(validModel + "null: lost\n")); return err }, "line "},
+		"a trait": {func() error { _, err := LoadTrait(trait); return err }, "spec.inputs: line "},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			m, err := loadNoPanic(replace(t, "        owner: acme\n", "        owner: acme\n"+tc.keys))
-			if err == nil {
-				t.Fatalf("Load accepted the document: %+v", m)
-			}
-			if !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("error %q, want %q", err, tc.want)
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			err := tc.load()
+			if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), nullKey) {
+				t.Errorf("err = %v, want %q and %q", err, tc.want, nullKey)
 			}
 		})
 	}
 }
 
-// The refusal of anchors, aliases and merge keys reads the whole document before yaml.v3
-// decodes it. So it also applies under a null key, although the checks of decoded values
-// skip that value. The README says so. This test pins that sentence and the line in the
-// error. It passes before and after the change that fixed the text, so it is a pin: it
-// discriminates nothing between the two sides.
+// Two keys with the same spelling are a duplicate to the YAML decoder.
+func TestLoad_RefusesSameSpellingKeys(t *testing.T) {
+	doc := replace(t, "        owner: acme\n", "        owner: acme\n        owner: other\n")
+	if m, err := loadNoPanic(doc); err == nil || !strings.Contains(err.Error(), "duplicate mapping key") {
+		t.Fatalf("model %+v, err = %v, want a duplicate key", m, err)
+	}
+}
+
+// The refusal of anchors, aliases and merge keys reads the whole document before the keys are
+// read. So it answers first under a null key too.
 func TestLoad_RefusesIndirectionUnderNullKey(t *testing.T) {
 	cases := []struct {
 		name   string

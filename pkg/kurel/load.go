@@ -689,8 +689,8 @@ func scalarField(n *yaml.Node, name string) string {
 }
 
 // checkValues reports what a package document may not hold, because it has no
-// JSON form: a key that is no string, a key written twice, a tag of its own,
-// NaN and Inf. The tree holds no alias.
+// JSON form: a key that is null or no string, a key written twice, a tag of its
+// own, NaN and Inf. The tree holds no alias.
 func checkValues(n *yaml.Node, report func(line int, format string, args ...any)) {
 	switch tag := n.ShortTag(); {
 	case n.Kind == yaml.MappingNode && tag != "!!map", n.Kind == yaml.SequenceNode && tag != "!!seq":
@@ -721,6 +721,9 @@ func checkValues(n *yaml.Node, report func(line int, format string, args ...any)
 	seen := make(map[string]bool, len(n.Content)/2)
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		switch k := n.Content[i]; {
+		// the refusal of oam.ReadAuthored, which this check answers before
+		case k.Kind == yaml.ScalarNode && k.ShortTag() == "!!null":
+			report(k.Line, "a mapping key is null: quote it to keep it as text, or remove the entry")
 		case k.Kind != yaml.ScalarNode || k.ShortTag() != "!!str":
 			report(k.Line, "a mapping key must be a string")
 		case seen[k.Value]:

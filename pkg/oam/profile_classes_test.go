@@ -144,13 +144,11 @@ func TestParseClusterProfile_Refusals(t *testing.T) {
 		{"null class", "classes: [null]", "spec", nullRefusal},
 		{"null alias on a store", "classes: [{name: a, type: " + storeType + ", serves: [null]}]", "spec", nullRefusal},
 		{"null source", "metrics: {trafficFrom: [{namespace: a}, null]}", "spec", nullRefusal},
-		{"null fact name", "facts: {null: production}", "spec", nullRefusal},
+		{"null fact name", "facts: {null: production}", "", "a mapping key is null"},
 		{"null custom fact", "facts: {custom: {a: null}}", "spec", nullRefusal},
 		{"null under a merge key", "classes: [{<<: {tls: null}, name: a, type: " + scType + "}]", "spec", nullRefusal},
-		// the decode drops this key, so the reader of the authored document refuses it first
-		{"null fact name under a merge key", "facts: {<<: {null: production}}", "", "a null key of a merged mapping can be dropped"},
-		// the list key is refused before the nulls are looked for, although the decode skips what
-		// stands under a null key
+		{"null fact name under a merge key", "facts: {<<: {null: production}}", "", "a mapping key is null"},
+		// the list key is refused before the null key it stands under
 		{"null key over an unhashable merge key", "facts:\n  null:\n    1: x\n    <<:\n      ? [a]\n      : b", "", "a key that is a list or a mapping cannot be read beside a merge key"},
 		// The null is written in a field the check does not walk, and reached only by its alias.
 		{"a null through an alias", "kubernetesVersion: &none null\napis: [*none]", "spec", nullRefusal},

@@ -230,6 +230,14 @@ func TestLoadRefuses(t *testing.T) {
 			map[string]string{"p.yaml": valid + "        env: {1: a}\n"},
 			[]string{"a mapping key must be a string"},
 		},
+		"null key": {
+			map[string]string{"p.yaml": valid + "        env: {null: a}\n"},
+			[]string{"p.yaml: line 17: a mapping key is null: quote it to keep it as text, or remove the entry"},
+		},
+		"null key in a model": {
+			map[string]string{"p.yaml": valid, "m.yaml": "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\n~: lost\n"},
+			[]string{"m.yaml: line 3: a mapping key is null"},
+		},
 		"duplicate key": {
 			map[string]string{"p.yaml": valid + "        port: 1\n"},
 			[]string{`duplicate mapping key "port"`},
