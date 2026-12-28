@@ -99,8 +99,8 @@ holds anything else is refused. It holds one document: the file is read to its e
 and null documents may follow the first, and any other is an error that names its line.
 
 `LoadPatchFile` reads a file as TOML when its first line that is neither blank nor a comment
-starts with `[`, holds `]`, is not `[]`, and holds no `{` other than that of a `${` variable.
-Every other file is read as YAML.
+starts with `[` and holds `]`, and what follows the `[` does not start a YAML list: `{`, `]`,
+`#`, `&`, `*` or `!`. Every other file is read as YAML.
 
 A mapping is a flat list of `path: value` entries. A path whose first part is a resource name
 picks that resource (`myapp.spec.replicas`; `kind.name` is not accepted here, because the path is
@@ -265,7 +265,7 @@ To append to a list, end the path with `[-]`. The value is a mapping, so use the
 
 When using `NewPatchableAppSetWithStructure`, the original YAML document structure is preserved through patching, maintaining comments, key ordering, and formatting. A timestamp that no patch changes is written back in its authored style: `created: 2026-11-07` stays plain, and an explicit `!!timestamp` tag stays. A timestamp that a patch sets is a string in the resource, so it is written quoted (`created: "2026-12-01"`), also when it has the same text as before. Three limits affect the quoting style only, never a value. A patch that adds, replaces or inserts a list item by index or by key leaves every timestamp in that list quoted. After a delete, items that pair by position (mapping items with no merge key, and lists inside a list) may stay quoted. Where one list holds the same text in two styles, such as `"2026-11-07"` and a plain timestamp, a delete can leave the survivor in the style of the removed item. Pairing the scalar items of a list with their authored items takes time linear in the list length; the package test holds this by counting the authored items the pairing reads, not by timing it.
 
-`LoadResourcesWithStructure` finds the documents with the YAML decoder, so it reads the same resources as `LoadResourcesFromMultiYAML`: a separator line may hold a comment, a tag or the document itself, and a `%YAML` directive belongs to the document after it. Each `YAMLDocument.Original` is the text of its document, with `CR LF` turned into `LF` (except in a text with two adjacent `CR`) and no final newline. A bare `---` line is left out; a separator line that holds more is kept, and so is what stands before the first separator. `Order` counts every document of the stream, empty ones included. Two inputs load through `LoadResourcesFromMultiYAML` and are refused here: an alias to an anchor of an earlier document, and a UTF-16 stream with more than one document.
+`LoadResourcesWithStructure` finds the documents with the YAML decoder, so it reads the same resources as `LoadResourcesFromMultiYAML`: a separator line may hold a comment, a tag or the document itself, and a `%YAML` directive belongs to the document after it. Each `YAMLDocument.Original` is the text of its document, with `CR LF` turned into `LF` (except in a text with two adjacent `CR`) and without its last `LF`, so a block scalar at its end reads one line break short when `Original` is loaded alone. A bare `---` line that ends in `LF` is left out; a separator line that holds more is kept, and so is what stands before the first separator. `Order` counts every document of the stream, empty ones included. An empty document is not loaded, and the write-back does not keep its comments, nor a `%YAML` or `%TAG` directive line. Two inputs load through `LoadResourcesFromMultiYAML` and are refused here: an alias to an anchor of an earlier document, and a UTF-16 stream with more than one document.
 
 ### Value Types in Loaded Resources
 
