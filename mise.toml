@@ -10,7 +10,7 @@ cosign = "3.1.7"
 hugo = "0.173.2"
 # Docs tooling: docs-map driver (yq) and rendered-site link checker (lychee)
 yq = "4.55.1"
-lychee = "0.24.2"
+lychee = "0.25.0"
 # flux CLI, for the `flux schema validate` plugin used by `make validate-manifests`
 # (site/scripts/validate-manifests.sh installs/pins the `schema` plugin itself)
 flux2 = "2.10.2"
