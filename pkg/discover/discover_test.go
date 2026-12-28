@@ -460,8 +460,20 @@ apiVersion: example.com/v1
 kind: AccessList
 metadata: {name: b}
 items: [{kind: Secret}]
+---
+apiVersion: other.example.com/v1
+kind: List
+metadata: {name: c}
+items: [{kind: Secret}]
+---
+apiVersion: third.example.com/v1
+kind: List
+metadata: {name: d}
+items: {kind: Secret}
 `)})
-	if !noteHas(d.Notes, discover.NoteSkipped, "Menu") || !noteHas(d.Notes, discover.NoteSkipped, "AccessList") {
+	if !noteHas(d.Notes, discover.NoteSkipped, "Menu") || !noteHas(d.Notes, discover.NoteSkipped, "AccessList") ||
+		!noteHas(d.Notes, discover.NoteSkipped, "other.example.com/v1 List") ||
+		!noteHas(d.Notes, discover.NoteSkipped, "third.example.com/v1 List") {
 		t.Errorf("notes = %#v", d.Notes)
 	}
 }
