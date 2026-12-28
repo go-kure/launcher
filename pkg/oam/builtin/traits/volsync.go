@@ -314,7 +314,8 @@ func (h *VolSyncHandler) parseProperties(props map[string]any, app *stack.Applic
 // UsesClass says whether an object takes the class of property, so that the
 // build report lists no other (go-kure/launcher#2131): a Direct backup has no
 // copy volume, only a Snapshot one takes a snapshot class, and a restore takes
-// each of the two it does not write itself (Generate, generateDestination).
+// each of the two for which it writes no non-empty value (Generate,
+// generateDestination).
 func (h *VolSyncHandler) UsesClass(property string, props map[string]any) bool {
 	copyMethod, _ := props["copyMethod"].(string)
 	var backup bool
