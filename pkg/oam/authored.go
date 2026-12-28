@@ -30,6 +30,10 @@ import (
 // sequence are left as they are, except that in a mapping that a `<<` merges a null key and the key
 // "<<" are refused, because the decode can drop either without a word. It refuses nothing else.
 //
+// yaml.v3 panics when it decodes a key that is a list or a mapping in a mapping that has a merge key
+// or that one merges. ReadAuthored does not refuse it, so its caller does before it decodes;
+// AuthoredDecoder.Decode refuses it itself.
+//
 // Every read of an authored document in this module calls it: see NewAuthoredDecoder.
 func ReadAuthored(n *yaml.Node) (bool, error) {
 	changed, refused := readAuthored(n, map[*yaml.Node]bool{})
@@ -209,13 +213,23 @@ func NewAuthoredDecoder(data []byte) *AuthoredDecoder {
 // key, the next call reads the next document; after a syntax error or an unknown anchor, do not
 // call it again.
 //
-// The first decode reads the bytes, so that an unknown field and a type error are reported as ever:
-// yaml.v3 refuses no unknown field when it decodes a node.
+// The nodes are read first, to refuse the input that a decode into a value panics on: see
+// refuseUnhashableKeys. The decode into v then reads the bytes, so that an unknown field and a type
+// error are reported as ever: yaml.v3 refuses no unknown field when it decodes a node.
 func (d *AuthoredDecoder) Decode(v any) error {
-	err := d.strict.Decode(v)
-	// read whatever the first decode says, so that both stay at one document
 	var doc yaml.Node
 	nodeErr := d.nodes.Decode(&doc)
+	if nodeErr == nil {
+		if refused := refuseUnhashableKeys(&doc, map[*yaml.Node]bool{}); refused != nil {
+			var passed yaml.Node // the other stream passes over the document too
+			if err := d.strict.Decode(&passed); err != nil {
+				return err // as it is, as below
+			}
+			return refused
+		}
+	}
+	// read whatever the node decode says, so that both stay at one document
+	err := d.strict.Decode(v)
 	if err != nil {
 		return err // as it is: the callers read io.EOF and the YAML errors
 	}
@@ -223,6 +237,62 @@ func (d *AuthoredDecoder) Decode(v any) error {
 		return errors.Wrap(nodeErr, "reading the document")
 	}
 	return decodeAuthoredNode(&doc, v)
+}
+
+// refuseUnhashableKeys refuses, below n, a key that is a list or a mapping in a mapping that has a
+// merge key or that such a key merges. yaml.v3 puts those keys in a Go map of its own to merge, and
+// panics on one that cannot be a map key. read holds the mappings already read, which bounds the
+// work over aliases.
+func refuseUnhashableKeys(n *yaml.Node, read map[*yaml.Node]bool) error {
+	for i := 0; n.Kind == yaml.MappingNode && i+1 < len(n.Content); i += 2 {
+		if !isMergeKey(n.Content[i]) {
+			continue
+		}
+		merged := []*yaml.Node{n.Content[i+1]}
+		if merged[0].Kind == yaml.SequenceNode {
+			merged = merged[0].Content
+		}
+		for _, m := range append([]*yaml.Node{n}, merged...) {
+			if m.Kind == yaml.AliasNode {
+				m = m.Alias
+			}
+			if err := refuseListKeys(m, read); err != nil {
+				return err
+			}
+		}
+	}
+	for _, c := range n.Content {
+		if err := refuseUnhashableKeys(c, read); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// refuseListKeys refuses a key of the mapping n that is a list or a mapping, or an alias of one. n
+// may be nil, or no mapping.
+func refuseListKeys(n *yaml.Node, read map[*yaml.Node]bool) error {
+	if n == nil || n.Kind != yaml.MappingNode || read[n] {
+		return nil
+	}
+	read[n] = true
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		key := n.Content[i]
+		named := key
+		if key.Kind == yaml.AliasNode && key.Alias != nil {
+			named = key.Alias
+		}
+		if named.Kind == yaml.SequenceNode || named.Kind == yaml.MappingNode {
+			return errors.Errorf("line %d: a key that is a list or a mapping cannot be read beside a merge key \"<<\": write the key as plain or quoted text", key.Line)
+		}
+	}
+	return nil
+}
+
+// isMergeKey reports whether yaml.v3 merges at this key.
+func isMergeKey(key *yaml.Node) bool {
+	return key.Kind == yaml.ScalarNode && key.Value == "<<" &&
+		(key.Tag == "" || key.Tag == "!" || key.ShortTag() == "!!merge")
 }
 
 // Skip passes over the next document of the stream.
