@@ -1086,6 +1086,14 @@ The non-pointer blocks appear even when unauthored, as they do for `postgresql`:
 
 ### Validation
 
+**`certificates.serverAltDNSNames`** holds DNS names and IP addresses
+(go-kure/launcher#2131), at parse and again in `Generate`. An entry that is
+neither is refused (a URL, a path, a port, a space, a trailing dot, a letter
+outside ASCII), and the refusal does not print it. A name written twice passes.
+The operator writes every entry into its server certificate as a DNS name, an IP
+address included: PostgreSQL's own client library (libpq) matches such an
+address under `verify-full`, and a Go client does not.
+
 Nulls follow ["The null contract"](null-and-spellings.md#the-null-contract), and
 a null is whatever serializes to JSON null: the properties are marshalled with
 `encoding/json` and read back before anything else looks at them, so a null map

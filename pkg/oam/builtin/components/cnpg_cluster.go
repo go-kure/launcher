@@ -333,16 +333,15 @@ func (h *CnpgClusterHandler) ToApplicationConfig(component *oam.Component, names
 }
 
 // checkCnpgServerAltDNSNames holds certificates.serverAltDNSNames to DNS names
-// (go-kure/launcher#2131): the operator adds each to its server certificate as a
-// DNS name, so no client can match an IP address or what is no DNS name. It
-// takes a name written twice, and so does this.
+// and IP addresses (go-kure/launcher#2131). The operator writes each entry into
+// its server certificate as a DNS name. An IP address written so is matched by
+// PostgreSQL's client library (libpq) and not by a Go client, so it is accepted.
+// The operator takes a name written twice, and so does this.
 func checkCnpgServerAltDNSNames(spec *cnpgv1.ClusterSpec) error {
 	if spec.Certificates == nil {
 		return nil
 	}
-	return hostname.CheckNames("certificates.serverAltDNSNames",
-		"these are DNS names, and the operator writes no IP address into the certificate",
-		spec.Certificates.ServerAltDNSNames)
+	return hostname.CheckNames("certificates.serverAltDNSNames", spec.Certificates.ServerAltDNSNames)
 }
 
 // refuseBarmanAddressingWithoutCredentials refuses an s3AddressingStyle on an

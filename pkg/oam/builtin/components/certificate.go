@@ -58,11 +58,11 @@ func (h *CertificateHandler) declaredSchema() map[string]oam.PropertySchema {
 	return oam.DeclareBounds(map[string]oam.PropertySchema{
 		"subject": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
-			Description: spec + "subject: the requested X.509 subject attributes other than the common name: organizations, countries, organizationalUnits, localities, provinces, streetAddresses, postalCodes, serialNumber. Not together with literalSubject." + decoded + "X509Subject in its API reference.",
+			Description: spec + "subject: the requested X.509 subject attributes other than the common name: organizations, countries, organizationalUnits, localities, provinces, streetAddresses, postalCodes, serialNumber. With literalSubject, set none of them." + decoded + "X509Subject in its API reference.",
 		},
 		"literalSubject": {
 			Type:        oam.PropertyTypeString,
-			Description: spec + "literalSubject: the requested X.509 subject as an LDAP distinguished name, which fixes the order of its attributes (\"CN=foo,DC=corp,DC=example,DC=com\"). Not together with subject or commonName.",
+			Description: spec + "literalSubject: the requested X.509 subject as an LDAP distinguished name, which fixes the order of its attributes (\"CN=foo,DC=corp,DC=example,DC=com\"). Not together with commonName or an attribute under subject.",
 		},
 		"commonName": {
 			Type:        oam.PropertyTypeString,
