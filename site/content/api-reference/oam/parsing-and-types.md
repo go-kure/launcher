@@ -23,7 +23,8 @@ one document calls `End` after `Decode`.
 
 A type error, an unknown field and a refused key from these readers give their line without the
 caller knowing the YAML library: `errors.As` finds the error as `interface{ Line() int }`. Where
-the type errors are of several lines, it is the first one.
+the type errors are of several lines, it is the first one. A type error that names no line, such as
+one from a caller's own `UnmarshalYAML`, has no `Line`.
 
 These functions read an unquoted date or time, such as `2026-01-01`, as its text, as a value and as
 a map key. A map key that is a number or a boolean is its text as written, so `0x10` stays `0x10`.
