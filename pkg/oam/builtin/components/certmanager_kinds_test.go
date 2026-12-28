@@ -131,22 +131,22 @@ func issuerFull() map[string]any {
 }
 
 // certificateMinimal is the least a certificate may author: the two fields
-// the API requires.
+// the API requires and one name.
 func certificateMinimal() map[string]any {
-	return map[string]any{"secretName": "web-tls", "issuerRef": map[string]any{"name": "ca"}}
+	return map[string]any{"secretName": "web-tls", "issuerRef": map[string]any{"name": "ca"}, "dnsNames": []any{"web.example.com"}}
 }
 
 // certificateFull is a value of every top-level field of a Certificate's
-// spec. cert-manager lets a subject be written one way and a renewal moment
-// one way; the kind leaves both to it, and the fixture sets every field. The
-// keystores take their passwords from a Secret, which every policy allows.
+// spec but literalSubject, which the kind refuses beside subject and
+// commonName. cert-manager lets a renewal moment be written one way; the kind
+// leaves that to it. The keystores take their passwords from a Secret, which
+// every policy allows.
 func certificateFull() map[string]any {
 	return map[string]any{
 		"subject": map[string]any{
 			"organizations": []any{"Example Corp"}, "countries": []any{"BE"},
 			"organizationalUnits": []any{"Platform"}, "serialNumber": "42",
 		},
-		"literalSubject":        "CN=shop.example.com,O=Example Corp,C=BE",
 		"commonName":            "shop.example.com",
 		"duration":              "2160h",
 		"renewBefore":           "360h",
@@ -433,7 +433,7 @@ func TestCertManagerKinds_WrittenUnauthored(t *testing.T) {
 	}{
 		"a keystore with its password in the object": {"certificate", &components.CertificateHandler{},
 			certificateWith("keystores", map[string]any{"jks": map[string]any{"create": true, "password": "changeit"}}),
-			"map[issuerRef:map[name:ca] keystores:map[jks:map[create:true password:changeit passwordSecretRef:map[name:]]] secretName:web-tls]"},
+			"map[dnsNames:[web.example.com] issuerRef:map[name:ca] keystores:map[jks:map[create:true password:changeit passwordSecretRef:map[name:]]] secretName:web-tls]"},
 		"a Vault issuer that authenticates with a service account": {"issuer", &components.IssuerHandler{},
 			map[string]any{"vault": map[string]any{"server": "https://vault.example.com", "path": "pki/sign/web", "auth": map[string]any{
 				"kubernetes": map[string]any{"role": "issuer", "serviceAccountRef": map[string]any{"name": "vault-issuer"}},
@@ -521,9 +521,9 @@ func TestCertManagerKinds_AuthoredValuesArriveTyped(t *testing.T) {
 	if encoded["duration"] != "2160h0m0s" || encoded["renewBefore"] != "360h0m0s" {
 		t.Errorf("duration = %v, renewBefore = %v; want 2160h0m0s and 360h0m0s", encoded["duration"], encoded["renewBefore"])
 	}
-	// With the two required fields alone the object holds those and nothing else.
+	// With the required fields and one name the object holds those and nothing else.
 	least := policyFreeJSON(t, build("certificate", certificateMinimal()))["spec"]
-	if got, want := fmt.Sprint(least), "map[issuerRef:map[name:ca] secretName:web-tls]"; got != want {
+	if got, want := fmt.Sprint(least), "map[dnsNames:[web.example.com] issuerRef:map[name:ca] secretName:web-tls]"; got != want {
 		t.Errorf("spec = %s, want %s", got, want)
 	}
 }

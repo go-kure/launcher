@@ -35,5 +35,7 @@ spec:
       type: certificate
       properties:
         secretName: internal-tls
+        dnsNames:
+          - internal.example.com
         issuerRef:
           name: internal-ca

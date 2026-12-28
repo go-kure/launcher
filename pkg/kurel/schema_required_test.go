@@ -72,6 +72,9 @@ func specAsSpecs(_ *testing.T, first map[string]any) map[string]any {
 // document without the key. A key the first document is refused without and
 // that the schema does not mark Required has one here; no other key does.
 var schemaRequiredWitnesses = map[string]map[string]schemaRequiredWitness{
+	// A certificate holds at least one name, in any of the name fields.
+	"certificate":     {"dnsNames": {props: without("dnsNames", map[string]any{"commonName": "web.example.com"})}},
+	"tls-certificate": {"dnsNames": {props: without("dnsNames", map[string]any{"commonName": "web.example.com"})}},
 	// One of `spec` and `specs` holds the rules.
 	"cilium-networkpolicy":            {"spec": {props: specAsSpecs}},
 	"cilium-clusterwidenetworkpolicy": {"spec": {props: specAsSpecs}},

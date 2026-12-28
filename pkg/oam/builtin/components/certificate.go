@@ -1,6 +1,12 @@
 package components
 
 import (
+	"net"
+	"net/mail"
+	"net/url"
+	"strings"
+	"unicode"
+
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	"github.com/go-kure/kure/pkg/kubernetes/certmanager"
 	"github.com/go-kure/kure/pkg/stack"
@@ -60,7 +66,7 @@ func (h *CertificateHandler) declaredSchema() map[string]oam.PropertySchema {
 		},
 		"commonName": {
 			Type:        oam.PropertyTypeString,
-			Description: spec + "commonName: the requested common name of the subject, of at most 64 characters. A TLS client ignores it when a subject alternative name is set. Not together with literalSubject.",
+			Description: spec + "commonName: the requested common name of the subject, of at most 64 bytes. A TLS client ignores it when a subject alternative name is set. Not together with literalSubject.",
 		},
 		"duration": {
 			Type:        oam.PropertyTypeString,
@@ -168,9 +174,9 @@ func (h *CertificateHandler) declaredSchema() map[string]oam.PropertySchema {
 // certificateRequiredText); the type would write each one
 // empty. Of a renewal window it requires `cron` and `windowDuration`, which
 // the type leaves out when they are empty, so that the object would show the
-// omission: validate refuses a window without either, and a dnsNames entry that
-// is no DNS name or is written twice (go-kure/launcher#2131). The rest of the
-// API's value rules and of cert-manager's webhook are left to them
+// omission: validate refuses a window without either, and the names
+// checkCertificateNames refuses (go-kure/launcher#2131). The rest of the API's
+// value rules and of cert-manager's webhook are left to them
 // (certmanager_common.go). The policy reaches a keystore password written into
 // the object (enforceCertificatePolicy).
 var certificateKind = &policyHeldKind[certv1.CertificateSpec]{
@@ -178,7 +184,7 @@ var certificateKind = &policyHeldKind[certv1.CertificateSpec]{
 		upstream: "cert-manager.io/v1 CertificateSpec",
 		required: generatedKindRequired("certificate"),
 		validate: func(spec *certv1.CertificateSpec) error {
-			if err := hostname.CheckCertificate(spec.DNSNames); err != nil {
+			if err := checkCertificateNames(spec); err != nil {
 				return err
 			}
 			if spec.Renewal == nil {
@@ -206,6 +212,66 @@ var certificateKind = &policyHeldKind[certv1.CertificateSpec]{
 		},
 	},
 	enforce: enforceCertificatePolicy,
+}
+
+// checkCertificateNames refuses a name that cert-manager's webhook refuses or
+// that no certificate can carry (go-kure/launcher#2131). It reads nothing inside
+// literalSubject, so a certificate that sets one is not held to the length of a
+// common name or to having a name. No refusal prints a value, and no parser's
+// error is wrapped, since it quotes its input.
+func checkCertificateNames(spec *certv1.CertificateSpec) error {
+	if err := hostname.CheckCertificate(spec.DNSNames); err != nil {
+		return err
+	}
+	switch s := spec.Subject; {
+	case spec.LiteralSubject != "" && spec.CommonName != "":
+		return errors.New("commonName: not together with literalSubject, which holds the whole subject: write it as CN= there")
+	case spec.LiteralSubject != "" && s != nil && (len(s.Organizations) > 0 || len(s.Countries) > 0 ||
+		len(s.OrganizationalUnits) > 0 || len(s.Localities) > 0 || len(s.Provinces) > 0 ||
+		len(s.StreetAddresses) > 0 || len(s.PostalCodes) > 0 || s.SerialNumber != ""):
+		return errors.New("subject: not together with literalSubject, which holds the whole subject: write its attributes there")
+	// The webhook counts bytes, not characters.
+	case len(spec.CommonName) > 64:
+		return errors.New("commonName: longer than 64 bytes: write a shorter one, or leave it out and list the host name under `dnsNames`")
+	case spec.LiteralSubject == "" && spec.CommonName == "" && len(spec.DNSNames) == 0 && len(spec.URIs) == 0 &&
+		len(spec.EmailAddresses) == 0 && len(spec.IPAddresses) == 0 && len(spec.OtherNames) == 0:
+		return errors.New("no name in the certificate: set at least one of `dnsNames`, `commonName`, `ipAddresses`, `uris`, `emailAddresses`, `otherNames` or `literalSubject`")
+	}
+	first := map[string]int{}
+	for i, address := range spec.IPAddresses {
+		ip := net.ParseIP(address)
+		if ip == nil {
+			return errors.Errorf("ipAddresses[%d]: not an IP address: write an IPv4 or IPv6 address alone, without a port, a prefix length or a zone", i)
+		}
+		if j, ok := first[ip.String()]; ok {
+			return errors.Errorf("ipAddresses[%d]: the same address as ipAddresses[%d]; keep one", i, j)
+		}
+		first[ip.String()] = i
+	}
+	// A certificate carries an e-mail address and a URI in ASCII.
+	for i, address := range spec.EmailAddresses {
+		if parsed, err := mail.ParseAddress(address); err != nil || parsed.Address != address || !isASCII(address) {
+			return errors.Errorf("emailAddresses[%d]: not an e-mail address alone: write name@domain, without a display name or angle brackets, in ASCII", i)
+		}
+	}
+	for i, uri := range spec.URIs {
+		if _, err := url.Parse(uri); err != nil || !isASCII(uri) {
+			return errors.Errorf("uris[%d]: not a URI: write one such as spiffe://cluster.local/ns/shop/sa/web, in ASCII with other characters percent-encoded", i)
+		}
+	}
+	for i, other := range spec.OtherNames {
+		switch {
+		case other.OID == "":
+			return errors.Errorf("otherNames[%d].oid: required (the object identifier, as a dotted string)", i)
+		case other.UTF8Value == "":
+			return errors.Errorf("otherNames[%d].utf8Value: required", i)
+		}
+	}
+	return nil
+}
+
+func isASCII(s string) bool {
+	return strings.IndexFunc(s, func(r rune) bool { return r > unicode.MaxASCII }) < 0
 }
 
 // ToApplicationConfig decodes an OAM certificate component into its config.

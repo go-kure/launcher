@@ -68,7 +68,7 @@ func ddRun(t *testing.T, comp oam.Component) (*oam.Provenance, string, error) {
 }
 
 func TestDerivedDefaults_TLSCertificate_FillsSecretName(t *testing.T) {
-	comp := oam.Component{Name: "web", Type: "tls-certificate", Properties: ddProps(t, "issuerRef:\n  name: ca\n")}
+	comp := oam.Component{Name: "web", Type: "tls-certificate", Properties: ddProps(t, "dnsNames: [web.example.com]\nissuerRef:\n  name: ca\n")}
 	prov, out, err := ddRun(t, comp)
 	if err != nil {
 		t.Fatalf("a tls-certificate with no secretName is refused: %v", err)
@@ -83,7 +83,7 @@ func TestDerivedDefaults_TLSCertificate_FillsSecretName(t *testing.T) {
 }
 
 func TestDerivedDefaults_TLSCertificate_AuthoredAndNullSecretName(t *testing.T) {
-	prov, out, err := ddRun(t, oam.Component{Name: "web", Type: "tls-certificate", Properties: ddProps(t, "secretName: mine\nissuerRef:\n  name: ca\n")})
+	prov, out, err := ddRun(t, oam.Component{Name: "web", Type: "tls-certificate", Properties: ddProps(t, "secretName: mine\ndnsNames: [web.example.com]\nissuerRef:\n  name: ca\n")})
 	if err != nil {
 		t.Fatalf("authored secretName: %v", err)
 	}
@@ -95,7 +95,7 @@ func TestDerivedDefaults_TLSCertificate_AuthoredAndNullSecretName(t *testing.T) 
 	if got := entriesOf(prov, owner{component: "web"})["secretName"]; got != copied {
 		t.Errorf("the authored secretName reports %+v, want %+v", got, copied)
 	}
-	_, out, err = ddRun(t, oam.Component{Name: "web", Type: "tls-certificate", Properties: ddProps(t, "secretName: null\nissuerRef:\n  name: ca\n")})
+	_, out, err = ddRun(t, oam.Component{Name: "web", Type: "tls-certificate", Properties: ddProps(t, "secretName: null\ndnsNames: [web.example.com]\nissuerRef:\n  name: ca\n")})
 	if err != nil {
 		t.Fatalf("null secretName: %v", err)
 	}
@@ -112,7 +112,7 @@ func TestDerivedDefaults_PlainCertificateStillRefusesAMissingSecretName(t *testi
 }
 
 func TestDerivedDefaults_TLSCertificate_KeepsTheObjectName(t *testing.T) {
-	comp := oam.Component{Name: "web", Type: "tls-certificate", Properties: ddProps(t, "objectName: web-cert\nissuerRef:\n  name: ca\n")}
+	comp := oam.Component{Name: "web", Type: "tls-certificate", Properties: ddProps(t, "objectName: web-cert\ndnsNames: [web.example.com]\nissuerRef:\n  name: ca\n")}
 	_, out, err := ddRun(t, comp)
 	if err != nil {
 		t.Fatalf("objectName on a tls-certificate: %v", err)
@@ -244,7 +244,7 @@ func TestDerivedDefaults_NamingHookNamesTheObjectAsForTheKind(t *testing.T) {
 		app := &oam.Application{
 			APIVersion: oam.SupportedAPIVersion, Kind: "Application", Metadata: oam.Metadata{Name: "pkg", Namespace: "default"},
 			Spec: oam.ApplicationSpec{Components: []oam.Component{{Name: "web", Type: typ,
-				Properties: ddProps(t, "secretName: s\nissuerRef:\n  name: ca\n")}}},
+				Properties: ddProps(t, "secretName: s\ndnsNames: [web.example.com]\nissuerRef:\n  name: ca\n")}}},
 		}
 		cluster, _, err := newTransformer().TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Naming: hook})
 		if err != nil {

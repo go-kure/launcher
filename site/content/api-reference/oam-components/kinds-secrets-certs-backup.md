@@ -37,14 +37,29 @@ decoded strictly at every depth: an unknown key is refused wherever it sits
   `encodeUsagesInRequest`, `isCA`, `nameConstraints`), and what is written
   to the Secret (`secretTemplate`, `keystores`, `additionalOutputFormats`),
   with `revisionHistoryLimit`.
-- **A `dnsNames` entry that is no DNS name is refused**
-  (go-kure/launcher#2131): an IP address (write it under `ipAddresses`), a
-  name written twice, and what is no DNS name, bare or behind `*.` (a URL, a
-  path, a port, a space, a trailing dot, a letter outside ASCII). Upper case
-  and `_` pass: a private CA signs them, a public issuer lowercases the first
-  and refuses the second. The refusal names the entry by its index and does not
-  print it, since a pasted URL can carry a password. The `certificate` trait
-  holds its `dnsNames` to the same rule.
+- **The names of a certificate are checked** (go-kure/launcher#2131). One is
+  refused when cert-manager's webhook refuses it or when no certificate can
+  carry or match it:
+  - no name at all: none of `commonName`, `dnsNames`, `uris`,
+    `emailAddresses`, `ipAddresses` and `otherNames`, and no `literalSubject`;
+  - a `commonName` longer than 64 bytes;
+  - `commonName`, or an attribute under `subject`, beside `literalSubject`;
+  - a `dnsNames` entry that is an IP address (write it under `ipAddresses`),
+    that is written twice, or that is no DNS name, bare or behind `*.` (a URL,
+    a path, a port, a space, a trailing dot, a letter outside ASCII). Upper
+    case and `_` pass: a private CA signs them, a public issuer lowercases the
+    first and refuses the second. The `certificate` trait holds its `dnsNames`
+    to the same rule;
+  - an `ipAddresses` entry that is no IP address, or one address written
+    twice, in any spelling;
+  - an `emailAddresses` entry that is not an address alone (a display name,
+    angle brackets) or holds a letter outside ASCII;
+  - a `uris` entry that does not parse as a URI, or holds a character outside
+    ASCII (percent-encode it);
+  - an `otherNames` entry with an empty `oid` or `utf8Value`.
+
+  A refusal names the field, and the index of an entry, and does not print the
+  value, since a pasted URL can carry a password.
 - **An ML-DSA private key** (`privateKey.algorithm: MLDSA`, cert-manager
   v1.22.0 or later) is behind cert-manager's `MLDSAPrivateKeys` feature gate,
   alpha and off by default, in the webhook and in the controller. With it off
@@ -220,12 +235,13 @@ capability; the kind of the same name does not read it.
   than the CRDs do: an issuer that configures no issuer type, or more than
   one; a keystore with a `password` beside a `passwordSecretRef` that
   names a Secret, or with neither (the empty reference the type writes
-  beside an authored `password` is not one); a certificate that names no
-  subject and no alternative name; `subject` or `commonName` beside
-  `literalSubject`.
+  beside an authored `password` is not one); of a certificate, what is inside
+  `literalSubject` (its syntax, the length of its common name, and, with no
+  other name, whether it holds one at all), the syntax of an `otherNames`
+  `oid`, and the feature gates.
   Launcher repeats none of these, so an `issuer` with no property builds,
-  and is refused at apply where the webhook runs. It does repeat the
-  webhook's refusal of a `dnsNames` entry written twice (above).
+  and is refused at apply where the webhook runs. What it refuses of a
+  certificate's names is above.
 
 **Policy.**
 - **An issuer's ACME HTTP01 solver pod is held to the cpu and memory

@@ -173,8 +173,9 @@ var policyFreeKinds = []policyFreeKind{
 		component: "certificate", handler: &components.CertificateHandler{},
 		gvk: certv1.SchemeGroupVersion.WithKind("Certificate"),
 		typ: reflect.TypeFor[certv1.CertificateSpec](), namespaced: true, held: true,
-		minimal: certificateMinimal(),
-		full:    certificateFull(),
+		minimal:    certificateMinimal(),
+		full:       certificateFull(),
+		unfixtured: map[string]string{"literalSubject": "refused beside subject and commonName, which the fixture sets"},
 	},
 	{
 		component: "cilium-bgpadvertisement", handler: &components.CiliumBGPAdvertisementHandler{},
