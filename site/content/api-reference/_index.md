@@ -40,4 +40,5 @@ For the full Go API, see
 | [Errors](errors) | Structured error types and wrapping helpers | [pkg.go.dev](https://pkg.go.dev/github.com/go-kure/launcher/pkg/errors) |
 | [Patch Engine](patch) | Declarative JSONPath patching (TOML/YAML, strategic merge) | [pkg.go.dev](https://pkg.go.dev/github.com/go-kure/launcher/pkg/patch) |
 | [Cluster Discovery](discover) | A draft platform file from the objects of a cluster | [pkg.go.dev](https://pkg.go.dev/github.com/go-kure/launcher/pkg/discover) |
+| [Cluster Reading](discover-cluster) | Reads what a draft platform file is written from, from a running cluster | [pkg.go.dev](https://pkg.go.dev/github.com/go-kure/launcher/pkg/discover/cluster) |
 <!-- END GENERATED: api-reference-nav -->

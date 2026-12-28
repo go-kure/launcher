@@ -2,6 +2,7 @@
 # guess: No NetworkPolicy statement is written: a build that writes a NetworkPolicy (a route on a class with trafficFrom, for one) fails until you state one of these two:
 #   spec.apis: add "networking.k8s.io/v1/NetworkPolicy"   (the cluster enforces NetworkPolicies)
 #   spec.networkPolicies: unenforced                      (it does not)
+# guess: No spec.policy is written, so host access is off: a build refuses a package that asks for the host network or a host path, until you allow it (spec.policy.allowHostNetwork: true, for one)
 # skipped: Gateway infra/database has no HTTP or HTTPS listener: no class is written for it
 # guess: Stakater Reloader seen in tools/reloader: a platform file has no reloader section yet, so nothing is written
 apiVersion: launcher.gokure.dev/v1alpha1
@@ -58,7 +59,7 @@ spec:
       default: true
   facts:
     # guess: region is the nodes' topology.kubernetes.io/region label: check it
-    # guess: baseDomain is the longest suffix the Gateways' named hosts share, a listener for any host not counted: check it
+    # guess: baseDomain is the longest suffix shared by the host names of the Gateways' HTTP and HTTPS listeners, a leading "*." dropped; a listener for any host is not counted: check it
     # also well known, state what is true:
     #   clusterName: prod-eu-1   (The cluster's own name, unique in the organisation)
     #   environment: production   (The stage this cluster serves; leave it out when the cluster serves several stages)

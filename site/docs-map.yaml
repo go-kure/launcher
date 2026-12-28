@@ -32,6 +32,9 @@ packages:
   - path: pkg/discover
     readme: pkg/discover/README.md
     mount: {target: api-reference/discover.md, title: Cluster Discovery, weight: 50, group: Libraries, desc: "A draft platform file from the objects of a cluster"}
+  - path: pkg/discover/cluster
+    readme: pkg/discover/cluster/README.md
+    mount: {target: api-reference/discover-cluster.md, title: Cluster Reading, weight: 51, group: Libraries, desc: "Reads what a draft platform file is written from, from a running cluster"}
 
   # ─── Published (OAM model + handler catalogs) ───
   - path: pkg/oam

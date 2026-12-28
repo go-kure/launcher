@@ -11,11 +11,14 @@ build adds, what it refuses and which warnings it gives. The command and its fla
 
 ## What comes out
 
-The output is the application's objects. The build adds nothing that delivers them to a
-cluster: applying them, or publishing them for a tool such as Flux, is your step.
+The output is the application's objects. The build adds nothing of its own to deliver them to a
+cluster: applying them, or publishing them for a tool such as Flux, is your step. A component
+whose type delivers from a source, such as `oci`, writes the Flux objects that do so.
 
 When two parts of a package would each deploy the same object (same API group, kind, namespace
-and name), the build stops, names the object and both producers, and writes nothing.
+and name), the build stops, names the object and both producers, and writes nothing. A copy marked
+with the annotation `config.kubernetes.io/local-config`, unless its value is `"false"`, is not
+counted: it is written like any other object.
 
 The `prune-protection` and `force-replace` traits say how an object should be delivered. The
 output has no place for that, so it holds no trace of the two traits.
@@ -81,8 +84,9 @@ The build also refuses:
 - a `url` to fetch, the Helm kinds and Flux's Helm objects, so a build reads no network and
   needs no chart;
 - a namespaced object in a namespace other than the build's, or with none;
-- an object of an API that is neither Kubernetes' own nor declared in the platform file (a
-  NetworkPolicy is the exception: it needs its own entry under `apis`);
+- an object of an API that is neither Kubernetes' own nor declared in the platform file
+  (Kubernetes' NetworkPolicy, `networking.k8s.io/v1`, is the exception: it needs its own entry
+  under `apis`);
 - a policy other than `dependency`;
 - with `spec.kubernetesVersion` set in the platform file, a property that `kurel` holds behind a
   feature gate (a Kubernetes on/off switch) which is off, and a Service name that starts with a
