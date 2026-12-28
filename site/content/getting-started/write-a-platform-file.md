@@ -318,9 +318,10 @@ These lines hold what the build itself reads, not everything that runs on the cl
   A `VLAgent`, a `VMAgent` or an `Alertmanager` written this way builds with `hostNetwork: true`
   in its own `spec`, and no line holds that
   ([go-kure/launcher#2246](https://github.com/go-kure/launcher/issues/2246)). Such an object builds
-  only where `apis` lists its kind.
+  only where `apis` serves it, which an entry for its kind, its version or its group does.
 - A chart that Flux renders on the cluster is not rendered by the build.
 - A claim that already exists can be backed by a directory of the node.
+- A CSI or FlexVolume volume is not judged: only its driver says what it reaches on the node.
 
 ## What a missing line does
 
