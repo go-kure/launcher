@@ -325,12 +325,12 @@ const (
 
 // unreadable is the line of the first node at or below n that a values file does
 // not hold, and why, or 0. path is the length of the path to n: the keys from the
-// top, and one for each level. It is asked after oam.ReadAuthored, which makes
-// every number, boolean and date key a string. A key that is still none is refused
-// before the decode: the decode would print what a mapping key holds, write one
-// message for every two null keys, and read the mapping in a form no later check
-// looks into. A long path is refused because a check writes the path of every
-// value it reads, so its time grows with both.
+// top, and one for each level. It is asked after oam.ReadAuthored, which refuses
+// a null key and makes every number, boolean and date key a string. A key that is
+// still none is refused before the decode: the decode would print what a mapping
+// key holds, and read the mapping in a form no later check looks into. A long
+// path is refused because a check writes the path of every value it reads, so its
+// time grows with both.
 func unreadable(n *yaml.Node, path int) (int, string) {
 	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!float" {
 		var f float64

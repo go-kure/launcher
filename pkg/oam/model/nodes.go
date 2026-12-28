@@ -58,7 +58,8 @@ func refuseNullElements(n *yaml.Node, t reflect.Type, path string) error {
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			// yaml.v3 skips a null key of a map with string keys together with its
 			// value, so the value is never decoded. A map with another key type keeps
-			// the nil key, and its value is walked.
+			// the nil key, and its value is walked. A loader of this package has refused
+			// the key already; RefuseNullElements may be handed a node nothing has read.
 			if t.Key().Kind() == reflect.String && isNullScalar(n.Content[i]) {
 				continue
 			}
@@ -147,8 +148,9 @@ func isNullScalar(n *yaml.Node) bool {
 // `image`, and the later entry replaces the earlier one. Keys that decode to different
 // strings, such as `1` and `01`, stay apart, as in the decoded map. yaml.v3 skips a
 // null key of a string map, so this function skips it too. A key that does not decode
-// into a string is left to yaml.v3. Load has refused such keys already
-// (oam.ReadAuthored); RefuseNullElements may be handed a node that nothing has read.
+// into a string is left to yaml.v3. Load has refused a null key, and every key
+// that is no string, already (oam.ReadAuthored); RefuseNullElements may be handed a
+// node that nothing has read.
 func refuseDuplicateStringKeys(n *yaml.Node, path string) error {
 	seen := make(map[string]*yaml.Node, len(n.Content)/2)
 	for i := 0; i+1 < len(n.Content); i += 2 {

@@ -33,8 +33,9 @@ var ErrInvalid = errors.New("invalid model")
 // not its path. An explicit tag that does not fit its value, such as `!!bool notabool`,
 // names its line when exactly one tagged value is at fault. A null entry in a list of
 // strings or of objects with fixed fields
-// fails with its path, and so do a mapping key with a tag and a mapping that holds two
-// keys that read as one text (oam.ReadAuthored) or, in free-form content, as one value.
+// fails with its path, and so do a mapping key that is null or has a tag and a mapping
+// that holds two keys that read as one text (oam.ReadAuthored) or, in free-form content,
+// as one value.
 // Load returns the first failure, and a nil model with it. The YAML checks come first,
 // those of the keys among them, then apiVersion and kind, then the null and duplicate-key
 // checks, then the metadata, then the inputs in alphabetical order of their names
@@ -122,8 +123,7 @@ func checkEnvelope(root *yaml.Node, apiVersion, kind, wantKind string, doc refle
 }
 
 // refuseIndirection walks a YAML node tree and fails on the first anchor, alias or
-// merge key, with its line. It reads the whole document, so it also reaches a value that
-// yaml.v3 skips later, such as the value under a null key of a map with string keys. The
+// merge key, with its line. It reads the whole document, before the keys are read. The
 // failure is a YAML-level one and does not wrap ErrInvalid. A merge key is `<<` as a
 // mapping key. The same plain `<<` as a value is the string `<<`, although yaml.v3 gives
 // it the !!merge tag in every position, so only the key positions of a mapping are tested.
@@ -149,8 +149,8 @@ func refuseIndirection(n *yaml.Node) error {
 // locateTagError adds a line to the failure of a YAML explicit tag that does not fit its
 // value, such as `!!bool notabool` or a `!!binary` payload that is not base64. yaml.v3
 // reports such a failure with no position. The strict decode stops at the first failing
-// node it reaches, and it never reaches a value it skips, such as the value under a null
-// key or under an unknown field. A walk cannot tell which nodes the decode reaches. So it
+// node it reaches, and it never reaches a value it skips, such as the value under an
+// unknown field. A walk cannot tell which nodes the decode reaches. So it
 // names a line only when exactly one tagged scalar fails to decode, and that scalar's
 // message is the message of the strict decode. With no such scalar, or with two or more,
 // it returns nil and the caller keeps the error as it is. A type error of the strict

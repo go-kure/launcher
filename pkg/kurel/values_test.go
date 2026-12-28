@@ -436,15 +436,16 @@ func TestCheckValues_Features(t *testing.T) {
 }
 
 // Every key of a values file is text: no other key reaches the decode, which
-// would print what a mapping key holds, write one message for every two null keys
-// and read the mapping in a form no check looks into.
+// would print what a mapping key holds and read the mapping in a form no check
+// looks into. A null key is refused before that, as in every authored document.
 func TestReadValuesFile_KeysAreText(t *testing.T) {
 	const want = "a key of a values file is plain or quoted text"
+	const null = "a mapping key is null: quote it to keep it as text, or remove the entry"
 	for name, tc := range map[string]struct{ text, line, want string }{
 		"a mapping as a key": {"greeting: {? {token: s3cr3t} : x}\n", "line 1:", want},
 		"a list as a key":    {"a: 1\n? [s3cr3t]\n: x\n", "line 2:", want},
-		"null keys":          {"a:\n" + strings.Repeat("  null: s3cr3t\n", 64), "line 2:", want},
-		"NaN under a null":   {"extra: {nested: {!!null null: .nan}}\n", "line 1:", want},
+		"null keys":          {"a:\n" + strings.Repeat("  null: s3cr3t\n", 64), "line 2:", null},
+		"NaN under a null":   {"extra: {nested: {!!null null: .nan}}\n", "line 1:", null},
 		"NaN":                {"a: 1\nratio: .nan\n", "line 2:", "NaN and Inf are not supported"},
 		"Inf in a list":      {"hosts: [a, -.inf]\n", "line 1:", "NaN and Inf are not supported"},
 	} {

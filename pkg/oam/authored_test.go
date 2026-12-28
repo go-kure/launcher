@@ -35,7 +35,6 @@ func TestDecodeAuthored(t *testing.T) {
 			"a merge key", "{m: &m {1: x}, n: {<<: *m, y: 2026-01-01}}",
 			map[string]any{"m": map[string]any{"1": "x"}, "n": map[string]any{"1": "x", "y": "2026-01-01"}},
 		},
-		{"a null key", "{~: 1}", map[any]any{nil: 1}},
 		{"no document", "", nil},
 	}
 	for _, tc := range cases {
@@ -107,8 +106,6 @@ func TestReadAuthoredRefusesTwoKeysOfOneText(t *testing.T) {
 		"{1: a, '1': b}",
 		"{2026-01-01: a, '2026-01-01': b}",
 		"{a: first, a: second}",
-		// the decoder skips the entry of a null key, so it sees no duplicate in it
-		"{null: {a: first, \"a\": second}, keep: value}",
 	} {
 		var n yaml.Node
 		if err := yaml.Unmarshal([]byte(doc), &n); err != nil {

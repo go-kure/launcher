@@ -335,15 +335,14 @@ func TestLoad_ANullUnderAValueSchemaExpandsToNothing(t *testing.T) {
 	}
 }
 
-// A mapping with a key that is no string is not filled, so an object with declared fields
-// refuses it as a default.
-func TestLoad_RefusesADefaultWithAKeyThatIsNoString(t *testing.T) {
+// A null key in a default is refused as the document is read.
+func TestLoad_RefusesADefaultWithANullKey(t *testing.T) {
 	for name, schema := range map[string]string{
 		"declared fields": "{type: object, default: {~: x}, properties: {host: {type: string}}}",
 		"a value schema":  "{type: object, default: {~: x}, additionalPropertiesSchema: {type: string}}",
 	} {
 		t.Run(name, func(t *testing.T) {
-			wantInvalid(t, loadInput(schema), "spec.inputs.v.default", "key that is not a string")
+			wantInvalid(t, loadInput(schema), "spec.inputs.v.default", "a mapping key is null")
 		})
 	}
 }

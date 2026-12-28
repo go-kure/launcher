@@ -255,12 +255,13 @@ as a value and as a map key. A map key that is a number or a boolean is its text
 does not parse is an error. `ParseMulti` reads a stream. A caller of `AuthoredDecoder` that wants
 one document calls `End` after `Decode` (go-kure/launcher#2131).
 
-A map key is written as plain or quoted text. A key that is an alias (`*a`), that has an anchor
-(`&a k`) or that has a tag (`!!str`, `!!binary`, `!local`) is refused, and so are two keys that
-become one text, each with its line. Anchors, aliases and tags on values, the merge key `<<`, null
-keys and keys that are a map or a list are outside this rule. In a mapping that a `<<` merges, a
-null key and a quoted `"<<"` key are refused, because the decode can drop them
-(go-kure/launcher#2131). The readers of bytes, `AuthoredDecoder` among them, also refuse a key that
+A map key is written as plain or quoted text. A key that is null (`null`, `~`, `!!null` or nothing
+before the colon), that is an alias (`*a`), that has an anchor (`&a k`) or that has a tag (`!!str`,
+`!!binary`, `!local`) is refused, and so are two keys that become one text, each with its line. A
+null key is refused because the decode can drop it with its value: quote it to keep it as text, or
+remove the entry. Anchors, aliases and tags on values, the merge key `<<` and keys that are a map or
+a list are outside this rule. In a mapping that a `<<` merges, a quoted `"<<"` key is refused,
+because the decode can drop it (go-kure/launcher#2131). The readers of bytes, `AuthoredDecoder` among them, also refuse a key that
 is a list or a map in a mapping that has a `<<` or that one merges: the YAML library panics on it.
 An alias whose anchor is in an earlier document of a stream is refused too: YAML gives an anchor
 one document. `ReadAuthored` takes a node tree and checks neither: its caller refuses a list or map key

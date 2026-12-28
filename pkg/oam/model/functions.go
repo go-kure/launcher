@@ -567,15 +567,17 @@ func checkYAMLNode(n *yaml.Node, seen *yamlSeen) error {
 }
 
 // checkKeyIsText is the rule of oam.ReadAuthored for a key, on the nodes of the other yaml.v3: a
-// key is written as plain or quoted text, and not as an alias, with an anchor or with a tag. A null
-// key and a key that is a mapping or a sequence are not its business.
+// key is not null, and is written as plain or quoted text, not as an alias, with an anchor or with a
+// tag. A key that is a mapping or a sequence is not its business.
 func checkKeyIsText(k *yaml.Node) error {
 	var why string
 	switch {
 	case k.Kind == yaml.AliasNode:
 		why = "is an alias"
-	case k.Kind != yaml.ScalarNode, k.ShortTag() == "!!null":
+	case k.Kind != yaml.ScalarNode:
 		return nil
+	case k.ShortTag() == "!!null":
+		return errors.Errorf("line %d: a mapping key is null: quote it to keep it as text, or remove the entry", k.Line)
 	case k.Anchor != "":
 		why = "has an anchor"
 	case k.Style&yaml.TaggedStyle != 0:

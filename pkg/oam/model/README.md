@@ -133,17 +133,10 @@ or leave the key out. A `when:` with no value, or `when: null`, is left out (go-
 A number, boolean or date key is the text written, in every mapping, so `1` and `01` are two
 keys, and so are `true` and `True`. `Load` refuses two keys that read as one text, such as `image`
 and `"image"`, with the line of the second and, below the top
-of the document, the path of the mapping. A null key has no text. In a map whose keys `Load` decodes into Go
-strings (the inputs, the `properties`, `gatedPaths` and `valueGatedPaths` (at both levels) of a
-schema, the `properties` of a component or a trait, and the annotations), a null key is skipped
-with its value, as yaml.v3 skips
-it. A null key is written `~`, `null`, `Null`, `NULL` or with the `!!null` tag. Two null keys
-with different spelling, such as `~` and `null`, are no duplicate there; in a free-form value,
-such as a `default`, they are refused. Two null keys with the same
-spelling are refused by the YAML decoder. Neither the decoder nor the checks of decoded values
-look at the value under a null key. The refusals of a tagged key and of two keys of one text, and
-that of anchors, aliases and merge keys, read the whole document before the decoding, so they apply
-there too.
+of the document, the path of the mapping. A null key is refused in the same way, in every mapping,
+because yaml.v3 would drop it with its value: it is written `~`, `null`, `Null`, `NULL`, with the
+`!!null` tag or as nothing before the colon. Quote it to keep it as text, or remove the entry
+(go-kure/launcher#2131).
 
 ### Image inputs
 
@@ -437,8 +430,8 @@ zero is `0`, also where the Kubernetes library gives `NaN` (`quantity('0e999')`)
   to 1,000,000 bytes, and reading it is paid from the steps of the evaluation too.
 - `yaml.parse` gives none for a text with a second document (`---`), so `.orValue({})` hides it.
 - `json.parse` gives none for a text that is no JSON. It refuses an object with two members of one
-  name. `yaml.parse` refuses an alias, a merge key (`<<`), a map key with an anchor or a tag, a map
-  with two keys that have the same text, such as `1` and `"1"`, `.inf` and `.nan`, and a `!!binary`
+  name. `yaml.parse` refuses an alias, a merge key (`<<`), a map key that is null or has an anchor
+  or a tag, a map with two keys that have the same text, such as `1` and `"1"`, `.inf` and `.nan`, and a `!!binary`
   value that is not UTF-8 text. It gives that error wherever the refused part stands, in a later document and inside a key
   that is a map or a list too. An alias whose anchor does not exist is a text that does not parse,
   so it gives none.

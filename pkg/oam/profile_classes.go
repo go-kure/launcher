@@ -517,10 +517,10 @@ func refuseEmptySettings(data []byte) error {
 	return nil
 }
 
-// refuseNulls refuses a null, as a key or as a value, in the fields that state
-// what the cluster serves and allows. The typed decode reads a null as a key
-// left out, and drops a null list entry or a null map key: a `podSelector:` with
-// no value would then select every pod of the namespace.
+// refuseNulls refuses a null value in the fields that state what the cluster
+// serves and allows. The typed decode reads a null as a key left out, and drops
+// a null list entry: a `podSelector:` with no value would then select every pod
+// of the namespace. A null key is refused before this, as the document is read.
 func refuseNulls(data []byte) error {
 	var written struct {
 		Spec struct {
