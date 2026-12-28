@@ -383,7 +383,8 @@ func refuseOmittedClusterFields(spec *cnpgv1.ClusterSpec) error {
 // spec embeds included (the topology key of an affinity term, the key of a
 // Secret reference, a sysctl's name and value). Each is refused where its
 // parent is authored and it is not (refuseUnauthoredRequired); an authored
-// empty one is a value, and the API server's to refuse.
+// empty one is a value, and the API server's to refuse unless a fixed set of the
+// schema refuses it first.
 var cnpgClusterRequired = generatedKindRequired("cnpg-cluster")
 
 // cnpgClusterRequiredText is what the generated required paths of the

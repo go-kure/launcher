@@ -1182,8 +1182,9 @@ kind refused by hand keeps its text byte for byte; any other reads `the
 CloudNativePG API requires this field` (or `requires the name of what this
 refers to`, for a reference's `name`). Most such objects the API server refused;
 an `imageCatalogRef` written with `name: ""` or `major: 0` it accepted, and it
-reached the operator. An authored empty one is a value: it is written, and
-refusing it is left to the API server. The refusal reads the authored
+reached the operator. An authored empty one is a value: the schema check refuses
+it where the field's fixed set lacks it (a synchronous `method`), and otherwise it
+is written and refusing it is left to the API server. The refusal reads the authored
 properties, so `Generate` does not repeat it: a `CnpgClusterConfig` built in Go
 is not held to it. Nor is the component a `postgresql` component is lowered to,
 whose properties are written from a typed spec, so that a string left out there
