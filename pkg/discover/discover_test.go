@@ -325,6 +325,63 @@ metadata: {name: standard}
 	}
 }
 
+// What a draft leaves off, a solver it cannot read a limit from and what it
+// guesses are said where a person reads them.
+func TestFromCluster_Notes(t *testing.T) {
+	d, profile, text := draft(t, discover.Cluster{
+		APIs: []metav1.APIResourceList{served("gateway.networking.k8s.io/v1beta1", "Gateway")},
+		Objects: objects(t, `
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: authorized}
+spec: {acme: {server: "https://acme.example.com/directory"}}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: self}
+spec: {selfSigned: {}}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: labelled}
+spec:
+  acme:
+    solvers:
+      - selector: {matchLabels: {use: dns, team: a}}
+      - selector: {matchLabels: {env: prod}}
+      - selector: {matchLabels: {env: prod}}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: left-out}
+spec:
+  acme:
+    solvers:
+      - selector: {dnsZones: [example.org], dnsNames: [app.example.com], matchLabels: {team: b}}
+`)})
+
+	if len(profile.Spec.Classes) != 3 {
+		t.Fatalf("classes = %#v", profile.Spec.Classes)
+	}
+	for _, want := range [][]string{
+		{string(discover.NoteGuess), "authorized", "no solver: it serves only names authorized beforehand"},
+		{string(discover.NoteGuess), "labelled", "which zones do not show: env=prod; team=a, use=dns"},
+		{string(discover.NoteSkipped), "left-out", "which zones do not show: team=b"},
+		{string(discover.NoteGuess), "spec.policy", "host access is off", "spec.policy.allowHostNetwork: true"},
+		{string(discover.NoteSkipped), "served only as v1beta1", "its objects are not read"},
+	} {
+		if !noteHas(d.Notes, discover.NoteKind(want[0]), want[1:]...) {
+			t.Errorf("no %s note with %q: %#v", want[0], want[1:], d.Notes)
+		}
+	}
+	if noteHas(d.Notes, discover.NoteGuess, "self", "no solver") {
+		t.Errorf("an issuer that is not ACME has no solver to miss: %#v", d.Notes)
+	}
+	if !strings.Contains(text, "host access is off") {
+		t.Errorf("the draft:\n%s", text)
+	}
+}
+
 func TestFromCluster_Unread(t *testing.T) {
 	d, profile, text := draft(t, discover.Cluster{
 		Unread: []discover.Unread{

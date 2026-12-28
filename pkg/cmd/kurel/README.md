@@ -22,6 +22,7 @@ kurel
 ├── describe <package>                      Say what one install of a package produces
 ├── images <package>                        List the images a package uses
 ├── init <dir>                              Start a package in an empty directory
+├── profile discover                        Write a draft platform file from a cluster
 ├── validate <package>                      Check a package, build its examples and report what fails
 ├── completion [bash|zsh|fish|powershell]   Generate a shell completion script
 └── version                                 Print version information
@@ -42,6 +43,27 @@ builds it; stderr prints both commands. `--name` is required.
 
 The directory is made where there is none. One that holds an entry that is not hidden is refused, so
 no file is written over; `.git` and `.gitignore` of a new repository do not count.
+
+## `kurel profile discover`
+
+```bash
+kurel profile discover > platform.yaml
+kurel profile discover --context prod --name prod-eu-1 > platform.yaml
+```
+
+Reads a cluster and writes a draft platform file, a `ClusterProfile`, to stdout. A person finishes
+it: its comments say what was guessed, what could not be read and what was left out.
+[What goes into the draft](/pkg/discover/README.md#what-comes-out).
+
+| Flag | Meaning |
+|---|---|
+| `--context` | the kubeconfig context; the current one without it |
+| `--kubeconfig` | the kubeconfig file; else `KUBECONFIG`, else `~/.kube/config`, and in a pod without one its service account |
+| `--name` | the draft's `metadata.name`, `discovered` without it |
+
+It only reads, and asks for no Secret. A kind you may not list is named in the draft, and the rest
+is written. A server that cannot be reached or refuses the login is an error, and nothing is
+written.
 
 ## `kurel images`
 

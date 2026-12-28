@@ -1,0 +1,94 @@
+package kurel
+
+import (
+	"github.com/spf13/cobra"
+	"k8s.io/client-go/rest"
+	"k8s.io/client-go/tools/clientcmd"
+
+	"github.com/go-kure/launcher/pkg/discover"
+	"github.com/go-kure/launcher/pkg/discover/cluster"
+	"github.com/go-kure/launcher/pkg/errors"
+)
+
+type profileDiscoverOptions struct {
+	context    string
+	kubeconfig string
+	name       string
+}
+
+func newProfileCommand() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "profile",
+		Short: "Work with platform files",
+	}
+	cmd.AddCommand(newProfileDiscoverCommand())
+	return cmd
+}
+
+func newProfileDiscoverCommand() *cobra.Command {
+	opts := &profileDiscoverOptions{}
+
+	cmd := &cobra.Command{
+		Use:   "discover",
+		Short: "Write a draft platform file from a cluster",
+		Long: `Discover reads a cluster and writes a draft platform file, a ClusterProfile, to
+stdout: kurel profile discover > platform.yaml. Finish it by hand: the comments
+in it say what was guessed, what could not be read and what was left out.
+
+It only reads: the server's version, the APIs the server serves, and the objects
+of the kinds classes and facts come from. It asks for no Secret. The cluster is
+the one of the current context of your kubeconfig.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runProfileDiscover(cmd, opts)
+		},
+	}
+
+	flags := cmd.Flags()
+	flags.StringVar(&opts.context, "context", "", "kubeconfig context (default: the current one)")
+	flags.StringVar(&opts.kubeconfig, "kubeconfig", "", "kubeconfig file (default: KUBECONFIG, then ~/.kube/config)")
+	flags.StringVar(&opts.name, "name", "", `the draft's metadata.name (default "discovered")`)
+
+	return cmd
+}
+
+func runProfileDiscover(cmd *cobra.Command, opts *profileDiscoverOptions) error {
+	config, err := kubeConfig(opts)
+	if err != nil {
+		return err
+	}
+	read, err := cluster.Read(cmd.Context(), config)
+	if err != nil {
+		return err
+	}
+	read.Name = opts.name
+	draft, err := discover.FromCluster(read)
+	if err != nil {
+		return err
+	}
+	text, err := draft.YAML()
+	if err != nil {
+		return err
+	}
+	if _, err := cmd.OutOrStdout().Write(text); err != nil {
+		return errors.Wrap(err, "writing to stdout")
+	}
+	return nil
+}
+
+// kubeConfig is how to reach the cluster, found as kubectl finds it: the file
+// of --kubeconfig, else those of KUBECONFIG, else the one in the home
+// directory, and the pod's own service account where there is none.
+func kubeConfig(opts *profileDiscoverOptions) (*rest.Config, error) {
+	rules := clientcmd.NewDefaultClientConfigLoadingRules()
+	rules.ExplicitPath = opts.kubeconfig
+	config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules,
+		&clientcmd.ConfigOverrides{CurrentContext: opts.context}).ClientConfig()
+	switch {
+	case clientcmd.IsEmptyConfig(err):
+		return nil, errors.New("no kubeconfig: set KUBECONFIG, give --kubeconfig, or write ~/.kube/config")
+	case err != nil:
+		return nil, errors.Wrap(err, "loading the kubeconfig")
+	}
+	return config, nil
+}

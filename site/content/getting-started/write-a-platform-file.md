@@ -325,6 +325,48 @@ These lines hold what the build itself reads, not everything that runs on the cl
 - A claim that already exists can be backed by a directory of the node.
 - A CSI or FlexVolume volume is not judged: only its driver says what it reaches on the node.
 
+## Start from your cluster
+
+Where the cluster already runs, `kurel` can write the first draft:
+
+```bash
+kurel profile discover > platform.yaml
+```
+
+The command is newer than `v0.2.0-beta.30`: until the next release, build `kurel` from launcher's
+`main` branch. It reads the cluster of your kubeconfig's current context; `--context` and
+`--kubeconfig` choose another. It only reads, and asks for no Secret.
+
+Finish the draft by hand:
+
+1. Read its comments: what was guessed, what could not be read, what was left out.
+2. Add the aliases your packages name under a class's `serves`. The package of this page asks for
+   `public`, and no class serves it until you say so ([classes and aliases](#2-classes-and-aliases)).
+3. State NetworkPolicies, one way or the other ([traffic rules](#4-traffic-rules-and-served-apis)).
+4. State the facts you know ([facts](#5-facts)).
+
+Your login has to list the kinds the draft is written from. A cluster administrator can. For another
+user or a service account, bind this `ClusterRole` with a `ClusterRoleBinding`; the built-in `view`
+role is not enough.
+
+```yaml {check="snippet"}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kurel-profile-discover
+rules:
+  - {apiGroups: [""], resources: [nodes], verbs: [list]}
+  - {apiGroups: [apps], resources: [deployments], verbs: [list]}
+  - {apiGroups: [storage.k8s.io], resources: [storageclasses], verbs: [list]}
+  - {apiGroups: [networking.k8s.io], resources: [ingressclasses], verbs: [list]}
+  - {apiGroups: [gateway.networking.k8s.io], resources: [gateways], verbs: [list]}
+  - {apiGroups: [cert-manager.io], resources: [clusterissuers], verbs: [list]}
+  - {apiGroups: [external-secrets.io], resources: [clustersecretstores], verbs: [list]}
+  - {apiGroups: [snapshot.storage.k8s.io], resources: [volumesnapshotclasses], verbs: [list]}
+```
+
+A kind you may not list is named in the draft, and the rest is written.
+
 ## What a missing line does
 
 Where a build cannot do without a line, it stops and names what is missing. Elsewhere it goes on,

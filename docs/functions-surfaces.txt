@@ -177,6 +177,7 @@ COMMAND /images
 COMMAND /init
 TYPE /policy/dependency
 TYPE /policy/placement
+COMMAND /profile/discover
 TYPE /trait/certificate
 TYPE /trait/cilium-networkpolicy
 TYPE /trait/configmap

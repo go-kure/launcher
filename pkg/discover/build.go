@@ -226,10 +226,21 @@ func (d *Draft) clusterIssuer(o object, f *found) error {
 		return err
 	}
 	limits, exact, ok := zones(issuer)
+	labels := solverLabels(issuer)
+	if err := checkText("a solver's matchLabels", labels...); err != nil {
+		return err
+	}
+	labelled := ""
+	if labels != nil {
+		labelled = "a solver takes only Certificates with these labels, which zones do not show: " + strings.Join(labels, "; ")
+	}
 	// A class without zones takes every name, the opposite of this issuer.
 	if !ok {
-		d.note(NoteSkipped, "", "ClusterIssuer "+o.name,
-			"ClusterIssuer "+o.name+": no dnsNames entry of its solvers lies in their dnsZones, so no class is written for it")
+		text := "ClusterIssuer " + o.name + ": no dnsNames entry of its solvers lies in their dnsZones, so no class is written for it"
+		if labelled != "" {
+			text += "; " + labelled
+		}
+		d.note(NoteSkipped, "", "ClusterIssuer "+o.name, text)
 		return nil
 	}
 	i := d.class(oam.ClusterClass{Name: o.name, Type: o.apiVersion + "/" + o.kind, Zones: limits})
@@ -242,30 +253,35 @@ func (d *Draft) clusterIssuer(o object, f *found) error {
 		}
 		d.note(NoteGuess, classField(i, "zones"), o.name, text)
 	}
-	if labels := solverLabels(issuer); labels != nil {
-		if err := checkText("a solver's matchLabels", labels...); err != nil {
-			return err
-		}
+	if labelled != "" {
+		d.note(NoteGuess, classField(i, "zones"), o.name, labelled)
+	}
+	if issuer.Spec.ACME != nil && len(issuer.Spec.ACME.Solvers) == 0 {
 		d.note(NoteGuess, classField(i, "zones"), o.name,
-			"a solver takes only Certificates with these labels, which zones do not show: "+strings.Join(labels, ", "))
+			"this ACME issuer has no solver: it serves only names authorized beforehand, and the class takes every name: check it")
 	}
 	return nil
 }
 
-// solverLabels are the matchLabels of the issuer's solvers, as key=value.
-func solverLabels(issuer *cmv1.ClusterIssuer) (labels []string) {
+// solverLabels are the matchLabels of the issuer's solvers, one "key=value, ..."
+// for each set a Certificate can meet.
+func solverLabels(issuer *cmv1.ClusterIssuer) (sets []string) {
 	if issuer.Spec.ACME == nil {
 		return nil
 	}
 	for _, solver := range issuer.Spec.ACME.Solvers {
-		if solver.Selector != nil {
-			for key, value := range solver.Selector.MatchLabels {
-				labels = append(labels, key+"="+value)
-			}
+		if solver.Selector == nil || len(solver.Selector.MatchLabels) == 0 {
+			continue
 		}
+		var labels []string
+		for key, value := range solver.Selector.MatchLabels {
+			labels = append(labels, key+"="+value)
+		}
+		slices.Sort(labels)
+		sets = append(sets, strings.Join(labels, ", "))
 	}
-	slices.Sort(labels)
-	return slices.Compact(labels)
+	slices.Sort(sets)
+	return slices.Compact(sets)
 }
 
 // zones are the names an ACME issuer's solvers are limited to, and exact the
@@ -371,7 +387,7 @@ func (d *Draft) facts(regions map[string]bool) error {
 			return err
 		}
 		facts.BaseDomain = domain
-		d.note(NoteGuess, "spec.facts.baseDomain", "", "baseDomain is the longest suffix the Gateways' named hosts share, a listener for any host not counted: check it")
+		d.note(NoteGuess, "spec.facts.baseDomain", "", `baseDomain is the longest suffix shared by the host names of the Gateways' HTTP and HTTPS listeners, a leading "*." dropped; a listener for any host is not counted: check it`)
 	}
 	if facts.Region != "" || facts.BaseDomain != "" {
 		d.Profile.Spec.Facts = &facts
@@ -467,7 +483,7 @@ func (d *Draft) apis(lists []metav1.APIResourceList) error {
 		}
 		slices.Sort(versions)
 		what := r.Group + " " + r.Kind
-		d.note(NoteSkipped, "", what, fmt.Sprintf("%s is served only as %s and a draft reads %s: none of it is in the draft",
+		d.note(NoteSkipped, "", what, fmt.Sprintf("%s is served only as %s and a draft reads %s: its objects are not read",
 			what, strings.Join(slices.Compact(versions), ", "), r.Version))
 	}
 	return nil
