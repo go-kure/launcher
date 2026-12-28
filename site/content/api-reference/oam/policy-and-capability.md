@@ -327,9 +327,9 @@ with no entry is not shown to be free of a bound.
 
 | Class | Declared on |
 |---|---|
-| `host-namespace` | `hostNetwork`, `hostPID`, `hostIPC`; `inline` and `url` of `manifests` and `object` of `passthrough`, for a pod in the document (`object` is an open node); `values` and `secretValues` of `helmtemplate`, open nodes, for a pod the chart renders. |
-| `privileged` | `securityContext.privileged` and `securityContext.windowsOptions.hostProcess` of a container; `podSecurityContext.windowsOptions.hostProcess`; `securityContext` and `podSecurityContext` of `cnpg-cluster`, open nodes; `inline` and `url` of `manifests` and `object` of `passthrough`; `values` and `secretValues` of `helmtemplate`, open nodes, for a pod the chart renders. |
-| `host-path` | `volumes[].type`: the refusal is of a volume whose type is `hostPath`; `hostPath` and `local` of `persistentvolume`; `k8sCollector` of `vl-agent`, for the node directories the operator mounts for its log collector; `inline` and `url` of `manifests` and `object` of `passthrough`, for a pod volume or a PersistentVolume source; `values` and `secretValues` of `helmtemplate`, open nodes, for the same in an object the chart renders. |
+| `host-namespace` | `hostNetwork`, `hostPID`, `hostIPC`; `inline` and `url` of `manifests` and `object` of `passthrough`, for a pod in the document or an object of a typed kind (`object` is an open node); `values` and `secretValues` of `helmtemplate`, open nodes, for the same in what the chart renders. |
+| `privileged` | `securityContext.privileged` and `securityContext.windowsOptions.hostProcess` of a container; `podSecurityContext.windowsOptions.hostProcess`; `securityContext` and `podSecurityContext` of `cnpg-cluster`, open nodes; `inline` and `url` of `manifests` and `object` of `passthrough`, for a pod or an object of a typed kind; `values` and `secretValues` of `helmtemplate`, open nodes, for the same in what the chart renders. |
+| `host-path` | `volumes[].type`: the refusal is of a volume whose type is `hostPath`; `hostPath` and `local` of `persistentvolume`; `k8sCollector` of `vl-agent`, for the node directories the operator mounts for its log collector; `inline` and `url` of `manifests` and `object` of `passthrough`, for a pod volume, a PersistentVolume source or an object of a typed kind; `values` and `secretValues` of `helmtemplate`, open nodes, for the same in an object the chart renders. |
 | `container-capability` | `securityContext.capabilities.add` of a container; `securityContext` of `cnpg-cluster`, an open node; `inline` and `url` of `manifests` and `object` of `passthrough`; `values` and `secretValues` of `helmtemplate`, open nodes, for a container the chart renders. |
 | `registry` | `image` of a container; `volumes[].image`, an open node; `url` of `gitrepository`, `helmrepository`, `ocirepository`, `resourcesetinputprovider`, `manifests` and `crd`; `inline` of `manifests` and `object` of `passthrough`, for the image of a pod in the document; `source.url` of `helmtemplate`, and its `values` and `secretValues`, open nodes, for the image of an object the chart renders; `source.url`, `source.endpoint` and `source.provider` of `helm`; `source.url` of `oci`; `endpoint` and `provider` of `bucket`; `image` of `imagerepository`; `chart` of `helmrelease`, an open node; `imageName` of `postgresql` and `cnpg-cluster`; `pooler` of `postgresql`, `postgresql` of `cnpg-cluster` (the image of an extension) and `pgbouncer` of `cnpg-pooler`, open nodes; `images` and `componentImages` of `cnpg-imagecatalog` and `cnpg-clusterimagecatalog`, open lists. |
 | `resource-maximum` | `resources.requests` and `resources.limits`, `cpu` and `memory`, of a container and of `postgresql`; the same four under `podResources`; `resources` of `cnpg-cluster` and `instanceSidecarConfiguration` of `cnpg-objectstore`, open nodes; `acme` of `issuer` and `clusterissuer`, an open node, for the cpu and memory of an HTTP01 solver's pod; `inline` and `url` of `manifests` and `object` of `passthrough`; `values` and `secretValues` of `helmtemplate`, open nodes, for an object the chart renders. |
@@ -399,8 +399,17 @@ that allows no host path volume, a raw VLAgent whose log collector gets director
 node is refused as the `vl-agent` component refuses it (`host-path`). Under either policy, such
 an object in another version or whose spec does not decode as that component reads it is
 refused as `unreadable-object`. These two checks read field names exactly, as the API server
-does: a name written in another case sets nothing. The `hostPath` volumes a raw
-VictoriaMetrics custom resource itself names are not read.
+does: a name written in another case sets nothing.
+
+A raw object of a kind whose typed component refuses host network, host PID, host IPC, a
+privileged container or a hostPath volume is refused for it as that component refuses it
+(`host-namespace`, `privileged`, `host-path`), unless the policy allows the access. That holds
+under `manifests`, under `passthrough` and for an object a chart renders in template delivery.
+Field names are read exactly, and an unknown field does not stop this read (a raw VLAgent with
+one is refused all the same, as the paragraph above says). A spec that does not decode as the
+component reads it is refused as `unreadable-object`. One written in another API version than
+the typed component reads is not read for host access, and neither is any other custom
+resource (go-kure/launcher#2246).
 
 Where such a spec does not decode because of a key the component does not know, the refusal,
 under these policies and under one that forbids explicit secrets, names the path of one such key

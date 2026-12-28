@@ -279,7 +279,7 @@ func (h *CnpgClusterHandler) ToApplicationConfig(component *oam.Component, names
 	// for its unknown-field refusal only: a null on a known field decodes as a
 	// no-op, and a null array element was refused by the strip, so this adds
 	// no other refusal (decodeStrippedAndRaw).
-	spec, err := decodeStrippedAndRaw[cnpgv1.ClusterSpec](props, raw, "postgresql.cnpg.io/v1 ClusterSpec")
+	spec, err := decodeStrippedAndRaw[cnpgv1.ClusterSpec](props, raw, cnpgClusterUpstream)
 	if err != nil {
 		return nil, err
 	}
@@ -864,16 +864,8 @@ func (c *CnpgClusterConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 		}
 	}
 
-	if err := enforcePrivileged(c.Spec.SecurityContext, p.AllowPrivileged()); err != nil {
+	if err := enforceCnpgClusterSecurity(&c.Spec, p); err != nil {
 		return err
-	}
-	if err := enforceContainerCapabilities(c.Spec.SecurityContext, p.AllowedContainerCapabilities(), p.ForbiddenContainerCapabilities()); err != nil {
-		return err
-	}
-	if psc := c.Spec.PodSecurityContext; psc != nil && !p.AllowPrivileged() {
-		if wo := psc.WindowsOptions; wo != nil && wo.HostProcess != nil && *wo.HostProcess {
-			return oam.NewPolicyRefusal(oam.RefusalPrivileged, "podSecurityContext.windowsOptions.hostProcess is not allowed by environment policy")
-		}
 	}
 	// Without imageName the operator takes the image from the catalog
 	// imageCatalogRef names, whose images are the catalog's to hold (the build
@@ -884,6 +876,26 @@ func (c *CnpgClusterConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if c.Spec.ImageName == "" && c.Spec.ImageCatalogRef == nil {
 		if err := refuseCnpgOperatorImage("imageName", p.AllowedRegistries()); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// cnpgClusterUpstream names the API type a cnpg-cluster component reads.
+const cnpgClusterUpstream = "postgresql.cnpg.io/v1 ClusterSpec"
+
+// enforceCnpgClusterSecurity holds what a Cluster's security contexts ask for
+// to p. ApplyPolicy runs it, and so does the host access check of a raw Cluster.
+func enforceCnpgClusterSecurity(spec *cnpgv1.ClusterSpec, p oam.EnvironmentPolicy) error {
+	if err := enforcePrivileged(spec.SecurityContext, p.AllowPrivileged()); err != nil {
+		return err
+	}
+	if err := enforceContainerCapabilities(spec.SecurityContext, p.AllowedContainerCapabilities(), p.ForbiddenContainerCapabilities()); err != nil {
+		return err
+	}
+	if psc := spec.PodSecurityContext; psc != nil && !p.AllowPrivileged() {
+		if wo := psc.WindowsOptions; wo != nil && wo.HostProcess != nil && *wo.HostProcess {
+			return oam.NewPolicyRefusal(oam.RefusalPrivileged, "podSecurityContext.windowsOptions.hostProcess is not allowed by environment policy")
 		}
 	}
 	return nil

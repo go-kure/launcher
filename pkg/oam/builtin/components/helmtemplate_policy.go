@@ -72,6 +72,7 @@ func (c *HelmTemplateConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	}
 	return checkRenderedObjects(c.renderChart, helmTemplateType, c.Name, src, c.hookGroups, helmTemplateType, []renderedCheck{
 		{"policy", func(obj client.Object) error { return enforceRenderedObjectPolicy(obj, p) }},
+		{"policy", func(obj client.Object) error { return enforceTypedHostAccess(obj, p) }},
 	})
 }
 

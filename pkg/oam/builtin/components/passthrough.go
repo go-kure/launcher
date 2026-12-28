@@ -306,8 +306,9 @@ func (c *PassthroughConfig) ComponentName() string { return c.componentName }
 // source or HelmRelease (enforceRenderedFluxSource). Under a policy that forbids explicit secrets a core Secret is refused
 // (enforceExplicitSecretObject), and an object of a kind with a typed component
 // that refuses a credential is held to that component's check
-// (enforceTypedExplicitSecret). An object of any other kind passes, a custom
-// resource included, whatever it holds: the pods its controller creates are
+// (enforceTypedExplicitSecret). One whose typed component refuses host access
+// is held to that check for it (enforceTypedHostAccess). An object of any
+// other kind passes, a custom resource included, whatever it holds: the pods its controller creates are
 // not covered, except the pod spec nodes PodSpecPaths names, each held to the
 // policy as a Pod's spec is (enforcePodSpecPolicy), and the fields Markers
 // names, each held to the check of its class (enforceFieldMarkers). A nil policy
@@ -357,6 +358,10 @@ func enforcePassthroughPolicy(u *unstructured.Unstructured, p oam.EnvironmentPol
 	}
 	if err == nil {
 		err = enforceFieldMarkers(u, markers, p, view)
+	}
+	// Last, so that an object refused for anything else keeps that refusal.
+	if err == nil {
+		err = enforceTypedHostAccess(u, p)
 	}
 	if err != nil {
 		return errors.Wrapf(err, "passthrough: object %s", renderedObjectRef(u))
