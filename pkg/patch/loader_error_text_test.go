@@ -74,7 +74,7 @@ func TestLoaderErrorText(t *testing.T) {
 		{name: "yaml patch path", call: loadPatchText("- target: x\n  patch:\n    'a[': 1\n"),
 			want: `invalid patch path syntax: a[: NormalizePath failed for a[: malformed selector in segment "a["`},
 		{name: "unrecognized format", call: loadPatchText("hello\n"), want: "unrecognized patch format"},
-		{name: "toml header", call: loadPatchText("[x]\n"),
+		{name: "toml header", call: func() error { _, err := LoadTOMLPatchFile(strings.NewReader("[x]\n"), nil); return err },
 			want: "invalid TOML header at line 1: TOML header must have at least kind.name: [x]"},
 		{name: "toml value without header", call: loadPatchText("[a.b] # c\n"), want: "patch value without header at line 1: [a.b] # c"},
 		{name: "toml line format", call: loadPatchText("[deployment.app]\nfoo\n"), want: "invalid patch line format at line 2: foo"},

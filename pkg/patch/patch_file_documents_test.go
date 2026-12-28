@@ -5,6 +5,20 @@ import (
 	"testing"
 )
 
+// Every header form of the package tests and the README is still read as TOML.
+func TestIsTOMLFormatKeepsHeaderForms(t *testing.T) {
+	for _, header := range []string{
+		"[deployment.app]", "[ deployment.app ]", "[a.b]", "[deployment.my_app-2.spec..template]",
+		"[deployment.app.containers.0]", "[service.app.ports.name=https]",
+		"[deployment.app.containers[image.name=main]]", "[widget.app.items.pattern=a{2}]",
+		"[widget.app.items.pattern=a.b]", "[${values.x}.app]", "[deployment.${values.x}]",
+	} {
+		if !IsTOMLFormat(header + "\nreplicas: 3\n") {
+			t.Errorf("%s is not read as TOML", header)
+		}
+	}
+}
+
 // A patch file is read as what it is and to its end: no patch is lost without an error.
 func TestLoadPatchFileLosesNoPatch(t *testing.T) {
 	for _, tc := range []struct {
@@ -24,6 +38,8 @@ func TestLoadPatchFileLosesNoPatch(t *testing.T) {
 		{name: "a ] in the comment of an open list", in: "[ # ]\n  {target: a, patch: {data.x: y}}\n]\n", want: 1},
 		{name: "a mapping tagged null", in: "data.x: y\n--- !!null {data.z: w}\n", wantErr: "line 2: a patch file holds one YAML document"},
 		{name: "text tagged null", in: "data.x: y\n--- !!null not-null\n", wantErr: "line 2: a patch file holds one YAML document"},
+		{name: "a list on one line that starts with a key", in: "[patch: {data.x: y}]\n", want: 1},
+		{name: "a header without a name", in: "[deployment]\n", wantErr: "invalid patch list: yaml: "},
 		{name: "a second document", in: "data.x: y\n---\ndata.z: w\n", wantErr: "line 2: a patch file holds one YAML document"},
 		{name: "content after a null document", in: "data.x: y\n---\n---\ndata.z: w\n", wantErr: "line 3: a patch file holds one YAML document"},
 		{name: "broken text after a separator", in: "data.x: y\n---\n: : [\n", wantErr: "failed to read patch input: yaml: "},
