@@ -2,6 +2,7 @@ package traits
 
 import (
 	"fmt"
+	"path"
 
 	"github.com/go-kure/kure/pkg/stack"
 	"github.com/go-kure/kure/pkg/stack/layout"
@@ -517,20 +518,34 @@ func wrapIfAugmenter(outer decoratedConfig, inner stack.ApplicationConfig) stack
 // devicePath that is also a mountPath in the same container. hint names the property the caller
 // can change to resolve the collision. A trait that mounts into the containers its properties
 // name checks each of them.
+//
+// Paths are compared cleaned, a relative one from the root as the kubelet takes it
+// (go-kure/launcher#2131): the API takes "/etc/app" beside "/etc/app/", but one mount then hides
+// the other, and the trait says its files are there. The other mount may be the component
+// author's. A component kind's own mounts are not judged so (go-kure/launcher#1050).
 func checkContainerMountPath(c *corev1.Container, mountPath, source, hint string) error {
+	at := path.Clean("/" + mountPath)
 	for _, vm := range c.VolumeMounts {
-		if vm.MountPath == mountPath {
+		if path.Clean("/"+vm.MountPath) == at {
 			return errors.Errorf(
-				"%s: mountPath %q is already used by volume %q on the workload; %s",
-				source, mountPath, vm.Name, hint)
+				"%s: mountPath %q is already used by volume %q on the workload%s; %s",
+				source, mountPath, vm.Name, otherSpelling(", which mounts it as %q", vm.MountPath, mountPath), hint)
 		}
 	}
 	for _, vd := range c.VolumeDevices {
-		if vd.DevicePath == mountPath {
+		if path.Clean("/"+vd.DevicePath) == at {
 			return errors.Errorf(
-				"%s: mountPath %q is already the devicePath of block volume %q on the workload; %s",
-				source, mountPath, vd.Name, hint)
+				"%s: mountPath %q is already the devicePath of block volume %q on the workload%s; %s",
+				source, mountPath, vd.Name, otherSpelling(", written %q", vd.DevicePath, mountPath), hint)
 		}
 	}
 	return nil
+}
+
+// otherSpelling is format with other, "" where other is written as own is.
+func otherSpelling(format, other, own string) string {
+	if other == own {
+		return ""
+	}
+	return fmt.Sprintf(format, other)
 }

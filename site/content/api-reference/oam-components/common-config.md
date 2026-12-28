@@ -543,7 +543,10 @@ so the second entry is caught at parse time rather than only at admission;
 two volumes with distinct names sharing the same `mountPath` are also
 rejected — a container's own volume mounts must have unique mount paths
 (`ValidateVolumeMounts`' own duplicate check), so only the first of two
-colliding mounts would ever actually be reachable at admission; `readOnly`,
+colliding mounts would ever actually be reachable at admission (the
+component's own lists compare the paths as written, as those of a `sidecar` or
+`init-container` trait do, while a mount another trait makes is refused at a
+directory another mount has, however it is spelled); `readOnly`,
 if authored, must be a boolean — a present-but-non-boolean value (e.g.
 `readOnly: "true"`) is rejected rather than silently defaulting to a
 writable mount (same fix applied to `initContainers`/`sidecars`' own
