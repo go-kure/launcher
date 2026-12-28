@@ -1,8 +1,6 @@
 package kurel
 
 import (
-	"strings"
-
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 )
@@ -35,10 +33,20 @@ func nameProfileField(err error) error {
 	case oam.RefusalHostPath:
 		field = "allowHostPathVolumes"
 	case oam.RefusalHostNamespace:
-		// The accessor's name with the first letter in lower case.
-		field = "a" + strings.TrimPrefix(refusal.Accessor, "A")
+		field = hostNamespaceFields[refusal.Accessor]
 	default:
+		// No switch of the profile allows any other class.
+	}
+	if field == "" {
 		return err
 	}
 	return errors.Errorf("%w (a platform file allows it with spec.policy.%s: true)", err, field)
+}
+
+// hostNamespaceFields names the field of spec.policy for the method that
+// refused a host namespace. A handler that is not a built-in may name none.
+var hostNamespaceFields = map[string]string{
+	"AllowHostNetwork": "allowHostNetwork",
+	"AllowHostPID":     "allowHostPID",
+	"AllowHostIPC":     "allowHostIPC",
 }

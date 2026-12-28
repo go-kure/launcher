@@ -329,7 +329,10 @@ pipeline.
 `allowHostNetwork`, `allowPrivileged`, `allowHostPID`, `allowHostIPC` and `allowHostPathVolumes` allows what the
 `oam.EnvironmentPolicy` method of its name allows, and is false when not written. A refusal for want of one names
 the field: "(a platform file allows it with spec.policy.allowHostNetwork: true)". Nothing else of the policy
-interface is read from the profile yet. A package cannot set them, and neither can a values file.
+interface is read from the profile yet. A package cannot set them, and neither can a values file. They hold what
+the build reads, not the pods a controller or Flux makes later on the cluster: a custom resource written as it
+is can ask for the host network (go-kure/launcher#2246). Where the cause of a refusal is
+withheld (a chart with `secretValues`), no field is named: render with placeholder values in `values` to read it.
 
 **Order.** The objects come in the order of `docs/kurel/design.md` §9 item 6: by dependency level, within a
 level by component `id`, wherever the package writes its components.

@@ -285,7 +285,8 @@ kurel build hello --profile examples/cluster-profiles/getting-started.yaml
 ## 6. Host access
 
 A package may need the node itself, such as a log collector or a network agent. A build refuses
-that unless the platform file allows it, and the refusal names the line to write:
+the pods that ask for it unless the platform file allows it, and the refusal names the line to
+write:
 
 ```text
 Error: transforming application: component "agent-api": hostNetwork is not allowed by environment policy (a platform file allows it with spec.policy.allowHostNetwork: true)
@@ -310,6 +311,16 @@ set it: a package cannot, and neither can a values file or a flag.
 
 `allowHostPathVolumes: true` also lets through an object that was refused only because `kurel`
 could not see whether it mounts a host path.
+
+These lines hold what the build itself reads, not everything that runs on the cluster later:
+
+- A custom resource written as it is, under `manifests` or `passthrough`, is read only in part.
+  A `VLAgent`, a `VMAgent` or an `Alertmanager` written this way builds with `hostNetwork: true`
+  in its own `spec`, and no line holds that
+  ([go-kure/launcher#2246](https://github.com/go-kure/launcher/issues/2246)). Such an object builds
+  only where `apis` lists its kind.
+- A chart that Flux renders on the cluster is not rendered by the build.
+- A claim that already exists can be backed by a directory of the node.
 
 ## What a missing line does
 
