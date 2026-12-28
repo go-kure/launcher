@@ -135,8 +135,8 @@ keys, and so are `true` and `True`. `Load` refuses two keys that read as one tex
 and `"image"`, with the line of the second and, below the top
 of the document, the path of the mapping. A null key is refused in the same way, in every mapping,
 because yaml.v3 can drop it with its value: it is written `~`, `null`, `Null`, `NULL`, with the
-`!!null` tag, or left empty after a `?` (`? : x`). A line that begins with `:` is no YAML, and the
-decoder says so. Quote a null key to keep it as text, or remove the entry (go-kure/launcher#2131).
+`!!null` tag, or left empty, as in `{? : x}`. Quote it to keep it as text, or remove the entry
+(go-kure/launcher#2131).
 
 ### Image inputs
 
