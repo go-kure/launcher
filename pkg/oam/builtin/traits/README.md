@@ -126,9 +126,10 @@ refused.
 A host name is held to what Kubernetes takes (go-kure/launcher#2131), on `expose`, `ingress` and
 `httproute`. A rule host, a `tls[].hosts` or `managedTLS.hosts` entry and a `hostnames` entry is a
 lower-case DNS-1123 subdomain, or one behind `*.`; `requestRedirect.hostname` and
-`urlRewrite.hostname` take no `*.`. An IP address is refused everywhere but in `tls[].hosts` and
-`managedTLS.hosts`. The refusal names the host and what is wrong with it, and for upper case the
-lower-case name. **Pre-GA tightening:** such a name used to be written as it was.
+`urlRewrite.hostname` take no `*.`. A dotted IPv4 address passes in `tls[].hosts` and
+`managedTLS.hosts`, where Kubernetes takes it, and is refused everywhere else; an IPv6 address is no
+name and is refused everywhere. The refusal names the host and what is wrong with it, and for upper
+case the lower-case name. **Pre-GA tightening:** such a name used to be written as it was.
 
 On `expose`, a key of the rule itself that the class's type does not take is refused by the
 expose rule ([The expose trait](#the-expose-trait)). The rest of a rule on a Gateway is read by
@@ -617,12 +618,13 @@ The Cluster Profile lists the stores an application may name:
   list, write an `externalsecret` component.
 
   A `dataFrom[]` entry takes `extract` (`key`, `decodingStrategy`, `conversionStrategy`,
-  `metadataPolicy`) and `find` (`name.regexp`, `tags`). Any other key is refused with its path, and
-  one that External Secrets has and the trait does not support, `sourceRef` among them, is named as
-  such (go-kure/launcher#2131). A value of another type is refused, except a tag's, which is
-  written as its text. These are checks of the published property schema, which
-  `ValidateAuthoredProperties` holds a document to.
-  **Pre-GA tightening:** these used to be dropped.
+  `metadataPolicy`) and `find` (`name.regexp`, `tags`); a `name` needs its `regexp`. Any other key
+  is refused with its path, and one that External Secrets has and the trait does not support,
+  `sourceRef` among them, is named as such (go-kure/launcher#2131). A value of another type is
+  refused, except a tag's: a tag is written as its text, and a null one is left out. These are
+  checks of the published property schema, which `ValidateAuthoredProperties` holds a document to.
+  **Pre-GA tightening:** a build used to drop such a key, or such a value where the rest of the
+  entry still built.
 
   `data[]` entries derive by absence: a bare `- secretKey: FOO` defaults
   `remoteRef.key` to `"<namespace>/<secretName>"` and `remoteRef.property` to

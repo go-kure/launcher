@@ -51,15 +51,19 @@ func TestExternalSecretDataFromRefusesWhatItDrops(t *testing.T) {
 		}, nil},
 		{"find", obj{"find": obj{"name": obj{"regexp": "^a"}, "tags": obj{"team": "a", "n": 1}}}, nil},
 		{"sourceRef", obj{"extract": extractEntry(), "sourceRef": obj{"storeRef": obj{"name": "other"}}},
-			[]string{`"sourceRef"`, has, "write `store`"}},
+			[]string{`"sourceRef"`, has, "where every value of this trait comes from one other ClusterSecretStore", "write `store`"}},
 		{"rewrite", obj{"extract": extractEntry(), "rewrite": list{}}, []string{`"rewrite"`, has}},
 		{"extract.property", obj{"extract": obj{"key": "apps/x", "property": "p"}}, []string{`"property"`, has}},
 		{"extract.version", obj{"extract": obj{"key": "apps/x", "version": "2"}}, []string{`"version"`, has}},
 		{"find.path", obj{"find": obj{"path": "apps", "tags": obj{"a": "b"}}}, []string{`"path"`, has}},
 		{"no key of anybody", obj{"extract": extractEntry(), "extrakt": obj{}}, []string{`"extrakt"`}},
-		{"in find.name", obj{"find": obj{"name": obj{"regex": "a"}, "tags": obj{"a": "b"}}}, []string{`"regex"`}},
+		{"in find.name", obj{"find": obj{"name": obj{"regexp": "a", "regex": "a"}, "tags": obj{"a": "b"}}}, []string{`"regex"`}},
+		{"a misspelt regexp", obj{"find": obj{"name": obj{"regex": "a"}, "tags": obj{"a": "b"}}}, []string{"find.name", `"regexp" is required`}},
 		{"a read key of another type", obj{"extract": obj{"key": "apps/x", "decodingStrategy": 5}}, []string{"decodingStrategy"}},
 		{"name of another type", obj{"find": obj{"name": "a", "tags": obj{"a": "b"}}}, []string{"name"}},
+		// External Secrets searches by name where one is written, so a name that
+		// says nothing must not leave the tags alone to search.
+		{"name without regexp", obj{"find": obj{"name": obj{}, "tags": obj{"a": "b"}}}, []string{"find.name", "regexp"}},
 		{"extract of another type", obj{"extract": "apps/x", "find": obj{"tags": obj{"a": "b"}}}, []string{"extract"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
