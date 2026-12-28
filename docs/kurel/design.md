@@ -1133,8 +1133,8 @@ refuse in the object it goes to is refused with its path in the file, so it does
 first application that meets it: a class's `name` (a DNS-1123 subdomain); every `namespace` (a
 DNS-1123 label); a `hostnames` entry (`"*"`, or a subdomain, or one behind `*.`); a `zones` entry and
 `facts.baseDomain` (a subdomain, without `*.`); the keys and values of a `trafficFrom` entry's
-`podSelector.matchLabels`. An IP address is refused where a host name is meant. `keyPattern` and the
-other facts are not checked.
+`podSelector.matchLabels`. An IP address is refused where a host name is meant. These checks cover
+neither `keyPattern`, which is no name, nor the other facts.
 
 The list has one entry per instance, with its full API kind as `type`. There is no group word of our
 own per kind of class:

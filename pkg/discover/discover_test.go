@@ -587,6 +587,26 @@ spec: {acme: {solvers: [{selector: {dnsZones: ["example.com.", "Example.com", "b
 	}
 }
 
+// The suffix that two listener names share can be an IP address, which is no
+// base domain.
+func TestFromCluster_BaseDomainThePlatformFileRefuses(t *testing.T) {
+	d, profile, _ := draft(t, discover.Cluster{Objects: objects(t, `
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: some, namespace: gateway-system}
+spec:
+  listeners:
+    - {protocol: HTTP, hostname: a.10.0.0.1}
+    - {protocol: HTTPS, hostname: b.10.0.0.1}
+`)})
+	if profile.Spec.Facts != nil {
+		t.Errorf("facts = %#v, want none", profile.Spec.Facts)
+	}
+	if !noteHas(d.Notes, discover.NoteSkipped, "facts.baseDomain", `"10.0.0.1"`) {
+		t.Errorf("no skipped note names the base domain: %#v", d.Notes)
+	}
+}
+
 // A solver whose two lists share no name adds nothing, a wildcard dnsNames entry
 // counts where it lies in a zone, and the note names the labels a solver asks for.
 func TestFromCluster_SolversOfAnIssuer(t *testing.T) {

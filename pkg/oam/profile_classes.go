@@ -327,11 +327,17 @@ func validateTrafficSources(path string, sources []ClusterTrafficSource) error {
 		}
 		for _, key := range slices.Sorted(maps.Keys(s.PodSelector.MatchLabels)) {
 			if faults := validation.IsQualifiedName(key); len(faults) > 0 {
+				// Only the prefix of a label key must be in lower case.
+				if prefix, name, found := strings.Cut(key, "/"); found {
+					if lower := strings.ToLower(prefix) + "/" + name; lower != key && len(validation.IsQualifiedName(lower)) == 0 {
+						return refuse("podSelector.matchLabels", "%q has upper case, which Kubernetes refuses: write %q", key, lower)
+					}
+				}
 				return refuse("podSelector.matchLabels", "%q is not a label key Kubernetes takes: %s", key, strings.Join(faults, "; "))
 			}
 			value := s.PodSelector.MatchLabels[key]
 			if faults := validation.IsValidLabelValue(value); len(faults) > 0 {
-				return refuse("podSelector.matchLabels", "%q is not a label value Kubernetes takes: %s", value, strings.Join(faults, "; "))
+				return refuse("podSelector.matchLabels", "%q, the value of %q, is not a label value Kubernetes takes: %s", value, key, strings.Join(faults, "; "))
 			}
 		}
 	}

@@ -53,7 +53,8 @@ func TestParseClusterProfile_NamesKubernetesRefuses(t *testing.T) {
 		{"collector namespace", "metrics: {trafficFrom: [{namespace: A}]}", "spec.metrics.trafficFrom[0].namespace", upper + `"a"`},
 
 		{"label key", source(`namespace: a, podSelector: {matchLabels: {"a b": c}}`), labelAt, `"a b" is not a label key Kubernetes takes`},
-		{"label value", source(`namespace: a, podSelector: {matchLabels: {app: "c d"}}`), labelAt, `"c d" is not a label value Kubernetes takes`},
+		{"label value", source(`namespace: a, podSelector: {matchLabels: {app: "c d"}}`), labelAt, `"c d", the value of "app", is not a label value Kubernetes takes`},
+		{"label key prefix upper case", source(`namespace: a, podSelector: {matchLabels: {Example.com/MyLabel: c}}`), labelAt, upper + `"example.com/MyLabel"`},
 
 		{"class name", "classes: [{name: a_1, type: " + scType + "}]", "spec.classes[0].name", `"a_1" ` + noName},
 		{"class name upper case", "classes: [{name: Nginx, type: " + icType + "}]", "spec.classes[0].name", upper + `"nginx"`},
