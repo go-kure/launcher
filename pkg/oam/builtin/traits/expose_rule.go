@@ -206,6 +206,11 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 		delete(props, "rules")
 	}
 	hosts := uniqueStrings(append(ruleHosts(props), hostnameList(props)...))
+	// Said here, in the words the author writes: left to the emitted trait, the
+	// refusal names only its own `rules`.
+	if _, written := props["rules"]; !written && len(hosts) == 0 {
+		return refuseExpose(component, "hostnames", `expose needs "hostnames" or "rules"`)
+	}
 	// The name is read before the class: a class can accept what is no name.
 	for _, written := range []struct {
 		field string

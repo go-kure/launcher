@@ -558,7 +558,7 @@ func TestExposeClass_SecretName(t *testing.T) {
 		_, _, err := buildPVCDocsWithProfile(t, exposeTrait(host+"secretName: "+name), routeProfile)
 		requireRefused(t, err, "secretName")
 	}
-	_, _, err := buildPVCDocsWithProfile(t, exposeTrait("class: internal, secretName: mine"), routeProfile)
+	_, _, err := buildPVCDocsWithProfile(t, exposeTrait(host+"class: internal, secretName: mine"), routeProfile)
 	requireRefused(t, err, "secretName", `"office"`)
 }
 

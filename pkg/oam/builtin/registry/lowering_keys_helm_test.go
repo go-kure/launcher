@@ -21,6 +21,9 @@ type keyVariant struct {
 	value any
 	moves []reportedAt
 	idle  []reportedAt
+	// replaces names a key of base that the authored document does not carry,
+	// where the key under test stands instead of it.
+	replaces string
 }
 
 func place(member, path string) reportedAt { return reportedAt{member: member, path: path} }
@@ -196,6 +199,7 @@ func loweredVariants(t *testing.T, typ, key string, lt loweredType, places []oam
 	for _, v := range variants {
 		t.Run(v.name, func(t *testing.T) {
 			authored := maps.Clone(v.base)
+			delete(authored, v.replaces)
 			authored[key] = v.value
 			got, members := lt.leaves(t, typ, authored)
 			base, baseMembers := lt.leaves(t, typ, v.base)
