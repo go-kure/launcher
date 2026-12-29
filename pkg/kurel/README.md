@@ -148,6 +148,18 @@ it, which one; a group inside an object names none. No refusal prints a value th
 credential written in the wrong place (go-kure/launcher#1878), with one exception: a refused change of a stated fact
 prints both values.
 
+## Where an error stands
+
+A refusal of a field of a `Package`, `Model` or `Trait` document, made when the package loads or when its
+expressions compile, names the file and the line of that field, as `models/site.yaml: line 13: ...`. So does
+a field that no loader knows, or a value it cannot decode, also in a `ComponentDefinition`.
+
+A line is named only where it is known. A field that is not written has the line of what holds it. The text
+names the file and no line where the field cannot be found, where the path reads two ways because a key holds
+a dot, where a value that cannot be decoded is written below its key, and for any other refusal of a
+`ComponentDefinition`, such as one of `spec.emits`. A refusal of a build with values names no line of a
+document.
+
 ## Inspecting a package
 
 `Inspect` reports what a package author should look at and no build says. It builds nothing and reads no values.
@@ -220,9 +232,9 @@ after the documents it names, whatever file holds it, and documents that name ea
 - A type with the identity of a built-in or of a shipped type is refused, and so is one with the name of a
   shipped definition. A model whose short name is a built-in's is taken: the short name then names two
   types, and a reference by it is refused as ambiguous.
-- A refusal names the document by its file and the line it starts at. The loader of its kind reads a
-  rewritten copy of it, and the refusal says so: any other line it gives counts in that copy, not in the
-  file.
+- A refusal names the document by its file, with its kind and name where the file holds more than one
+  `Model`, `Trait` or `ComponentDefinition` document. It names a line of the file where one is known (see
+  "Where an error stands").
 - The objects of such a type are checked as any other object of a package build.
 - Use a fresh Transformer for each package. A second call on one, for a package with such documents, is
   refused; an error of such a package can leave the Transformer with some of its types.

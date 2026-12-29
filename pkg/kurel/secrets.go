@@ -8,6 +8,7 @@ import (
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
+	"github.com/go-kure/launcher/pkg/oam/model"
 )
 
 // The secrets of a package are declared by its `secret` traits and nowhere else
@@ -87,7 +88,8 @@ func packageSecrets(t *oam.Transformer, pkg *Package) (map[string]secretDecl, er
 			}
 			at := indexed(indexed("spec.components", i)+".traits", j) + ".properties."
 			refuse := func(field, text string) error {
-				return errors.Errorf("package %s: %s%s: %s", pkg.Metadata.Name, at, field, text)
+				return pkg.placed(&model.FieldError{Path: at + field,
+					Err: errors.Errorf("package %s: %s%s: %s", pkg.Metadata.Name, at, field, text)})
 			}
 			name, ok := trait.Properties["name"].(string)
 			if !ok || name == "" || strings.Contains(name, "${") {
@@ -128,7 +130,9 @@ func ambiguousSecretTrait(t *oam.Transformer, pkg *Package) error {
 				continue
 			}
 			if _, err := t.ResolveTraitType(trait.Type); errors.Is(err, oam.ErrTypeReferenceAmbiguous) {
-				return errors.Errorf("package %s: %s.type: %w", pkg.Metadata.Name, indexed(indexed("spec.components", i)+".traits", j), err)
+				at := indexed(indexed("spec.components", i)+".traits", j) + ".type"
+				return pkg.placed(&model.FieldError{Path: at,
+					Err: errors.Errorf("package %s: %s: %w", pkg.Metadata.Name, at, err)})
 			}
 		}
 	}

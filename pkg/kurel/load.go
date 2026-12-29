@@ -161,6 +161,17 @@ func (l *loader) failErr(path string, msg string) {
 	l.fail(path, line, "%s", msg)
 }
 
+// failField records a refusal of a field of the Package document src, at the line of
+// that field, and with no line where the field is not found.
+func (l *loader) failField(src packageSource, err error) {
+	line := 0
+	var fe *model.FieldError
+	if stderrors.As(err, &fe) {
+		line = lineOfField(src.node.Content[0], fe.Path)
+	}
+	l.fail(src.path, line, "%s", err)
+}
+
 // readFile reads one regular file of a package directory.
 func (l *loader) readFile(fsys fs.FS, name string) error {
 	l.onDisk[name] = true
@@ -439,7 +450,7 @@ func (l *loader) assemble() (*Package, error) {
 		l.joinFiles(pkg, l.packages[0])
 		l.checkExamples(pkg, l.packages[0])
 		if _, err := checkPackageInputs(pkg); err != nil {
-			l.fail(l.packages[0].path, l.packages[0].line, "%s", err)
+			l.failField(l.packages[0], err)
 		}
 	}
 	l.sortDocuments()
@@ -480,7 +491,7 @@ func (l *loader) decodePackage(src packageSource) *Package {
 		return nil
 	}
 	if err := model.RefuseEmptyText(src.node.Content[0]); err != nil {
-		l.failErr(src.path, err.Error())
+		l.failField(src, err)
 		return nil
 	}
 	l.refuseAnnotations(src)

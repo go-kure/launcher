@@ -21,7 +21,7 @@ g: h # after a value
 	if err := yaml.Unmarshal([]byte(source), &doc); err != nil {
 		t.Fatal(err)
 	}
-	out, err := documentData(packageDocument{node: &doc})
+	_, out, err := documentData(packageDocument{node: &doc})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestDocumentData_KeepsEveryString(t *testing.T) {
 			for _, v := range values {
 				list := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{str(v, style), str("z", 0)}}
 				content := mapping(str("xa", 0), mapping(str("xb", 0), list, str("xc", 0), str(v, style)), str(v, style), str("d", 0))
-				out, err := documentData(packageDocument{node: &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{content}}})
+				_, out, err := documentData(packageDocument{node: &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{content}}})
 				if err != nil {
 					t.Fatalf("%q: %v", v, err)
 				}

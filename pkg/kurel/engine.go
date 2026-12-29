@@ -123,7 +123,7 @@ func compilePackage(pkg *Package, decls map[string]secretDecl) (*model.Package, 
 	for secret, decl := range decls {
 		optional[secret] = decl.optional
 	}
-	return model.CompilePackage(model.PackageDocument{
+	compiled, err := model.CompilePackage(model.PackageDocument{
 		Secrets:    optional,
 		Files:      text,
 		Name:       pkg.Metadata.Name,
@@ -134,6 +134,10 @@ func compilePackage(pkg *Package, decls map[string]secretDecl) (*model.Package, 
 		Checks:     pkg.Spec.Checks,
 		Components: pkg.Spec.Components,
 	})
+	if err != nil {
+		return nil, pkg.placed(err)
+	}
+	return compiled, nil
 }
 
 func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespace string, values Values, profile ProfileSource) (*expanded, error) {
@@ -170,11 +174,11 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 	}
 	policies, err := parsePolicies(t, pkg)
 	if err != nil {
-		return nil, errors.Errorf("package %s: %w", pkg.Metadata.Name, err)
+		return nil, pkg.placed(errors.Errorf("package %s: %w", pkg.Metadata.Name, err))
 	}
 	reads := compiled.Order()
 	if err := checkPolicyOrder(policies, reads); err != nil {
-		return nil, errors.Errorf("package %s: %w", pkg.Metadata.Name, err)
+		return nil, pkg.placed(errors.Errorf("package %s: %w", pkg.Metadata.Name, err))
 	}
 	if len(reads) > 0 {
 		policies = append(policies, readPolicy(policies, reads))
@@ -263,20 +267,20 @@ func parsePolicies(t *oam.Transformer, pkg *Package) ([]packagePolicy, error) {
 		// The names of an Application's policies, which a Transform does not check.
 		switch {
 		case p.Name == "":
-			return nil, errors.Errorf("%s.name: is required", at)
+			return nil, fieldErrorf(at+".name", "is required")
 		case len(validation.IsDNS1123Subdomain(p.Name)) > 0:
-			return nil, errors.Errorf("%s.name: %q is not a valid DNS-1123 subdomain", at, p.Name)
+			return nil, fieldErrorf(at+".name", "%q is not a valid DNS-1123 subdomain", p.Name)
 		case names[p.Name]:
-			return nil, errors.Errorf("%s.name: %q is used twice", at, p.Name)
+			return nil, fieldErrorf(at+".name", "%q is used twice", p.Name)
 		}
 		names[p.Name] = true
 		if !isDependency(t, p.Type) {
-			return nil, errors.Errorf("%s.type: %q is not supported in a package, only %q", at, p.Type, dependencyType)
+			return nil, fieldErrorf(at+".type", "%q is not supported in a package, only %q", p.Type, dependencyType)
 		}
 		policy := packagePolicy{name: p.Name, typ: p.Type}
 		rules, ok := p.Properties["rules"].([]any)
 		if !ok || len(rules) == 0 || len(p.Properties) != 1 {
-			return nil, errors.Errorf("%s.properties: want the one property rules, a list of {component, dependsOn}", at)
+			return nil, fieldErrorf(at+".properties", "want the one property rules, a list of {component, dependsOn}")
 		}
 		for j, r := range rules {
 			at := indexed(at+".properties.rules", j)
@@ -284,10 +288,10 @@ func parsePolicies(t *oam.Transformer, pkg *Package) ([]packagePolicy, error) {
 			component, isText := rule["component"].(string)
 			dependsOn, isList := rule["dependsOn"].([]any)
 			if !ok || !isText || !isList || len(dependsOn) == 0 || len(rule) != 2 {
-				return nil, errors.Errorf("%s: want a component and a list dependsOn", at)
+				return nil, fieldErrorf(at, "want a component and a list dependsOn")
 			}
 			if !ids[component] {
-				return nil, errors.Errorf("%s.component: %q is no id of spec.components", at, component)
+				return nil, fieldErrorf(at+".component", "%q is no id of spec.components", component)
 			}
 			parsed := dependencyRule{component: component}
 			for k, d := range dependsOn {
@@ -295,11 +299,11 @@ func parsePolicies(t *oam.Transformer, pkg *Package) ([]packagePolicy, error) {
 				dep, ok := d.(string)
 				switch {
 				case !ok:
-					return nil, errors.Errorf("%s: want a component id", at)
+					return nil, fieldErrorf(at, "want a component id")
 				case !ids[dep]:
-					return nil, errors.Errorf("%s: %q is no id of spec.components", at, dep)
+					return nil, fieldErrorf(at, "%q is no id of spec.components", dep)
 				case dep == component:
-					return nil, errors.Errorf("%s: %q cannot depend on itself", at, dep)
+					return nil, fieldErrorf(at, "%q cannot depend on itself", dep)
 				}
 				parsed.dependsOn = append(parsed.dependsOn, dep)
 			}
