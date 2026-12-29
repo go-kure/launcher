@@ -219,8 +219,13 @@ const maxNamedInputs = 8
 // there are. It is "" where parsed reads no such name. CEL says of one only that
 // `inputs` is undeclared, because every input is one variable with a dotted name.
 func unknownInput(parsed *cel.Ast, declared map[string]*cel.Type) string {
-	unknown := ""
+	unknown, hidden := "", false
 	celast.PreOrderVisit(parsed.NativeRep().Expr(), celast.NewExprVisitor(func(e celast.Expr) {
+		// A macro such as cel.bind may name a variable of its own `inputs`.
+		if e.Kind() == celast.ComprehensionKind {
+			c := e.AsComprehension()
+			hidden = hidden || slices.Contains([]string{c.IterVar(), c.IterVar2(), c.AccuVar()}, "inputs")
+		}
 		if unknown != "" || e.Kind() != celast.SelectKind {
 			return
 		}
@@ -229,7 +234,7 @@ func unknownInput(parsed *cel.Ast, declared map[string]*cel.Type) string {
 			unknown = name
 		}
 	}))
-	if unknown == "" {
+	if unknown == "" || hidden {
 		return ""
 	}
 	var names []string
