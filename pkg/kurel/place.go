@@ -105,7 +105,7 @@ func placedDocument(read map[string]readDocument, err error) error {
 		line = lineOfField(d.written, fe.Path)
 		if fe.Line > 0 {
 			// The line of the copy, which is not a line of the file.
-			msg = strings.Replace(msg, fmt.Sprintf("line %d: ", fe.Line), "", 1)
+			msg = strings.Replace(msg, fmt.Sprintf("%s: line %d: ", fe.Path, fe.Line), fe.Path+": ", 1)
 		}
 	}
 	return &placedError{text: inFile(file, line, msg), err: err}

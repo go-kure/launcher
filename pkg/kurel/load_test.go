@@ -151,11 +151,11 @@ func TestLoadRefuses(t *testing.T) {
 		},
 		"unknown kind": {
 			map[string]string{"p.yaml": valid, "x.yaml": "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Application\n"},
-			[]string{`x.yaml: line 1: kind "Application" is not a package kind`},
+			[]string{`x.yaml: line 2: kind "Application" is not a package kind`},
 		},
 		"PackagePart": {
 			map[string]string{"p.yaml": valid, "x.yaml": "apiVersion: launcher.gokure.dev/v1alpha1\nkind: PackagePart\n"},
-			[]string{`x.yaml: line 1: kind "PackagePart" is not supported yet`},
+			[]string{`x.yaml: line 2: kind "PackagePart" is not supported yet`},
 		},
 		"other version": {
 			map[string]string{"p.yaml": valid, "x.yaml": "apiVersion: launcher.gokure.dev/v1beta1\nkind: Model\n"},
@@ -296,7 +296,7 @@ func TestLoadRefuses(t *testing.T) {
 		},
 		"null path annotation": {
 			map[string]string{"p.yaml": valid, "m.yaml": strings.Replace(modelDocument, "  version: v1\n", "  version: v1\n  annotations: {launcher.gokure.dev/path: null}\n", 1)},
-			[]string{`m.yaml: line 1: metadata.annotations: launcher.gokure.dev/path "null" is outside the package`},
+			[]string{`m.yaml: line 6: metadata.annotations: launcher.gokure.dev/path "null" is outside the package`},
 		},
 		"tag its value does not fit": {
 			map[string]string{"p.yaml": valid + "  checks:\n    - {expr: a, message: !!bool invalid}\n"},
@@ -316,7 +316,7 @@ func TestLoadRefuses(t *testing.T) {
 		},
 		"path annotation of a model outside": {
 			map[string]string{"p.yaml": valid, "m.yaml": strings.Replace(modelDocument, "  version: v1\n", "  version: v1\n  annotations: {launcher.gokure.dev/path: /etc/m.yaml}\n", 1)},
-			[]string{`m.yaml: line 1: metadata.annotations: launcher.gokure.dev/path "/etc/m.yaml" is outside the package`},
+			[]string{`m.yaml: line 6: metadata.annotations: launcher.gokure.dev/path "/etc/m.yaml" is outside the package`},
 		},
 		"long example name": {
 			map[string]string{"p.yaml": valid + "  examples:\n    " + strings.Repeat("n", 500) + ": {profile: none}\n"},
@@ -347,7 +347,7 @@ func TestLoadRefuses(t *testing.T) {
 		for _, value := range []string{"null", "123"} {
 			c := cases["no Package"]
 			c.files = map[string]string{"p.yaml": valid, "d.yaml": "apiVersion: launcher.gokure.dev/v1alpha1\nkind: " + kind + "\nmetadata: {name: " + value + "}\n"}
-			c.want = []string{"d.yaml: line 1: metadata.name is required and is a string that holds no space"}
+			c.want = []string{"d.yaml: line 3: metadata.name is required and is a string that holds no space"}
 			cases[kind+" named "+value] = c
 		}
 	}
@@ -406,7 +406,7 @@ func TestLoadDocumentsRefuses(t *testing.T) {
 	}{
 		"nothing":     {nil, "no Package document"},
 		"other group": {[]string{packageHead + packageBody, "apiVersion: v1\nkind: ConfigMap\n"}, `documents[1]: line 1: apiVersion "v1" is not the package API group`},
-		"profile":     {[]string{packageHead + packageBody, "apiVersion: launcher.gokure.dev/v1alpha1\nkind: ClusterProfile\n"}, `documents[1]: line 1: kind "ClusterProfile" is not a package kind`},
+		"profile":     {[]string{packageHead + packageBody, "apiVersion: launcher.gokure.dev/v1alpha1\nkind: ClusterProfile\n"}, `documents[1]: line 2: kind "ClusterProfile" is not a package kind`},
 		"not YAML":    {[]string{packageHead + packageBody, "a: ["}, "documents[1]: yaml:"},
 	}
 	for name, c := range cases {
@@ -465,7 +465,7 @@ func TestLoadLocatesEveryError(t *testing.T) {
 		"a.yaml": "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Nope\n",
 		"z.yaml": packageHead + packageBody + "  examples:\n    e: {profile: none}\n",
 	}))
-	want := "a.yaml: line 1: kind \"Nope\" is not a package kind\n" +
+	want := "a.yaml: line 2: kind \"Nope\" is not a package kind\n" +
 		"z.yaml: line 18: spec.examples.e.profile: \"none\" is no data file of the package"
 	if err == nil || err.Error() != want {
 		t.Errorf("Load = %v, want %q", err, want)

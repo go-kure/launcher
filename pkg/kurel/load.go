@@ -224,8 +224,8 @@ func (l *loader) read(name string, data []byte, stored bool) {
 		return
 	}
 	type foreign struct {
-		line             int
-		apiVersion, kind string
+		versionAt, kindAt int
+		apiVersion, kind  string
 	}
 	var others []foreign
 	packageFile, profile := stored, false
@@ -234,6 +234,8 @@ func (l *loader) read(name string, data []byte, stored bool) {
 			continue
 		}
 		line := node.Content[0].Line
+		versionAt := cmp.Or(lineOfField(node.Content[0], "apiVersion"), line)
+		kindAt := cmp.Or(lineOfField(node.Content[0], "kind"), line)
 		if err := hiddenHeader(node); err != nil {
 			l.failErr(name, err.Error())
 			continue
@@ -243,20 +245,20 @@ func (l *loader) read(name string, data []byte, stored bool) {
 		loaded, known := packageKinds[kind]
 		switch {
 		case ours && apiVersion != oam.SupportedAPIVersion:
-			l.fail(name, line, "apiVersion %q, want %q", apiVersion, oam.SupportedAPIVersion)
+			l.fail(name, versionAt, "apiVersion %q, want %q", apiVersion, oam.SupportedAPIVersion)
 		case ours && known && !loaded:
 			packageFile = true
-			l.fail(name, line, "kind %q is not supported yet", kind)
+			l.fail(name, kindAt, "kind %q is not supported yet", kind)
 		case ours && known:
 			packageFile = true
 			l.addDocument(name, data, index, node, kind)
 		case ours && kind == clusterProfileKind && !stored:
 			profile = true
-			others = append(others, foreign{line, apiVersion, kind})
+			others = append(others, foreign{versionAt, kindAt, apiVersion, kind})
 		case ours:
-			l.fail(name, line, "kind %q is not a package kind", kind)
+			l.fail(name, kindAt, "kind %q is not a package kind", kind)
 		default:
-			others = append(others, foreign{line, apiVersion, kind})
+			others = append(others, foreign{versionAt, kindAt, apiVersion, kind})
 		}
 	}
 	if !packageFile {
@@ -268,10 +270,10 @@ func (l *loader) read(name string, data []byte, stored bool) {
 	}
 	for _, o := range others {
 		if o.apiVersion == oam.SupportedAPIVersion {
-			l.fail(name, o.line, "kind %q is not a package kind", o.kind)
+			l.fail(name, o.kindAt, "kind %q is not a package kind", o.kind)
 			continue
 		}
-		l.fail(name, o.line, "apiVersion %q is not the package API group: a file of package documents holds nothing else", o.apiVersion)
+		l.fail(name, o.versionAt, "apiVersion %q is not the package API group: a file of package documents holds nothing else", o.apiVersion)
 	}
 }
 
@@ -380,7 +382,7 @@ func (l *loader) addDocument(name string, data []byte, index int, node *yaml.Nod
 		if annotations := field(metadata, "annotations"); annotations != nil && field(annotations, pathAnnotation) != nil {
 			v := field(annotations, pathAnnotation)
 			if p := v.Value; v.ShortTag() != "!!str" || !insidePackage(p) {
-				l.fail(name, line, "metadata.annotations: %s %q is outside the package", pathAnnotation, p)
+				l.fail(name, v.Line, "metadata.annotations: %s %q is outside the package", pathAnnotation, p)
 			}
 		}
 	}
@@ -396,7 +398,7 @@ func (l *loader) addDocument(name string, data []byte, index int, node *yaml.Nod
 		}
 	}
 	if documentName == "" || strings.ContainsFunc(documentName, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
-		l.fail(name, line, "metadata.name is required and is a string that holds no space")
+		l.fail(name, cmp.Or(lineOfField(node.Content[0], "metadata.name"), line), "metadata.name is required and is a string that holds no space")
 		return
 	}
 	l.documents = append(l.documents, packageDocument{kind: kind, name: documentName, path: name, line: line, node: node})
@@ -593,7 +595,7 @@ func (l *loader) checkExamples(pkg *Package, src packageSource) {
 			check(lineAt(src.node, "spec", "examples", name, "values", i), fmt.Sprintf("%s.values[%d]", at, i), values)
 		}
 		if example.Profile == "" {
-			l.fail(src.path, lineAt(src.node, "spec", "examples", name), "%s.profile: is required", at)
+			l.fail(src.path, lineOfField(src.node.Content[0], "spec.examples."+name+".profile"), "%s.profile: is required", at)
 			continue
 		}
 		check(lineAt(src.node, "spec", "examples", name, "profile"), at+".profile", example.Profile)
