@@ -260,14 +260,18 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 			want:  []string{`package.yaml: line %d: package q.example.org: spec.components[0]: spec.components entry "web": `, "mutually exclusive"},
 			verbs: []string{"build"}},
 		// A null where the last key is still to find could hold it as well as the
-		// dotted key beside it, so neither has the line.
+		// dotted key beside it, so the dotted key has not the line: the refusal of
+		// a name has that of the document's first key.
 		{name: "a null beside a dotted key of the same path", file: site,
 			old: "metadata:\n  name: site.example.org\n  version: v1\n", changed: "metadata: null\nmetadata.name: site.example.org\n",
-			want: []string{site + ": metadata.name is required"}, noLine: true},
+			want: []string{site + ": line 3: metadata.name is required"}},
+		// The two examples read the same path for demo's profile, so that refusal
+		// has no line.
 		{name: "a null example beside one with a dot in its name", file: "package.yaml",
 			old:     "  components:\n",
-			changed: "  examples:\n    demo: null\n    demo.profile:\n      name: shop\n  components:\n",
-			want:    []string{"package.yaml: spec.examples.demo.profile: "}, noLine: true},
+			changed: "  examples:\n    demo: null\n    demo.profile: # here\n      name: shop\n  components:\n",
+			want: []string{"package.yaml: line %d: spec.examples.demo.profile.profile: is required",
+				"package.yaml: spec.examples.demo.profile: is required"}},
 		{name: "a trait property of a wrong type", file: "package.yaml",
 			old: placeEntry, changed: placeTraits +
 				"        - type: scaler@v1\n          properties:\n            maxReplicas: many # here\n",
