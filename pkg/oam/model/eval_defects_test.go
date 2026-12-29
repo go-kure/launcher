@@ -231,7 +231,7 @@ func TestWalkerReadsMapsWithNonStringKeys(t *testing.T) {
 		m := propsModel(t, map[string]any{
 			"p": map[any]any{1: "literal", "q": "${inputs.nope}"},
 		})
-		wantCompileRefusal(t, m, propsBase+"p.q", "undeclared reference")
+		wantCompileRefusal(t, m, propsBase+"p.q", "is no input of this document")
 	})
 	t.Run("a template in a key is refused", func(t *testing.T) {
 		m := propsModel(t, map[string]any{
@@ -251,7 +251,7 @@ func TestWalkerReadsMapsWithNonStringKeys(t *testing.T) {
 		m := propsModel(t, map[string]any{
 			"p": []any{map[any]any{true: "${inputs.nope}"}},
 		})
-		wantCompileRefusal(t, m, propsBase+"p[0].true", "undeclared reference")
+		wantCompileRefusal(t, m, propsBase+"p[0].true", "is no input of this document")
 	})
 }
 

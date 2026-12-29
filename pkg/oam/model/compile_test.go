@@ -100,9 +100,9 @@ func wantRefusal(t *testing.T, m *Model, path, cause string) {
 // helper drops that echo. Without the first half the helper would fix nothing, and
 // without the second a cause could still match the echo.
 func TestDiagnosticTextDropsTheSourceEcho(t *testing.T) {
-	_, err := compileModel(oneValue(t, "${inputs.nope + dyn(1)}"))
+	_, err := compileModel(oneValue(t, "${nope + dyn(1)}"))
 	if err == nil {
-		t.Fatal("test bug: an undeclared input compiled")
+		t.Fatal("test bug: an undeclared name compiled")
 	}
 	if !strings.Contains(err.Error(), "dyn(1)") {
 		t.Fatalf("premise failed: the error does not echo the expression: %q", err)
@@ -167,7 +167,7 @@ func TestCompileRefusals(t *testing.T) {
 	}{
 		{"unknown function", func(t *testing.T) *Model { return oneValue(t, "${inputs.image.frobnicate()}") }, "spec.locals[0].expr", "frobnicate"},
 		{"wrong operand types", func(t *testing.T) *Model { return oneValue(t, "${inputs.replicas + 'x'}") }, "spec.locals[0].expr", "no matching overload"},
-		{"unknown input", func(t *testing.T) *Model { return oneValue(t, "${inputs.nope}") }, "spec.locals[0].expr", "undeclared reference"},
+		{"unknown input", func(t *testing.T) *Model { return oneValue(t, "${inputs.nope}") }, "spec.locals[0].expr", "is no input of this document"},
 		{"parts are not in scope in 2a", func(t *testing.T) *Model { return oneValue(t, "${components.app}") }, "spec.locals[0].expr", "undeclared reference"},
 		{"self has name and application only", func(t *testing.T) *Model { return oneValue(t, "${self.version}") }, "spec.locals[0].expr", "undeclared reference"},
 		{"syntax error", func(t *testing.T) *Model { return oneValue(t, "${1 +}") }, "spec.locals[0].expr", "Syntax error"},

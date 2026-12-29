@@ -141,7 +141,7 @@ func TestTemplateRefusals(t *testing.T) {
 		{"a list in text", "x${inputs.tags}", "not allowed in text"},
 		{"a map in text", "x${inputs.labels}", "not allowed in text"},
 		{"a dyn value in text", "x${inputs.config.items}", "not allowed in text"},
-		{"an unknown input", "x${inputs.nope}", "undeclared reference"},
+		{"an unknown input", "x${inputs.nope}", "is no input of this document"},
 		{"a wrong type", "x${inputs.image + 1}", "no matching overload"},
 	}
 	for _, tc := range rows {
@@ -189,7 +189,7 @@ func TestSitePaths(t *testing.T) {
 			if got != "ok-nginx" {
 				t.Errorf("site %s gave %#v, want ok-nginx", tc.path, got)
 			}
-			wantCompileRefusal(t, build(t, bad, tc.set), tc.path, "undeclared reference")
+			wantCompileRefusal(t, build(t, bad, tc.set), tc.path, "is no input of this document")
 		})
 	}
 	t.Run("an unknown site is an error", func(t *testing.T) {
@@ -254,36 +254,36 @@ func TestCompileFirstFailureOrder(t *testing.T) {
 		m := evalBase(t)
 		m.Spec.Components[0].Name = bad
 		m.Spec.Components[0].Properties = map[string]any{"a": bad}
-		wantCompileRefusal(t, m, "spec.components[0].name", "undeclared reference")
+		wantCompileRefusal(t, m, "spec.components[0].name", "is no input of this document")
 	})
 	t.Run("a bad when comes before a bad property", func(t *testing.T) {
 		m := evalBase(t)
 		m.Spec.Components[0].When = "${inputs.nope}"
 		m.Spec.Components[0].Properties = map[string]any{"a": bad}
-		wantCompileRefusal(t, m, "spec.components[0].when", "undeclared reference")
+		wantCompileRefusal(t, m, "spec.components[0].when", "is no input of this document")
 	})
 	t.Run("property keys are read in sorted order", func(t *testing.T) {
 		m := evalBase(t)
 		m.Spec.Components[0].Properties = map[string]any{"b": bad, "a": bad}
-		wantCompileRefusal(t, m, "spec.components[0].properties.a", "undeclared reference")
+		wantCompileRefusal(t, m, "spec.components[0].properties.a", "is no input of this document")
 	})
 	t.Run("a bad property comes before a bad trait", func(t *testing.T) {
 		m := evalBase(t)
 		m.Spec.Components[0].Properties = map[string]any{"a": bad}
 		m.Spec.Components[0].Traits = []ComponentTrait{{Type: "expose.launcher.gokure.dev@v1", Properties: map[string]any{"a": bad}}}
-		wantCompileRefusal(t, m, "spec.components[0].properties.a", "undeclared reference")
+		wantCompileRefusal(t, m, "spec.components[0].properties.a", "is no input of this document")
 	})
 	t.Run("a bad trait comes before a bad annotation", func(t *testing.T) {
 		m := evalBase(t)
 		m.Spec.Components[0].Traits = []ComponentTrait{{Type: "expose.launcher.gokure.dev@v1", Properties: map[string]any{"a": bad}}}
 		m.Spec.Components[0].Annotations = map[string]string{"a": bad}
-		wantCompileRefusal(t, m, "spec.components[0].traits[0].properties.a", "undeclared reference")
+		wantCompileRefusal(t, m, "spec.components[0].traits[0].properties.a", "is no input of this document")
 	})
 	t.Run("a bad value comes before a bad part", func(t *testing.T) {
 		m := evalBase(t)
 		m.Spec.Locals = []Local{{Name: "v", Expr: bad}}
 		m.Spec.Components[0].Name = bad
-		wantCompileRefusal(t, m, "spec.locals[0].expr", "undeclared reference")
+		wantCompileRefusal(t, m, "spec.locals[0].expr", "is no input of this document")
 	})
 }
 
