@@ -48,6 +48,10 @@ func TestResolve_KeepsAnIntegerAboveInt64(t *testing.T) {
 				if set.KindLookup, err = DefaultKindLookup(); err != nil {
 					t.Fatal(err)
 				}
+				gvk := documents.Documents[0].Resource.GroupVersionKind()
+				if _, typed := set.KindLookup.LookupKind(gvk); typed != (k.name == "known kind") {
+					t.Fatalf("the lookup knows %s: %v", gvk, typed)
+				}
 				out := filepath.Join(t.TempDir(), "out.yaml")
 				if err := set.WriteToFile(out); err != nil {
 					t.Fatal(err)

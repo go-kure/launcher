@@ -41,8 +41,9 @@ decodes. A caller that reads a document of its own uses `DecodeAuthored`,
 `NewAuthoredDecoder` or `ReadAuthored`.
 
 A `!!binary` value that is not UTF-8 text is refused by these readers, `ReadAuthored` included,
-with its path and line and without the value (go-kure/launcher#2131); one written where another type
-belongs gets the type error of any value there. Give bytes in base64 under a
+with its path and line and without the value (go-kure/launcher#2131). A reader that decodes into a
+typed value gives one written where another type belongs the type error of any value there. Give
+bytes in base64 under a
 `secret`'s `data` or a `configmap`'s `binaryData`; a `secret`'s `stringData` holds text. A
 `!!binary` value that is UTF-8 text stays allowed. An `Application` built in Go is not checked.
 

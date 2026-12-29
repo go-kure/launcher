@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/go-kure/launcher/pkg/errors"
 )
 
 // The tests below pin go-kure/launcher#2131: a strategic merge patch goes through JSON,
@@ -26,6 +28,31 @@ var notTextPlacements = []struct {
 	}, "a text", "spec.extra[0].value"},
 	{"key", func() map[string]any { return map[string]any{"\xff": "a"} }, "a key", `spec."\xff"`},
 	{"under an empty key", func() map[string]any { return map[string]any{"": map[string]any{"k": "\xff"}} }, "a text", `spec."".k`},
+}
+
+// The structure check does not enter a map[any]any, so the walk for text is the one that
+// meets such a depth. It must not pass what it does not read.
+func TestStrategicMergePatch_RefusesTextItCannotReachThroughAMapOfAnyKeys(t *testing.T) {
+	deep := any("\xff")
+	for range maxDepth + 1 {
+		deep = []any{deep}
+	}
+	for _, apiVersion := range []string{"example.dev/v1", "v1"} {
+		kind := "Widget"
+		var lookup KindLookup
+		if apiVersion == "v1" {
+			var err error
+			if lookup, err = DefaultKindLookup(); err != nil {
+				t.Fatal(err)
+			}
+			kind = "ConfigMap"
+		}
+		resource := nonFiniteResource(apiVersion, kind, map[string]any{})
+		err := ApplyStrategicMergePatch(resource, map[string]any{"data": map[any]any{"k": deep}}, lookup)
+		if !errors.Is(err, errTooDeep) {
+			t.Errorf("%s: error %v is not errTooDeep", kind, err)
+		}
+	}
 }
 
 // yaml.v3 gives a mapping with a !!binary key the type map[any]any, which only a patch
