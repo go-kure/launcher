@@ -571,8 +571,10 @@ by name, the first eight where there are more.
 
 `Compile` returns the first failure, which wraps `ErrInvalid` and names the site. A failure at a site is a
 `*model.FieldError`, whose `Path` is the site. A failure to evaluate a site of a compiled `Package` is one
-too. A failure inside a model that the package uses has the path of the package's entry, never a path of the
-model. A report of several failed checks has no `*model.FieldError`. The order is the
+too. A failure that the expansion meets inside a component model has the path of the package's entry, never a
+path of the model. A check of the package that fails to evaluate gives a `*model.FieldError` with the path of its `expr`, or,
+in a report of several checks, with an empty `Path`; a report of checks that only do not hold is none. The
+order is the
 locals, the checks, then for each entry of `spec.components`: `when`, `forEach.in`, `name`, the properties (keys sorted at every
 level), for each trait its `when` and then its properties, and the annotations. The scope of a site is the inputs, `self`, the
 earlier locals, the earlier entries that have no `forEach` (`components.<id>`; one with a `when` only where its `when` holds) and, for `name`, the properties, the traits and the annotations of a `forEach`

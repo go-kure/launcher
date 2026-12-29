@@ -78,6 +78,9 @@ func (c *Compiled) runChecks(sc Scope, localErr error) error {
 	if c.pkg != nil {
 		refused.component = ""
 	}
+	// broken tells whether the report holds an expression that failed to evaluate,
+	// and at is the path of the last check's that did.
+	broken, at := localErr != nil, ""
 	for i, check := range c.checks {
 		path := "spec.checks[" + strconv.Itoa(i) + "]"
 		val, _, err := c.Eval(path+".expr", sc)
@@ -90,13 +93,14 @@ func (c *Compiled) runChecks(sc Scope, localErr error) error {
 				refused.add(localErr)
 			}
 			refused.add(err)
-			return refused
+			return c.atPath("", refused)
 		}
 		if err != nil && localErr != nil {
 			continue
 		}
 		line := check.Message + " (" + path + ")"
 		if err != nil {
+			broken, at = true, path+".expr"
 			line += ": " + strings.TrimPrefix(err.Error(), "model: ")
 			refused.causes = append(refused.causes, pathless(err))
 		} else if ok, _ := val.(bool); ok {
@@ -113,7 +117,15 @@ func (c *Compiled) runChecks(sc Scope, localErr error) error {
 	if localErr != nil {
 		refused.add(localErr)
 	}
-	return refused
+	// Checks that do not hold refuse the values, and stand in no file. A failed
+	// expression does: on its own site, or in the file alone among other lines.
+	if !broken {
+		return refused
+	}
+	if len(refused.lines) > 1 {
+		at = ""
+	}
+	return c.atPath(at, refused)
 }
 
 // failedCheck is the checkError in err, naming the component the application wrote, or nil

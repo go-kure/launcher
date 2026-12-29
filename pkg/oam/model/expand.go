@@ -500,7 +500,11 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 		}
 		name, err := componentName(comp.Name)
 		if err != nil {
-			return c.atPath(base, errors.Wrapf(err, "model: %s: spec.components entry %q", base, p.ID))
+			at := base
+			if p.Name != "" {
+				at += ".name"
+			}
+			return c.atPath(at, errors.Wrapf(err, "model: %s: spec.components entry %q", base, p.ID))
 		}
 		comp.Name = name
 		return nil
@@ -607,7 +611,7 @@ func (c *Compiled) buildComponent(base string, mc Component, sc Scope, beforeTra
 		}
 		s, ok := name.(string)
 		if !ok {
-			return comp, errors.Errorf("%w: %s.name: must give a string, got %T", ErrInvalid, base, name)
+			return comp, c.atPath(base+".name", errors.Errorf("%w: %s.name: must give a string, got %T", ErrInvalid, base, name))
 		}
 		comp.Name = s
 	}

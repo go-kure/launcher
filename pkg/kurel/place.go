@@ -99,6 +99,7 @@ func (b builtFrom) placed(err error) error {
 	}
 	entry := b.pkg.Spec.Components[i]
 	at, field := indexed("spec.components", i), ""
+	props := entry.Properties
 	if pe != nil {
 		field = pe.Field
 	}
@@ -117,15 +118,17 @@ func (b builtFrom) placed(err error) error {
 		if j < 0 {
 			return b.pkg.at("", err)
 		}
-		at = indexed(at+".traits", j)
+		at, props = indexed(at+".traits", j), entry.Traits[j].Properties
 		// namedPeers can rewrite a list of this trait, so that an element of it has
-		// no certain place; the list's key has.
-		if b.isNetworkPolicy(entry.Traits[j].Type) {
+		// no certain place; the list's key has. A key that holds a bracket itself
+		// is no element.
+		if _, key := props[field]; !key && b.isNetworkPolicy(entry.Traits[j].Type) {
 			field, _, _ = strings.Cut(field, "[")
 		}
 	}
+	// Where no properties are written, what holds them has the line.
 	at += ".properties"
-	if field != "" {
+	if field != "" && len(props) > 0 {
 		at += "." + field
 	}
 	return b.pkg.at(at, err)

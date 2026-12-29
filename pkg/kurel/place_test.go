@@ -291,8 +291,31 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 			old: "  components:\n",
 			changed: "  checks:\n    - expr: \"${ false }\"\n      message: first\n" +
 				"    - expr: \"${ inputs.image.reff == '' }\"\n      message: second\n  components:\n",
-			want:  []string{"package q.example.org: first", "no such key"},
+			want:  []string{"package.yaml: package q.example.org: first", "no such key"},
 			verbs: []string{"build"}, noLine: true},
+		{name: "one check that fails to evaluate", file: "package.yaml",
+			old: "  components:\n",
+			changed: "  checks:\n    - expr: \"${ inputs.image.reff == '' }\" # here\n" +
+				"      message: first\n  components:\n",
+			want:  []string{"package.yaml: line %d: package q.example.org: first", "no such key"},
+			verbs: []string{"build"}},
+		{name: "a written name that no component can have", file: "package.yaml",
+			old: "    - id: web\n", changed: "    - id: web\n      name: BAD_NAME # here\n",
+			want:  []string{"package.yaml: line %d: ", "not a valid DNS-1123 subdomain"},
+			verbs: []string{"build"}},
+		{name: "a name expression that gives no text", file: "package.yaml",
+			old: "    - id: web\n", changed: "    - id: web\n      name: \"${ {'a': 1, 'b': 'x'}['a'] }\" # here\n",
+			want:  []string{"package.yaml: line %d: ", "spec.components[0].name: must give a string"},
+			verbs: []string{"build"}},
+		{name: "a trait with no properties misses one", file: "package.yaml",
+			old: placeEntry, changed: placeTraits + "        - type: security-context@v1 # here\n",
+			want:  []string{`package.yaml: line %d: validating package`, `psaLevel`},
+			verbs: []string{"build"}, property: true},
+		{name: "a rule key that holds a bracket", file: "package.yaml",
+			old: placeEntry, changed: placeTraits +
+				"        - type: networkpolicy@v1\n          properties:\n            ingress: []\n            \"ingress[0]\": 1 # here\n",
+			want:  []string{`package.yaml: line %d: validating package`, `ingress[0]`},
+			verbs: []string{"build"}, property: true},
 		// The model's own path is spec.components[0] too: the line is that of the
 		// package's entry.
 		{name: "a failure inside a model", file: site,

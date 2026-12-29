@@ -328,9 +328,11 @@ See [Parsing and type identity](/site/content/api-reference/oam/parsing-and-type
 
 ### Where a refused type stands
 
-The refusal of the type of a component or of a trait is a `*TypeReferenceError` (`errors.As`): `Component` is
-the index in `spec.components`, and `Trait` the index of the trait on it, or -1 for the component's own type.
-Its text and what it matches are those of the refusal it holds. The refusal of a policy's type is none.
+Where the type reference of a component or of a trait of an `Application` does not resolve, the refusal is a
+`*TypeReferenceError` (`errors.As`): `Component` is the index in `spec.components`, and `Trait` the index of
+the trait on it, or -1 for the component's own type. Its text and what it matches are those of the refusal it
+holds. A plain name with no `@version` that no declared identity answers to is not refused there, and its later
+refusal is none; neither is that of a policy's type.
 
 ## Transform & extension
 
