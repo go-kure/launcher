@@ -43,7 +43,16 @@ func (e *checkError) Unwrap() []error { return e.causes }
 // add appends the line of err itself, and keeps err as a cause.
 func (e *checkError) add(err error) {
 	e.lines = append(e.lines, strings.TrimPrefix(err.Error(), "model: "))
-	e.causes = append(e.causes, err)
+	e.causes = append(e.causes, pathless(err))
+}
+
+// pathless is err without the path atPath put on it. A report of several
+// failures stands on no one line, and errors.As walks into its causes.
+func pathless(err error) error {
+	if fe, ok := err.(*FieldError); ok { //nolint:errorlint // only the outermost is atPath's
+		return fe.Err
+	}
+	return err
 }
 
 // isBuildLimit reports whether err is a limit of the build, which ends the run.
@@ -89,7 +98,7 @@ func (c *Compiled) runChecks(sc Scope, localErr error) error {
 		line := check.Message + " (" + path + ")"
 		if err != nil {
 			line += ": " + strings.TrimPrefix(err.Error(), "model: ")
-			refused.causes = append(refused.causes, err)
+			refused.causes = append(refused.causes, pathless(err))
 		} else if ok, _ := val.(bool); ok {
 			if sc.decided != nil {
 				sc.decided.Checks = append(sc.decided.Checks, PassedCheck{Path: path, Message: check.Message})

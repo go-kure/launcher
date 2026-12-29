@@ -55,6 +55,19 @@ spec:
   outputs: {}
 `
 
+// The component entry of placePackage, and the same as a webservice.
+const (
+	placeEntry = `type: site.example.org@v1
+      properties:
+        image: "${ inputs.image.ref }"
+`
+	placeService = `type: webservice@v1
+      properties:
+        image: "${ inputs.image.ref }"
+`
+	placeTraits = placeService + "      traits:\n"
+)
+
 // marked returns content with old replaced by changed, which holds one or more
 // "# here" marks, and each mark's line number.
 func marked(t *testing.T, content, old, changed string) (string, []int) {
@@ -84,7 +97,8 @@ func errorsByVerb(files map[string]string) map[string]error {
 		return map[string]error{"load": err}
 	}
 	_, validate := Inspect(ctx, pkg)
-	_, build := Build(ctx, BuildInput{Package: pkg, Name: "shop", Namespace: "shop"})
+	_, build := Build(ctx, BuildInput{Package: pkg, Name: "shop", Namespace: "shop",
+		Values: Values{Set: []string{"image=nginx:1.27"}}})
 	_, describe := Describe(ctx, DescribeInput{Package: pkg})
 	return map[string]error{"validate": validate, "build": build, "describe": describe}
 }
@@ -105,6 +119,8 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 		not string
 		// is is an error the refusal matches.
 		is error
+		// property says the refusal is an *oam.PropertyError.
+		property bool
 	}{
 		{name: "default of a wrong type in package.yaml", file: "package.yaml",
 			old: "      required: true\n", changed: "      default: nope # here\n",
@@ -189,6 +205,101 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 				"          - component: wbe # here\n            dependsOn: [web]\n  components:\n",
 			want:  []string{"package.yaml: line %d: package q.example.org: spec.policies[0].properties.rules[0].component: \"wbe\" is no id"},
 			verbs: []string{"build"}},
+		// What a build finds in a component after the expansion, and in an expression
+		// while it expands.
+		{name: "a misspelled component type", file: "package.yaml",
+			old: "type: site.example.org@v1\n", changed: "type: webservce@v1 # here\n",
+			want:  []string{`package.yaml: line %d: validating package q.example.org: component "shop-web": unknown type reference "webservce@v1"`},
+			verbs: []string{"build"}, is: oam.ErrTypeReferenceUnknown},
+		{name: "a misspelled component type after entries that move", file: "package.yaml",
+			old: "    - id: web\n      type: site.example.org@v1\n",
+			changed: "    - id: zz\n      type: webservice@v1\n      properties: {image: \"nginx:1\"}\n" +
+				"    - id: off\n      when: \"${ false }\"\n      type: webservice@v1\n      properties: {image: \"nginx:1\"}\n" +
+				"    - id: web\n      type: webservce@v1 # here\n",
+			want:  []string{`package.yaml: line %d: validating package q.example.org: component "shop-web": unknown type reference`},
+			verbs: []string{"build"}, is: oam.ErrTypeReferenceUnknown},
+		{name: "a misspelled trait type after a trait left out", file: "package.yaml",
+			old: placeEntry, changed: placeTraits +
+				"        - type: force-replace@v1\n          when: \"${ false }\"\n        - type: nosuch@v1 # here\n",
+			want:  []string{`package.yaml: line %d: validating package q.example.org: component "shop-web" trait[0]: unknown type reference`},
+			verbs: []string{"build"}, is: oam.ErrTypeReferenceUnknown},
+		{name: "a misspelled property", file: "package.yaml",
+			old: placeEntry, changed: placeService + "        prt: 8080 # here\n",
+			want:  []string{`package.yaml: line %d: validating package q.example.org: component "shop-web" (type "webservice"): properties: unsupported field "prt"`},
+			verbs: []string{"build"}, property: true},
+		// A webservice refuses these three itself, in a plain text, when the
+		// expansion asks it for its outputs: the line is that of its entry.
+		{name: "a property of a wrong type", file: "package.yaml",
+			old: placeEntry, changed: placeService + "        port: web\n",
+			want:  []string{`package.yaml: line 15: package q.example.org: spec.components[0]: spec.components entry "web": port:`},
+			verbs: []string{"build"}},
+		{name: "a property outside its allowed set", file: "package.yaml",
+			old: placeEntry, changed: placeService + "        imagePullPolicy: Sometimes\n",
+			want:  []string{`package.yaml: line 15: `, `imagePullPolicy: invalid value "Sometimes"`},
+			verbs: []string{"build"}},
+		{name: "a missing required property", file: "package.yaml",
+			old: placeEntry, changed: "type: webservice@v1\n      properties:\n        port: 8080\n",
+			want:  []string{`package.yaml: line 15: `, `required property 'image' missing`},
+			verbs: []string{"build"}},
+		{name: "a trait property of a wrong type", file: "package.yaml",
+			old: placeEntry, changed: placeTraits +
+				"        - type: scaler@v1\n          properties:\n            maxReplicas: many # here\n",
+			want:  []string{`package.yaml: line %d: validating package q.example.org: component "shop-web": trait "scaler": properties.maxReplicas:`},
+			verbs: []string{"build"}, property: true},
+		{name: "a property under a map an expression gives", file: "package.yaml",
+			old: placeEntry, changed: placeService + "        resources: \"${ {'limitz': 1} }\"\n",
+			want:  []string{`package.yaml: validating package`, `limitz`},
+			verbs: []string{"build"}, property: true, noLine: true},
+		{name: "a misspelled trait property after a trait left out", file: "package.yaml",
+			old: placeEntry, changed: placeTraits +
+				"        - type: scaler@v1\n          when: \"${ false }\"\n" +
+				"        - type: force-replace@v1\n          properties:\n            enabled: true # here\n",
+			want:  []string{`package.yaml: line %d: validating package q.example.org: component "shop-web": trait "force-replace": properties: unsupported field "enabled"`},
+			verbs: []string{"build"}, property: true},
+		{name: "two traits of one kind name no line", file: "package.yaml",
+			old: placeEntry, changed: placeTraits +
+				"        - type: force-replace@v1\n          when: \"${ false }\"\n" +
+				"        - type: force-replace@v1\n          properties:\n            enabled: true\n",
+			want:  []string{`package.yaml: validating package q.example.org: component "shop-web": trait "force-replace"`},
+			verbs: []string{"build"}, property: true, noLine: true},
+		// namedPeers can rewrite a peer list, so an element of a networkpolicy
+		// list has the line of the list's key.
+		{name: "a misspelled field of a rule", file: "package.yaml",
+			old: placeEntry, changed: placeTraits +
+				"        - type: networkpolicy@v1\n          properties:\n            ingress: # here\n              - ports: [{port: 80, proto: TCP}]\n",
+			want:  []string{`package.yaml: line %d: validating package`, `unsupported field "proto"`},
+			verbs: []string{"build"}, property: true},
+		{name: "a misspelled field of a rule whose peers were rewritten", file: "package.yaml",
+			old: placeEntry, changed: placeTraits +
+				"        - type: networkpolicy@v1\n          properties:\n            ingress: # here\n              - from: [{component: web}]\n                ports: [{port: 80, proto: TCP}]\n",
+			want:  []string{`package.yaml: line %d: validating package`, `unsupported field "proto"`},
+			verbs: []string{"build"}, property: true},
+		{name: "a part that an input does not have", file: "package.yaml",
+			old: `"${ inputs.image.ref }"`, changed: `"${ inputs.image.reff }" # here`,
+			want:  []string{"package.yaml: line %d: package q.example.org: evaluate spec.components[0].properties.image: no such key"},
+			verbs: []string{"build"}},
+		{name: "the same in a trait", file: "package.yaml",
+			old: placeEntry, changed: placeTraits +
+				"        - type: scaler@v1\n          properties:\n            replicas: \"${ inputs.image.reff }\" # here\n",
+			want:  []string{"package.yaml: line %d: package q.example.org: evaluate spec.components[0].traits[0].properties.replicas: no such key"},
+			verbs: []string{"build"}},
+		{name: "the same in a condition", file: "package.yaml",
+			old: "    - id: web\n", changed: "    - id: web\n      when: \"${ inputs.image.reff == '' }\" # here\n",
+			want:  []string{"package.yaml: line %d: package q.example.org: evaluate spec.components[0].when: no such key"},
+			verbs: []string{"build"}},
+		{name: "a report of checks names no line", file: "package.yaml",
+			old: "  components:\n",
+			changed: "  checks:\n    - expr: \"${ false }\"\n      message: first\n" +
+				"    - expr: \"${ inputs.image.reff == '' }\"\n      message: second\n  components:\n",
+			want:  []string{"package q.example.org: first", "no such key"},
+			verbs: []string{"build"}, noLine: true},
+		// The model's own path is spec.components[0] too: the line is that of the
+		// package's entry.
+		{name: "a failure inside a model", file: site,
+			old:     "        image: \"${ inputs.image }\"\n        port: 8080\n  outputs: {}\n",
+			changed: "        image: \"${ {'a': inputs.image}['b'] }\"\n        port: 8080\n  outputs:\n    main: \"${ components.web.name }\"\n",
+			want:    []string{`package.yaml: line 15: package q.example.org: spec.components[0]: spec.components entry "web":`, "no such key"},
+			verbs:   []string{"build"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -224,6 +335,10 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 				}
 				if c.is != nil && !errors.Is(err, c.is) {
 					t.Errorf("%s: the error does not match %v:\n%s", verb, c.is, text)
+				}
+				var pe *oam.PropertyError
+				if c.property && !errors.As(err, &pe) {
+					t.Errorf("%s: the error is no *oam.PropertyError:\n%s", verb, text)
 				}
 				if c.invalid && !errors.Is(err, model.ErrInvalid) {
 					t.Errorf("%s: the error does not match model.ErrInvalid:\n%s", verb, text)

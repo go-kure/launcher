@@ -544,14 +544,33 @@ func (ids *typeIdentities) resolve(app *Application, form typeForm) (*Applicatio
 	return out, nil
 }
 
+// TypeReferenceError is the refusal of the type of a component or of a trait,
+// with where it stands in the Application that was read. Its text and what it
+// wraps are Err's. Find one with errors.As.
+type TypeReferenceError struct {
+	// Component is the index of the component in spec.components.
+	Component int
+	// Trait is the index of the trait on it, -1 for the component's own type.
+	Trait int
+	Err   error
+}
+
+func (e *TypeReferenceError) Error() string { return e.Err.Error() }
+
+// Unwrap returns Err.
+func (e *TypeReferenceError) Unwrap() error { return e.Err }
+
 // refPrefixed names in err's text the element of app that ref refers to: the component, the
-// trait of a component, or the policy. A zero ref returns err as it is.
+// trait of a component, or the policy. A component's and a trait's refusal is a
+// *TypeReferenceError. A zero ref returns err as it is.
 func refPrefixed(app *Application, ref elemRef, err error) error {
 	switch ref.position {
 	case PositionComponent:
-		return errors.Errorf("component %q: %w", app.Spec.Components[ref.index].Name, err)
+		return &TypeReferenceError{Component: ref.index, Trait: -1,
+			Err: errors.Errorf("component %q: %w", app.Spec.Components[ref.index].Name, err)}
 	case PositionTrait:
-		return errors.Errorf("component %q trait[%d]: %w", app.Spec.Components[ref.index].Name, ref.trait, err)
+		return &TypeReferenceError{Component: ref.index, Trait: ref.trait,
+			Err: errors.Errorf("component %q trait[%d]: %w", app.Spec.Components[ref.index].Name, ref.trait, err)}
 	case PositionPolicy:
 		return errors.Errorf("policy %q: %w", app.Spec.Policies[ref.index].Name, err)
 	case PositionDocument, "":

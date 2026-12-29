@@ -68,7 +68,7 @@ func Render(t *oam.Transformer, in RenderInput) (*RenderResult, error) {
 	}
 	t.SetWarningHandler(warn)
 
-	apps, _, err := runPipeline(t, in.Application, fmt.Sprintf("application file %q", in.ApplicationSource), in.Profile.Spec, oam.TransformContext{
+	apps, _, err := runPipeline(t, in.Application, fmt.Sprintf("application file %q", in.ApplicationSource), nil, in.Profile.Spec, oam.TransformContext{
 		ClusterID:   in.ClusterID,
 		Namespace:   in.Namespace,
 		Domain:      kurelDomain,

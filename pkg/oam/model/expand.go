@@ -487,7 +487,7 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 		}
 		outs, err := query(comp, naming)
 		if err != nil {
-			return nil, errors.Wrapf(err, "model: %s: spec.components entry %q", base, p.ID)
+			return nil, c.atPath(base, errors.Wrapf(err, "model: %s: spec.components entry %q", base, p.ID))
 		}
 		return outs, nil
 	}
@@ -500,7 +500,7 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 		}
 		name, err := componentName(comp.Name)
 		if err != nil {
-			return errors.Wrapf(err, "model: %s: spec.components entry %q", base, p.ID)
+			return c.atPath(base, errors.Wrapf(err, "model: %s: spec.components entry %q", base, p.ID))
 		}
 		comp.Name = name
 		return nil

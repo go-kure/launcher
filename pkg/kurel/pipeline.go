@@ -11,10 +11,11 @@ import (
 
 // runPipeline is what Render and Build share: the authored-property check, the
 // transform and the generation of app for profile. subject names the document in
-// the check's refusal. It sets ctx's classes, metrics, target version and
-// feature gates from profile, and its policy where profile states one; every
-// other setting is the caller's.
-func runPipeline(t *oam.Transformer, app *oam.Application, subject string, profile oam.ClusterProfileSpec, ctx oam.TransformContext) ([]oam.GeneratedApplication, *oam.PolicyResult, error) {
+// the check's refusal, and place, where it is not nil, says where in the
+// caller's file that refusal stands. It sets ctx's classes, metrics, target
+// version and feature gates from profile, and its policy where profile states
+// one; every other setting is the caller's.
+func runPipeline(t *oam.Transformer, app *oam.Application, subject string, place func(error) error, profile oam.ClusterProfileSpec, ctx oam.TransformContext) ([]oam.GeneratedApplication, *oam.PolicyResult, error) {
 	// Strictness stops at the envelope without this: ParseWithExtraTypes decodes with
 	// KnownFields(true), but every Properties field is map[string]any, so a component
 	// or trait property no handler declares was accepted and silently dropped
@@ -39,7 +40,11 @@ func runPipeline(t *oam.Transformer, app *oam.Application, subject string, profi
 	// it does not strip or normalize authored properties itself (go-kure/launcher#1282).
 	validated, err := t.ValidateAuthoredPropertiesForTargetWithGates(app, target, profile.FeatureGates)
 	if err != nil {
-		return nil, nil, errors.Wrapf(err, "validating %s", subject)
+		err = errors.Wrapf(err, "validating %s", subject)
+		if place != nil {
+			err = place(err)
+		}
+		return nil, nil, err
 	}
 
 	ctx.Classes = profile.Classes

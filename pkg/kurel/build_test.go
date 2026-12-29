@@ -43,7 +43,7 @@ func TestRunPipeline_PackageBuildSendsNoRequest(t *testing.T) {
 	run := func(packageBuild bool) int32 {
 		before := connections.Load()
 		ctx := oam.TransformContext{Domain: kurelDomain, Policy: &internalHostsPolicy{hosts: []string{host}}, PackageBuild: packageBuild}
-		if _, _, err := runPipeline(NewBuiltinTransformer(), app, "the application", oam.ClusterProfileSpec{}, ctx); err == nil {
+		if _, _, err := runPipeline(NewBuiltinTransformer(), app, "the application", nil, oam.ClusterProfileSpec{}, ctx); err == nil {
 			t.Fatal("the server answers 404: the build cannot succeed")
 		}
 		return connections.Load() - before
