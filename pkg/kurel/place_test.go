@@ -254,6 +254,12 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 			old: placeEntry, changed: placeService + "        env: \"${ [{'name': 1}] }\"\n",
 			want:  []string{`package.yaml: package q.example.org: `, `properties.env[0].name: expected string`},
 			verbs: []string{"build"}, property: true, noLine: true},
+		{name: "a port from an input", file: "package.yaml",
+			old: "  components:\n    - id: web\n      " + placeEntry,
+			changed: "    host:\n      type: string\n      default: hunter2\n  components:\n    - id: web\n      " +
+				placeService + "        port: \"${ inputs.host }\" # here\n",
+			want:  []string{`package.yaml: line %d: `, `properties.port: expected integer, got string`},
+			verbs: []string{"build"}, property: true, not: "hunter2"},
 		{name: "a refusal only the component knows", file: "package.yaml",
 			old: "- id: web\n      " + placeEntry, changed: "- id: web # here\n      " + placeService +
 				"        env:\n          - {name: A, value: x, valueFrom: {fieldRef: {fieldPath: metadata.name}}}\n",

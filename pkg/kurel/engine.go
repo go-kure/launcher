@@ -70,10 +70,11 @@ const unreadInput = "no expression of the package reads this input"
 //
 // A failed expression prints no value of an input and no content of a data file.
 // Not held to that are the refusals of the output query of a component without
-// forEach, by its kind or by its property schema, or of a name, label or
-// annotation, which can quote what a property holds, and a refusal of a read of
-// an output, which can list the declared output keys, and those can hold a
-// volume name (go-kure/launcher#2131).
+// forEach, by its kind or of a name, label or annotation, which can quote what a
+// property holds, its property schema's refusal of a value outside an allowed
+// set or a whole number outside the range, which writes the value, and a refusal
+// of a read of an output, which can list the declared output keys, and those can
+// hold a volume name (go-kure/launcher#2131).
 func Expand(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespace string, values Values, profile ProfileSource) (*Expansion, error) {
 	got, err := expandPackage(ctx, t, pkg, name, namespace, values, profile)
 	if err != nil {

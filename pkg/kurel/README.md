@@ -334,8 +334,9 @@ A warning fails nothing and quotes no value.
 A failed expression prints no value of an input and no content of a data file. Some refusals are not held to
 that (go-kure/launcher#2131). Asking a component without `forEach` for its outputs can fail in words that quote
 what a property holds: its kind's own refusal, or that of an invalid `objectName`, label or annotation, or of a
-generated name for a component whose type is a model. And a refusal of a read of an output can list the output keys
-that the component declares, which can hold a volume name.
+generated name for a component whose type is a model, or the schema check's refusal of a value outside an allowed
+set or a whole number outside the range. And a refusal of a read of an output can list the output keys that the
+component declares, which can hold a volume name.
 
 A package gives at most 50 components (`model.MaxComponents`), and at least one. A component whose type is a
 model is lowered later, by `Transform`, under that build's own limits. `Expand` has no limit over the whole
