@@ -273,11 +273,13 @@ func (doc *YAMLDocument) ApplyPatchesToDocument(patches []PatchOp) error {
 // mergeBack merges the patched node into the document. The document is written from the patched
 // resource as it stands, and so loses its comments, in two cases: the merge reports an error, or the
 // merged text does not load to the data of the patched resource (an alias key whose anchor now sits
-// after it, or reads another declaration of one anchor name, after a list is reordered, or a value
-// written under an authored merge key, which the next load would merge into its mapping).
+// after it, or reads another declaration of one anchor name, after a list is reordered, a value
+// written under an authored merge key, which the next load would merge into its mapping, or a
+// deleted key that a merge key still brings in).
 // The merge changes the patched node (it gives its keys and items the authored text and comments), so
 // the fallback is a second parse of the same bytes, made before the merge: it holds nothing of the
-// document, and it loads.
+// document. Where those bytes do not load either (a key that is not UTF-8 beside a text key of the
+// same bytes), mergeBack returns the loader's error.
 func (doc *YAMLDocument) mergeBack(patchedYAML []byte, patched *yaml.Node, touched [][]string) error {
 	var fallback yaml.Node
 	if err := yaml.Unmarshal(patchedYAML, &fallback); err != nil {
@@ -286,61 +288,42 @@ func (doc *YAMLDocument) mergeBack(patchedYAML []byte, patched *yaml.Node, touch
 	keepAuthoredTimestampStyle(doc.Node, patched, touched)
 	keepAuthoredTimestampStyle(doc.Node, &fallback, touched)
 	if err := mergeYAMLNodes(doc.Node, patched); err != nil || !keepsTheData(doc.Node, patchedYAML) {
+		if _, err := LoadResourcesWithStructure(bytes.NewReader(patchedYAML)); err != nil {
+			return errors.Wrap(err, "the patched resource cannot be written as YAML that loads")
+		}
 		doc.Node = &fallback
 	}
 	return nil
 }
 
 // keepsTheData reports whether the document node, written out, loads again to the data of the
-// patched resource (patchedYAML is that resource, written). A document with no alias, no anchor, no
-// merge key and no two keys that read alike cannot load to other data or fail to load, so it is not
-// written out: the check costs a write and a load of the whole document.
+// patched resource (patchedYAML is that resource, written). Some data does not survive a write and a
+// load (an integer past 64 bits reads as a float, which is written another way), so where the texts
+// differ, patchedYAML is loaded too and the two readings are compared.
 func keepsTheData(node *yaml.Node, patchedYAML []byte) bool {
-	if !mayReadOtherwise(node) {
-		return true
-	}
 	out, err := yaml.Marshal(node)
 	if err != nil {
 		return false
 	}
-	set, err := LoadResourcesWithStructure(bytes.NewReader(out))
-	if err != nil || len(set.Documents) != 1 {
+	got, ok := writtenAgain(out)
+	if !ok {
 		return false
 	}
-	again, err := marshalResource(set.Documents[0].Resource.Object)
-	return err == nil && bytes.Equal(again, patchedYAML)
-}
-
-// mayReadOtherwise reports whether a node holds an alias, an anchor, a merge key, or a mapping with
-// two keys that read alike: the things a merge of authored key text can turn into another reading or
-// into text that does not load.
-func mayReadOtherwise(n *yaml.Node) bool {
-	if n.Kind == yaml.AliasNode || n.Anchor != "" {
+	if bytes.Equal(got, patchedYAML) {
 		return true
 	}
-	if n.Kind == yaml.MappingNode {
-		seen := make(map[string]bool, len(n.Content)/2)
-		for i := 0; i < len(n.Content)-1; i += 2 {
-			if isMergeKey(n.Content[i]) {
-				return true
-			}
-			if !isScalarKey(n.Content[i]) {
-				continue
-			}
-			// The decoder refuses two keys of one authored text, and the loader two of one reading.
-			read, raw := "r:"+keyText(n.Content[i]), "w:"+resolveAlias(n.Content[i]).Value
-			if seen[read] || seen[raw] {
-				return true
-			}
-			seen[read], seen[raw] = true, true
-		}
+	want, ok := writtenAgain(patchedYAML)
+	return ok && bytes.Equal(got, want)
+}
+
+// writtenAgain loads a text of one document and writes its resource.
+func writtenAgain(text []byte) ([]byte, bool) {
+	set, err := LoadResourcesWithStructure(bytes.NewReader(text))
+	if err != nil || len(set.Documents) != 1 {
+		return nil, false
 	}
-	for _, c := range n.Content {
-		if mayReadOtherwise(c) {
-			return true
-		}
-	}
-	return false
+	again, err := marshalResource(set.Documents[0].Resource.Object)
+	return again, err == nil
 }
 
 // ApplyStrategicPatchesToDocument applies strategic merge patches to a YAML
@@ -476,6 +459,21 @@ func mergeMappingNodesAt(original, patched *yaml.Node, root bool) error {
 		patchedMap[key] = value
 		patchedKeys[key] = patched.Content[i]
 	}
+
+	// A pair whose key the patched mapping does not hold was deleted, and goes with its comments. A
+	// merge key names sources and is no entry. A key that does not decode into a string (a null key,
+	// which the loader does not read from the root) is not judged: the load check of mergeBack
+	// decides about it.
+	kept := make([]*yaml.Node, 0, len(original.Content))
+	for i := 0; i+1 < len(original.Content); i += 2 {
+		key := original.Content[i]
+		_, read := decodeText(key)
+		if _, held := patchedKeys[pairKey(key)]; read && !held && !isMergeKey(key) {
+			continue
+		}
+		kept = append(kept, key, original.Content[i+1])
+	}
+	original.Content = kept
 
 	// Update existing keys in original
 	for i := 0; i < len(original.Content); i += 2 {
