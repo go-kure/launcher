@@ -329,12 +329,12 @@ var errTooDeep = errors.New("the document is nested too deeply or contains itsel
 // normalization reads them, the resource first. Each is first checked for structure
 // with normalizeNil, the check the normalization makes: an input that nests deeper
 // than maxDepth, or contains itself, ends the whole check with no finding, so that the
-// normalization that follows reports that error first, as it did before, and the walk
-// below never meets a cycle. The walk goes through chains of map[string]any and []any,
-// in sorted key order, so the path does not depend on the order a map is read; the
-// path is spelled as the ResolveTOMLPath field path is (keys joined by a dot, a list
-// index as [n]). Any other container type is left to encoding/json, as normalizeNil
-// leaves it.
+// normalization that follows reports that error first, as it did before. The walk below
+// goes through chains of map[string]any, map[any]any and []any, in sorted key order;
+// the path is spelled as the ResolveTOMLPath field path is (keys joined by a dot, a
+// list index as [n]). normalizeNil does not enter a map[any]any, so an input that is
+// too deep through one is refused by the walk itself, as errTooDeep. Any other
+// container type is left to encoding/json.
 func refuseNotJSON(resource, patch map[string]any) error {
 	for _, in := range []struct {
 		where string
@@ -346,6 +346,9 @@ func refuseNotJSON(resource, patch map[string]any) error {
 			return nil
 		}
 		if path, what, found := findNotJSON(m, "", 0); found {
+			if what == unread {
+				return errTooDeep
+			}
 			return errors.Errorf("%s holds %s at %s, and a strategic merge patch goes through JSON, %s", in.where, what.holds, path, what.because)
 		}
 	}
@@ -362,14 +365,15 @@ func nonFinite(f float64) notJSON {
 // encoding/json writes U+FFFD for each byte that is not UTF-8, with no error.
 var notText = notJSON{"a text that is not UTF-8", "which would replace its bytes"}
 
+// unread is what findNotJSON finds below maxDepth: a part it did not read cannot pass.
+var unread = notJSON{}
+
 // findNotJSON returns the path of the first NaN, infinity, or string or key that is
-// not UTF-8 in v, and whether there is one. Such a key is quoted in the path. It reads
-// a value that normalizeNil accepted, so no chain of []any and map[string]any in it
-// is deeper than maxDepth or contains itself; the depth test only keeps the walk
-// bounded.
+// not UTF-8 in v, and whether there is one. Such a key is quoted in the path. Where v
+// nests deeper than maxDepth it finds unread.
 func findNotJSON(v any, path string, depth int) (string, notJSON, bool) {
 	if depth > maxDepth {
-		return "", notJSON{}, false
+		return path, unread, true
 	}
 	switch t := v.(type) {
 	case float64:
