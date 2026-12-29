@@ -260,6 +260,23 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 				placeService + "        port: \"${ inputs.host }\" # here\n",
 			want:  []string{`package.yaml: line %d: `, `properties.port: expected integer, got string`},
 			verbs: []string{"build"}, property: true, not: "hunter2"},
+		// A label key with dots is not read through the expression beside it.
+		{name: "a label beside one with text around a hole", file: "package.yaml",
+			old: placeEntry, changed: placeService + "        topologySpreadConstraints:\n" +
+				"          - maxSkew: 1\n            topologyKey: kubernetes.io/hostname\n            whenUnsatisfiable: ScheduleAnyway\n" +
+				"            labelSelector:\n              matchLabels:\n" +
+				"                app: \"v-${ 'demo' }\"\n                app.kubernetes.io/name: true # here\n",
+			want:  []string{`package.yaml: line %d: `, `matchLabels.app.kubernetes.io/name: expected string`},
+			verbs: []string{"build"}, property: true},
+		{name: "a label beside one an input gives", file: "package.yaml",
+			old: "  components:\n    - id: web\n      " + placeEntry,
+			changed: "    name:\n      type: string\n      default: demo\n  components:\n    - id: web\n      " +
+				placeService + "        topologySpreadConstraints:\n" +
+				"          - maxSkew: 1\n            topologyKey: kubernetes.io/hostname\n            whenUnsatisfiable: ScheduleAnyway\n" +
+				"            labelSelector:\n              matchLabels:\n" +
+				"                app: \"${ inputs.name }\"\n                app.kubernetes.io/name: true # here\n",
+			want:  []string{`package.yaml: line %d: `, `matchLabels.app.kubernetes.io/name: expected string`},
+			verbs: []string{"build"}, property: true},
 		{name: "a refusal only the component knows", file: "package.yaml",
 			old: "- id: web\n      " + placeEntry, changed: "- id: web # here\n      " + placeService +
 				"        env:\n          - {name: A, value: x, valueFrom: {fieldRef: {fieldPath: metadata.name}}}\n",
