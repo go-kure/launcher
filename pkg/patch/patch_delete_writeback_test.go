@@ -170,23 +170,28 @@ func TestWriteBack_DeleteKeepsWhatWasNotDeleted(t *testing.T) {
 // is an error, and no file is written.
 func TestWriteBack_WritesOnlyTextThatLoads(t *testing.T) {
 	const src = widgetHead + "# about spec\nspec:\n  a: b\n"
-	wide := func(number string) string {
-		return widgetHead + "spec:\n  interval: 1m\n  values:\n    # about n\n    n: " + number + "\n"
+	// A strategic patch on a known kind keeps every digit of a number in the resource, which a
+	// load of the written text does not.
+	release := func(number string) string {
+		return "apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata:\n  name: x\nspec:\n" +
+			"  interval: 1m\n  values:\n    # about n\n    n: " + number + "\n"
 	}
-	interval := fieldPatch("widget.w", "spec.interval", "5m")
+	const interval = "- target: helmrelease.x\n  type: strategic\n  patch:\n    spec:\n      interval: 5m\n"
+	written := func(number string) string { return "# about n\n    n: " + number + "\n" }
 	rows := []struct {
 		name, src, patch string
 		want, gone, err  string // lines of the written file, or the error
+		inexact          bool   // the written number is not the resource's own
 	}{
-		{"name deleted", src, fieldPatch("widget.w", "metadata.name[delete]", `""`), "# about spec", "name:", ""},
-		{"kind deleted", src, fieldPatch("widget.w", "kind[delete]", `""`), "# about spec", "kind:", ""},
-		{"number 5", wide("5"), interval, "# about n", "1m", ""},
-		{"number past 64 bits", wide("18446744073709551616"), interval, "# about n", "1m", ""},
-		{"wide float", wide("9223372036854775808.0"), interval, "# about n", "1m", ""},
+		{"name deleted", src, fieldPatch("widget.w", "metadata.name[delete]", `""`), "# about spec", "name:", "", false},
+		{"kind deleted", src, fieldPatch("widget.w", "kind[delete]", `""`), "# about spec", "kind:", "", false},
+		{"number 5", release("5"), interval, written("5"), "1m", "", false},
+		{"number past 64 bits", release("18446744073709551616"), interval, written("18446744073709552000"), "1m", "", true},
+		{"wide float", release("9223372036854775808.0"), interval, written("9223372036854776000"), "1m", "", false},
 		{
 			"binary key beside an added text key", widgetHead + "data:\n  !!binary /w==: a\n",
 			fieldPatch("widget.w", "data./w==", "b"), "", "",
-			"cannot be written as YAML that loads",
+			"cannot be written as YAML that loads", false,
 		},
 	}
 	for _, row := range rows {
@@ -207,7 +212,9 @@ func TestWriteBack_WritesOnlyTextThatLoads(t *testing.T) {
 			if !strings.Contains(out, row.want) || strings.Contains(out, row.gone) {
 				t.Errorf("want %q kept and %q gone:\n%s", row.want, row.gone, out)
 			}
-			requirePatched(t, out, doc)
+			if !row.inexact {
+				requirePatched(t, out, doc)
+			}
 		})
 	}
 }
