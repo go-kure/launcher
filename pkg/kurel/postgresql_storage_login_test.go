@@ -78,7 +78,7 @@ func TestPostgresqlStorageClassRefusals(t *testing.T) {
 	}{
 		{name: "wrong case", props: ", storage: {class: Fast}", want: []string{"storage.class", `"Fast"`, `"fast"`}},
 		{name: "unknown", props: ", storage: {class: gold}", want: []string{"storage.class", "unknown class alias", "bulk"}},
-		{name: "empty", props: `, storage: {class: ""}`, want: []string{"storage.class", "unknown class alias"}},
+		{name: "empty", props: `, storage: {class: ""}`, want: []string{"storage.class", `unknown class alias ""`}},
 		{name: "a real class name", props: ", storage: {class: local-nvme}", want: []string{"unknown class alias", "fast"}},
 		{name: "not a string", props: ", storage: {class: 3}", want: []string{"storage.class"}},
 		{name: "unknown key", props: ", storage: {size: 5Gi}", want: []string{"storage", "size"}},

@@ -73,9 +73,15 @@ func CheckClassAlias(schema PropertySchema, value any, path string) (string, err
 			return "", propertyErrorf(PropertyErrorType, path, "unknown class alias %q: write %q", written, a)
 		}
 	}
+	// The text does not write the alias: it may be the value of an input
+	// (go-kure/launcher#2131). An empty string holds nothing, so it is named.
+	refused := "unknown class alias"
+	if written == "" {
+		refused = `unknown class alias ""`
+	}
 	return "", propertyErrorf(PropertyErrorType, path,
-		"unknown class alias: write one of %s; the Cluster Profile's classes say which class serves it",
-		strings.Join(aliases, ", "))
+		"%s: write one of %s; the Cluster Profile's classes say which class serves it",
+		refused, strings.Join(aliases, ", "))
 }
 
 // ClassSchemaAliases returns the aliases a property of type class accepts, or
