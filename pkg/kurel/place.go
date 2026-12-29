@@ -329,18 +329,23 @@ func lineOfField(doc *yaml.Node, path string) int {
 				return
 			}
 			walk(n.Content[i], n.Content[i].Line, tail)
-		case yaml.ScalarNode:
-			// A null holds a last key as an empty map does: it is one reading, so
-			// that a dotted key beside it does not take the line alone. What an
-			// expression gives is not written: it is a reading with no line.
-			if name, ok := strings.CutPrefix(rest, "."); ok && n.Tag == "!!null" && !strings.ContainsAny(name, ".[") {
+		case yaml.ScalarNode, yaml.AliasNode:
+			// A value that is not followed still counts as a reading, so that a
+			// dotted key beside it does not take the line alone: where one last key
+			// or an index is left. With more left, as below "app" for the label
+			// "app.kubernetes.io/name", the dotted key is what is written.
+			name, ok := strings.CutPrefix(rest, ".")
+			last := ok && !strings.ContainsAny(name, ".[")
+			switch {
+			case last && n.Tag == "!!null":
+				// A null holds a last key as an empty map does.
 				found[line] = true
-			} else if strings.Contains(n.Value, "${") {
+			case !last && !strings.HasPrefix(rest, "["):
+			case n.Kind == yaml.AliasNode || strings.HasPrefix(n.Value, "${") && strings.HasSuffix(n.Value, "}"):
+				// What one hole or an alias gives is not written: no line. Text
+				// around a hole is a string.
 				found[0] = true
 			}
-		case yaml.AliasNode:
-			// An alias is not followed: it too is a reading with no line.
-			found[0] = true
 		case yaml.DocumentNode:
 			// A path goes no further here.
 		}
