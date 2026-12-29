@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	jsonpatch "github.com/evanphx/json-patch/v5"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -79,9 +80,10 @@ func ApplyStrategicMergePatch(
 // normalized copies of the resource map and the patch. On error the resource is
 // left untouched.
 func applyTypedSMP(resource *unstructured.Unstructured, patch map[string]any, typedObj any) error {
-	// Both inputs go through JSON, which has no NaN and no infinity: name the number
-	// before the marshal fails without a path.
-	if err := refuseNonFinite(resource.Object, patch); err != nil {
+	// Both inputs go through JSON. It has no NaN and no infinity, so name the number
+	// before the marshal fails without a path; and it replaces bytes that are not
+	// UTF-8 without failing at all, so refuse such a text here.
+	if err := refuseNotJSON(resource.Object, patch); err != nil {
 		return err
 	}
 	// Merge two inputs of the same types. The merge compares list merge keys by
@@ -317,11 +319,12 @@ func hasNilContainer(v any, depth int) (bool, error) {
 
 var errTooDeep = errors.New("the document is nested too deeply or contains itself")
 
-// refuseNonFinite returns an error that names the first NaN or infinity in the
-// resource or the patch, as "<where> holds the non-finite number <number> at <path>"
-// with where "the resource" or "the patch", or nil when neither holds one. The
-// strategic merge goes through JSON, which cannot carry such a number, so the merge
-// could not keep it and refuses it. The inputs are read in the order the
+// refuseNotJSON returns an error that names the first value in the resource or the
+// patch that JSON cannot carry: a NaN or an infinity, or a string or a key that is
+// not UTF-8. It reads "<where> holds <what> at <path>", with where "the resource" or
+// "the patch", and names no text of a value; nil when neither holds one. The
+// strategic merge goes through JSON, so the merge could not keep such a value and
+// refuses it. The inputs are read in the order the
 // normalization reads them, the resource first. Each is first checked for structure
 // with normalizeNil, the check the normalization makes: an input that nests deeper
 // than maxDepth, or contains itself, ends the whole check with no finding, so that the
@@ -331,7 +334,7 @@ var errTooDeep = errors.New("the document is nested too deeply or contains itsel
 // path is spelled as the ResolveTOMLPath field path is (keys joined by a dot, a list
 // index as [n]). Any other container type is left to encoding/json, as normalizeNil
 // leaves it.
-func refuseNonFinite(resource, patch map[string]any) error {
+func refuseNotJSON(resource, patch map[string]any) error {
 	for _, in := range []struct {
 		where string
 		m     map[string]any
@@ -341,48 +344,70 @@ func refuseNonFinite(resource, patch map[string]any) error {
 			//nolint:nilerr // a structure error is not ours to report: the normalization that follows reports it first
 			return nil
 		}
-		if path, number, found := findNonFinite(m, "", 0); found {
-			return errors.Errorf("%s holds the non-finite number %s at %s, and a strategic merge patch goes through JSON, which has no NaN or Inf", in.where, number, path)
+		if path, what, found := findNotJSON(m, "", 0); found {
+			return errors.Errorf("%s holds %s at %s, and a strategic merge patch goes through JSON, %s", in.where, what.holds, path, what.because)
 		}
 	}
 	return nil
 }
 
-// findNonFinite returns the path and the text (NaN, +Inf or -Inf) of the first
-// non-finite float in v, and whether there is one. It reads a value that
-// normalizeNil accepted, so no chain of []any and map[string]any in it is deeper than
-// maxDepth or contains itself; the depth test only keeps the walk bounded.
-func findNonFinite(v any, path string, depth int) (string, string, bool) {
+// notJSON is a value that JSON cannot carry, as the refusal words it.
+type notJSON struct{ holds, because string }
+
+func nonFinite(f float64) notJSON {
+	return notJSON{"the non-finite number " + strconv.FormatFloat(f, 'g', -1, 64), "which has no NaN or Inf"}
+}
+
+// encoding/json writes U+FFFD for each byte that is not UTF-8, with no error.
+var notText = notJSON{"a text that is not UTF-8", "which would replace its bytes"}
+
+// findNotJSON returns the path of the first NaN, infinity, or string or key that is
+// not UTF-8 in v, and whether there is one. Such a key is quoted in the path. It reads
+// a value that normalizeNil accepted, so no chain of []any and map[string]any in it
+// is deeper than maxDepth or contains itself; the depth test only keeps the walk
+// bounded.
+func findNotJSON(v any, path string, depth int) (string, notJSON, bool) {
 	if depth > maxDepth {
-		return "", "", false
+		return "", notJSON{}, false
 	}
 	switch t := v.(type) {
 	case float64:
 		if math.IsNaN(t) || math.IsInf(t, 0) {
-			return path, strconv.FormatFloat(t, 'g', -1, 64), true
+			return path, nonFinite(t), true
 		}
 	case float32:
 		if f := float64(t); math.IsNaN(f) || math.IsInf(f, 0) {
-			return path, strconv.FormatFloat(f, 'g', -1, 64), true
+			return path, nonFinite(f), true
+		}
+	case string:
+		if !utf8.ValidString(t) {
+			return path, notText, true
 		}
 	case map[string]any:
 		for _, k := range slices.Sorted(maps.Keys(t)) {
-			at := k
-			if path != "" {
-				at = path + "." + k
+			name := k
+			if !utf8.ValidString(k) {
+				name = strconv.Quote(k)
 			}
-			if p, n, found := findNonFinite(t[k], at, depth+1); found {
-				return p, n, true
+			at := name
+			if path != "" {
+				at = path + "." + name
+			}
+			if name != k {
+				return at, notJSON{"a key that is not UTF-8", notText.because}, true
+			}
+			if p, w, found := findNotJSON(t[k], at, depth+1); found {
+				return p, w, true
 			}
 		}
 	case []any:
 		for i, e := range t {
-			if p, n, found := findNonFinite(e, path+"["+strconv.Itoa(i)+"]", depth+1); found {
-				return p, n, true
+			if p, w, found := findNotJSON(e, path+"["+strconv.Itoa(i)+"]", depth+1); found {
+				return p, w, true
 			}
 		}
 	}
-	return "", "", false
+	return "", notJSON{}, false
 }
 
 // emptied returns a copy of v in which a nil []any or nil map[string]any, at any
@@ -420,9 +445,10 @@ func emptied(v any, depth int) (any, error) {
 // applyJSONMergePatch applies RFC 7386 JSON merge patch as a fallback for
 // CRDs that lack Go struct tags.
 func applyJSONMergePatch(resource *unstructured.Unstructured, patch map[string]any) error {
-	// Both inputs go through JSON, which has no NaN and no infinity: name the number
-	// before the marshal fails without a path.
-	if err := refuseNonFinite(resource.Object, patch); err != nil {
+	// Both inputs go through JSON. It has no NaN and no infinity, so name the number
+	// before the marshal fails without a path; and it replaces bytes that are not
+	// UTF-8 without failing at all, so refuse such a text here.
+	if err := refuseNotJSON(resource.Object, patch); err != nil {
 		return err
 	}
 	// A nil slice or map in the resource is an empty one, as on a known kind

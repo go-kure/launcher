@@ -1,7 +1,9 @@
 package patch
 
 import (
+	"encoding/json"
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -538,6 +540,12 @@ func convertChecked(value any, collision *error) any {
 		return int64(v)
 	case int64:
 		return v
+	case uint64:
+		// yaml.v3 gives an integer above int64 this type, which DeepCopy refuses
+		if v <= math.MaxInt64 {
+			return int64(v)
+		}
+		return json.Number(strconv.FormatUint(v, 10))
 	case float32:
 		return float64(v)
 	case float64:
