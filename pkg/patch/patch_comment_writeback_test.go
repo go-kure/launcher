@@ -66,6 +66,9 @@ func TestWriteBack_KeepsACommentWithItsEntry(t *testing.T) {
 		{"key and value", "  a: # one\n    x # two\n", "spec.a", "w", "  # one\n  a: w # two\n"},
 		{"in a keyed item", keyed, "spec.a", "w", strings.Replace(keyed, "{p: q} # o\n      z: end\n  a: x", "# o\n        p: q\n      z: end\n  a: w", 1)},
 		{"in a flow mapping", "  a: {c: x, # note\n    d: e}\n", "spec.a.c", "{k: v}", "  a: {c: {k: v}, d: e}\n"},
+		{"block value under two comments", "  a: # one\n    x # two\n", "spec.a", "{k: v}", "  # one\n  a: # two\n    k: v\n"},
+		{"in a flow list", "  c: [{name: one, o: {p: q}, # note\n    z: end}]\n  a: x\n", "spec.a", "w", "  c: [{name: one, o: {p: q} # note\n, z: end}]\n  a: w\n"},
+		{"above a value in a flow mapping", "  a: {c:\n      # keep\n      x, d: e}\n", "spec.a.c", "{k: v}", "  a: {c: {\n      # keep\n      k: v}, d: e}\n"},
 		{"beside a deleted null key", "  a:\n    ~: old\n    k: v # note\n", "spec.a.<nil>[delete]", `""`, "  a:\n    k: v # note\n"},
 	}
 	for _, row := range rows {
