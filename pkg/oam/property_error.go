@@ -87,6 +87,10 @@ func propertyErrorf(kind PropertyErrorKind, path, format string, args ...any) *P
 	return &PropertyError{Kind: kind, at: path, msg: path + ": " + fmt.Sprintf(format, args...)}
 }
 
+// At is the path the text of the refusal starts with: the path the caller gave the
+// validation, or a place below it. A key the refusal names below that path is not in it.
+func (e *PropertyError) At() string { return e.at }
+
 // describeWanted records on err, where it refuses a value, what schema takes. The
 // innermost schema records first and is kept.
 func describeWanted(err error, schema PropertySchema) {

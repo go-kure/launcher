@@ -1,6 +1,7 @@
 package model
 
 import (
+	stderrors "errors"
 	"reflect"
 	"strconv"
 	"strings"
@@ -94,5 +95,10 @@ func unprefixed(err error, prefix string) error {
 	if err == nil {
 		return nil
 	}
-	return errors.New(strings.TrimPrefix(err.Error(), prefix))
+	trimmed := errors.New(strings.TrimPrefix(err.Error(), prefix))
+	var fe *FieldError
+	if stderrors.As(err, &fe) {
+		return &FieldError{Path: fe.Path, Line: fe.Line, Err: trimmed}
+	}
+	return trimmed
 }

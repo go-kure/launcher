@@ -1,9 +1,12 @@
 package model
 
 import (
+	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 
 	"cel.dev/cel-go/cel"
 	celast "cel.dev/cel-go/common/ast"
@@ -184,6 +187,9 @@ func checkHole(env *cel.Env, path, inner string, forms *formScope, declared map[
 	}
 	checked, iss := env.Check(parsed)
 	if iss != nil && iss.Err() != nil {
+		if msg := unknownInput(parsed, declared); msg != "" {
+			return nil, nil, invalid(path, "%s", msg)
+		}
 		return nil, nil, invalid(path, "%s", iss.Err())
 	}
 	if selectsFromOptional(checked.NativeRep()) {
@@ -204,6 +210,44 @@ func checkHole(env *cel.Env, path, inner string, forms *formScope, declared map[
 		}
 	}
 	return checked, checked.OutputType(), nil
+}
+
+// maxNamedInputs is how many inputs a refusal of an unknown one lists.
+const maxNamedInputs = 8
+
+// unknownInput says which `inputs.<name>` of parsed names no input, and which inputs
+// there are. It is "" where parsed reads no such name. CEL says of one only that
+// `inputs` is undeclared, because every input is one variable with a dotted name.
+func unknownInput(parsed *cel.Ast, declared map[string]*cel.Type) string {
+	unknown := ""
+	celast.PreOrderVisit(parsed.NativeRep().Expr(), celast.NewExprVisitor(func(e celast.Expr) {
+		if unknown != "" || e.Kind() != celast.SelectKind {
+			return
+		}
+		operand, name := e.AsSelect().Operand(), e.AsSelect().FieldName()
+		if operand.Kind() == celast.IdentKind && operand.AsIdent() == "inputs" && declared["inputs."+name] == nil {
+			unknown = name
+		}
+	}))
+	if unknown == "" {
+		return ""
+	}
+	var names []string
+	for _, variable := range slices.Sorted(maps.Keys(declared)) {
+		// `inputs.<feature>.enabled` is the switch of an input, not an input.
+		if name, ok := strings.CutPrefix(variable, "inputs."); ok && !strings.Contains(name, ".") {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return fmt.Sprintf("%q is no input of this document, which declares none", unknown)
+	}
+	more := ""
+	if len(names) > maxNamedInputs {
+		more = fmt.Sprintf(" and %d more", len(names)-maxNamedInputs)
+		names = names[:maxNamedInputs]
+	}
+	return fmt.Sprintf("%q is no input of this document: the inputs are %s%s", unknown, strings.Join(names, ", "), more)
 }
 
 // holdsOptional reports whether a value of type t is or holds an optional value.

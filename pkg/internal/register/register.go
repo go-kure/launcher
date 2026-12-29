@@ -9,7 +9,6 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/definition"
 	"github.com/go-kure/launcher/pkg/oam/model"
@@ -30,6 +29,29 @@ type Definition struct {
 	Name    string
 	Handler *definition.Handler
 }
+
+// DocumentError is a refusal of one document. A caller that knows where the document
+// stands reads it with errors.As and words the refusal its own way.
+type DocumentError struct {
+	// What is the word for the document, such as "model file", or "".
+	What string
+	// Name is the name the caller gave the document.
+	Name string
+	// Note stands after the name, in parentheses of its own, or is "".
+	Note string
+	Err  error
+}
+
+func (e *DocumentError) Error() string {
+	name := strconv.Quote(e.Name)
+	if e.What != "" {
+		name = e.What + " " + name
+	}
+	return name + e.Note + ": " + e.Err.Error()
+}
+
+// Unwrap gives Err, so errors.Is and errors.As match what they match.
+func (e *DocumentError) Unwrap() error { return e.Err }
 
 // Models registers on t the component models and traits of docs
 // (go-kure/launcher#1570, go-kure/launcher#1923). A document is a `kind: Trait`
@@ -59,7 +81,7 @@ func Models(t *oam.Transformer, ships *shipped.Set, what string, docs []Document
 		if documentKind(doc.Data) == model.TraitKind {
 			tr, err := model.LoadTrait(doc.Data)
 			if err != nil {
-				return errors.Wrapf(err, "%s %q", what, doc.Name)
+				return &DocumentError{What: what, Name: doc.Name, Err: err}
 			}
 			traits[i] = tr
 			// A trait is identity-only: its canonical identity is the one name it answers to.
@@ -71,7 +93,7 @@ func Models(t *oam.Transformer, ships *shipped.Set, what string, docs []Document
 		} else {
 			m, err := model.Load(doc.Data)
 			if err != nil {
-				return errors.Wrapf(err, "%s %q", what, doc.Name)
+				return &DocumentError{What: what, Name: doc.Name, Err: err}
 			}
 			models[i] = m
 			// An entry of spec.components names a type as name@version, the name qualified or
@@ -102,20 +124,20 @@ func Models(t *oam.Transformer, ships *shipped.Set, what string, docs []Document
 		if tr := traits[i]; tr != nil {
 			// A trait answers to its identity alone, so there is no short name to clash.
 			if err := ships.Clash("", tr.Identity()); err != nil {
-				return errors.Wrapf(err, "%s %q", what, name)
+				return &DocumentError{What: what, Name: name, Err: err}
 			}
 			if err := registry.RegisterTrait(tr); err != nil {
-				return errors.Wrapf(err, "%s %q", what, name)
+				return &DocumentError{What: what, Name: name, Err: err}
 			}
 			continue
 		}
 		m := models[i]
 		// The short name too: a model answers to it, and it would take a shipped type's place.
 		if err := ships.Clash(m.Identity().ShortName(), m.Identity()); err != nil {
-			return errors.Wrapf(err, "%s %q", what, name)
+			return &DocumentError{What: what, Name: name, Err: err}
 		}
 		if err := registry.Register(m); err != nil {
-			return errors.Wrapf(err, "%s %q", what, name)
+			return &DocumentError{What: what, Name: name, Err: err}
 		}
 	}
 	return nil
@@ -155,7 +177,7 @@ func Definitions(t *oam.Transformer, ships *shipped.Set, what string, defs []Def
 	for _, i := range order {
 		name, h := defs[i].Name, defs[i].Handler
 		if err := ships.Clash(h.TypeName(), h.Identity()); err != nil {
-			return errors.Wrapf(err, "%q", name)
+			return &DocumentError{Name: name, Err: err}
 		}
 		if err := definition.Register(t, h); err != nil {
 			// Name the definitions whose type name this identity answers to, as a fact and not
@@ -168,9 +190,10 @@ func Definitions(t *oam.Transformer, ships *shipped.Set, what string, defs []Def
 				}
 			}
 			if len(others) > 0 {
-				return errors.Wrapf(err, "%q (its identity also answers to the type name of %s)", name, strings.Join(others, ", "))
+				note := " (its identity also answers to the type name of " + strings.Join(others, ", ") + ")"
+				return &DocumentError{Name: name, Note: note, Err: err}
 			}
-			return errors.Wrapf(err, "%q", name)
+			return &DocumentError{Name: name, Err: err}
 		}
 		for _, text := range h.Hints() {
 			hint(h.TypeName(), text)

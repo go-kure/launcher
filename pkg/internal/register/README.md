@@ -2,7 +2,8 @@
 
 Package `register` (internal to `pkg`) puts the component types and traits that a set
 of documents declares on a transformer. The caller reads the documents and names each;
-an error quotes that name.
+an error quotes that name. A refusal of one document is a `*DocumentError` with the name,
+so a caller that knows where the document stands can word it its own way.
 
 - `Models(t, ships, what, docs)` takes `kind: Model` and `kind: Trait` documents and
   registers each after the documents its components, their traits and its carrier

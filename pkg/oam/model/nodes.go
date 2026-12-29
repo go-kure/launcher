@@ -84,7 +84,7 @@ func refuseNullElements(n *yaml.Node, t reflect.Type, path string) error {
 		for i, c := range n.Content {
 			p := path + "[" + strconv.Itoa(i) + "]"
 			if !keepsNull && c.Kind == yaml.ScalarNode && c.ShortTag() == "!!null" {
-				return invalid(p, "line %d: is null, want a value", c.Line)
+				return invalidAt(p, c.Line, "is null, want a value")
 			}
 			if err := refuseNullElements(c, t.Elem(), p); err != nil {
 				return err
@@ -163,7 +163,7 @@ func refuseDuplicateStringKeys(n *yaml.Node, path string) error {
 			continue
 		}
 		if first, ok := seen[name]; ok {
-			return invalid(path, "line %d: duplicate mapping key %s, which decodes to %q (same as %s on line %d)", k.Line, k.Value, name, first.Value, first.Line)
+			return invalidAt(path, k.Line, "duplicate mapping key %s, which decodes to %q (same as %s on line %d)", k.Value, name, first.Value, first.Line)
 		}
 		seen[name] = k
 	}
@@ -200,7 +200,7 @@ func refuseDuplicateKeys(n *yaml.Node, path string) error {
 				continue
 			}
 			if first, ok := seen[v]; ok {
-				return invalid(path, "line %d: duplicate mapping key %s (same as %s on line %d)", k.Line, k.Value, first.Value, first.Line)
+				return invalidAt(path, k.Line, "duplicate mapping key %s (same as %s on line %d)", k.Value, first.Value, first.Line)
 			}
 			seen[v] = k
 		}

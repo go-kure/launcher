@@ -566,7 +566,11 @@ which YAML gives for a key such as `1` or `true`, is read like any other map. Th
 the path segment, so the key `1` gives `.1`. The integer key `1` and the string key `"1"` give one
 path, so a map that holds both is refused.
 
-`Compile` returns the first failure, which wraps `ErrInvalid` and names the site. The order is the
+A read of `inputs.<name>` where `<name>` is no input is refused as that, and the refusal lists the inputs
+by name, the first eight where there are more.
+
+`Compile` returns the first failure, which wraps `ErrInvalid` and names the site. A failure at a site is a
+`*model.FieldError`, whose `Path` is the site. The order is the
 locals, the checks, then for each entry of `spec.components`: `when`, `forEach.in`, `name`, the properties (keys sorted at every
 level), for each trait its `when` and then its properties, and the annotations. The scope of a site is the inputs, `self`, the
 earlier locals, the earlier entries that have no `forEach` (`components.<id>`; one with a `when` only where its `when` holds) and, for `name`, the properties, the traits and the annotations of a `forEach`
@@ -1078,7 +1082,7 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Rule).ContractMetadata()` | The model's contract (`oam.ContractDescriber`): its identity as family and canonical version, level `composite`. |
 | `(*Rule).Outputs(comp, lctx)` | Answers the records of `spec.outputs` as forwarded outputs (`oam.OutputProvider`). |
 | `(*Rule).EndpointsNamed(comp, lctx)` | Answers the endpoints of the emitted components, in the order of `spec.components`, as the endpoints of the model component (`oam.NamedEndpointProvider`). |
-| `model.Load(data)` | Decodes one document and checks it. A failure of a decoded document wraps `model.ErrInvalid` and names the field, for example `spec.components[1].id`. A tagged key and two keys of one text wrap it too; another YAML failure, and an `apiVersion` or `kind` failure, does not. A YAML type error, such as a list where a string belongs, names the line of the field and not its path. An explicit tag that does not fit its value, such as `!!bool notabool`, names its line too, when one tagged value is at fault; with two or more, the error has no line. |
+| `model.Load(data)` | Decodes one document and checks it. A failure of a decoded document wraps `model.ErrInvalid` and names the field, for example `spec.components[1].id`. A tagged key and two keys of one text wrap it too; another YAML failure, and an `apiVersion` or `kind` failure, does not. A YAML type error, such as a list where a string belongs, names the line of the field and not its path. An explicit tag that does not fit its value, such as `!!bool notabool`, names its line too, when one tagged value is at fault; with two or more, the error has no line. A failure of the checks on a field is also a `*model.FieldError` (`errors.As`): `Path` is the field, and `Line` the line the text itself names, or 0. |
 | `model.LoadTrait(data)` | The same for a `kind: Trait` document (see "Trait document"): returns a `*model.Trait`, and wraps `model.ErrInvalid` for a failure of a decoded document as `Load` does. It registers nothing. |
 | `(*Registry).RegisterTrait(t)` | Compiles a trait, refuses it as "Trait lowering" says, then registers its rule as a trait lowering rule and declares its type identity-only. |
 | `(*Registry).TraitRule(key)` | Returns the trait rule registered under a `(*Trait).Key()`, or nil. |

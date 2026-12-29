@@ -206,7 +206,7 @@ var celReserved = map[string]bool{
 var scopeNames = map[string]bool{"inputs": true, "self": true, "locals": true, "components": true}
 
 func invalid(path, msg string, args ...any) error {
-	return errors.Errorf("%w: %s: %s", ErrInvalid, path, errors.Errorf(msg, args...))
+	return &FieldError{Path: path, Err: errors.Errorf("%w: %s: %s", ErrInvalid, path, errors.Errorf(msg, args...))}
 }
 
 func checkIdent(path, name string) error {
@@ -364,7 +364,7 @@ func checkDefaults(path string, s oam.PropertySchema, left *int) error {
 			return err
 		}
 		if err := oam.ValidateInputDefault(s, s.Default, path+".default"); err != nil {
-			return errors.Errorf("%w: %s", ErrInvalid, err.Error())
+			return refused(path+".default", err)
 		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(s.Properties)) {
@@ -397,7 +397,7 @@ func expandDefault(path string, s oam.PropertySchema, v any, left *int) error {
 	// held to its aliases here and not only where the value is used.
 	if s.Type == oam.PropertyTypeClass {
 		if _, err := oam.CheckClassAlias(s, v, path); err != nil {
-			return errors.Errorf("%w: %s", ErrInvalid, err.Error())
+			return refused(path, err)
 		}
 		return nil
 	}
@@ -469,7 +469,7 @@ func validateExclusive(groups []oam.ExclusiveGroup, inputs map[string]oam.Proper
 	}
 	node := oam.PropertySchema{Type: oam.PropertyTypeObject, Properties: inputs, Exclusive: groups}
 	if err := oam.CheckSchemaNodeGroups(node, "spec.exclusive"); err != nil {
-		return errors.Errorf("%w: %s", ErrInvalid, err.Error())
+		return refused("spec.exclusive", err)
 	}
 	return nil
 }
@@ -481,7 +481,7 @@ func validateExclusive(groups []oam.ExclusiveGroup, inputs map[string]oam.Proper
 // walked by validateSchema itself, where CheckSchemaNodeGroups holds their rules.
 func validateNonProperty(path string, s oam.PropertySchema) error {
 	if err := oam.CheckSchemaNodeNotProperty(s, path); err != nil {
-		return errors.Errorf("%w: %s", ErrInvalid, err.Error())
+		return refused(path, err)
 	}
 	return validateSchema(path, s)
 }
@@ -567,7 +567,7 @@ func validateSchema(path string, s oam.PropertySchema) error {
 	// The key groups of this node follow the rules of pkg/oam, which checks one
 	// node and leaves the walk to this function. Its error names the path it is given.
 	if err := oam.CheckSchemaNodeGroups(s, path); err != nil {
-		return errors.Errorf("%w: %s", ErrInvalid, err.Error())
+		return refused(path, err)
 	}
 	// A value schema types the keys an object leaves open, so it needs an object.
 	if s.AdditionalPropertiesSchema != nil && s.Type != oam.PropertyTypeObject {
@@ -603,7 +603,7 @@ func validateSchema(path string, s oam.PropertySchema) error {
 			err = oam.CheckClassAliases(s, v, at)
 		}
 		if err != nil {
-			return errors.Errorf("%w: %s", ErrInvalid, err.Error())
+			return refused(at, err)
 		}
 	}
 	return nil
