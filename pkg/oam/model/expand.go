@@ -487,6 +487,14 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 		}
 		outs, err := query(comp, naming)
 		if err != nil {
+			if c.pkg != nil && sc.stopped() == nil {
+				if at, checked := checkedProperties(tr, comp, err); checked != nil {
+					if len(p.Properties) == 0 {
+						at = ""
+					}
+					return nil, c.atPath(base+".properties"+at, checked)
+				}
+			}
 			return nil, c.atPath(base, errors.Wrapf(err, "model: %s: spec.components entry %q", base, p.ID))
 		}
 		return outs, nil
@@ -567,6 +575,33 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 		gaveNone()
 	}
 	return comps, nil
+}
+
+// refusedProperty is the property check's refusal of a component whose output query
+// failed: its text is the check's, and errors.Is and errors.As find both errors.
+type refusedProperty struct{ checked, asked error }
+
+func (e *refusedProperty) Error() string   { return e.checked.Error() }
+func (e *refusedProperty) Unwrap() []error { return []error{e.checked, e.asked} }
+
+// checkedProperties holds comp, without its traits, to its property schema after its
+// output query failed with asked. A component words its own refusal in plain text, which
+// names no field; where the check refuses a property too, checkedProperties returns that
+// refusal and its path below the properties, so the caller can name its line. Else the
+// error it returns is nil. comp is not written to.
+func checkedProperties(tr *oam.Transformer, comp *oam.Component, asked error) (string, error) {
+	bare := *comp
+	bare.Traits = nil
+	_, err := tr.ValidateAuthoredProperties(&oam.Application{Spec: oam.ApplicationSpec{Components: []oam.Component{bare}}})
+	var pe *oam.PropertyError
+	if !errors.As(err, &pe) || pe.Position != "component" {
+		return "", nil
+	}
+	at := ""
+	if pe.Field != "" {
+		at = "." + pe.Field
+	}
+	return at, &refusedProperty{checked: err, asked: asked}
 }
 
 // boundOutputs is what a document reads of the outputs of a component. The component's own

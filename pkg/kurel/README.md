@@ -172,10 +172,12 @@ are read:
 - a written `name` that no component can have.
 
 A failure inside a component model that the expansion meets has the line of the package's entry that uses the
-model. An entry without `forEach` of a component type that refuses a property of its own during the expansion,
-such as a `webservice` with a `port` that is no number, has the line of the entry, not of the property. A
-property refused inside a list of a `networkpolicy` trait has the line of the list's key, such as `ingress`,
-because the build can rewrite the peers of a rule. A peer that names no entry of `spec.components` has the line
+model. An entry without `forEach` is asked for its outputs during the expansion, and its component can refuse
+a property there. Where the component's property schema refuses the entry's properties too, as for a
+`webservice` with a `port` that is no number, the error is the schema's and has the line of the property it
+names. What only the component knows, such as an `env` item with both `value` and `valueFrom`, has the line of
+the entry. A property refused inside a list of a `networkpolicy` trait before the transformation has the line
+of the list's key, such as `ingress`, because the build can rewrite the peers of a rule. A peer that names no entry of `spec.components` has the line
 of the entry whose trait holds it.
 
 A check of the package that does not hold refuses the values and names no file. One that fails to evaluate has
