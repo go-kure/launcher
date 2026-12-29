@@ -175,13 +175,14 @@ A failure inside a component model that the expansion meets has the line of the 
 model. An entry without `forEach` of a component type that refuses a property of its own during the expansion,
 such as a `webservice` with a `port` that is no number, has the line of the entry, not of the property. A
 property refused inside a list of a `networkpolicy` trait has the line of the list's key, such as `ingress`,
-because the build can rewrite the peers of a rule.
+because the build can rewrite the peers of a rule. A peer that names no entry of `spec.components` has the line
+of the entry whose trait holds it.
 
 A check of the package that does not hold refuses the values and names no file. One that fails to evaluate has
 the line of its `expr`; in a report of several checks it has the file alone. The file also has no line where two traits of
 one kind on a component leave open which one is refused, and for a key under a value that an expression gives.
-These name no line: a property refused because the cluster's release or feature gates turn it off, a peer of a
-rule that names no entry of `spec.components`, an error about an object that a model emits, an error of the transformation or of the generation, and a refusal of a
+These name no line: a property refused because the cluster's release or feature gates turn it off, an error
+about an object that a model emits, an error of the transformation or of the generation, and a refusal of a
 values file or of the platform.
 
 ## Inspecting a package

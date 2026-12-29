@@ -8,6 +8,7 @@ import (
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
+	"github.com/go-kure/launcher/pkg/oam/model"
 )
 
 // A networkpolicy peer of a package names a component by the id of its entry
@@ -52,7 +53,7 @@ func namedPeers(t *oam.Transformer, pkg *Package, components []oam.Component, id
 			}
 			properties, changed, err := r.trait(trait.Properties, r.at[ids[i]]+": "+networkPolicyType+" trait: ")
 			if err != nil {
-				return nil, err
+				return nil, &model.FieldError{Path: r.at[ids[i]], Err: err}
 			}
 			if !changed {
 				continue
