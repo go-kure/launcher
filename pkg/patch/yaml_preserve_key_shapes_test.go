@@ -45,21 +45,25 @@ func entryText(t *testing.T, m *yaml.Node, text string) string {
 // that pairs a key of the document with a key of the patched resource has to pair by one reading,
 // the text the loader gives the key, and not by the text the marshaler writes.
 func TestWriteBack_KeepsAnUntouchedEntryOfEveryKeyShape(t *testing.T) {
+	// A strategic merge goes through JSON, which turns a key that is not UTF-8 into U+FFFD in the
+	// resource itself. There the file holds what the resource holds, and not the authored key:
+	// viaJSON is the value the U+FFFD entry has.
 	shapes := []struct {
-		name  string
-		key   string // the Value of the key node
-		entry string // the authored entry, at the margin
+		name    string
+		key     string // the Value of the key node
+		entry   string // the authored entry, at the margin
+		viaJSON string
 	}{
-		{"binary_key_not_utf8", "/w==", "!!binary /w==: a\n"},
-		{"binary_key_not_utf8_timestamp_value", "/w==", "!!binary /w==: 2026-11-07\n"},
-		{"binary_key_text", "YWJj", "!!binary YWJj: a\n"},
-		{"timestamp_key", "2026-11-07", "2026-11-07: a\n"},
-		{"timestamp_value", "stamp", "stamp: 2026-11-07\n"},
-		{"merge_key", "<<", "<<:\n  a: x\n"},
-		{"quoted_merge_like_key", "<<", "\"<<\": literal\n"},
-		{"quoted_key", "0x10", "\"0x10\": a\n"},
-		{"plain_non_string_key", "0x10", "0x10: a\n"},
-		{"empty_key", "", "\"\": a\n"},
+		{"binary_key_not_utf8", "/w==", "!!binary /w==: a\n", "a"},
+		{"binary_key_not_utf8_timestamp_value", "/w==", "!!binary /w==: 2026-11-07\n", "2026-11-07"},
+		{"binary_key_text", "YWJj", "!!binary YWJj: a\n", ""},
+		{"timestamp_key", "2026-11-07", "2026-11-07: a\n", ""},
+		{"timestamp_value", "stamp", "stamp: 2026-11-07\n", ""},
+		{"merge_key", "<<", "<<:\n  a: x\n", ""},
+		{"quoted_merge_like_key", "<<", "\"<<\": literal\n", ""},
+		{"quoted_key", "0x10", "\"0x10\": a\n", ""},
+		{"plain_non_string_key", "0x10", "0x10: a\n", ""},
+		{"empty_key", "", "\"\": a\n", ""},
 	}
 	const head = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: shapes\n"
 	for _, shape := range shapes {
@@ -88,8 +92,15 @@ func TestWriteBack_KeepsAnUntouchedEntryOfEveryKeyShape(t *testing.T) {
 					if err := yaml.Unmarshal([]byte(out), &written); err != nil {
 						t.Fatalf("the written text does not parse: %v\n%s", err, out)
 					}
-					if after := entryText(t, scope(&written), shape.key); after != before {
-						t.Errorf("the untouched entry changed:\nbefore:\n%s\nafter:\n%s\nwritten:\n%s", before, after, out)
+					want := before
+					if route == "strategic" && shape.viaJSON != "" {
+						want = "<no entry>"
+						if got := valueOf(scope(&written), "\uFFFD"); got == nil || got.Value != shape.viaJSON {
+							t.Errorf("want the entry U+FFFD: %s, as the resource holds it:\n%s", shape.viaJSON, out)
+						}
+					}
+					if after := entryText(t, scope(&written), shape.key); after != want {
+						t.Errorf("the untouched entry changed:\nwant:\n%s\nafter:\n%s\nwritten:\n%s", want, after, out)
 					}
 					if _, err := LoadResourcesWithStructure(strings.NewReader(out)); err != nil {
 						t.Errorf("the written text does not load again: %v\n%s", err, out)
