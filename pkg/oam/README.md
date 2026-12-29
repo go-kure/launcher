@@ -592,6 +592,9 @@ properties of the `env`, `env-from` and `volume` traits publish (the `sidecar` a
 reserved fields and key groups read a single array `Type` and would not reach the items of a union
 member. An `object` member is refused: the node has one set of `Properties` for no member in particular.
 
+A value of a wrong type is refused by the name of its type, such as `expected integer, got string`, never
+with the value itself: it can be the value of an input, or a credential written under the wrong key.
+
 A value outside an `Enum` is refused with `value <v> not in allowed set [...]`. `<v>` is written only for
 a number, a bool or a string of ASCII letters, digits, `.`, `-` and `_`; anything else is
 `[a value that could not be shown]`, since a value pasted into the wrong field may be a credential

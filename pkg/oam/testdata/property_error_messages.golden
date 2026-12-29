@@ -18,7 +18,7 @@ component exclusive nested exactly one	component "web" (type "perr"): properties
 component exclusive top mutual	component "web" (type "perr"): properties: "ex1" and "ex2" are mutually exclusive
 component type string	component "web" (type "perr"): properties.name: expected string, got int; quote the value
 component type boolean	component "web" (type "perr"): properties.on: expected boolean, got string
-component type integer	component "web" (type "perr"): properties.count: expected integer, got string (x)
+component type integer	component "web" (type "perr"): properties.count: expected integer, got string
 component type number	component "web" (type "perr"): properties.ratio: expected number, got string
 component type array	component "web" (type "perr"): properties.list: expected array, got string
 component type object	component "web" (type "perr"): properties.obj: expected object, got string
@@ -41,10 +41,10 @@ schema enum member null	component "web" (type "perr-enum-null"): properties.t: s
 schema union of one member	component "web" (type "perr-union-one"): properties.t: schema declares types [string]: a union needs at least two members (use type for one)
 schema union member object	component "web" (type "perr-union-object"): properties.t: schema declares types member "object", but a union member is a scalar type (string, integer, number, boolean) or array
 schema union member twice	component "web" (type "perr-union-duplicate"): properties.t: schema declares types member "string" more than once
-component name and key with separators	component "we.b: x" (type "perr"): properties.a.b: c: expected integer, got string (s)
-component name and nested key with separators	component "we.b: x" (type "perr"): properties.obj.i.n: k: expected integer, got string (s)
-trait on a component with separators and key with separators	component "we.b: x": trait "perr-trait": properties.a.b: c: expected integer, got string (s)
-policy name and key with separators	policy "po.l: x" (type "perr-pol"): properties.obj.i.n: k: expected integer, got string (s)
+component name and key with separators	component "we.b: x" (type "perr"): properties.a.b: c: expected integer, got string
+component name and nested key with separators	component "we.b: x" (type "perr"): properties.obj.i.n: k: expected integer, got string
+trait on a component with separators and key with separators	component "we.b: x": trait "perr-trait": properties.a.b: c: expected integer, got string
+policy name and key with separators	policy "po.l: x" (type "perr-pol"): properties.obj.i.n: k: expected integer, got string
 unsupported empty key below an object	component "web" (type "perr-empty-key"): properties.o: unsupported field "" (allowed: ok)
 required empty key below an object	component "web" (type "perr-empty-key"): properties.r: "" is required
 component reserved top	component "web": properties: "locked" is platform-reserved and may not be authored: oam: property is platform-reserved

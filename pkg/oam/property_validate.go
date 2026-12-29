@@ -984,13 +984,9 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (_ any
 		value = unnamedScalar(value)
 	case PropertyTypeInteger:
 		if !isIntegerValue(value) {
-			// A node derived from an API type reaches fields whose refusal came
-			// from the decode, which writes no value: the text names the type
-			// only, since a value put under the wrong key may be a secret.
-			if schema.GoValue {
-				return value, propertyErrorf(PropertyErrorType, path, "expected integer, got %T", value)
-			}
-			return value, propertyErrorf(PropertyErrorType, path, "expected integer, got %T (%v)", value, value)
+			// The text names the type, never the value: a value put under the
+			// wrong key may be a secret.
+			return value, propertyErrorf(PropertyErrorType, path, "expected integer, got %T", value)
 		}
 		// An unsigned value with no int form is left as written on a GoValue node:
 		// the decode takes it into an unsigned field and refuses it for another.
