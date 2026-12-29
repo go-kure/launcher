@@ -156,7 +156,8 @@ a field that no loader knows, or a value it cannot decode, also in a `ComponentD
 
 A line is named only where it is known. A field that is not written has the line of what holds it. The text
 names the file and no line where the field cannot be found, where the path reads two ways because a key holds
-a dot, where a value that cannot be decoded is written below its key, and for any other refusal of a
+a dot, where a value that cannot be decoded is written below its key, where the refusal is about more than
+one place, such as a cycle of locals, and for any other refusal of a
 `ComponentDefinition`, such as one of `spec.emits`. A refusal of a build with values names no line of a
 document.
 
