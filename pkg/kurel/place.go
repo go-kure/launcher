@@ -331,11 +331,17 @@ func lineOfField(doc *yaml.Node, path string) int {
 			walk(n.Content[i], n.Content[i].Line, tail)
 		case yaml.ScalarNode:
 			// A null holds a last key as an empty map does: it is one reading, so
-			// that a dotted key beside it does not take the line alone.
+			// that a dotted key beside it does not take the line alone. What an
+			// expression gives is not written: it is a reading with no line.
 			if name, ok := strings.CutPrefix(rest, "."); ok && n.Tag == "!!null" && !strings.ContainsAny(name, ".[") {
 				found[line] = true
+			} else if strings.Contains(n.Value, "${") {
+				found[0] = true
 			}
-		case yaml.DocumentNode, yaml.AliasNode:
+		case yaml.AliasNode:
+			// An alias is not followed: it too is a reading with no line.
+			found[0] = true
+		case yaml.DocumentNode:
 			// A path goes no further here.
 		}
 	}
