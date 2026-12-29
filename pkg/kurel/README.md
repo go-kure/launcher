@@ -172,8 +172,8 @@ are read:
 - a written `name` that no component can have.
 
 A failure inside a component model that the expansion meets has the line of the package's entry that uses the
-model. An entry without `forEach` is asked for its outputs during the expansion, and its component can refuse
-a property there. Where the component's property schema refuses the entry's properties too, as for a
+model. An entry without `forEach` that the expansion builds is asked for its outputs there, and its component
+can refuse a property. Where the component's property schema refuses the entry's properties too, as for a
 `webservice` with a `port` that is no number, the error is the schema's and has the line of the property it
 names. What only the component knows, such as an `env` item with both `value` and `valueFrom`, has the line of
 the entry. A property refused inside a list of a `networkpolicy` trait before the transformation has the line
