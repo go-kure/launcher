@@ -478,6 +478,7 @@ func mergeMappingNodesAt(original, patched *yaml.Node, root bool) error {
 	for i := 0; i < len(original.Content); i += 2 {
 		key := pairKey(original.Content[i])
 		if patchedValue, exists := patchedMap[key]; exists {
+			was := lineShape(original.Content[i+1])
 			// Recursively merge if both are objects/arrays, otherwise replace
 			if original.Content[i+1].Kind == patchedValue.Kind &&
 				(patchedValue.Kind == yaml.MappingNode || patchedValue.Kind == yaml.SequenceNode) {
@@ -488,13 +489,9 @@ func mergeMappingNodesAt(original, patched *yaml.Node, root bool) error {
 				// Replace the value node but keep the key node and the comments of both
 				keepScalarAnchor(original.Content[i+1], patchedValue)
 				preserveComments(original.Content[i+1], patchedValue)
-				// A flow mapping cannot hold a line comment beside a collection.
-				if patchedValue.Kind != yaml.ScalarNode && original.Style&yaml.FlowStyle != 0 {
-					patchedValue.LineComment = ""
-				}
 				original.Content[i+1] = patchedValue
 			}
-			placeLineComment(original, original.Content[i], original.Content[i+1])
+			placeLineComment(was, original, original.Content[i], original.Content[i+1])
 			delete(patchedMap, key) // Mark as processed
 		}
 	}
@@ -533,26 +530,30 @@ func mergeMappingNodesAt(original, patched *yaml.Node, root bool) error {
 	return nil
 }
 
-// placeLineComment puts the line comments of a pair of the authored mapping where yaml.v3 writes
-// them in place, not behind the next entry. A flow mapping is left as it stands.
-func placeLineComment(mapping, key, value *yaml.Node) {
-	if mapping.Style&yaml.FlowStyle != 0 {
-		return
+// lineShape is 0 for a scalar, 1 for a block collection, 2 for a flow or empty collection.
+func lineShape(value *yaml.Node) int {
+	switch {
+	case value.Kind != yaml.MappingNode && value.Kind != yaml.SequenceNode:
+		return 0
+	case len(value.Content) > 0 && value.Style&yaml.FlowStyle == 0:
+		return 1
 	}
-	// yaml.v3 cannot write both in place, so the key's goes above the key.
-	if key.LineComment != "" && value.LineComment != "" {
+	return 2
+}
+
+// placeLineComment keeps the line comments of a pair of the authored mapping only where yaml.v3
+// writes them behind that pair. A pair whose value is no longer of the shape it was loses them.
+func placeLineComment(was int, mapping, key, value *yaml.Node) {
+	switch {
+	case lineShape(value) != was:
+		key.LineComment, value.LineComment = "", ""
+	case mapping.Style&yaml.FlowStyle != 0:
+		// A line comment on a key of a flow mapping breaks the written text.
+		key.LineComment = ""
+	case key.LineComment != "" && value.LineComment != "":
+		// yaml.v3 cannot write both in place, so the key's goes above the key.
 		key.HeadComment = strings.TrimPrefix(key.HeadComment+"\n"+key.LineComment, "\n")
 		key.LineComment = ""
-	}
-	if value.Kind != yaml.MappingNode && value.Kind != yaml.SequenceNode {
-		return
-	}
-	from, to := key, value
-	if len(value.Content) > 0 && value.Style&yaml.FlowStyle == 0 {
-		from, to = value, key
-	}
-	if to.LineComment == "" {
-		to.LineComment, from.LineComment = from.LineComment, ""
 	}
 }
 
@@ -809,7 +810,7 @@ func preserveAt(src, dst *yaml.Node, comments bool) {
 			}
 			// Recurse into nested structures
 			preserveAt(srcKV.value, dstVal, comments)
-			placeLineComment(src, dstKey, dstVal)
+			placeLineComment(lineShape(srcKV.value), src, dstKey, dstVal)
 		}
 	}
 
