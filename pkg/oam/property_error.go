@@ -34,6 +34,10 @@ const (
 	// supplies and no author writes (go-kure/launcher#1469). It
 	// wraps ErrPlatformReserved, so errors.Is finds that too.
 	PropertyErrorPlatformReserved PropertyErrorKind = "platform-reserved"
+	// PropertyErrorFeatureGate is an authored property, or a value of one, behind a
+	// Kubernetes feature gate that is off at the target release
+	// (go-kure/launcher#2131).
+	PropertyErrorFeatureGate PropertyErrorKind = "feature-gate"
 )
 
 // PropertyError is the refusal of a property the author wrote, or of the schema it is
@@ -114,8 +118,8 @@ func describeWanted(err error, schema PropertySchema) {
 	}
 }
 
-// refusesValue says whether a refusal of this kind is about the value written, and
-// so may print it.
+// refusesValue says whether a refusal of this kind is about the value written, so
+// that withoutValue may reword it from the schema.
 func refusesValue(kind PropertyErrorKind) bool {
 	return kind == PropertyErrorType || kind == PropertyErrorEnum || kind == PropertyErrorRange
 }

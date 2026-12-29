@@ -472,8 +472,8 @@ func TestBuildCommand_HelmSourceNameTakenByAuthoredComponent(t *testing.T) {
 // authored entry is index 1.
 func TestBuiltinHelm_ValuesFromKindRefused(t *testing.T) {
 	for mode, want := range map[string]string{
-		"inline":    `properties.valuesFrom[0].kind: value secret not in allowed set [ConfigMap Secret]`,
-		"configMap": `properties.valuesFrom[1].kind: value secret not in allowed set [ConfigMap Secret]`,
+		"inline":    `properties.valuesFrom[0].kind: value not in allowed set [ConfigMap Secret]`,
+		"configMap": `properties.valuesFrom[1].kind: value not in allowed set [ConfigMap Secret]`,
 	} {
 		t.Run(mode, func(t *testing.T) {
 			comp := helmValuesComponent(map[string]any{"replicaCount": 2})

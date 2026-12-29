@@ -74,7 +74,7 @@ func TestGatewayDepth_Documents(t *testing.T) {
 		{name: "an operator of a namespace selector", kind: "gateway", props: depthListener("name", "Other")},
 		{name: "a required key in another letter case", kind: "gateway", props: depthListener("Name", "In")},
 		{name: "a number of a set", kind: "httproute", props: depthRoute(nil, nil, depthRedirect(302))},
-		{name: "a number outside a set", kind: "httproute", props: depthRoute(nil, nil, depthRedirect(418)), check: "requestRedirect.statusCode: value 418 not in allowed set"},
+		{name: "a number outside a set", kind: "httproute", props: depthRoute(nil, nil, depthRedirect(418)), check: "requestRedirect.statusCode: value not in allowed set"},
 		{name: "a wrong type", kind: "httproute", props: depthRoute(map[string]any{"type": 5}, nil, nil), check: "path.type"},
 		{name: "a wrong type under another key case", kind: "httproute", props: depthRoute(map[string]any{"type": nil, "Type": 5}, nil, nil), check: "path."},
 		{name: "a string as a port", kind: "httproute", props: depthRoute(nil, map[string]any{"port": "80"}, nil), check: "backendRefs[0].port"},

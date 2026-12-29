@@ -1128,31 +1128,20 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (_ any
 			}
 		}
 		if !enumContainsValue(schema.Enum, value) {
-			shown, hint := shownEnumValue(value), ""
-			if shown == "" {
-				shown = `""`
+			// The text never holds the value: it may be the value of an input, or
+			// a credential written under the wrong key (go-kure/launcher#2131).
+			// An empty string is named, because it holds nothing.
+			refused, hint := "value", ""
+			if v := reflect.ValueOf(value); v.Kind() == reflect.String && v.String() == "" {
+				refused = `value ""`
 				if !schema.Required {
 					hint = "; where the property is optional, leave it out"
 				}
 			}
-			return value, propertyErrorf(PropertyErrorEnum, path, "value %v not in allowed set %v%s", shown, schema.Enum, hint)
+			return value, propertyErrorf(PropertyErrorEnum, path, "%s not in allowed set %v%s", refused, schema.Enum, hint)
 		}
 	}
 	return value, nil
-}
-
-// shownEnumValue is how a refusal writes a value outside a fixed set: a number,
-// a bool or a Readable string as it is, and anything else not at all, since a
-// value pasted into the wrong field may be a credential (go-kure/launcher#1878).
-func shownEnumValue(value any) any {
-	v := reflect.ValueOf(value)
-	switch {
-	case v.Kind() == reflect.Bool || v.CanInt() || v.CanUint() || v.CanFloat():
-		return value
-	case v.Kind() == reflect.String && requiredfields.Readable(v.String()):
-		return v.String()
-	}
-	return requiredfields.UnreadableValue
 }
 
 // shownKey is how a refusal writes the key of a map derived from an API type: as
@@ -1516,7 +1505,7 @@ func normalizeIntegerValue(value any, path string) (any, error) {
 		}
 		i := rv.Int()
 		if int64(int(i)) != i {
-			return value, propertyErrorf(PropertyErrorRange, path, "integer %d out of range (min %d, max %d)", i, math.MinInt, math.MaxInt)
+			return value, propertyErrorf(PropertyErrorRange, path, "integer out of range (min %d, max %d)", math.MinInt, math.MaxInt)
 		}
 		return int(i), nil
 	case reflect.Int8, reflect.Int16:
@@ -1524,7 +1513,7 @@ func normalizeIntegerValue(value any, path string) (any, error) {
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		u := rv.Uint()
 		if u > math.MaxInt {
-			return value, propertyErrorf(PropertyErrorRange, path, "integer %d out of range (max %d)", u, math.MaxInt)
+			return value, propertyErrorf(PropertyErrorRange, path, "integer out of range (max %d)", math.MaxInt)
 		}
 		return int(u), nil
 	default:

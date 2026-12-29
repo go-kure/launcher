@@ -458,7 +458,7 @@ func TestPVCTwin_SameRefusalsBothWays(t *testing.T) {
 		{name: "empty access mode element", props: map[string]any{"size": "1Gi", "accessModes": []any{""}}, want: `properties.accessModes[0]: value "" not in allowed set`},
 		{name: "read write once pod combined", props: map[string]any{"size": "1Gi", "accessModes": []any{"ReadWriteOncePod", "ReadOnlyMany"}}, want: "cannot be combined with other access modes"},
 		{name: "empty volume mode", props: map[string]any{"size": "1Gi", "volumeMode": ""}, want: `properties.volumeMode: value "" not in allowed set`},
-		{name: "unknown volume mode", props: map[string]any{"size": "1Gi", "volumeMode": "Raw"}, want: "properties.volumeMode: value Raw not in allowed set"},
+		{name: "unknown volume mode", props: map[string]any{"size": "1Gi", "volumeMode": "Raw"}, want: "properties.volumeMode: value not in allowed set"},
 		{
 			name: "data source", props: map[string]any{"size": "1Gi", "dataSource": map[string]any{"kind": "PersistentVolumeClaim", "name": "golden"}},
 			want: `properties: unsupported field "dataSource"`,

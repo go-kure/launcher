@@ -74,8 +74,8 @@ func CheckClassAlias(schema PropertySchema, value any, path string) (string, err
 		}
 	}
 	return "", propertyErrorf(PropertyErrorType, path,
-		"unknown class alias %q: write one of %s; the Cluster Profile's classes say which class serves it",
-		written, strings.Join(aliases, ", "))
+		"unknown class alias: write one of %s; the Cluster Profile's classes say which class serves it",
+		strings.Join(aliases, ", "))
 }
 
 // ClassSchemaAliases returns the aliases a property of type class accepts, or

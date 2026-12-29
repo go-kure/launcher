@@ -894,8 +894,8 @@ its outputs can fail in words that quote what a property holds: its kind's own r
 an invalid `objectName`, label or annotation, or of a generated name for a component whose type is
 a model. In a package, where that call fails and the component's property schema refuses a property
 too, the error is the schema check's, and its `*model.FieldError` names that property, or the entry's
-`properties` where the entry writes none. That check writes no value of a wrong type, but it can write
-one outside an allowed set, or a whole number outside the range. And a refusal of a read of an output can list the output keys that the component declares,
+`properties` where the entry writes none. That check writes no value that it refuses, except a class
+alias that differs from a known one only in letter case. And a refusal of a read of an output can list the output keys that the component declares,
 which can hold a volume name. A refusal that this
 package words for an expression (a
 cost limit, a quantity, `json.parse`, `yaml.parse`, a time zone name) is printed as written. A

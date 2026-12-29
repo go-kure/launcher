@@ -85,8 +85,9 @@ func marked(t *testing.T, content, old, changed string) (string, []int) {
 	return content, lines
 }
 
-// errorsByVerb runs what `kurel validate`, `build` and `describe` run.
-func errorsByVerb(files map[string]string) map[string]error {
+// errorsByVerb runs what `kurel validate`, `build` and `describe` run. version is
+// the Kubernetes release of the build's Cluster Profile, "" for none.
+func errorsByVerb(files map[string]string, version string) map[string]error {
 	ctx := context.Background()
 	fsys := fstest.MapFS{}
 	for name, content := range files {
@@ -98,7 +99,9 @@ func errorsByVerb(files map[string]string) map[string]error {
 	}
 	_, validate := Inspect(ctx, pkg)
 	_, build := Build(ctx, BuildInput{Package: pkg, Name: "shop", Namespace: "shop",
-		Values: Values{Set: []string{"image=nginx:1.27"}}})
+		Values: Values{Set: []string{"image=nginx:1.27"}},
+		Profile: ProfileSource{Name: "cluster.yaml", Profile: &oam.ClusterProfile{
+			Spec: oam.ClusterProfileSpec{KubernetesVersion: version}}}})
 	_, describe := Describe(ctx, DescribeInput{Package: pkg})
 	return map[string]error{"validate": validate, "build": build, "describe": describe}
 }
@@ -121,6 +124,8 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 		is error
 		// property says the refusal is an *oam.PropertyError.
 		property bool
+		// version is the Kubernetes release built for.
+		version string
 	}{
 		{name: "default of a wrong type in package.yaml", file: "package.yaml",
 			old: "      required: true\n", changed: "      default: nope # here\n",
@@ -240,8 +245,21 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 			verbs: []string{"build"}, property: true},
 		{name: "a property outside its allowed set", file: "package.yaml",
 			old: placeEntry, changed: placeService + "        imagePullPolicy: Sometimes # here\n",
-			want:  []string{`package.yaml: line %d: `, `properties.imagePullPolicy: value Sometimes not in allowed set`},
-			verbs: []string{"build"}, property: true},
+			want:  []string{`package.yaml: line %d: `, `properties.imagePullPolicy: value not in allowed set [Always IfNotPresent Never]`},
+			verbs: []string{"build"}, property: true, not: "Sometimes"},
+		{name: "a property behind a feature gate", file: "package.yaml",
+			old: placeEntry, changed: placeService + "        initContainers:\n          - name: setup\n" +
+				"            image: \"busybox:1.36\"\n            restartPolicy: Never # here\n",
+			want: []string{`package.yaml: line %d: validating package q.example.org: component "shop-web" (type "webservice"): ` +
+				`properties.initContainers[0].restartPolicy: value "Never" requires the Kubernetes feature gate ContainerRestartRules`},
+			verbs: []string{"build"}, property: true, version: "1.34"},
+		{name: "a pod template property behind a feature gate", file: "package.yaml",
+			old: placeEntry, changed: "type: deployment@v1\n      properties:\n        template:\n          spec:\n" +
+				"            containers:\n              - name: web\n                image: \"${ inputs.image.ref }\"\n" +
+				"                restartPolicy: Always # here\n",
+			want: []string{`package.yaml: line %d: `,
+				`properties.template.spec.containers[0].restartPolicy: requires the Kubernetes feature gate ContainerRestartRules`},
+			verbs: []string{"build"}, property: true, version: "1.34"},
 		{name: "a missing required property", file: "package.yaml",
 			old: placeEntry, changed: "type: webservice@v1\n      properties: # here\n        port: 8080\n",
 			want:  []string{`package.yaml: line %d: `, `properties: "image" is required`},
@@ -389,7 +407,7 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 			files := map[string]string{"package.yaml": placePackage, site: placeModel}
 			content, lines := marked(t, files[c.file], c.old, c.changed)
 			files[c.file] = content
-			got := errorsByVerb(files)
+			got := errorsByVerb(files, c.version)
 			for verb, err := range got {
 				if c.verbs != nil && verb != "load" && !strings.Contains(strings.Join(c.verbs, " "), verb) {
 					continue
@@ -431,6 +449,34 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 	}
 }
 
+// TestRefusalPrintsNoInputValue: the schema check refuses what an input gives
+// without writing it (go-kure/launcher#2131).
+func TestRefusalPrintsNoInputValue(t *testing.T) {
+	cases := []struct{ name, value, written, want string }{
+		{"a value outside the allowed set", "Tr0ub4dor", `        imagePullPolicy: "${ inputs.token }"`,
+			"properties.imagePullPolicy: value not in allowed set [Always IfNotPresent Never]"},
+		{"a number beyond 64 bits", "18446744073709551615", `        port: "${ uint(inputs.token) }"`,
+			"properties.port: integer out of range (max 9223372036854775807)"},
+		{"an unknown class alias", "Tr0ub4dor",
+			"      traits:\n        - {type: pvc@v1, properties: {class: \"${ inputs.token }\", size: 1Gi, mountPath: /data}}",
+			"properties.class: unknown class alias: write one of"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			content, _ := marked(t, placePackage, "  components:\n    - id: web\n      "+placeEntry,
+				"    token:\n      type: string\n      default: \""+c.value+"\"\n  components:\n    - id: web\n      "+
+					placeService+c.written+"\n")
+			err := errorsByVerb(map[string]string{"package.yaml": content, "models/site.yaml": placeModel}, "")["build"]
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("want %q, got %v", c.want, err)
+			}
+			if strings.Contains(err.Error(), c.value) {
+				t.Errorf("the error holds the value of the input:\n%v", err)
+			}
+		})
+	}
+}
+
 func TestErrorNamesDefinitionLine(t *testing.T) {
 	files := definitionFiles(t)
 	var name string
@@ -441,7 +487,7 @@ func TestErrorNamesDefinitionLine(t *testing.T) {
 	}
 	content, lines := marked(t, files[name], "spec:\n", "# a comment\nspec:\n  emit: nothing # here\n")
 	files[name] = content
-	for verb, err := range errorsByVerb(files) {
+	for verb, err := range errorsByVerb(files, "") {
 		want := fmt.Sprintf("%s: line %d: field emit not found", name, lines[0])
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: want %q, got %v", verb, want, err)

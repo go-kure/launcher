@@ -37,7 +37,7 @@ func TestClassFor(t *testing.T) {
 		{name: "an issuer may fall back", classes: []oam.ClusterClass{{Name: "office-ca", Type: issuer, Default: true}}, kinds: []string{issuer}, alias: "internal", want: "office-ca", how: oam.ClassFellBack},
 		{name: "public not served", classes: []oam.ClusterClass{office}, kinds: route, alias: "public", refused: `"public"`, missing: true},
 		{name: "no class of the kinds", classes: []oam.ClusterClass{{Name: "standard", Type: storage, Default: true}}, kinds: route, how: oam.ClassDefaulted},
-		{name: "unknown alias", classes: []oam.ClusterClass{nginx}, kinds: route, alias: "fast", refused: `"fast"`},
+		{name: "unknown alias", classes: []oam.ClusterClass{nginx}, kinds: route, alias: "fast", refused: "unknown class alias"},
 		{name: "two property sets", classes: []oam.ClusterClass{nginx}, kinds: []string{ingress, issuer}, refused: "one property set"},
 		{name: "a kind no class property names", classes: []oam.ClusterClass{{Name: "vault", Type: store, Default: true}}, kinds: []string{store}, refused: "takes no alias"},
 	} {

@@ -437,7 +437,7 @@ own reads these fields and parses no text:
 
 | Field | Holds |
 |---|---|
-| `Kind` | `unsupported-field`, `required`, `exclusive`, `at-least-one`, `type`, `enum`, `range`, `null-element`, `platform-reserved` (an authored value for a `PlatformReserved` key), or `schema` (the handler's own schema is malformed, so the document is not at fault) |
+| `Kind` | `unsupported-field`, `required`, `exclusive`, `at-least-one`, `type`, `enum`, `range`, `null-element`, `platform-reserved` (an authored value for a `PlatformReserved` key), `feature-gate` (a property, or a value of one, behind a Kubernetes feature gate that is off at the target release), or `schema` (the handler's own schema is malformed, so the document is not at fault) |
 | `Position` | `component`, `trait` or `policy`; empty where the refusal was made on no authored document (a schema, a property a rule emitted) |
 | `Component`, `Trait`, `Policy` | the component's name (for a trait, the one it sits on), the trait's Trait Kind, the policy's name; empty where they do not apply |
 | `Field` | the location below `properties`: dotted keys, array elements as `[n]`, as in `probes.httpGet[0].port`. For `unsupported-field`, `required` and `platform-reserved` it is the key itself; for `exclusive` the object holding the group, empty at the top level; for `schema` the node whose declaration is wrong |

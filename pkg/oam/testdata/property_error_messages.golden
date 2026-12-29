@@ -26,8 +26,8 @@ component type union	component "web" (type "perr"): properties.u: expected one o
 component type array element	component "web" (type "perr"): properties.list[0]: expected string, got int; quote the value
 trait scope is an unknown property	component "web": trait "perr-trait": properties: unsupported field "scope" (allowed: a.b: c, count, ex1, ex2, grp, list, mode, name, obj, objs, on, ratio, rq1, rq2, scopeish, u)
 policy type string	policy "order" (type "perr-pol"): properties.name: expected string, got int; quote the value
-component enum	component "web" (type "perr"): properties.mode: value c not in allowed set [a b]
-component range	component "web" (type "perr"): properties.count: integer 9223372036854775808 out of range (max 9223372036854775807)
+component enum	component "web" (type "perr"): properties.mode: value not in allowed set [a b]
+component range	component "web" (type "perr"): properties.count: integer out of range (max 9223372036854775807)
 component null array element	component "web" (type "perr"): properties.list[0]: null is not a valid array element
 schema group with one key	component "web" (type "perr-grp-small"): properties: schema declares exclusive group 0 with 1 key(s); a group needs at least two
 schema group key undeclared	component "web" (type "perr-grp-undeclared"): properties: schema declares exclusive key "zz", which is not a declared property

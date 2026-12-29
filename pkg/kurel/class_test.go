@@ -150,10 +150,10 @@ func TestClass_PVCTraitRefusals(t *testing.T) {
 		want    []string
 	}{
 		{name: "wrong case", props: ", class: Fast", want: []string{`"Fast"`, `"fast"`}},
-		{name: "unknown", props: ", class: gold", want: []string{`"gold"`, "fast", "bulk", "shared"}},
-		{name: "empty", props: `, class: ""`, want: []string{`""`, "fast"}},
-		{name: "a real class name", props: ", class: local-nvme", want: []string{`"local-nvme"`, "fast"}},
-		{name: "alias of another kind", props: ", class: public", want: []string{`"public"`, "fast"}},
+		{name: "unknown", props: ", class: gold", want: []string{"unknown class alias", "fast", "bulk", "shared"}},
+		{name: "empty", props: `, class: ""`, want: []string{"unknown class alias", "fast"}},
+		{name: "a real class name", props: ", class: local-nvme", want: []string{"unknown class alias", "fast"}},
+		{name: "alias of another kind", props: ", class: public", want: []string{"unknown class alias", "fast"}},
 		{name: "not a string", props: ", class: 3", want: []string{"expected string"}},
 		{name: "shared, not served", props: ", class: shared", profile: defaultOnlyProfile, want: []string{`"shared"`, "StorageClass"}},
 		{name: "ReadWriteMany with fast", props: ", class: fast, accessModes: [ReadWriteMany]", want: []string{"ReadWriteMany", `"shared"`}},
@@ -210,7 +210,7 @@ func TestClass_TransformContextBuiltInGo(t *testing.T) {
 	})
 	t.Run("an unknown alias is refused without the document check", func(t *testing.T) {
 		_, err := transformClass(t, claimTrait(", class: local-nvme"), oam.TransformContext{Classes: storageClasses()})
-		if err == nil || !strings.Contains(err.Error(), "local-nvme") {
+		if err == nil || !strings.Contains(err.Error(), "unknown class alias") {
 			t.Errorf("err = %v, want a refusal", err)
 		}
 	})

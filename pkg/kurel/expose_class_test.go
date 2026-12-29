@@ -329,7 +329,7 @@ func TestExposeClass_Refusals(t *testing.T) {
 	}{
 		{"public not served", "class: public, " + host, gatewayOnly, []string{`"public"`}},
 		{"internal not served", "class: internal, " + host, noDefaultRoute, []string{`"internal"`}},
-		{"unknown alias", "class: fast, " + host, "", []string{`"fast"`, "public", "internal"}},
+		{"unknown alias", "class: fast, " + host, "", []string{"unknown class alias", "public", "internal"}},
 		{"wrong case", "class: Public, " + host, "", []string{`"Public"`, `"public"`}},
 		{"no route class", host, classlessProfile, []string{"spec.classes", "IngressClass", "Gateway"}},
 		{"no default route class", host, noDefaultRoute, []string{"spec.classes", "`class`"}},

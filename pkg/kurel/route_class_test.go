@@ -149,7 +149,7 @@ func TestRouteClass_Refusals(t *testing.T) {
 		{"httproute default is an IngressClass", gatewayRoute(""), ingressDefault, []string{"no Gateway class to take"}},
 		{"ingress alias of a Gateway", ingressRoute("class: internal"), ingressDefault, []string{`"internal"`, "IngressClass"}},
 		{"httproute alias of an IngressClass", gatewayRoute("class: public"), gatewayDefault, []string{`"public"`, "Gateway"}},
-		{"ingress unknown alias", ingressRoute("class: nginx"), ingressDefault, []string{`unknown class alias "nginx"`}},
+		{"ingress unknown alias", ingressRoute("class: nginx"), ingressDefault, []string{"unknown class alias"}},
 		{"ingress host outside", outside, ingressDefault, []string{`"app.other.test"`, `"nginx" accepts`}},
 		{"httproute host outside", gatewayRoute("hostnames: [app.other.test]"), gatewayDefault, []string{`"app.other.test"`, `"edge" accepts`}},
 		{"ingress TLS host outside", ingressRoute("tls: [{hosts: [other.example.net], secretName: other-tls}]"), ingressDefault, []string{`"other.example.net"`, `"nginx" accepts`}},
