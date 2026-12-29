@@ -917,6 +917,25 @@ func (c *Compiled) Eval(path string, sc Scope) (any, int64, error) {
 // eval is Eval. With keepNulls the result stays something an expression reads again (a local, the
 // list of a forEach), so it keeps the filled nulls and its maps are recorded as filled.
 func (c *Compiled) eval(path string, sc Scope, keepNulls bool) (any, int64, error) {
+	v, cost, err := c.evalSite(path, sc, keepNulls)
+	if err != nil {
+		err = c.atPath(path, err)
+	}
+	return v, cost, err
+}
+
+// atPath puts path on err, a failure there, where the document is a package: a
+// caller names the line of that path. A model's path is none of the package's, so
+// its failures carry none, and the one of the package's entry stands outside them.
+func (c *Compiled) atPath(path string, err error) error {
+	if c.pkg == nil {
+		return err
+	}
+	return &FieldError{Path: path, Err: err}
+}
+
+// evalSite is eval without the path on the error.
+func (c *Compiled) evalSite(path string, sc Scope, keepNulls bool) (any, int64, error) {
 	s := c.sites[path]
 	if s == nil {
 		return nil, 0, errors.Errorf("model: %s is not an expression site", path)

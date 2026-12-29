@@ -209,7 +209,7 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 		return component, nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, pkg.placed(err)
 	}
 	// Before the secrets and the peers, so that their lines follow this order too.
 	components, ids = sortByID(components, ids)

@@ -189,7 +189,8 @@ func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
 		profile = in.Profile.Profile.Spec
 	}
 	metadata := in.Package.Metadata
-	apps, result, err := runPipeline(t, got.application, "package "+metadata.Name, profile, oam.TransformContext{
+	from := builtFrom{t: t, pkg: in.Package, app: got.application, ids: got.ids}
+	apps, result, err := runPipeline(t, got.application, "package "+metadata.Name, from.placed, profile, oam.TransformContext{
 		Cancellation:    ctx,
 		Namespace:       namespace,
 		Domain:          domain,

@@ -158,8 +158,26 @@ A line is named only where it is known. A field that is not written has the line
 names the file and no line where the field cannot be found, where the path reads two ways because a key holds
 a dot, where a value that cannot be decoded is written below its key, where the refusal is about more than
 one place, such as a cycle of locals, and for any other refusal of a
-`ComponentDefinition`, such as one of `spec.emits`. A refusal of a build with values names no line of a
-document.
+`ComponentDefinition`, such as one of `spec.emits`.
+
+`Build` names `package.yaml` and the line too, for what it refuses in the `Package` document after the values
+are read:
+
+- the type of a component or of a trait that names no registered type;
+- a property of a component or of a trait that is refused before the transformation: unknown, of a wrong type,
+  missing or outside its allowed set;
+- an expression that fails to evaluate, such as a read of a part that an input does not have. A failure inside a
+  model has the line of the package's entry that uses the model.
+
+Some component types refuse a property of their own while the package is expanded, such as a `webservice` with
+a `port` that is no number. That refusal has the line of the entry, not of the property.
+
+A refusal inside a list of a `networkpolicy` trait has the line of the list's key, such as `ingress`, because
+the build can rewrite the peers of a rule.
+
+The file has no line here where the place is not certain: a report of several failed checks, two traits of one
+kind on one component, and a key under a value that an expression gives. An error about an object that a model emits, an error of the
+transformation or of the generation, and a refusal of a values file or of the platform name no line.
 
 ## Inspecting a package
 

@@ -3,6 +3,7 @@ package kurel
 import (
 	stderrors "errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -10,6 +11,8 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/internal/register"
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
 	"github.com/go-kure/launcher/pkg/oam/definition"
 	"github.com/go-kure/launcher/pkg/oam/model"
 )
@@ -47,12 +50,115 @@ func (p *Package) placed(err error) error {
 	if !stderrors.As(err, &fe) {
 		return err
 	}
+	return p.at(fe.Path, err)
+}
+
+// at returns err with the file of the Package document of p and the line of the
+// field at path, where that is known; path "" names none.
+func (p *Package) at(path string, err error) error {
 	for _, d := range p.documents {
 		if d.kind == PackageKind {
-			return &placedError{text: inFile(d.path, lineOfField(d.node.Content[0], fe.Path), err.Error()), err: err}
+			line := 0
+			if path != "" {
+				line = lineOfField(d.node.Content[0], path)
+			}
+			return &placedError{text: inFile(d.path, line, err.Error()), err: err}
 		}
 	}
 	return err
+}
+
+// builtFrom is what the application of a package build was made from.
+type builtFrom struct {
+	t   *oam.Transformer
+	pkg *Package
+	app *oam.Application
+	// ids are the ids of the entries, one for each component of app.
+	ids []string
+}
+
+// placed returns err, a refusal of the authored-property check of b.app, with the
+// file and line of package.yaml. It places a type and a property of a component
+// or of a trait; any other error it returns as it is.
+func (b builtFrom) placed(err error) error {
+	var ref *oam.TypeReferenceError
+	var pe *oam.PropertyError
+	component := -1
+	switch {
+	case stderrors.As(err, &ref):
+		component = ref.Component
+	case stderrors.As(err, &pe) && (pe.Position == "component" || pe.Position == "trait"):
+		component = slices.IndexFunc(b.app.Spec.Components, func(c oam.Component) bool { return c.Name == pe.Component })
+	}
+	if component < 0 {
+		return err
+	}
+	i := slices.IndexFunc(b.pkg.Spec.Components, func(c model.Component) bool { return c.ID == b.ids[component] })
+	if i < 0 {
+		return err
+	}
+	entry := b.pkg.Spec.Components[i]
+	at, field := indexed("spec.components", i), ""
+	if pe != nil {
+		field = pe.Field
+	}
+	switch {
+	case ref != nil && ref.Trait < 0:
+		return b.pkg.at(at+".type", err)
+	case ref != nil:
+		written := b.app.Spec.Components[component].Traits[ref.Trait].Type
+		j := onlyTrait(entry.Traits, func(typ string) bool { return typ == written })
+		if j < 0 {
+			return b.pkg.at("", err)
+		}
+		return b.pkg.at(indexed(at+".traits", j)+".type", err)
+	case pe.Position == "trait":
+		j := onlyTrait(entry.Traits, func(typ string) bool { return b.sameTrait(typ, pe.Trait) })
+		if j < 0 {
+			return b.pkg.at("", err)
+		}
+		at = indexed(at+".traits", j)
+		// namedPeers can rewrite a list of this trait, so that an element of it has
+		// no certain place; the list's key has.
+		if b.isNetworkPolicy(entry.Traits[j].Type) {
+			field, _, _ = strings.Cut(field, "[")
+		}
+	}
+	at += ".properties"
+	if field != "" {
+		at += "." + field
+	}
+	return b.pkg.at(at, err)
+}
+
+// isNetworkPolicy tells whether namedPeers takes the type written as typ for the
+// built-in networkpolicy trait.
+func (b builtFrom) isNetworkPolicy(typ string) bool {
+	got, err := b.t.ResolveTraitType(typ)
+	return typ == networkPolicyType || err == nil && got.Canonical() == registry.TraitTypeIDs()[networkPolicyType].Canonical()
+}
+
+// sameTrait tells whether the type written as typ is the trait kind.
+func (b builtFrom) sameTrait(typ, kind string) bool {
+	got, err := b.t.ResolveTraitType(typ)
+	want, wantErr := b.t.ResolveTraitType(kind)
+	return typ == kind || err == nil && wantErr == nil && got == want
+}
+
+// onlyTrait is the index of the one trait of traits whose type matches, -1 where
+// none or more than one does: then it is not known which was refused.
+func onlyTrait(traits []model.ComponentTrait, matches func(typ string) bool) int {
+	found := -1
+	for i, t := range traits {
+		if !matches(t.Type) {
+			continue
+		}
+		if found >= 0 {
+			return -1
+		}
+		found = i
+	}
+	return found
 }
 
 // readDocument is a Model, Trait or ComponentDefinition document: the copy of it
