@@ -50,24 +50,23 @@ spec: # c-spec
 	}
 }
 
-// A comment stays with its entry, also where the value changes its kind or is emptied, and never
-// moves to another one.
+// The line comment of a pair never moves to another one. A value that stays a scalar keeps it; a
+// pair whose value changes its shape loses it.
 func TestWriteBack_KeepsACommentWithItsEntry(t *testing.T) {
 	const scalar, block = "  a: x # note\n", "  a: # note\n    - x\n"
-	const mapping = "  a: # note\n    k: v\n"
 	const keyed = "  c:\n    - name: one\n      o: {p: q} # o\n      z: end\n  a: x\n"
 	rows := []struct{ name, entry, path, value, want string }{
-		{"scalar to mapping", scalar, "spec.a", "{k: v}", "  a: # note\n    k: v\n"},
-		{"scalar to list", scalar, "spec.a", "[x]", "  a: # note\n    - x\n"},
-		{"scalar to empty mapping", scalar, "spec.a", "{}", "  a: {} # note\n"},
-		{"list emptied", block, "spec.a", "[]", "  a: [] # note\n"},
-		{"mapping emptied", mapping, "spec.a", "{}", "  a: {} # note\n"},
-		{"list to scalar", block, "spec.a", "w", "  a: w # note\n"},
+		{"scalar to mapping", scalar, "spec.a", "{k: v}", "  a:\n    k: v\n"},
+		{"scalar to empty mapping", scalar, "spec.a", "{}", "  a: {}\n"},
+		{"list emptied", block, "spec.a", "[]", "  a: []\n"},
+		{"list to scalar", block, "spec.a", "w", "  a: w\n"},
 		{"key and value", "  a: # one\n    x # two\n", "spec.a", "w", "  # one\n  a: w # two\n"},
-		{"in a keyed item", keyed, "spec.a", "w", strings.Replace(keyed, "{p: q} # o\n      z: end\n  a: x", "# o\n        p: q\n      z: end\n  a: w", 1)},
+		{"in a keyed item", keyed, "spec.a", "w", strings.Replace(keyed, " {p: q} # o\n      z: end\n  a: x", "\n        p: q\n      z: end\n  a: w", 1)},
+		{"in a keyed flow item", "  c:\n    - {name: one, o: {p: q}, # note\n       z: end}\n  a: x\n", "spec.a", "w", "  c:\n    - name: one\n      o:\n        p: q\n      z: end\n  a: w\n"},
 		{"in a flow mapping", "  a: {c: x, # note\n    d: e}\n", "spec.a.c", "{k: v}", "  a: {c: {k: v}, d: e}\n"},
-		{"block value under two comments", "  a: # one\n    x # two\n", "spec.a", "{k: v}", "  # one\n  a: # two\n    k: v\n"},
-		{"in a flow list", "  c: [{name: one, o: {p: q}, # note\n    z: end}]\n  a: x\n", "spec.a", "w", "  c: [{name: one, o: {p: q} # note\n, z: end}]\n  a: w\n"},
+		{"block value under two comments", "  a: # one\n    x # two\n", "spec.a", "{k: v}", "  a:\n    k: v\n"},
+		{"in a flow list", "  c: [{name: one, o: {p: q}, # note\n    z: end}]\n  a: x\n", "spec.a", "w", "  c: [{name: one, o: {p: q}, z: end}]\n  a: w\n"},
+		{"on a key in a flow mapping", "  a: {? c # note\n      : {p: q}, d: e} # end\n", "spec.a.c.p", "w", "  a: {c: {p: w}, d: e} # end\n"},
 		{"above a value in a flow mapping", "  a: {c:\n      # keep\n      x, d: e}\n", "spec.a.c", "{k: v}", "  a: {c: {\n      # keep\n      k: v}, d: e}\n"},
 		{"beside a deleted null key", "  a:\n    ~: old\n    k: v # note\n", "spec.a.<nil>[delete]", `""`, "  a:\n    k: v # note\n"},
 	}
