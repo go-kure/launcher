@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/model"
 )
 
@@ -102,6 +103,8 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 		verbs   []string
 		// not is a part the text does not hold.
 		not string
+		// is is an error the refusal matches.
+		is error
 	}{
 		{name: "default of a wrong type in package.yaml", file: "package.yaml",
 			old: "      required: true\n", changed: "      default: nope # here\n",
@@ -159,6 +162,27 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 		{name: "a variable that hides inputs", file: "package.yaml",
 			old: `"${ inputs.image.ref }"`, changed: `"${ cel.bind(inputs, {'port': 80}, inputs.port + true) }" # here`,
 			want: []string{"package.yaml: line %d: "}, not: "is no input"},
+		{name: "a misspelled kind", file: site, old: "kind: Model\n", changed: "kind: Modeel # here\n",
+			want: []string{site + ": line %d: kind \"Modeel\" is not a package kind"}},
+		{name: "an unsupported apiVersion", file: site, old: "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\n",
+			changed: "kind: Model\napiVersion: launcher.gokure.dev/v999 # here\n", want: []string{site + ": line %d: apiVersion"}},
+		{name: "a document name with a space", file: site, old: "  name: site.example.org\n", changed: "  name: bad name # here\n",
+			want: []string{site + ": line %d: metadata.name is required"}},
+		{name: "a path annotation outside the package", file: site, old: "  version: v1\n",
+			changed: "  version: v1\n  annotations:\n    launcher.gokure.dev/path: ../outside.yaml # here\n",
+			want:    []string{site + ": line %d: metadata.annotations"}},
+		{name: "an example with an empty profile", file: "package.yaml", old: "  components:\n",
+			changed: "  examples:\n    demo:\n      name: shop\n      profile: \"\" # here\n  components:\n",
+			want:    []string{"package.yaml: line %d: spec.examples.demo.profile: is required"}},
+		{name: "a key that reads as a line number", file: site, old: "  inputs:\n",
+			changed: "  inputs:\n    \"line 10: \":\n      types: [~] # here\n",
+			want:    []string{site + ": line %d: invalid model: spec.inputs.line 10: .types[0]: is null"}},
+		{name: "a misspelled component type in a model", file: site, old: "      type: webservice@v1\n",
+			changed: "      type: webservce@v1 # here\n", is: oam.ErrTypeReferenceUnknown,
+			want: []string{site + ": line %d: model: spec.components[0].type: unknown type reference"}},
+		{name: "a misspelled trait type in a model", file: site, old: "        port: 8080\n",
+			changed: "        port: 8080\n      traits:\n        - type: nosuch@v1 # here\n", is: oam.ErrTypeReferenceUnknown,
+			want: []string{site + ": line %d: model: spec.components[0].traits[0].type: unknown type reference"}},
 		{name: "a policy that names no component", file: "package.yaml",
 			old: "  components:\n",
 			changed: "  policies:\n    - name: order\n      type: dependency\n      properties:\n        rules:\n" +
@@ -197,6 +221,9 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 				}
 				if c.not != "" && strings.Contains(text, c.not) {
 					t.Errorf("%s: the error holds %q:\n%s", verb, c.not, text)
+				}
+				if c.is != nil && !errors.Is(err, c.is) {
+					t.Errorf("%s: the error does not match %v:\n%s", verb, c.is, text)
 				}
 				if c.invalid && !errors.Is(err, model.ErrInvalid) {
 					t.Errorf("%s: the error does not match model.ErrInvalid:\n%s", verb, text)
