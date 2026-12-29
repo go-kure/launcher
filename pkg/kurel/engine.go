@@ -224,7 +224,7 @@ func expandPackage(ctx context.Context, t *oam.Transformer, pkg *Package, name, 
 	}
 	omitted, err := namedPeers(t, pkg, components, ids, names)
 	if err != nil {
-		return nil, errors.Errorf("package %s: %w", pkg.Metadata.Name, err)
+		return nil, pkg.placed(errors.Errorf("package %s: %w", pkg.Metadata.Name, err))
 	}
 	warnings := hints
 	for _, path := range compiled.UnreadInputs() {

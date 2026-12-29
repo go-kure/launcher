@@ -311,6 +311,12 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 			old: placeEntry, changed: placeTraits + "        - type: security-context@v1 # here\n",
 			want:  []string{`package.yaml: line %d: validating package`, `psaLevel`},
 			verbs: []string{"build"}, property: true},
+		{name: "a peer that names no entry", file: "package.yaml",
+			old: "- id: web\n      " + placeEntry, changed: "- id: web # here\n      " + placeTraits +
+				"        - type: networkpolicy@v1\n          properties:\n            ingress:\n" +
+				"              - from:\n                  - component: typo\n",
+			want:  []string{"package.yaml: line %d: package q.example.org", "from[0].component: not an id of spec.components"},
+			verbs: []string{"build"}},
 		{name: "a rule key that holds a bracket", file: "package.yaml",
 			old: placeEntry, changed: placeTraits +
 				"        - type: networkpolicy@v1\n          properties:\n            ingress: []\n            \"ingress[0]\": 1 # here\n",
