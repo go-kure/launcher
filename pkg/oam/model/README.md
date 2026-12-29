@@ -892,7 +892,8 @@ value of an input: a credential written in the wrong place would reach a log. So
 of a build are not held to that (go-kure/launcher#2131). Asking a component without `forEach` for
 its outputs can fail in words that quote what a property holds: its kind's own refusal, or that of
 an invalid `objectName`, label or annotation, or of a generated name for a component whose type is
-a model. And a refusal of a read of an output can list the output keys that the component declares,
+a model. In a package, where that call fails and the component's property schema refuses a property
+too, the error is the schema check's, and its `*model.FieldError` names that property. And a refusal of a read of an output can list the output keys that the component declares,
 which can hold a volume name. A refusal that this
 package words for an expression (a
 cost limit, a quantity, `json.parse`, `yaml.parse`, a time zone name) is printed as written. A
