@@ -486,10 +486,12 @@ func mergeMappingNodesAt(original, patched *yaml.Node, root bool) error {
 					return err
 				}
 			} else {
-				// Replace the value node but keep the key node (preserves comments on key)
+				// Replace the value node but keep the key node and the comments of both
 				keepScalarAnchor(original.Content[i+1], patchedValue)
+				preserveComments(original.Content[i+1], patchedValue)
 				original.Content[i+1] = patchedValue
 			}
+			placeLineComment(original.Content[i], original.Content[i+1])
 			delete(patchedMap, key) // Mark as processed
 		}
 	}
@@ -526,6 +528,22 @@ func mergeMappingNodesAt(original, patched *yaml.Node, root bool) error {
 	}
 
 	return nil
+}
+
+// placeLineComment puts the line comment of a pair with a collection where yaml.v3 writes it in
+// place: on the key of a block collection, else on the value, which is written on the key's line.
+// Elsewhere it is written behind the next entry.
+func placeLineComment(key, value *yaml.Node) {
+	if value.Kind != yaml.MappingNode && value.Kind != yaml.SequenceNode {
+		return
+	}
+	from, to := key, value
+	if len(value.Content) > 0 && value.Style&yaml.FlowStyle == 0 {
+		from, to = value, key
+	}
+	if to.LineComment == "" {
+		to.LineComment, from.LineComment = from.LineComment, ""
+	}
 }
 
 // mergeSequenceNodes replaces the original sequence with the patched sequence
@@ -674,7 +692,8 @@ func preserveComments(src, dst *yaml.Node) {
 
 // preserveAt is preserveComments, with comments false to restore the key text of the pairs and
 // to copy no comment. A list with no merge key pairs its items by position, and a position is no
-// proof that two items are the same item, so a comment never follows it.
+// proof that two items are the same item, so a comment follows it only in preserveSequence, for
+// the scalar items of a list that holds the data it held.
 func preserveAt(src, dst *yaml.Node, comments bool) {
 	if src == nil || dst == nil {
 		return
@@ -835,9 +854,17 @@ func preserveSequence(src, dst *yaml.Node, comments bool) {
 	}
 	// The loop is bounded by both lengths, whatever the check above says, so a position never reads
 	// past the end of the shorter list.
+	// Where every item holds the data it held, each position still names its item, so a scalar
+	// item keeps its comments.
+	unchanged := true
+	same := make([]bool, len(src.Content))
 	for i := range min(len(src.Content), len(dst.Content)) {
-		if sameItemData(src.Content[i], dst.Content[i]) {
-			preserveAt(src.Content[i], dst.Content[i], false)
+		same[i] = sameItemData(src.Content[i], dst.Content[i])
+		unchanged = unchanged && same[i]
+	}
+	for i := range min(len(src.Content), len(dst.Content)) {
+		if same[i] {
+			preserveAt(src.Content[i], dst.Content[i], comments && unchanged && dst.Content[i].Kind == yaml.ScalarNode)
 		}
 	}
 }
