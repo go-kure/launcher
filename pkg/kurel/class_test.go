@@ -151,7 +151,7 @@ func TestClass_PVCTraitRefusals(t *testing.T) {
 	}{
 		{name: "wrong case", props: ", class: Fast", want: []string{`"Fast"`, `"fast"`}},
 		{name: "unknown", props: ", class: gold", want: []string{"unknown class alias", "fast", "bulk", "shared"}},
-		{name: "empty", props: `, class: ""`, want: []string{"unknown class alias", "fast"}},
+		{name: "empty", props: `, class: ""`, want: []string{`unknown class alias ""`, "fast"}},
 		{name: "a real class name", props: ", class: local-nvme", want: []string{"unknown class alias", "fast"}},
 		{name: "alias of another kind", props: ", class: public", want: []string{"unknown class alias", "fast"}},
 		{name: "not a string", props: ", class: 3", want: []string{"expected string"}},
