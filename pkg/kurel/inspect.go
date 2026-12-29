@@ -103,7 +103,7 @@ func namedFiles(pkg *Package, compiled *model.Package) (map[string]bool, error) 
 		if d.kind != definition.Kind {
 			continue
 		}
-		data, err := documentData(d)
+		_, data, err := documentData(d)
 		if err != nil {
 			return nil, errors.Wrapf(err, "document %q", d.path)
 		}

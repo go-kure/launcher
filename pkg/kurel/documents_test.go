@@ -149,7 +149,7 @@ func TestBuild_PackageDefinitionFromDocuments(t *testing.T) {
 		t.Fatalf("LoadDocuments: %v", err)
 	}
 	_, err = buildOwn(t, pkg, batchAPI)
-	requireRefused(t, err, "documents[1] line", `spec.schema.crd "crds/batchjob.yaml" is no data file of the package`)
+	requireRefused(t, err, `"documents[1]"`, `spec.schema.crd "crds/batchjob.yaml" is no data file of the package`)
 }
 
 func TestBuild_PackageDefinitionHints(t *testing.T) {
@@ -181,16 +181,14 @@ func TestBuild_PackageDocumentWithPathAnnotation(t *testing.T) {
 	requireYAML(t, res, err, "greeting: greeter.example.org")
 }
 
-// A loader reads a document written again, so a refusal names the file and the
-// line where the document starts there, and says that its own line is not one of
-// the file.
-func TestBuild_PackageDocumentRefusalNamesTheStart(t *testing.T) {
+// A loader reads a document written again, so the line it names is mapped back
+// to the line of the file, also for a second document of one file.
+func TestBuild_PackageDocumentRefusalNamesTheLine(t *testing.T) {
 	first := ownPackage(greeter)
 	bad := strings.Replace(ownModel("greeter.example.org"), "  outputs: {}\n", "  outputs: {}\n  colour: red\n", 1)
 	_, err := buildOwn(t, loadFiles(t, map[string]string{"package.yaml": first + "---\n" + bad}))
 	requireRefused(t, err, "package shop.example.org",
-		fmt.Sprintf(`document "package.yaml line %d, read as a rewritten copy"`, strings.Count(first, "\n")+2),
-		"field colour not found")
+		fmt.Sprintf("package.yaml: line %d: field colour not found", strings.Count(first+"---\n"+bad[:strings.Index(bad, "  colour: red")], "\n")+1))
 }
 
 // Each loader gets its own document, however the stream is written.
@@ -275,27 +273,27 @@ func TestBuild_PackageDocumentRefusals(t *testing.T) {
 	}{
 		"a cycle": {
 			map[string]string{"a.yaml": naming("greeter.example.org", "wording.example.org@v1"), "b.yaml": naming("wording.example.org", "greeter.example.org@v1")},
-			[]string{"in a cycle", `"a.yaml line 1, read as a rewritten copy"`, `"b.yaml line 1, read as a rewritten copy"`},
+			[]string{"in a cycle", `"a.yaml" -> "b.yaml" -> "a.yaml"`},
 		},
 		"a model of a built-in type's identity": {
 			map[string]string{"a.yaml": ownModel("webservice.launcher.gokure.dev")},
-			[]string{`document "a.yaml line 1, read as a rewritten copy"`, "already"},
+			[]string{"a.yaml: ", "already"},
 		},
 		"a model of a shipped model's identity": {
 			map[string]string{"a.yaml": ownModel("workload.launcher.gokure.dev")},
-			[]string{`document "a.yaml line 1, read as a rewritten copy"`, "shipped"},
+			[]string{"a.yaml: ", "shipped"},
 		},
 		"a model of a shipped definition's name": {
 			map[string]string{"a.yaml": ownModel("mariadb-user.example.org")},
-			[]string{`document "a.yaml line 1, read as a rewritten copy"`, "mariadb-user", "shipped"},
+			[]string{"a.yaml: ", "mariadb-user", "shipped"},
 		},
 		"a definition of a built-in type's name": {
 			map[string]string{"d.yaml": strings.Replace(batch, "name: batch-job", "name: webservice", 1), "crds/batchjob.yaml": definitionFiles(t)["crds/batchjob.yaml"]},
-			[]string{`"d.yaml line 1, read as a rewritten copy"`, "webservice"},
+			[]string{"d.yaml: ", "webservice"},
 		},
 		"a definition of a shipped type's name": {
 			map[string]string{"d.yaml": strings.Replace(batch, "name: batch-job", "name: mariadb-user", 1), "crds/batchjob.yaml": definitionFiles(t)["crds/batchjob.yaml"]},
-			[]string{`"d.yaml line 1, read as a rewritten copy"`, "mariadb-user"},
+			[]string{"d.yaml: ", "mariadb-user"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -314,7 +312,7 @@ func TestExpand_PackageDocumentsNeedAFreshTransformer(t *testing.T) {
 		t.Fatalf("Expand: %v", err)
 	}
 	_, err := Expand(context.Background(), tr, pkg, "shop", "shop", Values{}, ProfileSource{})
-	requireRefused(t, err, `document "m.yaml line 1, read as a rewritten copy"`, "greeter")
+	requireRefused(t, err, "m.yaml: ", "greeter")
 	if _, err := Images(context.Background(), NewBuiltinTransformer(), pkg, "shop", "shop", Values{}, ProfileSource{}); err != nil {
 		t.Fatalf("Images on a fresh transformer: %v", err)
 	}

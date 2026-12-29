@@ -115,7 +115,7 @@ func resolveValues(ctx context.Context, t *oam.Transformer, pkg *Package, values
 func checkPackageInputs(pkg *Package) (map[string]oam.PropertySchema, error) {
 	for _, name := range []string{factsKey, presetsKey, secretsKey} {
 		if _, ok := pkg.Spec.Inputs[name]; ok {
-			return nil, errors.Errorf("spec.inputs.%s: the name is reserved for a key of the values", name)
+			return nil, fieldErrorf("spec.inputs."+name, "the name is reserved for a key of the values")
 		}
 	}
 	// The loader runs these too; a Package built by hand has not passed it.

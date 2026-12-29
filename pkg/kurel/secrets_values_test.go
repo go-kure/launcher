@@ -228,8 +228,9 @@ func TestExpand_SecretRefusals(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := expandSecrets(t, secretPkgHead+secretPkgComponent("api", "", tc.trait), secretTraitProfile, Values{})
-			if err == nil || err.Error() != pkg+tc.want {
-				t.Errorf("refusal = %v\nwant: %s", err, pkg+tc.want)
+			want := "package.yaml: line 12: " + pkg + tc.want
+			if err == nil || err.Error() != want {
+				t.Errorf("refusal = %v\nwant: %s", err, want)
 			}
 		})
 	}
