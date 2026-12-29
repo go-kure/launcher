@@ -27,6 +27,25 @@ func TestSecretHandler_CanHandle(t *testing.T) {
 	}
 }
 
+// Bytes that are no text go in base64 under data: stringData is text, and a !!binary
+// value there that is not UTF-8 is refused where the document is read
+// (go-kure/launcher#2131).
+func TestSecretHandler_DataCarriesBytesThatAreNotText(t *testing.T) {
+	app, err := oam.Parse([]byte("apiVersion: launcher.gokure.dev/v1alpha1\nkind: Application\nmetadata:\n  name: demo\n" +
+		"spec:\n  components:\n    - name: creds\n      type: secret\n      properties:\n        data:\n          k: /w==\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := kindConfig(t, &components.SecretHandler{}, "secret", "creds", app.Spec.Components[0].Properties)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret := generateOne(t, cfg, "creds").(*corev1.Secret)
+	if got := string(secret.Data["k"]); got != "\xff" {
+		t.Errorf("data[k] = %q, want the byte 0xff", got)
+	}
+}
+
 // An unauthored type and immutable stay unset: the kind is a projection, and
 // Opaque is what the API server stores for an unset type.
 func TestSecretHandler_Generate(t *testing.T) {

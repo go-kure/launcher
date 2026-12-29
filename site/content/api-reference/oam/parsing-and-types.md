@@ -40,6 +40,11 @@ a node tree and checks neither: its caller refuses a list or map key beside a me
 decodes. A caller that reads a document of its own uses `DecodeAuthored`,
 `NewAuthoredDecoder` or `ReadAuthored`.
 
+A `!!binary` value that is not UTF-8 text is refused by these readers, `ReadAuthored` included,
+with its path and line and without the value (go-kure/launcher#2131). Give bytes in base64 under a
+`secret`'s `data` or a `configmap`'s `binaryData`; a `secret`'s `stringData` holds text. A
+`!!binary` value that is UTF-8 text stays allowed. An `Application` built in Go is not checked.
+
 Standalone parsing validates each trait's `type` against this package's own allowlist
 of built-in Trait Kinds (the `security-context`, `topology-spread`, `force-replace`,
 `disruption`, `monitoring` and `metadata` traits are included, matching `SecurityContextHandler`,

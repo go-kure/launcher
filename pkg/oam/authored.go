@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 
@@ -28,7 +29,10 @@ import (
 // that has an anchor or that has a tag, and two keys of one mapping that read as one text, with the
 // path of the mapping and the line of the key. A null key is refused because the decode can drop it
 // with its value without a word, and so is the key "<<" of a mapping that a `<<` merges. The merge
-// key `<<` and a key that is a mapping or a sequence are left as they are. It refuses nothing else.
+// key `<<` and a key that is a mapping or a sequence are left as they are.
+//
+// It also refuses a !!binary value that is not UTF-8 text, with its path and line and without the
+// value: the steps that go through JSON would replace its bytes. It refuses nothing else.
 //
 // yaml.v3 cannot decode a key that is a list or a mapping in a mapping that has a merge key or that
 // one merges, and its error names no line. ReadAuthored does not refuse it, so its caller does
@@ -51,6 +55,9 @@ func readAuthored(n *yaml.Node, merged map[*yaml.Node]bool) (bool, *refusedKey) 
 		n.Tag, n.Style = "!!str", n.Style&^yaml.TaggedStyle
 		changed = true
 	}
+	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!binary" && !holdsText(n) {
+		return false, &refusedKey{line: n.Line, why: notText}
+	}
 	if n.Kind == yaml.MappingNode {
 		keysChanged, refused := readAuthoredKeys(n, merged)
 		if refused != nil {
@@ -69,7 +76,18 @@ func readAuthored(n *yaml.Node, merged map[*yaml.Node]bool) (bool, *refusedKey) 
 	return changed, nil
 }
 
-// refusedKey is a mapping key that ReadAuthored or the readers of bytes refuse.
+// notText is the refusal of bytes that are no text. It names no value.
+const notText = "a !!binary value that is not UTF-8 text is not allowed: " +
+	"give bytes in base64 under a secret's data or a configmap's binaryData"
+
+// holdsText reports whether a !!binary scalar is UTF-8 text. One that does not
+// decode is left for the decoder to report.
+func holdsText(n *yaml.Node) bool {
+	var s string
+	return n.Decode(&s) != nil || utf8.ValidString(s)
+}
+
+// refusedKey is a mapping key or a value that ReadAuthored or the readers of bytes refuse.
 type refusedKey struct {
 	// the way to the mapping, from the mapping outwards
 	path []string
