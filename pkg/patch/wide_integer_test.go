@@ -44,6 +44,10 @@ func TestResolve_KeepsAnIntegerAboveInt64(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				// with it, the ConfigMap takes the typed merge
+				if set.KindLookup, err = DefaultKindLookup(); err != nil {
+					t.Fatal(err)
+				}
 				out := filepath.Join(t.TempDir(), "out.yaml")
 				if err := set.WriteToFile(out); err != nil {
 					t.Fatal(err)

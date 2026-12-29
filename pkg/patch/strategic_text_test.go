@@ -25,6 +25,21 @@ var notTextPlacements = []struct {
 		return map[string]any{"extra": []any{map[string]any{"name": "a", "value": "a\xff"}}}
 	}, "a text", "spec.extra[0].value"},
 	{"key", func() map[string]any { return map[string]any{"\xff": "a"} }, "a key", `spec."\xff"`},
+	{"under an empty key", func() map[string]any { return map[string]any{"": map[string]any{"k": "\xff"}} }, "a text", `spec."".k`},
+}
+
+// yaml.v3 gives a mapping with a !!binary key the type map[any]any, which only a patch
+// holds: the loader of resources gives every mapping string keys.
+func TestStrategicMergePatch_NamesABinaryKeyOfAPatchFile(t *testing.T) {
+	specs, err := LoadPatchFile(strings.NewReader("- target: x\n  type: strategic\n  patch:\n    data:\n      !!binary /w==: x\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resource := nonFiniteResource("example.dev/v1", "Widget", map[string]any{})
+	err = ApplyStrategicMergePatch(resource, specs[0].Strategic.Patch, nil)
+	if want := notTextWant("the patch", "a key", `data."\xff"`); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("error %v lacks %q", err, want)
+	}
 }
 
 func TestStrategicMergePatch_RefusesTextThatIsNotUTF8(t *testing.T) {

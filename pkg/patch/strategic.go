@@ -3,6 +3,7 @@ package patch
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"math"
 	"math/big"
@@ -386,17 +387,26 @@ func findNotJSON(v any, path string, depth int) (string, notJSON, bool) {
 	case map[string]any:
 		for _, k := range slices.Sorted(maps.Keys(t)) {
 			name := k
-			if !utf8.ValidString(k) {
+			if k == "" || !utf8.ValidString(k) {
 				name = strconv.Quote(k)
 			}
 			at := name
 			if path != "" {
 				at = path + "." + name
 			}
-			if name != k {
+			if !utf8.ValidString(k) {
 				return at, notJSON{"a key that is not UTF-8", notText.because}, true
 			}
 			if p, w, found := findNotJSON(t[k], at, depth+1); found {
+				return p, w, true
+			}
+		}
+	case map[any]any:
+		// yaml.v3 gives a mapping this type where the tag of a key is not !!str, a
+		// !!binary key among them. Each entry is read as one of a map[string]any.
+		byName := func(a, b any) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) }
+		for _, k := range slices.SortedFunc(maps.Keys(t), byName) {
+			if p, w, found := findNotJSON(map[string]any{fmt.Sprint(k): t[k]}, path, depth); found {
 				return p, w, true
 			}
 		}
