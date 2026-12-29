@@ -597,11 +597,11 @@ with the value itself: it can be the value of an input, or a credential written 
 
 A value outside an `Enum` is refused with `value not in allowed set [...]`. The refusal does not write the
 value: it may be the value of an input, or a credential written in the wrong field. A whole number outside
-the range is likewise refused without the number (`integer out of range (max ...)`), and an unknown class
-alias without the alias, except one that differs from a known alias only in letter case
+the range of `int` is likewise refused without the number (`integer out of range (max ...)`), and an unknown
+class alias without the alias, except one that differs from a known alias only in letter case
 (go-kure/launcher#2131). An empty string is written `""`, by the set's refusal and by the class alias's.
-Where the property of a set is a key that is not `Required`, the refusal adds that it can be left out; an
-entry of a list cannot be left out by itself.
+Where a set refuses an empty string and the property is a key that is not `Required`, the refusal adds that
+it can be left out; an entry of a list cannot be left out by itself.
 
 `AdditionalPropertiesSchema` (published as `additionalPropertiesSchema`) types the values of the keys an
 object leaves open, for a map from a free key to a typed value such as `{"<group>": ["name", ...]}`.
