@@ -90,8 +90,6 @@ func errorsByVerb(files map[string]string) map[string]error {
 
 func TestErrorNamesFileAndLine(t *testing.T) {
 	const site = "models/site.yaml"
-	// The end of the model, from the last field of its input.
-	tail := placeModel[strings.Index(placeModel, "      required: true\n"):]
 	cases := []struct {
 		name string
 		// The change: in file, old becomes changed.
@@ -102,6 +100,8 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 		noLine  bool
 		invalid bool
 		verbs   []string
+		// not is a part the text does not hold.
+		not string
 	}{
 		{name: "default of a wrong type in package.yaml", file: "package.yaml",
 			old: "      required: true\n", changed: "      default: nope # here\n",
@@ -125,9 +125,6 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 			changed: "  outputs: {}\n---\n# another\napiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: other.example.org\n  version: v1\n" +
 				"spec:\n  inputs:\n    size:\n      type: string\n      default: 3 # here\n  outputs: {}\n  components:\n    - id: web\n      type: webservice@v1\n",
 			want: []string{site + " (Model other.example.org): line %d: invalid model: spec.inputs.size.default:"}, invalid: true},
-		{name: "two documents of one name in one file", file: site, old: tail,
-			changed: strings.Replace(tail, "      required: true\n", "      default: 3 # here\n", 1) + "---\n" + placeModel,
-			want:    []string{site + " (Model site.example.org): line %d: invalid model: spec.inputs.image.default:"}, invalid: true},
 		{name: "flow style", file: site,
 			old: "    image:\n      type: string\n      required: true\n", changed: "    image: {type: string, default: 3} # here\n",
 			want: []string{site + ": line %d: invalid model: spec.inputs.image.default:"}, invalid: true},
@@ -149,6 +146,19 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 		{name: "a dotted key that reads two ways", file: "package.yaml",
 			old: "  components:\n", changed: "    a.b:\n      type: string\n    a:\n      type: string\n  components:\n",
 			want: []string{"package.yaml: invalid model: spec.inputs.a.b:"}, noLine: true},
+		{name: "an expression under an empty key", file: "package.yaml",
+			old: `"${ inputs.image.ref }"`, changed: `"${ inputs.image.ref }"` + "\n        " + `"": "${ inputs.imag }" # here`,
+			want: []string{"package.yaml: line %d: ", "is no input of this document"}},
+		{name: "a version in metadata", file: "package.yaml",
+			old: "  version: v1.0.0\n", changed: "  version: bad # here\n",
+			want: []string{"package.yaml: line %d: metadata.version:"}},
+		{name: "a cycle stands on no one line", file: "package.yaml",
+			old:     "  components:\n",
+			changed: "  locals:\n    - name: a\n      expr: \"${ locals.b }\"\n    - name: b\n      expr: \"${ locals.a }\"\n  components:\n",
+			want:    []string{"components cannot be ordered"}, noLine: true},
+		{name: "a variable that hides inputs", file: "package.yaml",
+			old: `"${ inputs.image.ref }"`, changed: `"${ cel.bind(inputs, {'port': 80}, inputs.port + true) }" # here`,
+			want: []string{"package.yaml: line %d: "}, not: "is no input"},
 		{name: "a policy that names no component", file: "package.yaml",
 			old: "  components:\n",
 			changed: "  policies:\n    - name: order\n      type: dependency\n      properties:\n        rules:\n" +
@@ -184,6 +194,9 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 				}
 				if c.noLine && strings.Contains(text, "line ") {
 					t.Errorf("%s: the error names a line:\n%s", verb, text)
+				}
+				if c.not != "" && strings.Contains(text, c.not) {
+					t.Errorf("%s: the error holds %q:\n%s", verb, c.not, text)
 				}
 				if c.invalid && !errors.Is(err, model.ErrInvalid) {
 					t.Errorf("%s: the error does not match model.ErrInvalid:\n%s", verb, text)

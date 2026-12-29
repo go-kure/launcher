@@ -65,10 +65,8 @@ type readDocument struct {
 
 // documentNames gives each document of docs the name its errors use: its file,
 // with its kind and name where the file holds more than one such document. No two
-// documents get one name, since an error is placed by it: where the kind and name
-// do not tell them apart, the line the document starts at does.
+// documents get one name: a load refuses two of one kind and name.
 func documentNames(docs []packageDocument) []string {
-	taken := map[string]bool{}
 	in := map[string]int{}
 	for _, d := range docs {
 		if d.kind == model.Kind || d.kind == model.TraitKind || d.kind == definition.Kind {
@@ -80,10 +78,6 @@ func documentNames(docs []packageDocument) []string {
 		names[i] = d.path
 		if in[d.path] > 1 {
 			names[i] = fmt.Sprintf("%s (%s %s)", d.path, d.kind, d.name)
-			if d.name == "" || taken[names[i]] {
-				names[i] = fmt.Sprintf("%s (%s at line %d)", d.path, d.kind, d.line)
-			}
-			taken[names[i]] = true
 		}
 	}
 	return names
@@ -189,6 +183,10 @@ func fileLine(copied, written *yaml.Node, at int) int {
 // where the path names no one line. A key may hold a dot, so every reading of
 // the path is followed, and all that lead somewhere must agree.
 func lineOfField(doc *yaml.Node, path string) int {
+	// "spec" alone is what a refusal of more than one place names, such as a cycle.
+	if path == "spec" {
+		return 0
+	}
 	found := map[int]bool{}
 	var walk func(n *yaml.Node, line int, rest string)
 	walk = func(n *yaml.Node, line int, rest string) {
@@ -198,17 +196,21 @@ func lineOfField(doc *yaml.Node, path string) int {
 		}
 		switch n.Kind {
 		case yaml.MappingNode:
+			name, ok := strings.CutPrefix(rest, ".")
+			if !ok {
+				return
+			}
 			written := false
 			for i := 0; i+1 < len(n.Content); i += 2 {
 				key := n.Content[i]
-				tail, ok := strings.CutPrefix(rest, key.Value)
+				tail, ok := strings.CutPrefix(name, key.Value)
 				if !ok || tail != "" && tail[0] != '.' && tail[0] != '[' {
 					continue
 				}
 				written = true
-				walk(n.Content[i+1], key.Line, strings.TrimPrefix(tail, "."))
+				walk(n.Content[i+1], key.Line, tail)
 			}
-			if !written && !strings.ContainsAny(rest, ".[") {
+			if !written && !strings.ContainsAny(name, ".[") {
 				found[line] = true
 			}
 		case yaml.SequenceNode:
@@ -217,12 +219,12 @@ func lineOfField(doc *yaml.Node, path string) int {
 			if rest[0] != '[' || !ok || err != nil || i < 0 || i >= len(n.Content) {
 				return
 			}
-			walk(n.Content[i], n.Content[i].Line, strings.TrimPrefix(tail, "."))
+			walk(n.Content[i], n.Content[i].Line, tail)
 		case yaml.DocumentNode, yaml.ScalarNode, yaml.AliasNode:
 			// A path goes no further here.
 		}
 	}
-	walk(doc, 0, path)
+	walk(doc, 0, "."+path)
 	if len(found) != 1 {
 		return 0
 	}

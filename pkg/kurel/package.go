@@ -120,21 +120,21 @@ func checkMetadata(md PackageMetadata) []error {
 	var found []error
 	switch {
 	case md.Name == "":
-		found = append(found, errors.New("metadata.name: is required"))
+		found = append(found, fieldErrorf("metadata.name", "is required"))
 	case !strings.Contains(md.Name, "."):
-		found = append(found, errors.Errorf("metadata.name: %q has no domain, want <name>.<domain>", md.Name))
+		found = append(found, fieldErrorf("metadata.name", "%q has no domain, want <name>.<domain>", md.Name))
 	default:
 		if _, err := oam.ValidateTypeIdentity(md.Name + "@v1"); err != nil {
-			found = append(found, errors.Errorf("metadata.name: %w", err))
+			found = append(found, &model.FieldError{Path: "metadata.name", Err: errors.Errorf("metadata.name: %w", err)})
 		}
 	}
 	if !packageVersionRe.MatchString(md.Version) {
-		found = append(found, errors.Errorf("metadata.version: %q is not v<major>.<minor>.<patch>", md.Version))
+		found = append(found, fieldErrorf("metadata.version", "%q is not v<major>.<minor>.<patch>", md.Version))
 	}
 	// The path of the annotation is checked with that of every package document.
 	for _, key := range slices.Sorted(maps.Keys(md.Annotations)) {
 		if key != pathAnnotation {
-			found = append(found, errors.Errorf("metadata.annotations: %q is not supported, only %s", key, pathAnnotation))
+			found = append(found, fieldErrorf("metadata.annotations", "%q is not supported, only %s", key, pathAnnotation))
 		}
 	}
 	return found

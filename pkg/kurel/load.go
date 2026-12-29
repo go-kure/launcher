@@ -516,7 +516,7 @@ func (l *loader) decodePackage(src packageSource) *Package {
 		return nil
 	}
 	for _, err := range checkMetadata(pkg.Metadata) {
-		l.fail(src.path, lineAt(src.node, "metadata"), "%s", err)
+		l.failField(src, err)
 	}
 	l.documents = append(l.documents, packageDocument{kind: PackageKind, name: pkg.Metadata.Name, path: src.path, line: src.line, node: src.node})
 	return &pkg
