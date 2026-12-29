@@ -56,7 +56,7 @@ func TestNestedKeyCase_HeldToTheDeclaredKey(t *testing.T) {
 	}{
 		"a value outside the fixed set": {
 			map[string]any{"o": map[string]any{"name": "x", "Type": "nope"}},
-			"properties.o.Type: value nope not in allowed set",
+			"properties.o.Type: value not in allowed set",
 		},
 		"a value of another type": {
 			map[string]any{"o": map[string]any{"name": "x", "TYPE": true}},
@@ -64,11 +64,11 @@ func TestNestedKeyCase_HeldToTheDeclaredKey(t *testing.T) {
 		},
 		"under a list": {
 			map[string]any{"list": []any{map[string]any{"Mode": "nope"}}},
-			"properties.list[0].Mode: value nope",
+			"properties.list[0].Mode: value not in allowed set",
 		},
 		"under a key in another case": {
 			map[string]any{"o": map[string]any{"name": "x", "In": map[string]any{"Mode": "nope"}}},
-			"properties.o.In.Mode: value nope",
+			"properties.o.In.Mode: value not in allowed set",
 		},
 		"a conditional key": {
 			map[string]any{"o": map[string]any{"name": "x", "Type": "csi"}},
@@ -88,7 +88,7 @@ func TestNestedKeyCase_HeldToTheDeclaredKey(t *testing.T) {
 		},
 		"a wrong value beside the exact spelling": {
 			map[string]any{"o": map[string]any{"name": "x", "type": "emptyDir", "Type": "nope"}},
-			"properties.o.Type: value nope",
+			"properties.o.Type: value not in allowed set",
 		},
 		"the top level": {
 			map[string]any{"O": map[string]any{}},

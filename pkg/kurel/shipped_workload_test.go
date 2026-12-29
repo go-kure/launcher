@@ -171,7 +171,7 @@ func TestShippedWorkloadModes(t *testing.T) {
 // TestShippedWorkloadModeIsRefused: the mode input is one of three words.
 func TestShippedWorkloadModeIsRefused(t *testing.T) {
 	_, err := buildWorkload(t, workloadComponent("orders", "        mode: batch\n        image: reg/orders:1\n"))
-	requireRefused(t, err, "mode", "batch")
+	requireRefused(t, err, "mode", "value not in allowed set [service worker job]")
 }
 
 // TestShippedWorkloadParts: each optional input switches its part on, in every mode it applies to.

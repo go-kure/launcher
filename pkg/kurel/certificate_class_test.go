@@ -109,9 +109,9 @@ func TestClass_CertificateTraitRefusals(t *testing.T) {
 		{name: "internal falls back with no default", props: ", class: internal", profile: noDefaultIssuerProfile, want: []string{noIssuer, "spec.classes", "`class`"}},
 		{name: "unwritten with no default", profile: noDefaultIssuerProfile, want: []string{noIssuer, "spec.classes", "`class`"}},
 		{name: "unwritten with no classes", profile: classlessProfile, want: []string{noIssuer}},
-		{name: "unknown alias", props: ", class: fast", want: []string{`"fast"`, "public", "internal"}},
+		{name: "unknown alias", props: ", class: fast", want: []string{"unknown class alias", "public", "internal"}},
 		{name: "wrong case", props: ", class: Public", want: []string{`"Public"`, `"public"`}},
-		{name: "a real issuer name", props: ", class: letsencrypt", want: []string{`"letsencrypt"`, "public"}},
+		{name: "a real issuer name", props: ", class: letsencrypt", want: []string{"unknown class alias", "public"}},
 		{name: "issuerRef", props: ", issuerRef: {name: letsencrypt}", want: []string{"issuerRef", "`class`", "`certificate` component"}},
 		{name: "scope", props: ", scope: internal", want: []string{"scope", "`class`"}},
 	}

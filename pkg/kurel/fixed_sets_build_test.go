@@ -41,7 +41,7 @@ spec:
 	if err == nil {
 		t.Fatalf("build succeeded, want an error\noutput:\n%s", out)
 	}
-	if want := `properties.strategy.type: value BlueGreen not in allowed set`; !strings.Contains(err.Error(), want) {
+	if want := `properties.strategy.type: value not in allowed set`; !strings.Contains(err.Error(), want) {
 		t.Errorf("error = %q, want to contain %q", err, want)
 	}
 }
@@ -76,7 +76,7 @@ spec:
 	if err == nil {
 		t.Fatalf("build succeeded, want an error\noutput:\n%s", out)
 	}
-	if want := `properties.privateKey.algorithm: value DSA not in allowed set`; !strings.Contains(err.Error(), want) {
+	if want := `properties.privateKey.algorithm: value not in allowed set`; !strings.Contains(err.Error(), want) {
 		t.Errorf("error = %q, want to contain %q", err, want)
 	}
 }

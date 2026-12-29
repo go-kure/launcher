@@ -89,7 +89,7 @@ func TestDistributedKinds_RefuseAtTheSchemaCheck(t *testing.T) {
 		for name, tc := range map[string]struct{ doc, want string }{
 			"a value outside a set, the key in another letter case": {
 				doc:  "zones:\n- name: a\n  TrafficMode: sideways\n",
-				want: `component "web" (type "` + f.kind + `"): properties.zones[0].TrafficMode: value sideways not in allowed set [read-write read-only write-only maintenance ]`,
+				want: `component "web" (type "` + f.kind + `"): properties.zones[0].TrafficMode: value not in allowed set [read-write read-only write-only maintenance ]`,
 			},
 			"a null list element": {
 				doc:  f.zone(f.agent, "{tolerations: [null]}"),

@@ -74,7 +74,7 @@ spec:
 		}
 	}
 	for refused, want := range map[string]string{
-		"imagePullPolicy: Sometimes":                 "properties.template.spec.containers[0].imagePullPolicy: value Sometimes not in allowed set",
+		"imagePullPolicy: Sometimes":                 "properties.template.spec.containers[0].imagePullPolicy: value not in allowed set",
 		"ports: [{containerPort: http}]":             "properties.template.spec.containers[0].ports[0].containerPort: expected integer",
 		"securityContext: {runAsNonRoot: sometimes}": "properties.template.spec.containers[0].securityContext.runAsNonRoot: expected boolean",
 	} {

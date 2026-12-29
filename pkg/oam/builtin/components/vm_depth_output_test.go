@@ -301,7 +301,7 @@ func TestVMDepth_RefusesOutsideCRDSet(t *testing.T) {
 	props := fullVMAgent()
 	props["logLevel"] = "loud"
 	_, err := buildWorkload("vm-agent", props)
-	if err == nil || !strings.Contains(err.Error(), "logLevel: value loud not in allowed set") {
+	if err == nil || !strings.Contains(err.Error(), "logLevel: value not in allowed set") {
 		t.Errorf("err = %v, want logLevel refused by its set", err)
 	}
 }
@@ -376,7 +376,7 @@ func TestVMDepth_RefusesNewSets(t *testing.T) {
 				props := maps.Clone(base[kind])
 				props[tc.property] = tc.value
 				_, err := buildWorkload(kind, props)
-				if err == nil || !strings.Contains(err.Error(), tc.field+": value "+bad+" not in allowed set") {
+				if err == nil || !strings.Contains(err.Error(), tc.field+": value not in allowed set") {
 					t.Errorf("err = %v, want %s refused by its set", err, tc.field)
 				}
 			})

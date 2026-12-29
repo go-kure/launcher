@@ -77,7 +77,7 @@ depth; further down than the kind declares, the build took such a value before a
 server refused it:
 
 ```text
-properties.rules[0].matches[0].path.type: value Foo not in allowed set [Exact PathPrefix RegularExpression]
+properties.rules[0].matches[0].path.type: value not in allowed set [Exact PathPrefix RegularExpression]
 ```
 
 `""` is listed as above. The two client certificate `validation.mode` fields of a

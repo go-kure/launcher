@@ -1150,7 +1150,7 @@ listener, a certificate reference, a validation).
   a Gateway's frontend TLS validation (`AllowValidOnly`), so an authored `mode:
   ""` would be left out and defaulted, and it is refused by the schema check, as a
   value outside the field's set
-  (`tls.frontend.default.validation.mode: value … not in allowed set …`). A listener
+  (`tls.frontend.default.validation.mode: value "" not in allowed set …`). A listener
   request filter's
   `externalAuth.forwardBody.maxSize` is omitted when zero too; the CRD gives it
   no default, and by the API unset and `0` both forward no body.

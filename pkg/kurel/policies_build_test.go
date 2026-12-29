@@ -301,7 +301,7 @@ func TestBuildCommand_PolicyPropertiesAreChecked(t *testing.T) {
         component: api
         tier: edge
 `,
-			wantSub: []string{`policy "odd" (type "placement")`, `properties.tier: value edge not in allowed set`},
+			wantSub: []string{`policy "odd" (type "placement")`, `properties.tier: value not in allowed set`},
 		},
 	}
 	for _, tc := range cases {

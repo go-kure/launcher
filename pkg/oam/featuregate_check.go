@@ -48,13 +48,13 @@ func (t *Transformer) ValidateAuthoredPropertiesForTargetWithGates(app *Applicat
 		comp := &resolved.Spec.Components[i]
 		path := fmt.Sprintf("component %q (type %q): properties", comp.Name, comp.Type)
 		if err := checkGatedProperties(t.componentSchemaOf(comp.Type), nil, false, comp.Properties, path, gt); err != nil {
-			return nil, err
+			return nil, locate(err, path, PropertyError{Position: "component", Component: comp.Name})
 		}
 		for j := range comp.Traits {
 			trait := &comp.Traits[j]
 			path := fmt.Sprintf("component %q: trait %q: properties", comp.Name, trait.Type)
 			if err := checkGatedProperties(t.traitSchemaOf(trait.Type), nil, false, trait.Properties, path, gt); err != nil {
-				return nil, err
+				return nil, locate(err, path, PropertyError{Position: "trait", Component: comp.Name, Trait: trait.Type})
 			}
 		}
 	}
@@ -62,7 +62,7 @@ func (t *Transformer) ValidateAuthoredPropertiesForTargetWithGates(app *Applicat
 		pol := &resolved.Spec.Policies[i]
 		path := fmt.Sprintf("policy %q (type %q): properties", pol.Name, pol.Type)
 		if err := checkGatedProperties(t.policySchemaOf(pol.Type), nil, false, pol.Properties, path, gt); err != nil {
-			return nil, err
+			return nil, locate(err, path, PropertyError{Position: "policy", Policy: pol.Name})
 		}
 	}
 	return own, nil
@@ -191,13 +191,13 @@ func refuseGateBelow(gate, path string, target gateTarget) error {
 		return nil
 	}
 	if target.setOff(gate) {
-		return errors.Errorf("%s: requires the Kubernetes feature gate %s, and the ClusterProfile's "+
-			"spec.featureGates sets it to false; remove the field or set the gate to true", path, gate)
+		return propertyErrorf(PropertyErrorFeatureGate, path, "requires the Kubernetes feature gate %s, and the ClusterProfile's "+
+			"spec.featureGates sets it to false; remove the field or set the gate to true", gate)
 	}
 	g, _ := lookupFeatureGate(gate)
-	return errors.Errorf("%s: requires the Kubernetes feature gate %s, which is on by default from %s, "+
+	return propertyErrorf(PropertyErrorFeatureGate, path, "requires the Kubernetes feature gate %s, which is on by default from %s, "+
 		"and the ClusterProfile's kubernetesVersion is %s; remove the field or raise spec.kubernetesVersion",
-		path, g.Name, g.OnByDefault, target)
+		g.Name, g.OnByDefault, target)
 }
 
 // refuseValueGateBelow refuses value at path when it is a string that gates names and
@@ -222,13 +222,13 @@ func refuseValueGateBelow(gates map[string]string, value any, path string, targe
 		return nil
 	}
 	if target.setOff(gate) {
-		return errors.Errorf("%s: value %q requires the Kubernetes feature gate %s, and the ClusterProfile's "+
-			"spec.featureGates sets it to false; use another value or set the gate to true", path, s, gate)
+		return propertyErrorf(PropertyErrorFeatureGate, path, "value %q requires the Kubernetes feature gate %s, and the ClusterProfile's "+
+			"spec.featureGates sets it to false; use another value or set the gate to true", s, gate)
 	}
 	g, _ := lookupFeatureGate(gate)
-	return errors.Errorf("%s: value %q requires the Kubernetes feature gate %s, which is on by default from %s, "+
+	return propertyErrorf(PropertyErrorFeatureGate, path, "value %q requires the Kubernetes feature gate %s, which is on by default from %s, "+
 		"and the ClusterProfile's kubernetesVersion is %s; use another value or raise spec.kubernetesVersion",
-		path, s, g.Name, g.OnByDefault, target)
+		s, g.Name, g.OnByDefault, target)
 }
 
 // checkGatedPaths refuses the first authored value, in sorted path order, that sits at

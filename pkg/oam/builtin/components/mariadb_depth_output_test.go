@@ -107,7 +107,7 @@ func TestMariadbDepth_ServerNestedSets(t *testing.T) {
 			t.Run(strconv.Quote(path+" as "+key), func(t *testing.T) {
 				at := "properties." + strings.ReplaceAll(strings.TrimSuffix(path, last), "[]", "[0]") + key
 				checkErr, _ := buildDocument("mariadb", withFieldAt(fullMariadb(), path, key, "Custom"))
-				if checkErr == nil || !strings.Contains(checkErr.Error(), at+": value Custom not in allowed set") {
+				if checkErr == nil || !strings.Contains(checkErr.Error(), at+": value not in allowed set") {
 					t.Errorf("schema check of a value outside the set: %v", checkErr)
 				}
 				for _, member := range published[path] {
@@ -349,7 +349,7 @@ func TestMariadbDepth_SetReadsAnyKeyCase(t *testing.T) {
 	exact, _ := buildDocument("mariadb-backup", with("effect", "Custom"))
 	folded, _ := buildDocument("mariadb-backup", with("Effect", "Custom"))
 	// The two messages differ only in the path, which names the key as written.
-	const refusal = ": value Custom not in allowed set"
+	const refusal = ": value not in allowed set"
 	if exact == nil || folded == nil ||
 		!strings.Contains(exact.Error(), ".effect"+refusal) || !strings.Contains(folded.Error(), ".Effect"+refusal) ||
 		strings.Replace(folded.Error(), ".Effect:", ".effect:", 1) != exact.Error() {

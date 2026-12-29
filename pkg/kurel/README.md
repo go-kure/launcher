@@ -167,6 +167,8 @@ are read:
   no registered type;
 - a property of a component or of a trait that is refused before the transformation: unknown, of a wrong type,
   missing or outside its allowed set;
+- a property of a component or of a trait, or a value of one, that the cluster's release or feature gates
+  turn off;
 - an expression that fails to evaluate, such as a read of a part that an input does not have, and a `name`
   that gives no string;
 - a written `name` that no component can have.
@@ -183,9 +185,8 @@ of the entry whose trait holds it.
 A check of the package that does not hold refuses the values and names no file. One that fails to evaluate has
 the line of its `expr`; in a report of several checks it has the file alone. The file also has no line where two traits of
 one kind on a component leave open which one is refused, and for a key under a value that an expression gives.
-These name no line: a property refused because the cluster's release or feature gates turn it off, an error
-about an object that a model emits, an error of the transformation or of the generation, and a refusal of a
-values file or of the platform.
+These name no line: a policy's property that a feature gate turns off, an error about an object that a model
+emits, an error of the transformation or of the generation, and a refusal of a values file or of the platform.
 
 ## Inspecting a package
 
@@ -334,9 +335,9 @@ A warning fails nothing and quotes no value.
 A failed expression prints no value of an input and no content of a data file. Some refusals are not held to
 that (go-kure/launcher#2131). Asking a component without `forEach` for its outputs can fail in words that quote
 what a property holds: its kind's own refusal, or that of an invalid `objectName`, label or annotation, or of a
-generated name for a component whose type is a model, or the schema check's refusal of a value outside an allowed
-set or a whole number outside the range. And a refusal of a read of an output can list the output keys that the
-component declares, which can hold a volume name.
+generated name for a component whose type is a model. The schema check writes no value that it refuses, except a
+class alias that differs from a known one only in letter case. And a refusal of a read of an output can list the
+output keys that the component declares, which can hold a volume name.
 
 A package gives at most 50 components (`model.MaxComponents`), and at least one. A component whose type is a
 model is lowered later, by `Transform`, under that build's own limits. `Expand` has no limit over the whole

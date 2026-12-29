@@ -278,7 +278,7 @@ func TestS3AccessRefusals(t *testing.T) {
 		{"two sources", `{existingSecret: s3-creds, ` + values + `}`, []string{`properties.credentials: "existingSecret" and "values" are mutually exclusive`}},
 		{"no source", `{}`, []string{`properties.credentials: exactly one of "existingSecret", "externalSecret" and "values" is required`}},
 		{"format over an existing Secret", `{existingSecret: s3-creds, format: aws-env}`, []string{`properties.credentials: unsupported field "format"`}},
-		{"unknown format", `{values: {accessKeyId: a, secretAccessKey: b, format: yaml}}`, []string{"properties.credentials.values.format: value yaml not in allowed set"}},
+		{"unknown format", `{values: {accessKeyId: a, secretAccessKey: b, format: yaml}}`, []string{"properties.credentials.values.format: value not in allowed set"}},
 		{"restic without a password", `{values: {accessKeyId: a, secretAccessKey: b, format: restic}}`, []string{`"resticPassword" is required when "format" is "restic"`}},
 		{"custom without keys", `{values: {accessKeyId: a, secretAccessKey: b, format: custom}}`, []string{`"keys" is required when "format" is "custom"`}},
 		{"restic over the external secret without a password", `{externalSecret: {storeRef: {name: v}, accessKeyId: {key: k}, secretAccessKey: {key: k}, format: restic}}`, []string{`"resticPassword" is required when "format" is "restic"`}},
