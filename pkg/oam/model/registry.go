@@ -114,7 +114,7 @@ func (g *Registry) checkComponents(key string, components []Component) (int, err
 		base := "spec.components[" + strconv.Itoa(i) + "]"
 		id, err := g.t.ResolveComponentType(p.Type)
 		if err != nil {
-			return 0, errors.Errorf("model: %s.type: %w", base, err)
+			return 0, &FieldError{Path: base + ".type", Err: errors.Errorf("model: %s.type: %w", base, err)}
 		}
 		// The depth is read from the rule the Transformer holds, so a model registered through
 		// another Registry of the same Transformer counts too.
@@ -125,7 +125,8 @@ func (g *Registry) checkComponents(key string, components []Component) (int, err
 		}
 		for j, t := range p.Traits {
 			if _, err := g.t.ResolveTraitType(t.Type); err != nil {
-				return 0, errors.Errorf("model: %s.traits[%d].type: %w", base, j, err)
+				at := base + ".traits[" + strconv.Itoa(j) + "].type"
+				return 0, &FieldError{Path: at, Err: errors.Errorf("model: %s: %w", at, err)}
 			}
 		}
 	}
@@ -177,7 +178,8 @@ func (g *Registry) RegisterTrait(t *Trait) (err error) {
 	}
 	for i, ct := range t.Spec.CarrierTraits {
 		if _, err := g.t.ResolveTraitType(ct.Type); err != nil {
-			return errors.Errorf("model: spec.carrierTraits[%d].type: %w", i, err)
+			at := "spec.carrierTraits[" + strconv.Itoa(i) + "].type"
+			return &FieldError{Path: at, Err: errors.Errorf("model: %s: %w", at, err)}
 		}
 	}
 	if err := checkClassWiring(m, c, g.t); err != nil {
