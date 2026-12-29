@@ -32,7 +32,8 @@ import (
 // key `<<` and a key that is a mapping or a sequence are left as they are.
 //
 // It also refuses a !!binary value that is not UTF-8 text, with its path and line and without the
-// value: the steps that go through JSON would replace its bytes. It refuses nothing else.
+// value: the steps that go through JSON would replace its bytes. It refuses nothing else. It does
+// not follow an alias, so it reads what an alias names only where n holds the anchor too.
 //
 // yaml.v3 cannot decode a key that is a list or a mapping in a mapping that has a merge key or that
 // one merges, and its error names no line. ReadAuthored does not refuse it, so its caller does

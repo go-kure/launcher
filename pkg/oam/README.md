@@ -274,7 +274,8 @@ beside a merge key before it decodes. A caller that reads a document of its
 own uses `DecodeAuthored`, `NewAuthoredDecoder` or, on a node tree, `ReadAuthored`.
 
 A `!!binary` value that is not UTF-8 text is refused by these readers, `ReadAuthored` included,
-with its path and line and without the value (go-kure/launcher#2131). Later steps go through JSON,
+with its path and line and without the value (go-kure/launcher#2131). One written where another
+type belongs gets the type error of any value there. Later steps go through JSON,
 which would replace its bytes without a word. Give bytes in base64 under a `secret`'s `data` or a
 `configmap`'s `binaryData`; a `secret`'s `stringData` holds text. A `!!binary` value that is UTF-8
 text stays allowed, and an escape such as `"\xff"` is the character U+00FF. An `Application` built
