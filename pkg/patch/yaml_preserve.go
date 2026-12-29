@@ -461,14 +461,13 @@ func mergeMappingNodesAt(original, patched *yaml.Node, root bool) error {
 	}
 
 	// A pair whose key the patched mapping does not hold was deleted, and goes with its comments. A
-	// merge key names sources and is no entry. A key that does not decode into a string (a null key,
-	// which the loader does not read from the root) is not judged: the load check of mergeBack
-	// decides about it.
+	// merge key names sources and is no entry. A key of the root mapping that does not decode into a
+	// string (a null key, which the loader does not read there) is not judged.
 	kept := make([]*yaml.Node, 0, len(original.Content))
 	for i := 0; i+1 < len(original.Content); i += 2 {
 		key := original.Content[i]
 		_, read := decodeText(key)
-		if _, held := patchedKeys[pairKey(key)]; read && !held && !isMergeKey(key) {
+		if _, held := patchedKeys[pairKey(key)]; (read || !root) && !held && isScalarKey(key) && !isMergeKey(key) {
 			continue
 		}
 		kept = append(kept, key, original.Content[i+1])
@@ -488,7 +487,10 @@ func mergeMappingNodesAt(original, patched *yaml.Node, root bool) error {
 			} else {
 				// Replace the value node but keep the key node and the comments of both
 				keepScalarAnchor(original.Content[i+1], patchedValue)
-				preserveComments(original.Content[i+1], patchedValue)
+				// A flow mapping cannot hold a comment beside a collection.
+				if patchedValue.Kind == yaml.ScalarNode || original.Style&yaml.FlowStyle == 0 {
+					preserveComments(original.Content[i+1], patchedValue)
+				}
 				original.Content[i+1] = patchedValue
 			}
 			placeLineComment(original.Content[i], original.Content[i+1])
@@ -535,6 +537,11 @@ func mergeMappingNodesAt(original, patched *yaml.Node, root bool) error {
 // Elsewhere it is written behind the next entry.
 func placeLineComment(key, value *yaml.Node) {
 	if value.Kind != yaml.MappingNode && value.Kind != yaml.SequenceNode {
+		// Where both have one, yaml.v3 writes the key's comment behind the next entry.
+		if key.LineComment != "" && value.LineComment != "" {
+			key.HeadComment = strings.TrimPrefix(key.HeadComment+"\n"+key.LineComment, "\n")
+			key.LineComment = ""
+		}
 		return
 	}
 	from, to := key, value
@@ -799,6 +806,7 @@ func preserveAt(src, dst *yaml.Node, comments bool) {
 			}
 			// Recurse into nested structures
 			preserveAt(srcKV.value, dstVal, comments)
+			placeLineComment(dstKey, dstVal)
 		}
 	}
 

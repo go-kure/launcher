@@ -1,6 +1,9 @@
 package patch
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // The write-back tests of go-kure/launcher#2265 for comments: a comment behind a scalar value
 // stays, on the lines a patch writes and on the lines it does not.
@@ -47,23 +50,28 @@ spec: # c-spec
 	}
 }
 
-// A comment behind a key stays where the value changes its kind or is emptied, and is written on
-// the line of its key.
-func TestWriteBack_KeepsTheCommentOfAReplacedValue(t *testing.T) {
+// A comment stays with its entry, also where the value changes its kind or is emptied, and never
+// moves to another one.
+func TestWriteBack_KeepsACommentWithItsEntry(t *testing.T) {
 	const scalar, block = "  a: x # note\n", "  a: # note\n    - x\n"
 	const mapping = "  a: # note\n    k: v\n"
-	rows := []struct{ name, entry, value, want string }{
-		{"scalar to mapping", scalar, "{k: v}", "  a: # note\n    k: v\n"},
-		{"scalar to list", scalar, "[x]", "  a: # note\n    - x\n"},
-		{"scalar to empty mapping", scalar, "{}", "  a: {} # note\n"},
-		{"list emptied", block, "[]", "  a: [] # note\n"},
-		{"mapping emptied", mapping, "{}", "  a: {} # note\n"},
-		{"list to scalar", block, "y", "  a: \"y\" # note\n"},
+	const keyed = "  c:\n    - name: one\n      o: {p: q} # o\n      z: end\n  a: x\n"
+	rows := []struct{ name, entry, path, value, want string }{
+		{"scalar to mapping", scalar, "spec.a", "{k: v}", "  a: # note\n    k: v\n"},
+		{"scalar to list", scalar, "spec.a", "[x]", "  a: # note\n    - x\n"},
+		{"scalar to empty mapping", scalar, "spec.a", "{}", "  a: {} # note\n"},
+		{"list emptied", block, "spec.a", "[]", "  a: [] # note\n"},
+		{"mapping emptied", mapping, "spec.a", "{}", "  a: {} # note\n"},
+		{"list to scalar", block, "spec.a", "w", "  a: w # note\n"},
+		{"key and value", "  a: # one\n    x # two\n", "spec.a", "w", "  # one\n  a: w # two\n"},
+		{"in a keyed item", keyed, "spec.a", "w", strings.Replace(keyed, "{p: q} # o\n      z: end\n  a: x", "# o\n        p: q\n      z: end\n  a: w", 1)},
+		{"in a flow mapping", "  a: {c: x, # note\n    d: e}\n", "spec.a.c", "{k: v}", "  a: {c: {k: v}, d: e}\n"},
+		{"beside a deleted null key", "  a:\n    ~: old\n    k: v # note\n", "spec.a.<nil>[delete]", `""`, "  a:\n    k: v # note\n"},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
 			src := widgetHead + "spec:\n" + row.entry + "  b: z\n"
-			out, doc, err := writeSet(t, src, fieldPatch("widget.w", "spec.a", row.value))
+			out, doc, err := writeSet(t, src, fieldPatch("widget.w", row.path, row.value))
 			if err != nil {
 				t.Fatalf("WriteToFile: %v", err)
 			}
