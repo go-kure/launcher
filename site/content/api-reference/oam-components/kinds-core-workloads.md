@@ -471,7 +471,8 @@ Service carries no `clusterIP`, as before.
 ### Outputs
 
 **Synthesized NetworkPolicy.** The `{component}-allow-ingress-traffic`
-policy for traffic routed to a `service` selects its `selector` pods — not
+policy for traffic routed to a `service` (and `{component}-allow-ingress-entity`, for a class
+whose traffic is Cilium's `ingress` entity) selects its `selector` pods — not
 the component label, which no pod carries — and opens the `targetPort` of
 each routed TCP port. A route that reaches only a UDP or SCTP port
 synthesizes no policy, and neither does a route to an `ExternalName`

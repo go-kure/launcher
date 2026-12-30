@@ -18,9 +18,9 @@ carries the application label and the owner's component label.
 | A component's own application, or a same-name sibling group | The component. |
 | A component a lowering rule emitted for it, under any name (the `postgresql` pooler `<comp>-pooler`, a database, an object store) | The authored component the rule lowered. |
 | A sub-application a trait added | The trait's component. |
-| A synthesized `NetworkPolicy` (`{comp}-allow-ingress-traffic`, `{comp}-allow-egress-traffic`, `{comp}-allow-endpoint-ingress`) | The authored component of the entry it was synthesized for. |
+| A synthesized policy (`{comp}-allow-ingress-traffic`, `{comp}-allow-ingress-entity`, `{comp}-allow-egress-traffic`, `{comp}-allow-endpoint-ingress`) | The authored component of the entry it was synthesized for. |
 | A generated source the application bundle holds, which every consumer shares | None: the document as a whole. |
-| The external-backend policy (`{service}-allow-ingress-traffic`) | None. |
+| The external-backend policies (`{service}-allow-ingress-traffic`, `{service}-allow-ingress-entity`) | None. |
 
 **Provenance.** `GeneratedApplication.Component` is the owner, and empty for an application
 the document as a whole owns. After `Transform`, every `stack.Application.Config` is

@@ -137,8 +137,11 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
   its listeners. A route written without host names answers for the names of those listeners, so
   the class's `hostnames` still bound it.
 - `preferred` is one of the class's own `*.` wildcards in `hostnames`.
-- `trafficFrom` lists where the router connects from: each source a `namespace` and, optionally,
-  a `podSelector` with `matchLabels`.
+- `trafficFrom` lists where the router connects from. Each source is a `namespace` and, optionally,
+  a `podSelector` with `matchLabels`, or `ciliumEntity: ingress` alone, for the traffic of Cilium's
+  own Gateways and Ingresses. A class with an entity needs `cilium.io/v2/CiliumNetworkPolicy` in
+  `apis`, and its routes get a CiliumNetworkPolicy, `<component>-allow-ingress-entity`
+  ([design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md), §5.1).
 - `auth` is the external sign-in of an IngressClass: `url` (required: an absolute `http` or
   `https` address without a query or a fragment), `signinURL` and `responseHeaders`, one header
   name in each entry (letters, digits, `-` and `_`). **It works only with the
@@ -195,8 +198,9 @@ namespaced SecretStore, write an `externalsecret` component.
 
 - `networkPolicies: unenforced` says that the cluster stores NetworkPolicies and enforces none.
   It is the only value, and it cannot stand beside the NetworkPolicy entry in `apis`.
-- `metrics.trafficFrom` lists where the metrics collector connects from, in the same form as a
-  class's `trafficFrom`. A `metrics` block needs at least one source.
+- `metrics.trafficFrom` lists where the metrics collector connects from, each source a `namespace`
+  and, optionally, a `podSelector`, as in a class's `trafficFrom`. It takes no `ciliumEntity`. A
+  `metrics` block needs at least one source.
 - `facts` takes the well-known names of the
   [vocabulary](https://github.com/go-kure/launcher/blob/main/docs/oam/vocabulary.md). Any other
   fact goes under `facts.custom`.

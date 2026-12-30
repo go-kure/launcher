@@ -215,6 +215,18 @@ NetworkPolicy that lets them reach your application.
               app.kubernetes.io/name: traefik
 ```
 
+Cilium's own Gateway and Ingress controllers run as no pods you can select. Their traffic is
+Cilium's `ingress` entity, so write this entry instead, and add `cilium.io/v2/CiliumNetworkPolicy`
+to `spec.apis`:
+
+```yaml {check="snippet"}
+      trafficFrom:
+        - ciliumEntity: ingress
+```
+
+`kurel` then writes a CiliumNetworkPolicy. The entity stands for every Gateway and Ingress that
+Cilium runs, not only the one of this class.
+
 A NetworkPolicy does nothing on a cluster whose network plugin does not enforce it. A build
 that writes one needs the file to say which kind of cluster this is. With `trafficFrom` alone,
 the build stops:

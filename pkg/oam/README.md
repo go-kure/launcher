@@ -432,7 +432,8 @@ A `spec` that holds both `networkPolicies: unenforced` and the `NetworkPolicy` e
 **A cluster that enforces no NetworkPolicy.** `TransformContext.NetworkPolicies` carries the
 profile's `spec.networkPolicies`. With `PackageBuild` and `unenforced`, `Transform` leaves out every
 NetworkPolicy it generates, for routes, routed backends and the platform's `EgressPeers` and
-`IngressPeers`. It warns about each and lists it in `PolicyResult.OmittedNetworkPolicies`: name,
+`IngressPeers`, and the CiliumNetworkPolicy it generates for a route's Cilium entity
+(`<component>-allow-ingress-entity`). It warns about each and lists it in `PolicyResult.OmittedNetworkPolicies`: name,
 authored component (empty for an external backend's) and reason. It leaves out no policy an author
 wrote, and without `PackageBuild` none at all.
 

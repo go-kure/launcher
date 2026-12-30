@@ -8,6 +8,9 @@ Package `netpol` contains shared types for automatic `NetworkPolicy` synthesis:
   platform-reserved `networkPolicy.trafficSources`. It lives outside `pkg/oam` so that
   both the synthesis stage (`pkg/oam`) and the routing trait configs that expose the
   collected sources (`pkg/oam/builtin/traits`) can import it without an import cycle.
+  A source names a `Namespace`, with an optional `PodSelector`, or a `CiliumEntity`
+  (`CiliumEntityIngress`, the only one). An entity becomes a CiliumNetworkPolicy,
+  `{comp}-allow-ingress-entity`, never a `NetworkPolicy` peer.
 - `EgressPeer` — one allowed **egress** destination (namespace selector + pod selector +
   ports). Unlike `TrafficSource`, it is a downstream-supplied, non-authorable synthesis input
   carried on `TransformContext.EgressPeers` (never set from OAM YAML or the Cluster Profile);
