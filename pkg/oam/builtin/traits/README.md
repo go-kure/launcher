@@ -179,6 +179,7 @@ component has no such pod, the build is refused (go-kure/launcher#2276):
 | launcher cannot tell: a custom resource, `oci`, an operator's kind with no such field (`vm-cluster`, `gateway`) | A `networkpolicy` component whose `podSelector` holds their labels. Let an operator that manages them in |
 | There are none: `configmap`, `service` | Remove the trait |
 | A release in another namespace or on another cluster | Remove the trait |
+| A workload, or an operator's object, in another namespace | Move it to the application's namespace, or remove the trait |
 
 The field is `spec.inheritedMetadata.labels` of a Cluster, `spec.template.metadata.labels` of a
 Pooler, `spec.inheritMetadata.labels` of a MariaDB, and `spec.podMetadata.labels` of the others. Both
@@ -188,7 +189,8 @@ refused as "cannot tell".
 Of a component of several parts, one part launcher labels admits the trait. Where an operator makes
 the pods of another part and they lack the labels, the build warns that the policy does not reach them;
 beside a part launcher cannot tell there is no warning. A release in another namespace or on another
-cluster is refused beside any part, and so is an operator's object in another namespace. A trait a model wrote is held by the refusals of its own part
+cluster is refused beside any part, and so is a workload in another namespace, or an operator's object
+there whose kind has such a field. A trait a model wrote is held by the refusals of its own part
 instead.
 
 ### Storage

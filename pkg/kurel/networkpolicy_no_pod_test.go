@@ -124,7 +124,7 @@ func TestNetworkPolicyTrait_SelectsNoPod(t *testing.T) {
 		{"a mariadb sql job", "mariadb-sqljob", `{mariaDbRef: {name: db}, username: app, passwordSecretKeyRef: {name: s, key: password}, sql: SELECT 1}`, operatorRefusal},
 		{"a mariadb backup that hands on both labels", "mariadb-backup", `{` + mariadbJob + `, podMetadata: {labels: ` + bothLabels + `}}`, ""},
 		{"a vm anomaly", "vm-anomaly", `{reader: {datasourceURL: "http://vm.example:8428", samplingPeriod: 1m}, writer: {datasourceURL: "http://vm.example:8428"}}`, operatorRefusal},
-		{"a database in another namespace", "manifests", manifests(workloadObject, elsewhereCluster), `component "db" runs a workload in namespace "elsewhere"`},
+		{"a database in another namespace", "manifests", manifests(workloadObject, elsewhereCluster), `Cluster/b is in namespace "elsewhere"`},
 		{"a prometheus", "prometheus", `{serviceMonitorSelector: {matchLabels: {team: a}}, externalLabels: {cluster: a}}`, operatorRefusal},
 		{"an alertmanager", "alertmanager", `{version: v0.28.1, replicas: 1}`, operatorRefusal},
 		{"a thanos ruler", "thanosruler", `{queryEndpoints: ["dnssrv+_http._tcp.q.monitoring.svc"], externalLabels: {cluster: a}}`, operatorRefusal},
@@ -191,7 +191,7 @@ func TestNetworkPolicyTrait_RefusalSaysWhatToWrite(t *testing.T) {
 func TestNetworkPolicyTrait_MixedParts(t *testing.T) {
 	labelled := map[string]any{"storage": map[string]any{"size": "1Gi"}, "inheritedMetadata": map[string]any{"labels": map[string]any{
 		"gokure.dev/application": "shop", "gokure.dev/component": "db"}}}
-	missed := `component "db" trait "networkpolicy": the policy does not reach the pods an operator makes: they lack launcher's labels`
+	missed := `component "db" trait "networkpolicy": the policy misses pods an operator makes, which lack launcher's labels`
 	for name, tc := range map[string]struct {
 		database map[string]any
 		want     []string
@@ -227,11 +227,12 @@ func TestNetworkPolicyTrait_GoType(t *testing.T) {
 		declares bool // an endpoint that selects app: chart
 		want     string
 	}{
-		"a workload":                        {&appsv1.Deployment{TypeMeta: metav1.TypeMeta{APIVersion: "apps/v1", Kind: "Deployment"}}, false, ""},
-		"a typed workload with no TypeMeta": {&appsv1.Deployment{}, false, ""},
-		"an unknown object":                 {unknownObject(), false, cannotTellRefusal},
+		"a workload":                          {&appsv1.Deployment{TypeMeta: metav1.TypeMeta{APIVersion: "apps/v1", Kind: "Deployment"}}, false, ""},
+		"a typed workload with no TypeMeta":   {&appsv1.Deployment{}, false, ""},
+		"a typed workload with no apiVersion": {&appsv1.Deployment{TypeMeta: metav1.TypeMeta{Kind: "Deployment"}}, false, ""},
+		"an unknown object":                   {unknownObject(), false, cannotTellRefusal},
 		"a workload in another namespace": {&appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "a", Namespace: "elsewhere"}}, false,
-			`component "db" runs a workload in namespace "elsewhere"`},
+			`Deployment/a is in namespace "elsewhere"`},
 		// A declared selector does not say which labels pods launcher cannot read lack.
 		"an unknown object with a declared endpoint": {unknownObject(), true, cannotTellRefusal},
 		// An endpoint does not make pods of a component that holds none.
@@ -268,6 +269,59 @@ func (endpointType) Endpoints(*oam.Component) ([]netpol.Endpoint, error) {
 	return renderedOnly{}.Endpoints(nil)
 }
 
+// renderedType is goType that hands its objects over as rendered ones.
+type renderedType struct{ goType }
+
+func (r renderedType) ToApplicationConfig(*oam.Component, string) (stack.ApplicationConfig, error) {
+	return r, nil
+}
+
+func (r renderedType) RenderedObjects() (oam.RenderedObjects, bool, error) {
+	objects, err := r.Generate(nil)
+	return oam.RenderedObjects{Objects: objects}, true, err
+}
+
+// apartRule lowers an "apart" component into a part that carries the trait and a
+// manifests part whose workload is in another namespace.
+type apartRule struct{}
+
+func (apartRule) ComponentType() string { return "apart" }
+
+func (apartRule) LowerComponent(c *oam.Component, _ oam.LoweringContext) (oam.LoweringResult, error) {
+	return oam.LoweringResult{Components: []oam.Component{
+		{Name: c.Name, Type: "configmap", Properties: map[string]any{"data": map[string]any{"a": "b"}}, Traits: c.Traits},
+		{Name: c.Name + "-work", Type: "manifests", Properties: map[string]any{"inline": "apiVersion: apps/v1\nkind: Deployment\n" +
+			"metadata: {name: api, namespace: elsewhere}\nspec: {selector: {matchLabels: {a: b}}, " +
+			"template: {metadata: {labels: {a: b}}, spec: {containers: [{name: a, image: \"registry.example.test/a:1\"}]}}}}\n"}},
+	}}, nil
+}
+
+// The check of the generated objects reads the typed workloads of the trait's own
+// application alone, so any other workload elsewhere is refused here.
+func TestNetworkPolicyTrait_RenderedElsewhere(t *testing.T) {
+	raw := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "apps/v1", "kind": "Deployment",
+		"metadata": map[string]any{"name": "api", "namespace": "elsewhere"}}}
+	for name, typ := range map[string]string{"an unstructured workload": "go-type", "a workload in another part": "apart"} {
+		t.Run(name, func(t *testing.T) {
+			tr := kurel.NewBuiltinTransformer()
+			tr.RegisterComponent("go-type", renderedType{goType{raw}})
+			tr.RegisterComponentLowering(apartRule{})
+			app, err := oam.ParseWithExtraTypes([]byte(netpolApp("configmap", "{}")), nil, tr.LowerableTypes())
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			app.Spec.Components[0].Type = typ
+			if typ == "apart" {
+				app.Spec.Components[0].Properties = nil
+			}
+			_, err = tr.Transform(app, oam.TransformContext{})
+			if want := `Deployment/api is in namespace "elsewhere"`; err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("err = %v, want it to hold %q", err, want)
+			}
+		})
+	}
+}
+
 // sensitiveType is goType whose objects a secret value took part in.
 type sensitiveType struct{ goType }
 
@@ -295,7 +349,10 @@ func TestNetworkPolicyTrait_SensitiveSource(t *testing.T) {
 		"metadata": map[string]any{"name": "hidden"}, "spec": map[string]any{"targetNamespace": "hidden"}}}
 	cluster := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "postgresql.cnpg.io/v1", "kind": "Cluster",
 		"metadata": map[string]any{"name": "hidden"}, "spec": map[string]any{}}}
+	workload := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "apps/v1", "kind": "Deployment",
+		"metadata": map[string]any{"name": "hidden", "namespace": "hidden"}}}
 	for name, handler := range map[string]oam.ComponentHandler{
+		"a workload elsewhere":           sensitiveType{goType{workload}},
 		"a release elsewhere":            sensitiveType{goType{release}},
 		"an operator's":                  sensitiveType{goType{cluster}},
 		"a release that renders nothing": keptType{goType{release}},
@@ -313,7 +370,7 @@ func TestNetworkPolicyTrait_SensitiveSource(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), `component "db"`) {
 				t.Fatalf("err = %v, want the component refused", err)
 			}
-			for _, secret := range []string{"hidden", "Cluster", "inheritedMetadata"} {
+			for _, secret := range []string{"hidden", "Cluster", "Deployment", "inheritedMetadata"} {
 				if strings.Contains(err.Error(), secret) {
 					t.Errorf("err = %v, want nothing of the source quoted (%q)", err, secret)
 				}
