@@ -1503,6 +1503,7 @@ func prometheusWorkload(spec *monitoringv1.PrometheusSpec) monitoringWorkload {
 			Volumes:         spec.Volumes,
 			SecurityContext: spec.SecurityContext,
 			HostNetwork:     spec.HostNetwork,
+			HostUsers:       spec.HostUsers,
 		},
 		generated:      prometheusGenerated(spec),
 		generatedPorts: prometheusGeneratedPorts(spec),

@@ -98,11 +98,12 @@ type fieldResources struct {
 // terms the environment policy is stated in. It shares the spec's own slices
 // and maps: both functions only read it.
 type monitoringWorkload struct {
-	// pod holds the fields of the spec that the policy on a pod reads, under the
-	// pod spec's own names, and no other field: the operator copies them into
-	// the pod template of its StatefulSet. A container listed under the name of
-	// one the operator generates is a patch of that container, and is held like
-	// any other.
+	// pod holds the fields of the spec that the policy on a pod reads, and
+	// hostUsers, which no check here reads and a caller's pod security check
+	// does (MonitoringPodSpec), under the pod spec's own names, and no other
+	// field: the operator copies them into the pod template of its StatefulSet.
+	// A container listed under the name of one the operator generates is a
+	// patch of that container, and is held like any other.
 	pod corev1.PodSpec
 	// generated names the containers the operator generates, by the property
 	// that lists them (containers, initContainers): a listed entry of one of
