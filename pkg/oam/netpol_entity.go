@@ -1,14 +1,15 @@
 package oam
 
 import (
-	"maps"
-
 	ciliumapi "github.com/cilium/cilium/pkg/policy/api"
 	kurecilium "github.com/go-kure/kure/pkg/kubernetes/cilium"
 	"github.com/go-kure/kure/pkg/stack"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
 
@@ -16,7 +17,20 @@ import (
 // No NetworkPolicy can name it, so it is a CiliumNetworkPolicy beside the
 // NetworkPolicy of the sources a namespace names (go-kure/launcher#2277).
 
-const ingressEntityPolicySuffix = "-allow-ingress-entity"
+const (
+	ingressEntityPolicySuffix = "-allow-ingress-entity"
+	// ciliumK8sSource prefixes a label key that names a Kubernetes label.
+	ciliumK8sSource = "k8s:"
+)
+
+// isPolicyPort says whether port is a port number or a port name. Cilium reads
+// "0" as every port, so nothing else may reach a policy.
+func isPolicyPort(port intstr.IntOrString) bool {
+	if port.Type == intstr.String {
+		return len(validation.IsValidPortName(port.StrVal)) == 0
+	}
+	return len(validation.IsValidPortNum(port.IntValue())) == 0
+}
 
 // ingressEntityPolicyName names the entity policy synthesized for owner, a
 // component or an external backend Service.
@@ -28,15 +42,16 @@ func ingressEntityPolicyName(owner string) string {
 // (sources a namespace names) and what only a CiliumNetworkPolicy can (the
 // entity). A rule with no source of a form is left out of that form: a
 // NetworkPolicy rule with no peer admits everybody. A source naming any other
-// entity is left out of both.
+// entity, or an entity beside a namespace or a pod selector, is left out of
+// both.
 func splitBySourceForm(rules []trafficRule) (pods, entity []trafficRule) {
 	for _, rule := range rules {
 		var named, entities []netpol.TrafficSource
 		for _, source := range rule.Sources {
-			switch source.CiliumEntity {
-			case "":
+			switch {
+			case source.CiliumEntity == "":
 				named = append(named, source)
-			case netpol.CiliumEntityIngress:
+			case source.CiliumEntity == netpol.CiliumEntityIngress && source.Namespace == "" && source.PodSelector == nil:
 				entities = append(entities, source)
 			}
 		}
@@ -68,14 +83,23 @@ func (c *entityIngressPolicyConfig) Generate(app *stack.Application) ([]*client.
 	if !matchLabelsSelectorValid(&c.PodSelector) {
 		return nil, nil
 	}
+	// A key without a source matches a label of any source; a NetworkPolicy
+	// selects on Kubernetes labels alone, and so does this.
+	labels := make(map[string]string, len(c.PodSelector.MatchLabels))
+	for key, value := range c.PodSelector.MatchLabels {
+		labels[ciliumK8sSource+key] = value
+	}
 	spec := &ciliumapi.Rule{
-		EndpointSelector: ciliumapi.NewESFromMatchRequirements(maps.Clone(c.PodSelector.MatchLabels), nil),
+		EndpointSelector: ciliumapi.NewESFromMatchRequirements(labels, nil),
 	}
 	for _, rule := range c.Rules {
 		// One entry per port: a toPorts entry holds at most 40. A rule without
 		// ports would open every one.
 		var ports ciliumapi.PortRules
 		for _, port := range rule.Ports {
+			if !isPolicyPort(port) {
+				return nil, errors.Errorf("%s: %q is not a port: a number from 1 to 65535 or a port name", c.PolicyName, port.String())
+			}
 			ports = append(ports, ciliumapi.PortRule{
 				Ports: []ciliumapi.PortProtocol{{Port: port.String(), Protocol: ciliumapi.ProtoTCP}},
 			})

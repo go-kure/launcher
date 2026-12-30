@@ -72,8 +72,10 @@ func entitySpec(selector, port string) string {
 		"ingress: [{fromEntities: [ingress], toPorts: [{ports: [{port: \"" + port + "\", protocol: TCP}]}]}]\n"
 }
 
+// entityPods is the selector of a component's pods, on their Kubernetes labels
+// alone, as a NetworkPolicy reads them.
 func entityPods(component string) string {
-	return "{" + kurelDomain + "/application: shop, " + kurelDomain + "/component: " + component + "}"
+	return "{'k8s:" + kurelDomain + "/application': shop, 'k8s:" + kurelDomain + "/component': " + component + "}"
 }
 
 func webWith(traits string) string {
@@ -120,7 +122,7 @@ func TestCiliumIngressEntity_ExternalBackend(t *testing.T) {
 		t.Fatalf("CiliumNetworkPolicies = %v, want %v", names, want)
 	}
 	wantSpec(t, docs, "web-allow-ingress-entity", entitySpec(entityPods("web"), "8080"))
-	wantSpec(t, docs, "legacy-svc-allow-ingress-entity", entitySpec("{app: legacy}", "8081"))
+	wantSpec(t, docs, "legacy-svc-allow-ingress-entity", entitySpec("{'k8s:app': legacy}", "8081"))
 	requireNoNetworkPolicy(t, built)
 }
 
@@ -130,7 +132,7 @@ func TestCiliumIngressEntity_BothForms(t *testing.T) {
 	built := buildNetpol(t, NewBuiltinTransformer(), routedApp(""), "none", nil, entityEntry, bothClasses)
 	cilium, _ := docsNamed(t, built, "CiliumNetworkPolicy")
 	wantSpec(t, cilium, "web-allow-ingress-entity", entitySpec(entityPods("web"), "8080"))
-	wantSpec(t, cilium, "legacy-svc-allow-ingress-entity", entitySpec("{app: legacy}", "8081"))
+	wantSpec(t, cilium, "legacy-svc-allow-ingress-entity", entitySpec("{'k8s:app': legacy}", "8081"))
 	native, names := docsNamed(t, built, "NetworkPolicy")
 	if want := []string{"web-allow-ingress-traffic", "legacy-svc-allow-ingress-traffic"}; !slices.Equal(names, want) {
 		t.Fatalf("NetworkPolicies = %v, want %v", names, want)
@@ -219,6 +221,13 @@ func TestCiliumIngressEntity_ProfileRefusals(t *testing.T) {
 			[]string{"spec.classes[0].trafficFrom[0].namespace", "needs a namespace or a ciliumEntity"}},
 		"the metrics collector": {[]string{entityEntry, "metrics: {trafficFrom: [{ciliumEntity: ingress}]}"},
 			[]string{"spec.metrics.trafficFrom[0].ciliumEntity"}},
+		// A value written empty is a second form too, not a key left out.
+		"an empty entity beside a namespace": {[]string{entityEntry, class(`{namespace: a, ciliumEntity: ""}`)},
+			[]string{"spec.classes[0].trafficFrom[0].ciliumEntity", "empty"}},
+		"an empty namespace beside the entity": {[]string{entityEntry, class(`{namespace: "", ciliumEntity: ingress}`)},
+			[]string{"spec.classes[0].trafficFrom[0].namespace", "empty"}},
+		"an empty entity on the metrics source": {[]string{entityEntry, `metrics: {trafficFrom: [{namespace: a, ciliumEntity: ""}]}`},
+			[]string{"spec.metrics.trafficFrom[0].ciliumEntity", "empty"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			doc := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: ClusterProfile\nmetadata:\n  name: test-cluster\nspec:\n  " +

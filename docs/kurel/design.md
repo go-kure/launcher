@@ -1382,7 +1382,7 @@ classes:
   the entity reach the pods and ports that `<component>-allow-ingress-traffic` names for a namespace
   entry. A class with entries of both forms gets both objects, each with its own sources. A class
   never gets a CiliumNetworkPolicy for a namespace entry.
-- `spec.apis` must list `cilium.io/v2/CiliumNetworkPolicy`, or the profile is refused.
+- `spec.apis` must serve `cilium.io/v2/CiliumNetworkPolicy`, or the profile is refused.
 - `ingress` is the only entity. It stands for every Gateway and Ingress Cilium runs on the cluster,
   not the one of this class, so a client inside the cluster that goes through one of them arrives as
   it too.
@@ -1958,7 +1958,7 @@ Three kinds of policy reach a component's pods:
 
 | Kind | Who writes it | Its peers |
 |---|---|---|
-| **Synthesized**: `<component>-allow-ingress-traffic`, for every component a route (`expose`, `ingress`, `httproute`) sends traffic to, and `<component>-allow-ingress-entity`, a CiliumNetworkPolicy, where the class names an entity | launcher (`pkg/oam/netpol_synthesis.go`) | the `trafficFrom` of the class that serves the route (§5.1) |
+| **Synthesized**, for every component a route (`expose`, `ingress`, `httproute`) sends traffic to: `<component>-allow-ingress-traffic` where the class names a namespace, and `<component>-allow-ingress-entity`, a CiliumNetworkPolicy, where it names an entity | launcher (`pkg/oam/netpol_synthesis.go`) | the `trafficFrom` of the class that serves the route (§5.1) |
 | **Authored**: the `networkpolicy` trait | the package author | other components, by id; a namespace or pod selector for anything outside the package |
 | **Synthesized for a trait's controller**: `<component>-allow-metrics` | launcher, for a component that carries `monitoring` where a policy of either kind above selects its pods | the profile's `metrics.trafficFrom` (§5.1), on the metrics port only |
 

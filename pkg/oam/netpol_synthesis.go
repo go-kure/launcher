@@ -767,8 +767,9 @@ func trafficRuleKey(sources []netpol.TrafficSource, ports []intstr.IntOrString) 
 	srcKeys := make([]string, 0, len(sources))
 	for _, src := range sources {
 		k := src.Namespace
+		// Beside the namespace, so that a source naming both merges with neither.
 		if src.CiliumEntity != "" {
-			k = "entity:" + src.CiliumEntity
+			k += "@" + src.CiliumEntity
 		}
 		if src.PodSelector != nil && len(src.PodSelector.MatchLabels) > 0 {
 			labelParts := make([]string, 0, len(src.PodSelector.MatchLabels))

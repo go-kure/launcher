@@ -224,7 +224,8 @@ to `spec.apis`:
         - ciliumEntity: ingress
 ```
 
-`kurel` then writes a CiliumNetworkPolicy. The entity stands for every Gateway and Ingress that
+`kurel` then writes a CiliumNetworkPolicy in place of the NetworkPolicy, and the rest of this
+section, which is about NetworkPolicy, does not apply to that traffic. The entity stands for every Gateway and Ingress that
 Cilium runs, not only the one of this class.
 
 A NetworkPolicy does nothing on a cluster whose network plugin does not enforce it. A build

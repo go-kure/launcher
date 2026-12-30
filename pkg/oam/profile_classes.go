@@ -517,22 +517,57 @@ func checkKeyPattern(pattern string) error {
 	return nil
 }
 
-// refuseEmptySettings refuses a keyPattern, a copyStorageClass or a controller
-// written empty, which the typed decode reads as one left out.
+// writtenSource is a trafficFrom entry as written, where a value left out and
+// one written empty differ.
+type writtenSource struct {
+	Namespace    *string `yaml:"namespace"`
+	CiliumEntity *string `yaml:"ciliumEntity"`
+}
+
+// refuseEmptySources refuses a namespace or a ciliumEntity written empty beside
+// the other: the entry would name two forms and be read as one.
+func refuseEmptySources(path string, sources []writtenSource) error {
+	for i, s := range sources {
+		for _, setting := range []struct {
+			name  string
+			value *string
+		}{{"namespace", s.Namespace}, {"ciliumEntity", s.CiliumEntity}} {
+			if setting.value != nil && *setting.value == "" {
+				field := fmt.Sprintf("%s[%d].%s", path, i, setting.name)
+				return profileValidationError(field, field+": empty; write a value or leave the key out")
+			}
+		}
+	}
+	return nil
+}
+
+// refuseEmptySettings refuses a keyPattern, a copyStorageClass, a controller or
+// a trafficFrom value written empty, which the typed decode reads as one left
+// out.
 func refuseEmptySettings(data []byte) error {
 	var written struct {
 		Spec struct {
 			Classes []struct {
-				KeyPattern       *string `yaml:"keyPattern"`
-				CopyStorageClass *string `yaml:"copyStorageClass"`
-				Controller       *string `yaml:"controller"`
+				KeyPattern       *string         `yaml:"keyPattern"`
+				CopyStorageClass *string         `yaml:"copyStorageClass"`
+				Controller       *string         `yaml:"controller"`
+				TrafficFrom      []writtenSource `yaml:"trafficFrom"`
 			} `yaml:"classes"`
+			Metrics struct {
+				TrafficFrom []writtenSource `yaml:"trafficFrom"`
+			} `yaml:"metrics"`
 		} `yaml:"spec"`
 	}
 	if err := yaml.Unmarshal(data, &written); err != nil {
 		return errors.Wrap(err, "parsing ClusterProfile")
 	}
+	if err := refuseEmptySources("spec.metrics.trafficFrom", written.Spec.Metrics.TrafficFrom); err != nil {
+		return err
+	}
 	for i, c := range written.Spec.Classes {
+		if err := refuseEmptySources(fmt.Sprintf("spec.classes[%d].trafficFrom", i), c.TrafficFrom); err != nil {
+			return err
+		}
 		for _, setting := range []struct {
 			name, want string
 			value      *string

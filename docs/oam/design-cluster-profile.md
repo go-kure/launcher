@@ -139,8 +139,8 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
 - `preferred` is one of the class's own `*.` wildcards in `hostnames`.
 - `trafficFrom` lists where the router connects from. Each source is a `namespace` and, optionally,
   a `podSelector` with `matchLabels`, or `ciliumEntity: ingress` alone, for the traffic of Cilium's
-  own Gateways and Ingresses. A class with an entity needs `cilium.io/v2/CiliumNetworkPolicy` in
-  `apis`, and its routes get a CiliumNetworkPolicy, `<component>-allow-ingress-entity`
+  own Gateways and Ingresses. A class with an entity needs `apis` to serve
+  `cilium.io/v2/CiliumNetworkPolicy`, and its routes get a CiliumNetworkPolicy, `<component>-allow-ingress-entity`
   ([design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md), §5.1).
 - `auth` is the external sign-in of an IngressClass: `url` (required: an absolute `http` or
   `https` address without a query or a fragment), `signinURL` and `responseHeaders`, one header

@@ -603,11 +603,11 @@ that owner's pods through the routing target above, and the routing component ge
 Service no component owns keeps the allow on the routing component.
 
 A synthesized `NetworkPolicy`, or CiliumNetworkPolicy, is constructed with **no labels and no
-annotations** — only `metadata.name` and `metadata.namespace`, plus the spec. The one label it then gets
-is the component label of the component it was synthesized for, like every object that
+annotations** — only `metadata.name` and `metadata.namespace`, plus the spec. It then gets the
+application and component labels of the component it was synthesized for, like every object that
 component owns; an external-backend policy
 (`{service}-allow-ingress-traffic`, `{service}-allow-ingress-entity`) belongs to no component and
-stays unlabelled. A
+gets the application label alone. A
 consumer attributes a policy through its application: `GeneratedApplication.Component`,
 or `ComponentName()` on the application's config, names the component, and is empty for
 the external-backend policy ([Component label and ownership](labels-and-ownership.md#component-label-and-ownership)).
