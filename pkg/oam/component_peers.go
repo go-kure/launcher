@@ -503,6 +503,8 @@ func (s peerSource) addPolicyPods(got *policyPods, e componentEntry, name string
 		held.operator = slices.ContainsFunc(endpoints, func(endpoint netpol.Endpoint) bool {
 			return endpoint.PodSelector != nil && endpoint.PodSelector.MatchLabels[key] != value
 		})
+		// It says whose pods the unread objects stand for.
+		held.unknown = !held.operator
 	}
 	got.selected = got.selected || held.selected
 	got.unknown = got.unknown || held.unknown
