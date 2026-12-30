@@ -78,6 +78,18 @@ func entityPods(component string) string {
 	return "{'k8s:" + kurelDomain + "/application': shop, 'k8s:" + kurelDomain + "/component': " + component + "}"
 }
 
+// namespacePods is the selector of the same pods in a NetworkPolicy.
+func namespacePods(component string) string {
+	return "{" + kurelDomain + "/application: shop, " + kurelDomain + "/component: " + component + "}"
+}
+
+// namespaceSpec is the spec of the NetworkPolicy allowance for a namespace
+// source.
+func namespaceSpec(selector, port string) string {
+	return "podSelector: {matchLabels: " + selector + "}\npolicyTypes: [Ingress]\n" +
+		"ingress: [{from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}}], ports: [{port: " + port + ", protocol: TCP}]}]\n"
+}
+
 func webWith(traits string) string {
 	return packageApp("  components:\n" + componentWith("web", "webservice", webProps, traits))
 }
@@ -137,12 +149,8 @@ func TestCiliumIngressEntity_BothForms(t *testing.T) {
 	if want := []string{"web-allow-ingress-traffic", "legacy-svc-allow-ingress-traffic"}; !slices.Equal(names, want) {
 		t.Fatalf("NetworkPolicies = %v, want %v", names, want)
 	}
-	spec := func(selector, port string) string {
-		return "podSelector: {matchLabels: " + selector + "}\npolicyTypes: [Ingress]\n" +
-			"ingress: [{from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}}], ports: [{port: " + port + ", protocol: TCP}]}]\n"
-	}
-	wantSpec(t, native, "web-allow-ingress-traffic", spec(entityPods("web"), "8080"))
-	wantSpec(t, native, "legacy-svc-allow-ingress-traffic", spec("{app: legacy}", "8081"))
+	wantSpec(t, native, "web-allow-ingress-traffic", namespaceSpec(namespacePods("web"), "8080"))
+	wantSpec(t, native, "legacy-svc-allow-ingress-traffic", namespaceSpec("{app: legacy}", "8081"))
 }
 
 // Two routes to one port through classes of each form keep both allowances.
@@ -166,6 +174,12 @@ func TestCiliumIngressEntity_NamespaceFormAlone(t *testing.T) {
 	if _, names := docsNamed(t, built, "CiliumNetworkPolicy"); len(names) != 0 {
 		t.Errorf("CiliumNetworkPolicies = %v, want none", names)
 	}
+	native, names := docsNamed(t, built, "NetworkPolicy")
+	if want := []string{"web-allow-ingress-traffic", "legacy-svc-allow-ingress-traffic"}; !slices.Equal(names, want) {
+		t.Fatalf("NetworkPolicies = %v, want %v", names, want)
+	}
+	wantSpec(t, native, "web-allow-ingress-traffic", namespaceSpec(namespacePods("web"), "8080"))
+	wantSpec(t, native, "legacy-svc-allow-ingress-traffic", namespaceSpec("{app: legacy}", "8081"))
 }
 
 func TestCiliumIngressEntity_Metrics(t *testing.T) {
