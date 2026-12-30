@@ -835,6 +835,8 @@ func synthesizedPolicyComponent(cfg stack.ApplicationConfig) string {
 		return c.ComponentName
 	case *componentEndpointIngressPolicyConfig:
 		return c.ComponentName
+	case *entityIngressPolicyConfig:
+		return c.ComponentName
 	}
 	return ""
 }

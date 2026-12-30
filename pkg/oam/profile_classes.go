@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/internal/hostname"
+	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
 
 // The parts of a Cluster Profile that state what the cluster serves
@@ -40,6 +41,9 @@ const (
 // networkPolicyKind counts as served only when `apis` names it: an API server
 // stores a NetworkPolicy whether or not anything enforces it.
 const networkPolicyKind = "networking.k8s.io/v1/NetworkPolicy"
+
+// ciliumNetworkPolicyKind is the API of the policy that lets a Cilium entity in.
+const ciliumNetworkPolicyKind = "cilium.io/v2/CiliumNetworkPolicy"
 
 // IngressControllerNginx is the word of the Kubernetes project ingress-nginx in
 // the `controller` of an IngressClass class.
@@ -101,6 +105,18 @@ func validateClusterServes(spec ClusterProfileSpec) error {
 	if err := validateClusterClasses(spec.Classes); err != nil {
 		return err
 	}
+	if !spec.ServesAPI(ciliumNetworkPolicyKind) {
+		for i, c := range spec.Classes {
+			for j, s := range c.TrafficFrom {
+				if s.CiliumEntity == "" {
+					continue
+				}
+				field := fmt.Sprintf("spec.classes[%d].trafficFrom[%d].ciliumEntity", i, j)
+				return profileValidationError(field, fmt.Sprintf(
+					"%s: an entity is let in by a CiliumNetworkPolicy: add %q to spec.apis", field, ciliumNetworkPolicyKind))
+			}
+		}
+	}
 	switch spec.NetworkPolicies {
 	case "":
 	case "unenforced":
@@ -116,7 +132,7 @@ func validateClusterServes(spec ClusterProfileSpec) error {
 		if len(spec.Metrics.TrafficFrom) == 0 {
 			return profileValidationError("spec.metrics.trafficFrom", "spec.metrics.trafficFrom needs at least one source")
 		}
-		return validateTrafficSources("spec.metrics.trafficFrom", spec.Metrics.TrafficFrom)
+		return validateTrafficSources("spec.metrics.trafficFrom", spec.Metrics.TrafficFrom, false)
 	}
 	return nil
 }
@@ -191,7 +207,7 @@ func validateClusterClasses(classes []ClusterClass) error {
 		if c.Preferred != "" && (!strings.HasPrefix(c.Preferred, "*.") || !slices.Contains(c.Hostnames, c.Preferred)) {
 			return refuse("preferred", "%q is not a wildcard of the class's hostnames", c.Preferred)
 		}
-		if err := validateTrafficSources(at+".trafficFrom", c.TrafficFrom); err != nil {
+		if err := validateTrafficSources(at+".trafficFrom", c.TrafficFrom, true); err != nil {
 			return err
 		}
 		if err := validateClusterAuth(at+".auth", c.Auth); err != nil {
@@ -306,14 +322,32 @@ func checkName(value string, problems func(string) []string) error {
 
 // validateTrafficSources holds a source to the rule the trait setting
 // networkPolicy.trafficSources has, a namespace and matchLabels in a
-// podSelector, and to names and labels that Kubernetes takes.
-func validateTrafficSources(path string, sources []ClusterTrafficSource) error {
+// podSelector, or a Cilium entity alone, and to names and labels that Kubernetes
+// takes. entities says whether an entry may name a Cilium entity: a class's
+// router may be one, the metrics collector is pods.
+func validateTrafficSources(path string, sources []ClusterTrafficSource, entities bool) error {
 	for i, s := range sources {
 		at := fmt.Sprintf("%s[%d]", path, i)
 		refuse := func(field, format string, args ...any) error {
 			return profileValidationError(at+"."+field, at+"."+field+": "+fmt.Sprintf(format, args...))
 		}
+		if s.CiliumEntity != "" {
+			switch {
+			case !entities:
+				return refuse("ciliumEntity", "the metrics collector is pods: name their namespace")
+			case s.CiliumEntity != netpol.CiliumEntityIngress:
+				return refuse("ciliumEntity", "%q is not an entity launcher takes: the only one is %q", s.CiliumEntity, netpol.CiliumEntityIngress)
+			case s.Namespace != "":
+				return refuse("ciliumEntity", "an entry names a namespace or a ciliumEntity, not both")
+			case s.PodSelector != nil:
+				return refuse("podSelector", "a ciliumEntity takes no podSelector")
+			}
+			continue
+		}
 		if s.Namespace == "" {
+			if entities {
+				return refuse("namespace", "a traffic source needs a namespace or a ciliumEntity")
+			}
 			return refuse("namespace", "a traffic source needs a namespace")
 		}
 		if err := checkName(s.Namespace, validation.IsDNS1123Label); err != nil {
@@ -628,10 +662,15 @@ type ClusterAuth struct {
 }
 
 // ClusterTrafficSource is one source of traffic: a namespace and, optionally,
-// pods in it.
+// pods in it, or, for the router of a class, a Cilium entity.
 type ClusterTrafficSource struct {
-	Namespace   string              `yaml:"namespace" json:"namespace"`
+	Namespace   string              `yaml:"namespace,omitempty" json:"namespace,omitempty"`
 	PodSelector *ClusterPodSelector `yaml:"podSelector,omitempty" json:"podSelector,omitempty"`
+	// CiliumEntity is Cilium's reserved entity `ingress`, for a router whose
+	// traffic carries that identity and comes from no pods. It stands for every
+	// Gateway and Ingress Cilium runs. The routes then get a CiliumNetworkPolicy,
+	// so spec.apis must list cilium.io/v2/CiliumNetworkPolicy.
+	CiliumEntity string `yaml:"ciliumEntity,omitempty" json:"ciliumEntity,omitempty"`
 }
 
 // ClusterPodSelector selects pods by their labels.

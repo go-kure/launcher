@@ -1,6 +1,9 @@
 package traits
 
-import "github.com/go-kure/launcher/pkg/oam"
+import (
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/netpol"
+)
 
 // This file holds PropertySchema fragments shared by the routing traits
 // (ingress/httproute/expose). `networkPolicy` is a platform-reserved key
@@ -29,9 +32,11 @@ func schemaNetworkPolicy(reserved bool) oam.PropertySchema {
 					Type:        oam.PropertyTypeObject,
 					Description: "A single allowed traffic source.",
 					Properties: map[string]oam.PropertySchema{
-						"namespace":   {Type: oam.PropertyTypeString, Required: true, Description: "Namespace the traffic originates from."},
-						"podSelector": {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Label selector narrowing which pods in the namespace are allowed."},
+						"namespace":    {Type: oam.PropertyTypeString, Description: "Namespace the traffic originates from."},
+						"podSelector":  {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Label selector narrowing which pods in the namespace are allowed."},
+						"ciliumEntity": {Type: oam.PropertyTypeString, Enum: []any{netpol.CiliumEntityIngress}, Description: "Cilium reserved entity the traffic originates from, in place of a namespace."},
 					},
+					Exclusive: []oam.ExclusiveGroup{{Keys: []string{"namespace", "ciliumEntity"}, Required: true}},
 				},
 			},
 		},

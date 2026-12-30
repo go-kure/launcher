@@ -41,8 +41,9 @@ func parseTrafficSources(props map[string]any, component, traitType string) ([]n
 // A refusal is an *errors.ValidationError for the first refused value. Its
 // Field, relative to props, is the deepest of these paths that holds that
 // value: "networkPolicy", "networkPolicy.trafficSources",
-// "networkPolicy.trafficSources[i]", "networkPolicy.trafficSources[i].namespace"
-// or "networkPolicy.trafficSources[i].podSelector". So an unsupported key is
+// "networkPolicy.trafficSources[i]", "networkPolicy.trafficSources[i].namespace",
+// "networkPolicy.trafficSources[i].podSelector" or
+// "networkPolicy.trafficSources[i].ciliumEntity". So an unsupported key is
 // reported at the object that holds it, and anything wrong inside a
 // podSelector (an unsupported key, a missing, null or non-object matchLabels,
 // a non-string label value) at the podSelector; the message names the inner
@@ -113,9 +114,21 @@ func readTrafficSources(props map[string]any, ve func(field, msg string, args ..
 			return nil, ve(fmt.Sprintf("networkPolicy.trafficSources[%d]", i), "expected object, got %T", raw)
 		}
 		for key := range m {
-			if key != "namespace" && key != "podSelector" {
+			if key != "namespace" && key != "podSelector" && key != "ciliumEntity" {
 				return nil, ve(fmt.Sprintf("networkPolicy.trafficSources[%d]", i), "unsupported key %q", key)
 			}
+		}
+		// An entity is a source of its own: no namespace or selector beside it.
+		if rawEntity, hasEntity := m["ciliumEntity"]; hasEntity {
+			field := fmt.Sprintf("networkPolicy.trafficSources[%d].ciliumEntity", i)
+			if entity, ok := rawEntity.(string); !ok || entity != netpol.CiliumEntityIngress {
+				return nil, ve(field, "the only entity is %q", netpol.CiliumEntityIngress)
+			}
+			if len(m) > 1 {
+				return nil, ve(field, "a source is a namespace, with its podSelector, or a ciliumEntity, not both")
+			}
+			out = append(out, netpol.TrafficSource{CiliumEntity: netpol.CiliumEntityIngress})
+			continue
 		}
 		rawNS, hasNS := m["namespace"]
 		if !hasNS {

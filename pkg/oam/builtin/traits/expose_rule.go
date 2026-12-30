@@ -525,6 +525,10 @@ func refuseExpose(component, field, message string) (oam.LoweringResult, error) 
 func trafficSources(from []oam.ClusterTrafficSource) []any {
 	sources := make([]any, len(from))
 	for i, s := range from {
+		if s.CiliumEntity != "" {
+			sources[i] = map[string]any{"ciliumEntity": s.CiliumEntity}
+			continue
+		}
 		source := map[string]any{"namespace": s.Namespace}
 		if s.PodSelector != nil {
 			labels := make(map[string]any, len(s.PodSelector.MatchLabels))

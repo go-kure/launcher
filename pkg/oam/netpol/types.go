@@ -10,12 +10,21 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 )
 
-// TrafficSource represents one allowed ingress traffic source for auto-generated
-// NetworkPolicy rules. Namespace is required; PodSelector narrows to specific
-// pods within that namespace (matchLabels only; nil = all pods).
+// CiliumEntityIngress is Cilium's reserved entity `ingress`, the identity of the
+// traffic of Cilium's own Gateways and Ingresses. It is the one entity a traffic
+// source may name.
+const CiliumEntityIngress = "ingress"
+
+// TrafficSource represents one allowed ingress traffic source for the generated
+// inbound policies. It names either a Namespace, with PodSelector narrowing to
+// specific pods within it (matchLabels only; nil = all pods), or a CiliumEntity,
+// which no NetworkPolicy can name: the allowance for it is a CiliumNetworkPolicy.
 type TrafficSource struct {
 	Namespace   string
 	PodSelector *metav1.LabelSelector // nil = all pods; matchLabels only
+	// CiliumEntity is "" or CiliumEntityIngress; Namespace and PodSelector are
+	// empty beside it.
+	CiliumEntity string
 }
 
 // EgressPeer represents one allowed egress destination for an auto-generated

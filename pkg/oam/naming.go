@@ -29,7 +29,8 @@ const (
 	// own: a trait's, a synthesized NetworkPolicy's. It is no object, and two
 	// sub-applications may share a name.
 	NameRoleSubApplication NameRole = "sub-application"
-	// NameRoleNetpolSynth is a NetworkPolicy the synthesis generates.
+	// NameRoleNetpolSynth is a NetworkPolicy, or a CiliumNetworkPolicy of an
+	// entity allowance, that the synthesis generates.
 	NameRoleNetpolSynth NameRole = "netpol-synth"
 	// NameRoleHPA is the scaler trait's HorizontalPodAutoscaler.
 	NameRoleHPA NameRole = "hpa"

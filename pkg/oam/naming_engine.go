@@ -121,7 +121,8 @@ func (r *nameResolver) resolveLayoutKustomizationName(bundle, app, component str
 }
 
 // synthesizedPolicy is a config of the NetworkPolicy synthesis: one generated
-// NetworkPolicy, named by the transform after the synthesis has run.
+// NetworkPolicy, or CiliumNetworkPolicy of an entity allowance, named by the
+// transform after the synthesis has run.
 type synthesizedPolicy interface {
 	// synthesizedFor returns the component the policy was synthesized for, ""
 	// for an external backend's.
@@ -176,6 +177,7 @@ func (r *nameResolver) resolveSynthesizedPolicyNames(cluster *stack.Cluster, ori
 		return nil
 	}
 	kind := schema.GroupKind{Group: networkingv1.GroupName, Kind: "NetworkPolicy"}
+	ciliumKind := schema.GroupKind{Group: "cilium.io", Kind: "CiliumNetworkPolicy"}
 	var firstErr error
 	walkLeafBundles(cluster.Node, func(bundle *stack.Bundle) {
 		for _, app := range bundle.Applications {
@@ -189,13 +191,16 @@ func (r *nameResolver) resolveSynthesizedPolicyNames(cluster *stack.Cluster, ori
 			component, def := policy.synthesizedFor(), policy.policyName()
 			// An external backend's policy is owned by its Service: two Services
 			// whose shortened default names meet are two owners, and are refused.
-			service := ""
-			if external, ok := policy.(*backendIngressAllowPolicyConfig); ok {
+			service, objectKind := "", kind
+			switch external := policy.(type) {
+			case *backendIngressAllowPolicyConfig:
 				service = external.Service
+			case *entityIngressPolicyConfig:
+				service, objectKind = external.Service, ciliumKind
 			}
 			name, err := r.resolve(
 				nameOwner{component: component, service: service, role: NameRoleNetpolSynth, def: def},
-				NameSpec{Role: NameRoleNetpolSynth, Kind: kind, Namespace: app.Namespace, Default: def})
+				NameSpec{Role: NameRoleNetpolSynth, Kind: objectKind, Namespace: app.Namespace, Default: def})
 			if err == nil {
 				policy.setPolicyName(name)
 				owner := nameOwner{component: component, role: NameRoleSubApplication, def: app.Name}
