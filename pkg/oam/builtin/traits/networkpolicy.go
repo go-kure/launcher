@@ -127,6 +127,13 @@ func (h *NetworkPolicyHandler) Apply(trait *oam.Trait, app *stack.Application, b
 	if config.partLabels, err = trait.ModelPartSelectorLabels(); err != nil {
 		return err
 	}
+	// One that selects the whole component refuses a component it would select
+	// no pod of (go-kure/launcher#2276).
+	if config.partLabels == nil {
+		if err := trait.CheckPolicyPods(); err != nil {
+			return err
+		}
+	}
 	config.component = app
 	if err := config.resolveComponentPeers(trait); err != nil {
 		return err

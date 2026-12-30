@@ -148,9 +148,10 @@ contains itself.
 
 ### What `networkpolicy`, `rbac`, `ingress` and `httproute` reach
 
-What these traits write sits in the application's namespace and names only what is there: a policy
-selects pods of that namespace, a route sends to its Services, and a binding grants to a
-ServiceAccount of it (with `clusterWide`, that account gets the rules in every namespace). A
+What these traits write sits in the application's namespace, and what they select or grant to is
+there too: the pods of a policy, the backend Services of a route and the ServiceAccount of a binding
+(with `clusterWide`, that account gets the rules in every namespace). A route's parent reference may
+name a Gateway of another namespace. A
 `manifests` or `helmtemplate` component keeps the namespaces its objects write, so the traits read
 what it renders (`oam.ObjectRenderer`, go-kure/launcher#2125) and refuse the build, where they used
 to write an object that did nothing:
@@ -160,6 +161,25 @@ to write an object that did nothing:
 | `networkpolicy` | A rendered workload is in another namespace. |
 | `rbac` | As its row above says: a workload in another namespace, pods that name no account or several, without `serviceAccountName` on the trait. |
 | `ingress`, `httproute` (and `expose`) | A backend Service name the component renders in another namespace and not in the application's. A name it renders no Service of builds. |
+
+### A `networkpolicy` trait that would select no pod
+
+The policy selects the pods that carry launcher's application and component labels. Where the
+component has no such pod, the build is refused (go-kure/launcher#2276):
+
+| The component's pods | What to write instead |
+|---|---|
+| An operator makes them, and the object has a field that labels all of them: `postgresql`, `cnpg-cluster`, `cnpg-pooler`, `mariadb`, `mariadb-backup` and its siblings, the Prometheus operator's workload kinds, the VictoriaMetrics kinds of one workload | Both labels in that field, or a `networkpolicy` component with the operator's labels. Either way, let the operator in |
+| launcher cannot tell: a custom resource, `oci`, an operator's kind with no such field (`vm-cluster`, `gateway`) | A `networkpolicy` component whose `podSelector` holds their labels |
+| There are none: `configmap`, `service` | Remove the trait |
+| A release in another namespace or on another cluster | Remove the trait |
+
+The field is `spec.inheritedMetadata.labels` of a Cluster, `spec.template.metadata.labels` of a
+Pooler, `spec.inheritMetadata.labels` of a MariaDB, and `spec.podMetadata.labels` of the others.
+
+A component of several parts is refused when an operator makes the pods of one part and they lack the
+labels. Otherwise one part launcher labels admits the trait, beside a part it cannot tell. A trait a
+model wrote is held by the refusals of its own part instead.
 
 An object that writes no namespace is in the application's. The workloads read are the typed ones
 (Deployment, StatefulSet, DaemonSet, ReplicaSet, ReplicationController, Job, CronJob, Pod); a custom

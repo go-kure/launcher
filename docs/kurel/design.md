@@ -1993,6 +1993,10 @@ traits:
   labels. Pods an operator makes, such as a database's, get the selectors the component's
   endpoints declare. A chart release gets both. A component with no pods, one whose pod labels
   launcher cannot tell, and one that runs pods outside the application's namespace are refused.
+- The component a `networkpolicy` trait sits on is selected by launcher's labels alone, so the build
+  refuses one whose pods do not carry them, where the policy would select nothing: pods an operator
+  makes (unless the object's own field puts both labels on them), pods launcher cannot tell, no
+  pods, and a release outside the application's namespace.
 - Pods an operator starts from a custom resource carry no launcher label, so a peer that must
   reach them needs the chart's `endpoints` or a `podSelector`. Where the component runs other
   pods too, the build does not know and gives no warning.

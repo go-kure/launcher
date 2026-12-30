@@ -33,7 +33,7 @@ func vmHolders() []operatorMetadataKind {
 	var rows []operatorMetadataKind
 	for _, kind := range []string{"VLAgent", "VLSingle", "VMAgent", "VMAlert", "VMAlertmanager", "VMAuth", "VMSingle", "VTAgent", "VTSingle"} {
 		rows = append(rows,
-			operatorMetadataKind{vmGroup, kind, metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata}},
+			operatorMetadataKind{vmGroup, kind, metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata, allPods: true}},
 			operatorMetadataKind{vmGroup, kind, metadataHolder{path: []string{"spec", "managedMetadata"}, in: reservedKeyInVMManagedMetadata, noPods: true}},
 			operatorMetadataKind{vmGroup, kind, metadataHolder{path: []string{"spec", "serviceSpec", "metadata"}, in: ReservedKeyInServiceTemplate, noPods: true}})
 	}
@@ -81,7 +81,7 @@ func vmHolders() []operatorMetadataKind {
 	}
 	// A VMAnomaly: the pods' and the managed metadata; it has no extra Service.
 	rows = append(rows,
-		operatorMetadataKind{vmGroup, "VMAnomaly", metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata}},
+		operatorMetadataKind{vmGroup, "VMAnomaly", metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata, allPods: true}},
 		operatorMetadataKind{vmGroup, "VMAnomaly", metadataHolder{path: []string{"spec", "managedMetadata"}, in: reservedKeyInVMManagedMetadata, noPods: true}})
 	// A VMEstimator: its two pod sections, with no claim of their own.
 	rows = append(rows, operatorMetadataKind{vmGroup, "VMEstimator", metadataHolder{path: []string{"spec", "managedMetadata"}, in: reservedKeyInVMManagedMetadata, noPods: true}})

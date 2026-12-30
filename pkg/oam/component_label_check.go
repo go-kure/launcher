@@ -69,6 +69,10 @@ type metadataHolder struct {
 	// noPods says the metadata reaches objects that are no pods. The reserved
 	// keys are read there; the component label, which selects pods, is not.
 	noPods bool
+	// allPods says the metadata reaches every pod the operator runs for the
+	// object, so labels written there are on all of them
+	// (Trait.CheckPolicyPods).
+	allPods bool
 	// unless lists objects, by their path from the object's root, that make
 	// the operator use another field in place of path's: where one of them is
 	// set, not null, the holder holds nothing.
@@ -261,12 +265,12 @@ type operatorMetadataKind struct {
 // field of them that hands metadata on and names each one that is not read.
 var operatorMetadataKinds = slices.Concat(
 	[]operatorMetadataKind{
-		{cnpgGroup, cnpgClusterKind, metadataHolder{path: []string{"spec", "inheritedMetadata"}, in: ReservedKeyInInheritedMetadata}},
-		{cnpgGroup, cnpgPoolerKind, metadataHolder{path: []string{"spec", "template", "metadata"}, in: ReservedKeyInPodTemplate}},
-		{monitoringGroup, "Prometheus", metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata}},
-		{monitoringGroup, "PrometheusAgent", metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata}},
-		{monitoringGroup, "Alertmanager", metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata}},
-		{monitoringGroup, "ThanosRuler", metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata}},
+		{cnpgGroup, cnpgClusterKind, metadataHolder{path: []string{"spec", "inheritedMetadata"}, in: ReservedKeyInInheritedMetadata, allPods: true}},
+		{cnpgGroup, cnpgPoolerKind, metadataHolder{path: []string{"spec", "template", "metadata"}, in: ReservedKeyInPodTemplate, allPods: true}},
+		{monitoringGroup, "Prometheus", metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata, allPods: true}},
+		{monitoringGroup, "PrometheusAgent", metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata, allPods: true}},
+		{monitoringGroup, "Alertmanager", metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata, allPods: true}},
+		{monitoringGroup, "ThanosRuler", metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata, allPods: true}},
 		{gatewayGroup, "Gateway", metadataHolder{path: []string{"spec", "infrastructure"}, in: ReservedKeyInInfrastructure}},
 		{fluxKustomizeGroup, "Kustomization", metadataHolder{path: []string{"spec", "commonMetadata"}, in: ReservedKeyInCommonMetadata}},
 		{helmGroup, "HelmRelease", metadataHolder{path: []string{"spec", "commonMetadata"}, in: ReservedKeyInCommonMetadata}},
