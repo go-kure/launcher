@@ -30,7 +30,8 @@ stands, and one source only: the one whose value stands.
 
 "Left out, this property is filled by the policy" is not in the report of one document. It
 is derived: run a document that leaves the property out, once under a policy that sets
-every default and once under none, and read the entry at the property's path in each run.
+every default and once under none, and read the entry at the property's path in each run that
+returns a report.
 
 Package `probe` ([Fill Probes](/pkg/oam/builtin/probe/README.md)) holds such documents and
 the two policies. A consumer passes its own transformer:
@@ -44,9 +45,9 @@ for _, p := range probe.Probes() {
 }
 ```
 
-Each run returns the report and the generated objects. Each `Probe` also states what was
-observed for its document (`Fills`): the path, the source in each state, and the value an
-author can write for it.
+A run returns the report and the generated objects, or only an error where the document is
+refused. Each `Probe` also states what was observed for its document (`Fills`): the path, the
+source in each state, and the value an author can write for it.
 
 Where a probe states that a state is refused (`RefusedWithPolicy`, `RefusedWithoutPolicy`),
 that state has no report, and a missing source there means nothing. Read the table below for

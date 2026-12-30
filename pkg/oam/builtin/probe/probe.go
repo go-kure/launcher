@@ -10,7 +10,8 @@ import (
 // Fill is one value a probe document leaves out and the library supplies, as the
 // provenance report shows it. Its two sources are the ones observed with the
 // probe policy on and off; an empty one means the report holds no entry at the
-// path in that state.
+// path in that state, or that the state refuses the document
+// (Probe.RefusedWithPolicy, Probe.RefusedWithoutPolicy).
 type Fill struct {
 	// Component is the component the entry belongs to. Member is the member of a
 	// type that lowers to one: the report speaks at the member's place, with the

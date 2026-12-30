@@ -17,7 +17,7 @@ A consumer passes its own `*oam.Transformer`. The probes bring their own policie
 
 | Name | Use |
 |------|-----|
-| `Probes()` | The probe documents, each with the fills observed with and without the policy. |
+| `Probes()` | The probe documents, each with the fills observed with and without the policy, or the error text of a state that refuses it. |
 | `Probe`, `Fill` | One document, and one fill it shows: path, source in each state, and the value an author can write for it. |
 | `ProbePolicy()`, `NoPolicy()` | The two policy states. |
 | `Run(tr, components, policy)` | Validate, transform with provenance, generate: the report and the marshalled objects. |
@@ -37,11 +37,12 @@ from its own test and prints what it returns.
   cluster is listed in the probe's `LeftToCluster` with the reason. The check reads schema
   declarations only: a fill no schema declares, such as the resource requests, is not
   seen here.
-- **B, reported fills are real.** In both policy states the report holds the sources each
-  probe states, and no entry of source `policy` or `builtin` that the probe does not list.
-  For each fill with an authored value, writing that value gives the same objects and no
-  entry at that path. An entry no probe lists fails with an instruction to add a row or
-  fix the report.
+- **B, reported fills are real.** In each policy state that renders, the report holds the
+  sources each probe states, and no entry of source `policy` or `builtin` that the probe does
+  not list. For each fill with an authored value, writing that value gives the same objects and
+  no entry at that path. An entry no probe lists fails with an instruction to add a row or
+  fix the report. In a state the probe says is refused, the check reads the text in the error
+  and compares no row.
 - **E, the probe policy sets every `Default*` accessor.** An accessor added to
   `oam.EnvironmentPolicy` and not to the probe policy is named.
 
@@ -102,7 +103,7 @@ Limits, observed in these probes:
   `topology-spread` row states a source only: the trait takes no property and fills a field
   of the Deployment, so no value an author writes is its fill. Both rows of the `pvc` document
   that mounts its claim state sources only too: `strategy.type` is such a field, and the
-  `accessModes` value is compared by the `pvc` document that does not mount.
+  `accessModes` value is compared by the `pvc` document that states a size and does not mount.
 - The `security-context` probes cover `restricted` (three fills) and `baseline` (none).
   Only `readOnlyRootFilesystem` has a value and an `Other`: the opposite of `runAsNonRoot`
   and of `allowPrivilegeEscalation` is refused at `restricted`, so their rows state a source

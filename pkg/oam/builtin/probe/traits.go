@@ -17,7 +17,7 @@ func withTrait(name string, trait oam.Trait, fills []Fill) Probe {
 }
 
 // traitFill is a fill the report holds under a trait, made by the library's own
-// rule: the same with and without the environment's policy.
+// rule: the same in each policy state that renders.
 func traitFill(trait, path string, value, other any) Fill {
 	return Fill{Component: "app", Trait: trait, TraitIndex: 0, Path: path, WithPolicy: oam.SourceBuiltin, WithoutPolicy: oam.SourceBuiltin,
 		ValueWithPolicy: value, ValueWithoutPolicy: value, Other: other}
@@ -43,8 +43,8 @@ func refusedWithoutPolicy(p Probe, text string) Probe {
 
 // derived is a fill the report holds under a trait for a value the handler
 // computes from the component (a name, a backend, a target secret): the same in
-// both policy states, and stated as a source only. No value an author writes is
-// the computed one, so check B does not show the library applies it.
+// each policy state that renders, and stated as a source only. No value an author
+// writes is the computed one, so check B does not show the library applies it.
 func derived(trait, path string) Fill {
 	return Fill{Component: "app", Trait: trait, Path: path, WithPolicy: oam.SourceBuiltin, WithoutPolicy: oam.SourceBuiltin}
 }
