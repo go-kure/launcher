@@ -379,13 +379,18 @@ func addRenderedPods(got *peerPods, rendered RenderedObjects, name, namespace st
 }
 
 // CheckPolicyPods refuses a NetworkPolicy that selects the pods of the trait's
-// own component by launcher's labels where it would select none of them
-// (go-kure/launcher#2276). Where no transform applies the trait it is nil.
+// own component by launcher's labels where it would select none of them, and
+// warns where it selects some and misses an operator's (go-kure/launcher#2276).
+// Where no transform applies the trait it is nil.
 func (t Trait) CheckPolicyPods() error {
 	if t.peers.transformer == nil {
 		return nil
 	}
-	return t.peers.checkPolicyPods(t.selectors.component)
+	missed, err := t.peers.checkPolicyPods(t.selectors.component)
+	if missed {
+		t.Warnf("the policy does not reach the pods an operator makes: they lack launcher's labels")
+	}
+	return err
 }
 
 // writePolicy ends a refusal of CheckPolicyPods: the policy to write instead.
@@ -400,20 +405,21 @@ type policyPods struct {
 	field string
 }
 
-// checkPolicyPods is Trait.CheckPolicyPods for the component name. One part an
-// operator runs without the labels refuses it; else one labelled part admits
-// it, beside whatever launcher cannot tell.
-func (s peerSource) checkPolicyPods(name string) error {
+// checkPolicyPods is Trait.CheckPolicyPods for the component name. One labelled
+// part admits it, whatever stands beside it; missed says an operator's pods do.
+func (s peerSource) checkPolicyPods(name string) (missed bool, err error) {
 	var got policyPods
 	for _, e := range s.entries {
 		if authoredComponent(e.component) != name {
 			continue
 		}
 		if err := s.addPolicyPods(&got, e, name); err != nil {
-			return err
+			return false, err
 		}
 	}
 	switch {
+	case got.selected:
+		return got.operator, nil
 	case got.operator:
 		labels := selectorScope{domain: s.domain, application: s.application}.labels(name)
 		var written []string
@@ -425,15 +431,17 @@ func (s peerSource) checkPolicyPods(name string) error {
 			write = fmt.Sprintf("write the labels %s in %s, or %sholds the operator's labels",
 				strings.Join(written, " and "), got.field, writePolicy)
 		}
-		return errors.Errorf("the policy would select no pod of component %q: an operator makes them, without launcher's labels; "+
-			"%s, and let the operator in", name, write)
-	case got.selected:
-		return nil
+		refused := fmt.Sprintf("the policy would select no pod of component %q: an operator makes them, without launcher's labels", name)
+		// Beside a part launcher cannot tell, it may select some.
+		if got.unknown {
+			refused = fmt.Sprintf("the policy would miss the pods an operator makes for component %q, which lack launcher's labels", name)
+		}
+		return false, errors.Errorf("%s; %s, and let the operator in", refused, write)
 	case got.unknown:
-		return errors.Errorf("launcher cannot tell which labels the pods of component %q carry, so the policy may select none; "+
-			"%sholds their labels", name, writePolicy)
+		return false, errors.Errorf("launcher cannot tell which labels the pods of component %q carry, so the policy may select none; "+
+			"%sholds their labels, and let an operator that manages them in", name, writePolicy)
 	}
-	return errors.Errorf("component %q runs no pods, so the policy would select none; remove the trait, or "+
+	return false, errors.Errorf("component %q runs no pods, so the policy would select none; remove the trait, or "+
 		"%snames the pods you mean", name, writePolicy)
 }
 

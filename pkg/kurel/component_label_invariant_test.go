@@ -925,6 +925,8 @@ type traitLabelFixture struct {
 	// accepts a name over 63 characters (a passthrough ConfigMap); false for a
 	// trait that needs a workload host, which already refuses such a name.
 	longHost bool
+	// longHostProps is the passthrough object of that host; nil: a ConfigMap.
+	longHostProps map[string]any
 	// longLabelled says the trait itself emits a component label, so on the long
 	// host the projected value must actually appear.
 	longLabelled bool
@@ -935,6 +937,14 @@ type traitLabelFixture struct {
 }
 
 var passthroughHostProps = map[string]any{"object": map[string]any{"apiVersion": "v1", "kind": "ConfigMap", "data": map[string]any{"k": "v"}}}
+
+// passthroughWorkloadProps is a long-named host that runs pods.
+var passthroughWorkloadProps = map[string]any{"object": map[string]any{"apiVersion": "apps/v1", "kind": "Deployment", "spec": map[string]any{
+	"selector": map[string]any{"matchLabels": map[string]any{"app": "host"}},
+	"template": map[string]any{
+		"metadata": map[string]any{"labels": map[string]any{"app": "host"}},
+		"spec":     map[string]any{"containers": []any{map[string]any{"name": "c", "image": "ghcr.io/example/app:v1.0.0"}}},
+	}}}}
 
 func webserviceHost() (string, map[string]any) {
 	return "webservice", workloadProps(map[string]any{"port": 8080})
@@ -959,7 +969,8 @@ var traitLabelFixtures = map[string]traitLabelFixture{
 	"networkpolicy": {props: map[string]any{"ingress": []any{map[string]any{
 		"from":  []any{map[string]any{"podSelector": map[string]any{"matchLabels": map[string]any{"role": "frontend"}}}},
 		"ports": []any{map[string]any{"port": 8080, "protocol": "TCP"}}}}},
-		longHost: true, longLabelled: true, selectors: 3},
+		// Its long-named host runs pods: the trait refuses one that runs none.
+		longHost: true, longHostProps: passthroughWorkloadProps, longLabelled: true, selectors: 3},
 	"cilium-networkpolicy": {props: map[string]any{"name": "app-allow",
 		"endpointSelector": map[string]any{"matchLabels": map[string]any{"role": "api"}},
 		"ingress":          []any{map[string]any{"fromEndpoints": []any{map[string]any{"matchLabels": map[string]any{"role": "frontend"}}}}}},
@@ -1142,7 +1153,11 @@ func TestComponentLabelInvariant_Traits(t *testing.T) {
 			if !fx.longHost {
 				return
 			}
-			docs = renderLabelInvariant(t, labelInvariantApp(long, "passthrough", passthroughHostProps, trait, fx.props))
+			longProps := fx.longHostProps
+			if longProps == nil {
+				longProps = passthroughHostProps
+			}
+			docs = renderLabelInvariant(t, labelInvariantApp(long, "passthrough", longProps, trait, fx.props))
 			if n := checkComponentLabelInvariant(t, docs, long); fx.longLabelled {
 				requireComponentLabel(t, n, trait+" on a long-named host")
 			}
@@ -1353,7 +1368,7 @@ func TestComponentLabelInvariant_RejectsBrokenSelectors(t *testing.T) {
 func TestComponentLabelInvariant_SelectorsDoNotCountAsLabels(t *testing.T) {
 	long := longLabelComponentName(t)
 	fx := traitLabelFixtures["networkpolicy"]
-	docs := renderLabelInvariant(t, labelInvariantApp(long, "passthrough", passthroughHostProps, "networkpolicy", fx.props))
+	docs := renderLabelInvariant(t, labelInvariantApp(long, "passthrough", fx.longHostProps, "networkpolicy", fx.props))
 
 	var clean recordingReporter
 	requireComponentLabel(&clean, checkComponentLabelInvariant(&clean, docs, long), "unbroken render")
