@@ -130,7 +130,7 @@ func synthesizeMetricsNetworkPolicies(ctx TransformContext, cluster *stack.Clust
 	}
 	var sources []netpol.TrafficSource
 	if ctx.Metrics != nil {
-		if err := validateTrafficSources("metrics.trafficFrom", ctx.Metrics.TrafficFrom); err != nil {
+		if err := validateTrafficSources("metrics.trafficFrom", ctx.Metrics.TrafficFrom, false); err != nil {
 			return nil, err
 		}
 		for _, s := range ctx.Metrics.TrafficFrom {
@@ -310,7 +310,9 @@ func scrapedPods(entry componentEntry, podLabels map[string]string, componentKey
 }
 
 // judgeIsolation says whether one of policies surely isolates the pods with
-// labels, and names one that may; with ciliumOnly, a Cilium one.
+// labels, and names one that may; with ciliumOnly, a Cilium one. Launcher's own
+// Cilium policy counts as its NetworkPolicy does: it is the rule launcher wrote,
+// and under "unenforced" it is dropped with the others, so it blocks nothing.
 func judgeIsolation(policies []isolatingPolicy, namespace string, labels map[string]string, ciliumOnly bool) (bool, *isolatingPolicy) {
 	var unknown *isolatingPolicy
 	isolated := false
@@ -320,14 +322,15 @@ func judgeIsolation(policies []isolatingPolicy, namespace string, labels map[str
 			continue
 		}
 		selected := selectsPods(p.selector, labels)
-		if p.cilium && selected == selectsSurely {
+		foreign := p.cilium && p.generated == nil
+		if foreign && selected == selectsSurely {
 			selected = selectsUnknown
 		}
 		switch selected {
 		case selectsSurely:
 			isolated = true
 		case selectsUnknown:
-			if unknown == nil && (p.cilium || !ciliumOnly) {
+			if unknown == nil && (foreign || !ciliumOnly) {
 				unknown = p
 			}
 		case selectsNot:

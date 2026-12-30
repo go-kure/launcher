@@ -25,7 +25,8 @@ import (
 // spec.networkPolicies: the cluster enforces no NetworkPolicy.
 const networkPoliciesUnenforced = "unenforced"
 
-// OmittedNetworkPolicy is one generated NetworkPolicy a package build left out.
+// OmittedNetworkPolicy is one generated NetworkPolicy, or CiliumNetworkPolicy of
+// an inbound allowance, that a package build left out.
 type OmittedNetworkPolicy struct {
 	// Name is the name the policy would have had.
 	Name string
@@ -358,9 +359,9 @@ func (r *npSynthesisRegistry) buildLookups(cluster *stack.Cluster, componentMap 
 	return nil
 }
 
-// emitComponents queues one {comp}-allow-ingress-traffic policy per accumulated component, in its own
-// bundle, merging the component's own routing collectors with any injected backendRef rules. Runs
-// after the walk; queued apps are appended only by flush().
+// emitComponents queues the inbound allowances of each accumulated component, in its own bundle
+// (queueInbound), merging the component's own routing collectors with any injected backendRef rules.
+// Runs after the walk; queued apps are appended only by flush().
 func (r *npSynthesisRegistry) emitComponents(selectors selectorScope) error {
 	for _, compName := range r.componentOrder {
 		ce := r.components[compName]
@@ -369,9 +370,9 @@ func (r *npSynthesisRegistry) emitComponents(selectors selectorScope) error {
 		if len(rules) == 0 {
 			continue
 		}
-		policyName := ingressTrafficPolicyName(compName)
 		owner := r.componentPlacement[compName].owner
-		var cfg stack.ApplicationConfig = &componentAllowPolicyConfig{ComponentName: compName, Owner: owner, Rules: rules, Selectors: selectors}
+		// The component's own pods, unless its routed traffic lands elsewhere.
+		var target *metav1.LabelSelector
 		if rt, ok := r.routingTargets[compName]; ok {
 			sel, retargeted, err := retargetTrafficRules(compName, rt, rules)
 			if err != nil {
@@ -380,15 +381,31 @@ func (r *npSynthesisRegistry) emitComponents(selectors selectorScope) error {
 			if sel == nil {
 				continue // every routed port was unmatched or non-TCP: nothing a TCP allow may open
 			}
-			if g, ok := rt.(*siblingGroupConfig); ok && g.routesToOwnPods() {
-				// The routed traffic lands on the group's own pods on the same port numbers: keep
-				// the component label as one component deploying them all does (go-kure/launcher#280).
-				cfg = &componentAllowPolicyConfig{ComponentName: compName, Owner: owner, Rules: retargeted, Selectors: selectors}
-			} else {
-				cfg = &backendIngressAllowPolicyConfig{ComponentName: compName, PolicyName: policyName, PodSelector: sel, Rules: retargeted}
+			rules = retargeted
+			// A group whose routed traffic lands on its own pods on the same port numbers keeps
+			// the component label, as one component deploying them all does (go-kure/launcher#280).
+			if g, ok := rt.(*siblingGroupConfig); !ok || !g.routesToOwnPods() {
+				target = sel
 			}
 		}
-		r.queue(ce.bundle, stack.NewApplication(policyName, ce.namespace, cfg))
+		named, entity := splitBySourceForm(rules)
+		if len(named) > 0 {
+			policyName := ingressTrafficPolicyName(compName)
+			var cfg stack.ApplicationConfig = &componentAllowPolicyConfig{ComponentName: compName, Owner: owner, Rules: named, Selectors: selectors}
+			if target != nil {
+				cfg = &backendIngressAllowPolicyConfig{ComponentName: compName, PolicyName: policyName, PodSelector: target, Rules: named}
+			}
+			r.queue(ce.bundle, stack.NewApplication(policyName, ce.namespace, cfg))
+		}
+		if len(entity) > 0 {
+			selector := componentPodSelector(selectors, owner, compName)
+			if target != nil {
+				selector = *target.DeepCopy()
+			}
+			policyName := ingressEntityPolicyName(compName)
+			r.queue(ce.bundle, stack.NewApplication(policyName, ce.namespace,
+				&entityIngressPolicyConfig{ComponentName: compName, PolicyName: policyName, PodSelector: selector, Rules: entity}))
+		}
 	}
 	return nil
 }
@@ -512,8 +529,9 @@ func (r *npSynthesisRegistry) flush() {
 	}
 }
 
-// emitExternalBackends queues one {service}-allow-ingress-traffic policy per accumulated external
-// backend, after every bundle has contributed; the queued apps are appended only by flush().
+// emitExternalBackends queues the inbound allowances of each accumulated external backend
+// ({service}-allow-ingress-traffic, {service}-allow-ingress-entity), after every bundle has
+// contributed; the queued apps are appended only by flush().
 //
 // An external policy's default name can meet a component's (a component whose Service name
 // differs, leaving a bare external Service that shares the component's name). That is not refused
@@ -524,16 +542,23 @@ func (r *npSynthesisRegistry) emitExternalBackends() {
 	sort.Strings(r.externalOrder)
 	for _, key := range r.externalOrder {
 		eb := r.externalBackends[key]
-		rules := appendDedupTrafficRules(nil, eb.rules)
-		if len(rules) == 0 {
-			continue
+		named, entity := splitBySourceForm(appendDedupTrafficRules(nil, eb.rules))
+		if len(named) > 0 {
+			policyName := ingressTrafficPolicyName(eb.service)
+			r.queue(eb.bundle, stack.NewApplication(
+				policyName,
+				eb.namespace,
+				&backendIngressAllowPolicyConfig{Service: eb.service, PolicyName: policyName, PodSelector: eb.selector, Rules: named},
+			))
 		}
-		policyName := ingressTrafficPolicyName(eb.service)
-		r.queue(eb.bundle, stack.NewApplication(
-			policyName,
-			eb.namespace,
-			&backendIngressAllowPolicyConfig{Service: eb.service, PolicyName: policyName, PodSelector: eb.selector, Rules: rules},
-		))
+		if len(entity) > 0 {
+			policyName := ingressEntityPolicyName(eb.service)
+			r.queue(eb.bundle, stack.NewApplication(
+				policyName,
+				eb.namespace,
+				&entityIngressPolicyConfig{Service: eb.service, PolicyName: policyName, PodSelector: *eb.selector.DeepCopy(), Rules: entity},
+			))
+		}
 	}
 }
 
@@ -736,11 +761,15 @@ func buildTrafficRules(collectors []trafficSourceCollector) []trafficRule {
 
 // trafficRuleKey returns a canonical deduplication key for a (sources, ports) pair.
 // Sources are sorted by namespace then by full key=value serialization of matchLabels.
+// An entity source is keyed by its entity, which no namespace name equals.
 // Ports use the order from the caller (numeric ascending, then named lexical).
 func trafficRuleKey(sources []netpol.TrafficSource, ports []intstr.IntOrString) string {
 	srcKeys := make([]string, 0, len(sources))
 	for _, src := range sources {
 		k := src.Namespace
+		if src.CiliumEntity != "" {
+			k = "entity:" + src.CiliumEntity
+		}
 		if src.PodSelector != nil && len(src.PodSelector.MatchLabels) > 0 {
 			labelParts := make([]string, 0, len(src.PodSelector.MatchLabels))
 			for lk, lv := range src.PodSelector.MatchLabels {
