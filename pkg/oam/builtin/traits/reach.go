@@ -7,8 +7,8 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-// What the networkpolicy, rbac, ingress and httproute traits write sits in the
-// application's namespace, and the pods a policy selects, the backend Services
+// The namespaced objects the networkpolicy, rbac, ingress and httproute traits
+// write sit in the application's namespace, and the pods a policy selects, the backend Services
 // of a route and the ServiceAccount of a binding are of it (rbac's clusterWide
 // widens what the account may do, not which account). A route's parent
 // reference may name a Gateway of another namespace. On
