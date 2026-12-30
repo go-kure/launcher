@@ -467,8 +467,9 @@ transforms several applications of a cluster does so with
 [`oam.SettleSharedRoutes`](/site/content/api-reference/oam/pipeline.md#applications-that-share-a-cluster).
 
 The class also says which host names it accepts (`hostnames`), where its traffic comes from
-(`trafficFrom`; without it the trait adds no NetworkPolicy rule for that traffic, and warns; a
-route with `redirectTo` has no such traffic) and, on an
+(`trafficFrom`: namespaces, or `ciliumEntity: ingress` for a CiliumNetworkPolicy; without it the
+trait adds no NetworkPolicy rule for that traffic, and warns; a route with `redirectTo` has no such
+traffic) and, on an
 IngressClass, which sign-in it offers (`auth`) and which controller runs it (`controller`, only
 `ingress-nginx`: `auth`, `redirectTo` and `stripPath` need it, and the trait writes the HTTPS
 redirect annotations only with it). The trait refuses these properties, each with
@@ -1092,6 +1093,12 @@ Routing traits (`ingress`/`httproute`/`expose`) can surface platform-reserved
 `networkPolicy.trafficSources`, which the OAM layer collects to synthesize a
 matching `NetworkPolicy` (see [`pkg/oam/netpol`](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/netpol)).
 
+A source is a `namespace`, with an optional `podSelector`, or `ciliumEntity: ingress` alone,
+Cilium's reserved identity for the traffic of its own Gateways and Ingresses, which no NetworkPolicy
+names. For an entity source synthesis writes `{comp}-allow-ingress-entity`, a CiliumNetworkPolicy
+with `fromEntities: [ingress]`, on the same pods and ports as the `NetworkPolicy` it writes for a
+namespace source, retargeted and external backends included (`{service}-allow-ingress-entity`).
+
 When a routing trait's `backendRefs` (httproute) or path `backend` (ingress) names a **separate**
 in-bundle backend Service rather than the exposing component's own, the synthesized
 `{comp}-allow-ingress-traffic` allow is **retargeted onto the backend component's pods** + the
@@ -1167,9 +1174,11 @@ before lowering can refuse a malformed entry at submit time
 otherwise the same refusal the trait raises when it renders, as an
 `*errors.ValidationError` for the first refused value. Its `Field` is the deepest
 of `networkPolicy`, `networkPolicy.trafficSources`,
-`networkPolicy.trafficSources[i]`, `networkPolicy.trafficSources[i].namespace`
-and `networkPolicy.trafficSources[i].podSelector` that holds that value: an
-unsupported key is reported at the object that holds it, and anything wrong
+`networkPolicy.trafficSources[i]`, `networkPolicy.trafficSources[i].namespace`,
+`networkPolicy.trafficSources[i].podSelector` and
+`networkPolicy.trafficSources[i].ciliumEntity` that holds that value: an
+unsupported key is reported at the object that holds it, a `ciliumEntity` other
+than `ingress`, or one beside another key, at `ciliumEntity`, and anything wrong
 inside a `podSelector` (an unsupported key, a missing, null or non-object
 `matchLabels`, a non-string label value) at the `podSelector`. The message
 names the inner key or label. The error names no component; the caller

@@ -472,7 +472,10 @@ each a **separate** additive resource (the authored `networkpolicy` /
   backend's pods on the backendRef ports. **Same-namespace only** (the backend is referenced by bare
   name; cross-namespace `ReferenceGrant` is out of scope). External backends are deduplicated
   **cluster-wide** (routers in different leaf bundles naming the same Service emit one merged
-  policy). Two routers giving one external Service different selectors, or an external policy name
+  policy). A source that is Cilium's entity `ingress` (`ciliumEntity` on the class) is no
+  `NetworkPolicy` peer: for it the stage writes `{comp}-allow-ingress-entity`, or
+  `{service}-allow-ingress-entity`, a CiliumNetworkPolicy on the same pods and ports, and a route
+  whose sources are all the entity gets no `NetworkPolicy`. Two routers giving one external Service different selectors, or an external policy name
   colliding with a component's emitted inbound policy, **fails the transform** rather than emitting
   conflicting or duplicate allows. The name collision is refused once both names are resolved, so
   a `Naming` hook that gives one of the two policies another name avoids it (see [Name roles and
@@ -599,11 +602,12 @@ component owns that Service name, not to the routing component. When another com
 that owner's pods through the routing target above, and the routing component gets none; a
 Service no component owns keeps the allow on the routing component.
 
-A synthesized `NetworkPolicy` is constructed with **no labels and no annotations** —
-only `metadata.name` and `metadata.namespace`, plus the spec. The one label it then gets
+A synthesized `NetworkPolicy`, or CiliumNetworkPolicy, is constructed with **no labels and no
+annotations** — only `metadata.name` and `metadata.namespace`, plus the spec. The one label it then gets
 is the component label of the component it was synthesized for, like every object that
-component owns; the external-backend policy
-(`{service}-allow-ingress-traffic`) belongs to no component and stays unlabelled. A
+component owns; an external-backend policy
+(`{service}-allow-ingress-traffic`, `{service}-allow-ingress-entity`) belongs to no component and
+stays unlabelled. A
 consumer attributes a policy through its application: `GeneratedApplication.Component`,
 or `ComponentName()` on the application's config, names the component, and is empty for
 the external-backend policy ([Component label and ownership](labels-and-ownership.md#component-label-and-ownership)).

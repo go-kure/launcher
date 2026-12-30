@@ -507,6 +507,7 @@ spec:
 | The Certificate of an `expose` trait, and its Secret | `<component>-tls`, or `<component>-<name>-tls` for a trait with a `name` | `shop-web-app-tls` |
 | A listener of that ListenerSet | the host name, dots as dashes | `shop-example-com` |
 | A NetworkPolicy launcher synthesizes for an exposed component (§6.4) | `<component>-allow-ingress-traffic`, as today | `shop-api-allow-ingress-traffic` |
+| The CiliumNetworkPolicy for a class that names an entity (§5.1) | `<component>-allow-ingress-entity` | `shop-api-allow-ingress-entity` |
 
 The `configmap`, `secret`, `pvc`, `certificate` and `cilium-networkpolicy` traits follow the
 rule for an object a trait creates (built, `pkg/oam/builtin/traits/authored_name.go`), so two
@@ -1103,7 +1104,7 @@ spec:
 | The profile has | The build generates a NetworkPolicy | Result |
 |---|---|---|
 | the exact entry `networking.k8s.io/v1/NetworkPolicy` | any | built as usual |
-| `networkPolicies: unenforced` | one launcher synthesizes (§6.4) | omitted; the report lists each with its reason: "shop-api-allow-ingress-traffic omitted: the profile says networkPolicies: unenforced" |
+| `networkPolicies: unenforced` | one launcher synthesizes (§6.4), its CiliumNetworkPolicy for an entity included | omitted; the report lists each with its reason: "shop-api-allow-ingress-traffic omitted: the profile says networkPolicies: unenforced" |
 | `networkPolicies: unenforced` | one the author wrote (`networkpolicy` trait, raw YAML) | **build error**: only synthesized policies may be omitted. The author guards the trait with `when: "${ platform.hasAPI('networking.k8s.io/v1/NetworkPolicy') }"` where the policy is optional |
 | neither | any | **build error**: "this build generates NetworkPolicies; the profile lists neither networking.k8s.io/v1/NetworkPolicy nor networkPolicies: unenforced" |
 | both | | **profile error**: the two keys contradict each other |
@@ -1331,11 +1332,12 @@ spec:
   Gateway API rules for listener conflicts.* Not checked: which Gateway implementation version a
   given cluster runs.
 
-**Where the router's traffic comes from: `trafficFrom`.** An exposed component gets a NetworkPolicy that lets the router's traffic in (§6.4). Which pods send that
-traffic is a fact of the cluster, so it sits on the Gateway or IngressClass class, in the shape
-launcher reads today as a trait setting (`networkPolicy.trafficSources`, a list of a `namespace` and
-an optional `podSelector.matchLabels`: `pkg/oam/builtin/traits/networkpolicy_auto.go`). The
-package author writes nothing.
+**Where the router's traffic comes from: `trafficFrom`.** An exposed component gets a policy that lets the router's traffic in (§6.4). Where that
+traffic comes from is a fact of the cluster, so it sits on the Gateway or IngressClass class, as a
+list (the trait setting `networkPolicy.trafficSources`:
+`pkg/oam/builtin/traits/networkpolicy_auto.go`). Each entry names a `namespace` with an optional
+`podSelector.matchLabels`, for a router that runs as pods, or `ciliumEntity: ingress`, for a router
+whose traffic carries that identity. The package author writes nothing.
 
 ```yaml {check="snippet"}
 classes:
@@ -1356,16 +1358,43 @@ classes:
 
 - A class with no `trafficFrom` gives no synthesized policy for its routes, and the build report
   says so. An empty list says the same on purpose.
-- *To settle in the build: a router whose traffic has no namespace or pod to select (a network
-  plugin that sends Gateway traffic from an identity of its own) needs a source form beyond a
-  NetworkPolicy peer.* Which plugins need it has not been checked.
+
+A network plugin may send a router's traffic from an identity of its own, which no NetworkPolicy
+peer selects. The traffic of Cilium's own Gateways and Ingresses arrives as the reserved entity
+`ingress`:
+
+```yaml {check="snippet"}
+apis:
+  - networking.k8s.io/v1/NetworkPolicy
+  - cilium.io/v2/CiliumNetworkPolicy
+classes:
+  - name: public
+    type: gateway.networking.k8s.io/v1/Gateway
+    namespace: gateway-system
+    serves:
+      - public
+    tls: gateway
+    trafficFrom:
+      - ciliumEntity: ingress            # Cilium's own Gateway
+```
+
+- The routes of such a class get `<component>-allow-ingress-entity`, a CiliumNetworkPolicy that lets
+  the entity reach the pods and ports that `<component>-allow-ingress-traffic` names for a namespace
+  entry. A class with entries of both forms gets both objects, each with its own sources. A class
+  never gets a CiliumNetworkPolicy for a namespace entry.
+- `spec.apis` must list `cilium.io/v2/CiliumNetworkPolicy`, or the profile is refused.
+- `ingress` is the only entity. It stands for every Gateway and Ingress Cilium runs on the cluster,
+  not the one of this class, so a client inside the cluster that goes through one of them arrives as
+  it too.
+- An entry names a namespace or an entity, never both, and `metrics.trafficFrom` takes no entity:
+  the metrics collector runs as pods.
 
 **Where the metrics collector connects from: `metrics`.** The `monitoring` trait writes a scrape object (§6.3); the cluster's metrics collector reads it and then
 connects to the component's pods on the metrics port. Once any NetworkPolicy selects those pods for
 ingress, every other connection is refused, the collector's too. Which pods the collector runs as is
 a fact of the cluster, so the profile states it, next to the monitoring API in `apis`, in the same
-shape as a class's `trafficFrom`: a list of a `namespace` and an optional `podSelector.matchLabels`.
-The package author writes nothing.
+shape as a class's namespace entries: a list of a `namespace` and an optional
+`podSelector.matchLabels`. The package author writes nothing.
 
 ```yaml {check="snippet"}
 apiVersion: launcher.gokure.dev/v1alpha1
@@ -1925,11 +1954,11 @@ spec:
 
 ### 6.4 Traffic between components
 
-Three kinds of NetworkPolicy reach a component's pods:
+Three kinds of policy reach a component's pods:
 
 | Kind | Who writes it | Its peers |
 |---|---|---|
-| **Synthesized**: `<component>-allow-ingress-traffic`, for every component a route (`expose`, `ingress`, `httproute`) sends traffic to | launcher, as today (`pkg/oam/netpol_synthesis.go`) | the `trafficFrom` of the class that serves the route (§5.1) |
+| **Synthesized**: `<component>-allow-ingress-traffic`, for every component a route (`expose`, `ingress`, `httproute`) sends traffic to, and `<component>-allow-ingress-entity`, a CiliumNetworkPolicy, where the class names an entity | launcher (`pkg/oam/netpol_synthesis.go`) | the `trafficFrom` of the class that serves the route (§5.1) |
 | **Authored**: the `networkpolicy` trait | the package author | other components, by id; a namespace or pod selector for anything outside the package |
 | **Synthesized for a trait's controller**: `<component>-allow-metrics` | launcher, for a component that carries `monitoring` where a policy of either kind above selects its pods | the profile's `metrics.trafficFrom` (§5.1), on the metrics port only |
 
@@ -1975,7 +2004,8 @@ traits:
 - On a cluster with `networkPolicies: unenforced` the synthesized policies are omitted and an
   authored one fails the build unless its `when` switches it off (§5.1).
 - A synthesized policy comes after the objects of its level (§9 item 6);
-  `<component>-allow-metrics` comes last, after `<component>-allow-ingress-traffic`.
+  `<component>-allow-metrics` comes last, after `<component>-allow-ingress-traffic` and
+  `<component>-allow-ingress-entity`.
 
 **A trait whose controller connects to the pods brings its own allowance.** A NetworkPolicy that selects a pod for ingress refuses every connection it does not name.
 The `monitoring` trait asks a controller outside the application, the metrics collector, to connect
@@ -2025,9 +2055,11 @@ spec:
 - **Where launcher cannot tell whether a policy selects the pods**, because the policy uses a label
   launcher does not know of them or an expression, and no other policy settles it, no allowance is
   written and the report names the policy (a policy rendered with secret values is not named).
-- **A Cilium policy with ingress rules** never brings an allowance. It is reported the same way,
-  unless the `matchLabels` of each such rule's `endpointSelector` (keys bare, `any:` or `k8s:`)
-  surely rule the pods out; under `unenforced` too, which speaks of NetworkPolicy alone.
+- **A Cilium policy with ingress rules** that launcher did not synthesize never brings an allowance.
+  It is reported the same way, unless the `matchLabels` of each such rule's `endpointSelector` (keys
+  bare, `any:` or `k8s:`) surely rule the pods out; under `unenforced` too, which speaks of
+  NetworkPolicy alone. Launcher's own `<component>-allow-ingress-entity` counts as its NetworkPolicy
+  allowance does, and `unenforced` omits it with the other synthesized policies.
 - **A scrape object written as a component brings no allowance.** A `vmservicescrape@v1beta1`
   component is an object the author wrote; the author lets the collector in with a `networkpolicy`
   rule, or uses the `monitoring` trait instead.
@@ -2948,8 +2980,8 @@ Each line is decided in the pull request that builds it, against the code.
 - Whether Renovate's Helm values manager finds an image map below `inputs.<name>.default` (§3.3.1).
 - The file `unpack` writes for a `PackagePart` that has no path annotation: a part has no name
   (§3.9).
-- A router whose traffic has no namespace or pod to select (§5.1, `trafficFrom`); the same for a
-  metrics collector (`metrics.trafficFrom`).
+- A metrics collector whose traffic has no namespace or pod to select (`metrics.trafficFrom`,
+  §5.1).
 - One ListenerSet listener per host name or per wildcard (§5.1).
 
 ---
