@@ -162,9 +162,10 @@ to write an object that did nothing:
 | `rbac` | As its row above says: a workload in another namespace, pods that name no account or several, without `serviceAccountName` on the trait. |
 | `ingress`, `httproute` (and `expose`) | A backend Service name the component renders in another namespace and not in the application's. A name it renders no Service of builds. |
 
-An object that writes no namespace is in the application's. The workloads read are the typed ones
-(Deployment, StatefulSet, DaemonSet, ReplicaSet, ReplicationController, Job, CronJob, Pod); a custom
-resource's pods are not read. A chart's hooks count, except those a build drops (`test`, the delete
+An object that writes no namespace is in the application's. The workloads these refusals read are the
+typed ones (Deployment, StatefulSet, DaemonSet, ReplicaSet, ReplicationController, Job, CronJob, Pod);
+a custom resource's pods are not read. The `networkpolicy` refusal of the next section reads
+unstructured workloads and operator objects too. A chart's hooks count, except those a build drops (`test`, the delete
 and rollback phases). Over `secretValues` the refusals above name no rendered object, kind or
 namespace.
 
@@ -179,12 +180,13 @@ component has no such pod, the build is refused (go-kure/launcher#2276):
 | launcher cannot tell: a custom resource, `oci`, an operator's kind with no such field (`vm-cluster`, `gateway`) | A `networkpolicy` component whose `podSelector` holds their labels. Let an operator that manages them in |
 | There are none: `configmap`, `service`, a `mariadb-physicalbackup` with `storage.volumeSnapshot` | Remove the trait |
 | A release in another namespace or on another cluster | Remove the trait |
-| A workload, or an operator's object, in another namespace | Move it to the application's namespace, or remove the trait |
+| A workload, or an operator's object, in another namespace | Move it to the application's namespace (an operator's object there still needs both labels), or remove the trait |
 
 The field is `spec.inheritedMetadata.labels` of a Cluster, `spec.template.metadata.labels` of a
 Pooler, `spec.inheritMetadata.labels` of a MariaDB, and `spec.podMetadata.labels` of the others. Both
 labels written where they reach only some of the pods, such as a MariaDB's `spec.podMetadata`, is
-refused as "cannot tell".
+refused as "cannot tell". A chart release in the application's namespace is admitted without
+reading the chart, which may render no pod.
 
 Of a component of several parts, one part launcher labels admits the trait. Where an operator makes
 the pods of another part and they lack the labels, the build warns that the policy does not reach them;
