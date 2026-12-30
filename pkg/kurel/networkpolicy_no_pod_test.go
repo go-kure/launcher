@@ -110,7 +110,7 @@ func TestNetworkPolicyTrait_SelectsNoPod(t *testing.T) {
 		{"a VMCluster beside a workload", "manifests", manifests(workloadObject, vmClusterObject), ""},
 		{"a database beside a workload", "manifests", manifests(workloadObject, clusterObject), ""},
 		{"a database beside a custom resource", "manifests", manifests(clusterObject, widgetObject),
-			`the policy would miss the pods an operator makes for component "db"`},
+			`the policy would miss pods an operator makes for component "db"`},
 
 		{"a postgresql", "postgresql", `{version: "16", storageSize: 1Gi}`, operatorRefusal},
 		{"a database", "cnpg-cluster", `{` + clusterSpec + `}`, operatorRefusal},

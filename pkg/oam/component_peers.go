@@ -561,8 +561,9 @@ func (s peerSource) addPolicyObject(got *policyPods, obj client.Object, name str
 	if ns := obj.GetNamespace(); ns != "" && ns != s.namespace {
 		const why = "so it would select no pod of it; move the workload to that namespace, or remove the trait"
 		if sensitive {
-			// The name and the namespace can repeat a sensitive value.
-			return errors.Errorf("component %q runs a workload in another namespace than the policy's, %s", name, why)
+			// The workload's name and namespace can repeat a sensitive value.
+			return errors.Errorf("component %q runs a workload outside namespace %q, the application's, and the policy is in it, %s",
+				name, s.namespace, why)
 		}
 		return errors.Errorf("component %q: %s/%s is in namespace %q and the policy in namespace %q, %s",
 			name, gvk.Kind, obj.GetName(), ns, s.namespace, why)
