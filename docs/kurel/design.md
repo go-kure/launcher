@@ -1997,7 +1997,7 @@ traits:
   refuses one whose pods do not carry them, where the policy would select nothing: pods an operator
   makes (unless the object's own field puts both labels on them), pods launcher cannot tell, no
   pods, and a release outside the application's namespace. A component of several parts builds where
-  one is labelled and none runs in another namespace or cluster, with a warning where an operator's pods
+  one is labelled and no release or workload launcher reads runs elsewhere, with a warning where an operator's pods
   beside it are not labelled.
 - Pods an operator starts from a custom resource carry no launcher label, so a peer that must
   reach them needs the chart's `endpoints` or a `podSelector`. Where the component runs other

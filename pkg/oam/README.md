@@ -100,8 +100,8 @@ application's namespace is refused (go-kure/launcher#2077).
 
 A `networkpolicy` trait that selects its own component by launcher's labels asks
 `Trait.CheckPolicyPods`, which refuses a component the policy would select no pod of: an operator
-makes its pods, launcher cannot tell their labels, it has none, or its release runs in another
-namespace or cluster (go-kure/launcher#2276). Where it selects one part and misses the pods an operator
+makes its pods, launcher cannot tell their labels, it has none, or they run in another namespace
+or cluster (go-kure/launcher#2276). Where it selects one part and misses the pods an operator
 makes for another, it warns. Outside a transform it refuses nothing. A component
 config of a consumer that implements none of the interfaces that say what it runs is judged by the
 objects it generates, so the trait calls its `Generate` once more, during the transform. What its
