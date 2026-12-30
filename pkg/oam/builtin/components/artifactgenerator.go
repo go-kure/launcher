@@ -64,7 +64,7 @@ func (h *ArtifactGeneratorHandler) declaredSchema() map[string]oam.PropertySchem
 		"commonMetadata": fluxSourceObject(spec + "commonMetadata: `labels` and `annotations` that the API says are \"applied to all resources\". They are written into the spec, for the controller; the labels and annotations of the ArtifactGenerator object are the `labels` and `annotations` properties."),
 		"sources": {
 			Type: oam.PropertyTypeArray, Required: true,
-			Description: "Required. " + spec + "sources: the Flux sources the artifacts are made from. An entry may name another namespace: nothing holds it to the application's own.",
+			Description: "Required. " + spec + "sources: the Flux sources the artifacts are made from. An entry may name another namespace.",
 			Items: &oam.PropertySchema{
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
 				Description: "One source: `alias` (the name the copies refer to it by), `kind` (Bucket, GitRepository, OCIRepository, HelmChart or ExternalArtifact) and `name`, all required, and `namespace`.",

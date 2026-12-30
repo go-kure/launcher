@@ -61,7 +61,7 @@ func (h *ImagePolicyHandler) declaredSchema() map[string]oam.PropertySchema {
 	return map[string]oam.PropertySchema{
 		"imageRepositoryRef": {
 			Type: oam.PropertyTypeObject, Required: true, AdditionalProperties: true,
-			Description: "Required. " + spec + "imageRepositoryRef: the ImageRepository whose scanned tags the policy selects from (`name`, required; `namespace`). It may name another namespace: nothing holds it to the application's own.",
+			Description: "Required. " + spec + "imageRepositoryRef: the ImageRepository whose scanned tags the policy selects from (`name`, required; `namespace`). It may name another namespace.",
 		},
 		"policy": {
 			Type: oam.PropertyTypeObject, Required: true, AdditionalProperties: true,

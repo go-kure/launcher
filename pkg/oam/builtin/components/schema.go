@@ -210,7 +210,7 @@ func schemaSecurityContext(reserved bool) oam.PropertySchema {
 	return oam.PropertySchema{
 		Type:             oam.PropertyTypeObject,
 		PlatformReserved: reserved,
-		Description:      "Container-level security context (runAsUser, capabilities, seccompProfile, …). Setting any field here opts this container out of a downstream platform's nil-only default backfill for ALL securityContext fields — see parseSecurityContext's doc comment.",
+		Description:      "Container-level security context (runAsUser, capabilities, seccompProfile, …). The fields you set are written; the others stay unset, unless the security-context trait or the platform that builds the application fills them.",
 		Properties: map[string]oam.PropertySchema{
 			"runAsUser":                {Type: oam.PropertyTypeInteger, Description: "UID to run the container process as."},
 			"runAsGroup":               {Type: oam.PropertyTypeInteger, Description: "GID to run the container process as."},

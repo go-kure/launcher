@@ -1191,10 +1191,10 @@ sources, on every path that produces the object (see **persistentvolume**
 below): both name a path on the node, which a pod reaches by binding the
 volume through a claim.
 
-Setting any `securityContext` field makes the container's `SecurityContext`
-non-nil, which opts it out of the downstream runtime's nil-only backfill for
-every *other* `SecurityContext` field too. If a component uses both this and
-the `security-context` trait, the trait's `Generate()` pass runs later and
+Launcher writes the `securityContext` fields a component sets and leaves the
+others unset. It fills none itself, except where the `security-context` trait
+is applied; a caller may fill the unset ones. If a component uses both this
+property and that trait, the trait's `Generate()` pass runs later and
 **merges into** what is authored, field by field, on
 the pod's `securityContext` and on every entry of `podSpec.Containers` (which
 includes rendered sidecars) and `podSpec.InitContainers`; an init container's

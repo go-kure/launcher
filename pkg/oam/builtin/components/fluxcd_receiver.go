@@ -80,7 +80,7 @@ func (h *FluxcdReceiverHandler) declaredSchema() map[string]oam.PropertySchema {
 		},
 		"resources": {
 			Type: oam.PropertyTypeArray, Required: true,
-			Description: "Required. " + spec + "resources: the Flux objects a webhook makes the controller reconcile. An entry may name another namespace, and with the name `*` every object of a kind there, or with `matchLabels` every one that carries those labels: nothing holds it to the application's own namespace.",
+			Description: "Required. " + spec + "resources: the Flux objects a webhook makes the controller reconcile. An entry may name another namespace, and with the name `*` every object of a kind there, or with `matchLabels` every one that carries those labels.",
 			Items: &oam.PropertySchema{
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
 				Description: "One resource: `kind` and `name` (`*` for every object of the kind), both required, `apiVersion`, required unless the kind is one the notification controller defaults it for (" + strings.Join(receiverDefaultAPIVersionKinds, ", ") + "), `namespace`, `matchLabels`, which narrows the name `*` to the objects that carry those labels and which the API documents as needing that name, and `filter`, a CEL expression the controller evaluates.",

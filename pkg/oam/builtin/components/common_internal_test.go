@@ -1059,9 +1059,8 @@ func TestParseSecurityContext_AppArmorUnconfined_WithLocalhostProfile_Error(t *t
 
 func TestParseSecurityContext_EmptyObject_ReturnsNil(t *testing.T) {
 	// An authored but empty securityContext{} sets no recognized field, so `set`
-	// stays false and the function must return nil rather than an all-zero-value
-	// non-nil SecurityContext (which would make the container opt out of the
-	// security-context trait's nil-only backfill for no reason).
+	// stays false and the function must return nil: the container gets no
+	// securityContext, as where the property is left out.
 	sc, err := parseSecurityContext(map[string]any{
 		"securityContext": map[string]any{},
 	})
