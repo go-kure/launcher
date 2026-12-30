@@ -165,9 +165,9 @@ to write an object that did nothing:
 An object that writes no namespace is in the application's. The workloads these refusals read are the
 typed ones (Deployment, StatefulSet, DaemonSet, ReplicaSet, ReplicationController, Job, CronJob, Pod);
 a custom resource's pods are not read. The `networkpolicy` refusal of the next section reads
-unstructured workloads and operator objects too. A chart's hooks count, except those the build drops: by default a
-hook whose events are all `test`, delete or rollback ones; a Go caller that sets `HelmTemplateConfig.HookPhases`
-chooses which are kept. Over `secretValues` the refusals above name no rendered object, kind or namespace.
+unstructured workloads and operator objects too. A chart's hooks count, except those the build drops (the
+`helmtemplate` entry of `site/content/api-reference/oam-components/kinds-helm.md` says which). Over `secretValues`
+the refusals above name no rendered object, kind or namespace.
 
 ### A `networkpolicy` trait that would select no pod
 
