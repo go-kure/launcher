@@ -98,6 +98,13 @@ endpoints declare where an operator or a chart makes them. A config that install
 whose pods launcher labels implements `ChartReleaseConfig`, so that a release outside the
 application's namespace is refused (go-kure/launcher#2077).
 
+A `networkpolicy` trait that selects its own component by launcher's labels asks
+`Trait.CheckPolicyPods`, which refuses a component the policy would select no pod of: an operator
+makes its pods, launcher cannot tell their labels, it has none, or its release runs in another
+namespace or cluster (go-kure/launcher#2276). Outside a transform it refuses nothing. A component
+config of a consumer that implements none of the interfaces that say what it runs is judged by the
+objects it generates, so the trait calls its `Generate` once more, during the transform.
+
 The model rule tells each trait a model wrote which model that is (`Trait.InModel`). For such a
 trait `ComponentPeers` takes the id of an entry of that model and answers for that part's pods,
 `ErrPeerSwitchedOff` where the entry gave no component, and `ModelPartSelectorLabels` returns the

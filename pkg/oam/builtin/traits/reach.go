@@ -8,8 +8,10 @@ import (
 )
 
 // What the networkpolicy, rbac, ingress and httproute traits write sits in the
-// application's namespace and names only pods, Services or a ServiceAccount of
-// it (rbac's clusterWide widens what the account may do, not which account). On
+// application's namespace, and the pods a policy selects, the backend Services
+// of a route and the ServiceAccount of a binding are of it (rbac's clusterWide
+// widens what the account may do, not which account). A route's parent
+// reference may name a Gateway of another namespace. On
 // a component whose objects are the author's own (oam.ObjectRenderer), a workload
 // or Service may be in another one; the trait then refuses the build instead of
 // writing an object that does nothing (go-kure/launcher#2125). Every other

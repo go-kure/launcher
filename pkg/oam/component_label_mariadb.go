@@ -21,15 +21,15 @@ const mariadbGroup = "k8s.mariadb.com"
 // connection's Secret, and of each volume claim.
 func mariadbHolders() []operatorMetadataKind {
 	rows := []operatorMetadataKind{
-		{mariadbGroup, "MariaDB", metadataHolder{path: []string{"spec", "inheritMetadata"}, in: ReservedKeyInInheritedMetadata}},
+		{mariadbGroup, "MariaDB", metadataHolder{path: []string{"spec", "inheritMetadata"}, in: ReservedKeyInInheritedMetadata, allPods: true}},
 		{mariadbGroup, "MariaDB", metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata}},
 		{mariadbGroup, "MariaDB", metadataHolder{path: []string{"spec", "metrics", "exporter", "podMetadata"}, in: ReservedKeyInPodMetadata}},
 		{mariadbGroup, "PhysicalBackup", metadataHolder{path: []string{"spec", "storage", "volumeSnapshot", "metadata"}, in: ReservedKeyInVolumeSnapshot, noPods: true}},
 	}
 	for _, kind := range []string{"Backup", "PhysicalBackup", "Restore", "SqlJob"} {
 		rows = append(rows,
-			operatorMetadataKind{mariadbGroup, kind, metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata}},
-			operatorMetadataKind{mariadbGroup, kind, metadataHolder{path: []string{"spec", "inheritMetadata"}, in: ReservedKeyInInheritedMetadata}})
+			operatorMetadataKind{mariadbGroup, kind, metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata, allPods: true}},
+			operatorMetadataKind{mariadbGroup, kind, metadataHolder{path: []string{"spec", "inheritMetadata"}, in: ReservedKeyInInheritedMetadata, allPods: true}})
 	}
 	noPods := func(in ReservedKeyHolder, path ...string) {
 		rows = append(rows, operatorMetadataKind{mariadbGroup, "MariaDB", metadataHolder{path: path, in: in, noPods: true}})

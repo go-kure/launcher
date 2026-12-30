@@ -3,8 +3,10 @@ package oam
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	helmv2 "github.com/fluxcd/helm-controller/api/v2"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -12,6 +14,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
 
 // A NetworkPolicy peer may name a component of the application instead of
@@ -373,6 +376,211 @@ func addRenderedPods(got *peerPods, rendered RenderedObjects, name, namespace st
 		}
 	}
 	return nil
+}
+
+// CheckPolicyPods refuses a NetworkPolicy that selects the pods of the trait's
+// own component by launcher's labels where it would select none of them
+// (go-kure/launcher#2276). Where no transform applies the trait it is nil.
+func (t Trait) CheckPolicyPods() error {
+	if t.peers.transformer == nil {
+		return nil
+	}
+	return t.peers.checkPolicyPods(t.selectors.component)
+}
+
+// writePolicy ends a refusal of CheckPolicyPods: the policy to write instead.
+const writePolicy = `write a component of type "networkpolicy" whose podSelector `
+
+// policyPods is what a policy by launcher's labels finds in the emitted
+// components of one authored component.
+type policyPods struct {
+	selected, unknown, operator bool
+	// field is where the first operator object hands labels on to its pods, ""
+	// where it has no such field or its source is sensitive.
+	field string
+}
+
+// checkPolicyPods is Trait.CheckPolicyPods for the component name. One part an
+// operator runs without the labels refuses it; else one labelled part admits
+// it, beside whatever launcher cannot tell.
+func (s peerSource) checkPolicyPods(name string) error {
+	var got policyPods
+	for _, e := range s.entries {
+		if authoredComponent(e.component) != name {
+			continue
+		}
+		if err := s.addPolicyPods(&got, e, name); err != nil {
+			return err
+		}
+	}
+	switch {
+	case got.operator:
+		labels := selectorScope{domain: s.domain, application: s.application}.labels(name)
+		var written []string
+		for _, key := range slices.Sorted(maps.Keys(labels)) {
+			written = append(written, fmt.Sprintf("%q", key+": "+labels[key]))
+		}
+		write := writePolicy + "holds the labels the operator writes"
+		if got.field != "" {
+			write = fmt.Sprintf("write the labels %s in %s, or %sholds the operator's labels",
+				strings.Join(written, " and "), got.field, writePolicy)
+		}
+		return errors.Errorf("the policy would select no pod of component %q: an operator makes them, without launcher's labels; "+
+			"%s, and let the operator in", name, write)
+	case got.selected:
+		return nil
+	case got.unknown:
+		return errors.Errorf("launcher cannot tell which labels the pods of component %q carry, so the policy may select none; "+
+			"%sholds their labels", name, writePolicy)
+	}
+	return errors.Errorf("component %q runs no pods, so the policy would select none; remove the trait, or "+
+		"%snames the pods you mean", name, writePolicy)
+}
+
+// addPolicyPods adds to got what the entry e of the component name runs, read
+// off its objects where its config does not say.
+func (s peerSource) addPolicyPods(got *policyPods, e componentEntry, name string) error {
+	release, isRelease := e.config.(ChartReleaseConfig)
+	switch {
+	case e.pods == podsNone:
+		return nil
+	case isRelease:
+		target, remote := release.ReleasePlacement()
+		if err := s.releaseElsewhere(name, target, remote, false); err != nil {
+			return err
+		}
+		got.selected = true
+		return nil
+	case e.pods == podsRun:
+		got.selected = true
+		return nil
+	}
+	var rendered RenderedObjects
+	isRendered := false
+	if renderer, ok := e.config.(ObjectRenderer); ok {
+		var err error
+		if rendered, isRendered, err = renderer.RenderedObjects(); err != nil {
+			return errors.Wrapf(err, "component %q", name)
+		}
+	}
+	if !isRendered {
+		objects, err := e.config.Generate(e.app)
+		if err != nil {
+			return errors.Wrapf(err, "component %q", name)
+		}
+		rendered.Objects = objects
+	}
+	var held policyPods
+	for _, object := range rendered.Objects {
+		for _, obj := range entryObjects(object) {
+			if err := s.addPolicyObject(&held, obj, name, rendered.Sensitive); err != nil {
+				return err
+			}
+		}
+	}
+	// An endpoint whose selector is not launcher's says an operator, or the
+	// author, labels the pods of what launcher cannot read.
+	if held.unknown && !held.selected && !held.operator {
+		component := e.component
+		var run *NameAllocator
+		if s.cancellation != nil {
+			run = NewNameAllocator()
+			run.cancellation = s.cancellation
+		}
+		endpoints, err := s.transformer.componentEndpoints(&component, s.application, s.naming, run, true, s.sourceLevel, component.selectors)
+		if err != nil {
+			return errors.Wrapf(err, "component %q", name)
+		}
+		key, value := ComponentLabelKeyForDomain(s.domain), ComponentLabelValue(name)
+		held.operator = slices.ContainsFunc(endpoints, func(endpoint netpol.Endpoint) bool {
+			return endpoint.PodSelector != nil && endpoint.PodSelector.MatchLabels[key] != value
+		})
+	}
+	got.selected = got.selected || held.selected
+	got.unknown = got.unknown || held.unknown
+	got.operator = got.operator || held.operator
+	got.field = cmp.Or(got.field, held.field)
+	return nil
+}
+
+// addPolicyObject adds to got the pods of one object of the component name. A
+// workload in another namespace is left to the check of the generated objects
+// (go-kure/launcher#2125).
+func (s peerSource) addPolicyObject(got *policyPods, obj client.Object, name string, sensitive bool) error {
+	gvk, ok := objectGroupVersionKind(obj)
+	switch {
+	case !ok:
+		got.unknown = true
+		return nil
+	case slices.Contains(stampedPodKinds, gvk.GroupKind()):
+		got.selected = true
+		return nil
+	case gvk.Group == helmv2.GroupVersion.Group && gvk.Kind == helmv2.HelmReleaseKind:
+		target, remote, err := releaseObjectPlacement(obj)
+		if err != nil {
+			return errors.Wrapf(err, "component %q", name)
+		}
+		if err := s.releaseElsewhere(name, cmp.Or(target, obj.GetNamespace()), remote, sensitive); err != nil {
+			return err
+		}
+		got.selected = true
+		return nil
+	}
+	labels := selectorScope{domain: s.domain, application: s.application}.labels(name)
+	on := map[string]bool{}
+	field := ""
+	for _, k := range operatorMetadataKinds {
+		if k.group != gvk.Group || k.kind != gvk.Kind || !k.holder.allPods {
+			continue
+		}
+		field = cmp.Or(field, strings.Join(k.holder.path, ".")+".labels of its "+gvk.Kind)
+		content, err := objectContent(obj)
+		if err != nil {
+			return errors.Wrapf(err, "component %q", name)
+		}
+		all, err := k.holder.held(content)
+		if err != nil {
+			return errors.Wrapf(err, "component %q", name)
+		}
+		for _, held := range all {
+			written, _, err := objectField(held.metadata, "labels")
+			if err != nil {
+				return errors.Wrapf(err, "component %q", name)
+			}
+			for key, value := range labels {
+				on[key] = on[key] || written[key] == value
+			}
+		}
+	}
+	switch {
+	case field == "":
+		got.unknown = got.unknown || !makesNoPods(gvk.GroupKind()) && gvk.GroupKind() != crdKind
+	case !slices.ContainsFunc(slices.Collect(maps.Keys(labels)), func(key string) bool { return !on[key] }):
+		got.selected = true
+	default:
+		got.operator = true
+		if !sensitive {
+			got.field = cmp.Or(got.field, field)
+		}
+	}
+	return nil
+}
+
+// releaseElsewhere refuses a release whose pods are not where the policy is.
+func (s peerSource) releaseElsewhere(name, target string, remote, sensitive bool) error {
+	switch {
+	case remote:
+		return errors.Errorf("component %q runs a release on another cluster, where this policy is not made, "+
+			"so it would select no pod there; remove the trait", name)
+	case target == "" || target == s.namespace:
+		return nil
+	case sensitive:
+		// The namespace can repeat a sensitive value.
+		return errors.Errorf("component %q runs a release in another namespace than the policy's, "+
+			"so it would select no pod there; remove the trait", name)
+	}
+	return errors.Errorf("component %q runs a release in namespace %q, and this policy is made in the application's namespace, "+
+		"so it would select no pod there; remove the trait", name, target)
 }
 
 // crdKind makes no pods. It is not among podlessKinds, which say what a
