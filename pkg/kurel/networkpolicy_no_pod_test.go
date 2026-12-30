@@ -361,6 +361,67 @@ func TestNetworkPolicyTrait_RenderedElsewhere(t *testing.T) {
 	}
 }
 
+// countedType is a consumer's component type that counts how often it is asked
+// about sensitive values, which may cost a render.
+type countedType struct {
+	objects []client.Object
+	asked   *int
+}
+
+func (countedType) CanHandle(typ string) bool { return typ == "go-type" }
+
+func (c countedType) ToApplicationConfig(*oam.Component, string) (stack.ApplicationConfig, error) {
+	return c, nil
+}
+
+func (c countedType) Generate(*stack.Application) ([]*client.Object, error) {
+	var objects []*client.Object
+	for _, o := range c.objects {
+		object := o.DeepCopyObject().(client.Object)
+		objects = append(objects, &object)
+	}
+	return objects, nil
+}
+
+func (c countedType) RenderWithoutSensitiveValues() ([]client.Object, bool) {
+	*c.asked++
+	return nil, false
+}
+
+// The trait asks that only to word a refusal, so a check that passes adds none.
+func TestNetworkPolicyTrait_NoRenderWhenItPasses(t *testing.T) {
+	workload := &appsv1.Deployment{TypeMeta: metav1.TypeMeta{APIVersion: "apps/v1", Kind: "Deployment"}}
+	cluster := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "postgresql.cnpg.io/v1", "kind": "Cluster",
+		"metadata": map[string]any{"name": "a"}, "spec": map[string]any{}}}
+	for name, objects := range map[string][]client.Object{
+		"a workload":                   {workload},
+		"a workload beside a database": {workload, cluster},
+	} {
+		t.Run(name, func(t *testing.T) {
+			asked := func(traits bool) int {
+				count := 0
+				tr := kurel.NewBuiltinTransformer()
+				tr.RegisterComponent("go-type", countedType{objects, &count})
+				app, err := oam.ParseWithExtraTypes([]byte(netpolApp("configmap", "{}")), nil, tr.LowerableTypes())
+				if err != nil {
+					t.Fatalf("parse: %v", err)
+				}
+				app.Spec.Components[0].Type = "go-type"
+				if !traits {
+					app.Spec.Components[0].Traits = nil
+				}
+				if _, err := tr.Transform(app, oam.TransformContext{}); err != nil {
+					t.Fatalf("Transform: %v", err)
+				}
+				return count
+			}
+			if with, without := asked(true), asked(false); with != without {
+				t.Errorf("asked %d times with the trait and %d without, want the same", with, without)
+			}
+		})
+	}
+}
+
 // sensitiveType is goType whose objects a secret value took part in.
 type sensitiveType struct{ goType }
 
