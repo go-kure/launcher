@@ -50,8 +50,9 @@ refused. Each `Probe` also states what was observed for its document (`Fills`): 
 source in each state, and the value an author can write for it.
 
 Where a probe states that a state is refused (`RefusedWithPolicy`, `RefusedWithoutPolicy`),
-that state has no report, and a missing source there means nothing. Read the table below for
-the other probes of that path.
+that state has no report, and the table below does not apply to that probe. With
+`RefusedWithoutPolicy`, a `policy` source names a field the environment's policy fills. A run
+without a policy returns an error that holds the stated text.
 
 The two sources of a path read as follows:
 
