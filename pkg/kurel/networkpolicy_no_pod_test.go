@@ -1,10 +1,12 @@
 package kurel_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/kurel"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
 
 // These tests pin that a networkpolicy trait which would select no pod of its
@@ -27,12 +30,13 @@ const (
 	elsewhereRefusal   = `component "db" runs a release in namespace "elsewhere"`
 	remoteRefusal      = `component "db" runs a release on another cluster`
 	writeComponent     = `write a component of type "networkpolicy"`
-	bothLabels         = `{launcher.gokure.dev/application: shop, launcher.gokure.dev/component: db}`
-	oneLabel           = `{launcher.gokure.dev/component: db}`
-	widgetObject       = `apiVersion: example.test/v1\nkind: Widget\nmetadata: {name: a}\n`
+	bothLabels         = `{gokure.dev/application: shop, gokure.dev/component: db}`
+	oneLabel           = `{gokure.dev/component: db}`
+	widgetObject       = `apiVersion: example.test/v1\nkind: Widget\nmetadata: {name: a, namespace: shop}\n`
 	clusterSpec        = `storage: {size: 1Gi}`
 	labelledCluster    = `{storage: {size: 1Gi}, inheritedMetadata: {labels: ` + bothLabels + `}}`
 	vmClusterObject    = `apiVersion: operator.victoriametrics.com/v1beta1\nkind: VMCluster\nmetadata: {name: a}\nspec: {retentionPeriod: '1'}\n`
+	clusterObject      = `apiVersion: postgresql.cnpg.io/v1\nkind: Cluster\nmetadata: {name: a, namespace: shop}\nspec: {instances: 1, storage: {size: 1Gi}}\n`
 	passthroughRawPods = `{object: {apiVersion: apps/v1, kind: Deployment, spec: {selector: {matchLabels: {app: raw}}, template: {metadata: {labels: {app: raw}}, spec: {containers: [{name: c, image: 'registry.example.test/raw:1'}]}}}}}`
 )
 
@@ -102,11 +106,14 @@ func TestNetworkPolicyTrait_SelectsNoPod(t *testing.T) {
 		{"a mariadb that hands on both labels", "mariadb", `{storage: {size: 1Gi}, inheritMetadata: {labels: ` + bothLabels + `}}`, ""},
 		// A sectioned kind takes no flag: beside a labelled part it is not seen.
 		{"a VMCluster beside a workload", "manifests", manifests(workloadObject, vmClusterObject), ""},
+		{"a database beside a workload", "manifests", manifests(workloadObject, clusterObject), ""},
+		{"a database beside a custom resource", "manifests", manifests(clusterObject, widgetObject),
+			`the policy would miss the pods an operator makes for component "db"`},
 
 		{"a postgresql", "postgresql", `{version: "16", storageSize: 1Gi}`, operatorRefusal},
 		{"a database", "cnpg-cluster", `{` + clusterSpec + `}`, operatorRefusal},
 		{"a database that hands on one label", "cnpg-cluster", `{storage: {size: 1Gi}, inheritedMetadata: {labels: ` + oneLabel + `}}`, operatorRefusal},
-		{"a pooler", "cnpg-pooler", `{cluster: {name: db}, pgbouncer: {}}`, operatorRefusal},
+		{"a pooler", "cnpg-pooler", `{cluster: {name: other}, pgbouncer: {}}`, operatorRefusal},
 		{"a mariadb", "mariadb", `{storage: {size: 1Gi}}`, operatorRefusal},
 		{"a prometheus", "prometheus", `{serviceMonitorSelector: {matchLabels: {team: a}}, externalLabels: {cluster: a}}`, operatorRefusal},
 		{"an alertmanager", "alertmanager", `{version: v0.28.1, replicas: 1}`, operatorRefusal},
@@ -116,8 +123,6 @@ func TestNetworkPolicyTrait_SelectsNoPod(t *testing.T) {
 		// Their fields reach part of what the operator runs, or nothing launcher reads.
 		{"a vm cluster", "vm-cluster", `{}`, cannotTellRefusal},
 		{"a gateway", "gateway", `{gatewayClassName: public, listeners: [{name: http, port: 80, protocol: HTTP}]}`, cannotTellRefusal},
-		// The declared selector says whose labels the pods carry.
-		{"a custom resource with a declared endpoint", "passthrough", `{object: {apiVersion: example.test/v1, kind: Widget}, endpoints: [{port: 80, selector: {matchLabels: {app: x}}}]}`, operatorRefusal},
 
 		{"oci", "oci", `{source: {url: "oci://registry.example.test/manifests/app"}, version: "0.3.0"}`, cannotTellRefusal},
 		{"passthrough of a custom resource", "passthrough", `{object: {apiVersion: example.test/v1, kind: Widget}}`, cannotTellRefusal},
@@ -128,7 +133,6 @@ func TestNetworkPolicyTrait_SelectsNoPod(t *testing.T) {
 		{"a bucket", "garage-bucket", `{clusterRef: {name: garage}, globalAlias: app-data}`, noPodRefusal},
 		// An endpoint does not make pods of a component that holds none.
 		{"a service", "service", `{ports: [{port: 80}]}`, noPodRefusal},
-		{"passthrough of a Service", "passthrough", `{object: {apiVersion: v1, kind: Service, spec: {selector: {app: x}, ports: [{port: 80}]}}, endpoints: [{port: 80, selector: {matchLabels: {app: x}}}]}`, noPodRefusal},
 
 		{"a release in another namespace", "helmrelease", `{` + helmReleaseChart + `, targetNamespace: elsewhere}`, elsewhereRefusal},
 		{"a release on another cluster", "helmrelease", `{` + helmReleaseChart + `, kubeConfig: {secretRef: {name: remote}}}`, remoteRefusal},
@@ -155,9 +159,9 @@ func TestNetworkPolicyTrait_RefusalSaysWhatToWrite(t *testing.T) {
 		want      []string
 	}{
 		"an operator that hands labels on": {"cnpg-cluster", `{` + clusterSpec + `}`, []string{
-			`"launcher.gokure.dev/application: shop"`, `"launcher.gokure.dev/component: db"`,
+			`"gokure.dev/application: shop"`, `"gokure.dev/component: db"`,
 			"spec.inheritedMetadata.labels of its Cluster", writeComponent, "let the operator in"}},
-		"an operator that does not": {"vm-cluster", `{}`, []string{writeComponent, "let the operator in"}},
+		"an operator that does not": {"vm-cluster", `{}`, []string{writeComponent, "let an operator that manages them in"}},
 		"cannot tell":               {"passthrough", `{object: {apiVersion: example.test/v1, kind: Widget}}`, []string{writeComponent}},
 		"no pods":                   {"configmap", `{data: {a: b}}`, []string{"remove the trait", writeComponent}},
 	} {
@@ -172,27 +176,33 @@ func TestNetworkPolicyTrait_RefusalSaysWhatToWrite(t *testing.T) {
 	}
 }
 
-// A component of two parts is refused when one of them is an operator's.
+// A component of two parts builds when one is labelled, and warns where the
+// policy misses the pods an operator makes for the other.
 func TestNetworkPolicyTrait_MixedParts(t *testing.T) {
 	labelled := map[string]any{"storage": map[string]any{"size": "1Gi"}, "inheritedMetadata": map[string]any{"labels": map[string]any{
-		"launcher.gokure.dev/application": "shop", "launcher.gokure.dev/component": "db"}}}
+		"gokure.dev/application": "shop", "gokure.dev/component": "db"}}}
+	missed := `component "db" trait "networkpolicy": the policy does not reach the pods an operator makes: they lack launcher's labels`
 	for name, tc := range map[string]struct {
 		database map[string]any
-		want     string
+		want     []string
 	}{
-		"an operator's part":          {map[string]any{"storage": map[string]any{"size": "1Gi"}}, operatorRefusal},
-		"a part that hands labels on": {labelled, ""},
+		"an operator's part":          {map[string]any{"storage": map[string]any{"size": "1Gi"}}, []string{missed}},
+		"a part that hands labels on": {labelled, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tr := kurel.NewBuiltinTransformer()
 			tr.RegisterComponentLowering(pairRule{tc.database})
+			var warnings []string
+			tr.SetWarningHandler(func(line string) { warnings = append(warnings, line) })
 			app, err := oam.ParseWithExtraTypes([]byte(netpolApp("pair", "{}")), nil, tr.LowerableTypes())
 			if err != nil {
 				t.Fatalf("parse: %v", err)
 			}
-			_, err = tr.Transform(app, oam.TransformContext{})
-			if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
-				t.Errorf("err = %v, want %q", err, tc.want)
+			if _, err := tr.Transform(app, oam.TransformContext{}); err != nil {
+				t.Fatalf("Transform: %v", err)
+			}
+			if !slices.Equal(warnings, tc.want) {
+				t.Errorf("warnings = %q, want %q", warnings, tc.want)
 			}
 		})
 	}
@@ -201,17 +211,27 @@ func TestNetworkPolicyTrait_MixedParts(t *testing.T) {
 // A consumer's component type that says nothing of its objects is judged by
 // what it emits.
 func TestNetworkPolicyTrait_GoType(t *testing.T) {
+	service := &corev1.Service{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Service"}}
 	for name, tc := range map[string]struct {
-		object client.Object
-		want   string
+		object   client.Object
+		declares bool // an endpoint that selects app: chart
+		want     string
 	}{
-		"a workload":                        {&appsv1.Deployment{TypeMeta: metav1.TypeMeta{APIVersion: "apps/v1", Kind: "Deployment"}}, ""},
-		"a typed workload with no TypeMeta": {&appsv1.Deployment{}, ""},
-		"an unknown object":                 {unknownObject(), cannotTellRefusal},
+		"a workload":                        {&appsv1.Deployment{TypeMeta: metav1.TypeMeta{APIVersion: "apps/v1", Kind: "Deployment"}}, false, ""},
+		"a typed workload with no TypeMeta": {&appsv1.Deployment{}, false, ""},
+		"an unknown object":                 {unknownObject(), false, cannotTellRefusal},
+		// The declared selector says whose labels the pods carry.
+		"an unknown object with a declared endpoint": {unknownObject(), true, operatorRefusal},
+		// An endpoint does not make pods of a component that holds none.
+		"a Service with a declared endpoint": {service, true, noPodRefusal},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tr := kurel.NewBuiltinTransformer()
-			tr.RegisterComponent("go-type", goType{tc.object})
+			var handler oam.ComponentHandler = goType{tc.object}
+			if tc.declares {
+				handler = endpointType{goType{tc.object}}
+			}
+			tr.RegisterComponent("go-type", handler)
 			app, err := oam.ParseWithExtraTypes([]byte(netpolApp("configmap", "{}")), nil, tr.LowerableTypes())
 			if err != nil {
 				t.Fatalf("parse: %v", err)
@@ -223,6 +243,17 @@ func TestNetworkPolicyTrait_GoType(t *testing.T) {
 			}
 		})
 	}
+}
+
+// endpointType is goType that declares an endpoint.
+type endpointType struct{ goType }
+
+func (e endpointType) ToApplicationConfig(*oam.Component, string) (stack.ApplicationConfig, error) {
+	return e, nil
+}
+
+func (endpointType) Endpoints(*oam.Component) ([]netpol.Endpoint, error) {
+	return renderedOnly{}.Endpoints(nil)
 }
 
 // sensitiveType is goType whose objects a secret value took part in.

@@ -207,7 +207,9 @@ func TestTraitReach_NetworkPolicy(t *testing.T) {
 		}
 	})
 	t.Run("no workload", func(t *testing.T) {
-		mustBuildReach(t, "manifests", inlineManifests(reachService("api", "jobs")), npTrait())
+		// Nothing to select (go-kure/launcher#2276).
+		_, err := buildReach("manifests", inlineManifests(reachService("api", "jobs")), npTrait())
+		wantError(t, err, "networkpolicy", "runs no pods")
 	})
 }
 

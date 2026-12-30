@@ -1996,7 +1996,8 @@ traits:
 - The component a `networkpolicy` trait sits on is selected by launcher's labels alone, so the build
   refuses one whose pods do not carry them, where the policy would select nothing: pods an operator
   makes (unless the object's own field puts both labels on them), pods launcher cannot tell, no
-  pods, and a release outside the application's namespace.
+  pods, and a release outside the application's namespace. A component of several parts builds where
+  one is labelled, with a warning where an operator's pods beside it are not.
 - Pods an operator starts from a custom resource carry no launcher label, so a peer that must
   reach them needs the chart's `endpoints` or a `podSelector`. Where the component runs other
   pods too, the build does not know and gives no warning.
