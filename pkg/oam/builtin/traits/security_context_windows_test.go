@@ -57,7 +57,7 @@ func TestSecurityContextHandler_WindowsPod_RestrictedSubset(t *testing.T) {
 
 	podSC := ps.SecurityContext
 	if podSC == nil {
-		t.Fatal("pod SecurityContext is nil; the downstream mutator would overwrite it")
+		t.Fatal("pod SecurityContext is nil; the trait must write one")
 	}
 	if podSC.RunAsNonRoot == nil || !*podSC.RunAsNonRoot {
 		t.Error("pod RunAsNonRoot must be true: Windows accepts it")

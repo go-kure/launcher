@@ -165,9 +165,9 @@ to write an object that did nothing:
 An object that writes no namespace is in the application's. The workloads these refusals read are the
 typed ones (Deployment, StatefulSet, DaemonSet, ReplicaSet, ReplicationController, Job, CronJob, Pod);
 a custom resource's pods are not read. The `networkpolicy` refusal of the next section reads
-unstructured workloads and operator objects too. A chart's hooks count, except those the build drops: by default
-`test`, delete and rollback hooks; a Go caller that sets `HelmTemplateConfig.HookPhases` chooses which are kept. Over
-`secretValues` the refusals above name no rendered object, kind or namespace.
+unstructured workloads and operator objects too. A chart's hooks count, except those the build drops: by default a
+hook whose events are all `test`, delete or rollback ones; a Go caller that sets `HelmTemplateConfig.HookPhases`
+chooses which are kept. Over `secretValues` the refusals above name no rendered object, kind or namespace.
 
 ### A `networkpolicy` trait that would select no pod
 
@@ -180,7 +180,7 @@ component has no such pod, the build is refused (go-kure/launcher#2276):
 | launcher cannot tell: a custom resource, `oci`, an operator's kind with no such field (`vm-cluster`, `gateway`) | A `networkpolicy` component whose `podSelector` holds their labels. Let an operator that manages them in |
 | There are none: `configmap`, `service`, a `mariadb-physicalbackup` with `storage.volumeSnapshot` | Remove the trait |
 | A release in another namespace or on another cluster | Remove the trait |
-| A workload, or an operator's object, in another namespace | Move it to the application's namespace, or remove the trait. An operator's object there needs both labels too, except beside a part that launcher labels: then the build passes with a warning |
+| A workload, or an operator's object, in another namespace | Move it to the application's namespace, or remove the trait. An operator's object there needs both labels too, unless launcher labels another part of the component (see below) |
 
 The field is `spec.inheritedMetadata.labels` of a Cluster, `spec.template.metadata.labels` of a
 Pooler, `spec.inheritMetadata.labels` of a MariaDB, and `spec.podMetadata.labels` of the others. Both
@@ -1519,8 +1519,9 @@ has already produced the pod template, so it is the last writer of every
 (the pod-level `os` property on any workload kind), Kubernetes rejects a pod
 carrying `seccompProfile`, `capabilities`, `allowPrivilegeEscalation`,
 `readOnlyRootFilesystem`, `runAsUser`, `runAsGroup` or `fsGroup`, so the trait
-writes only what Windows accepts: `runAsNonRoot` alone, in the pod's context
-and in each container's. The component's own `os` validation cannot cover this
+writes at most `runAsNonRoot`, in the pod's context and in each container's:
+where the trait's property is set, or at `restricted`. What the component
+authored stays. The component's own `os` validation cannot cover this
 — it runs before the decorator. The `psaLevel` check on a Windows pod skips
 exactly the three restricted controls that upstream Pod Security Admission
 exempts a Windows pod from: `seccompProfile` (required, and at `restricted`

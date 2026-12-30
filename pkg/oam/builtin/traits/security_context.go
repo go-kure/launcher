@@ -51,7 +51,7 @@ func (h *SecurityContextHandler) PropertySchema() map[string]oam.PropertySchema 
 }
 
 // Apply wraps app.Config so that Generate() produces securityContext values
-// matching the declared psaLevel rather than the downstream-default restricted.
+// matching the declared psaLevel.
 // It does NOT create additional Kubernetes objects.
 func (h *SecurityContextHandler) Apply(trait *oam.Trait, app *stack.Application, _ *stack.Bundle) error {
 	spec, err := parseSecurityContextProperties(trait.Properties)
