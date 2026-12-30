@@ -1,6 +1,158 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.31] - 2026-12-30
+
+### Added
+
+- Say what decided each condition and which checks ran
+- A draft platform file from the objects of a cluster
+- Kurel profile discover, a draft platform file from a cluster
+- Show in the probes which trait fields the policy fills
+
+### Build
+
+- Update dependency lychee to v0.25.0
+- Update module github.com/prometheus/common to v0.75.0
+- Update module go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc to v1.48.0 [security]
+- Update module go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc to v0.24.0 [security]
+- Update module go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp to v0.24.0 [security]
+
+### Document Format
+
+- **Breaking:** Refuse a finished Flux source with a credential in its address where the policy forbids explicit secrets
+- **Breaking:** Refuse an app.yaml route whose server-alias or issuer annotation goes past its class
+- **Breaking:** Hold an app.yaml server-alias and a hostless route to a class with an empty hostnames entry
+- Cluster.yaml takes spec.policy with the five host access switches
+- **Breaking:** Refuse host access in a raw operator object of app.yaml and packages
+- **Breaking:** Refuse a host name Kubernetes does not take
+- **Breaking:** Refuse what external-secret drops in a dataFrom entry
+- **Breaking:** Require the regexp of a dataFrom find.name
+- **Breaking:** Check the names of the platform file when it is read
+- Name the refused label, and note a base domain left out
+- **Breaking:** Refuse a certificate dnsNames entry that is no DNS name
+- **Breaking:** Refuse a trait mount at a directory already mounted
+- **Breaking:** Refuse an empty value the cluster would refuse
+- **Breaking:** Refuse a second document in a platform file or an Application
+- **Breaking:** Refuse an empty "when" or name in a Package, Model or Trait
+- **Breaking:** Refuse a key that a merge drops from an authored document
+- **Breaking:** Refuse a component name that can give no string
+- **Breaking:** Refuse, not panic, on a list or mapping key beside a merge key
+- **Breaking:** Refuse an alias that names an anchor of an earlier document
+- **Breaking:** Refuse a null mapping key in Application, ClusterProfile, Package, Model, Trait, ComponentDefinition and values documents
+- **Breaking:** Refuse a Model or Trait component name whose text holds a null
+- Say that the YAML library can panic on a list or mapping key
+- Refuse only the literal null in a component name
+- Name the spelling of an empty key that is YAML
+- **Breaking:** Check the certificate names of an Application's certificate and cnpg-cluster components
+- **Breaking:** Accept an IP address in cnpg-cluster's serverAltDNSNames
+- **Breaking:** Move to go.yaml.in/yaml/v3
+- Name the YAML library in the package pages
+- Give the line of a refused list key, and no line zero
+- **Breaking:** Refuse a !!binary value that is not UTF-8 text in app.yaml, cluster.yaml and component definitions
+- Cluster Profile classes take a Cilium ingress entity
+- Keep the ingress entity allowance to what the class states
+- Leave a source of two forms out before rules are merged
+- **Breaking:** Refuse a networkpolicy trait in a Package or Application that would select no pod
+- Build a component of several parts where a networkpolicy trait selects one
+- Say a custom resource with an operator's endpoint has no selected pod
+- Refuse a networkpolicy trait over pods of another namespace
+- Refuse every workload of another namespace under a networkpolicy trait
+- Name the application's namespace where a sensitive workload is elsewhere
+- Refuse a part's label as one of a distributed object's, and a snapshot backup
+- Ask about sensitive values only when a networkpolicy refusal quotes a name
+
+### Documentation
+
+- Add a guide for installing somebody else's package
+- Correct what the install guide says about values, secrets and the database
+- Keep the install guide's secret files readable by their owner only
+- Make the older design pages say what is true today
+- Say which part of a finished Flux source the credential check reads
+- Narrow three statements about what the host access switches hold
+- Give what a build does its own page
+- Narrow statements on the build page to what the build does
+- Make five statements on the build page exact
+- Say which volsync class rows a build report holds
+- A volsync restore takes a class it writes as empty
+- Say where an empty required value is refused by the build
+- Say that an empty "derived" on an input reads as left out
+- Say where the loader names the line of a complex key
+- Name the line comment a flow mapping cannot hold
+- Name the key comment that a flow value on the next line moves
+- Say which refusals of a build name a line
+- Say which entries are asked for outputs and what a path names
+- Say when the set refusal adds the leave-it-out hint
+- A class can name Cilium's ingress entity in trafficFrom
+- Say which objects each namespace refusal reads, and that a chart is not read
+- Say what launcher writes, not what a caller does with it
+- Correct the traits page and two security-context notes
+- Point the hooks sentence at the helmtemplate page
+- Say how the probes read when a state refuses the document
+- Say how to read a probe that a state refuses
+
+### Fixed
+
+- Keep the report of conditions complete and free of secret text
+- Print a read by a deep copy of the compiled declarations
+- Report a Gateway route that names no host name
+- Say in the route report and alias refusal only what holds
+- Name no field for a host namespace refusal without a known method
+- Findings of the first review
+- Findings of the second review
+- Zones of a ClusterIssuer as cert-manager picks a solver
+- Name the classes there are when an alias is served by none
+- No credential in an error, no refusal for a kind not served
+- Leave a server text that names a user out of the draft
+- No login from a URL in an error or a draft
+- No URL in the error of a discovery that fails
+- Report only the classes a volsync backup uses
+- Say that expose needs "hostnames" or "rules"
+- Name a Trait Kind as such in the two CanFill errors
+- Give an error for a list or mapping key where a merge key applies
+- Name the server and the cluster entry in three errors
+- Leave the fragment of a kubeconfig's server out of errors
+- Pass on a runtime error that is not the key's hash
+- **Breaking:** Read every resource document with its structure
+- **Breaking:** Read a YAML patch file as YAML and refuse a second document
+- Close the ways a document or a patch was still lost
+- Check each cut document against the stream and read a header by its kind
+- Remove a deleted field from the written document
+- Keep the comments behind values through a write-back
+- Keep each comment with its entry, and judge a nested null key
+- Place no line comment inside a flow collection
+- Drop the line comment of a value that changes its shape
+- Refuse text that is not UTF-8 in a strategic patch, keep a wide integer
+- Check a mapping with keys of any type, and narrow what the docs claim
+- Refuse what the text check cannot read through a mapping of any keys
+- Tell a caller which field a refusal is about
+- Name the file and line of a mistake in a package
+- Do not call a macro's own `inputs` an unknown input
+- Name no wrong line for an empty key, metadata or a cycle
+- Say which field names a type a model does not know
+- Name the line of the field a package document is refused for
+- Name the line of what a build refuses after the expansion
+- Name the line for checks, names and properties that had none
+- Name the line of the entry whose peer names no component
+- Name the line of a property the component refuses first
+- Name no line beside a value the lookup cannot follow
+- Name the type, not the value, of a wrong integer
+- Keep the line of a label beside an expression
+- Print no input value in refusals, place feature-gate refusals
+- Name the empty class alias in its refusal
+- Keep hostUsers in the pod view of the monitoring kinds
+
+### Testing
+
+- Match the note lines as they are written
+- Hold each host access allowance and the chart refusal words
+- One allowed host access does not allow another
+- Reach the second load of the write-back check
+- Expect what the two null rows print
+- Correct two expectations of the ingress entity tests
+- The namespace form keeps its NetworkPolicy beside the entity form
+- Close the braces of the two-part workload fixture
+
 ## [0.2.0-beta.30] - 2026-12-27
 
 ### Added
