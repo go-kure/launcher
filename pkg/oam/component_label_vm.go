@@ -144,8 +144,11 @@ func vmDistributedHolders(standalone []operatorMetadataKind) []operatorMetadataK
 }
 
 // below returns the holder with its path, which starts at the spec of a kind,
-// moved below the given path, whose last element is the key of the part.
+// moved below the given path, whose last element is the key of the part. A
+// part's metadata reaches the part's pods alone, and no pod of a part that is not
+// built, so it is not marked as reaching all of them.
 func (h metadataHolder) below(prefix ...string) metadataHolder {
 	h.path = append(slices.Clone(prefix), h.path...)
+	h.allPods = false
 	return h
 }
