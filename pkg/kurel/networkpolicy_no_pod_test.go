@@ -292,7 +292,7 @@ func (apartRule) LowerComponent(c *oam.Component, _ oam.LoweringContext) (oam.Lo
 		{Name: c.Name, Type: "configmap", Properties: map[string]any{"data": map[string]any{"a": "b"}}, Traits: c.Traits},
 		{Name: c.Name + "-work", Type: "manifests", Properties: map[string]any{"inline": "apiVersion: apps/v1\nkind: Deployment\n" +
 			"metadata: {name: api, namespace: elsewhere}\nspec: {selector: {matchLabels: {a: b}}, " +
-			"template: {metadata: {labels: {a: b}}, spec: {containers: [{name: a, image: \"registry.example.test/a:1\"}]}}}}\n"}},
+			"template: {metadata: {labels: {a: b}}, spec: {containers: [{name: a, image: \"registry.example.test/a:1\"}]}}}\n"}},
 	}}, nil
 }
 
