@@ -314,9 +314,10 @@ if pod, prefix, ok := components.MonitoringPodSpec(obj); ok {
 
 - **What it holds:** the fields the kind's policy checks read, from the same mapping: the listed
   `containers` and `initContainers`, `volumes`, `securityContext`, `hostNetwork` where the spec
-  has it (a `ThanosRuler`'s has none), `dnsPolicy`, and the `nameservers` of `dnsConfig`. A
-  listed container named for one the operator generates is a patch the operator merges into that
-  container, and is in the view as written.
+  has it (a `ThanosRuler`'s has none), `dnsPolicy`, and the `nameservers` of `dnsConfig`. It also
+  holds `hostUsers`, which no launcher policy check reads and a pod security check on the view
+  may; an unset one stays unset. A listed container named for one the operator generates is a
+  patch the operator merges into that container, and is in the view as written.
 - **What it does not hold:** the containers the operator generates itself. Their images,
   arguments and security context are the operator's, and launcher holds only what the author
   wrote. The `searches` and `options` of `dnsConfig` are not in the view either.

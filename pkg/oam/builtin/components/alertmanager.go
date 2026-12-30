@@ -1063,6 +1063,7 @@ func alertmanagerWorkload(spec *monitoringv1.AlertmanagerSpec) monitoringWorkloa
 			Volumes:         spec.Volumes,
 			SecurityContext: spec.SecurityContext,
 			HostNetwork:     spec.HostNetwork,
+			HostUsers:       spec.HostUsers,
 		},
 		generated:      alertmanagerGenerated,
 		generatedPorts: alertmanagerGeneratedPorts(spec),

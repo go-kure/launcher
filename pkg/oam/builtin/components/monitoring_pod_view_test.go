@@ -2,6 +2,7 @@ package components_test
 
 import (
 	"reflect"
+	"strconv"
 	"testing"
 
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
@@ -159,6 +160,42 @@ func TestMonitoringPodSpec_Kinds(t *testing.T) {
 	if view.SecurityContext == nil || view.SecurityContext.RunAsNonRoot == nil || !*view.SecurityContext.RunAsNonRoot {
 		t.Errorf("securityContext = %+v, want runAsNonRoot true", view.SecurityContext)
 	}
+
+	// hostUsers as the author wrote it, for each kind: unset stays unset,
+	// which a pod security check reads differently from false.
+	userNamespace, hostUserNamespace := false, true
+	for kind, obj := range map[string]func(t *testing.T, props map[string]any) client.Object{
+		"alertmanager": func(t *testing.T, props map[string]any) client.Object {
+			props["image"], props["version"] = amImage, amVersion
+			return alertmanagerOf(t, props)
+		},
+		"prometheus": func(t *testing.T, props map[string]any) client.Object {
+			return prometheusOf(t, props)
+		},
+		"thanosruler": func(t *testing.T, props map[string]any) client.Object {
+			return thanosRulerOf(t, props)
+		},
+	} {
+		for name, want := range map[string]*bool{"unset": nil, "false": &userNamespace, "true": &hostUserNamespace} {
+			t.Run(kind+": hostUsers "+name, func(t *testing.T) {
+				props := map[string]any{}
+				if want != nil {
+					props["hostUsers"] = *want
+				}
+				view, _, ok := components.MonitoringPodSpec(obj(t, props))
+				if !ok {
+					t.Fatal("MonitoringPodSpec: not a monitoring workload")
+				}
+				if !reflect.DeepEqual(view.HostUsers, want) {
+					got := "unset"
+					if view.HostUsers != nil {
+						got = strconv.FormatBool(*view.HostUsers)
+					}
+					t.Errorf("hostUsers = %s, want %s", got, name)
+				}
+			})
+		}
+	}
 }
 
 // TestMonitoringPodSpec_NotAMonitoringWorkload: an object of no monitoring
@@ -196,6 +233,7 @@ func TestMonitoringPodSpec_ViewIsACopy(t *testing.T) {
 		"securityContext": map[string]any{"runAsNonRoot": true},
 		"dnsPolicy":       "None",
 		"dnsConfig":       map[string]any{"nameservers": []any{"10.0.0.10"}},
+		"hostUsers":       false,
 	})
 	before := am.DeepCopy()
 
@@ -203,6 +241,10 @@ func TestMonitoringPodSpec_ViewIsACopy(t *testing.T) {
 	if !ok {
 		t.Fatal("MonitoringPodSpec: not a monitoring workload")
 	}
+	if view.HostUsers == nil {
+		t.Fatal("view.HostUsers = nil, want the authored false")
+	}
+	*view.HostUsers = true
 	// Each pointer's target is changed in place, not replaced: a view that
 	// shared a pointer with the object would carry the change into it.
 	*view.Containers[0].SecurityContext.Privileged = true

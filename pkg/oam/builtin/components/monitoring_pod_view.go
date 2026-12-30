@@ -10,16 +10,16 @@ import (
 // monitoring workload kind, one from which the Prometheus operator builds pods
 // (go-kure/launcher#974): the fields of its spec that the operator copies into
 // the pod template of the StatefulSet it builds, under the pod spec's own
-// names, as the kind's policy checks read them (monitoringWorkload.pod). The
-// second result is the prefix the view's paths sit under in obj, "spec": a
-// field at containers[0].securityContext in the view is at
-// spec.containers[0].securityContext in obj. The third says whether obj is
-// such an object; where it is not, the view is nil and the prefix empty.
+// names: those the kind's policy checks read, and hostUsers
+// (monitoringWorkload.pod). The second result is the prefix the view's paths
+// sit under in obj, "spec": a field at containers[0].securityContext in the
+// view is at spec.containers[0].securityContext in obj. The third says whether
+// obj is such an object; where it is not, the view is nil and the prefix empty.
 //
 // The view holds what the author wrote, and only that: containers,
 // initContainers, volumes, securityContext, hostNetwork where the kind's spec
-// has it (a ThanosRuler's has none), dnsPolicy, and the nameservers of
-// dnsConfig. A listed container named for one the operator generates is a
+// has it (a ThanosRuler's has none), hostUsers, dnsPolicy, and the nameservers
+// of dnsConfig. A listed container named for one the operator generates is a
 // patch the operator merges into that container, and is in the view as
 // written. The containers the operator generates are not in the view: their
 // images, arguments and security context are the operator's, and are not read

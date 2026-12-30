@@ -658,6 +658,7 @@ func thanosRulerWorkload(spec *monitoringv1.ThanosRulerSpec) monitoringWorkload 
 			Containers:      spec.Containers,
 			Volumes:         spec.Volumes,
 			SecurityContext: spec.SecurityContext,
+			HostUsers:       spec.HostUsers,
 		},
 		generated:      thanosRulerGenerated,
 		generatedPorts: thanosRulerPorts(spec),
