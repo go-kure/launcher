@@ -148,8 +148,8 @@ contains itself.
 
 ### What `networkpolicy`, `rbac`, `ingress` and `httproute` reach
 
-What these traits write sits in the application's namespace, and what they select or grant to is
-there too: the pods of a policy, the backend Services of a route and the ServiceAccount of a binding
+The namespaced objects these traits write sit in the application's namespace, and what they select or
+grant to is there too: the pods of a policy, the backend Services of a route and the ServiceAccount of a binding
 (with `clusterWide`, that account gets the rules in every namespace). A route's parent reference may
 name a Gateway of another namespace. A
 `manifests` or `helmtemplate` component keeps the namespaces its objects write, so the traits read
@@ -181,12 +181,14 @@ component has no such pod, the build is refused (go-kure/launcher#2276):
 | A release in another namespace or on another cluster | Remove the trait |
 
 The field is `spec.inheritedMetadata.labels` of a Cluster, `spec.template.metadata.labels` of a
-Pooler, `spec.inheritMetadata.labels` of a MariaDB, and `spec.podMetadata.labels` of the others.
+Pooler, `spec.inheritMetadata.labels` of a MariaDB, and `spec.podMetadata.labels` of the others. Both
+labels written where they reach only some of the pods, such as a MariaDB's `spec.podMetadata`, is
+refused as "cannot tell".
 
 Of a component of several parts, one part launcher labels admits the trait. Where an operator makes
 the pods of another part and they lack the labels, the build warns that the policy does not reach them;
 beside a part launcher cannot tell there is no warning. A release in another namespace or on another
-cluster is refused beside any part. A trait a model wrote is held by the refusals of its own part
+cluster is refused beside any part, and so is an operator's object in another namespace. A trait a model wrote is held by the refusals of its own part
 instead.
 
 ### Storage

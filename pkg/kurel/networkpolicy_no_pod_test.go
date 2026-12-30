@@ -37,6 +37,8 @@ const (
 	labelledCluster    = `{storage: {size: 1Gi}, inheritedMetadata: {labels: ` + bothLabels + `}}`
 	vmClusterObject    = `apiVersion: operator.victoriametrics.com/v1beta1\nkind: VMCluster\nmetadata: {name: a}\nspec: {retentionPeriod: '1'}\n`
 	clusterObject      = `apiVersion: postgresql.cnpg.io/v1\nkind: Cluster\nmetadata: {name: a, namespace: shop}\nspec: {instances: 1, storage: {size: 1Gi}}\n`
+	elsewhereCluster   = `apiVersion: postgresql.cnpg.io/v1\nkind: Cluster\nmetadata: {name: b, namespace: elsewhere}\nspec: {instances: 1, storage: {size: 1Gi}, inheritedMetadata: {labels: {gokure.dev/application: shop, gokure.dev/component: db}}}\n`
+	mariadbJob         = `mariaDbRef: {name: db}, storage: {volume: {emptyDir: {}}}`
 	passthroughRawPods = `{object: {apiVersion: apps/v1, kind: Deployment, spec: {selector: {matchLabels: {app: raw}}, template: {metadata: {labels: {app: raw}}, spec: {containers: [{name: c, image: 'registry.example.test/raw:1'}]}}}}}`
 )
 
@@ -115,6 +117,14 @@ func TestNetworkPolicyTrait_SelectsNoPod(t *testing.T) {
 		{"a database that hands on one label", "cnpg-cluster", `{storage: {size: 1Gi}, inheritedMetadata: {labels: ` + oneLabel + `}}`, operatorRefusal},
 		{"a pooler", "cnpg-pooler", `{cluster: {name: other}, pgbouncer: {}}`, operatorRefusal},
 		{"a mariadb", "mariadb", `{storage: {size: 1Gi}}`, operatorRefusal},
+		{"a mariadb that labels its instance pods only", "mariadb", `{storage: {size: 1Gi}, podMetadata: {labels: ` + bothLabels + `}}`, cannotTellRefusal},
+		{"a mariadb backup", "mariadb-backup", `{` + mariadbJob + `}`, operatorRefusal},
+		{"a mariadb physical backup", "mariadb-physicalbackup", `{` + mariadbJob + `}`, operatorRefusal},
+		{"a mariadb restore", "mariadb-restore", `{mariaDbRef: {name: db}, backupRef: {name: backup}}`, operatorRefusal},
+		{"a mariadb sql job", "mariadb-sqljob", `{mariaDbRef: {name: db}, username: app, passwordSecretKeyRef: {name: s, key: password}, sql: SELECT 1}`, operatorRefusal},
+		{"a mariadb backup that hands on both labels", "mariadb-backup", `{` + mariadbJob + `, podMetadata: {labels: ` + bothLabels + `}}`, ""},
+		{"a vm anomaly", "vm-anomaly", `{reader: {datasourceURL: "http://vm.example:8428", samplingPeriod: 1m}, writer: {datasourceURL: "http://vm.example:8428"}}`, operatorRefusal},
+		{"a database in another namespace", "manifests", manifests(workloadObject, elsewhereCluster), `component "db" runs a workload in namespace "elsewhere"`},
 		{"a prometheus", "prometheus", `{serviceMonitorSelector: {matchLabels: {team: a}}, externalLabels: {cluster: a}}`, operatorRefusal},
 		{"an alertmanager", "alertmanager", `{version: v0.28.1, replicas: 1}`, operatorRefusal},
 		{"a thanos ruler", "thanosruler", `{queryEndpoints: ["dnssrv+_http._tcp.q.monitoring.svc"], externalLabels: {cluster: a}}`, operatorRefusal},
@@ -220,8 +230,10 @@ func TestNetworkPolicyTrait_GoType(t *testing.T) {
 		"a workload":                        {&appsv1.Deployment{TypeMeta: metav1.TypeMeta{APIVersion: "apps/v1", Kind: "Deployment"}}, false, ""},
 		"a typed workload with no TypeMeta": {&appsv1.Deployment{}, false, ""},
 		"an unknown object":                 {unknownObject(), false, cannotTellRefusal},
-		// The declared selector says whose labels the pods carry.
-		"an unknown object with a declared endpoint": {unknownObject(), true, operatorRefusal},
+		"a workload in another namespace": {&appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "a", Namespace: "elsewhere"}}, false,
+			`component "db" runs a workload in namespace "elsewhere"`},
+		// A declared selector does not say which labels pods launcher cannot read lack.
+		"an unknown object with a declared endpoint": {unknownObject(), true, cannotTellRefusal},
 		// An endpoint does not make pods of a component that holds none.
 		"a Service with a declared endpoint": {service, true, noPodRefusal},
 	} {
@@ -268,17 +280,30 @@ func (s sensitiveType) RenderedObjects() (oam.RenderedObjects, bool, error) {
 	return oam.RenderedObjects{Objects: objects, Sensitive: true}, true, err
 }
 
+// keptType is goType that says by itself that a secret value takes part in it.
+type keptType struct{ goType }
+
+func (k keptType) ToApplicationConfig(*oam.Component, string) (stack.ApplicationConfig, error) {
+	return k, nil
+}
+
+func (keptType) RenderWithoutSensitiveValues() ([]client.Object, bool) { return nil, true }
+
 // A refusal of a sensitive source quotes nothing read from it.
 func TestNetworkPolicyTrait_SensitiveSource(t *testing.T) {
-	for name, content := range map[string]map[string]any{
-		"a release elsewhere": {"apiVersion": "helm.toolkit.fluxcd.io/v2", "kind": "HelmRelease",
-			"metadata": map[string]any{"name": "hidden"}, "spec": map[string]any{"targetNamespace": "hidden"}},
-		"an operator's": {"apiVersion": "postgresql.cnpg.io/v1", "kind": "Cluster",
-			"metadata": map[string]any{"name": "hidden"}, "spec": map[string]any{}},
+	release := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "helm.toolkit.fluxcd.io/v2", "kind": "HelmRelease",
+		"metadata": map[string]any{"name": "hidden"}, "spec": map[string]any{"targetNamespace": "hidden"}}}
+	cluster := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "postgresql.cnpg.io/v1", "kind": "Cluster",
+		"metadata": map[string]any{"name": "hidden"}, "spec": map[string]any{}}}
+	for name, handler := range map[string]oam.ComponentHandler{
+		"a release elsewhere":            sensitiveType{goType{release}},
+		"an operator's":                  sensitiveType{goType{cluster}},
+		"a release that renders nothing": keptType{goType{release}},
+		"an operator's by its own word":  keptType{goType{cluster}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tr := kurel.NewBuiltinTransformer()
-			tr.RegisterComponent("go-type", sensitiveType{goType{&unstructured.Unstructured{Object: content}}})
+			tr.RegisterComponent("go-type", handler)
 			app, err := oam.ParseWithExtraTypes([]byte(netpolApp("configmap", "{}")), nil, tr.LowerableTypes())
 			if err != nil {
 				t.Fatalf("parse: %v", err)
