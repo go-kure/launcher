@@ -153,8 +153,10 @@ func join(groups ...[]Fill) []Fill {
 // Probes returns the probe documents of the raw workload kinds (deployment,
 // statefulset, daemonset, job and cronjob; they fill nothing), the lowered types
 // and the traits, with the fills observed when each runs with the probe policy and
-// without one. What they show is what these documents trigger: a fill under a
-// condition no document meets is not in them.
+// without one. A probe can say that one of the two states refuses its document
+// (Probe.RefusedWithPolicy, Probe.RefusedWithoutPolicy). What they show is what
+// these documents trigger: a fill under a condition no document meets is not in
+// them.
 func Probes() []Probe {
 	ports := func() []any { return []any{map[string]any{"containerPort": 8080}} }
 
