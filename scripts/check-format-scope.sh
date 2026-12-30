@@ -232,6 +232,9 @@ LEFT_OUT_PATHS=(
   # A copy of a property schema for a Go caller (go-kure/launcher#2081): it reads no document and
   # refuses none.
   pkg/oam/schema_clone.go
+  # It writes the CiliumNetworkPolicy of an inbound allowance (go-kure/launcher#2277): it reads no
+  # document and refuses none.
+  pkg/oam/netpol_entity.go
 )
 
 # The builtin component, trait and policy handlers refuse and build in one method, and their
