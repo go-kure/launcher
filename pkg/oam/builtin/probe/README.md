@@ -36,7 +36,8 @@ from its own test and prints what it returns.
   and the report holds an entry at that path. A default the handler leaves to the
   cluster is listed in the probe's `LeftToCluster` with the reason. The check reads schema
   declarations only: a fill no schema declares, such as the resource requests, is not
-  seen here.
+  seen here. A probe that is refused without a policy is left out: it has no document to
+  compare.
 - **B, reported fills are real.** In each policy state that renders, the report holds the
   sources each probe states, and no entry of source `policy` or `builtin` that the probe does
   not list. For each fill with an authored value, writing that value gives the same objects and
