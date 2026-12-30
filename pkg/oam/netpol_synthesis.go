@@ -623,7 +623,7 @@ func synthesizeForBundle(bundle *stack.Bundle, reg *npSynthesisRegistry) error {
 			if err != nil {
 				return err
 			}
-			oce.injected = append(oce.injected, trafficRule{Sources: col.TrafficSources(), Ports: col.BackendPorts()})
+			oce.injected = append(oce.injected, trafficRule{Sources: trafficSourcesOf(col), Ports: col.BackendPorts()})
 		} else {
 			// The router's own collectors accumulate under its component, in this (the router's) bundle.
 			if _, err := reg.ensureComponent(routerComp, bundle, appPtr.Namespace); err != nil {
@@ -639,7 +639,7 @@ func synthesizeForBundle(bundle *stack.Bundle, reg *npSynthesisRegistry) error {
 		if !ok {
 			continue
 		}
-		sources := col.TrafficSources()
+		sources := trafficSourcesOf(col)
 		if len(sources) == 0 {
 			continue // no traffic sources → nothing to allow
 		}
@@ -735,6 +735,21 @@ func appendDedupTrafficRules(base, extra []trafficRule) []trafficRule {
 	return base
 }
 
+// trafficSourcesOf returns the sources of col that have one form. A source that
+// names a Cilium entity launcher does not take, or an entity beside a namespace
+// or a pod selector, opens nothing: it is left out here, before rules are
+// deduplicated, so it takes no other source's rule with it.
+func trafficSourcesOf(col trafficSourceCollector) []netpol.TrafficSource {
+	var sources []netpol.TrafficSource
+	for _, source := range col.TrafficSources() {
+		if source.CiliumEntity == "" ||
+			(source.CiliumEntity == netpol.CiliumEntityIngress && source.Namespace == "" && source.PodSelector == nil) {
+			sources = append(sources, source)
+		}
+	}
+	return sources
+}
+
 // buildTrafficRules returns one trafficRule per collector with non-empty ports
 // and non-empty sources, deduplicating identical rules.
 func buildTrafficRules(collectors []trafficSourceCollector) []trafficRule {
@@ -745,7 +760,7 @@ func buildTrafficRules(collectors []trafficSourceCollector) []trafficRule {
 		if len(ports) == 0 {
 			continue // external-only backend; no component-local ports to protect
 		}
-		sources := col.TrafficSources()
+		sources := trafficSourcesOf(col)
 		if len(sources) == 0 {
 			continue // no traffic sources configured; synthesis suppressed
 		}
@@ -767,9 +782,8 @@ func trafficRuleKey(sources []netpol.TrafficSource, ports []intstr.IntOrString) 
 	srcKeys := make([]string, 0, len(sources))
 	for _, src := range sources {
 		k := src.Namespace
-		// Beside the namespace, so that a source naming both merges with neither.
 		if src.CiliumEntity != "" {
-			k += "@" + src.CiliumEntity
+			k = "entity:" + src.CiliumEntity
 		}
 		if src.PodSelector != nil && len(src.PodSelector.MatchLabels) > 0 {
 			labelParts := make([]string, 0, len(src.PodSelector.MatchLabels))

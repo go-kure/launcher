@@ -29,35 +29,29 @@ func TestEntityIngressPolicy_RefusesAPortThatIsNone(t *testing.T) {
 	}
 }
 
-// A source that names both forms is merged with neither, so dropping it takes no
-// valid rule with it.
-func TestTrafficRuleKey_KeepsAMixedSourceApart(t *testing.T) {
-	ports := []intstr.IntOrString{intstr.FromInt32(80)}
-	key := func(source netpol.TrafficSource) string {
-		return trafficRuleKey([]netpol.TrafficSource{source}, ports)
-	}
-	mixed := key(netpol.TrafficSource{CiliumEntity: netpol.CiliumEntityIngress, Namespace: "edge"})
-	for name, source := range map[string]netpol.TrafficSource{
-		"the entity":    {CiliumEntity: netpol.CiliumEntityIngress},
-		"the namespace": {Namespace: "edge"},
-	} {
-		if key(source) == mixed {
-			t.Errorf("%s: key = %q, the same as the mixed source's", name, mixed)
-		}
-	}
+// sourceCollector is a Go caller's collector of one component.
+type sourceCollector []netpol.TrafficSource
+
+func (c sourceCollector) TrafficSources() []netpol.TrafficSource { return c }
+func (sourceCollector) TargetComponentName() string              { return "web" }
+func (sourceCollector) BackendPorts() []intstr.IntOrString {
+	return []intstr.IntOrString{intstr.FromInt32(80)}
 }
 
-// A source that names an entity and also pods is no form: it opens nothing.
-func TestSplitBySourceForm_DropsAMixedSource(t *testing.T) {
-	ports := []intstr.IntOrString{intstr.FromInt32(80)}
+// A source that names an entity and also pods is no form: it opens nothing, and
+// takes no valid source's rule with it.
+func TestBuildTrafficRules_AMixedSourceTakesNoValidRule(t *testing.T) {
+	valid := netpol.TrafficSource{CiliumEntity: netpol.CiliumEntityIngress}
 	for name, source := range map[string]netpol.TrafficSource{
-		"a namespace":    {CiliumEntity: netpol.CiliumEntityIngress, Namespace: "edge"},
-		"a pod selector": {CiliumEntity: netpol.CiliumEntityIngress, PodSelector: &metav1.LabelSelector{}},
-		"another entity": {CiliumEntity: "world"},
+		"a namespace":           {CiliumEntity: netpol.CiliumEntityIngress, Namespace: "edge"},
+		"a pod selector":        {CiliumEntity: netpol.CiliumEntityIngress, PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"a": "b"}}},
+		"an empty pod selector": {CiliumEntity: netpol.CiliumEntityIngress, PodSelector: &metav1.LabelSelector{}},
+		"another entity":        {CiliumEntity: "world"},
 	} {
-		named, entity := splitBySourceForm([]trafficRule{{Sources: []netpol.TrafficSource{source}, Ports: ports}})
-		if len(named) != 0 || len(entity) != 0 {
-			t.Errorf("%s: named = %v, entity = %v, want no rule", name, named, entity)
+		rules := buildTrafficRules([]trafficSourceCollector{sourceCollector{source}, sourceCollector{valid}})
+		named, entity := splitBySourceForm(rules)
+		if len(named) != 0 || len(entity) != 1 || len(entity[0].Sources) != 1 || entity[0].Sources[0] != valid {
+			t.Errorf("%s: named = %v, entity = %v, want the valid rule alone", name, named, entity)
 		}
 	}
 }
