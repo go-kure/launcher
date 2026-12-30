@@ -224,13 +224,13 @@ to `spec.apis`:
         - ciliumEntity: ingress
 ```
 
-`kurel` then writes a CiliumNetworkPolicy in place of the NetworkPolicy, and the rest of this
-section, which is about NetworkPolicy, does not apply to that traffic. The entity stands for every Gateway and Ingress that
-Cilium runs, not only the one of this class.
+`kurel` then writes a CiliumNetworkPolicy for this traffic instead of a NetworkPolicy. The
+entity stands for every Gateway and Ingress that Cilium runs, not only the one of this class.
+`networkPolicies: unenforced`, below, leaves this policy out too.
 
 A NetworkPolicy does nothing on a cluster whose network plugin does not enforce it. A build
-that writes one needs the file to say which kind of cluster this is. With `trafficFrom` alone,
-the build stops:
+that writes one needs the file to say which kind of cluster this is. With a `trafficFrom` that
+names a namespace, and neither statement below, the build stops:
 
 ```text
 Error: component "hello-web": NetworkPolicy "hello-web-allow-ingress-traffic" (networking.k8s.io/NetworkPolicy) is refused in a package build: this build generates NetworkPolicies; the profile lists neither networking.k8s.io/v1/NetworkPolicy nor networkPolicies: unenforced

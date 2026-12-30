@@ -41,17 +41,15 @@ func ingressEntityPolicyName(owner string) string {
 // splitBySourceForm divides inbound rules into what a NetworkPolicy can say
 // (sources a namespace names) and what only a CiliumNetworkPolicy can (the
 // entity). A rule with no source of a form is left out of that form: a
-// NetworkPolicy rule with no peer admits everybody. A source naming any other
-// entity, or an entity beside a namespace or a pod selector, is left out of
-// both.
+// NetworkPolicy rule with no peer admits everybody. The sources are those
+// trafficSourcesOf kept.
 func splitBySourceForm(rules []trafficRule) (pods, entity []trafficRule) {
 	for _, rule := range rules {
 		var named, entities []netpol.TrafficSource
 		for _, source := range rule.Sources {
-			switch {
-			case source.CiliumEntity == "":
+			if source.CiliumEntity == "" {
 				named = append(named, source)
-			case source.CiliumEntity == netpol.CiliumEntityIngress && source.Namespace == "" && source.PodSelector == nil:
+			} else {
 				entities = append(entities, source)
 			}
 		}
