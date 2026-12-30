@@ -27,9 +27,14 @@ func mariadbHolders() []operatorMetadataKind {
 		{mariadbGroup, "PhysicalBackup", metadataHolder{path: []string{"spec", "storage", "volumeSnapshot", "metadata"}, in: ReservedKeyInVolumeSnapshot, noPods: true}},
 	}
 	for _, kind := range []string{"Backup", "PhysicalBackup", "Restore", "SqlJob"} {
+		var noPodsWhere [][]string
+		// A backup of volume snapshots runs no Job (operator 26.10.2).
+		if kind == "PhysicalBackup" {
+			noPodsWhere = [][]string{{"spec", "storage", "volumeSnapshot"}}
+		}
 		rows = append(rows,
-			operatorMetadataKind{mariadbGroup, kind, metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata, allPods: true}},
-			operatorMetadataKind{mariadbGroup, kind, metadataHolder{path: []string{"spec", "inheritMetadata"}, in: ReservedKeyInInheritedMetadata, allPods: true}})
+			operatorMetadataKind{mariadbGroup, kind, metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata, allPods: true, noPodsWhere: noPodsWhere}},
+			operatorMetadataKind{mariadbGroup, kind, metadataHolder{path: []string{"spec", "inheritMetadata"}, in: ReservedKeyInInheritedMetadata, allPods: true, noPodsWhere: noPodsWhere}})
 	}
 	noPods := func(in ReservedKeyHolder, path ...string) {
 		rows = append(rows, operatorMetadataKind{mariadbGroup, "MariaDB", metadataHolder{path: path, in: in, noPods: true}})

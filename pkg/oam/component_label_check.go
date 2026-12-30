@@ -73,6 +73,11 @@ type metadataHolder struct {
 	// object, so labels written there are on all of them
 	// (Trait.CheckPolicyPods).
 	allPods bool
+	// noPodsWhere lists objects, by their path from the object's root, that make
+	// the operator run no pod for the object: where one of them is set, not null,
+	// a label written in path selects nothing (Trait.CheckPolicyPods). The
+	// reserved keys are read there all the same.
+	noPodsWhere [][]string
 	// unless lists objects, by their path from the object's root, that make
 	// the operator use another field in place of path's: where one of them is
 	// set, not null, the holder holds nothing.

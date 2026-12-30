@@ -40,7 +40,22 @@ const (
 	elsewhereCluster   = `apiVersion: postgresql.cnpg.io/v1\nkind: Cluster\nmetadata: {name: b, namespace: elsewhere}\nspec: {instances: 1, storage: {size: 1Gi}, inheritedMetadata: {labels: {gokure.dev/application: shop, gokure.dev/component: db}}}\n`
 	mariadbJob         = `mariaDbRef: {name: db}, storage: {volume: {emptyDir: {}}}`
 	passthroughRawPods = `{object: {apiVersion: apps/v1, kind: Deployment, spec: {selector: {matchLabels: {app: raw}}, template: {metadata: {labels: {app: raw}}, spec: {containers: [{name: c, image: 'registry.example.test/raw:1'}]}}}}}`
+
+	// A distributed object's agents and vmauth are parts of what it runs.
+	zoneA = `zones: [{name: a}]`
+
+	// A backup of volume snapshots runs no Job; one to a bucket runs one.
+	snapshotBackup = `mariaDbRef: {name: db}, storage: {volumeSnapshot: {volumeSnapshotClassName: c}}`
+	bucketStorage  = `s3: {bucket: b, endpoint: s3.example.test}`
+	bucketBackup   = `mariaDbRef: {name: db}, storage: {` + bucketStorage + `}`
+	podLabels      = `podMetadata: {labels: ` + bothLabels + `}`
 )
+
+// snapshotObject is a PhysicalBackup of volume snapshots that states both labels.
+func snapshotObject(namespace string) string {
+	return `apiVersion: k8s.mariadb.com/v1alpha1\nkind: PhysicalBackup\nmetadata: {name: p, namespace: ` + namespace +
+		`}\nspec: {` + snapshotBackup + `, ` + podLabels + `}\n`
+}
 
 // netpolApp is an Application "shop" whose component "db", of type typ, carries
 // a networkpolicy trait.
@@ -147,6 +162,30 @@ func TestNetworkPolicyTrait_SelectsNoPod(t *testing.T) {
 		{"a release in another namespace", "helmrelease", `{` + helmReleaseChart + `, targetNamespace: elsewhere}`, elsewhereRefusal},
 		{"a release on another cluster", "helmrelease", `{` + helmReleaseChart + `, kubeConfig: {secretRef: {name: remote}}}`, remoteRefusal},
 		{"a release object in another namespace", "manifests", manifests(workloadObject, releaseObject(", targetNamespace: elsewhere")), elsewhereRefusal},
+
+		{"a snapshot backup", "mariadb-physicalbackup", `{` + snapshotBackup + `}`, noPodRefusal},
+		{"a snapshot backup that states both labels", "mariadb-physicalbackup", `{` + snapshotBackup + `, ` + podLabels + `}`, noPodRefusal},
+		{"a bucket backup that hands on both labels", "mariadb-physicalbackup", `{` + bucketBackup + `, ` + podLabels + `}`, ""},
+		{"a backup whose snapshot is null", "mariadb-physicalbackup",
+			`{mariaDbRef: {name: db}, storage: {` + bucketStorage + `, volumeSnapshot: null}, ` + podLabels + `}`, ""},
+		{"a snapshot backup beside a database", "manifests", manifests(clusterObject, snapshotObject("shop")), operatorRefusal},
+		{"a snapshot backup elsewhere, beside a workload", "manifests", manifests(workloadObject, snapshotObject("elsewhere")), ""},
+
+		// No field of a distributed object reaches all it runs.
+		{"a vm distributed", "vm-distributed", `{` + zoneA + `}`, cannotTellRefusal},
+		{"a vm distributed, labels on the common agents", "vm-distributed",
+			`{` + zoneA + `, zoneCommon: {vmagent: {spec: {` + podLabels + `}}}}`, cannotTellRefusal},
+		{"a vm distributed, labels on one zone's agent", "vm-distributed",
+			`{zones: [{name: a, vmagent: {spec: {` + podLabels + `}}}, {name: b}]}`, cannotTellRefusal},
+		{"a vm distributed, labels on a disabled vmauth", "vm-distributed",
+			`{` + zoneA + `, vmauth: {enabled: false, spec: {` + podLabels + `}}}`, cannotTellRefusal},
+		{"a vl distributed", "vl-distributed", `{` + zoneA + `}`, cannotTellRefusal},
+		{"a vl distributed, labels on the common agents", "vl-distributed",
+			`{` + zoneA + `, zoneCommon: {vlagent: {spec: {` + podLabels + `}}}}`, cannotTellRefusal},
+		{"a vl distributed, labels on one zone's agent", "vl-distributed",
+			`{zones: [{name: a, vlagent: {spec: {` + podLabels + `}}}, {name: b}]}`, cannotTellRefusal},
+		{"a vl distributed, labels on a disabled vmauth", "vl-distributed",
+			`{` + zoneA + `, vmauth: {enabled: false, spec: {` + podLabels + `}}}`, cannotTellRefusal},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := transformPeers(t, kurel.NewBuiltinTransformer(), netpolApp(tc.typ, tc.spec), oam.TransformContext{})

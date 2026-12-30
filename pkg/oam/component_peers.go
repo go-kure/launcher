@@ -538,6 +538,16 @@ func (s peerSource) addPolicyObject(got *policyPods, obj client.Object, name str
 		if err != nil {
 			return errors.Wrapf(err, "component %q", name)
 		}
+		for _, path := range k.holder.noPodsWhere {
+			set, err := objectSet(content, path)
+			if err != nil {
+				return errors.Wrapf(err, "component %q", name)
+			}
+			// The operator makes no pod for this object, so it adds nothing.
+			if set {
+				return nil
+			}
+		}
 		all, err := k.holder.held(content)
 		if err != nil {
 			return errors.Wrapf(err, "component %q", name)

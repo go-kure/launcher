@@ -177,7 +177,7 @@ component has no such pod, the build is refused (go-kure/launcher#2276):
 |---|---|
 | An operator makes them, and the object has a field that labels all of them: `postgresql`, `cnpg-cluster`, `cnpg-pooler`, `mariadb`, `mariadb-backup` and its siblings, the Prometheus operator's workload kinds, the VictoriaMetrics kinds of one workload | Both labels in that field, or a `networkpolicy` component with the operator's labels. Either way, let the operator in |
 | launcher cannot tell: a custom resource, `oci`, an operator's kind with no such field (`vm-cluster`, `gateway`) | A `networkpolicy` component whose `podSelector` holds their labels. Let an operator that manages them in |
-| There are none: `configmap`, `service` | Remove the trait |
+| There are none: `configmap`, `service`, a `mariadb-physicalbackup` with `storage.volumeSnapshot` | Remove the trait |
 | A release in another namespace or on another cluster | Remove the trait |
 | A workload, or an operator's object, in another namespace | Move it to the application's namespace, or remove the trait |
 
