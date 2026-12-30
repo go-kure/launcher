@@ -63,7 +63,7 @@ func (h *ImageUpdateAutomationHandler) declaredSchema() map[string]oam.PropertyS
 	return map[string]oam.PropertySchema{
 		"sourceRef": {
 			Type: oam.PropertyTypeObject, Required: true, AdditionalProperties: true,
-			Description: "Required. " + spec + "sourceRef: the GitRepository that gives access to the repository the automation commits to (`kind`, which is `GitRepository`, and `name`, both required; `apiVersion`, `namespace`). It may name another namespace: nothing holds it to the application's own.",
+			Description: "Required. " + spec + "sourceRef: the GitRepository that gives access to the repository the automation commits to (`kind`, which is `GitRepository`, and `name`, both required; `apiVersion`, `namespace`). It may name another namespace.",
 			Properties: map[string]oam.PropertySchema{
 				"kind": withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "The kind of the source."}, gitRepositoryKinds...),
 			},

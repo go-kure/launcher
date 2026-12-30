@@ -419,6 +419,12 @@ func assertDescribed(t *testing.T, path string, node oam.PropertySchema) {
 	if strings.TrimSpace(node.Description) == "" {
 		t.Errorf("%s: PropertySchema node has empty Description", path)
 	}
+	// What a caller does with an unset field or a cross-namespace reference is the caller's to say.
+	for _, claim := range []string{"backfill", "holds it to the application", "holds either to the application"} {
+		if strings.Contains(node.Description, claim) {
+			t.Errorf("%s: description states what a caller does: %q", path, claim)
+		}
+	}
 	for _, k := range sortedSchemaKeys(node.Properties) {
 		assertDescribed(t, path+"."+k, node.Properties[k])
 	}

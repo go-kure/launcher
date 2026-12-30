@@ -1944,15 +1944,9 @@ func parseLifecycleHandler(m map[string]any, namedPortsAllowed bool, matchName s
 // enforcePrivileged, and the rules upstream ties it to across the pod's
 // containers are checked on the assembled pod (validateHostProcessContainers).
 //
-// IMPORTANT interaction: setting ANY field here makes the built container's
-// SecurityContext non-nil. A downstream runtime's admission-time
-// securityContextMutator (see traits/security_context.go's doc comment) only
-// backfills its restricted defaults when SecurityContext is nil — so authoring
-// one field here (e.g. just runAsUser) silently opts the container out of that
-// backfill for every OTHER SecurityContext field too, unlike the `security-context`
-// trait, which always fills a complete PSA-consistent context. Callers that want
-// a safe partial override should use the `security-context` trait instead; this
-// property is for raw, full-fidelity authoring. If the `security-context` trait is
+// Launcher writes the authored fields and leaves every other SecurityContext
+// field unset, and writes no securityContext where none is set. A caller may fill
+// the unset ones. If the `security-context` trait is
 // also applied to the same component, the trait's Generate()-time pass runs after
 // this component's own Generate() and merges into what is authored here, field by
 // field (traits' applyToPodSpec; go-kure/launcher#1171): a trait property

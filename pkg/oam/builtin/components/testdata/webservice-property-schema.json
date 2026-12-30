@@ -1415,7 +1415,7 @@
         },
         "securityContext": {
           "type": "object",
-          "description": "Container-level security context (runAsUser, capabilities, seccompProfile, …). Setting any field here opts this container out of a downstream platform's nil-only default backfill for ALL securityContext fields — see parseSecurityContext's doc comment.",
+          "description": "Container-level security context (runAsUser, capabilities, seccompProfile, …). The fields you set are written; the others stay unset, unless the security-context trait or the platform that builds the application fills them.",
           "properties": {
             "allowPrivilegeEscalation": {
               "type": "boolean",
@@ -2789,7 +2789,7 @@
   },
   "securityContext": {
     "type": "object",
-    "description": "Container-level security context (runAsUser, capabilities, seccompProfile, …). Setting any field here opts this container out of a downstream platform's nil-only default backfill for ALL securityContext fields — see parseSecurityContext's doc comment.",
+    "description": "Container-level security context (runAsUser, capabilities, seccompProfile, …). The fields you set are written; the others stay unset, unless the security-context trait or the platform that builds the application fills them.",
     "properties": {
       "allowPrivilegeEscalation": {
         "type": "boolean",
@@ -3942,7 +3942,7 @@
         },
         "securityContext": {
           "type": "object",
-          "description": "Container-level security context (runAsUser, capabilities, seccompProfile, …). Setting any field here opts this container out of a downstream platform's nil-only default backfill for ALL securityContext fields — see parseSecurityContext's doc comment.",
+          "description": "Container-level security context (runAsUser, capabilities, seccompProfile, …). The fields you set are written; the others stay unset, unless the security-context trait or the platform that builds the application fills them.",
           "properties": {
             "allowPrivilegeEscalation": {
               "type": "boolean",

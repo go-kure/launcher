@@ -73,7 +73,7 @@ func (h *FluxcdAlertHandler) declaredSchema() map[string]oam.PropertySchema {
 		"eventSeverity": withEnum(fluxSourceString(spec+"eventSeverity: `info` (every event, the API's default) or `error`."), eventSeverities...),
 		"eventSources": {
 			Type: oam.PropertyTypeArray, Required: true,
-			Description: "Required. " + spec + "eventSources: the Flux objects whose events are sent. An entry may name another namespace, and with the name `*` every object of a kind there, or with `matchLabels` every one that carries those labels: nothing holds it to the application's own namespace.",
+			Description: "Required. " + spec + "eventSources: the Flux objects whose events are sent. An entry may name another namespace, and with the name `*` every object of a kind there, or with `matchLabels` every one that carries those labels.",
 			Items: &oam.PropertySchema{
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
 				Description: "One source of events: `kind` and `name` (`*` for every object of the kind), both required, `apiVersion`, `namespace` and `matchLabels`, which narrows the name `*` to the objects that carry those labels and which the API documents as needing that name.",

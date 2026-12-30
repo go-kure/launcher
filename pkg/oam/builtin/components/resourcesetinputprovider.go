@@ -76,7 +76,7 @@ func (h *ResourceSetInputProviderHandler) schema() map[string]oam.PropertySchema
 			},
 		},
 		"selectors": {
-			Type: oam.PropertyTypeArray, Description: spec + "selectors: the ExternalArtifacts an `ExternalArtifact` provider reads. The API requires them for that type and refuses them for every other. A selector's `namespace` may name another namespace, and `*` every namespace, and its `namespaceSelector` may pick namespaces by label: nothing holds either to the application's own namespace.",
+			Type: oam.PropertyTypeArray, Description: spec + "selectors: the ExternalArtifacts an `ExternalArtifact` provider reads. The API requires them for that type and refuses them for every other. A selector's `namespace` may name another namespace, and `*` every namespace, and its `namespaceSelector` may pick namespaces by label.",
 			Items: &oam.PropertySchema{
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
 				Description: "One selector: `name`, or `matchLabels` and `matchExpressions`; and `namespace` (`*` for every namespace) or `namespaceSelector`, a label selector over namespaces (empty matches all). With neither, the object's own namespace is listed.",
