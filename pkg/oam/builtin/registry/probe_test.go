@@ -281,6 +281,44 @@ func TestProbes_FaultB_ATraitOtherThatChangesNothing(t *testing.T) {
 	}
 }
 
+// The environment's policy fills a required field of two traits
+// (go-kure/launcher#2285). Each has a probe that leaves the field out, states the
+// refusal without a policy, and lists the fill. With the rows gone the check
+// names the entry, so the rows are what hold the probe to the report.
+func TestProbes_PolicyFillsOfATrait(t *testing.T) {
+	for _, tc := range []struct {
+		probe, trait, refusal string
+		paths                 []string
+	}{
+		{"deployment with a scaler without bounds", "scaler", "minReplicas must be >= 1", []string{"minReplicas", "maxReplicas"}},
+		{"deployment with a claim without a size", "pvc", "size: required", []string{"size"}},
+	} {
+		t.Run(tc.trait, func(t *testing.T) {
+			p := probeNamed(t, tc.probe)
+			if p.RefusedWithoutPolicy != tc.refusal {
+				t.Errorf("RefusedWithoutPolicy = %q, want %q", p.RefusedWithoutPolicy, tc.refusal)
+			}
+			ofPolicy := func(f probe.Fill) bool { return f.Trait == tc.trait && f.WithPolicy == oam.SourcePolicy }
+			var listed []string
+			for _, f := range p.Fills {
+				if ofPolicy(f) {
+					listed = append(listed, f.Path)
+				}
+			}
+			if !slices.Equal(listed, tc.paths) {
+				t.Errorf("policy rows = %v, want %v", listed, tc.paths)
+			}
+			p.Fills = slices.DeleteFunc(slices.Clone(p.Fills), ofPolicy)
+			got := strings.Join(probe.CheckReportedFillsAreReal(newTransformer(), []probe.Probe{p}), "\n")
+			for _, path := range tc.paths {
+				if want := "app trait " + tc.trait + "[0] " + path + " that no Fill of the probe lists"; !strings.Contains(got, want) {
+					t.Errorf("finding lacks %q: %s", want, got)
+				}
+			}
+		})
+	}
+}
+
 // workerWithAScaler is the document that exercises NotAuthorable. The raw
 // deployment, statefulset and daemonset declare no replicas default
 // (go-kure/launcher#1629), so the shipped scaler probe, which is a deployment,

@@ -37,16 +37,22 @@ the two policies. A consumer passes its own transformer:
 
 ```go
 for _, p := range probe.Probes() {
-	with, _, err := probe.RunWith(tr, p.Components, probe.ProbePolicy(), p.Capabilities)
-	// ...
-	without, _, err := probe.RunWith(tr, p.Components, probe.NoPolicy(), p.Capabilities)
+	with, _, err := probe.RunWith(tr, p.Components, probe.ProbePolicy(), p.Classes...)
+	// ... a refused state returns an error
+	without, _, err := probe.RunWith(tr, p.Components, probe.NoPolicy(), p.Classes...)
 	// ...
 }
 ```
 
 Each run returns the report and the generated objects. Each `Probe` also states what was
 observed for its document (`Fills`): the path, the source in each state, and the value an
-author can write for it. The two sources of a path read as follows:
+author can write for it.
+
+Where a probe states that a state is refused (`RefusedWithPolicy`, `RefusedWithoutPolicy`),
+that state has no report, and a missing source there means nothing. Read the table below for
+the other probes of that path.
+
+The two sources of a path read as follows:
 
 | With the policy | With none | Reading |
 |-----------------|-----------|---------|

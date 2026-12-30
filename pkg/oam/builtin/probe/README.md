@@ -84,8 +84,14 @@ Deployment), `topology-spread` and `security-context`. The
 `certificate` probe writes the trait's `name`, `tls`, so its Certificate and Secret are named
 `app-tls`, from the component and that name. The
 `external-secret` probe states a default `ClusterSecretStore` class, so its rows name no store path.
-A probe row writes its value at the trait at `Fill.TraitIndex`, when that trait has the row's type. Five limits, observed in these
-probes:
+
+Two more documents leave a required property to the policy: a `scaler` with neither bound, whose
+`minReplicas` and `maxReplicas` the policy's scaling default fills, and a `pvc` claim with no `size`,
+which the policy's storage default fills. Without a policy both are refused, with the text in
+`Probe.RefusedWithoutPolicy`. A refused state has no report, so their rows state no source there.
+
+A probe row writes its value at the trait at `Fill.TraitIndex`, when that trait has the row's type.
+Limits, observed in these probes:
 
 - Check A reads declared defaults of components and not of traits, so a declared trait
   default no row names is not seen by it.
@@ -103,5 +109,3 @@ probes:
   only. A workload that authors some of the three, a Windows pod and `privileged` have no
   probe; the registry tests read each of them, and compare the generated objects with the
   report on and off for each.
-- `scaler` lists `replicas` in `NotAuthorable`: the trait owns the replica count and the
-  document refuses an authored one with the stated text, so check A cannot compare objects for it.

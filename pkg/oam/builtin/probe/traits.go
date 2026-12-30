@@ -16,11 +16,29 @@ func withTrait(name string, trait oam.Trait, fills []Fill) Probe {
 	}
 }
 
-// traitFill is a fill the report holds under a trait, the same in both policy
-// states: no policy default reaches a trait's own properties.
+// traitFill is a fill the report holds under a trait, made by the library's own
+// rule: the same with and without the environment's policy.
 func traitFill(trait, path string, value, other any) Fill {
 	return Fill{Component: "app", Trait: trait, TraitIndex: 0, Path: path, WithPolicy: oam.SourceBuiltin, WithoutPolicy: oam.SourceBuiltin,
 		ValueWithPolicy: value, ValueWithoutPolicy: value, Other: other}
+}
+
+// policyFill is a fill the environment's policy makes under a trait: one of its
+// defaults, for a property the document leaves out.
+func policyFill(trait, path string, value, other any) Fill {
+	return Fill{Component: "app", Trait: trait, Path: path, WithPolicy: oam.SourcePolicy, ValueWithPolicy: value, Other: other}
+}
+
+// refusedWithoutPolicy states that the probe's document is refused, with text in
+// the error, where no policy fills it. A refused state has no report, so no row
+// states a source or a value there.
+func refusedWithoutPolicy(p Probe, text string) Probe {
+	p.RefusedWithoutPolicy = text
+	for i := range p.Fills {
+		p.Fills[i].WithoutPolicy = ""
+		p.Fills[i].ValueWithoutPolicy = nil
+	}
+	return p
 }
 
 // derived is a fill the report holds under a trait for a value the handler
@@ -49,6 +67,19 @@ func traitProbes() []Probe {
 	scaler := withTrait("deployment with a scaler", oam.Trait{Type: "scaler", Properties: map[string]any{
 		"minReplicas": 2, "maxReplicas": 5,
 	}}, []Fill{tf("scaler", "cpuUtilization", 80, 70), derived("scaler", "hpaName")})
+	// With neither bound authored the policy's scaling default fills both, and
+	// without one the document is refused.
+	unbounded := refusedWithoutPolicy(withTrait("deployment with a scaler without bounds",
+		oam.Trait{Type: "scaler", Properties: map[string]any{}}, []Fill{
+			policyFill("scaler", "minReplicas", 2, 3), policyFill("scaler", "maxReplicas", 4, 5),
+			tf("scaler", "cpuUtilization", 80, 70), derived("scaler", "hpaName"),
+		}), "minReplicas must be >= 1")
+	// The same for a claim with no size, which the policy's storage default fills.
+	unsized := refusedWithoutPolicy(withTrait("deployment with a claim without a size",
+		oam.Trait{Type: "pvc", Properties: map[string]any{"name": "data"}}, []Fill{
+			policyFill("pvc", "size", "7Gi", "1Gi"),
+			tf("pvc", "accessModes", []any{"ReadWriteOnce"}, []any{"ReadWriteMany"}),
+		}), "size: required")
 	// The trait writes constraints from two replicas, so the document authors two
 	// and the deployment reports no replicas. It takes no property: the fill is a
 	// field of the Deployment, stated as a source only.
@@ -112,7 +143,7 @@ func traitProbes() []Probe {
 			tf("volsync", "retain.monthly", 3, 1),
 			derived("volsync", "name"), derived("volsync", "repository"),
 		}),
-		scaler,
+		scaler, unbounded, unsized,
 		withTrait("deployment with a network policy", oam.Trait{Type: "networkpolicy", Properties: map[string]any{
 			"ingress": []any{map[string]any{"from": []any{peer}, "ports": []any{map[string]any{"port": 8080}}}},
 			"egress":  []any{map[string]any{"to": []any{peer}, "ports": []any{map[string]any{"port": 5432}}}},
