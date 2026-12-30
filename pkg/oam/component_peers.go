@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 
 	helmv2 "github.com/fluxcd/helm-controller/api/v2"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -399,9 +400,16 @@ const writePolicy = `write a component of type "networkpolicy" whose podSelector
 // components of one authored component.
 type policyPods struct {
 	selected, unknown, operator bool
-	// field is where the first operator object hands labels on to its pods, ""
-	// where it has no such field or its source is sensitive.
-	field string
+	// fields are where the operator objects hand labels on to their pods, in the
+	// objects' order.
+	fields []policyField
+}
+
+// policyField is the field of one operator object, which a refusal names where
+// the object's source is not sensitive.
+type policyField struct {
+	name      string
+	sensitive func() bool
 }
 
 // checkPolicyPods is Trait.CheckPolicyPods for the component name. One labelled
@@ -427,9 +435,9 @@ func (s peerSource) checkPolicyPods(name string) (missed bool, err error) {
 			written = append(written, fmt.Sprintf("%q", key+": "+labels[key]))
 		}
 		write := writePolicy + "holds the labels the operator writes"
-		if got.field != "" {
+		if i := slices.IndexFunc(got.fields, func(f policyField) bool { return !f.sensitive() }); i >= 0 {
 			write = fmt.Sprintf("write the labels %s in %s, or %sholds the operator's labels",
-				strings.Join(written, " and "), got.field, writePolicy)
+				strings.Join(written, " and "), got.fields[i].name, writePolicy)
 		}
 		refused := fmt.Sprintf("the policy would select no pod of component %q: an operator makes them, without launcher's labels", name)
 		// Beside a part launcher cannot tell, it may select some.
@@ -448,18 +456,22 @@ func (s peerSource) checkPolicyPods(name string) (missed bool, err error) {
 // addPolicyPods adds to got what the entry e of the component name runs, read
 // off its objects where its config does not say.
 func (s peerSource) addPolicyPods(got *policyPods, e componentEntry, name string) error {
-	// Asked of the handler's own config: a refusal quotes nothing of such a source.
-	sensitive := false
-	if e.sensitive != nil {
-		_, sensitive = e.sensitive.RenderWithoutSensitiveValues()
-	}
+	// Asked of the handler's own config, and only to word a refusal, since the
+	// answer can cost a render: a refusal quotes nothing of a sensitive source.
+	asked := sync.OnceValue(func() bool {
+		if e.sensitive == nil {
+			return false
+		}
+		_, sensitive := e.sensitive.RenderWithoutSensitiveValues()
+		return sensitive
+	})
 	release, isRelease := e.config.(ChartReleaseConfig)
 	switch {
 	case e.pods == podsNone:
 		return nil
 	case isRelease:
 		target, remote := release.ReleasePlacement()
-		if err := s.releaseElsewhere(name, target, remote, sensitive); err != nil {
+		if err := s.releaseElsewhere(name, target, remote, asked); err != nil {
 			return err
 		}
 		got.selected = true
@@ -484,9 +496,10 @@ func (s peerSource) addPolicyPods(got *policyPods, e componentEntry, name string
 		rendered.Objects = objects
 	}
 	var held policyPods
+	sensitive := func() bool { return rendered.Sensitive || asked() }
 	for _, object := range rendered.Objects {
 		for _, obj := range entryObjects(object) {
-			if err := s.addPolicyObject(&held, obj, name, sensitive || rendered.Sensitive); err != nil {
+			if err := s.addPolicyObject(&held, obj, name, sensitive); err != nil {
 				return err
 			}
 		}
@@ -494,12 +507,13 @@ func (s peerSource) addPolicyPods(got *policyPods, e componentEntry, name string
 	got.selected = got.selected || held.selected
 	got.unknown = got.unknown || held.unknown
 	got.operator = got.operator || held.operator
-	got.field = cmp.Or(got.field, held.field)
+	got.fields = append(got.fields, held.fields...)
 	return nil
 }
 
 // addPolicyObject adds to got the pods of one object of the component name.
-func (s peerSource) addPolicyObject(got *policyPods, obj client.Object, name string, sensitive bool) error {
+// sensitive says whether a refusal may quote nothing of it.
+func (s peerSource) addPolicyObject(got *policyPods, obj client.Object, name string, sensitive func() bool) error {
 	gvk, ok := objectGroupVersionKind(obj)
 	// A Go type that states a kind and no apiVersion is what its type says.
 	if ok && gvk.Version == "" {
@@ -570,7 +584,7 @@ func (s peerSource) addPolicyObject(got *policyPods, obj client.Object, name str
 	}
 	if ns := obj.GetNamespace(); ns != "" && ns != s.namespace {
 		const why = "so it would select no pod of it; move the workload to that namespace, or remove the trait"
-		if sensitive {
+		if sensitive() {
 			// The workload's name and namespace can repeat a sensitive value.
 			return errors.Errorf("component %q runs a workload outside namespace %q, the application's, and the policy is in it, %s",
 				name, s.namespace, why)
@@ -593,22 +607,20 @@ func (s peerSource) addPolicyObject(got *policyPods, obj client.Object, name str
 		got.unknown = true
 	default:
 		got.operator = true
-		if !sensitive {
-			got.field = cmp.Or(got.field, field)
-		}
+		got.fields = append(got.fields, policyField{field, sensitive})
 	}
 	return nil
 }
 
 // releaseElsewhere refuses a release whose pods are not where the policy is.
-func (s peerSource) releaseElsewhere(name, target string, remote, sensitive bool) error {
+func (s peerSource) releaseElsewhere(name, target string, remote bool, sensitive func() bool) error {
 	switch {
 	case remote:
 		return errors.Errorf("component %q runs a release on another cluster, where this policy is not made, "+
 			"so it would select no pod there; remove the trait", name)
 	case target == "" || target == s.namespace:
 		return nil
-	case sensitive:
+	case sensitive():
 		// The namespace can repeat a sensitive value.
 		return errors.Errorf("component %q runs a release in another namespace than the policy's, "+
 			"so it would select no pod there; remove the trait", name)
