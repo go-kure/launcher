@@ -178,7 +178,9 @@ func TestCiliumIngressEntity_Metrics(t *testing.T) {
 // Under "unenforced" the Cilium policy is left out like the others, and no line
 // says a Cilium policy may still block the scrape: the only one was launcher's.
 func TestCiliumIngressEntity_Unenforced(t *testing.T) {
-	built := buildNetpol(t, NewBuiltinTransformer(), webWith(monitored+exposeAs("")), "none", withMetrics, netpolNone, entityEntry, entityClasses)
+	// "unenforced" stands beside no NetworkPolicy entry.
+	built := buildNetpol(t, NewBuiltinTransformer(), webWith(monitored+exposeAs("")), "none", withMetrics,
+		netpolNone, "apis: [cilium.io/v2/CiliumNetworkPolicy]", entityClasses)
 	if _, names := docsNamed(t, built, "CiliumNetworkPolicy"); len(names) != 0 {
 		t.Errorf("CiliumNetworkPolicies = %v, want none", names)
 	}
@@ -214,7 +216,7 @@ func TestCiliumIngressEntity_ProfileRefusals(t *testing.T) {
 		"another entity": {[]string{entityEntry, class("{ciliumEntity: world}")},
 			[]string{"spec.classes[0].trafficFrom[0].ciliumEntity", `"ingress"`}},
 		"neither form": {[]string{entityEntry, class("{}")},
-			[]string{"spec.classes[0].trafficFrom[0].namespace", "required"}},
+			[]string{"spec.classes[0].trafficFrom[0].namespace", "needs a namespace or a ciliumEntity"}},
 		"the metrics collector": {[]string{entityEntry, "metrics: {trafficFrom: [{ciliumEntity: ingress}]}"},
 			[]string{"spec.metrics.trafficFrom[0].ciliumEntity"}},
 	} {
