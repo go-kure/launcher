@@ -29,8 +29,7 @@ spec:
       properties:
         schedule: "${ inputs.schedule }"
         timeZone: "${ inputs.timeZone }"
-        # Start no run while one is busy, and none more than startingDeadlineSeconds late.
-        # Kubernetes does not promise exactly one run for each time on the schedule.
+        # No two runs at once; a run that cannot start within startingDeadlineSeconds is skipped.
         concurrencyPolicy: Forbid
         startingDeadlineSeconds: 3600
         successfulJobsHistoryLimit: 3 # runs that are kept after they end
