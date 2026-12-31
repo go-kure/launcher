@@ -50,9 +50,8 @@ type ProfileFix struct {
 const (
 	networkPolicyAPIName = "networking.k8s.io/v1/NetworkPolicy"
 
-	trafficFromEffect = "A package builds with no NetworkPolicy rule for the router. Where NetworkPolicies are " +
-		"enforced and something else closes the pods (a default-deny rule, another route's policy), " +
-		"the application cannot be reached."
+	trafficFromEffect = "a build writes no NetworkPolicy rule that lets the router in, so the application " +
+		"cannot be reached where another rule closes its pods."
 )
 
 // OpenProfilePoints reads a platform file and returns what it leaves open: first
@@ -115,9 +114,14 @@ func (o *openFinder) classPoints() {
 			if s, ok := o.text.classSuggestion(i, key, word); ok {
 				fix.Line, fix.YAML = s.line, s.yaml
 			}
-			advice := how + "\n  " + yamlText
+			// A class nobody asks for need not be completed.
+			var drop string
+			if key == "serves" && !c.Default {
+				drop = ", or remove the class if no package uses it"
+			}
+			advice := how + drop + ":\n  " + yamlText
 			if fix.Line > 0 {
-				advice = fmt.Sprintf("Line %d suggests it: remove its \"#\" %s.", fix.Line, rightOrWords(key))
+				advice = fmt.Sprintf("Remove the \"#\" on line %d %s%s.", fix.Line, rightOrWords(key), drop)
 			}
 			o.points = append(o.points, ProfileOpenPoint{
 				Subject: subject, Line: line, Missing: missing, Effect: effect, Advice: advice, Fixes: []ProfileFix{fix},
@@ -125,11 +129,11 @@ func (o *openFinder) classPoints() {
 		}
 
 		if o.servesPoint[c.Type] {
-			effect := `A route that asks for "public" or "internal" cannot use this class.`
+			effect := `a route that asks for "public" or "internal" cannot use it.`
 			if c.Type == clusterIssuerKind {
-				effect = `A certificate that asks for "public" or "internal" cannot name this issuer.`
+				effect = `a certificate that asks for "public" or "internal" cannot name it.`
 			}
-			add("serves no word", effect, "Add to the class the words that are true:",
+			add("serves no word", effect, "Add to the class the words that are true",
 				"serves", "serves: [public, internal]", "")
 		}
 		// A build reaches a route class that is the default or serves a word.
@@ -137,18 +141,18 @@ func (o *openFinder) classPoints() {
 			continue
 		}
 		if domains := wildcardDomains(c.Hostnames); c.Preferred == "" && len(domains) != 1 {
-			const effect = "A package cannot make its own host name here: it takes its own default, or does not build."
+			const effect = "a package cannot make its own host name here."
 			if len(domains) == 0 {
-				add("no wildcard in hostnames", effect, "Add to the class, with your own domain:",
+				add("no wildcard in hostnames", effect, "Add to the class, with your own domain",
 					"hostnames", "hostnames: ['*.apps.example.com']", "")
 			} else {
-				add("several wildcards in hostnames and no preferred", effect, "Add to the class the one that packages get:",
+				add("several wildcards in hostnames and no preferred", effect, "Add to the class the one that packages get",
 					"preferred", "preferred: '*."+domains[0]+"'", "")
 			}
 		}
 		if len(c.TrafficFrom) == 0 && !o.unenforced() {
 			add("no trafficFrom", trafficFromEffect,
-				"Add to the class, with the namespace and labels of your router (for Cilium's own router: ciliumEntity: ingress):",
+				"Add to the class, with the namespace and labels of your router (for Cilium's own router: ciliumEntity: ingress)",
 				"trafficFrom", "trafficFrom: [{namespace: router-example, podSelector: {matchLabels: {app: router-example}}}]", "")
 		}
 	}
@@ -170,10 +174,10 @@ func (o *openFinder) defaultPoints() {
 		kinds  []string
 		effect string
 	}{
-		{RouteClassTypes(), "A package with a route that names no class does not build."},
-		{[]string{clusterIssuerKind}, "A certificate that names no class does not build."},
-		{[]string{clusterSecretStoreKind}, "A package that uses a secret store and names none does not build."},
-		{[]string{volumeSnapshotKind}, "A package with a volume backup that names no snapshot class does not build."},
+		{RouteClassTypes(), "a package with a route that names no class does not build."},
+		{[]string{clusterIssuerKind}, "a certificate that names no class does not build."},
+		{[]string{clusterSecretStoreKind}, "a package that uses a secret store and names none does not build."},
+		{[]string{volumeSnapshotKind}, "a package with a volume backup that names no snapshot class does not build."},
 	}
 	for _, group := range groups {
 		if _, ok := defaultClass(o.spec.Classes, group.kinds); ok {
@@ -206,11 +210,15 @@ func (o *openFinder) defaultPoints() {
 			}
 			point.Fixes = append(point.Fixes, fix)
 		}
+		// Where only one class can take it, the point is that class's.
+		if len(listed) == 1 {
+			point.Subject += " " + o.spec.Classes[listed[0]].Name
+		}
 		switch {
 		case len(lines) == 1:
-			point.Advice = fmt.Sprintf("Line %d suggests it: remove its \"#\" if it is right.", lines[0])
+			point.Advice = fmt.Sprintf("Remove the \"#\" on line %d if it is right.", lines[0])
 		case len(lines) > 1:
-			point.Advice = fmt.Sprintf("Line %s suggests it: remove the \"#\" of one.", joined(lines, "or"))
+			point.Advice = fmt.Sprintf("Remove the \"#\" on one of lines %s.", joined(lines, "and"))
 		case len(listed) == 1:
 			point.Advice = "Add to the class:\n  default: true"
 		default:
@@ -257,7 +265,7 @@ func (o *openFinder) networkPolicyPoint() {
 	o.points = append(o.points, ProfileOpenPoint{
 		Subject: "NetworkPolicy", Line: o.text.specLine(),
 		Missing: "the file does not say whether the cluster enforces it",
-		Effect:  "A build that writes a NetworkPolicy stops, for example for a route through a class that states trafficFrom.",
+		Effect:  "a build that writes a NetworkPolicy stops, for example for a route through a class that states trafficFrom.",
 		Advice:  how + otherwise,
 		Fixes:   []ProfileFix{enforced, open},
 	})
@@ -277,11 +285,11 @@ func (o *openFinder) notOffered(subject, missing, effect string, fixes []Profile
 	switch {
 	case len(lines) == 0:
 	case subject == "facts" && len(lines) > 1:
-		advice = fmt.Sprintf("Lines %s suggest them: remove their \"#\" where they are right.", joined(lines, "and"))
+		advice = fmt.Sprintf("Remove the \"#\" on lines %s where they are right.", joined(lines, "and"))
 	case len(lines) == 1:
-		advice = fmt.Sprintf("Line %d suggests it: remove its \"#\" if it is right.", lines[0])
+		advice = fmt.Sprintf("Remove the \"#\" on line %d if it is right.", lines[0])
 	default:
-		advice = fmt.Sprintf("Line %s suggests it: remove the \"#\" of one and keep the words that are true.", joined(lines, "or"))
+		advice = fmt.Sprintf("Remove the \"#\" on one of lines %s, and keep the words that are true.", joined(lines, "and"))
 	}
 	o.points = append(o.points, ProfileOpenPoint{
 		NotOffered: true, Subject: subject, Missing: missing, Effect: effect, Advice: advice, Fixes: fixes,

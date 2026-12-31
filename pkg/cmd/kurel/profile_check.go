@@ -107,18 +107,41 @@ func openPointsText(name string, points []oam.ProfileOpenPoint) string {
 		}
 	}
 
+	// The points come in the order of their lines, so those of one subject stand
+	// together and are written under one head.
+	var heads []string
+	under := map[string][]oam.ProfileOpenPoint{}
+	for _, p := range open {
+		head := fmt.Sprintf("line %d, %s", p.Line, p.Subject)
+		if _, ok := under[head]; !ok {
+			heads = append(heads, head)
+		}
+		under[head] = append(under[head], p)
+	}
+
 	var b strings.Builder
 	switch len(open) {
 	case 0:
-		fmt.Fprintf(&b, "%s: no open points\n", name)
+		fmt.Fprintf(&b, "%s: no open points", name)
 	case 1:
-		fmt.Fprintf(&b, "%s: 1 open point\n", name)
+		fmt.Fprintf(&b, "%s: 1 open point", name)
 	default:
-		fmt.Fprintf(&b, "%s: %d open points\n", name, len(open))
+		fmt.Fprintf(&b, "%s: %d open points", name, len(open))
 	}
-	for _, p := range open {
-		fmt.Fprintf(&b, "\n  line %d, %s: %s\n    %s\n", p.Line, p.Subject, p.Missing, p.Effect)
-		fmt.Fprintf(&b, "    %s\n", strings.ReplaceAll(p.Advice, "\n", "\n    "))
+	switch {
+	case len(heads) == len(open):
+	case len(heads) == 1:
+		b.WriteString(" in 1 place")
+	default:
+		fmt.Fprintf(&b, " in %d places", len(heads))
+	}
+	b.WriteString("\n")
+	for _, head := range heads {
+		fmt.Fprintf(&b, "\n%s\n", head)
+		for _, p := range under[head] {
+			fmt.Fprintf(&b, "  - %s: %s\n", p.Missing, p.Effect)
+			fmt.Fprintf(&b, "    %s\n", strings.ReplaceAll(p.Advice, "\n", "\n    "))
+		}
 	}
 	if len(absent) > 0 {
 		b.WriteString("\nNot in this file (fine if the cluster has none):\n")

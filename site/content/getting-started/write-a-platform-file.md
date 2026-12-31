@@ -393,8 +393,9 @@ To see what is left, at any point, on this draft or on a file you wrote by hand:
 kurel profile check platform.yaml
 ```
 
-It reads that file only. It prints the open points, each with the line of the file, what a build does
-without it, and how to settle it: where the draft has a `#` line for it, its line number. Under
+It reads that file only. It prints the open points under the class they belong to, with its line in
+the file: each says what a build does without it and how to settle it, and where the draft has a `#`
+line for it, that line's number. Under
 "Not in this file" it lists what the file does not have at all, which is right where your cluster has
 none, such as a secret store or a metrics collector. The exit status is 0 with no open point, 2 with
 open points, and 1 for a file `kurel` refuses.
