@@ -1113,8 +1113,9 @@ spec:
   `expr: "${ platform.hasAPI('networking.k8s.io/v1/NetworkPolicy') }"`. `unenforced` makes
   `platform.hasAPI` false, so that check fails the build: the profile owner cannot override what an
   application states it needs.
-- `kurel profile discover` never writes `unenforced`: it cannot see whether a plugin enforces policies,
-  and accepting the omission is the profile owner's choice.
+- `kurel profile discover` never states `unenforced`: it cannot see whether a plugin enforces
+  policies, and accepting the omission is the profile owner's choice. Its draft holds the line as a
+  suggestion, which the owner switches on (§5.5).
 
 **Classes: one list of entries.** A class is one real instance on the cluster, named by its real
 name, whose type is a full API kind. That is how Kubernetes already uses the word: a StorageClass and
@@ -1238,7 +1239,7 @@ every well-known fact with its meaning (below). Three things read that table and
 - `kurel validate` refuses an alias or a well-known fact name that is not in it, and an alias that is
   not listed for the kinds a class property takes;
 - the docs page "Vocabulary" is generated from it, so the documentation cannot drift;
-- `kurel profile discover` writes its comments from it (§5.5).
+- `kurel profile discover` writes its suggested `serves` words and fact lines from it (§5.5).
 
 Adding a name is a launcher pull request that changes the table, and with it the generated page.
 Renaming or removing a name after the first stable release needs a new `apiVersion`; before then
@@ -1694,33 +1695,46 @@ serve is nothing.
 No Secret is read or asked for: an input that holds one is refused, and no value of a Secret can
 reach a draft. The draft copies only the fields the table below names.
 
+A draft is finished by removing `#` characters. A comment line has one of two forms: `##` and an
+explanation, or `#` directly before YAML. Without that `#` the line is part of the file, at the
+right place. Such a line is a **suggestion**; lines that stand next to each other are one, and an
+indented one needs the `#` line it stands under. The draft as written is a valid platform file, and
+so is the draft with any one suggestion switched on, or with all that do not exclude each other.
+What the cluster shows for certain is stated; a guess, and what only a person knows, is suggested.
+
 | It reads | It writes |
 |---|---|
 | The server version | `kubernetesVersion` |
-| API discovery: each served group, version and kind outside Kubernetes' own groups | `apis`, one `group/version/Kind` entry each, except the kinds a class type already covers, under a comment that names their group and version. An installed API proves only that the kind exists, not that a controller acts on it, so the draft says `# guess: found, check` above the list; the profile owner removes a kind no controller acts on |
+| API discovery: each served group, version and kind outside Kubernetes' own groups | `apis`, last in `spec`, one `group/version/Kind` entry each, except the kinds a class type already covers. An installed API proves only that the kind exists, not that a controller acts on it, so the draft says `## guess: found, check` above the list; the profile owner removes a kind no controller acts on |
 | StorageClasses | One class entry each, `type: storage.k8s.io/v1/StorageClass`; the one with the annotation `storageclass.kubernetes.io/is-default-class` (or its `beta` form) gets `default: true` |
-| IngressClasses | One class entry each, `type: networking.k8s.io/v1/IngressClass`, the default one marked; `controller: ingress-nginx` where it is that controller's |
-| Gateways with an HTTP or HTTPS listener | One class entry each, `type: gateway.networking.k8s.io/v1/Gateway`, with its `namespace`; `hostnames` from the `hostname` of each such listener (`"*"` for a listener with none); `tls: gateway`, with a note where its `allowedListeners` admits, or by a selector may admit, other namespaces (`listenerSet` is not built, §14); `trafficFrom` with the Gateway's namespace and no pod selector, marked to check (the data plane may run elsewhere) |
-| cert-manager ClusterIssuers, where that API exists | One class entry each, `type: cert-manager.io/v1/ClusterIssuer`; `zones` from every ACME solver's selector: its `dnsNames` where it has them (those that lie in its `dnsZones`, where it has both), else its `dnsZones` as written; none where a solver names no domain or the issuer is not ACME; no class at all where the selectors admit no name; a note names the `matchLabels` of a solver, which zones do not show; a note names the `dnsNames` entries, since a zone also holds the names below it; where it is the only issuer that gets a class, it gets `default: true`; a note names an issuer that gets none, and an ACME issuer with no solver |
+| IngressClasses | One class entry each, `type: networking.k8s.io/v1/IngressClass`, the default one marked; `controller: ingress-nginx` where it is that controller's, suggested where the controller's name only starts like it; `trafficFrom` with the namespace `ingress-nginx`, suggested |
+| Ingresses | `hostnames` of their IngressClass, suggested: the wildcard of each host's parent domain, and `preferred` for the one with the most hosts. An Ingress that names no class is the default class's. A class that no host names gets an example |
+| Gateways with an HTTP or HTTPS listener | One class entry each, `type: gateway.networking.k8s.io/v1/Gateway`, with its `namespace`; `hostnames` from the `hostname` of each such listener (`"*"` for a listener with none); `tls: gateway`, with a note where its `allowedListeners` admits, or by a selector may admit, other namespaces (`listenerSet` is not built, §14); `trafficFrom` with the Gateway's namespace and no pod selector, suggested (the data plane may run elsewhere) |
+| cert-manager ClusterIssuers, where that API exists | One class entry each, `type: cert-manager.io/v1/ClusterIssuer`; `zones` from every ACME solver's selector: its `dnsNames` where it has them (those that lie in its `dnsZones`, where it has both), else its `dnsZones` as written, suggested instead of stated where a name had to be left out of the list; none where a solver names no domain or the issuer is not ACME; no class at all where the selectors admit no name; a note names the `matchLabels` of a solver, which zones do not show; a note names the `dnsNames` entries, since a zone also holds the names below it; where it is the only issuer that gets a class, it gets `default: true`; a note names an issuer that gets none, and an ACME issuer with no solver. The suggested `serves` word is `public` for Let's Encrypt's production directory and `internal` for a `selfSigned` or `ca` issuer; none for Let's Encrypt's staging directory |
 | External Secrets ClusterSecretStores, where that API exists | One class entry each, `type: external-secrets.io/v1/ClusterSecretStore`; with exactly one, it gets `default: true` |
 | VolumeSnapshotClasses, where that API exists | One class entry each, `type: snapshot.storage.k8s.io/v1/VolumeSnapshotClass`; the one annotated as the default gets `default: true`; no `copyStorageClass`, which no object states |
 | A Deployment of a known reloader (Stakater Reloader), where found | A note: a platform file has no `reloader` section yet |
-| Node labels for region, where set | `facts.region`, as a suggestion, where the nodes agree |
-| The hostnames found | `facts.baseDomain`, as a suggestion: the longest suffix they share, of two labels at least; a listener with no `hostname` is not counted |
+| Node labels for region, where set | `facts.region`, suggested, where the nodes agree |
+| The Gateways' hostnames | `facts.baseDomain`, suggested: the longest suffix they share, of two labels at least; a listener with no `hostname` is not counted |
 
-Where several objects of one kind are marked as the default, none is written. The draft never states
-`networkPolicies` or `metrics`; its first note gives the two NetworkPolicy statements to choose
-from, since a build that writes a NetworkPolicy fails until one of them is there (§5.1).
+Where several objects of one kind are marked as the default, none is written. A type with classes
+and no default gets `default: true` suggested on each, of which one is switched on. The draft never
+states `networkPolicies` or `metrics`. It suggests both NetworkPolicy statements, of which one is
+switched on, since a build that writes a NetworkPolicy fails until one of them is there (§5.1). Every
+well-known fact is suggested, with the value found or an example, and so is
+`policy.allowHostNetwork`.
 
 The draft goes to stdout, and nothing else does; the user finishes it by hand. Three limits:
 
-- **Discovery cannot know which class serves `fast` or `public`.** It writes `default: true` where it
-  can see a default, and beside each class whose type has aliases a comment listing them, for the
-  user to add to `serves`. The well-known facts that the draft does not set are comments under
-  `facts`, or at the end of the file where it sets none.
+- **Discovery cannot know which class serves `fast` or `public`.** It suggests the words of the
+  class's type under `serves`, for the user to keep those that are true.
 - **Discovery sees an installed CRD, not a running controller.** The user removes an API nothing
   acts on.
-- **Facts and policy are mostly not on the cluster.** The user writes them.
+- **Facts and policy are mostly not on the cluster.** A suggestion marked as an example is not true
+  until the user has written the value.
+
+An unedited draft states no `trafficFrom`, so a route built against it adds no NetworkPolicy rule
+for its traffic.
 
 ### 5.6 Policy
 
@@ -2931,7 +2945,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 30 | Profile | A kind that only an add-on acts on (`networking.k8s.io/v1/NetworkPolicy`) counts only with its exact `apis` entry, never through a class type, a `group` or a `group/version` entry; launcher keeps that list (§5.1, §5.4). The domain of a Gateway class: its only wildcard, or `preferred` (§5.1, §5.3). | built (`pkg/oam/profile_classes.go`) |
 | 31 | Command | `kurel describe` in two modes: without values (what is possible) and with values and a profile (what this install produces, and why) (§10). Both print what the library returns: `Describe`, or the report of `Build`. | built: with values `pkg/cmd/kurel/describe.go`, without values `describe_package.go`, which lists the documents, not the file of each input and component |
 | 32 | Profile, build | `spec.networkPolicies: unenforced`; the five cases of §5.1 (synthesized omitted with a report line, authored an error, neither an error, both a profile error); `platform.hasAPI` false under `unenforced`. | built (`pkg/oam/package_build.go`) |
-| 33 | Profile, traits | `trafficFrom` on Gateway and IngressClass classes, replacing the trait setting `networkPolicy.trafficSources`; `discover` writes it (§5.1, §5.5); peers by `component: <id>` in the `networkpolicy` trait (§6.4). | built: the class field (`pkg/oam/profile_classes.go`) and the component peers (`pkg/oam/builtin/traits/networkpolicy.go`); a draft writes it for a Gateway class (`pkg/discover`) |
+| 33 | Profile, traits | `trafficFrom` on Gateway and IngressClass classes, replacing the trait setting `networkPolicy.trafficSources`; `discover` suggests it (§5.1, §5.5); peers by `component: <id>` in the `networkpolicy` trait (§6.4). | built: the class field (`pkg/oam/profile_classes.go`) and the component peers (`pkg/oam/builtin/traits/networkpolicy.go`); a draft suggests it for a Gateway and an IngressClass class (`pkg/discover`) |
 | 34 | Model engine | `components.<id>` readable from locals; the implied order edge of a read, none from own traits or peers; the read-cycle error; the four guard places (§3.3, §3.5). | built in a package (go-kure/launcher#2073), `pkg/oam/model/order.go`, `pkg/kurel/order.go` |
 | 35 | Build | Every failing check reported (§3.6); the shared Secret's labels (§7.1); the `expose` object and listener names (§3.4); `app.kubernetes.io/version` from the package version (§9 item 9). | partly: the failing checks of a document are reported together, except a check that cannot be evaluated after a failed local and the checks a build limit stops before (`pkg/oam/model/checks.go`), the shared Secret carries the application labels only (`pkg/oam/component_ownership.go`), the `expose` objects take the names of §3.4 (`pkg/oam/builtin/traits/expose_rule.go`) and the version label is written unless no label value can hold the version in its label form, without a leading v and with an underscore for a plus sign (`pkg/oam/plain_labels.go`); the listener names come with mode `listenerSet` (row 28) |
 | 36 | Inputs | `enabledByDefault` on the input only, refused in a `Schema` (§3.3.2); an image string replaces every part (§3.3.1); `kurel images` lists a built-in model's own image (§3.3.1). | partly: `enabledByDefault` below an input is refused (`pkg/oam/model/load.go`), an image string replaces every part and `kurel images` lists a built-in model's own image (`pkg/kurel/images.go`); there is no `Schema` kind yet (row 23) |

@@ -354,13 +354,27 @@ kurel profile discover > platform.yaml
 The command is in `kurel` from `v0.2.0-beta.31` on. It reads the cluster of your kubeconfig's current context; `--context` and
 `--kubeconfig` choose another. It only reads, and asks for no Secret.
 
+You finish the draft by removing `#` characters. A line that starts with `##` explains. A line with
+a single `#` directly before YAML is a suggestion: remove that `#` and it is part of the file.
+Lines with `#` that stand next to each other go together, and an indented one needs the `#` line it
+stands under.
+
+```yaml
+  ## "serves" holds the words packages ask for: keep those that are true.
+  #serves: [public, internal]
+```
+
 Finish the draft by hand:
 
-1. Read its comments: what was guessed, what could not be read, what was left out.
-2. Add the aliases your packages name under a class's `serves`. The package of this page asks for
-   `public`, and no class serves it until you say so ([classes and aliases](#2-classes-and-aliases)).
-3. State NetworkPolicies, one way or the other ([traffic rules](#4-traffic-rules-and-served-apis)).
-4. State the facts you know ([facts](#5-facts)).
+1. Read its `##` lines: what was guessed, what could not be read, what was left out.
+2. Switch on `serves` for the words your packages ask for, and remove the words that are not true.
+   The package of this page asks for `public`, and no class serves it until you say so
+   ([classes and aliases](#2-classes-and-aliases)).
+3. Switch on one of the two NetworkPolicy lines ([traffic rules](#4-traffic-rules-and-served-apis)).
+4. Switch on `trafficFrom` where it is right. Without it a route adds no NetworkPolicy rule for its
+   traffic.
+5. State the facts you know ([facts](#5-facts)). A value marked as an example is not true until you
+   have written yours.
 
 Your login has to list the kinds the draft is written from. A cluster administrator can. For another
 user or a service account, bind this `ClusterRole` with a `ClusterRoleBinding`; the built-in `view`
@@ -375,7 +389,7 @@ rules:
   - {apiGroups: [""], resources: [nodes], verbs: [list]}
   - {apiGroups: [apps], resources: [deployments], verbs: [list]}
   - {apiGroups: [storage.k8s.io], resources: [storageclasses], verbs: [list]}
-  - {apiGroups: [networking.k8s.io], resources: [ingressclasses], verbs: [list]}
+  - {apiGroups: [networking.k8s.io], resources: [ingressclasses, ingresses], verbs: [list]}
   - {apiGroups: [gateway.networking.k8s.io], resources: [gateways], verbs: [list]}
   - {apiGroups: [cert-manager.io], resources: [clusterissuers], verbs: [list]}
   - {apiGroups: [external-secrets.io], resources: [clustersecretstores], verbs: [list]}

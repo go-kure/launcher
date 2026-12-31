@@ -21,9 +21,9 @@ draft, err := discover.FromCluster(discover.Cluster{
     Unread:        []discover.Unread{{Group: "gateway.networking.k8s.io", Resource: "gateways", Reason: "forbidden"}},
 })
 
-draft.Profile          // the oam.ClusterProfile
+draft.Profile          // the oam.ClusterProfile: what the draft states
 draft.Notes            // what was guessed, not read or left out and needs a check
-text, err := draft.YAML() // the platform file, with the notes as comments
+text, err := draft.YAML() // the platform file, with the notes and the suggestions as comments
 ```
 
 ## What goes in
@@ -41,16 +41,23 @@ text, err := draft.YAML() // the platform file, with the notes as comments
 
 The draft is a valid platform file, and the same input in any order gives the same bytes.
 
+It is finished by removing `#` characters. A comment line is `##` and an explanation, or `#`
+directly before YAML: a **suggestion**, part of the file without that `#`. Suggestions on adjacent
+lines go together, and an indented one needs the `#` line it stands under. The draft stays a valid
+platform file with any one suggestion switched on, and with all that do not exclude each other.
+What is certain is stated; a guess, and what only a person knows, is suggested.
+
 | From | In the draft |
 |---|---|
 | The server version | `kubernetesVersion`, major and minor |
 | API discovery | `apis`: one `group/version/Kind` entry for each served API outside Kubernetes' own groups that no class covers; a subresource is not one |
 | StorageClass, IngressClass, VolumeSnapshotClass | One class each; `default: true` where exactly one is annotated as the default (for a StorageClass, the beta annotation counts too). An IngressClass of ingress-nginx gets `controller: ingress-nginx` |
-| Gateway with an HTTP or HTTPS listener | One class: its namespace, `tls: gateway`, the listeners' host names (`"*"` for a listener with none), `trafficFrom` its namespace |
+| IngressClass, and the Ingresses | Suggested: `hostnames` from the hosts of the Ingresses of the class (the wildcard of each parent domain; `preferred` the one with the most hosts), or an example where no Ingress names a host; `trafficFrom` the namespace `ingress-nginx`; `controller: ingress-nginx` where the controller's name only starts like it |
+| Gateway with an HTTP or HTTPS listener | One class: its namespace, `tls: gateway`, the listeners' host names (`"*"` for a listener with none). Suggested: `trafficFrom` its namespace |
 | ClusterIssuer | One class, or none where the solvers' selectors admit no name; `zones` where every ACME solver names its domains; `default: true` where it is the only issuer that gets a class, and a note names one that gets none. A `dnsNames` entry counts only inside the solver's `dnsZones`, where it has them, and is written as a zone, which also holds the names below it: the note on `zones` lists them. A note names the `matchLabels` each solver asks of a Certificate, and an ACME issuer with no solver |
 | ClusterSecretStore | One class; `default: true` where it is the only one |
 | Deployment of Stakater Reloader | A note only: a platform file has no `reloader` section yet |
-| Node region labels, Gateway host names | `facts.region` and `facts.baseDomain`, as suggestions |
+| Node region labels, Gateway host names | Suggested: `facts.region` and `facts.baseDomain` |
 
 Host names and zones are written in lower case, which names the same host. One that a platform file
 does not take (an IP address as a listener's host name, a zone with `*`) is left out and noted, and a
@@ -58,11 +65,20 @@ Gateway or ClusterIssuer that had some and keeps none gets no class: a class wit
 name. The note names what was left out, since it is read from a cluster's object and not from a file
 you wrote.
 
-Beside each class whose type has aliases, a comment lists them. The well-known facts that the draft
-does not set are comments under `facts`, or at the end of the file where it sets none. These two are
-hints of the YAML text, not notes. `go.yaml.in/yaml/v3` writes the file.
+Also suggested, in the YAML text only and not as notes:
+
+- `serves`, the words of the class's type. For a ClusterIssuer: `public` for Let's Encrypt's
+  production directory, `internal` for a `selfSigned` or `ca` issuer, none for Let's Encrypt's
+  staging directory, else `internal` as an example.
+- `default: true` on each class of a type that has none stated; one is switched on. An IngressClass
+  and a Gateway count as one type.
+- Every well-known fact, with the value found or an example, and `policy.allowHostNetwork`.
+
+`zones` are suggested instead of stated where a name had to be left out of an issuer's list: the
+list would refuse hosts the issuer serves. `go.yaml.in/yaml/v3` writes the file.
 
 A draft never states `networkPolicies` or `metrics`: the cluster does not show whether
-NetworkPolicies are enforced. The comment at the top of the draft gives the two statements to
-choose from, and a build that writes a NetworkPolicy fails until one is there. A draft states no
-`spec.policy` either, so host access is off until a person allows it; the same comment says so.
+NetworkPolicies are enforced. It suggests the two statements to choose from, and a build that
+writes a NetworkPolicy fails until one is there. A draft states no `spec.policy` either, so host
+access is off until a person allows it. It states no `trafficFrom`: a route built against an
+unedited draft adds no NetworkPolicy rule for its traffic.
