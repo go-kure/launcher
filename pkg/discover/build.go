@@ -178,7 +178,7 @@ func (d *Draft) ingressClass(o object, f *found) error {
 	if c.Controller == "" && strings.HasPrefix(ic.Spec.Controller, ingressNginxController) {
 		d.propose(c).controller = true
 		d.note(NoteGuess, classField(i, "controller"), o.name,
-			"controller may be ingress-nginx under a value of its own: check it")
+			"the class's controller value only starts like this program's: check it")
 	}
 	if ic.Annotations[networkingv1.AnnotationIsDefaultIngressClass] == "true" {
 		f.marked[o.kind] = append(f.marked[o.kind], i)
@@ -230,8 +230,7 @@ func (d *Draft) gateway(o object) error {
 	i := d.class(c)
 	d.propose(c).trafficFrom = []oam.ClusterTrafficSource{{Namespace: o.namespace}}
 	d.note(NoteGuess, classField(i, "trafficFrom"), o.ref(),
-		"trafficFrom is not stated: the Gateway's namespace, "+o.namespace+
-			", is suggested. Check it, the program that forwards the traffic may run elsewhere")
+		"the Gateway's own namespace: check it, the program that forwards the traffic may run elsewhere")
 	if a := gw.Spec.AllowedListeners; a != nil && a.Namespaces != nil && a.Namespaces.From != nil {
 		admits := map[gwv1.FromNamespaces]string{
 			gwv1.NamespacesFromAll:      "admits other namespaces",
@@ -303,8 +302,8 @@ func (d *Draft) clusterIssuer(o object, f *found) error {
 				"and these dnsNames entries are one name only: " + strings.Join(exact, ", ")
 		}
 		if leftOut {
-			text += ". A name the platform file does not take is missing, so they are not stated: " +
-				strings.Join(limits, ", ") + " suggested. Without them the class takes every name"
+			text += ". A name the platform file does not take is missing, so they are only suggested. " +
+				"Without them the class takes every name"
 		}
 		d.note(NoteGuess, classField(i, "zones"), o.name, text+": check them")
 	}
@@ -450,7 +449,7 @@ func (d *Draft) facts(regions map[string]bool) error {
 			return err
 		}
 		d.region = names[0]
-		d.note(NoteGuess, "spec.facts.region", "", "region "+names[0]+" is the nodes' "+corev1.LabelTopologyRegion+" label: check it")
+		d.note(NoteGuess, "spec.facts.region", "", "the nodes' "+corev1.LabelTopologyRegion+" label: check it")
 	default:
 		if err := checkText("a region label", names...); err != nil {
 			return err
@@ -463,7 +462,7 @@ func (d *Draft) facts(regions map[string]bool) error {
 			d.note(NoteSkipped, "spec.facts.baseDomain", "", fmt.Sprintf("facts.baseDomain %q is left out, a platform file does not take it: %v", domain, err))
 		} else {
 			d.baseDomain = domain
-			d.note(NoteGuess, "spec.facts.baseDomain", "", "baseDomain "+domain+` is the longest suffix shared by the host names of the Gateways' HTTP and HTTPS listeners, a leading "*." dropped; a listener for any host is not counted: check it`)
+			d.note(NoteGuess, "spec.facts.baseDomain", "", "the longest suffix the Gateways' HTTP and HTTPS host names share: check it")
 		}
 	}
 	return nil

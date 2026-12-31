@@ -231,7 +231,7 @@ func TestFromCluster_FullCluster(t *testing.T) {
 	}
 	for _, note := range d.Notes {
 		for _, line := range strings.Split(note.Text, "\n") {
-			if !strings.Contains(text, line) {
+			if !strings.Contains(unwrap(text), line) {
 				t.Errorf("the text lacks the note line %q:\n%s", line, text)
 			}
 		}
@@ -364,7 +364,7 @@ spec:
 		{string(discover.NoteGuess), "authorized", "no solver: it serves only names authorized beforehand"},
 		{string(discover.NoteGuess), "labelled", "which zones do not show: env=prod; team=a, use=dns"},
 		{string(discover.NoteSkipped), "left-out", "which zones do not show: team=b"},
-		{string(discover.NoteGuess), "spec.policy", "host access is off", "spec.policy.allowHostNetwork: true"},
+		{string(discover.NoteGuess), "spec.policy", "Host access is off", "allowHostPathVolumes"},
 		{string(discover.NoteSkipped), "served only as v1beta1", "its objects are not read"},
 	} {
 		if !noteHas(d.Notes, discover.NoteKind(want[0]), want[1:]...) {
@@ -374,7 +374,7 @@ spec:
 	if noteHas(d.Notes, discover.NoteGuess, "self", "no solver") {
 		t.Errorf("an issuer that is not ACME has no solver to miss: %#v", d.Notes)
 	}
-	if !strings.Contains(text, "host access is off") {
+	if !strings.Contains(unwrap(text), "Host access is off") {
 		t.Errorf("the draft:\n%s", text)
 	}
 }
@@ -480,7 +480,7 @@ metadata: {name: new, annotations: {storageclass.kubernetes.io/is-default-class:
 		}
 	}
 	// The note about the two stands at the classes, not at the top.
-	if !noteHas(d.Notes, discover.NoteGuess, "StorageClass", "default") || !strings.Contains(text, "new, old): no default is written, state one\n  classes:\n") {
+	if !noteHas(d.Notes, discover.NoteGuess, "StorageClass", "default") || !strings.Contains(unwrap(text), "new, old): no default is written, state one\n  classes:\n") {
 		t.Errorf("notes = %#v\n%s", d.Notes, text)
 	}
 }
@@ -570,7 +570,7 @@ spec: {acme: {solvers: [{selector: {dnsZones: ["example.com.", "Example.com", "b
 		t.Errorf("classes = %#v, want %#v", got, want)
 	}
 	for _, line := range []string{"Without them the class takes every name", "#zones: [example.com]", "#baseDomain: example.com"} {
-		if !strings.Contains(text, line) {
+		if !strings.Contains(unwrap(text), line) {
 			t.Errorf("the draft lacks %q:\n%s", line, text)
 		}
 	}

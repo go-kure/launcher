@@ -360,7 +360,7 @@ Lines with `#` that stand next to each other go together, and an indented one ne
 stands under.
 
 ```yaml
-  ## "serves" holds the words packages ask for: keep those that are true.
+  ## Keep the words that are true; one class of a type for each word.
   #serves: [public, internal]
 ```
 
@@ -372,7 +372,8 @@ Finish the draft by hand:
    ([classes and aliases](#2-classes-and-aliases)).
 3. Switch on one of the two NetworkPolicy lines ([traffic rules](#4-traffic-rules-and-served-apis)).
 4. Switch on `trafficFrom` where it is right. Without it a route adds no NetworkPolicy rule for its
-   traffic.
+   traffic. Switch on `metrics` and write where your metrics collector runs: without it a build of a
+   component with monitoring and a NetworkPolicy stops.
 5. State the facts you know ([facts](#5-facts)). A value marked as an example is not true until you
    have written yours.
 

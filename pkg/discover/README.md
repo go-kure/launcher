@@ -53,7 +53,7 @@ What is certain is stated; a guess, and what only a person knows, is suggested.
 | API discovery | `apis`: one `group/version/Kind` entry for each served API outside Kubernetes' own groups that no class covers; a subresource is not one |
 | StorageClass, IngressClass, VolumeSnapshotClass | One class each; `default: true` where exactly one is annotated as the default (for a StorageClass, the beta annotation counts too). An IngressClass of ingress-nginx gets `controller: ingress-nginx` |
 | IngressClass, and the Ingresses | Suggested: `hostnames` from the hosts of the Ingresses of the class (the wildcard of each parent domain; `preferred` the one with the most hosts), or an example where no Ingress names a host; `trafficFrom` the namespace `ingress-nginx`; `controller: ingress-nginx` where the controller's name only starts like it |
-| Gateway with an HTTP or HTTPS listener | One class: its namespace, `tls: gateway`, the listeners' host names (`"*"` for a listener with none). Suggested: `trafficFrom` its namespace |
+| Gateway with an HTTP or HTTPS listener | One class: its namespace, `tls: gateway`, the listeners' host names (`"*"` for a listener with none). Suggested: `trafficFrom` its namespace; where it has several wildcards, `preferred`, the one most Ingress hosts lie under, else the first |
 | ClusterIssuer | One class, or none where the solvers' selectors admit no name; `zones` where every ACME solver names its domains; `default: true` where it is the only issuer that gets a class, and a note names one that gets none. A `dnsNames` entry counts only inside the solver's `dnsZones`, where it has them, and is written as a zone, which also holds the names below it: the note on `zones` lists them. A note names the `matchLabels` each solver asks of a Certificate, and an ACME issuer with no solver |
 | ClusterSecretStore | One class; `default: true` where it is the only one |
 | Deployment of Stakater Reloader | A note only: a platform file has no `reloader` section yet |
@@ -73,6 +73,10 @@ Also suggested, in the YAML text only and not as notes:
 - `default: true` on each class of a type that has none stated; one is switched on. An IngressClass
   and a Gateway count as one type.
 - Every well-known fact, with the value found or an example, and `policy.allowHostNetwork`.
+- `metrics`, with the namespace `monitoring` as an example. A build of a component with monitoring
+  and a NetworkPolicy stops without `metrics`.
+
+An explanation is wrapped at 100 characters.
 
 `zones` are suggested instead of stated where a name had to be left out of an issuer's list: the
 list would refuse hosts the issuer serves. `go.yaml.in/yaml/v3` writes the file.
