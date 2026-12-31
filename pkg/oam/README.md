@@ -813,6 +813,13 @@ reads: how to repair it and a list to choose from, such as the hosts a class acc
 with what each serves, or the API to add to the profile. A `TransformError` of a property check also
 names its `Component` and `Trait`. The error's text is the same with and without it.
 
+`OpenProfilePoints(data)` reads a platform file and returns what a build would miss in it, the list
+`kurel profile check` prints (go-kure/launcher#2299): what the file leaves incomplete, and what it
+does not offer at all (`ProfileOpenPoint.NotOffered`), each with the line, what a build does without
+it, and the places that can take it (`Fixes`, with the line of a `#` suggestion where the file has
+one). It refuses what `ParseClusterProfile` refuses and nothing else.
+`ProfileFieldLine(data, "spec.classes[1].serves")` is the line a refusal's field is written on.
+
 A trait handler that cannot work without a class implements `TraitRequiredClass`:
 `RequiredClass(properties)` names the class property it needs from these properties, or `""`. The
 engine then refuses a profile with no class to take, naming the property. `Trait.Warnf` adds a

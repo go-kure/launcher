@@ -205,6 +205,9 @@ LEFT_OUT_PATHS=(
   # What a ClusterProfile lacks for a trait type, for a program that asks (go-kure/launcher#2074):
   # it reads no document, and no build calls it.
   pkg/oam/canfill.go
+  # What a ClusterProfile leaves open, for `kurel profile check` (go-kure/launcher#2299): it reads a file
+  # that ParseClusterProfile took, and refuses nothing.
+  pkg/oam/profile_open.go
   # A caller's context that stops a transform (go-kure/launcher#1559): what it returns says the
   # caller stopped, never that the document is wrong.
   pkg/oam/cancel.go

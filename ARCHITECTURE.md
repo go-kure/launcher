@@ -19,7 +19,7 @@ Every directory under `pkg/` and `cmd/` that holds Go source has one row. A test
 | Path | What it owns | Must not | More |
 |---|---|---|---|
 | `cmd/kurel` | The `main` of the `kurel` binary. It calls `Execute()` and nothing else. | Hold logic. | [README](cmd/kurel/README.md) |
-| `pkg/cmd/kurel` | The command tree (`build`, `describe`, `images`, `init`, `profile discover`, `validate`, `completion`, `version`) and what a build needs around it: flags, the files the operator names, where the YAML goes, what stderr says. It calls `pkg/kurel` to load and build a package. | Hold the build itself, or register a built-in handler (that is `pkg/kurel`). | [README](pkg/cmd/kurel/README.md) |
+| `pkg/cmd/kurel` | The command tree (`build`, `describe`, `images`, `init`, `profile check`, `profile discover`, `validate`, `completion`, `version`) and what a build needs around it: flags, the files the operator names, where the YAML goes, what stderr says. It calls `pkg/kurel` to load and build a package. | Hold the build itself, or register a built-in handler (that is `pkg/kurel`). | [README](pkg/cmd/kurel/README.md) |
 | `pkg/cmd/shared` | Cobra building blocks for the CLI (completion, version). | Be used as a standalone API. | [README](pkg/cmd/shared/README.md) |
 | `pkg/discover` | A draft platform file (a `ClusterProfile`) from what was read from a cluster: the list of kinds to fetch (`Resources`), and `FromCluster`, which turns them into the draft and the notes a person has to check. `kurel profile discover` calls it. | Hold a Kubernetes client or read a cluster; read a Secret. | [README](pkg/discover/README.md) |
 | `pkg/discover/cluster` | `Read`: the server's version, API discovery and the objects of those kinds, from a running cluster, for `pkg/discover`. | Send anything but a `GET`; ask for a Secret. | [README](pkg/discover/cluster/README.md) |
@@ -114,7 +114,7 @@ runs the same build once and prints its report and the names of its objects inst
   `pkg/manifest`, `pkg/stack/layout` and `pkg/stack/helm`; `pkg/patch` also imports `pkg/logger`. The bridge type is `stack.ApplicationConfig`,
   which `ComponentHandler.ToApplicationConfig` returns (`pkg/oam/handler.go`). `Transform` returns a
   `*stack.Cluster` (`pkg/oam/transform.go`).
-- **The command line.** `kurel build`, `describe`, `images`, `init`, `profile discover` and `validate` and their flags
+- **The command line.** `kurel build`, `describe`, `images`, `init`, `profile check`, `profile discover` and `validate` and their flags
   (`pkg/cmd/kurel`); `completion` and `version`. There are no global flags and no config file.
 - **Documents.** All use `apiVersion: launcher.gokure.dev/v1alpha1`. `Package` (`pkg/kurel/package.go`, read by
   `kurel.Load`), with `Model` (`pkg/oam/model`), `Trait` and `ComponentDefinition` (`pkg/oam/definition`)

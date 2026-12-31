@@ -1,6 +1,7 @@
 ## A draft platform file, written from what a cluster showed. Check what it states.
 ## "##" is explanation. A line with a single "#" is a suggestion: remove that "#" to switch it on.
 ## Adjacent "#" lines go together, and an indented one needs the "#" line it stands under.
+## "kurel profile check <file>" prints what is still open.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: ClusterProfile
 metadata:

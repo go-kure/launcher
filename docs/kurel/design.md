@@ -1705,6 +1705,13 @@ indented one needs the `#` line it stands under. The draft as written is a valid
 so is the draft with any one suggestion switched on, or with all that do not exclude each other.
 What the cluster shows for certain is stated; a guess, and what only a person knows, is suggested.
 
+`kurel profile check <file>` says what such a file, or one written by hand, still leaves open. It
+reads the file only. An **open point** is something the file has and leaves incomplete, so that
+a build of some package misses it on any cluster; what the file does not have at all is listed apart,
+since that is right for a cluster without it. It judges nothing else and refuses nothing a build
+accepts: a field with an absence that changes no build, or one only a person can judge, has no entry.
+Where the file holds a `#` suggestion for an entry, the entry names its line.
+
 | It reads | It writes |
 |---|---|
 | The server version | `kubernetesVersion` |
@@ -2798,6 +2805,7 @@ switched off (§6.4).
 | `kurel pack <dir>` (later, §12.3) | A package directory | The packed file, to `-o <file>` or stdout (§3.9) |
 | `kurel unpack <file>` (later, §12.3) | A packed file | The directory `-o <dir>`; refuses a directory that is not empty (§3.9) |
 | `kurel explain <kind>` | Nothing, or `--package <dir>` | The schema of a kind, or of a package's `Schema` |
+| `kurel profile check <file>` | A platform file (§5.5) | What it leaves open, to stdout; `-o yaml` gives each entry with its line and the places that can take it. Exit 0 with no open point, 2 with open points, 1 for a file that is refused. |
 | `kurel profile discover` | A cluster, read-only (§5.5) | A draft platform file to stdout |
 | `kurel init <dir> --name <package name>` | Nothing | The smallest package of §3.2 (one `image` input and one `webservice` component), a `values.yaml` with that image, and one example with an empty profile. Nothing else. The directory is made where there is none, and holds nothing but hidden entries; no file is written over. |
 
@@ -3049,6 +3057,7 @@ normal package uses a subset.
 | `describe` with values and a profile | **first** | reuses the build report: the same pipeline, nothing written; a user asks "what will this install do" before building | 10, 11 |
 | `kurel explain` | later | it prints a schema the author wrote or the reference pages hold | 10 |
 | `kurel profile discover` | built | removes the platform owner's work, not the author's; a person finishes the draft | 5.5, 10 |
+| `kurel profile check` | built | tells the platform owner what is left to finish, before a package's build does | 5.5, 10 |
 | Library: `Load`, `Expand`, `Build`, the report, the conformance suite | **first** | a platform service builds through it | 11 |
 | Library: `Describe`, consumed by `kurel describe` | **first** | one implementation: the command and a service give the same answers | 11 |
 | Library: the JSON Schema conversion with its `x-launcher-*` keys, and the fill check | **first** | a consumer publishes launcher's schemas without copying them field by field | 11 |
