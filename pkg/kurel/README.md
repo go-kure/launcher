@@ -386,7 +386,8 @@ left out:
 
 - a refused property, or the whole entry where a component refuses itself or repeats a name, is taken out of
   a copy of the package, which is expanded again; that component is not built, and an entry that reads it
-  is not judged;
+  is not judged. Where a trait of that component reads a component, the whole entry is taken out;
+- one check that refuses several things at once is one refusal of the list, in the order of that check;
 - a refused trait or component is not built again, and neither is a dependency rule that names it;
 - a later refusal of the build that names a refused component is left out, as is one of a component whose
   properties name it;
