@@ -34,6 +34,9 @@ func TestAuthoredDocuments_RefuseBinaryThatIsNotBase64(t *testing.T) {
 			"spec.components[0].properties.stringData: ", 11},
 		{"an anchored value read twice", application("        stringData:\n          a: &v !!binary pa55word$\n          b: *v\n"),
 			"spec.components[0].properties.stringData.a: ", 11},
+		// 01 and 1 are one key to the first decode and two texts to the second, which reads the value.
+		{"a value only the second decode reads", application("        stringData:\n          <<: {01: !!binary pa55word$}\n          1: ok\n"),
+			"spec.components[0].properties.stringData.<<.01: ", 11},
 		{"a platform value", platform("facts:\n  region: !!binary pa55word$"), "spec.facts.region: ", 0},
 		{"a platform key", platform("facts:\n  !!binary pa55word$: eu"), "spec.facts: ", 0},
 	} {
@@ -56,6 +59,18 @@ func TestAuthoredDocuments_RefuseBinaryThatIsNotBase64(t *testing.T) {
 				t.Errorf("line = %d, want %d", located.Line(), tc.line)
 			}
 		})
+	}
+}
+
+// Only the library's own error is given a place: an unknown field that holds its
+// words keeps its refusal.
+func TestDecodeAuthored_KeepsErrorThatQuotesTheBinaryError(t *testing.T) {
+	var v struct {
+		A string `yaml:"a"`
+	}
+	err := oam.DecodeAuthored([]byte("\"!!binary value contains invalid base64 data\": !!binary pa55word$\n"), &v)
+	if err == nil || !strings.Contains(err.Error(), "not found in type") || strings.Contains(err.Error(), notBase64Refusal) {
+		t.Errorf("error = %v, want the unknown field refused", err)
 	}
 }
 

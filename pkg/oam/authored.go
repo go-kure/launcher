@@ -322,14 +322,10 @@ func (d *AuthoredDecoder) decode(v any) error {
 	// read whatever the node decode says, so that both stay at one document
 	err := d.strict.Decode(v)
 	if err != nil {
-		// yaml.v3 names no line for a !!binary value that is not base64. It is looked for only now:
-		// the decode skips some values, such as one a merge brings in for a key written beside it.
-		if nodeErr == nil && strings.Contains(err.Error(), "!!binary value contains invalid base64 data") {
-			if refused := refuseBadBinary(&doc); refused != nil {
-				return refused
-			}
+		if nodeErr == nil {
+			err = placeBadBinary(&doc, err)
 		}
-		return err // as it is: the callers read io.EOF and the YAML errors
+		return err // else as it is: the callers read io.EOF and the YAML errors
 	}
 	if nodeErr != nil {
 		return errors.Wrap(nodeErr, "reading the document")
@@ -458,7 +454,22 @@ func decodeAuthoredNode(doc *yaml.Node, v any) error {
 		return err
 	}
 	reflect.ValueOf(v).Elem().SetZero()
-	return doc.Decode(v) // a YAML error, as from the first decode
+	// a YAML error, as from the first decode
+	return placeBadBinary(doc, doc.Decode(v))
+}
+
+// placeBadBinary returns err, an error of decoding doc, or, where err is yaml.v3's for a !!binary
+// value that is not base64, the refusal with that value's place: the library names no line. The
+// place is looked for only after a failed decode, because a decode skips some values, such as one a
+// merge brings in for a key written beside it.
+func placeBadBinary(doc *yaml.Node, err error) error {
+	// the whole text: another error can quote it, as for an unknown field of that name
+	if err != nil && err.Error() == "yaml: !!binary value contains invalid base64 data" {
+		if refused := refuseBadBinary(doc); refused != nil {
+			return refused
+		}
+	}
+	return err
 }
 
 // DecodeAuthored decodes the one document of data as an AuthoredDecoder does, and refuses a second
