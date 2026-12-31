@@ -90,24 +90,24 @@ const (
 
 	noWildcard = `line 10, IngressClass web
   - no wildcard in hostnames: a package cannot make its own host name here.
-    Add to the class, with your own domain:
+    Set in the class, with your own domain:
       hostnames: ['*.apps.example.com']
 `
 	noTrafficFrom = `line 10, IngressClass web
-  - no trafficFrom: a build writes no NetworkPolicy rule that lets the router in, so the application cannot be reached where another rule closes its pods.
-    Add to the class, with the namespace and labels of your router (for Cilium's own router: ciliumEntity: ingress):
+  - no trafficFrom: a route through this class gets no NetworkPolicy rule that lets the router in, so it cannot be reached where another rule closes its pods.
+    Set in the class, with the namespace and labels of your router (for Cilium's own router: ciliumEntity: ingress, and cilium.io/v2/CiliumNetworkPolicy under apis):
       trafficFrom: [{namespace: router-example, podSelector: {matchLabels: {app: router-example}}}]
 `
 	noStatement = `line 4, NetworkPolicy
-  - the file does not say whether the cluster enforces it: a build that writes a NetworkPolicy stops, for example for a route through a class that states trafficFrom.
+  - the file does not say whether the cluster enforces it: a build that writes a NetworkPolicy stops, for example for a route to a backend through a class whose trafficFrom names a namespace.
     Add to apis, if the cluster enforces NetworkPolicies:
       - networking.k8s.io/v1/NetworkPolicy
-    and if it does not, add under spec:
+    and if it does not, set under spec:
       networkPolicies: unenforced
 `
 	noStatementNoAPIs = `line 4, NetworkPolicy
-  - the file does not say whether the cluster enforces it: a build that writes a NetworkPolicy stops, for example for a route through a class that states trafficFrom.
-    Add under spec, if the cluster enforces NetworkPolicies:
+  - the file does not say whether the cluster enforces it: a build that writes a NetworkPolicy stops, for example for a route to a backend through a class whose trafficFrom names a namespace.
+    Set under spec, if the cluster enforces NetworkPolicies:
       apis: [networking.k8s.io/v1/NetworkPolicy]
     and if it does not:
       networkPolicies: unenforced
@@ -138,7 +138,7 @@ func TestProfileCheck(t *testing.T) {
 			name: "two wildcards", text: []string{hosts, "hostnames: ['*.a.example.com', '*.b.example.com']"},
 			want: oneOpenPoint + `line 10, IngressClass web
   - several wildcards in hostnames and no preferred: a package cannot make its own host name here.
-    Add to the class the one that packages get:
+    Set in the class the one that packages get:
       preferred: '*.a.example.com'
 `, status: 2,
 		},
@@ -155,7 +155,7 @@ func TestProfileCheck(t *testing.T) {
 			name: "no class serves a word", text: []string{"serves: [public, internal], hostnames", "hostnames"},
 			want: oneOpenPoint + `line 10, IngressClass web
   - serves no word: a route that asks for "public" or "internal" cannot use it.
-    Add to the class the words that are true:
+    Set in the class the words that are true:
       serves: [public, internal]
 `, status: 2,
 		},
@@ -164,10 +164,10 @@ func TestProfileCheck(t *testing.T) {
 			text: []string{"default: true, serves: [public, internal], hostnames", "hostnames"},
 			want: "platform.yaml: 2 open points in 1 place\n\n" + `line 10, IngressClass web
   - serves no word: a route that asks for "public" or "internal" cannot use it.
-    Add to the class the words that are true, or remove the class if no package uses it:
+    Set in the class the words that are true, or remove the class if no package uses it:
       serves: [public, internal]
   - no default class: a package with a route that names no class does not build.
-    Add to the class:
+    Set in the class:
       default: true
 `,
 		},
@@ -175,7 +175,7 @@ func TestProfileCheck(t *testing.T) {
 			name: "a default issuer serves no word", text: []string{"default: true, serves: [public, internal]}", "default: true}"},
 			want: oneOpenPoint + `line 11, ClusterIssuer ca
   - serves no word: a certificate that asks for "public" cannot name it.
-    Add to the class the words that are true:
+    Set in the class the words that are true:
       serves: [public, internal]
 `, status: 2,
 		},
@@ -184,10 +184,10 @@ func TestProfileCheck(t *testing.T) {
 			text: []string{caLine, "    - {name: ca, type: cert-manager.io/v1/ClusterIssuer}\n"},
 			want: "platform.yaml: 2 open points in 1 place\n\n" + `line 11, ClusterIssuer ca
   - serves no word: a certificate that asks for "public" or "internal" cannot name it.
-    Add to the class the words that are true, or remove the class if no package uses it:
+    Set in the class the words that are true, or remove the class if no package uses it:
       serves: [public, internal]
   - no default class: a certificate that names no class does not build.
-    Add to the class:
+    Set in the class:
       default: true
 `,
 		},
@@ -232,7 +232,7 @@ func TestProfileCheck(t *testing.T) {
 `},
 			want: oneOpenPoint + `line 10, IngressClass web
   - no wildcard in hostnames: a package cannot make its own host name here.
-    Add to the class, with your own domain:
+    Set in the class, with your own domain:
       hostnames: ['*.apps.example.com']
 `,
 		},
@@ -240,7 +240,7 @@ func TestProfileCheck(t *testing.T) {
 			name: "no default route class", text: []string{"default: true, serves: [public", "serves: [public"},
 			want: oneOpenPoint + `line 10, IngressClass web
   - no default class: a package with a route that names no class does not build.
-    Add to the class:
+    Set in the class:
       default: true
 `, status: 2,
 		},
@@ -248,7 +248,7 @@ func TestProfileCheck(t *testing.T) {
 			name: "no default issuer", text: []string{caLine, strings.Replace(caLine, "default: true, ", "", 1)},
 			want: oneOpenPoint + `line 11, ClusterIssuer ca
   - no default class: a certificate that names no class does not build.
-    Add to the class:
+    Set in the class:
       default: true
 `, status: 2,
 		},
@@ -257,7 +257,7 @@ func TestProfileCheck(t *testing.T) {
 			text: []string{vaultLine, "    - {name: vault, type: external-secrets.io/v1/ClusterSecretStore}\n    - {name: other, type: external-secrets.io/v1/ClusterSecretStore}\n"},
 			want: oneOpenPoint + `line 12, ClusterSecretStore
   - no default class: a package that uses a secret store and names none does not build.
-    Add to one of the classes:
+    Set in one of the classes:
       default: true
 `, status: 2,
 		},
@@ -265,7 +265,7 @@ func TestProfileCheck(t *testing.T) {
 			name: "no default snapshot class", text: []string{"VolumeSnapshotClass, default: true", "VolumeSnapshotClass"},
 			want: oneOpenPoint + `line 13, VolumeSnapshotClass snap
   - no default class: a package with a volume backup that names no snapshot class does not build.
-    Add to the class:
+    Set in the class:
       default: true
 `, status: 2,
 		},
@@ -296,12 +296,12 @@ func TestProfileCheck(t *testing.T) {
 		{
 			name: "no shared storage", text: []string{"bulk, shared]", "bulk]"},
 			want: noOpenPoints + notInFile +
-				"  no class serves \"shared\": a package with a volume for several pods does not build.\n",
+				"  no class serves \"shared\": a package that asks for a volume of class \"shared\" does not build.\n",
 		},
 		{
 			name: "no issuer", text: []string{caLine, ""},
 			want: noOpenPoints + notInFile +
-				"  no ClusterIssuer: an Ingress serves plain HTTP, and a package that asks for a certificate does not build.\n",
+				"  no ClusterIssuer: no Ingress gets a certificate by itself, and a package that asks for a certificate does not build.\n",
 		},
 		{
 			name: "no public issuer", text: []string{"default: true, serves: [public, internal]}", "default: true, serves: [internal]}"},
@@ -316,12 +316,12 @@ func TestProfileCheck(t *testing.T) {
 		{
 			name: "no metrics, NetworkPolicies enforced", text: []string{metricsLine, ""},
 			want: noOpenPoints + notInFile +
-				"  no metrics: a package with monitoring and a NetworkPolicy does not build.\n",
+				"  no metrics: a package does not build where a NetworkPolicy closes the pods it monitors.\n",
 		},
 		{
 			name: "no metrics, NetworkPolicies not stated", text: []string{metricsLine, "", apisLine, ""},
 			want: oneOpenPoint + noStatementNoAPIs + notInFile +
-				"  no metrics: a package with monitoring and a NetworkPolicy does not build where NetworkPolicies are enforced.\n",
+				"  no metrics: a package does not build where a NetworkPolicy closes the pods it monitors.\n",
 			status: 2,
 		},
 		{
@@ -335,7 +335,7 @@ func TestProfileCheck(t *testing.T) {
 			want: "platform.yaml: 3 open points\n\n" + noWildcard + `
 line 13, VolumeSnapshotClass snap
   - no default class: a package with a volume backup that names no snapshot class does not build.
-    Add to the class:
+    Set in the class:
       default: true
 
 ` + noStatement,
@@ -364,16 +364,16 @@ line 14, IngressClass web
     Remove the "#" on line 16 and keep the words that are true, or remove the class if no package uses it.
   - no wildcard in hostnames: a package cannot make its own host name here.
     Remove the "#" on line 20 if it is right.
-  - no trafficFrom: a build writes no NetworkPolicy rule that lets the router in, so the application cannot be reached where another rule closes its pods.
+  - no trafficFrom: a route through this class gets no NetworkPolicy rule that lets the router in, so it cannot be reached where another rule closes its pods.
     Remove the "#" on line 21 if it is right.
   - no default class: a package with a route that names no class does not build.
     Remove the "#" on line 17 if it is right.
 
 line 4, NetworkPolicy
-  - the file does not say whether the cluster enforces it: a build that writes a NetworkPolicy stops, for example for a route through a class that states trafficFrom.
+  - the file does not say whether the cluster enforces it: a build that writes a NetworkPolicy stops, for example for a route to a backend through a class whose trafficFrom names a namespace.
     Remove the "#" on line 5 if the cluster enforces NetworkPolicies, or on line 11 if it does not.
 ` + notInFile +
-				"  no metrics: a package with monitoring and a NetworkPolicy does not build where NetworkPolicies are enforced. Remove the \"#\" on line 6 if it is right.\n" +
+				"  no metrics: a package does not build where a NetworkPolicy closes the pods it monitors. Remove the \"#\" on line 6 if it is right.\n" +
 				"  no fact clusterName, region, baseDomain, provider: a package that reads one, with no default of its own, does not build. Remove the \"#\" on lines 7, 8 and 10 where they are right.\n",
 		},
 	}

@@ -53,7 +53,7 @@ type ProfileFix struct {
 const (
 	networkPolicyAPIName = "networking.k8s.io/v1/NetworkPolicy"
 
-	trafficFromEffect = "a build writes no NetworkPolicy rule that lets the router in, so the application " +
+	trafficFromEffect = "a route through this class gets no NetworkPolicy rule that lets the router in, so it " +
 		"cannot be reached where another rule closes its pods."
 )
 
@@ -130,7 +130,12 @@ func (o *openFinder) classPoints() {
 			advice := how + drop + ":\n  " + example
 			if s, ok := o.text.classSuggestion(i, key, ""); ok {
 				fix.Line, fix.YAML = s.line, s.yaml
-				advice = fmt.Sprintf("Remove the \"#\" on line %d %s%s.", s.line, rightOrWords(key), drop)
+				rest := rightOrWords(key) + drop
+				words := stringList(s.value)
+				if key == "serves" && c.Type == clusterIssuerKind && c.Default && !slices.Contains(words, "public") {
+					rest += `, with "public" added if the issuer gives public certificates`
+				}
+				advice = fmt.Sprintf("Remove the \"#\" on line %d %s.", s.line, rest)
 			}
 			point(missing, effect, advice, fix)
 		}
@@ -144,26 +149,25 @@ func (o *openFinder) classPoints() {
 					effect = `a certificate that asks for "public" cannot name it.`
 				}
 			}
-			add("serves no word", effect, "Add to the class the words that are true",
+			add("serves no word", effect, "Set in the class the words that are true",
 				"serves", "serves: [public, internal]")
 		}
-		// A build reaches a route class that is the default or serves a word.
-		if c.Type == clusterIssuerKind || !c.Default && len(c.Serves) == 0 && !o.servesPoint[c.Type] {
+		if c.Type == clusterIssuerKind || !c.Default && len(c.Serves) == 0 && !o.selectable(i) {
 			continue
 		}
-		if domains := wildcardDomains(c.Hostnames); c.Preferred == "" && len(domains) != 1 {
+		if domains := wildcardDomains(c.Hostnames); c.Preferred == "" && len(domains) != 1 && o.givesDomain(c) {
 			const (
 				effect  = "a package cannot make its own host name here."
 				none    = "no wildcard in hostnames"
 				several = "several wildcards in hostnames and no preferred"
 				example = "hostnames: ['*.apps.example.com']"
-				how     = "Add to the class, with your own domain"
+				how     = "Set in the class, with your own domain"
 			)
 			suggested, hasSuggestion := o.text.classSuggestion(i, "hostnames", "")
 			offered := wildcardDomains(stringList(suggested.value))
 			switch {
 			case len(domains) > 1:
-				add(several, effect, "Add to the class the one that packages get",
+				add(several, effect, "Set in the class the one that packages get",
 					"preferred", "preferred: '*."+domains[0]+"'")
 			case len(c.Hostnames) > 0:
 				// A second "hostnames" key would refuse the file.
@@ -179,7 +183,7 @@ func (o *openFinder) classPoints() {
 				preferred := ProfileFix{Path: path, YAML: "preferred: '*." + offered[0] + "'"}
 				advice := fmt.Sprintf("Remove the \"#\" on line %d if it is right, and add the one that packages get:\n  %s",
 					suggested.line, preferred.YAML)
-				if s, ok := o.text.classSuggestion(i, "preferred", ""); ok {
+				if s, ok := o.text.classSuggestion(i, "preferred", "", suggested.line); ok {
 					preferred.Line, preferred.YAML = s.line, s.yaml
 					lines := []int{suggested.line, s.line}
 					slices.Sort(lines)
@@ -189,11 +193,39 @@ func (o *openFinder) classPoints() {
 			}
 		}
 		if len(c.TrafficFrom) == 0 && !o.unenforced() {
+			cilium := "ciliumEntity: ingress"
+			if !o.spec.ServesAPI(ciliumNetworkPolicyKind) {
+				cilium += ", and " + ciliumNetworkPolicyKind + " under apis"
+			}
 			add("no trafficFrom", trafficFromEffect,
-				"Add to the class, with the namespace and labels of your router (for Cilium's own router: ciliumEntity: ingress)",
+				"Set in the class, with the namespace and labels of your router (for Cilium's own router: "+cilium+")",
 				"trafficFrom", "trafficFrom: [{namespace: router-example, podSelector: {matchLabels: {app: router-example}}}]")
 		}
 	}
+}
+
+// selectable says whether a point of this file can make class i, which serves
+// no word and is not the default, one that routes use: what it lacks is then
+// told before it is chosen.
+func (o *openFinder) selectable(i int) bool {
+	if o.servesPoint[o.spec.Classes[i].Type] {
+		return true
+	}
+	if _, ok := defaultClass(o.spec.Classes, RouteClassTypes()); !ok {
+		return true
+	}
+	_, ok := o.text.classSuggestion(i, "serves", "")
+	return ok
+}
+
+// givesDomain says whether a build can take a host name from route class c. A
+// word that both route types serve takes the class of the default's type, so the
+// other class never gives one.
+func (o *openFinder) givesDomain(c ClusterClass) bool {
+	return c.Default || len(c.Serves) == 0 || slices.ContainsFunc(c.Serves, func(word string) bool {
+		taken, _, err := resolveClassAlias(o.spec.Classes, RouteClassTypes(), word)
+		return err != nil || taken.Type == c.Type
+	})
 }
 
 // stringList is the strings of a YAML list, and nil for anything else.
@@ -270,9 +302,9 @@ func (o *openFinder) defaultPoints() {
 		case len(lines) > 1:
 			point.Advice = fmt.Sprintf("Remove the \"#\" on one of lines %s.", joined(lines, "and"))
 		case len(listed) == 1:
-			point.Advice = "Add to the class:\n  default: true"
+			point.Advice = "Set in the class:\n  default: true"
 		default:
-			point.Advice = "Add to one of the classes:\n  default: true"
+			point.Advice = "Set in one of the classes:\n  default: true"
 		}
 		o.points = append(o.points, point)
 	}
@@ -285,12 +317,12 @@ func (o *openFinder) networkPolicyPoint() {
 		return
 	}
 	enforced := ProfileFix{Path: "spec", YAML: "apis: [" + networkPolicyAPIName + "]"}
-	how := "Add under spec, if the cluster enforces NetworkPolicies:\n  " + enforced.YAML
+	how := "Set under spec, if the cluster enforces NetworkPolicies:\n  " + enforced.YAML
 	if len(o.spec.APIs) > 0 {
 		enforced = ProfileFix{Path: "spec.apis", YAML: "- " + networkPolicyAPIName}
 		how = "Add to apis, if the cluster enforces NetworkPolicies:\n  " + enforced.YAML
 	}
-	if s, ok := o.text.apiSuggestion(); ok {
+	if s, ok := o.text.apiSuggestion(); ok && o.text.accepts(s.line) {
 		enforced.Line, enforced.YAML = s.line, s.yaml
 		how = fmt.Sprintf("Remove the \"#\" on line %d if the cluster enforces NetworkPolicies", s.line)
 	}
@@ -298,7 +330,7 @@ func (o *openFinder) networkPolicyPoint() {
 	var otherwise string
 	s, suggested := o.text.specSuggestion("networkPolicies")
 	switch {
-	case suggested:
+	case suggested && o.text.accepts(s.line):
 		open.Line, open.YAML = s.line, s.yaml
 		if enforced.Line > 0 {
 			otherwise = fmt.Sprintf(", or on line %d if it does not.", s.line)
@@ -306,18 +338,19 @@ func (o *openFinder) networkPolicyPoint() {
 			otherwise = fmt.Sprintf("\nand if it does not, remove the \"#\" on line %d.", s.line)
 		}
 	case enforced.Line > 0:
-		otherwise = ", and if it does not, add under spec:\n  " + open.YAML
+		otherwise = ", and if it does not, set under spec:\n  " + open.YAML
 	case enforced.Path == "spec.apis":
-		otherwise = "\nand if it does not, add under spec:\n  " + open.YAML
+		otherwise = "\nand if it does not, set under spec:\n  " + open.YAML
 	default:
 		otherwise = "\nand if it does not:\n  " + open.YAML
 	}
 	o.points = append(o.points, ProfileOpenPoint{
 		Subject: "NetworkPolicy", Line: o.text.specLine(),
 		Missing: "the file does not say whether the cluster enforces it",
-		Effect:  "a build that writes a NetworkPolicy stops, for example for a route through a class that states trafficFrom.",
-		Advice:  how + otherwise,
-		Fixes:   []ProfileFix{enforced, open},
+		Effect: "a build that writes a NetworkPolicy stops, for example for a route to a backend through a class " +
+			"whose trafficFrom names a namespace.",
+		Advice: how + otherwise,
+		Fixes:  []ProfileFix{enforced, open},
 	})
 }
 
@@ -385,7 +418,7 @@ func (o *openFinder) storageNotOffered() {
 		return
 	}
 	o.notOffered("storage", `no class serves "shared"`,
-		"a package with a volume for several pods does not build.", o.wordFixes(kinds, "shared"))
+		`a package that asks for a volume of class "shared" does not build.`, o.wordFixes(kinds, "shared"))
 }
 
 func (o *openFinder) issuersNotOffered() {
@@ -394,7 +427,7 @@ func (o *openFinder) issuersNotOffered() {
 	case !o.spec.HasClass(clusterIssuerKind, ""):
 		effect := "a package that asks for a certificate does not build."
 		if o.spec.HasClass(ingressClassKind, "") {
-			effect = "an Ingress serves plain HTTP, and " + effect
+			effect = "no Ingress gets a certificate by itself, and " + effect
 		}
 		o.notOffered("certificate", "no ClusterIssuer", effect, nil)
 	case !o.served(kinds, "public"):
@@ -413,12 +446,9 @@ func (o *openFinder) metricsNotOffered() {
 	if o.spec.Metrics != nil || o.unenforced() {
 		return
 	}
-	effect := "a package with monitoring and a NetworkPolicy does not build."
-	if !o.spec.ServesAPI(networkPolicyAPIName) {
-		effect = strings.TrimSuffix(effect, ".") + " where NetworkPolicies are enforced."
-	}
+	const effect = "a package does not build where a NetworkPolicy closes the pods it monitors."
 	var fixes []ProfileFix
-	if s, ok := o.text.specSuggestion("metrics"); ok {
+	if s, ok := o.text.specSuggestion("metrics"); ok && o.text.accepts(s.line) {
 		fixes = []ProfileFix{{Path: "spec", Line: s.line, YAML: s.yaml}}
 	}
 	o.notOffered("metrics", "no metrics", effect, fixes)
@@ -500,21 +530,42 @@ func newProfileText(data []byte) (*profileText, error) {
 	return t, nil
 }
 
-// mappingEntry returns the key and value nodes of key in a mapping, following an
-// alias, and nil where it is absent.
+// mappingEntry returns the key and value nodes of key in a mapping, following
+// aliases and merge keys, and nil where it is absent.
 func mappingEntry(mapping *yaml.Node, key string) (*yaml.Node, *yaml.Node) {
-	if mapping != nil && mapping.Kind == yaml.MappingNode {
-		for i := 0; i+1 < len(mapping.Content); i += 2 {
-			if mapping.Content[i].Value == key {
-				value := mapping.Content[i+1]
-				if value.Kind == yaml.AliasNode {
-					value = value.Alias
-				}
-				return mapping.Content[i], value
-			}
+	mapping = unaliased(mapping)
+	if mapping == nil || mapping.Kind != yaml.MappingNode {
+		return nil, nil
+	}
+	var merged []*yaml.Node
+	for i := 0; i+1 < len(mapping.Content); i += 2 {
+		name, value := mapping.Content[i], unaliased(mapping.Content[i+1])
+		switch {
+		case name.Value == key:
+			return name, value
+		case name.ShortTag() != "!!merge":
+		case value.Kind == yaml.SequenceNode:
+			merged = append(merged, value.Content...)
+		default:
+			merged = append(merged, value)
+		}
+	}
+	// A key the mapping writes itself wins over a merged one, and an earlier
+	// merged mapping over a later one.
+	for _, from := range merged {
+		if name, value := mappingEntry(from, key); name != nil {
+			return name, value
 		}
 	}
 	return nil, nil
+}
+
+// unaliased is the node an alias stands for, and any other node itself.
+func unaliased(node *yaml.Node) *yaml.Node {
+	if node != nil && node.Kind == yaml.AliasNode {
+		return node.Alias
+	}
+	return node
 }
 
 func (t *profileText) specLine() int {
@@ -598,7 +649,7 @@ func keyColumn(mapping *yaml.Node, fallback int) int {
 
 // classSuggestion is the suggestion of key in class i. With word, the suggested
 // value has to hold it.
-func (t *profileText) classSuggestion(i int, key, word string) (suggestion, bool) {
+func (t *profileText) classSuggestion(i int, key, word string, with ...int) (suggestion, bool) {
 	if i >= len(t.classes) || t.classes[i].Style&yaml.FlowStyle != 0 {
 		return suggestion{}, false
 	}
@@ -611,9 +662,23 @@ func (t *profileText) classSuggestion(i int, key, word string) (suggestion, bool
 		if words, list := s.value.([]any); word != "" && (!list || !slices.Contains(words, any(word))) {
 			continue
 		}
+		if key == "default" && s.value != true || !t.accepts(append(with, s.line)...) {
+			continue
+		}
 		return s, true
 	}
 	return suggestion{}, false
+}
+
+// accepts says whether the file is still one that a build takes with the "#"
+// of each of lines removed.
+func (t *profileText) accepts(lines ...int) bool {
+	text := slices.Clone(t.lines)
+	for _, line := range lines {
+		text[line-1] = strings.Replace(text[line-1], "#", "", 1)
+	}
+	_, err := ParseClusterProfile([]byte(strings.Join(text, "\n")))
+	return err == nil
 }
 
 // specSuggestion is the suggestion of key in spec.
@@ -657,7 +722,7 @@ func (t *profileText) factSuggestion(name string) (suggestion, bool) {
 			return suggestion{}, false
 		}
 		for _, s := range t.among(key.Line, keyColumn(facts, key.Column+1)) {
-			if s.key == name {
+			if s.key == name && t.accepts(s.line) {
 				return s, true
 			}
 		}
@@ -669,6 +734,7 @@ func (t *profileText) factSuggestion(name string) (suggestion, bool) {
 	}
 	// Its keys are the "#" lines below it that stand further in.
 	outer := strings.Index(t.lines[block.line-1], "#")
+	inner := -1
 	for i := block.line; i < len(t.lines); i++ {
 		body := strings.TrimSpace(t.lines[i])
 		if body == "" {
@@ -678,7 +744,15 @@ func (t *profileText) factSuggestion(name string) (suggestion, bool) {
 		if !strings.HasPrefix(body, "#") || at <= outer && !strings.HasPrefix(body, "##") {
 			break
 		}
-		if s, ok := readSuggestion(body, i+1); ok && s.key == name {
+		s, ok := readSuggestion(body, i+1)
+		if !ok {
+			continue
+		}
+		// A line further in than the first belongs to a fact's own block.
+		if inner < 0 {
+			inner = at
+		}
+		if at == inner && s.key == name && t.accepts(block.line, s.line) {
 			return s, true
 		}
 	}

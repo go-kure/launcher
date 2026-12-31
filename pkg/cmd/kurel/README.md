@@ -78,7 +78,8 @@ writes it, the entry names its line. Lines with `##` or `# ` are not read.
 `-o yaml` writes a list of the entries, both kinds: `notOffered`, `subject`, `line`, `missing`,
 `effect`, `advice` and `fixes`, each a `path` to the mapping or list that can take it, the `line` of
 the suggestion where there is one, and the `yaml` that settles it. Several `fixes` are a choice,
-unless `allFixes` says that each is wanted.
+unless `allFixes` says that each is wanted. `notOffered`, `line`, `advice`, `fixes` and `allFixes`
+are left out where there is none.
 
 ## `kurel profile discover`
 
