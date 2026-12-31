@@ -76,8 +76,9 @@ writes it, the entry names its line. Lines with `##` or `# ` are not read.
 | `1` | the file is refused, with the error a build gives, or cannot be read |
 
 `-o yaml` writes a list of the entries, both kinds: `notOffered`, `subject`, `line`, `missing`,
-`effect`, `advice` and `fixes`, each a `path` to the mapping that can take it, the `line` of the
-suggestion where there is one, and the `yaml` that settles it.
+`effect`, `advice` and `fixes`, each a `path` to the mapping or list that can take it, the `line` of
+the suggestion where there is one, and the `yaml` that settles it. Several `fixes` are a choice,
+unless `allFixes` says that each is wanted.
 
 ## `kurel profile discover`
 

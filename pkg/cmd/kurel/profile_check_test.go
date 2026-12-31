@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -127,7 +128,11 @@ func TestProfileCheck(t *testing.T) {
 		},
 		{
 			name: "exact host only", text: []string{"*.apps.example.com", "a.example.com"},
-			want: oneOpenPoint + noWildcard, status: 2,
+			want: oneOpenPoint + `line 10, IngressClass web
+  - no wildcard in hostnames: a package cannot make its own host name here.
+    Add to its hostnames, with your own domain:
+      - '*.apps.example.com'
+`, status: 2,
 		},
 		{
 			name: "two wildcards", text: []string{hosts, "hostnames: ['*.a.example.com', '*.b.example.com']"},
@@ -167,12 +172,69 @@ func TestProfileCheck(t *testing.T) {
 `,
 		},
 		{
-			name: "no issuer serves a word", text: []string{"default: true, serves: [public, internal]}", "default: true}"},
+			name: "a default issuer serves no word", text: []string{"default: true, serves: [public, internal]}", "default: true}"},
 			want: oneOpenPoint + `line 11, ClusterIssuer ca
-  - serves no word: a certificate that asks for "public" or "internal" cannot name it.
+  - serves no word: a certificate that asks for "public" cannot name it.
     Add to the class the words that are true:
       serves: [public, internal]
 `, status: 2,
+		},
+		{
+			name: "an issuer that is not the default serves no word", status: 2,
+			text: []string{caLine, "    - {name: ca, type: cert-manager.io/v1/ClusterIssuer}\n"},
+			want: "platform.yaml: 2 open points in 1 place\n\n" + `line 11, ClusterIssuer ca
+  - serves no word: a certificate that asks for "public" or "internal" cannot name it.
+    Add to the class the words that are true, or remove the class if no package uses it:
+      serves: [public, internal]
+  - no default class: a certificate that names no class does not build.
+    Add to the class:
+      default: true
+`,
+		},
+		{
+			name: "suggested hostnames with several wildcards need a preferred one", status: 2,
+			text: []string{webLine, `    - name: web
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      serves: [public, internal]
+      trafficFrom: [{namespace: traefik}]
+      #hostnames: ['*.a.example.com', '*.b.example.com']
+      #preferred: '*.b.example.com'
+`},
+			want: oneOpenPoint + `line 10, IngressClass web
+  - no wildcard in hostnames: a package cannot make its own host name here.
+    Remove the "#" on lines 15 and 16 if they are right.
+`,
+		},
+		{
+			name: "suggested hostnames with several wildcards and no preferred suggested", status: 2,
+			text: []string{webLine, `    - name: web
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      serves: [public, internal]
+      trafficFrom: [{namespace: traefik}]
+      #hostnames: ['*.a.example.com', '*.b.example.com']
+`},
+			want: oneOpenPoint + `line 10, IngressClass web
+  - no wildcard in hostnames: a package cannot make its own host name here.
+    Remove the "#" on line 15 if it is right, and add the one that packages get:
+      preferred: '*.a.example.com'
+`,
+		},
+		{
+			name: "a suggestion with no wildcard settles nothing", status: 2,
+			text: []string{webLine, `    - name: web
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      serves: [public, internal]
+      trafficFrom: [{namespace: traefik}]
+      #hostnames: [a.example.com]
+`},
+			want: oneOpenPoint + `line 10, IngressClass web
+  - no wildcard in hostnames: a package cannot make its own host name here.
+    Add to the class, with your own domain:
+      hostnames: ['*.apps.example.com']
+`,
 		},
 		{
 			name: "no default route class", text: []string{"default: true, serves: [public", "serves: [public"},
@@ -413,6 +475,72 @@ func TestProfileCheckDiscoveredDraft(t *testing.T) {
 	if got != want || status != 0 {
 		t.Errorf("exit status %d, printed:\n%s\nwant:\n%s", status, got, want)
 	}
+}
+
+// An owner who does what one point says gets no point the file did not have:
+// each suggestion a point of the draft names is switched on alone, or with those
+// that belong to it.
+func TestProfileCheckSwitchingOnOpensNothing(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "discover", "testdata", "full-cluster.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Several wildcards, as a cluster with many hosts gives, and a preferred one.
+	many := strings.Replace(string(data), "#hostnames: ['*.apps.example.com']",
+		"#hostnames: ['*.apps.example.com', '*.b.example.com']\n      #preferred: '*.b.example.com'", 1)
+	if many == string(data) {
+		t.Fatal("the draft suggests no hostnames any more")
+	}
+	for name, draft := range map[string]string{"as discovered": string(data), "several wildcards": many} {
+		before := openPoints(t, draft)
+		had := map[string]bool{}
+		for _, p := range before {
+			had[p.Subject+": "+p.Missing] = true
+		}
+		for _, p := range before {
+			choices := [][]oam.ProfileFix{p.Fixes}
+			if !p.AllFixes {
+				choices = nil
+				for _, fix := range p.Fixes {
+					choices = append(choices, []oam.ProfileFix{fix})
+				}
+			}
+			for _, fixes := range choices {
+				lines := strings.Split(draft, "\n")
+				switched := false
+				for _, fix := range fixes {
+					if fix.Line > 0 {
+						lines[fix.Line-1] = strings.Replace(lines[fix.Line-1], "#", "", 1)
+						switched = true
+					}
+				}
+				if !switched {
+					continue
+				}
+				after := openPoints(t, strings.Join(lines, "\n"))
+				for _, a := range after {
+					if !had[a.Subject+": "+a.Missing] {
+						t.Errorf("%s: after %s: %s, new: %s: %s", name, p.Subject, p.Missing, a.Subject, a.Missing)
+					}
+				}
+				if slices.ContainsFunc(after, func(a oam.ProfileOpenPoint) bool {
+					return a.Subject == p.Subject && a.Missing == p.Missing
+				}) {
+					t.Errorf("%s: %s: %s stays after what it names is done", name, p.Subject, p.Missing)
+				}
+			}
+		}
+	}
+}
+
+// openPoints are the open points of text, without what it does not offer.
+func openPoints(t *testing.T, text string) []oam.ProfileOpenPoint {
+	t.Helper()
+	all, err := oam.OpenProfilePoints([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return slices.DeleteFunc(all, func(p oam.ProfileOpenPoint) bool { return p.NotOffered })
 }
 
 // namesLine says whether a sentence about "#" lines in text names line n.
