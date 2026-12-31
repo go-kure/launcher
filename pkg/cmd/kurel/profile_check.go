@@ -88,9 +88,10 @@ var namedLine = regexp.MustCompile(`\bline [0-9]+`)
 // refusedProfile is the refusal a build gives for the file, with the line where
 // the refusal names a field and no line.
 func refusedProfile(path string, data []byte, err error) error {
+	named := namedLine.MatchString(err.Error())
 	err = errors.Wrapf(err, "parsing profile file %q", path)
 	var invalid *errors.ValidationError
-	if !errors.As(err, &invalid) || namedLine.MatchString(err.Error()) {
+	if named || !errors.As(err, &invalid) {
 		return err
 	}
 	if line := oam.ProfileFieldLine(data, invalid.Field); line > 0 {

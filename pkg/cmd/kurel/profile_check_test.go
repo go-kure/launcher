@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -94,7 +93,7 @@ const (
       hostnames: ['*.apps.example.com']
 `
 	noTrafficFrom = `line 10, IngressClass web
-  - no trafficFrom: a route through this class gets no NetworkPolicy rule that lets the router in, so it cannot be reached where another rule closes its pods.
+  - no trafficFrom: kurel writes no NetworkPolicy rule that lets the router in to a route through this class, so allow it yourself where a NetworkPolicy closes the pods.
     Set in the class, with the namespace and labels of your router (for Cilium's own router: ciliumEntity: ingress, and cilium.io/v2/CiliumNetworkPolicy under apis):
       trafficFrom: [{namespace: router-example, podSelector: {matchLabels: {app: router-example}}}]
 `
@@ -364,7 +363,7 @@ line 14, IngressClass web
     Remove the "#" on line 16 and keep the words that are true, or remove the class if no package uses it.
   - no wildcard in hostnames: a package cannot make its own host name here.
     Remove the "#" on line 20 if it is right.
-  - no trafficFrom: a route through this class gets no NetworkPolicy rule that lets the router in, so it cannot be reached where another rule closes its pods.
+  - no trafficFrom: kurel writes no NetworkPolicy rule that lets the router in to a route through this class, so allow it yourself where a NetworkPolicy closes the pods.
     Remove the "#" on line 21 if it is right.
   - no default class: a package with a route that names no class does not build.
     Remove the "#" on line 17 if it is right.
@@ -477,70 +476,94 @@ func TestProfileCheckDiscoveredDraft(t *testing.T) {
 	}
 }
 
-// An owner who does what one point says gets no point the file did not have:
-// each suggestion a point of the draft names is switched on alone, or with those
-// that belong to it.
-func TestProfileCheckSwitchingOnOpensNothing(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "discover", "testdata", "full-cluster.yaml"))
-	if err != nil {
-		t.Fatal(err)
+// Every "#" line an entry offers settles it: switched on alone, or with those
+// that belong to it, the entry is gone and no open point is new. Checked for
+// each example profile and each discovered draft.
+func TestProfileCheckSwitchingOnSettles(t *testing.T) {
+	var files []string
+	for _, pattern := range []string{
+		filepath.Join("..", "..", "..", "examples", "cluster-profiles", "*.yaml"),
+		filepath.Join("..", "..", "discover", "testdata", "*.yaml"),
+	} {
+		found, err := filepath.Glob(pattern)
+		if err != nil || len(found) == 0 {
+			t.Fatalf("no files at %s: %v", pattern, err)
+		}
+		files = append(files, found...)
+	}
+	drafts := map[string]string{}
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := oam.ParseClusterProfile(data); err == nil {
+			drafts[file] = string(data)
+		}
 	}
 	// Several wildcards, as a cluster with many hosts gives, and a preferred one.
-	many := strings.Replace(string(data), "#hostnames: ['*.apps.example.com']",
+	full := drafts[filepath.Join("..", "..", "discover", "testdata", "full-cluster.yaml")]
+	many := strings.Replace(full, "#hostnames: ['*.apps.example.com']",
 		"#hostnames: ['*.apps.example.com', '*.b.example.com']\n      #preferred: '*.b.example.com'", 1)
-	if many == string(data) {
+	if many == full {
 		t.Fatal("the draft suggests no hostnames any more")
 	}
-	for name, draft := range map[string]string{"as discovered": string(data), "several wildcards": many} {
-		before := openPoints(t, draft)
+	drafts["several wildcards"] = many
+
+	offered := 0
+	for name, draft := range drafts {
+		before := allPoints(t, draft)
 		had := map[string]bool{}
 		for _, p := range before {
 			had[p.Subject+": "+p.Missing] = true
 		}
 		for _, p := range before {
-			choices := [][]oam.ProfileFix{p.Fixes}
-			if !p.AllFixes {
-				choices = nil
-				for _, fix := range p.Fixes {
-					choices = append(choices, []oam.ProfileFix{fix})
+			var numbers []int
+			for _, fix := range p.Fixes {
+				if fix.Line > 0 {
+					numbers = append(numbers, fix.Line)
 				}
 			}
-			for _, fixes := range choices {
+			var choices [][]int
+			switch {
+			case len(numbers) == 0:
+			case p.AllFixes:
+				choices = [][]int{numbers}
+			default:
+				for _, n := range numbers {
+					choices = append(choices, []int{n})
+				}
+			}
+			for _, choice := range choices {
+				offered++
 				lines := strings.Split(draft, "\n")
-				switched := false
-				for _, fix := range fixes {
-					if fix.Line > 0 {
-						lines[fix.Line-1] = strings.Replace(lines[fix.Line-1], "#", "", 1)
-						switched = true
+				for _, n := range choice {
+					lines[n-1] = strings.Replace(lines[n-1], "#", "", 1)
+				}
+				for _, a := range allPoints(t, strings.Join(lines, "\n")) {
+					switch {
+					case a.Subject == p.Subject && a.Missing == p.Missing:
+						t.Errorf("%s: %s: %s stays after lines %v", name, p.Subject, p.Missing, choice)
+					case !a.NotOffered && !had[a.Subject+": "+a.Missing]:
+						t.Errorf("%s: lines %v for %s: %s open %s: %s", name, choice, p.Subject, p.Missing, a.Subject, a.Missing)
 					}
-				}
-				if !switched {
-					continue
-				}
-				after := openPoints(t, strings.Join(lines, "\n"))
-				for _, a := range after {
-					if !had[a.Subject+": "+a.Missing] {
-						t.Errorf("%s: after %s: %s, new: %s: %s", name, p.Subject, p.Missing, a.Subject, a.Missing)
-					}
-				}
-				if slices.ContainsFunc(after, func(a oam.ProfileOpenPoint) bool {
-					return a.Subject == p.Subject && a.Missing == p.Missing
-				}) {
-					t.Errorf("%s: %s: %s stays after what it names is done", name, p.Subject, p.Missing)
 				}
 			}
 		}
 	}
+	if offered < 10 {
+		t.Errorf("only %d offered choices were tried", offered)
+	}
 }
 
-// openPoints are the open points of text, without what it does not offer.
-func openPoints(t *testing.T, text string) []oam.ProfileOpenPoint {
+// allPoints are the entries of text, open and not offered.
+func allPoints(t *testing.T, text string) []oam.ProfileOpenPoint {
 	t.Helper()
 	all, err := oam.OpenProfilePoints([]byte(text))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return slices.DeleteFunc(all, func(p oam.ProfileOpenPoint) bool { return p.NotOffered })
+	return all
 }
 
 // namesLine says whether a sentence about "#" lines in text names line n.
@@ -590,6 +613,15 @@ func TestProfileCheckYAML(t *testing.T) {
 }
 
 // A file the format refuses gives the error a build gives, with its line.
+// A file name that reads as a line does not stand in for the refusal's line.
+func TestProfileCheckRefusedFileNamedAsALine(t *testing.T) {
+	data := []byte(without(t, "serves: [fast, bulk, shared]", "serves: [fast, quick]"))
+	_, err := oam.ParseClusterProfile(data)
+	if got := refusedProfile("line 7.yaml", data, err).Error(); !strings.Contains(got, "(line 9)") {
+		t.Errorf("error %q does not say the line", got)
+	}
+}
+
 func TestProfileCheckRefused(t *testing.T) {
 	tests := []struct {
 		name string

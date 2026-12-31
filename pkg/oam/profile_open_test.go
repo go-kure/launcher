@@ -145,6 +145,27 @@ func TestOpenProfilePoints_Advice(t *testing.T) {
 			never: []string{"on line 9"},
 		},
 		{
+			name: "an empty suggested statement settles nothing",
+			text: strings.Replace(openHead, "  apis: [networking.k8s.io/v1/NetworkPolicy]\n", "  #networkPolicies: ''\n  classes:\n"+
+				"    - {name: vault, type: external-secrets.io/v1/ClusterSecretStore, default: true}\n", 1),
+			want:  []string{"networkPolicies: unenforced"},
+			never: []string{"Remove the", "on line"},
+		},
+		{
+			name: "an empty suggested list settles nothing",
+			text: openHead + "  classes:\n    - name: web\n      type: networking.k8s.io/v1/IngressClass\n      default: true\n" +
+				"      serves: [public, internal]\n      " + hosts + "\n      #trafficFrom: []\n",
+			want:  []string{"Set in the class, with the namespace and labels"},
+			never: []string{"Remove the"},
+		},
+		{
+			name: "a suggested word that no point names makes no class selectable",
+			text: openHead + "  classes:\n    - {name: web, " + ingress + ", default: true, serves: [public, internal], " + hosts + "}\n" +
+				"    - {name: gw, type: gateway.networking.k8s.io/v1/Gateway, namespace: gateways, tls: gateway, serves: [public]}\n" +
+				"    - name: spare\n      type: gateway.networking.k8s.io/v1/Gateway\n      namespace: gateways\n      tls: gateway\n      #serves: [internal]\n",
+			never: []string{"Gateway spare"},
+		},
+		{
 			name: "a nested suggested fact is not the well-known one",
 			text: strings.Replace(openHead, "  facts: {clusterName: c1, region: r1, baseDomain: example.com, provider: p1}\n",
 				"  #facts:\n    #custom:\n      #region: west\n", 1),
