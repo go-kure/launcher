@@ -2805,7 +2805,7 @@ switched off (§6.4).
 | `kurel pack <dir>` (later, §12.3) | A package directory | The packed file, to `-o <file>` or stdout (§3.9) |
 | `kurel unpack <file>` (later, §12.3) | A packed file | The directory `-o <dir>`; refuses a directory that is not empty (§3.9) |
 | `kurel explain <kind>` | Nothing, or `--package <dir>` | The schema of a kind, or of a package's `Schema` |
-| `kurel profile check <file>` | A platform file (§5.5) | What it leaves open, to stdout; `-o yaml` gives each entry with its line and the places that can take it. Exit 0 with no open point, 2 with open points, 1 for a file that is refused. |
+| `kurel profile check <file>` | A platform file (§5.5) | What it leaves open, to stdout; `-o yaml` gives each entry, with its line and the places that can take it where there are any. Exit 0 with no open point, 2 with open points, 1 for a file that is refused. |
 | `kurel profile discover` | A cluster, read-only (§5.5) | A draft platform file to stdout |
 | `kurel init <dir> --name <package name>` | Nothing | The smallest package of §3.2 (one `image` input and one `webservice` component), a `values.yaml` with that image, and one example with an empty profile. Nothing else. The directory is made where there is none, and holds nothing but hidden entries; no file is written over. |
 

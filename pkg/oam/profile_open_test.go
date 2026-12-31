@@ -66,3 +66,119 @@ func TestOpenProfilePoints_EveryFieldIsDecided(t *testing.T) {
 		}
 	}
 }
+
+// openHead starts a profile that states NetworkPolicies, metrics and facts, so
+// that a case sees the points of its classes.
+const openHead = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata: {name: checked}
+spec:
+  apis: [networking.k8s.io/v1/NetworkPolicy]
+  metrics: {trafficFrom: [{namespace: monitoring}]}
+  facts: {clusterName: c1, region: r1, baseDomain: example.com, provider: p1}
+`
+
+// Each case is a file the advice once got wrong. want are the advice and effect
+// texts that must appear, never those that must not.
+func TestOpenProfilePoints_Advice(t *testing.T) {
+	const (
+		ingress = "type: networking.k8s.io/v1/IngressClass, trafficFrom: [{namespace: traefik}]"
+		hosts   = "hostnames: ['*.apps.example.com']"
+	)
+	class := func(name, rest string) string {
+		return "    - name: " + name + "\n      type: networking.k8s.io/v1/IngressClass\n      default: true\n" +
+			"      serves: [public, internal]\n      trafficFrom: [{namespace: traefik}]\n" + rest
+	}
+	tests := []struct {
+		name, text  string
+		want, never []string
+	}{
+		{
+			name: "a class that can be made the default is told what it lacks",
+			text: openHead + "  classes:\n    - {name: a, " + ingress + ", serves: [public], " + hosts + "}\n" +
+				"    - {name: b, type: networking.k8s.io/v1/IngressClass}\n",
+			want: []string{"IngressClass b: no wildcard in hostnames", "IngressClass b: no trafficFrom"},
+		},
+		{
+			name: "a Gateway whose word the default type takes gives no host name",
+			text: openHead + "  classes:\n    - {name: web, " + ingress + ", default: true, serves: [public, internal], " + hosts + "}\n" +
+				"    - {name: gw, type: gateway.networking.k8s.io/v1/Gateway, namespace: gateways, tls: gateway, serves: [public]}\n",
+			want:  []string{"Gateway gw: no trafficFrom"},
+			never: []string{"Gateway gw: no wildcard"},
+		},
+		{
+			name: "a default issuer suggested as internal is told about public",
+			text: openHead + "  classes:\n    - name: ca\n      type: cert-manager.io/v1/ClusterIssuer\n      default: true\n      #serves: [internal]\n",
+			want: []string{`Remove the "#" on line 12 and keep the words that are true, with "public" added if the issuer gives public certificates.`},
+		},
+		{
+			name: "an empty list is set, not added",
+			text: openHead + "  classes:\n" + class("web", "      hostnames: []\n"),
+			want: []string{"Set in the class, with your own domain"},
+		},
+		{
+			name:  "a preferred name that the file does not have is not offered",
+			text:  openHead + "  classes:\n" + class("web", "      hostnames: ['*.a.example.com', '*.b.example.com']\n      #preferred: '*.old.example.com'\n"),
+			want:  []string{"Set in the class the one that packages get"},
+			never: []string{`Remove the "#"`},
+		},
+		{
+			name: "default false is not the suggestion of a default",
+			text: openHead + "  classes:\n    - name: vault\n      type: external-secrets.io/v1/ClusterSecretStore\n      #default: false\n",
+			want: []string{"Set in the class:\n  default: true"},
+		},
+		{
+			name:  "a suggested word that another class has is not offered",
+			text:  openHead + "  classes:\n    - {name: a, " + ingress + ", serves: [public], " + hosts + "}\n" + "    - name: b\n      " + strings.ReplaceAll(ingress, ", ", "\n      ") + "\n      " + hosts + "\n      #serves: [public]\n",
+			never: []string{"on line 14"},
+		},
+		{
+			name: "the Cilium source names the API it needs",
+			text: openHead + "  classes:\n    - {name: web, type: networking.k8s.io/v1/IngressClass, default: true, serves: [public], " + hosts + "}\n",
+			want: []string{"ciliumEntity: ingress, and cilium.io/v2/CiliumNetworkPolicy under apis"},
+		},
+		{
+			name: "a list at the column of apis does not lend it a line",
+			text: strings.Replace(openHead, "  apis: [networking.k8s.io/v1/NetworkPolicy]\n", "  apis:\n  - cert-manager.io\n  classes:\n"+
+				"  - {name: vault, type: external-secrets.io/v1/ClusterSecretStore, default: true}\n  #- networking.k8s.io/v1/NetworkPolicy\n", 1),
+			want:  []string{"Add to apis, if the cluster enforces NetworkPolicies"},
+			never: []string{"on line 9"},
+		},
+		{
+			name: "a nested suggested fact is not the well-known one",
+			text: strings.Replace(openHead, "  facts: {clusterName: c1, region: r1, baseDomain: example.com, provider: p1}\n",
+				"  #facts:\n    #custom:\n      #region: west\n", 1),
+			never: []string{"Remove the"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			points, err := oam.OpenProfilePoints([]byte(tc.text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var all strings.Builder
+			for _, p := range points {
+				all.WriteString(p.Subject + ": " + p.Missing + ": " + p.Effect + "\n" + p.Advice + "\n")
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(all.String(), want) {
+					t.Errorf("missing %q in:\n%s", want, all.String())
+				}
+			}
+			for _, never := range tc.never {
+				if strings.Contains(all.String(), never) {
+					t.Errorf("unwanted %q in:\n%s", never, all.String())
+				}
+			}
+		})
+	}
+}
+
+// A class written through a merge key keeps its own line.
+func TestProfileFieldLineFollowsAMergeKey(t *testing.T) {
+	text := []byte("base: &base\n  classes:\n    - {name: a}\nspec:\n  <<: *base\n")
+	if got := oam.ProfileFieldLine(text, "spec.classes[0].name"); got != 3 {
+		t.Errorf("line %d, want 3", got)
+	}
+}
