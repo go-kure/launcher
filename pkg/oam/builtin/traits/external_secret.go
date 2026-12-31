@@ -173,13 +173,13 @@ func (h *ExternalSecretHandler) PropertySchema() map[string]oam.PropertySchema {
 	}
 	dataFromEntry := oam.PropertySchema{
 		Type:        oam.PropertyTypeObject,
-		Description: "A single extract or find query pulling multiple keys.",
+		Description: "A single query pulling multiple keys: it takes extract or find.",
 		Properties: map[string]oam.PropertySchema{
 			"extract": {
 				Type:        oam.PropertyTypeObject,
 				Description: "Takes every property of one remote secret.",
 				Properties: map[string]oam.PropertySchema{
-					"key":                text("Key or path of the secret in the remote store."),
+					"key":                {Type: oam.PropertyTypeString, Required: true, Description: "Key or path of the secret in the remote store."},
 					"decodingStrategy":   text("How the fetched values are decoded (e.g. Base64, None)."),
 					"conversionStrategy": text("How the fetched keys are converted to Secret keys."),
 					"metadataPolicy":     text("Whether the provider's metadata is fetched (Fetch or None)."),
@@ -187,7 +187,7 @@ func (h *ExternalSecretHandler) PropertySchema() map[string]oam.PropertySchema {
 			},
 			"find": {
 				Type:        oam.PropertyTypeObject,
-				Description: "Takes the remote secrets that a name or tags match.",
+				Description: "Takes the remote secrets that a name or tags match; it needs name or tags.",
 				Properties: map[string]oam.PropertySchema{
 					"name": {
 						Type:        oam.PropertyTypeObject,

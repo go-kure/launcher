@@ -653,7 +653,8 @@ The Cluster Profile lists the stores an application may name:
   list, write an `externalsecret` component.
 
   A `dataFrom[]` entry takes `extract` (`key`, `decodingStrategy`, `conversionStrategy`,
-  `metadataPolicy`) and `find` (`name.regexp`, `tags`); a `name` needs its `regexp`. Any other key
+  `metadataPolicy`) and `find` (`name.regexp`, `tags`): an entry takes one of the two or both, an
+  `extract` needs its `key`, a `find` needs `name` or `tags`, and a `name` needs its `regexp`. Any other key
   is refused with its path, and one that External Secrets has and the trait does not support,
   `sourceRef` among them, is named as such (go-kure/launcher#2131). A value of another type is
   refused, except a tag's: a tag is written as its text, and a null one is left out. These are
