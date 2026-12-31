@@ -567,8 +567,9 @@ is about, `""` where it names none. Where an `expose` trait looks for its Cluste
 A class that is there and lacks a setting, an unknown alias, a host outside a class's hostnames or
 zones, and `platform.domain` over a class input that is left out are not of this type. `Error()` is
 the text the refusal had before, and `errors.As` still finds the `*PropertyError` or
-`*errors.ValidationError` inside. A build stops at its first refusal, so one error names one missing
-class. The engine's class properties and `LoweringContext.ResolveClass` mark their refusals; a rule
+`*errors.ValidationError` inside. One error names one missing class. A package build can list the
+errors of several refused components (`pkg/kurel/README.md`), so read each error of such a list,
+not the first that `errors.As` finds. The engine's class properties and `LoweringContext.ResolveClass` mark their refusals; a rule
 or handler that refuses on its own uses `oam.NewMissingClassError`. A handler reads the alias a
 trait wrote with `Trait.ClassAlias`.
 

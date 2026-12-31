@@ -167,21 +167,35 @@ type SkippedComponent struct {
 // TransformContext.Cancellation do. An error gives no result. A refusal after
 // the expansion can quote what a property holds (go-kure/launcher#2131).
 func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
-	t := NewBuiltinTransformer()
-	if _, err := shipped.Load(t); err != nil {
-		return nil, errors.Wrap(err, "loading the shipped types")
-	}
-	var warnings []Warning
-	t.SetWarningHandler(func(line string) { warnings = append(warnings, Warning{Text: line}) })
-
 	namespace := cmp.Or(in.Namespace, "default")
 	domain := cmp.Or(in.Domain, kurelDomain)
-	got, err := expandPackage(ctx, t, in.Package, in.Name, namespace, in.Values, in.Profile)
-	if err != nil {
-		return nil, err
+	// Each expansion takes a transformer of its own: a package's types are
+	// registered on it once.
+	var t *oam.Transformer
+	var warnings []Warning
+	expand := func(pkg *Package) (*expanded, error) {
+		t = NewBuiltinTransformer()
+		if _, err := shipped.Load(t); err != nil {
+			return nil, errors.Wrap(err, "loading the shipped types")
+		}
+		t.SetWarningHandler(func(line string) { warnings = append(warnings, Warning{Text: line}) })
+		return expandPackage(ctx, t, pkg, in.Name, namespace, in.Values, in.Profile)
 	}
-	if err := refuseTier(got.application, domain); err != nil {
-		return nil, err
+	var before expansionFound
+	got, err := expand(in.Package)
+	if err != nil {
+		first := err
+		before, got = expansionRefusals(in.Package, first, func() []model.ComponentOrder { return readsOf(t, in.Package) }, expand)
+		// A caller that stopped meanwhile gets that, not a part of a list.
+		if err := stoppedError(ctx, first); err != nil {
+			return nil, err
+		}
+		switch {
+		case len(before.found) == 0:
+			return nil, first
+		case got == nil:
+			return nil, before.err()
+		}
 	}
 
 	var profile oam.ClusterProfileSpec
@@ -190,17 +204,42 @@ func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
 	}
 	metadata := in.Package.Metadata
 	from := builtFrom{t: t, pkg: in.Package, app: got.application, ids: got.ids}
-	apps, result, err := runPipeline(t, got.application, "package "+metadata.Name, from.placed, profile, oam.TransformContext{
-		Cancellation:    ctx,
-		Namespace:       namespace,
-		Domain:          domain,
-		PackageName:     metadata.Name,
-		AppVersion:      metadata.Version,
-		PackageBuild:    true,
-		NetworkPolicies: profile.NetworkPolicies,
-	})
-	if err != nil {
-		return nil, err
+	subject := "package " + metadata.Name
+	run := func(app *oam.Application) ([]oam.GeneratedApplication, *oam.PolicyResult, error) {
+		return runPipeline(t, app, subject, from.placed, profile, oam.TransformContext{
+			Cancellation:    ctx,
+			Namespace:       namespace,
+			Domain:          domain,
+			PackageName:     metadata.Name,
+			AppVersion:      metadata.Version,
+			PackageBuild:    true,
+			NetworkPolicies: profile.NetworkPolicies,
+		})
+	}
+	var apps []oam.GeneratedApplication
+	var result *oam.PolicyResult
+	var refused error
+	if len(before.found) == 0 {
+		if err := refuseTier(got.application, domain); err != nil {
+			return nil, err
+		}
+		apps, result, refused = run(got.application)
+	}
+	if refused != nil || len(before.found) > 0 {
+		check := func(app *oam.Application) error {
+			_, _, err := checkAuthored(t, app, subject, from.placed, profile)
+			return err
+		}
+		build := func(app *oam.Application) error {
+			_, _, err := run(app)
+			return err
+		}
+		all := buildRefusals(from, before, refused, check, build)
+		// A caller that stopped meanwhile gets that, not a part of a list.
+		if err := stoppedError(ctx, refused); err != nil {
+			return nil, err
+		}
+		return nil, all
 	}
 	if err := t.CheckPackageObjects(apps, namespace, profile); err != nil {
 		return nil, err
@@ -269,6 +308,33 @@ func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
 		})
 	}
 	return &BuildResult{Objects: objects, YAML: yaml, Report: report}, nil
+}
+
+// stoppedError is nil while ctx is not done. After that it is first where that
+// already says so, and else the stop: the rounds that list refusals were cut.
+func stoppedError(ctx context.Context, first error) error {
+	err := ctx.Err()
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(first, err):
+		return first
+	}
+	return errors.Wrap(err, "package build stopped")
+}
+
+// readsOf are the reads between the entries of pkg, whose types are registered
+// on t; nil where they cannot be told.
+func readsOf(t *oam.Transformer, pkg *Package) []model.ComponentOrder {
+	decls, err := packageSecrets(t, pkg)
+	if err != nil {
+		return nil
+	}
+	compiled, err := compilePackage(pkg, decls)
+	if err != nil {
+		return nil
+	}
+	return compiled.Order()
 }
 
 // refuseTier refuses the tier annotation on the expanded components: a package

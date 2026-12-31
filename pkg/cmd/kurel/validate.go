@@ -149,8 +149,10 @@ func exampleInput(pkg *libkurel.Package, example libkurel.PackageExample) (libku
 func validateBuild(ctx context.Context, w io.Writer, label string, in libkurel.BuildInput, give string) bool {
 	res, err := libkurel.Build(ctx, in)
 	if err != nil {
-		if _, help := errors.HelpOf(err); help != nil && help.Missing != "" {
-			help.Repair = give
+		for _, member := range joined(err) {
+			if _, help := errors.HelpOf(member); help != nil && help.Missing != "" {
+				help.Repair = give
+			}
 		}
 		printf(w, "%s", failedReport(label, err))
 		return false
