@@ -304,7 +304,7 @@ func (d *Draft) clusterIssuer(o object, f *found) error {
 		}
 		if leftOut {
 			text += ". A name the platform file does not take is missing, so they are not stated: " +
-				strings.Join(limits, ", ") + " suggested"
+				strings.Join(limits, ", ") + " suggested. Without them the class takes every name"
 		}
 		d.note(NoteGuess, classField(i, "zones"), o.name, text+": check them")
 	}

@@ -569,7 +569,7 @@ spec: {acme: {solvers: [{selector: {dnsZones: ["example.com.", "Example.com", "b
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("classes = %#v, want %#v", got, want)
 	}
-	for _, line := range []string{"#zones: [example.com]", "#baseDomain: example.com"} {
+	for _, line := range []string{"Without them the class takes every name", "#zones: [example.com]", "#baseDomain: example.com"} {
 		if !strings.Contains(text, line) {
 			t.Errorf("the draft lacks %q:\n%s", line, text)
 		}
