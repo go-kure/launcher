@@ -1,8 +1,8 @@
 # mailer
 
 A worker that sends queued mail. It teaches a process that serves nothing, so it gets no `Service` and
-no address, and that reads a setting and a Secret. The image `ghcr.io/example/mailer` stands for your
-own. [All examples](/examples/README.md).
+nothing calls it, and that reads a setting and a Secret. The image `ghcr.io/example/mailer` stands for
+your own. [All examples](/examples/README.md).
 
 ## Build it
 
@@ -147,7 +147,7 @@ spec:
 <details><summary>package.yaml</summary>
 
 ```yaml {file="examples/mailer/package.yaml"}
-# A worker that sends queued mail. It serves nothing, so it has no Service and no address.
+# A worker that sends queued mail. It serves nothing, so it has no Service.
 # Builds on every profile in examples/cluster-profiles/.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: Package
@@ -220,9 +220,10 @@ A change to these Secrets does not restart the workload named; restart it yourse
 ```
 
 Put each value in a file of its own, with no newline at the end, and make the Secret in the namespace of
-the application:
+the application. Where that namespace does not exist yet, make it first:
 
 ```bash {run="never"}
+kubectl create namespace mailer
 kubectl create secret generic mailer-smtp --from-file=username --from-file=password -n mailer
 ```
 
