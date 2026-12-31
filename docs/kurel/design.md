@@ -2803,6 +2803,11 @@ switched off (§6.4).
 
 Every command that reads a package takes either form, a directory or a packed file.
 
+A command that builds names in one run each mistake it can find, not only the first: every value that the
+declarations refuse, and every refused property and component of a build. A mistake that could follow from
+another is left out, and the report then says that more may show up. The order is that of the documents,
+and the exit code is that of one mistake.
+
 `kurel build` flags: `--name` (default: the first label of the package name), `-n/--namespace`
 (default `default`), `--values <file>` and `--set <path>=<value>` (repeatable, in order),
 `--profile <file>` (default: the empty profile), `-f <file>`. Every choice about the application is a

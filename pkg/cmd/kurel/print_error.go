@@ -15,7 +15,9 @@ import (
 // the list that goes with it. Any other error is written whole.
 func errorReport(errs []error) string {
 	// Several refusals of one check come joined, one line each.
+	more := ""
 	if len(errs) == 1 {
+		more = moreMayShow(errs[0])
 		errs = joined(errs[0])
 	}
 	if len(errs) == 1 {
@@ -32,7 +34,16 @@ func errorReport(errs []error) string {
 	for _, err := range errs {
 		out += "\n" + readRefusal(err).block()
 	}
-	return out
+	return out + more
+}
+
+// moreMayShow is the last line of the report of err where the build left a check
+// out because of what it refused, and "" for any other error.
+func moreMayShow(err error) string {
+	if list, ok := err.(interface{ MoreMayShow() bool }); ok && list.MoreMayShow() { //nolint:errorlint // the list itself, at the top
+		return "\n  More may show up after you repair these.\n"
+	}
+	return ""
 }
 
 // failedReport words err, the failure of what label names, for a command that
@@ -46,7 +57,7 @@ func failedReport(label string, err error) string {
 	for _, member := range errs {
 		out += "\n" + readRefusal(member).block()
 	}
-	return out
+	return out + moreMayShow(err)
 }
 
 // joined returns the errors that errors.Join made err of, and err alone where it

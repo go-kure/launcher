@@ -30,20 +30,8 @@ func runPipeline(t *oam.Transformer, app *oam.Application, subject string, place
 	// (go-kure/launcher#1183), unless its spec.featureGates sets that gate on, or sets
 	// a gate off that the release would enable (go-kure/launcher#1231). A profile
 	// without a version is judged as before.
-	var target *oam.KubernetesVersion
-	if v, ok := profile.TargetVersion(); ok {
-		target = &v
-	}
-	//
-	// The validator returns the document it validated, with the nested nulls stripped
-	// and the values normalized, and leaves the input alone: Transform takes that copy, since
-	// it does not strip or normalize authored properties itself (go-kure/launcher#1282).
-	validated, err := t.ValidateAuthoredPropertiesForTargetWithGates(app, target, profile.FeatureGates)
+	validated, target, err := checkAuthored(t, app, subject, place, profile)
 	if err != nil {
-		err = errors.Wrapf(err, "validating %s", subject)
-		if place != nil {
-			err = place(err)
-		}
 		return nil, nil, err
 	}
 
@@ -77,6 +65,27 @@ func runPipeline(t *oam.Transformer, app *oam.Application, subject string, place
 	}
 	t.WarnForcedVolumes(apps)
 	return apps, result, nil
+}
+
+// checkAuthored is the authored-property check of runPipeline. It returns the
+// document it validated, with the nested nulls stripped and the values
+// normalized, and the release the profile states, nil for none. app is not
+// changed: Transform takes that copy, since it does not strip or normalize
+// authored properties itself (go-kure/launcher#1282).
+func checkAuthored(t *oam.Transformer, app *oam.Application, subject string, place func(error) error, profile oam.ClusterProfileSpec) (*oam.Application, *oam.KubernetesVersion, error) {
+	var target *oam.KubernetesVersion
+	if v, ok := profile.TargetVersion(); ok {
+		target = &v
+	}
+	validated, err := t.ValidateAuthoredPropertiesForTargetWithGates(app, target, profile.FeatureGates)
+	if err != nil {
+		err = errors.Wrapf(err, "validating %s", subject)
+		if place != nil {
+			err = place(err)
+		}
+		return nil, nil, err
+	}
+	return validated, target, nil
 }
 
 // encodeObjects is the objects of apps in output order, and their YAML, nil when

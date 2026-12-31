@@ -142,7 +142,9 @@ a `repository`, and a `tag` or a `digest`.
 The registry part is the host the policy limit `allowedRegistries` reads at a build; an image with no registry
 counts as `docker.io`.
 
-The merge and `--set` rules are `docs/kurel/design.md` §4. The first failure is returned. A file that is not read is
+The merge and `--set` rules are `docs/kurel/design.md` §4. Every value that the declarations refuse is
+returned, as one error that `errors.Is` and `errors.As` read; any other failure is the first one, alone.
+A file that is not read is
 named, with the line where one is known. Any other refusal names the path and, where a file or a `Set` entry wrote
 it, which one; a group inside an object names none. No refusal prints a value the user gave, which may be a
 credential written in the wrong place (go-kure/launcher#1878), with one exception: a refused change of a stated fact
@@ -373,6 +375,22 @@ objects, a namespaced object of another namespace or of none, an API the profile
 `<domain>/tier` annotation (`pkg/oam/README.md`, "Package build refusals"). An error gives no result.
 `kurel build` and `kurel validate` call `Build`. A caller with kinds of its own uses `Expand` and its own
 pipeline.
+
+**More than one refusal.** After a refusal, `Build` sets what was refused aside and checks the rest, so one
+error can list several mistakes: its text is one refusal a line, in the order of the components of the
+package, and `Unwrap() []error` gives them one by one. Such an error also has `MoreMayShow() bool`, which
+is true: some checks were left out, and a next run can show more. One mistake is returned as its own error,
+as `Expand` returns it. What could follow from another refusal is left out:
+
+- a property that is refused while the package is expanded is taken out of a copy of the package, which is
+  expanded again; that component is not built, and an entry that reads it is not judged;
+- a refused trait or component is not built again, and neither is a dependency rule that names it;
+- a later refusal of the build that names a refused component is left out, as is one of a component whose
+  properties name it;
+- a refusal that is not about one component ends the list, and so does a fixed number of rounds.
+
+The package of the caller is not changed. When `ctx` is done meanwhile, `Build` returns the stop, not a
+part of the list.
 
 **Host access.** `Build` and `Render` take their environment policy from the profile's `spec.policy`: each of
 `allowHostNetwork`, `allowPrivileged`, `allowHostPID`, `allowHostIPC` and `allowHostPathVolumes` allows what the

@@ -50,7 +50,9 @@ func builtFeatures(declared map[string]oam.PropertySchema, got *resolved) []Buil
 // CheckValues reports whether values and profile fit pkg: its input declarations
 // are held to the rules of an input, the merged values to those declarations and
 // the exclusive groups, and a fact of the values to what the profile states. It
-// returns the first failure, and no refusal prints the value of an input.
+// returns every value it refuses against the declarations, as errors that
+// errors.Is and errors.As find, and otherwise the first failure. No refusal
+// prints the value of an input.
 func CheckValues(ctx context.Context, pkg *Package, values Values, profile ProfileSource) error {
 	// A package's trait types are those of the built-in transformer here.
 	_, err := resolveValues(ctx, NewBuiltinTransformer(), pkg, values, profile)
@@ -99,7 +101,14 @@ func resolveValues(ctx context.Context, t *oam.Transformer, pkg *Package, values
 	}
 	written, err := oam.ValidateInputValues(declared, pkg.Spec.Exclusive, merged.tree)
 	if err != nil {
-		return nil, merged.blame(err, declared, pkg.Spec.Exclusive)
+		found := inputRefusals(declared, pkg.Spec.Exclusive, merged.tree, err)
+		if len(found) == 0 {
+			return nil, merged.blame(err, declared, pkg.Spec.Exclusive)
+		}
+		for i, one := range found {
+			found[i] = merged.blame(one, declared, pkg.Spec.Exclusive)
+		}
+		return nil, listed(found)
 	}
 	inputs, err := model.FillInputs(declared, written)
 	if err != nil {
