@@ -179,8 +179,9 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 		repair := "give the Cluster Profile a default networking.k8s.io/v1/IngressClass or " +
 			"gateway.networking.k8s.io/v1/Gateway class under spec.classes, or write a `class` (public or internal) that one of its classes serves"
 		result, err := refuseExpose(component, "class", why+": "+repair)
-		return result, oam.NewMissingClassError([]string{ingressClassType, gatewayClassType}, lctx.TraitAlias("class"),
-			errors.WithHelp(err, errors.Help{Inline: ": " + repair, Repair: repair + "."}))
+		// The help goes around the class error, whose Err stays the refusal itself.
+		return result, errors.WithHelp(oam.NewMissingClassError([]string{ingressClassType, gatewayClassType}, lctx.TraitAlias("class"), err),
+			errors.Help{Inline: ": " + repair, Repair: repair + "."})
 	}
 
 	if err := checkRuleKeys(trait.Properties, class, component); err != nil {
@@ -228,7 +229,14 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 			return oam.LoweringResult{}, err
 		}
 	}
-	err := checkClassHosts(class, hosts, component)
+	err := checkClassHosts(class, oam.ClusterClass{}, hosts, component)
+	// The hosts offered are held to the zones of an Ingress's issuer too.
+	if err != nil && class.Type != gatewayClassType {
+		issuer, found, lookupErr := lctx.ResolveClass("issuer", []string{issuerClassType}, issuerAlias(class, lctx))
+		if lookupErr == nil && found {
+			err = checkClassHosts(class, issuer, hosts, component)
+		}
+	}
 	// On a Gateway the annotation is inert: no controller reads it there.
 	if err == nil && class.Type != gatewayClassType {
 		annotations, _ := props["annotations"].(map[string]any)
@@ -520,14 +528,15 @@ func exposeIssuer(class oam.ClusterClass, hosts []string, component string, lctx
 			zones := " (zones: " + strings.Join(issuer.Zones, ", ") + ")"
 			_, err := refuseExpose(component, "hostnames", fmt.Sprintf(
 				"host %q is in no zone of the ClusterIssuer %q%s", host, issuer.Name, zones))
-			usable := make([]string, len(issuer.Zones))
-			for i, zone := range issuer.Zones {
-				usable[i] = zone + ", and any name under it"
+			repair := fmt.Sprintf("use a host below. Where the package makes the host with platform.domain, add hostnames to the %s %q in the cluster profile.",
+				classKindName(class), class.Name)
+			usable := usableHosts(class.Hostnames, issuer.Zones)
+			if len(usable) == 0 {
+				repair = noUsableHost(class, issuer)
 			}
 			return oam.ClusterClass{}, false, errors.WithHelp(err, errors.Help{
-				Inline: zones,
-				Repair: fmt.Sprintf("use a host below. Where the package makes the host with platform.domain, add hostnames to the %s %q in the cluster profile.",
-					classKindName(class), class.Name),
+				Inline:    zones,
+				Repair:    repair,
 				ListLabel: "hosts you can use",
 				Items:     usable,
 			})
@@ -541,29 +550,79 @@ func classKindName(class oam.ClusterClass) string {
 	return class.Type[strings.LastIndex(class.Type, "/")+1:]
 }
 
+// usableHosts is what both the hostnames of a class and the zones of its issuer
+// take, in words; a list that states nothing takes every name.
+func usableHosts(hostnames, zones []string) []string {
+	if len(hostnames) == 0 {
+		hostnames = []string{"*"}
+	}
+	var usable []string
+	add := func(text string) {
+		if !slices.Contains(usable, text) {
+			usable = append(usable, text)
+		}
+	}
+	within := func(name, zone string) bool {
+		name, zone = strings.ToLower(name), strings.ToLower(zone)
+		return name == zone || strings.HasSuffix(name, "."+zone)
+	}
+	for _, name := range hostnames {
+		suffix, wildcard := strings.CutPrefix(name, "*.")
+		if len(zones) == 0 {
+			switch {
+			case name == "*":
+				add("any name")
+			case wildcard:
+				add("any name under " + suffix)
+			default:
+				add(name)
+			}
+			continue
+		}
+		for _, zone := range zones {
+			switch {
+			case name == "*":
+				add(zone + ", and any name under it")
+			case wildcard && within(suffix, zone):
+				add("any name under " + suffix)
+			case wildcard && within(zone, suffix):
+				add(zone + ", and any name under it")
+			case !wildcard && within(name, zone):
+				add(name)
+			}
+		}
+	}
+	return usable
+}
+
+// noUsableHost is the repair where no host passes both lists.
+func noUsableHost(class, issuer oam.ClusterClass) string {
+	return fmt.Sprintf("no host passes both the hostnames of the %s %q and the zones of the ClusterIssuer %q: change one of them in the cluster profile.",
+		classKindName(class), class.Name, issuer.Name)
+}
+
 // checkClassHosts holds hosts to the hostnames of class; a class that states
-// none accepts every host.
-func checkClassHosts(class oam.ClusterClass, hosts []string, component string) error {
+// none accepts every host. issuer, where one is given, narrows what a refusal
+// offers to the hosts its zones hold.
+func checkClassHosts(class, issuer oam.ClusterClass, hosts []string, component string) error {
 	for _, host := range hosts {
 		if accepted, _ := class.AcceptsHost(host); !accepted {
 			hostnames := " (hostnames: " + strings.Join(class.Hostnames, ", ") + ")"
 			_, err := refuseExpose(component, "hostnames", fmt.Sprintf(
 				"host %q is not one the class %q accepts%s", host, class.Name, hostnames))
-			usable := make([]string, len(class.Hostnames))
-			for i, name := range class.Hostnames {
-				switch suffix, wildcard := strings.CutPrefix(name, "*."); {
-				case name == "*":
-					usable[i] = "any name"
-				case wildcard:
-					usable[i] = "any name under " + suffix
-				default:
-					usable[i] = name
-				}
+			repair := "use a host below."
+			// A host the issuer refuses is not repaired by a class that takes it.
+			if proved, _ := issuer.ProvesHost(host); proved {
+				repair = fmt.Sprintf("use a host below, or add this one to the hostnames of the %s %q in the cluster profile.",
+					classKindName(class), class.Name)
+			}
+			usable := usableHosts(class.Hostnames, issuer.Zones)
+			if len(usable) == 0 {
+				repair = noUsableHost(class, issuer)
 			}
 			return errors.WithHelp(err, errors.Help{
-				Inline: hostnames,
-				Repair: fmt.Sprintf("use a host below, or add this one to the hostnames of the %s %q in the cluster profile.",
-					classKindName(class), class.Name),
+				Inline:    hostnames,
+				Repair:    repair,
 				ListLabel: "hosts you can use",
 				Items:     usable,
 			})

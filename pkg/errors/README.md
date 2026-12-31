@@ -65,7 +65,8 @@ helped, help := errors.HelpOf(err) // the innermost help, or nil, nil
 `Help.Inline` is the part of the text that `Repair` and `Items` say again; a printer leaves it out of
 the message. `Help.Message`, where set, is printed instead of the text, and `Help.Note` after the
 repair and the list. `Help.ItemsArePaths` says that the items are paths below the directory the
-caller named.
+caller named. `Help.Appended` is what a wrapper writes after the text that a printer leaves out, and
+`Help.Missing` names the input that has no value.
 
 ## API overview
 

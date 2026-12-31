@@ -290,7 +290,13 @@ func newUnsupportedField(path, key string, schema map[string]PropertySchema) *Pr
 	allowed := declaredFields(schema)
 	e := propertyErrorf(PropertyErrorUnsupportedField, path, "unsupported field %q (allowed: %s)", key, allowed).withKey(key)
 	e.allowed = allowed
-	e.allowedKeys = slices.Sorted(maps.Keys(schema))
+	// The text lists every declared name; the names offered to a person are
+	// those an author may write.
+	for _, name := range slices.Sorted(maps.Keys(schema)) {
+		if !schema[name].PlatformReserved {
+			e.allowedKeys = append(e.allowedKeys, name)
+		}
+	}
 	return e
 }
 

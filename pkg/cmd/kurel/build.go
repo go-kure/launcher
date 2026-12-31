@@ -146,18 +146,22 @@ func loadPackage(ctx context.Context, command, dir string) (*libkurel.Package, e
 		return nil, errors.Wrapf(err, "package %q", dir)
 	}
 	if !info.IsDir() {
+		// A directory is named only where it is seen to hold a package.
+		repair := "give the directory that holds the Package document, not a file."
+		if _, statErr := os.Stat(filepath.Join(filepath.Dir(dir), "package.yaml")); statErr == nil {
+			repair = "give the directory that holds the package: " + shellWord(filepath.Dir(dir))
+		}
 		return nil, errors.WithHelp(errors.Errorf("%q is a file: %s takes a package directory\n%s", dir, command, oldPackageHint),
 			errors.Help{
 				Inline: "\n" + oldPackageHint,
-				Repair: "give the directory that holds the package: " + shellWord(filepath.Dir(dir)),
+				Repair: repair,
 				Note:   oldPackageHint,
 			})
 	}
 	pkg, err := libkurel.Load(ctx, os.DirFS(dir))
 	if err != nil {
-		if _, statErr := os.Lstat(filepath.Join(dir, "app.yaml")); statErr == nil {
-			return nil, errors.Errorf("package %q: %w\n%s", dir, err, oldPackageHint)
-		}
+		_, statErr := os.Lstat(filepath.Join(dir, "app.yaml"))
+		old := statErr == nil
 		// The help says nothing of the directory, which a load is not given.
 		if _, help := errors.HelpOf(err); help != nil {
 			help.Where = sprintf("package %q", dir)
@@ -166,6 +170,12 @@ func loadPackage(ctx context.Context, command, dir string) (*libkurel.Package, e
 					help.Items[i] = shellWord(filepath.Join(dir, item))
 				}
 			}
+			if old {
+				help.Appended, help.Note = "\n"+oldPackageHint, oldPackageHint
+			}
+		}
+		if old {
+			return nil, errors.Errorf("package %q: %w\n%s", dir, err, oldPackageHint)
 		}
 		return nil, errors.Wrapf(err, "package %q", dir)
 	}

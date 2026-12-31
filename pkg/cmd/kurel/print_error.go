@@ -102,7 +102,7 @@ func readRefusal(err error) refusal {
 		switch v := e.(type) { //nolint:errorlint // each link of the chain is read
 		case placed:
 			if file, line, message := v.Place(); file != "" {
-				r.file, r.line, r.message = file, line, message
+				r.file, r.line, r.message, at = file, line, message, e
 			}
 		case *oam.LoweringError:
 			lowering, at = v, v
@@ -138,6 +138,7 @@ func readRefusal(err error) refusal {
 		if help.Message != "" {
 			r.message = help.Message
 		}
+		r.message += strings.Replace(addedAfter(err, helped, lowering), help.Appended, "", 1)
 		r.note = help.Note
 		r.where, r.property = help.Where, help.Property
 		if help.Component != "" {

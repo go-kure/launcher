@@ -14,6 +14,13 @@ type Help struct {
 	// Inline is the part of the refusal's text that ListLabel and Items, or
 	// Repair, say again, so that it is left out where they are printed.
 	Inline string
+	// Appended is what a wrapper writes after the refusal's text and the help
+	// says in another place, so that it is not printed twice. Any other text a
+	// wrapper writes after the refusal is printed.
+	Appended string
+	// Missing is the input that has no value, where that is the refusal, for a
+	// command that takes values another way.
+	Missing string
 	// ListLabel names Items.
 	ListLabel string
 	Items     []string

@@ -98,7 +98,7 @@ func validateBuilds(cmd *cobra.Command, pkg *libkurel.Package, opts *validateOpt
 				return err
 			}
 		}
-		if !validateBuild(ctx, out, "build", in) {
+		if !validateBuild(ctx, out, "build", in, "give it in a file given with --values.") {
 			return errors.New("the build failed")
 		}
 		return nil
@@ -118,7 +118,7 @@ func validateBuilds(cmd *cobra.Command, pkg *libkurel.Package, opts *validateOpt
 			failed++
 			continue
 		}
-		if !validateBuild(ctx, out, label, in) {
+		if !validateBuild(ctx, out, label, in, "give it in a values file that this example lists under spec.examples.") {
 			failed++
 		}
 	}
@@ -144,10 +144,14 @@ func exampleInput(pkg *libkurel.Package, example libkurel.PackageExample) (libku
 }
 
 // validateBuild builds in, says under label how it went, and reports whether it
-// passed.
-func validateBuild(ctx context.Context, w io.Writer, label string, in libkurel.BuildInput) bool {
+// passed. give says how this command is given an input that has no value: it
+// takes no --set.
+func validateBuild(ctx context.Context, w io.Writer, label string, in libkurel.BuildInput, give string) bool {
 	res, err := libkurel.Build(ctx, in)
 	if err != nil {
+		if _, help := errors.HelpOf(err); help != nil && help.Missing != "" {
+			help.Repair = give
+		}
 		printf(w, "%s", failedReport(label, err))
 		return false
 	}

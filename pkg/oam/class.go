@@ -254,7 +254,8 @@ func unservedAliasHelp(classes []ClusterClass, kinds []string, asked ClassAlias,
 	// what it is not, to make a build pass.
 	repair := fmt.Sprintf("if a class below is %s, add %q to its serves list in the cluster profile.",
 		strings.ToLower(asked.Meaning[:1])+asked.Meaning[1:], asked.Name)
-	if served := servedAliases(classes, kinds, asked.Name); len(served) > 0 {
+	// `shared` says how the storage is written, so no other alias stands for it.
+	if served := servedAliases(classes, kinds, asked.Name); len(served) > 0 && asked.Name != sharedAlias {
 		which := "which a class below serves"
 		if len(served) > 1 {
 			which = "each of which a class below serves"
@@ -264,8 +265,8 @@ func unservedAliasHelp(classes []ClusterClass, kinds []string, asked ClassAlias,
 	return errors.Help{Inline: "; " + listed, Repair: repair, ListLabel: "classes", Items: named}
 }
 
-// servedAliases is each alias of kinds but asked that a class of them serves,
-// quoted, in the order of the vocabulary.
+// servedAliases is each alias of kinds but asked that a class of them serves
+// and that a lookup gets a class for, quoted, in the order of the vocabulary.
 func servedAliases(classes []ClusterClass, kinds []string, asked string) []string {
 	var served []string
 	for _, a := range ClassAliases() {
@@ -274,6 +275,10 @@ func servedAliases(classes []ClusterClass, kinds []string, asked string) []strin
 			!slices.ContainsFunc(classes, func(c ClusterClass) bool {
 				return slices.Contains(kinds, c.Type) && slices.Contains(a.APIKinds, c.Type) && slices.Contains(c.Serves, a.Name)
 			}) {
+			continue
+		}
+		// Two classes that serve it, and neither the default, are refused in turn.
+		if _, _, err := lookupClass(classes, kinds, a.Name); err != nil {
 			continue
 		}
 		served = append(served, name)

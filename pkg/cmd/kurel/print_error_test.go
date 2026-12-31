@@ -245,6 +245,91 @@ func TestPrintedRefusals(t *testing.T) {
 	}
 }
 
+const inputsOfMany = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: shop.example.org
+  version: v1.0.0
+spec:
+  inputs:
+    labels: {type: object, additionalPropertiesSchema: {type: string}}
+    hosts: {type: array, items: {type: string}, required: true}
+  examples:
+    plain: {profile: platform.yaml}
+  components:
+    - id: web
+      type: webservice@v1
+      properties:
+        image: ghcr.io/example/shop:1.0.0
+        port: 8080
+`
+
+// What a command or a wrapper adds to a refusal is printed too, and a repair
+// names only what the reader can do.
+func TestPrintedRefusals_Keeps(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"asking/package.yaml": strings.ReplaceAll(askingPackage, "ASK", "fact('region')"),
+		"many/package.yaml":   inputsOfMany,
+		"many/platform.yaml":  plainProfile,
+		"old/app.yaml":        "{}\n",
+		"models/site.yaml":    "{}\n",
+		"gated.yaml":          zonedProfile("      hostnames: [app.a.example.com, app.other.test]\n"),
+	})
+	many, old := filepath.Join(dir, "many"), filepath.Join(dir, "old")
+
+	for name, tc := range map[string]struct {
+		args      []string
+		want, not []string
+	}{
+		"the hint of a command": {
+			args: []string{"images", filepath.Join(dir, "asking")},
+			want: []string{"No --profile was given, so the platform states nothing: give --profile."},
+		},
+		"the old layout": {
+			args: []string{"build", old},
+			want: []string{`package "` + old + `"`, `"kurel init" writes one.`},
+		},
+		"a file whose directory holds no package": {
+			args: []string{"build", filepath.Join(dir, "models", "site.yaml")},
+			want: []string{"repair: give the directory that holds the Package document, not a file."},
+		},
+		"a key with a dot given by --set": {
+			args: []string{"build", many, "--set", "labels.app.kubernetes.io/name=x"},
+			want: []string{"splits at every dot", "values file"},
+			not:  []string{"change the value given with"},
+		},
+		"a required list": {
+			args: []string{"build", many},
+			want: []string{"repair: give it in a file given with --values."},
+			not:  []string{"--set"},
+		},
+		"a required input of an example": {
+			args: []string{"validate", many},
+			want: []string{"repair: give it in a values file that this example lists under spec.examples."},
+			not:  []string{"--set", "--values"},
+		},
+		"a host that only one of class and issuer takes": {
+			args: []string{"build", helloWeb, "--profile", filepath.Join(dir, "gated.yaml"), "--set", "host=web.example.net"},
+			want: []string{"hosts you can use:\n      app.a.example.com\n"},
+			not:  []string{"app.other.test", "add this one"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := printed(t, tc.args...)
+			for _, want := range tc.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("stderr lacks %q:\n%s", want, got)
+				}
+			}
+			for _, not := range tc.not {
+				if strings.Contains(got, not) {
+					t.Errorf("stderr holds %q:\n%s", not, got)
+				}
+			}
+		})
+	}
+}
+
 func TestReport(t *testing.T) {
 	first := errors.WithHelp(errors.New("first is wrong"), errors.Help{Component: "a", Repair: "fix a."})
 	second := errors.WithHelp(errors.New("second is wrong"), errors.Help{Component: "b", Trait: "expose"})
