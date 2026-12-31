@@ -99,8 +99,8 @@ func TestProfileDiscover(t *testing.T) {
 		t.Fatal(err)
 	}
 	example := filepath.Join("..", "..", "..", "examples", "hello-web")
-	built, stderr, err := run(t, "build", filepath.Join(example, "kurel"),
-		"--values", filepath.Join(example, "values", "prod.yaml"), "--profile", file)
+	built, stderr, err := run(t, "build", example,
+		"--values", filepath.Join(example, "examples", "production.yaml"), "--profile", file)
 	if err != nil {
 		t.Fatalf("a build against the draft: %v\n%s\n%s", err, stderr, stdout)
 	}

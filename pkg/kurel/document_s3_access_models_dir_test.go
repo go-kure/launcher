@@ -37,7 +37,7 @@ spec:
 
 // TestS3AccessExample builds the example application: the external-secret route.
 func TestS3AccessExample(t *testing.T) {
-	out, err := runDocument(t, "build", "../../examples/s3-access",
+	out, err := runDocument(t, "build", "testdata/applications/s3-access",
 		"--profile", "../../examples/cluster-profiles/minimal.yaml")
 	requireBuilt(t, out, err, "kind: ConfigMap", "kind: ExternalSecret")
 }

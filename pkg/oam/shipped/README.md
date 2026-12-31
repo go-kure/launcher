@@ -125,7 +125,8 @@ token passes**.
 | `datastore.launcher.gokure.dev@v1` (short name `datastore`) | one replicated stateful store: a StatefulSet with a headless and a client Service, and optionally a ConfigMap and a PodDisruptionBudget | [The datastore model](#the-datastore-model) |
 
 An application authors a shipped model by its identity, with no `models/` directory
-(`examples/s3-access`, `examples/workload-model`).
+(`pkg/kurel/testdata/applications/s3-access`,
+`pkg/kurel/testdata/applications/workload-model`).
 
 ## Where it lives and how it loads
 

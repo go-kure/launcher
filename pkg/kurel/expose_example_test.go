@@ -11,7 +11,7 @@ import (
 
 // exposeExample is the example of paths and a redirect on `expose`
 // (go-kure/launcher#2168).
-const exposeExample = "../../examples/16-expose-paths.yaml"
+const exposeExample = "testdata/applications/16-expose-paths.yaml"
 
 // TestExposeExample builds that one file with a platform of each class type and
 // pins the routes that come out.

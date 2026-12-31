@@ -291,7 +291,7 @@ func TestAcceptedDocumentsPass(t *testing.T) {
 		t.Fatal(err)
 	}
 	var files []string
-	for _, pattern := range []string{"../../../examples/*.yaml", "../../../examples/*/app.yaml", "../../kurel/testdata/*/*.yaml", "../../kurel/testdata/documents/*/app.yaml"} {
+	for _, pattern := range []string{"../../kurel/testdata/applications/*/app.yaml", "../../kurel/testdata/*/*.yaml", "../../kurel/testdata/documents/*/app.yaml"} {
 		found, err := filepath.Glob(pattern)
 		if err != nil {
 			t.Fatal(err)
@@ -373,7 +373,7 @@ func TestAcceptedDocumentsPass(t *testing.T) {
 	unread := map[string]bool{}
 	skip := func(file string, data []byte, err error) {
 		t.Helper()
-		if !strings.HasPrefix(file, "../../../examples/") && !strings.HasPrefix(file, "../../kurel/testdata/documents/") {
+		if !strings.HasPrefix(file, "../../kurel/testdata/applications/") && !strings.HasPrefix(file, "../../kurel/testdata/documents/") {
 			return
 		}
 		unread[file] = true

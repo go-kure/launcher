@@ -150,8 +150,8 @@ kurel describe ./hello --profile dev.yaml --defaults
 It takes the flags of `build` but `-f`, and `--defaults`. Without `--values`, `--set` or `--defaults` it says
 what the package can do; with one of them, what one install produces. It writes no manifests, and a refusal
 writes nothing to stdout. Examples of both:
-[notes](https://github.com/go-kure/launcher/blob/main/examples/notes/build-report.txt),
-[hello-web](https://github.com/go-kure/launcher/blob/main/examples/hello-web/build-report.txt).
+[notes](https://github.com/go-kure/launcher/blob/main/pkg/kurel/testdata/reference/notes-report.txt),
+[hello-web](https://github.com/go-kure/launcher/blob/main/pkg/kurel/testdata/reference/hello-web-report.txt).
 
 ### What a package can do
 

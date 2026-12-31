@@ -20,8 +20,9 @@ start. For a real install, use your own package.
 - A **values file** holds your own settings for one install.
 
 [Terms](../concepts/terms/) lists the other words. You need `kurel` ([install](install/) it) and
-`kubectl`. The commands below run from the `examples` folder of a checkout of launcher. Your own
-files go in a folder outside that checkout:
+`kubectl`. The example package is not part of a release: the commands below run from the `examples`
+folder of a checkout of launcher, and were tried with kurel v0.2.0-beta.31. Your own files go in a
+folder outside that checkout:
 
 ```bash
 git clone https://github.com/go-kure/launcher
@@ -36,7 +37,7 @@ your cluster, use the platform file of your cluster.
 ## 1. See what the package can do
 
 ```bash
-kurel describe ./notes/kurel
+kurel describe ./notes
 ```
 
 It lists the settings you can change, their defaults, and the Secrets the application reads. Part of
@@ -58,7 +59,7 @@ each section.
 ## 2. See which images it uses
 
 ```bash
-kurel images ./notes/kurel --profile cluster-profiles/dev.yaml
+kurel images ./notes --profile cluster-profiles/dev.yaml
 ```
 
 ```text
@@ -72,7 +73,7 @@ is not listed.
 ## 3. Ask if it can go to your cluster
 
 ```bash
-kurel validate ./notes/kurel --profile cluster-profiles/dev.yaml
+kurel validate ./notes --profile cluster-profiles/dev.yaml
 ```
 
 ```text
@@ -98,7 +99,7 @@ You can also set one value on the command line with `--set`. See
 ## 5. See what this install makes
 
 ```bash
-kurel describe ./notes/kurel --profile cluster-profiles/dev.yaml \
+kurel describe ./notes --profile cluster-profiles/dev.yaml \
   --values ../../notes-install/my-values.yaml -n notes-dev
 ```
 
@@ -123,7 +124,7 @@ Read the warnings too. They say what `kurel` had to choose for you, or could not
 ## 6. Build
 
 ```bash
-kurel build ./notes/kurel --profile cluster-profiles/dev.yaml \
+kurel build ./notes --profile cluster-profiles/dev.yaml \
   --values ../../notes-install/my-values.yaml -n notes-dev \
   -f ../../notes-install/notes.yaml
 ```
@@ -199,7 +200,7 @@ namespace and the Secrets of step 7 must exist in both cases.
 Build again with the new value, then apply the file again:
 
 ```bash
-kurel build ./notes/kurel --profile cluster-profiles/dev.yaml \
+kurel build ./notes --profile cluster-profiles/dev.yaml \
   --values ../../notes-install/my-values.yaml --set image.tag=3.3.0 -n notes-dev \
   -f ../../notes-install/notes.yaml
 ```
@@ -241,13 +242,13 @@ released volumes.
 
 ## A production cluster
 
-`cluster-profiles/prod.yaml` has a secret store, and `notes/values/prod.yaml` holds the settings
+`cluster-profiles/prod.yaml` has a secret store, and `notes/examples/production.yaml` holds the settings
 for that cluster: two copies of the application on a public address, and three database instances
 with more storage.
 
 ```bash
-kurel describe ./notes/kurel --profile cluster-profiles/prod.yaml \
-  --values notes/values/prod.yaml -n notes-prod
+kurel describe ./notes --profile cluster-profiles/prod.yaml \
+  --values notes/examples/production.yaml -n notes-prod
 ```
 
 ```text
@@ -259,8 +260,8 @@ Put these values in store "vault" before you apply:
 ```
 
 ```bash
-kurel build ./notes/kurel --profile cluster-profiles/prod.yaml \
-  --values notes/values/prod.yaml -n notes-prod \
+kurel build ./notes --profile cluster-profiles/prod.yaml \
+  --values notes/examples/production.yaml -n notes-prod \
   -f ../../notes-install/notes-prod.yaml
 ```
 

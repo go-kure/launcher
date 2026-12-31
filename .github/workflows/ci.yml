@@ -120,6 +120,7 @@ jobs:
             # validate-manifests builds these (`kurel build` for a package) and schema-validates
             # the output — a PR touching only these must not be able to skip it.
             - 'examples/**'
+            - 'pkg/kurel/testdata/applications/**'
             - 'site/scripts/validate-manifests.sh'
             # check-tool-versions (golangci-lint pin parity) reads all of these;
             # a PR touching only one must not be able to skip the lint job it

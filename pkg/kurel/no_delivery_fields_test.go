@@ -112,12 +112,12 @@ func transformDocument(appData, profileData []byte, fluxNamespace string) (*stac
 // example, built against each example ClusterProfile that accepts it and both
 // without and with a Flux namespace: no bundle carries a Flux delivery field.
 func TestTransform_ExamplesCarryNoDeliveryFields(t *testing.T) {
-	examples, err := filepath.Glob("../../examples/*.yaml")
+	examples, err := filepath.Glob("testdata/applications/*.yaml")
 	if err != nil {
 		t.Fatalf("globbing the examples: %v", err)
 	}
 	if len(examples) < 15 {
-		t.Fatalf("found %d examples under examples/, want at least 15", len(examples))
+		t.Fatalf("found %d documents under testdata/applications/, want at least 15", len(examples))
 	}
 	profiles := []string{"minimal.yaml", "nginx-certmanager-vault.yaml", "gateway-certmanager-aws.yaml"}
 

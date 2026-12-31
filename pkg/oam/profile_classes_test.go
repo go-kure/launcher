@@ -344,8 +344,8 @@ func TestExampleClusterProfilesParse(t *testing.T) {
 	for _, path := range []string{
 		"../../examples/cluster-profiles/dev.yaml",
 		"../../examples/cluster-profiles/prod.yaml",
-		"../../examples/notes/kurel/examples/kind-profile.yaml",
-		"../../examples/hello-web/kurel/examples/kind-profile.yaml",
+		"../../examples/notes/examples/kind-profile.yaml",
+		"../../examples/hello-web/examples/kind-profile.yaml",
 	} {
 		t.Run(path, func(t *testing.T) {
 			data, err := os.ReadFile(path)

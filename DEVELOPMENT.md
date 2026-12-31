@@ -121,7 +121,8 @@ make build
 ### Validating example manifests against flux-schema
 
 ```bash
-# Build examples/*.yaml and validate the output against fluxcd/flux-schema's
+# Build the example packages and the Application documents of
+# pkg/kurel/testdata/applications and validate the output against fluxcd/flux-schema's
 # default (embedded) catalog plus its ecosystem catalog (fetched from
 # schemas.fluxoperator.dev — network access required). Requires the `flux` CLI
 # (mise-managed, see mise.toml) — the script installs/upgrades the `schema` plugin itself.

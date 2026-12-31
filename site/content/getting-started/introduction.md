@@ -29,6 +29,6 @@ on different clusters without edits.
 - Follow the [Quickstart](quickstart/) to build your first app.
 - [Write a package](write-a-package/) and [write a platform file](write-a-platform-file/).
 - [Install a package](install-a-package/) that somebody else wrote.
-- Browse runnable [Examples](examples/).
+- Browse the [example packages](examples/).
 - Read the [Concepts](../concepts/) for the design and OAM model, and the
   [API reference](../api-reference/) for packages and the CLI.

@@ -257,6 +257,8 @@ reads it with `platform.fact('clusterName')`.
 This is the whole file:
 
 ```yaml {check="snippet"}
+# The cluster of the guide "Write a platform file": Traefik for public hosts, Let's Encrypt certificates
+# and a Vault secret store. No StorageClass and no database operator.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: ClusterProfile
 metadata:

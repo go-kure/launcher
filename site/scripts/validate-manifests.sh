@@ -4,13 +4,13 @@
 # (embedded) catalog plus its `ecosystem` catalog (fetched from
 # schemas.fluxoperator.dev — network access required).
 #
-# Scope: 15 of the 16 numbered examples/*.yaml + examples/cluster-profiles/*.yaml
-# pairs (go-kure/launcher#292) and examples/s3-access and examples/workload-model,
-# which use the models that ship in the binary: Application documents, rendered
-# through the library by internal/tools/renderapp. Then the packages
-# examples/custom-component, custom-model, custom-trait and redis-trait, built
-# with `kurel build`, and examples/hello-web and notes on the dev and prod
-# profiles. One is deliberately excluded, and echoed below:
+# Scope: the Application documents of pkg/kurel/testdata/applications, rendered
+# through the library by internal/tools/renderapp against the profiles of
+# examples/cluster-profiles (go-kure/launcher#292): 15 of the 16 numbered ones,
+# and s3-access and workload-model, which use the models that ship in the
+# binary. Then the packages examples/custom-component, custom-model, custom-trait
+# and redis-trait, built with `kurel build`, and examples/hello-web and notes on
+# the dev and prod profiles. One is deliberately excluded, and echoed below:
 #   - 12-daemonset.yaml: mounts a hostPath volume, which is default-deny. No
 #     EnvironmentPolicy is supplied, transform normalizes that to NoopPolicy
 #     (pkg/oam/transform.go), and NoopPolicy.AllowHostPathVolumes() is false
@@ -47,11 +47,12 @@ RENDERAPP_BIN="${RENDERAPP_BIN:-bin/renderapp}"
 # on mismatch). Tracked by the flux-schema-plugin customManager in renovate.json.
 SCHEMA_PLUGIN_VERSION="0.18.1"
 
-# app.yaml -> cluster-profile pairs (examples/README.md's "Application examples"
-# table), skipping the exclusion noted above. 14-full-stack.yaml needs its
+# app.yaml -> cluster-profile pairs (the table of the Application documents'
+# README), skipping the exclusion noted above. 14-full-stack.yaml needs its
 # table-listed profile: it asks for `class: internal`, which only that one serves.
 # A value may name more than one profile: 16-expose-paths.yaml is one file for
 # both class types.
+APPS=pkg/kurel/testdata/applications
 declare -A APP_PROFILE=(
   [01-webservice-minimal.yaml]=minimal
   [02-webservice-with-expose.yaml]=minimal
@@ -107,9 +108,9 @@ for app in "${!APP_PROFILE[@]}"; do
   slug="${slug%.yaml}"
   read -ra profiles <<<"${APP_PROFILE[$app]}"
   for profile in "${profiles[@]}"; do
-    echo "Rendering examples/$app (profile: $profile)..."
-    if ! "$RENDERAPP_BIN" "examples/$app" "examples/cluster-profiles/$profile.yaml" >"$OUTDIR/$slug-$profile.yaml"; then
-      echo "ERROR: rendering examples/$app failed (profile: $profile)" >&2
+    echo "Rendering $APPS/$app (profile: $profile)..."
+    if ! "$RENDERAPP_BIN" "$APPS/$app" "examples/cluster-profiles/$profile.yaml" >"$OUTDIR/$slug-$profile.yaml"; then
+      echo "ERROR: rendering $APPS/$app failed (profile: $profile)" >&2
       fail=1
     fi
   done
@@ -129,10 +130,10 @@ for pkg in hello-web notes; do
   for env in dev prod; do
     values=()
     if [[ "$env" == prod ]]; then
-      values=(--values "examples/$pkg/values/prod.yaml")
+      values=(--values "examples/$pkg/examples/production.yaml")
     fi
     echo "Building the package examples/$pkg (profile: $env)..."
-    if ! "$KUREL_BIN" build "examples/$pkg/kurel" --profile "examples/cluster-profiles/$env.yaml" "${values[@]}" -f "$OUTDIR/$pkg-$env.yaml"; then
+    if ! "$KUREL_BIN" build "examples/$pkg" --profile "examples/cluster-profiles/$env.yaml" "${values[@]}" -f "$OUTDIR/$pkg-$env.yaml"; then
       echo "ERROR: kurel build failed for examples/$pkg (profile: $env)" >&2
       fail=1
     fi

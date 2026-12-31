@@ -33,7 +33,7 @@ change that adds a package.
 Outside the code:
 
 - `docs/`: design notes, OAM specs, workflow references
-- `examples/`: runnable example applications and cluster profiles
+- `examples/`: example packages for `kurel` and cluster profiles
 - `site/`: the Hugo documentation site (`docs-map.yaml`, `scripts/`, `content/`)
 - `.github/workflows/`: CI, deploy-docs, release, pr-review
 - `renovate.json`, `mise.toml`, `Makefile`: dependency, tool and build configuration

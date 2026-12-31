@@ -3,7 +3,7 @@ Each `kurel describe` block is what the command writes; a test runs it and compa
 blocks are written by hand. Run from the examples/ folder.
 =================================================================================================
 
-$ kurel describe ./hello-web/kurel
+$ kurel describe ./hello-web
 Package      hello.example.org v1.0.0
 Description  A small web application with its configuration and one route.
 Profile      none given
@@ -28,7 +28,7 @@ Platform questions
 Documents
   Package  hello.example.org  package.yaml
 
-$ kurel describe ./hello-web/kurel --profile cluster-profiles/prod.yaml
+$ kurel describe ./hello-web --profile cluster-profiles/prod.yaml
 Package      hello.example.org v1.0.0
 Description  A small web application with its configuration and one route.
 Profile      cluster-profiles/prod.yaml
@@ -57,11 +57,11 @@ Platform questions
 Documents
   Package  hello.example.org  package.yaml
 
-$ kurel describe ./hello-web/kurel --profile cluster-profiles/prod.yaml --values hello-web/values/prod.yaml -n hello-prod
+$ kurel describe ./hello-web --profile cluster-profiles/prod.yaml --values hello-web/examples/production.yaml -n hello-prod
 Package      hello.example.org v1.0.0
 Application  hello in namespace hello-prod
 Profile      cluster-profiles/prod.yaml
-Values       defaults, then hello-web/values/prod.yaml
+Values       defaults, then hello-web/examples/production.yaml
 
 Components
   web  webservice@v1  hello-web
@@ -91,7 +91,7 @@ Objects (6)
   HTTPRoute hello-web
   NetworkPolicy hello-web-allow-ingress-traffic
 
-$ kurel describe ./hello-web/kurel --profile cluster-profiles/dev.yaml --defaults -n hello-dev
+$ kurel describe ./hello-web --profile cluster-profiles/dev.yaml --defaults -n hello-dev
 Package      hello.example.org v1.0.0
 Application  hello in namespace hello-dev
 Profile      cluster-profiles/dev.yaml
@@ -127,7 +127,7 @@ Objects (5)
   ConfigMap hello-web-config
   Ingress hello-web
 
-$ kurel validate ./hello-web/kurel
+$ kurel validate ./hello-web
 example laptop: ok, 5 objects
   warning: component "hello-web" trait "expose": the class "nginx" states no hostnames and the ClusterIssuer "selfsigned" no zones, so host names are not checked
   warning: component "hello-web" trait "expose": the class "nginx" states no trafficFrom, so the trait adds no NetworkPolicy rule for its traffic

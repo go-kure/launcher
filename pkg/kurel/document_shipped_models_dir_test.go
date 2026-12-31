@@ -16,9 +16,9 @@ import (
 // one with a models/ directory of its own, or an example directory. A package directory
 // is read by this package, not by pkg/kurel, so they stay here.
 
-// TestShippedWorkloadExample builds examples/workload-model, which has no models/ directory.
+// TestShippedWorkloadExample builds testdata/applications/workload-model, which has no models/ directory.
 func TestShippedWorkloadExample(t *testing.T) {
-	out, err := runDocument(t, "build", "../../examples/workload-model", "--profile", "../../examples/cluster-profiles/minimal.yaml")
+	out, err := runDocument(t, "build", "testdata/applications/workload-model", "--profile", "../../examples/cluster-profiles/minimal.yaml")
 	requireBuilt(t, out, err, "kind: Deployment", "kind: Job", "kind: Ingress", "kind: Cluster", "kind: ScheduledBackup",
 		"kind: ReplicationSource", "kind: VMServiceScrape", "kind: VMPodScrape", "kind: VMRule", "kind: PersistentVolumeClaim")
 }

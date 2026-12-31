@@ -1,8 +1,5 @@
-# Kurel package format, design docs/kurel/design.md: one of the two profiles hello-web and notes build against.
-# No metrics section: no collector runs here (no VMServiceScrape API), so nothing needs one.
-# Platform file of a small dev cluster: flannel (no NetworkPolicy enforcement, and the profile says so),
-# ingress-nginx, cert-manager with a private CA, one StorageClass, CloudNativePG, no monitoring,
-# no secret store.
+# A small development cluster: ingress-nginx for internal hosts only, a private CA, one StorageClass and
+# CloudNativePG. NetworkPolicies are not enforced; no public route, no monitoring, no secret store.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: ClusterProfile
 metadata:

@@ -1,4 +1,4 @@
-# What the user writes to install hello on cluster prod-eu-1 (examples/cluster-profiles/prod.yaml).
-# Everything else comes from the package defaults and the platform file.
+# What a user writes to install hello for the public, with two replicas. Everything else comes from the
+# package defaults and the platform file. The example "production" builds it on production-profile.yaml.
 exposure: public
 replicas: 2

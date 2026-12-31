@@ -473,7 +473,8 @@ func (h *ExternalSecretHandler) parseProperties(props map[string]any, app *stack
 	}
 
 	// Shorthand: top-level remoteRef maps to a single data entry where secretKey=secretName.
-	// Matches the shape used in launcher examples (e.g. examples/04-webservice-full.yaml).
+	// Matches the shape used in the Application documents
+	// (e.g. pkg/kurel/testdata/applications/04-webservice-full.yaml).
 	if rawRef, ok := props["remoteRef"].(map[string]any); ok && rawRef != nil {
 		if len(config.Data) > 0 || len(config.DataFrom) > 0 {
 			return nil, errors.New("external-secret: 'remoteRef' cannot be combined with 'data' or 'dataFrom'")

@@ -18,4 +18,5 @@ pod-local volume name.
 
 See [pkg.go.dev](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/builtin/components)
 for the full type/field reference, the [OAM model](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam)
-for the handler interfaces, and `examples/` for runnable applications.
+for the handler interfaces, and `pkg/kurel/testdata/applications/`
+for `Application` documents.

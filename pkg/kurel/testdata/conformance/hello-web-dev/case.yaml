@@ -1,4 +1,4 @@
-package: ../../../../../examples/hello-web/kurel
+package: ../../../../../examples/hello-web
 name: hello
 namespace: hello-dev
 profile: ../../../../../examples/cluster-profiles/dev.yaml

@@ -185,7 +185,7 @@ self-test (`make test-verify-merge`).
 | `pin-impact` | `pin-impact` | 3 min | — | On a merge-queue run, only checks that every `go-kure/.github` reference in the merged tree pins the same commit. On a PR, renders and gates on the real impact of a `go-kure/.github` pin bump: resolves each referenced action's `$GITHUB_ACTION_PATH` script (and the siblings those `source` or run), intersects against the compare diff, fails if a consumed path changed and refuses any shape it cannot resolve (go-kure/launcher#358) |
 | `build` | `build` | 1 min | changes, validate, test, build-binaries, docs-build, coverage-check, action-pins, security, pin-impact, issue-refs | Aggregation gate (`if: ${{ !cancelled() }}`, so it does not start in a run cancelled before it) |
 | `cross-platform` | `Cross-Platform Build` | 25 min | build-binaries | Matrix: linux × amd64/arm64 (main + release/* only); the limit leaves room for a slow Go modules cache restore (go-kure/kure#1377) |
-| `validate-manifests` | `validate-manifests` | 30 min | changes | `kurel build` of the example packages and `renderapp` of the `examples/*.yaml` documents, then `flux schema validate` against the `default` (embedded) and `ecosystem` (schemas.fluxoperator.dev) catalogs; `continue-on-error: true`, not in `build`'s gate (go-kure/launcher#292) |
+| `validate-manifests` | `validate-manifests` | 30 min | changes | `kurel build` of the example packages and `renderapp` of the `pkg/kurel/testdata/applications` documents, then `flux schema validate` against the `default` (embedded) and `ecosystem` (schemas.fluxoperator.dev) catalogs; `continue-on-error: true`, not in `build`'s gate (go-kure/launcher#292) |
 | `analyze-changes` | `Analyze Changes` | 5 min | — | Changed files summary, breaking change warning for pkg/ (PR only) |
 
 ### The two test parts
@@ -338,7 +338,7 @@ Runs on main and `release/*` branches only (not PRs):
   check locally against `ISSUE_REFS_BASE` (default `origin/main`). Convention: `AGENTS.md`
   "Document-format changes"
 - **Manifest schema validation** — `validate-manifests` renders a representative subset of
-  `examples/*.yaml` through the library (`renderapp`), builds the example packages with
+  `pkg/kurel/testdata/applications` through the library (`renderapp`), builds the example packages with
   `kurel build`, and validates the output against
   [fluxcd/flux-schema](https://github.com/fluxcd/flux-schema)'s `default` (embedded) catalog plus
   its `ecosystem` catalog (fetched from schemas.fluxoperator.dev — network access required)

@@ -1,0 +1,217 @@
+package kurel
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// The table of examples/README.md says which package builds on which shared
+// profile. These tests hold the table and the commands under it to what kurel
+// does (go-kure/launcher#2293). Commands run from the repository root, as the
+// README writes them.
+
+const (
+	exampleProfiles = "examples/cluster-profiles"
+	productionFile  = "examples/production.yaml"
+)
+
+var backticked = regexp.MustCompile("`([^`]+)`")
+
+type exampleRow struct {
+	name                        string
+	plain, withValues, notBuilt []string
+	values                      string // the file the values cell names
+}
+
+func sharedProfiles(t *testing.T) []string {
+	t.Helper()
+	files, err := filepath.Glob(exampleProfiles + "/*.yaml")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no shared profile: %v", err)
+	}
+	names := make([]string, len(files))
+	for i, file := range files {
+		names[i] = strings.TrimSuffix(filepath.Base(file), ".yaml")
+	}
+	return names
+}
+
+func examplePackages(t *testing.T) []string {
+	t.Helper()
+	entries, err := os.ReadDir("examples")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, entry := range entries {
+		if entry.IsDir() && entry.Name() != "cluster-profiles" {
+			names = append(names, entry.Name())
+		}
+	}
+	return names
+}
+
+// exampleTable reads the rows of the first table of examples/README.md: package,
+// what it shows, builds on, builds on with a values file, does not build on.
+func exampleTable(t *testing.T, profiles []string) []exampleRow {
+	t.Helper()
+	// In the two last cells a word in backticks that is no profile is part of a
+	// reason.
+	named := func(cell string) []string {
+		var out []string
+		for _, m := range backticked.FindAllStringSubmatch(cell, -1) {
+			if slices.Contains(profiles, m[1]) {
+				out = append(out, m[1])
+			}
+		}
+		return out
+	}
+	var rows []exampleRow
+	inTable := false
+	for line := range strings.Lines(readFile(t, "examples/README.md")) {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "|") {
+			if inTable {
+				break
+			}
+			continue
+		}
+		cells := strings.Split(strings.Trim(line, "|"), "|")
+		if !inTable {
+			inTable = true
+			continue
+		}
+		if strings.HasPrefix(strings.TrimSpace(cells[0]), "---") {
+			continue
+		}
+		if len(cells) != 5 {
+			t.Fatalf("a row has %d cells, want 5: %s", len(cells), line)
+		}
+		name := backticked.FindStringSubmatch(cells[0])
+		if name == nil {
+			t.Fatalf("a row names no package: %s", line)
+		}
+		row := exampleRow{name: name[1], plain: named(cells[2]), withValues: named(cells[3]), notBuilt: named(cells[4])}
+		for _, m := range backticked.FindAllStringSubmatch(cells[3], -1) {
+			if file, ok := strings.CutPrefix(m[1], "--values "); ok {
+				row.values = file
+			}
+		}
+		rows = append(rows, row)
+	}
+	if len(rows) == 0 {
+		t.Fatal("examples/README.md has no table")
+	}
+	return rows
+}
+
+func TestExamplesTable(t *testing.T) {
+	t.Chdir("../../..")
+	profiles := sharedProfiles(t)
+	rows := exampleTable(t, profiles)
+
+	var listed []string
+	for _, row := range rows {
+		listed = append(listed, row.name)
+	}
+	slices.Sort(listed)
+	if packages := examplePackages(t); !slices.Equal(listed, packages) {
+		t.Fatalf("the table lists %v, examples/ holds %v", listed, packages)
+	}
+
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			dir := "examples/" + row.name
+			if _, stderr, err := run(t, "validate", dir); err != nil {
+				t.Errorf("validate: %v\n%s", err, stderr)
+			}
+			all := slices.Concat(row.plain, row.withValues, row.notBuilt)
+			slices.Sort(all)
+			if !slices.Equal(all, profiles) {
+				t.Fatalf("the row names %v, each of %v must stand in one cell", all, profiles)
+			}
+			if len(row.withValues) > 0 && row.values == "" {
+				t.Fatal("the values cell names no `--values <file>`")
+			}
+			build := func(profile string, values ...string) error {
+				args := []string{"build", dir, "--profile", exampleProfiles + "/" + profile + ".yaml"}
+				for _, file := range values {
+					args = append(args, "--values", file)
+				}
+				_, _, err := run(t, args...)
+				return err
+			}
+			for _, profile := range row.plain {
+				if err := build(profile); err != nil {
+					t.Errorf("%s: the table says it builds: %v", profile, err)
+				}
+			}
+			for _, profile := range row.withValues {
+				if err := build(profile); err == nil {
+					t.Errorf("%s: builds with no values file, the table says it needs one", profile)
+				}
+				if err := build(profile, row.values); err != nil {
+					t.Errorf("%s with %s: the table says it builds: %v", profile, row.values, err)
+				}
+			}
+			production := dir + "/" + productionFile
+			_, statErr := os.Stat(production)
+			for _, profile := range row.notBuilt {
+				if err := build(profile); err == nil {
+					t.Errorf("%s: builds, the table says it does not", profile)
+				}
+				if statErr == nil && build(profile, production) == nil {
+					t.Errorf("%s: builds with %s, the table says it does not", profile, production)
+				}
+			}
+		})
+	}
+}
+
+// Every kurel command of the README runs as written, and every package has one.
+func TestExamplesCommands(t *testing.T) {
+	t.Chdir("../../..")
+	text := strings.ReplaceAll(readFile(t, "examples/README.md"), "\\\n", " ")
+	built := map[string]bool{}
+	fenced := false
+	for line := range strings.Lines(text) {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "```") {
+			fenced = !fenced
+			continue
+		}
+		args, ok := strings.CutPrefix(line, "kurel ")
+		if !fenced || !ok {
+			continue
+		}
+		fields := strings.Fields(args)
+		if _, stderr, err := run(t, fields...); err != nil {
+			t.Errorf("%s: %v\n%s", line, err, stderr)
+		}
+		if len(fields) > 1 && fields[0] == "build" {
+			built[strings.TrimPrefix(fields[1], "examples/")] = true
+		}
+	}
+	for _, name := range examplePackages(t) {
+		if !built[name] {
+			t.Errorf("the README has no `kurel build examples/%s` command", name)
+		}
+	}
+}
+
+// A package stands alone, so it holds its own copy of the profile its
+// production example names.
+func TestExamplesProductionProfile(t *testing.T) {
+	const root = "../../../examples/"
+	shared := []byte(readFile(t, root+"cluster-profiles/prod.yaml"))
+	for _, name := range []string{"hello-web", "notes"} {
+		if !bytes.Equal([]byte(readFile(t, root+name+"/examples/production-profile.yaml")), shared) {
+			t.Errorf("%s/examples/production-profile.yaml differs from cluster-profiles/prod.yaml", name)
+		}
+	}
+}

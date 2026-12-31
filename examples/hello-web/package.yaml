@@ -1,6 +1,8 @@
 # Kurel package format, design docs/kurel/design.md: `kurel build` and `kurel validate` read it.
 # Reference package 1: a simple web application with exposure and configuration.
 # Uses only first-release features (design section 14).
+# Builds on dev, gateway-certmanager-aws and prod of examples/cluster-profiles/. On getting-started,
+# minimal and nginx-certmanager-vault add --values examples/hello-web/examples/production.yaml.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: Package
 metadata:
@@ -77,3 +79,7 @@ spec:
       values:
         - examples/laptop.yaml
       profile: examples/kind-profile.yaml
+    production:
+      values:
+        - examples/production.yaml
+      profile: examples/production-profile.yaml

@@ -46,7 +46,7 @@ Every directory under `pkg/` and `cmd/` that holds Go source has one row. A test
 | `pkg/oam/internal/routeclaim` | The addresses an Ingress or an HTTPRoute takes (`oam.RouteClaim`), which `Transform` compares across an application. | Be imported outside `pkg/oam`. | [README](pkg/oam/internal/routeclaim/README.md) |
 | `pkg/patch` | Standalone JSONPath patching of Kubernetes resources (TOML and YAML). | Be part of `kurel build`; no other package here imports it. | [README](pkg/patch/README.md) |
 
-Outside the code: `docs/` (design and OAM notes), `examples/` (runnable applications and cluster profiles),
+Outside the code: `docs/` (design and OAM notes), `examples/` (example packages and cluster profiles),
 `site/` (the documentation site and `docs-map.yaml`), `scripts/` (CI and release helpers).
 
 ## How data moves

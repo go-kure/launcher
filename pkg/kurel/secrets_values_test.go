@@ -491,13 +491,16 @@ func TestExpand_ReferencePackages(t *testing.T) {
 		return data
 	}
 	for _, name := range []string{"hello-web", "notes"} {
-		pkg, err := Load(context.Background(), os.DirFS(examples+name+"/kurel"))
+		pkg, err := Load(context.Background(), os.DirFS(examples+name))
 		if err != nil {
 			t.Fatalf("%s: Load: %v", name, err)
 		}
 		for _, env := range []string{"dev", "prod"} {
 			t.Run(name+" "+env, func(t *testing.T) {
-				values := Values{Files: []ValuesFile{{Name: env + ".yaml", Data: read(t, name+"/values/"+env+".yaml")}}}
+				var values Values
+				if env == "prod" {
+					values.Files = []ValuesFile{{Name: "production.yaml", Data: read(t, name+"/examples/production.yaml")}}
+				}
 				profile := secretProfile(t, string(read(t, "cluster-profiles/"+env+".yaml")))
 				got, err := Expand(context.Background(), NewBuiltinTransformer(), pkg, "shop", "apps", values, profile)
 				if err != nil {

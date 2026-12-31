@@ -1346,7 +1346,7 @@ reshaped form (see [statefulset](kinds-core-workloads.md#statefulset)). To migra
   belongs on the authored `service`; on the workload it is refused with
   `component "<name>" has no service port`.
 
-`examples/13-statefulset.yaml` shows the result.
+`pkg/kurel/testdata/applications/13-statefulset.yaml` shows the result.
 
 | property | type | notes | compat |
 |---|---|---|---|

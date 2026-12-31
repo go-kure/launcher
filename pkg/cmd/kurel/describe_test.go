@@ -12,12 +12,12 @@ import (
 
 const examplesDir = "../../../examples"
 
-// Every "$ kurel describe" block of a report file of the examples is what the
-// command writes.
+// Every "$ kurel describe" block of a report of the reference packages is what
+// the command writes, run in examples/.
 func TestDescribe_ReportsOfTheExamples(t *testing.T) {
 	for name, blocks := range map[string]int{"hello-web": 4, "notes": 4} {
 		t.Run(name, func(t *testing.T) {
-			report := readFile(t, examplesDir+"/"+name+"/build-report.txt")
+			report := readFile(t, "../../kurel/testdata/reference/"+name+"-report.txt")
 			t.Chdir(examplesDir)
 			found := 0
 			for _, block := range strings.Split(report, "\n$ ")[1:] {
