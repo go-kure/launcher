@@ -1427,8 +1427,9 @@ spec:
 - An empty `trafficFrom: []` is a profile error: it says a collector exists and connects from
   nowhere. A cluster without a collector has no monitoring API, so the scrape object is never
   written and no allowance is needed.
-- `kurel profile discover` does not write `metrics`: labels do not show which pods scrape, and a
-  guess could open traffic to the wrong pods.
+- `kurel profile discover` does not state `metrics`: labels do not show which pods scrape, and a
+  guess could open traffic to the wrong pods. It suggests the namespace `monitoring` as an example
+  (§5.5).
 
 **Domains: which host names an application can use.** The fact
 `baseDomain` says only "applications here usually live under example.com". Two cluster objects say
@@ -1709,7 +1710,7 @@ What the cluster shows for certain is stated; a guess, and what only a person kn
 | StorageClasses | One class entry each, `type: storage.k8s.io/v1/StorageClass`; the one with the annotation `storageclass.kubernetes.io/is-default-class` (or its `beta` form) gets `default: true` |
 | IngressClasses | One class entry each, `type: networking.k8s.io/v1/IngressClass`, the default one marked; `controller: ingress-nginx` where it is that controller's, suggested where the controller's name only starts like it; `trafficFrom` with the namespace `ingress-nginx`, suggested |
 | Ingresses | `hostnames` of their IngressClass, suggested: the wildcard of each host's parent domain, and `preferred` for the one with the most hosts. An Ingress that names no class is the default class's. A class that no host names gets an example |
-| Gateways with an HTTP or HTTPS listener | One class entry each, `type: gateway.networking.k8s.io/v1/Gateway`, with its `namespace`; `hostnames` from the `hostname` of each such listener (`"*"` for a listener with none); `tls: gateway`, with a note where its `allowedListeners` admits, or by a selector may admit, other namespaces (`listenerSet` is not built, §14); `trafficFrom` with the Gateway's namespace and no pod selector, suggested (the data plane may run elsewhere) |
+| Gateways with an HTTP or HTTPS listener | One class entry each, `type: gateway.networking.k8s.io/v1/Gateway`, with its `namespace`; `hostnames` from the `hostname` of each such listener (`"*"` for a listener with none); `tls: gateway`, with a note where its `allowedListeners` admits, or by a selector may admit, other namespaces (`listenerSet` is not built, §14); `trafficFrom` with the Gateway's namespace and no pod selector, suggested (the data plane may run elsewhere); where it has several wildcards, `preferred`, suggested: the one most Ingress hosts lie under, else the first |
 | cert-manager ClusterIssuers, where that API exists | One class entry each, `type: cert-manager.io/v1/ClusterIssuer`; `zones` from every ACME solver's selector: its `dnsNames` where it has them (those that lie in its `dnsZones`, where it has both), else its `dnsZones` as written, suggested instead of stated where a name had to be left out of the list; none where a solver names no domain or the issuer is not ACME; no class at all where the selectors admit no name; a note names the `matchLabels` of a solver, which zones do not show; a note names the `dnsNames` entries, since a zone also holds the names below it; where it is the only issuer that gets a class, it gets `default: true`; a note names an issuer that gets none, and an ACME issuer with no solver. The suggested `serves` word is `public` for Let's Encrypt's production directory and `internal` for a `selfSigned` or `ca` issuer; none for Let's Encrypt's staging directory |
 | External Secrets ClusterSecretStores, where that API exists | One class entry each, `type: external-secrets.io/v1/ClusterSecretStore`; with exactly one, it gets `default: true` |
 | VolumeSnapshotClasses, where that API exists | One class entry each, `type: snapshot.storage.k8s.io/v1/VolumeSnapshotClass`; the one annotated as the default gets `default: true`; no `copyStorageClass`, which no object states |
@@ -1721,8 +1722,9 @@ Where several objects of one kind are marked as the default, none is written. A 
 and no default gets `default: true` suggested on each, of which one is switched on. The draft never
 states `networkPolicies` or `metrics`. It suggests both NetworkPolicy statements, of which one is
 switched on, since a build that writes a NetworkPolicy fails until one of them is there (§5.1). Every
-well-known fact is suggested, with the value found or an example, and so is
-`policy.allowHostNetwork`.
+well-known fact is suggested, with the value found or an example, and so are
+`policy.allowHostNetwork` and `metrics`, with the namespace `monitoring` as an example. An
+explanation is wrapped at 100 characters.
 
 The draft goes to stdout, and nothing else does; the user finishes it by hand. Three limits:
 

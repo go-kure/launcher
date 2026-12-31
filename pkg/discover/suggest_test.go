@@ -1,12 +1,14 @@
 package discover_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
@@ -41,11 +43,31 @@ func draftLines(text string) []draftLine {
 	return out
 }
 
-// checkCommentForm holds every comment to one of the two forms.
+// unwrap joins adjacent explanation lines, as they are before they are wrapped.
+func unwrap(text string) string {
+	var out []string
+	explaining := false
+	for _, line := range strings.Split(text, "\n") {
+		rest, ok := strings.CutPrefix(strings.TrimLeft(line, " "), "## ")
+		if ok && explaining {
+			out[len(out)-1] += " " + rest
+		} else {
+			out = append(out, line)
+		}
+		explaining = ok
+	}
+	return strings.Join(out, "\n")
+}
+
+// checkCommentForm holds every comment to one of the two forms, and every
+// explanation to 100 characters where it has a space to break at.
 func checkCommentForm(t *testing.T, text string) {
 	t.Helper()
 	for _, l := range draftLines(text) {
 		rest := l.text[l.indent:]
+		if l.explains() && utf8.RuneCountInString(l.text) > 100 && strings.Count(rest, " ") > 1 {
+			t.Errorf("an explanation of %d characters: %q", utf8.RuneCountInString(l.text), l.text)
+		}
 		if strings.HasPrefix(rest, "#") {
 			if !l.explains() && !l.suggests() {
 				t.Errorf("a comment that is neither explanation nor suggestion: %q", l.text)
@@ -242,7 +264,7 @@ func block(t *testing.T, text, name string) string {
 func holds(t *testing.T, where, text string, parts ...string) {
 	t.Helper()
 	for _, p := range parts {
-		if !strings.Contains(text, p) {
+		if !strings.Contains(unwrap(text), p) {
 			t.Errorf("%s lacks %q:\n%s", where, p, text)
 		}
 	}
@@ -251,10 +273,83 @@ func holds(t *testing.T, where, text string, parts ...string) {
 func lacks(t *testing.T, where, text string, parts ...string) {
 	t.Helper()
 	for _, p := range parts {
-		if strings.Contains(text, p) {
+		if strings.Contains(unwrap(text), p) {
 			t.Errorf("%s holds %q:\n%s", where, p, text)
 		}
 	}
+}
+
+// A Gateway with several wildcards gives no domain without preferred: the one
+// most Ingress hosts lie under is suggested, else the first.
+func TestSuggest_GatewayPreferred(t *testing.T) {
+	gateway := func(name string, hosts ...string) string {
+		var listeners []string
+		for i, h := range hosts {
+			listeners = append(listeners, fmt.Sprintf("{name: l%d, port: 443, protocol: HTTPS, hostname: %q}", i, h))
+		}
+		return "apiVersion: gateway.networking.k8s.io/v1\nkind: Gateway\nmetadata: {name: " + name + ", namespace: infra}\n" +
+			"spec: {gatewayClassName: x, listeners: [" + strings.Join(listeners, ", ") + "]}"
+	}
+	const ingress = "apiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata: {name: a, namespace: shop}\n" +
+		"spec: {rules: [{host: x.b.example.org}]}"
+	_, _, text := draft(t, discover.Cluster{Objects: objects(t, strings.Join([]string{
+		gateway("used", "*.a.example.org", "*.b.example.org"),
+		gateway("unused", "*.d.example.org", "*.c.example.org", "app.example.org"),
+		gateway("one", "*.a.example.org", "app.example.org"),
+		ingress,
+	}, "\n---\n"))})
+
+	holds(t, "used", block(t, text, "used"), "#preferred: '*.b.example.org'", "A package makes its default host from")
+	holds(t, "unused", block(t, text, "unused"), "#preferred: '*.c.example.org'")
+	lacks(t, "one", block(t, text, "one"), "preferred")
+}
+
+// Where the metrics collector runs is what no object tells.
+func TestSuggest_Metrics(t *testing.T) {
+	_, profile, text := draft(t, discover.Cluster{})
+	if profile.Spec.Metrics != nil {
+		t.Errorf("metrics is stated: %#v", profile.Spec.Metrics)
+	}
+	holds(t, "the draft", text, "a build of a component with monitoring and a NetworkPolicy stops.\n  #metrics: {trafficFrom: [{namespace: monitoring}]}\n")
+}
+
+// An explanation is said once, and repeats neither the value below it nor the
+// name of the class it stands in.
+func TestSuggest_ShortNotes(t *testing.T) {
+	d, _, text := draft(t, discover.Cluster{Objects: objects(t, strings.Join([]string{
+		"apiVersion: storage.k8s.io/v1\nkind: StorageClass\nmetadata: {name: a}",
+		"apiVersion: storage.k8s.io/v1\nkind: StorageClass\nmetadata: {name: b}",
+		"apiVersion: gateway.networking.k8s.io/v1\nkind: Gateway\nmetadata: {name: edge, namespace: infra}\n" +
+			"spec: {gatewayClassName: x, listeners: [{name: a, port: 443, protocol: HTTPS, hostname: app.example.org}]}",
+		"apiVersion: networking.k8s.io/v1\nkind: IngressClass\nmetadata: {name: web}\nspec: {controller: k8s.io/ingress-nginx}",
+		"apiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata: {name: a, namespace: shop}\n" +
+			"spec: {ingressClassName: web, rules: [{host: a.apps.example.org}]}",
+	}, "\n---\n"))})
+
+	for _, once := range []string{`"serves" holds the words packages ask for`, "an IngressClass and a Gateway counting as one"} {
+		if n := strings.Count(unwrap(text), once); n != 1 {
+			t.Errorf("%q %d times:\n%s", once, n, text)
+		}
+		if strings.Index(unwrap(text), once) > strings.Index(unwrap(text), "\n  classes:\n") {
+			t.Errorf("%q does not stand above classes:\n%s", once, text)
+		}
+	}
+	holds(t, "a", block(t, text, "a"),
+		"## Keep the words that are true; one class of a type for each word.\n#serves:",
+		"## No default of this type is stated: switch one on.\n#default: true")
+	lacks(t, "edge", block(t, text, "edge"), "[infra/edge]", "namespace, infra")
+	lacks(t, "web", block(t, text, "web"), "[web]", "suggest *.", "suggest '*.")
+	for _, n := range d.Notes {
+		for _, value := range []string{"*.apps.example.org", "namespace, infra"} {
+			if strings.Contains(n.Text, value) {
+				t.Errorf("a note repeats %q: %q", value, n.Text)
+			}
+		}
+	}
+	lacks(t, "the draft", text, "spec.policy", "spec.apis", "spec.networkPolicies")
+	holds(t, "the draft", text,
+		"## Host access is off; this line allows the host network. The other switches: allowPrivileged, allowHostPID, allowHostIPC, allowHostPathVolumes.\n  #policy:",
+		"## The cluster does not enforce NetworkPolicies: switch this on. It does: switch on the line at the end of apis. One of the two.\n  #networkPolicies:")
 }
 
 func TestSuggest_IssuerServes(t *testing.T) {
@@ -274,7 +369,7 @@ func TestSuggest_IssuerServes(t *testing.T) {
 	holds(t, "self", block(t, text, "self"), "#serves: [internal]")
 	holds(t, "own-ca", block(t, text, "own-ca"), "#serves: [internal]")
 	lacks(t, "staging", block(t, text, "staging"), "#serves")
-	holds(t, "the draft", text, "## Let's Encrypt's staging directory: browsers do not trust it, so no \"serves\" word is suggested.\n    - name: staging\n")
+	holds(t, "the draft", text, "Let's Encrypt's staging directory: browsers do not trust it, so no \"serves\" word is suggested.\n    - name: staging\n")
 	for _, name := range []string{"mirror", "vault"} {
 		holds(t, name, block(t, text, name), "#serves: [internal]", "(example)", "public", "internal")
 	}
@@ -314,8 +409,8 @@ func TestSuggest_IngressHostnames(t *testing.T) {
 		"#hostnames: ['*.apps.example.com']", "#trafficFrom: [{namespace: ingress-nginx}]")
 	lacks(t, "unused", unused, "controller:")
 	lacks(t, "the draft", text, "gone.example.com")
-	if !noteHas(d.Notes, discover.NoteGuess, "hostnames", "main", "*.int.example.com") {
-		t.Errorf("no note names the host names: %#v", d.Notes)
+	if !noteHas(d.Notes, discover.NoteGuess, "hostnames", "main") {
+		t.Errorf("no note about the host names of main: %#v", d.Notes)
 	}
 	if noteHas(d.Notes, discover.NoteGuess, "hostnames", "unused") {
 		t.Errorf("an example is no guess of the cluster: %#v", d.Notes)
@@ -339,8 +434,9 @@ func TestSuggest_Default(t *testing.T) {
 		"apiVersion: gateway.networking.k8s.io/v1\nkind: Gateway\nmetadata: {name: gw, namespace: infra}\nspec: {listeners: [{protocol: HTTP}]}",
 	}, "\n---\n"))})
 	for _, name := range []string{"csi-a", "csi-b", "only"} {
-		holds(t, name, block(t, text, name), "#default: true", "one default per type")
+		holds(t, name, block(t, text, name), "#default: true", "switch one on")
 	}
+	holds(t, "the draft", text, "one per type")
 	// The IngressClass holds the one default of the two route types.
 	lacks(t, "gw", block(t, text, "gw"), "#default")
 }

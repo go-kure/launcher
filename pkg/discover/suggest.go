@@ -93,8 +93,25 @@ func parentWildcard(host string) string {
 	return "*." + domain
 }
 
+// hostsUnder are the hosts that lie in each wildcard.
+type hostsUnder map[string]map[string]bool
+
+func (h hostsUnder) add(wildcard, host string) {
+	if h[wildcard] == nil {
+		h[wildcard] = map[string]bool{}
+	}
+	h[wildcard][strings.ToLower(host)] = true
+}
+
+// most is the wildcard of names that most hosts lie in, else the first: names is
+// sorted, which settles a tie.
+func (h hostsUnder) most(names []string) string {
+	return slices.MaxFunc(names, func(a, b string) int { return cmp.Compare(len(h[a]), len(h[b])) })
+}
+
 // ingressHosts suggests the hostnames of each IngressClass class from the hosts
-// of the Ingresses that use it.
+// of the Ingresses that use it, and from every Ingress which wildcard of a
+// Gateway with several is preferred.
 func (d *Draft) ingressHosts(ingresses []object) error {
 	classes := map[string]int{} // IngressClass name -> class
 	fallback := ""
@@ -107,7 +124,8 @@ func (d *Draft) ingressHosts(ingresses []object) error {
 			fallback = c.Name
 		}
 	}
-	under := map[int]map[string]map[string]bool{} // class -> wildcard -> its hosts
+	under := map[int]hostsUnder{} // of the Ingresses of a class
+	all := hostsUnder{}
 	for _, o := range ingresses {
 		ing, err := decode[networkingv1.Ingress](o)
 		if err != nil {
@@ -118,23 +136,33 @@ func (d *Draft) ingressHosts(ingresses []object) error {
 			named = *ing.Spec.IngressClassName
 		}
 		i, ok := classes[cmp.Or(named, ing.Annotations[legacyIngressClass], fallback)]
-		if !ok {
-			continue
-		}
 		for _, rule := range ing.Spec.Rules {
 			if rule.Host == "" {
 				continue
 			}
-			d.propose(d.Profile.Spec.Classes[i]).hosts = true
-			if wildcard := parentWildcard(rule.Host); wildcard != "" {
-				if under[i] == nil {
-					under[i] = map[string]map[string]bool{}
-				}
-				if under[i][wildcard] == nil {
-					under[i][wildcard] = map[string]bool{}
-				}
-				under[i][wildcard][strings.ToLower(rule.Host)] = true
+			wildcard := parentWildcard(rule.Host)
+			if wildcard != "" {
+				all.add(wildcard, rule.Host)
 			}
+			if !ok {
+				continue
+			}
+			d.propose(d.Profile.Spec.Classes[i]).hosts = true
+			if wildcard != "" {
+				if under[i] == nil {
+					under[i] = hostsUnder{}
+				}
+				under[i].add(wildcard, rule.Host)
+			}
+		}
+	}
+	for _, c := range d.Profile.Spec.Classes {
+		if c.Type != gatewayType {
+			continue
+		}
+		wildcards := slices.DeleteFunc(slices.Clone(c.Hostnames), func(name string) bool { return !strings.HasPrefix(name, "*.") })
+		if len(wildcards) > 1 {
+			d.propose(c).preferred = all.most(wildcards)
 		}
 	}
 	for _, i := range slices.Sorted(maps.Keys(under)) {
@@ -146,12 +174,10 @@ func (d *Draft) ingressHosts(ingresses []object) error {
 		p := d.propose(c)
 		p.hostnames = names
 		if len(names) > 1 {
-			// The one most hosts lie in; names is sorted, which settles a tie.
-			p.preferred = slices.MaxFunc(names, func(a, b string) int { return cmp.Compare(len(under[i][a]), len(under[i][b])) })
+			p.preferred = under[i].most(names)
 		}
 		d.note(NoteGuess, classField(i, "hostnames"), c.Name,
-			"hostnames are not stated: the Ingresses of this class suggest "+strings.Join(names, ", ")+
-				": check them. A package makes its default host from one of them")
+			"the Ingresses of this class give these: check them. A package makes its default host from one of them")
 	}
 	return nil
 }

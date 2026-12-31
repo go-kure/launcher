@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 
@@ -20,6 +21,15 @@ const suggestMark = " #\ue000"
 const (
 	networkPolicyAPI = "networking.k8s.io/v1/NetworkPolicy"
 	exampleWildcard  = "*.apps.example.com"
+	// metricsNamespace is the example of where a metrics collector runs.
+	metricsNamespace = "monitoring"
+	// width is the column an explanation is wrapped at.
+	width = 100
+
+	// What stands above classes, once for all of them.
+	aboutServes  = `"serves" holds the words packages ask for: keep those that are true. One class of a type for each word.`
+	aboutDefault = `"default" marks the class a package gets when it names none: one per type, ` +
+		"an IngressClass and a Gateway counting as one."
 )
 
 var (
@@ -79,6 +89,7 @@ func (d *Draft) YAML() ([]byte, error) {
 	specKey, spec := entry(&root, "spec")
 	spec.Style = 0 // an empty spec is written "{}", which takes no comment
 	w.classes(spec)
+	w.metrics(spec)
 	w.facts(spec)
 	w.policy(spec)
 	w.networkPolicies(spec)
@@ -112,20 +123,41 @@ func (d *Draft) YAML() ([]byte, error) {
 	if err := encoder.Close(); err != nil {
 		return nil, errors.Wrap(err, "encoding the draft")
 	}
-	return unmark(out.String()), nil
+	return finish(out.String()), nil
 }
 
-// unmark writes each marked line as a suggestion.
-func unmark(text string) []byte {
-	lines := strings.Split(text, "\n")
-	for i, line := range lines {
+// finish writes each marked line as a suggestion, and wraps each explanation.
+func finish(text string) []byte {
+	var lines []string
+	for _, line := range strings.Split(text, "\n") {
 		indent := len(line) - len(strings.TrimLeft(line, " "))
-		// An explanation that ends in the mark holds it as a cluster's text.
-		if line, marked := strings.CutSuffix(line, suggestMark); marked && !strings.HasPrefix(line[indent:], "#") {
-			lines[i] = line[:indent] + "#" + line[indent:]
+		// An explanation is no suggestion, also where a cluster's text ends it
+		// as the mark does.
+		if explanation, ok := strings.CutPrefix(line[indent:], "## "); ok {
+			lines = append(lines, wrap(line[:indent], explanation)...)
+			continue
 		}
+		if cut, marked := strings.CutSuffix(line, suggestMark); marked {
+			line = cut[:indent] + "#" + cut[indent:]
+		}
+		lines = append(lines, line)
 	}
 	return []byte(strings.Join(lines, "\n"))
+}
+
+// wrap writes an explanation on lines of at most width characters, each at
+// indent. A longer word makes its line longer.
+func wrap(indent, explanation string) []string {
+	var lines []string
+	start := indent + "##"
+	line := start
+	for _, word := range strings.Split(explanation, " ") {
+		if line != start && utf8.RuneCountInString(line)+1+utf8.RuneCountInString(word) > width {
+			lines, line = append(lines, line), start
+		}
+		line += " " + word
+	}
+	return append(lines, line)
 }
 
 // defaultGroup names the types among which one class is the default.
@@ -149,6 +181,7 @@ func (w *writer) classes(spec *yaml.Node) {
 			served[[2]string{c.Type, word}] = true
 		}
 	}
+	var serving, defaulting bool // a class has that suggestion
 	for i, item := range classes.Content {
 		c := w.d.Profile.Spec.Classes[i]
 		var p proposal
@@ -173,31 +206,31 @@ func (w *writer) classes(spec *yaml.Node) {
 
 		var about []string
 		if words := aliasesOf(c.Type); words != nil && c.Serves == nil {
-			const each = "One class of a type for each word."
+			const each = "; one class of a type for each word."
 			// serves suggests the words no class of the type states already.
-			serves := func(words []string, lines ...string) {
+			serves := func(words []string, line string) {
 				words = slices.DeleteFunc(words, func(word string) bool { return served[[2]string{c.Type, word}] })
 				if len(words) > 0 {
-					suggest("serves", words, lines...)
+					suggest("serves", words, line)
+					serving = true
 				}
 			}
 			switch {
 			case !strings.HasSuffix(c.Type, "/"+clusterIssuer):
-				serves(words, `"serves" holds the words packages ask for: keep those that are true.`, each)
+				serves(words, "Keep the words that are true"+each)
 			case p.signs == signsPublic:
-				serves([]string{"public"}, "This issuer uses Let's Encrypt's production directory, which browsers trust.", each)
+				serves([]string{"public"}, "Let's Encrypt production, which browsers trust"+each)
 			case p.signs == signsPrivate:
-				serves([]string{"internal"}, "This issuer signs with your own certificate, which browsers do not trust by itself.", each)
+				serves([]string{"internal"}, "Signs with your own certificate"+each)
 			case p.signs == signsStaging:
 				about = append(about, `Let's Encrypt's staging directory: browsers do not trust it, so no "serves" word is suggested.`)
 			default:
-				serves([]string{"internal"},
-					`"public" where browsers trust its certificates, "internal" for your own CA (example).`, each)
+				serves([]string{"internal"}, `"public" where browsers trust it, "internal" for your own CA (example).`)
 			}
 		}
 		if !marked[defaultGroup(c.Type)] {
-			suggest("default", true, "No default of this type is stated: switch one on, one default per type "+
-				"(an IngressClass and a Gateway count as one).")
+			suggest("default", true, "No default of this type is stated: switch one on.")
+			defaulting = true
 		}
 		isIngressClass := c.Type == ingressClassType
 		if isIngressClass && c.Hostnames == nil {
@@ -218,12 +251,15 @@ func (w *writer) classes(spec *yaml.Node) {
 					"No Ingress with a host name uses this class (example). A package makes its default host from hostnames.")
 			}
 		}
+		if c.Type == gatewayType && p.preferred != "" && c.Preferred == "" {
+			suggest("preferred", p.preferred, "A package makes its default host from this wildcard: check it.")
+		}
 		if c.TrafficFrom == nil {
 			from, where := p.trafficFrom, "Where the program that forwards the traffic runs (example)."
 			if from == nil && isIngressClass {
 				from = []oam.ClusterTrafficSource{{Namespace: ingressNginxNamespace}}
 				if c.Controller == oam.IngressControllerNginx || p.controller {
-					where = "guess: the namespace ingress-nginx is installed in by its own manifests: check it."
+					where = "guess: the namespace the controller's own manifests use: check it."
 				}
 			}
 			if from != nil {
@@ -240,7 +276,24 @@ func (w *writer) classes(spec *yaml.Node) {
 		item.HeadComment = comment(append(w.take(at), about...)...)
 	}
 	// What is about the classes together stands above them.
-	key.HeadComment = comment(w.take("spec.classes")...)
+	var all []string
+	if serving {
+		all = append(all, aboutServes)
+	}
+	if defaulting {
+		all = append(all, aboutDefault)
+	}
+	key.HeadComment = comment(append(all, w.take("spec.classes")...)...)
+}
+
+// metrics suggests where the metrics collector runs, which no object tells.
+func (w *writer) metrics(spec *yaml.Node) {
+	if w.d.Profile.Spec.Metrics != nil {
+		return
+	}
+	w.suggest(spec, specKeys, "metrics",
+		oam.ClusterMetrics{TrafficFrom: []oam.ClusterTrafficSource{{Namespace: metricsNamespace}}},
+		"Where the metrics collector runs (example). Without it a build of a component with monitoring and a NetworkPolicy stops.")
 }
 
 // facts suggests every well-known fact the draft does not state.
@@ -353,10 +406,15 @@ func flow(n *yaml.Node) {
 }
 
 // noteLines is a note as comment lines. The object follows the first line where
-// the text does not name it.
+// neither the text nor the class the note stands in names it. A note that says
+// which line to switch on is no guess of a value, so it is not called one.
 func noteLines(n Note) []string {
-	lines := strings.Split(string(n.Kind)+": "+n.Text, "\n")
-	if n.Object != "" && !strings.Contains(n.Text, n.Object) {
+	text := n.Text
+	if n.Field != "spec.policy" && n.Field != "spec.networkPolicies" {
+		text = string(n.Kind) + ": " + text
+	}
+	lines := strings.Split(text, "\n")
+	if n.Object != "" && !strings.Contains(n.Text, n.Object) && !strings.HasPrefix(n.Field, "spec.classes[") {
 		lines[0] += " [" + n.Object + "]"
 	}
 	return lines

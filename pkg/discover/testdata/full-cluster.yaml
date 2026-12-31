@@ -6,53 +6,55 @@ kind: ClusterProfile
 metadata:
   name: prod
 ## skipped: Gateway infra/database has no HTTP or HTTPS listener: no class is written for it
-## guess: Stakater Reloader seen in tools/reloader: a platform file has no reloader section yet, so nothing is written
+## guess: Stakater Reloader seen in tools/reloader: a platform file has no reloader section yet, so
+## nothing is written
 spec:
   kubernetesVersion: "1.31"
+  ## "serves" holds the words packages ask for: keep those that are true. One class of a type for
+  ## each word.
   classes:
     - name: fast
       type: storage.k8s.io/v1/StorageClass
-      ## "serves" holds the words packages ask for: keep those that are true.
-      ## One class of a type for each word.
+      ## Keep the words that are true; one class of a type for each word.
       #serves: [fast, bulk, shared]
     - name: standard
       type: storage.k8s.io/v1/StorageClass
-      ## "serves" holds the words packages ask for: keep those that are true.
-      ## One class of a type for each word.
+      ## Keep the words that are true; one class of a type for each word.
       #serves: [fast, bulk, shared]
       default: true
     - name: public
       type: gateway.networking.k8s.io/v1/Gateway
-      ## "serves" holds the words packages ask for: keep those that are true.
-      ## One class of a type for each word.
+      ## Keep the words that are true; one class of a type for each word.
       #serves: [public, internal]
       namespace: infra
-      ## guess: allowedListeners admits other namespaces; launcher has no tls: listenerSet yet, so tls: gateway is written [infra/public]
+      ## guess: allowedListeners admits other namespaces; launcher has no tls: listenerSet yet, so
+      ## tls: gateway is written
       tls: gateway
       hostnames:
         - '*.apps.example.com'
         - app.example.com
-      ## guess: trafficFrom is not stated: the Gateway's namespace, infra, is suggested. Check it, the program that forwards the traffic may run elsewhere [infra/public]
+      ## guess: the Gateway's own namespace: check it, the program that forwards the traffic may run
+      ## elsewhere
       #trafficFrom: [{namespace: infra}]
     - name: nginx
       type: networking.k8s.io/v1/IngressClass
-      ## "serves" holds the words packages ask for: keep those that are true.
-      ## One class of a type for each word.
+      ## Keep the words that are true; one class of a type for each word.
       #serves: [public, internal]
       default: true
-      ## No Ingress with a host name uses this class (example). A package makes its default host from hostnames.
+      ## No Ingress with a host name uses this class (example). A package makes its default host
+      ## from hostnames.
       #hostnames: ['*.apps.example.com']
-      ## guess: the namespace ingress-nginx is installed in by its own manifests: check it.
+      ## guess: the namespace the controller's own manifests use: check it.
       ## Without it a route adds no NetworkPolicy rule for its traffic.
       #trafficFrom: [{namespace: ingress-nginx}]
       controller: ingress-nginx
     - name: letsencrypt
       type: cert-manager.io/v1/ClusterIssuer
-      ## "public" where browsers trust its certificates, "internal" for your own CA (example).
-      ## One class of a type for each word.
+      ## "public" where browsers trust it, "internal" for your own CA (example).
       #serves: [internal]
       default: true
-      ## guess: zones are taken from the ACME solvers' selectors. A zone also holds every name below it, and these dnsNames entries are one name only: *.apps.example.com: check them [letsencrypt]
+      ## guess: zones are taken from the ACME solvers' selectors. A zone also holds every name below
+      ## it, and these dnsNames entries are one name only: *.apps.example.com: check them
       zones:
         - apps.example.com
         - example.com
@@ -62,6 +64,9 @@ spec:
     - name: csi
       type: snapshot.storage.k8s.io/v1/VolumeSnapshotClass
       default: true
+  ## Where the metrics collector runs (example). Without it a build of a component with monitoring
+  ## and a NetworkPolicy stops.
+  #metrics: {trafficFrom: [{namespace: monitoring}]}
   ## Facts about the cluster. Each value is a guess or an example: state what is true.
   #facts:
     ## The cluster's own name, unique in the organisation (example).
@@ -69,19 +74,18 @@ spec:
     ## The stage this cluster serves; leave it out when the cluster serves several stages (example).
     #environment: production
     ## Where the cluster runs, in the provider's words.
-    ## guess: region eu-west is the nodes' topology.kubernetes.io/region label: check it
+    ## guess: the nodes' topology.kubernetes.io/region label: check it
     #region: eu-west
     ## The DNS domain under which applications on this cluster usually live.
-    ## guess: baseDomain example.com is the longest suffix shared by the host names of the Gateways' HTTP and HTTPS listeners, a leading "*." dropped; a listener for any host is not counted: check it
+    ## guess: the longest suffix the Gateways' HTTP and HTTPS host names share: check it
     #baseDomain: example.com
     ## Who runs the machines (example).
     #provider: hetzner
-  ## guess: No spec.policy is written, so host access is off: where a build reads that a pod asks for the host network or a host path, it refuses, until you allow it (spec.policy.allowHostNetwork: true, for one).
-  ## The other switches: allowPrivileged, allowHostPID, allowHostIPC, allowHostPathVolumes.
+  ## Host access is off; this line allows the host network. The other switches: allowPrivileged,
+  ## allowHostPID, allowHostIPC, allowHostPathVolumes.
   #policy: {allowHostNetwork: true}
-  ## guess: No NetworkPolicy statement is written: a build that writes a NetworkPolicy (a route on a class with trafficFrom, for one) fails until you state one of two:
-  ## spec.networkPolicies: unenforced, where the cluster does not enforce NetworkPolicies, or
-  ## networking.k8s.io/v1/NetworkPolicy in spec.apis, where it does. Switch on one of the two lines.
+  ## The cluster does not enforce NetworkPolicies: switch this on. It does: switch on the line at
+  ## the end of apis. One of the two.
   #networkPolicies: unenforced
   ## guess: found, check: an installed API does not show that a controller acts on it
   apis:

@@ -168,12 +168,9 @@ func FromCluster(in Cluster) (*Draft, error) {
 		Metadata:   oam.ClusterProfileMetadata{Name: name},
 	}}
 	// First in Notes: it is the first thing a build with this file meets.
-	d.note(NoteGuess, "spec.networkPolicies", "", "No NetworkPolicy statement is written: a build that writes a NetworkPolicy "+
-		"(a route on a class with trafficFrom, for one) fails until you state one of two:\n"+
-		"spec.networkPolicies: unenforced, where the cluster does not enforce NetworkPolicies, or\n"+
-		networkPolicyAPI+" in spec.apis, where it does. Switch on one of the two lines.")
-	d.note(NoteGuess, "spec.policy", "", "No spec.policy is written, so host access is off: where a build reads that a "+
-		"pod asks for the host network or a host path, it refuses, until you allow it (spec.policy.allowHostNetwork: true, for one).\n"+
+	d.note(NoteGuess, "spec.networkPolicies", "", "The cluster does not enforce NetworkPolicies: switch this on. "+
+		"It does: switch on the line at the end of apis. One of the two.")
+	d.note(NoteGuess, "spec.policy", "", "Host access is off; this line allows the host network. "+
 		"The other switches: allowPrivileged, allowHostPID, allowHostIPC, allowHostPathVolumes.")
 	if err := d.unread(in.Unread); err != nil {
 		return nil, err
