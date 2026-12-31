@@ -204,7 +204,7 @@ spec:
 ```yaml {file="examples/portal/package.yaml"}
 # A web application served over HTTPS, with the cluster's certificate or your own.
 # Builds on minimal, getting-started, nginx-certmanager-vault, gateway-certmanager-aws and prod of
-# examples/cluster-profiles/; minimal has no certificate issuer, so there it serves plain HTTP.
+# examples/cluster-profiles/.
 # On dev add --values examples/portal/examples/internal.yaml.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: Package
@@ -284,11 +284,9 @@ spec:
 
 The package is the same on every cluster. The profile decides, by the class it has for `exposure`.
 
-- The class is an `IngressClass` and the cluster has an issuer: the `Ingress` asks the issuer that
-  serves your `exposure`, as above. Where no issuer serves it, or the issuer does not cover the host
-  name, the build fails and says so.
-- The class is a `Gateway`: the `Gateway` holds the certificate. The package writes an `HTTPRoute` and
-  asks for no certificate.
+- The class is an `IngressClass` and the cluster has an issuer for it: the `Ingress` asks that issuer,
+  as above.
+- The class is a `Gateway`: the package writes an `HTTPRoute` and asks for no certificate.
 - The class is an `IngressClass` and the cluster has no issuer, as on `minimal`: the `Ingress` serves
   plain HTTP, and `kurel` warns you.
 
@@ -362,7 +360,7 @@ For your own cluster, [write a platform file](/site/content/getting-started/writ
 
 ## Try a change
 
-**Your own host name.** The cluster must accept it, and its issuer must sign for it.
+**Your own host name.** The cluster must accept it.
 
 ```bash
 kurel build examples/portal --profile examples/cluster-profiles/getting-started.yaml -n portal \

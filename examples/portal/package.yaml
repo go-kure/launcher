@@ -1,6 +1,6 @@
 # A web application served over HTTPS, with the cluster's certificate or your own.
 # Builds on minimal, getting-started, nginx-certmanager-vault, gateway-certmanager-aws and prod of
-# examples/cluster-profiles/; minimal has no certificate issuer, so there it serves plain HTTP.
+# examples/cluster-profiles/.
 # On dev add --values examples/portal/examples/internal.yaml.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: Package
