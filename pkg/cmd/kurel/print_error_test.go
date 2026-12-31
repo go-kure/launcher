@@ -88,11 +88,13 @@ func TestPrintedRefusals(t *testing.T) {
 		"shop/package.yaml":     shopPackage,
 		"required/package.yaml": requiredPackage,
 		"widget/package.yaml":   widgetPackage,
+		"dotted/package.yaml":   strings.Replace(shopPackage, "        port: 8080\n", "        port: 8080\n      traits:\n        - type: secret@v1\n          properties: {name: db.main, keys: [{key: token, env: TOKEN}]}\n", 1),
 		"typed/package.yaml":    strings.Replace(shopPackage, `"${ inputs.replicas }"`, "many", 1),
 		"zoned.yaml":            zonedProfile(""),
 		"hosted.yaml":           zonedProfile("      hostnames: [\"*.a.example.com\", app.b.example.com]\n"),
 	})
 	shop, zoned := filepath.Join(dir, "shop"), filepath.Join(dir, "zoned.yaml")
+	two := writeFiles(t, map[string]string{"a.yaml": shopPackage, "b.yaml": requiredPackage})
 	manifest := filepath.Join(dir, "shop", "package.yaml")
 
 	for name, tc := range map[string]struct {
@@ -129,7 +131,7 @@ func TestPrintedRefusals(t *testing.T) {
 
   component hello-web, trait expose, property class
     no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable
-    repair: add "public" to the serves list of one of these classes in the cluster profile.
+    repair: ask for "internal", which a class below serves; or, if a class below is reachable from the internet, add "public" to its serves list in the cluster profile.
     classes:
       IngressClass "nginx" (default, serves "internal")
 `,
@@ -157,7 +159,7 @@ func TestPrintedRefusals(t *testing.T) {
 		},
 		"required input missing": {
 			args: []string{"build", filepath.Join(dir, "required")},
-			want: `Error: inputs: "image" is required
+			want: `Error: the input "image" needs a value
   repair: give it with --set image=VALUE, or in a file given with --values.
 `,
 		},
@@ -166,8 +168,19 @@ func TestPrintedRefusals(t *testing.T) {
 			want: `Error: the package does not build
 
   value from --set secrets.db.store
-    secrets.db: is no secret of the package (--set secrets.db.store splits at every dot; for a key that holds a dot, use a values file)
+    "db" is no secret of the package
     repair: remove it: the package has no secret.
+`,
+		},
+		"unknown secret under a name with a dot": {
+			args: []string{"build", filepath.Join(dir, "dotted"), "--set", "secrets.db.main.store=vault"},
+			want: `Error: the package does not build
+
+  value from --set secrets.db.main.store
+    "db" is no secret of the package (--set secrets.db.main.store splits at every dot; for a key that holds a dot, use a values file)
+    repair: use one of these names.
+    secrets of the package:
+      db.main
 `,
 		},
 		"wrong type of a value": {
@@ -196,18 +209,31 @@ func TestPrintedRefusals(t *testing.T) {
   package "` + dir + `"
     more than one Package document
     repair: give the directory of one package.
+    packages in it:
+      ` + filepath.Join(dir, "dotted") + `
+      ` + filepath.Join(dir, "required") + `
+      ` + shop + `
+      ` + filepath.Join(dir, "typed") + `
+      ` + filepath.Join(dir, "widget") + `
+`,
+		},
+		"two packages in one directory": {
+			args: []string{"build", two},
+			want: `Error: the package does not build
+
+  package "` + two + `"
+    more than one Package document
+    repair: give the directory of one package.
     Package documents:
-      required/package.yaml line 1
-      shop/package.yaml line 1
-      typed/package.yaml line 1
-      widget/package.yaml line 1
+      a.yaml line 1
+      b.yaml line 1
 `,
 		},
 		"file in place of a directory": {
 			args: []string{"build", manifest},
 			want: `Error: "` + manifest + `" is a file: kurel build takes a package directory
-  An app.yaml, with or without kurel.yaml, is not built any more. A package is a directory with one Package document; "kurel init" writes one.
   repair: give the directory that holds the package: ` + shop + `
+  An app.yaml, with or without kurel.yaml, is not built any more. A package is a directory with one Package document; "kurel init" writes one.
 `,
 		},
 	} {

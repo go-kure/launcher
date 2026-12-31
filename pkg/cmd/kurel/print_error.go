@@ -81,9 +81,9 @@ type refusal struct {
 	// madeBy says what made the refused element, where no document writes it.
 	madeBy string
 
-	message, repair, label string
-	items                  []string
-	helped                 bool
+	message, repair, label, note string
+	items                        []string
+	helped                       bool
 }
 
 func (r refusal) located() bool { return r.where != "" || r.file != "" || r.component != "" }
@@ -135,6 +135,10 @@ func readRefusal(err error) refusal {
 	if helped, help := errors.HelpOf(err); help != nil {
 		r.helped = true
 		r.message = strings.Replace(helped.Error(), help.Inline, "", 1)
+		if help.Message != "" {
+			r.message = help.Message
+		}
+		r.note = help.Note
 		r.where, r.property = help.Where, help.Property
 		if help.Component != "" {
 			r.component, r.trait = help.Component, help.Trait
@@ -237,7 +241,7 @@ func (r refusal) block() string {
 	return indented("  ", strings.Join(where, "\n")) + indented("    ", r.message) + r.after("    ")
 }
 
-// after is what follows the message of r: the repair and the list.
+// after is what follows the message of r: the repair, the list and the note.
 func (r refusal) after(indent string) string {
 	var out string
 	if r.repair != "" {
@@ -246,7 +250,7 @@ func (r refusal) after(indent string) string {
 	if len(r.items) > 0 {
 		out += indented(indent, r.label+":") + indented(indent+"  ", strings.Join(r.items, "\n"))
 	}
-	return out
+	return out + indented(indent, r.note)
 }
 
 // indented is text with indent before each line, each line ended.

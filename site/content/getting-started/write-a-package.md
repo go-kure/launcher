@@ -105,7 +105,14 @@ the `--values` files in the order given, then `--set`.
 A misspelled input name is an error:
 
 ```text
-Error: inputs: unsupported field "replica" (allowed: image, replicas) (--set replica)
+Error: the package does not build
+
+  value from --set replica
+    inputs: unsupported field "replica"
+    repair: remove it, or use an allowed name.
+    allowed:
+      image
+      replicas
 ```
 
 ## 3. Give the image a default
@@ -312,7 +319,11 @@ The example that `init` wrote now fails, because its platform file is empty and 
 for a `public` class:
 
 ```text
-example default: failed: transforming application: lowering trait "expose" on component "hello-web" in document "hello" (kind "Application"): property "class": no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable; the Cluster Profile lists no Gateway or IngressClass class
+example default: failed
+
+  component hello-web, trait expose, property class
+    no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable; the Cluster Profile lists no Gateway or IngressClass class
+    repair: add a Gateway or IngressClass class with serves: [public] under spec.classes in the cluster profile.
 ...
 Error: 1 of 1 examples failed
 ```

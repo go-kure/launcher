@@ -8,15 +8,23 @@ type Help struct {
 	// Component, Trait and Property say where the refusal is, where no error type
 	// of the chain says it. Where says who wrote a value, such as a flag.
 	Component, Trait, Property, Where string
+	// Message, where set, is what a person is told is wrong, in place of the
+	// text of the refusal.
+	Message string
 	// Inline is the part of the refusal's text that ListLabel and Items, or
 	// Repair, say again, so that it is left out where they are printed.
 	Inline string
 	// ListLabel names Items.
 	ListLabel string
 	Items     []string
+	// ItemsArePaths says that Items are paths below the directory the caller
+	// named, for the caller to join to it.
+	ItemsArePaths bool
 	// Repair says what to change. It holds no value an author wrote unless the
 	// text of the refusal holds it too.
 	Repair string
+	// Note is printed after the repair and the list.
+	Note string
 }
 
 type helpedError struct {
