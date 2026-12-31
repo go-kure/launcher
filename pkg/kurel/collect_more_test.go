@@ -31,7 +31,7 @@ func TestBuild_SaysThatMoreMayShow(t *testing.T) {
 			buildWeb("a", "        replicas: two\n") +
 				buildWeb("b", "        env:\n          - {name: A, value: \"${ components.a.name }\"}\n") +
 				buildWeb("z", withTraits(host("z.other.net"))),
-			[]string{"properties.replicas"},
+			[]string{"properties.replicas", "z.other.net"},
 			true,
 		},
 		"a wrong when": {

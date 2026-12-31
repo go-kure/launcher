@@ -101,14 +101,18 @@ func resolveValues(ctx context.Context, t *oam.Transformer, pkg *Package, values
 	}
 	written, err := oam.ValidateInputValues(declared, pkg.Spec.Exclusive, merged.tree)
 	if err != nil {
-		found := inputRefusals(declared, pkg.Spec.Exclusive, merged.tree, err)
+		found, skipped := inputRefusals(declared, pkg.Spec.Exclusive, merged.tree, err)
+		// A caller that stopped meanwhile gets that, not a part of a list.
+		if stopped := ctx.Err(); stopped != nil {
+			return nil, errors.Wrap(stopped, "checking values")
+		}
 		if len(found) == 0 {
 			return nil, merged.blame(err, declared, pkg.Spec.Exclusive)
 		}
 		for i, one := range found {
 			found[i] = merged.blame(one, declared, pkg.Spec.Exclusive)
 		}
-		return nil, listed(found, false)
+		return nil, listed(found, skipped)
 	}
 	inputs, err := model.FillInputs(declared, written)
 	if err != nil {

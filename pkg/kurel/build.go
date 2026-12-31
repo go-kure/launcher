@@ -226,13 +226,13 @@ func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
 	var refused error
 	if len(before.found) == 0 {
 		if err := refuseTier(got.application, domain); err != nil {
-			return nil, err
+			return nil, listed([]error{err}, true)
 		}
 		apps, result, refused = run(got.application)
 	}
 	if refused != nil || len(before.found) > 0 {
 		check := func(app *oam.Application) error {
-			_, _, err := checkAuthored(t, app, subject, from.placed, profile)
+			_, _, err := checkAuthored(t, app, subject, from.of(app).placed, profile)
 			return err
 		}
 		build := func(app *oam.Application) error {
@@ -247,12 +247,12 @@ func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
 		return nil, all
 	}
 	if err := t.CheckPackageObjects(apps, namespace, profile); err != nil {
-		return nil, err
+		return nil, objectRefusals(from, err)
 	}
 	// It changes the objects, so it runs after the checks and before the encoding.
 	restart, err := oam.SetRestartChecksums(apps, result.Secrets)
 	if err != nil {
-		return nil, err
+		return nil, objectRefusals(from, err)
 	}
 	objects, yaml, err := encodeObjects(apps)
 	if err != nil {
