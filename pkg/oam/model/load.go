@@ -147,7 +147,8 @@ func refuseIndirection(n *yaml.Node) error {
 }
 
 // locateTagError adds a line to the failure of a YAML explicit tag that does not fit its
-// value, such as `!!bool notabool` or a `!!binary` payload that is not base64. yaml.v3
+// value, such as `!!bool notabool`; a `!!binary` payload that is not base64 is refused
+// by the authored decoder itself, with its path and line. yaml.v3
 // reports such a failure with no position. The strict decode stops at the first failing
 // node it reaches, and it never reaches a value it skips, such as the value under an
 // unknown field. A walk cannot tell which nodes the decode reaches. So it

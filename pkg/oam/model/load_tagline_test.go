@@ -10,10 +10,24 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// An explicit YAML tag that does not fit its value makes yaml.v3 fail with no line:
-// `required: !!bool notabool` is one case and an invalid `!!binary` payload is another.
-// Load finds the tagged scalar that fails and names its line. The failure stays a
-// YAML-level one and does not wrap ErrInvalid. The README says so.
+// A !!binary value that is not base64 is refused by the authored decoder, with its path
+// and line (go-kure/launcher#2131). It is a YAML-level failure as before.
+func TestLoad_BinaryThatIsNotBase64NamesPathAndLine(t *testing.T) {
+	doc := withInputs(t, "  inputs:\n    image:\n      type: string\n      default: !!binary '!!'\n")
+	line := bytes.Count(doc[:bytes.Index(doc, []byte("!!binary"))], []byte("\n")) + 1
+	_, err := loadNoPanic(doc)
+	want := fmt.Sprintf("spec.inputs.image.default: line %d: a !!binary value that is not base64 is not allowed", line)
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("error = %v, want it to say %q", err, want)
+	}
+	if errors.Is(err, ErrInvalid) {
+		t.Fatalf("a YAML tag error is an envelope failure, not ErrInvalid: %v", err)
+	}
+}
+
+// An explicit YAML tag that does not fit its value makes yaml.v3 fail with no line, as
+// `required: !!bool notabool` does. Load finds the tagged scalar that fails and names its
+// line. The failure stays a YAML-level one and does not wrap ErrInvalid. The README says so.
 func TestLoad_YAMLTagErrorNamesTheLine(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -21,7 +35,6 @@ func TestLoad_YAMLTagErrorNamesTheLine(t *testing.T) {
 		marker string // the text whose line the error must name
 	}{
 		{"bool tag on a word", "  inputs:\n    image:\n      type: string\n      required: !!bool notabool\n", "!!bool"},
-		{"binary tag on bad base64", "  inputs:\n    image:\n      type: string\n      default: !!binary '!!'\n", "!!binary"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
