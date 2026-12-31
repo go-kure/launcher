@@ -463,7 +463,9 @@ kurel build examples/notes --profile examples/cluster-profiles/minimal.yaml -n n
 ```
 
 The same settings work on `getting-started`, `nginx-certmanager-vault` and `gateway-certmanager-aws`.
-`exposure=public` makes the application reachable from the public side: set it only if you want that.
+`exposure=public` picks the cluster's public way in: set it only if you want that. It gives no address
+of your own. On `minimal` the address is `notes.localtest.me`, served over HTTP only; `--set host=...`
+sets yours.
 For your own cluster, [write a platform file](/site/content/getting-started/write-a-platform-file.md).
 
 ## Try a change

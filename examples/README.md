@@ -81,4 +81,5 @@ are in
 ## Change an example
 
 A test holds every file and output on these pages to the real one. After a change, renew them with
-`go test ./pkg/cmd/kurel -run TestExamplePages -update-examples`.
+`go test ./pkg/cmd/kurel -run TestExamplePages -update-examples`. The short excerpts under "Try a
+change" are not renewed: the test names a stale one, and you edit it.

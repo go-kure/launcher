@@ -1,6 +1,6 @@
 # custom-trait
 
-A web service with a trait of its own: a ConfigMap next to the service and a label on its objects.
+A web service with a trait of its own: a ConfigMap next to the service and a label on its Deployment.
 Start from it when you want to add the same extra to several applications, without Go code.
 [All examples](/examples/README.md).
 
@@ -16,8 +16,8 @@ kurel build examples/custom-trait --profile examples/cluster-profiles/minimal.ya
 
 It writes: `ConfigMap`, `Deployment`, `Service`, `ServiceAccount`.
 
-The `ConfigMap` comes from the trait. The other three are the web service, and all of them carry the
-label `tier: frontend`, which the trait adds too.
+The `ConfigMap` comes from the trait. The other three are the web service. The trait also adds the
+label `tier: frontend` to the `Deployment`.
 
 <details><summary>All manifests</summary>
 
@@ -199,7 +199,7 @@ spec:
           component: "${ self.name }"
           tier: "${ inputs.tier }"
   carrierTraits:
-    # A built-in trait asked for on the carrier: it stamps a label on the carrier's objects.
+    # A built-in trait asked for on the carrier: it stamps a label, here on the Deployment.
     - id: stamp
       type: metadata.launcher.gokure.dev@v1
       properties:

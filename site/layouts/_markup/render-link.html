@@ -12,7 +12,7 @@
 {{- end -}}
 {{- /* A link from the repository root names a file. Where docs-map.yaml mounts that file, the page is the target. */ -}}
 {{- $mounted := "" -}}
-{{- if hasPrefix $url "/" -}}
+{{- if and (not $u.Host) (hasPrefix $url "/") -}}
   {{- $map := transform.Unmarshal (os.ReadFile "docs-map.yaml") -}}
   {{- $source := strings.TrimPrefix "/" $u.Path -}}
   {{- range where $map.extra_mounts "source" $source -}}

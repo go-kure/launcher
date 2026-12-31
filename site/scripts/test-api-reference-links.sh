@@ -20,6 +20,7 @@ YAML
 printf '%s\n' '---' 'title: Demo' '---' '## Run it' > content/guide/demo.md
 printf '%s\n' '---' 'title: Guide' '---' \
     '[Mounted file](/examples/demo/README.md#run-it)' \
+    '[Other host](//example.org/examples/demo/README.md)' \
     '[Published address](https://www.gokure.dev/launcher/api-reference/part/)' > content/guide/_index.md
 printf '%s\n' '---' 'title: API reference' '---' > content/api-reference/_index.md
 printf '%s\n' '---' 'title: Part' '---' '## Details' > content/api-reference/part.md
@@ -44,6 +45,8 @@ for base in /launcher/dev/ /launcher/v0.2/ /launcher/; do
         grep -Fq "href=\"$href\"" "$page" || { echo "Missing $href in $page" >&2; exit 1; }
     done
     href="${base}guide/demo/index.html#run-it"
+    grep -Fq "href=\"$href\"" public/guide/index.html || { echo "Missing $href in public/guide" >&2; exit 1; }
+    href='//example.org/examples/demo/README.md'
     grep -Fq "href=\"$href\"" public/guide/index.html || { echo "Missing $href in public/guide" >&2; exit 1; }
 done
 
