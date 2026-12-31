@@ -23,7 +23,8 @@ import (
 // ReadAuthored makes the node tree of an authored document hold what its author wrote, before it is
 // decoded: an unquoted date or time is a string, as a value and as a key, and a number or boolean
 // key is a string. A number or boolean value keeps its type. A value with a tag it does not fit is
-// left for the decoder to report. It reports whether it changed the tree.
+// left for the decoder to report, a !!binary value that is not base64 among them, which
+// AuthoredDecoder.Decode refuses itself. It reports whether it changed the tree.
 //
 // A mapping key is written as plain or quoted text. It refuses a key that is null, that is an alias,
 // that has an anchor or that has a tag, and two keys of one mapping that read as one text, with the
@@ -82,10 +83,29 @@ const notText = "a !!binary value that is not UTF-8 text is not allowed: " +
 	"give bytes in base64 under a secret's data or a configmap's binaryData"
 
 // holdsText reports whether a !!binary scalar is UTF-8 text. One that does not
-// decode is left for the decoder to report.
+// decode is not judged here: see refuseBadBinary.
 func holdsText(n *yaml.Node) bool {
 	var s string
 	return n.Decode(&s) != nil || utf8.ValidString(s)
+}
+
+// notBase64 is the refusal of a !!binary scalar that does not decode. It names no value.
+const notBase64 = "a !!binary value that is not base64 is not allowed"
+
+// refuseBadBinary refuses, below n, a !!binary scalar that the YAML library cannot decode: the
+// library's own error names no line. The library is the judge, by its decode of the node. An alias
+// is not followed: the node it names stands before it.
+func refuseBadBinary(n *yaml.Node) *refusedKey {
+	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!binary" && !decodes(n) {
+		return &refusedKey{line: n.Line, why: notBase64}
+	}
+	for i, c := range n.Content {
+		if refused := refuseBadBinary(c); refused != nil {
+			refused.under(n, i)
+			return refused
+		}
+	}
+	return nil
 }
 
 // refusedKey is a mapping key or a value that ReadAuthored or the readers of bytes refuse.
@@ -242,7 +262,8 @@ func NewAuthoredDecoder(data []byte) *AuthoredDecoder {
 // call it again.
 //
 // The nodes are read first, to refuse what the checks of a document cannot see and what a decode
-// into a value reports without a line: see refuseEarlierAliases and refuseUnhashableKeys. The decode into v then
+// into a value reports without a line: see refuseEarlierAliases, refuseUnhashableKeys and
+// refuseBadBinary. The decode into v then
 // reads the bytes, so that an unknown field and a type error are reported as ever: yaml.v3 refuses
 // no unknown field when it decodes a node.
 //
@@ -288,6 +309,12 @@ func (d *AuthoredDecoder) decode(v any) error {
 		refused := refuseEarlierAliases(&doc, map[*yaml.Node]bool{})
 		if refused == nil {
 			refused = refuseUnhashableKeys(&doc, map[*yaml.Node]bool{})
+		}
+		if refused == nil {
+			// assigned only when set: a nil *refusedKey is no nil error
+			if bad := refuseBadBinary(&doc); bad != nil {
+				refused = bad
+			}
 		}
 		if refused != nil {
 			var passed yaml.Node // the other stream passes over the document too

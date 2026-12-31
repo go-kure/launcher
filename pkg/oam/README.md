@@ -292,6 +292,10 @@ which would replace its bytes without a word. Give bytes in base64 under a `secr
 text stays allowed, and an escape such as `"\xff"` is the character U+00FF. An `Application` built
 in Go is not checked.
 
+A `!!binary` value that is not base64 is refused by the readers of bytes, `AuthoredDecoder` among
+them, with its path and line and without the value (go-kure/launcher#2131): the YAML library's own
+error names no line. `ReadAuthored` leaves it to its caller's decode.
+
 A library caller's own Component Kind is registered with `Transformer.RegisterAuthoredComponent`
 instead of `RegisterComponent`, so that `ParseWithExtraTypes` with that transformer's
 `LowerableTypes()` accepts it (go-kure/launcher#1703). A Kind registered with `RegisterComponent`
@@ -607,12 +611,12 @@ A value of a wrong type is refused by the name of its type, such as `expected in
 with the value itself: it can be the value of an input, or a credential written under the wrong key.
 
 A value outside an `Enum` is refused with `value not in allowed set [...]`. The refusal does not write the
-value: it may be the value of an input, or a credential written in the wrong field. A whole number outside
-the range of `int` is likewise refused without the number (`integer out of range (max ...)`), and an unknown
-class alias without the alias, except one that differs from a known alias only in letter case
-(go-kure/launcher#2131). The exception is a `GoValue` integer node, which takes an unsigned value above that
-range as written, for the decode of the property to judge. An empty string is written `""`, by the set's
-refusal and by the class alias's.
+value: it may be the value of an input, or a credential written in the wrong field. Where the schema check
+refuses a whole number as outside the range of `int`, the refusal does not write the number either
+(`integer out of range (max ...)`). A `GoValue` integer node takes an unsigned value above that range as
+written, for the decode of the property to judge. An unknown class alias is refused without the alias,
+except one that differs from a known alias only in letter case (go-kure/launcher#2131). An empty string is
+written `""`, by the set's refusal and by the class alias's.
 Where a set refuses an empty string and the property is a key that is not `Required`, the refusal adds that
 it can be left out; an entry of a list cannot be left out by itself.
 
