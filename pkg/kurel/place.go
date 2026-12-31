@@ -24,11 +24,27 @@ import (
 type placedError struct {
 	text string
 	err  error
+	// The parts of text, where it names one place: file is "" where it names
+	// several.
+	file    string
+	line    int
+	message string
 }
 
 func (e *placedError) Error() string { return e.text }
 
 func (e *placedError) Unwrap() error { return e.err }
+
+// Place returns the file, the line, 0 where it is not known, and what is wrong
+// there, for a caller that shows them apart.
+func (e *placedError) Place() (file string, line int, message string) {
+	return e.file, e.line, e.message
+}
+
+// newPlacedError words msg as a refusal of err at line of file.
+func newPlacedError(file string, line int, msg string, err error) *placedError {
+	return &placedError{text: inFile(file, line, msg), err: err, file: file, line: line, message: msg}
+}
 
 // inFile words msg as a refusal at line of file, where 0 is a line not known.
 func inFile(file string, line int, msg string) string {
@@ -62,7 +78,7 @@ func (p *Package) at(path string, err error) error {
 			if path != "" {
 				line = lineOfField(d.node.Content[0], path)
 			}
-			return &placedError{text: inFile(d.path, line, err.Error()), err: err}
+			return newPlacedError(d.path, line, err.Error(), err)
 		}
 	}
 	return err
@@ -217,7 +233,7 @@ func placedDocument(read map[string]readDocument, err error) error {
 			msg = strings.Replace(msg, fmt.Sprintf("%s: line %d: ", fe.Path, fe.Line), fe.Path+": ", 1)
 		}
 	}
-	return &placedError{text: inFile(file, line, msg), err: err}
+	return newPlacedError(file, line, msg, err)
 }
 
 // placedParse returns the refusal err of definition.Parse with the lines of the

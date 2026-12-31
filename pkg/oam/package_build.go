@@ -103,8 +103,9 @@ func fluxHelmKinds() []schema.GroupKind {
 }
 
 // packageRefusal is why a package build does not take one object. reason holds
-// nothing read from the object, and detail may.
-type packageRefusal struct{ reason, detail string }
+// nothing read from the object, and detail may. inline is the part of detail
+// that says how to repair it, and repair says that on its own line.
+type packageRefusal struct{ reason, detail, inline, repair string }
 
 // CheckPackageObjects refuses the generated objects a package build does not
 // take: an object of Flux's Helm API whatever wrote it, an object whose API the
@@ -145,9 +146,11 @@ func (t *Transformer) CheckPackageObjects(apps []GeneratedApplication, namespace
 				}
 				if withheld() {
 					// The name, and what the object states, can repeat a sensitive value.
-					where, refused.detail = fmt.Sprintf("object %d of its output", positions[component]), refused.reason
+					where, refused.detail, refused.inline, refused.repair = fmt.Sprintf("object %d of its output", positions[component]), refused.reason, "", ""
 				}
-				refusals = append(refusals, errors.Errorf("component %q: %s is refused in a package build: %s", component, where, refused.detail))
+				refusal := errors.WithHelp(errors.Errorf("%s is refused in a package build: %s", where, refused.detail),
+					errors.Help{Component: component, Inline: refused.inline, Repair: refused.repair})
+				refusals = append(refusals, errors.Errorf("component %q: %w", component, refusal))
 			}
 		}
 	}
@@ -185,7 +188,7 @@ func packageObjectRefusal(obj client.Object, namespace string, spec ClusterProfi
 	gvk, ok := objectGroupVersionKind(obj)
 	if !ok {
 		why := "its kind cannot be told"
-		return fmt.Sprintf("%T %q", obj, obj.GetName()), packageRefusal{why, why}
+		return fmt.Sprintf("%T %q", obj, obj.GetName()), packageRefusal{reason: why, detail: why}
 	}
 	// A typed object may state no version.
 	if registered, found := registeredKind(obj); gvk.Version == "" && found && registered.GroupKind() == gvk.GroupKind() {
@@ -195,7 +198,7 @@ func packageObjectRefusal(obj client.Object, namespace string, spec ClusterProfi
 	where := fmt.Sprintf("%s %q (%s)", gvk.Kind, obj.GetName(), groupKindLabel(gk))
 	if slices.Contains(fluxHelmKinds(), gk) {
 		why := "a package holds no object of Flux's Helm API"
-		return where, packageRefusal{why, why}
+		return where, packageRefusal{reason: why, detail: why}
 	}
 	probe := &unstructured.Unstructured{}
 	probe.SetGroupVersionKind(gvk)
@@ -215,7 +218,8 @@ func (r packageRefusal) and(next packageRefusal) packageRefusal {
 	case next.reason == "":
 		return r
 	}
-	return packageRefusal{r.reason + "; " + next.reason, r.detail + "; " + next.detail}
+	// Only apiRefusal states a repair, so at most one side has one.
+	return packageRefusal{reason: r.reason + "; " + next.reason, detail: r.detail + "; " + next.detail, inline: r.inline + next.inline, repair: r.repair + next.repair}
 }
 
 // apiRefusal refuses an object whose API the profile does not serve.
@@ -232,10 +236,12 @@ func apiRefusal(gvk schema.GroupVersionKind, spec ClusterProfileSpec, served *ru
 	case api == networkPolicyKind && !spec.ServesAPI(api):
 		why = "this build generates NetworkPolicies; the profile lists neither " + networkPolicyKind + " nor networkPolicies: unenforced"
 	case api != networkPolicyKind && !servedByItself(served, gvk) && !spec.ServesAPI(api):
-		return packageRefusal{"the profile does not serve its API",
-			fmt.Sprintf("the profile does not serve %s; if a controller on the cluster acts on it, add it to the profile's `apis`", api)}
+		inline := "; if a controller on the cluster acts on it, add it to the profile's `apis`"
+		return packageRefusal{reason: "the profile does not serve its API",
+			detail: "the profile does not serve " + api + inline, inline: inline,
+			repair: "if a controller on the cluster acts on it, add " + api + " to apis in the cluster profile."}
 	}
-	return packageRefusal{why, why}
+	return packageRefusal{reason: why, detail: why}
 }
 
 // servedByItself reports whether an API server serves gvk with no entry in the
@@ -263,12 +269,12 @@ func namespaceRefusal(got, namespace string, scope manifest.ScopeResult) package
 	case scope == manifest.ScopeUnknown && got == "":
 		return packageRefusal{}
 	case scope == manifest.ScopeUnknown:
-		return packageRefusal{"its scope is not known and it is not in the build's namespace",
-			fmt.Sprintf("it is in namespace %q and its scope is not known; a package's namespaced objects are in the build's namespace %q", got, namespace)}
+		return packageRefusal{reason: "its scope is not known and it is not in the build's namespace",
+			detail: fmt.Sprintf("it is in namespace %q and its scope is not known; a package's namespaced objects are in the build's namespace %q", got, namespace)}
 	case got == "":
-		return packageRefusal{"it is namespaced and has no namespace",
-			fmt.Sprintf("it is namespaced and has no namespace; write the build's namespace %q", namespace)}
+		return packageRefusal{reason: "it is namespaced and has no namespace",
+			detail: fmt.Sprintf("it is namespaced and has no namespace; write the build's namespace %q", namespace)}
 	}
-	return packageRefusal{"it is not in the build's namespace",
-		fmt.Sprintf("it is in namespace %q, not in the build's namespace %q", got, namespace)}
+	return packageRefusal{reason: "it is not in the build's namespace",
+		detail: fmt.Sprintf("it is in namespace %q, not in the build's namespace %q", got, namespace)}
 }

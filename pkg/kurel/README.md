@@ -150,6 +150,11 @@ prints both values.
 
 ## Where an error stands
 
+`errors.HelpOf` of `pkg/errors` reads what a person can be told beside a refusal of a value, a secret
+or a package that does not load: the value source, the repair and a list. The error's text does not
+change. `kurel` prints a refusal from it
+([How a refusal is printed](/pkg/cmd/kurel/README.md#how-a-refusal-is-printed)).
+
 A refusal of a field of a `Package`, `Model` or `Trait` document, made when the package loads or when its
 expressions compile, names the file and the line of that field, as `models/site.yaml: line 13: ...`. So does
 a field that no loader knows, or a value it cannot decode, also in a `ComponentDefinition`.

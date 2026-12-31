@@ -38,9 +38,16 @@ platform file, it gives static, GitOps-ready Kubernetes manifests.`,
 
 // Execute runs the root command
 func Execute() {
-	cmd := NewKurelCommand()
-	if err := cmd.Execute(); err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+	if err := execute(NewKurelCommand()); err != nil {
 		os.Exit(1)
 	}
+}
+
+// execute runs cmd and writes the error it ends with to its stderr.
+func execute(cmd *cobra.Command) error {
+	err := cmd.Execute()
+	if err != nil {
+		fmt.Fprint(cmd.ErrOrStderr(), errorReport([]error{err}))
+	}
+	return err
 }

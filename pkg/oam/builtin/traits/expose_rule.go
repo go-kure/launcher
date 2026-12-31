@@ -176,9 +176,11 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 		if alias := lctx.TraitAlias("class"); alias != "" {
 			why = fmt.Sprintf("no IngressClass or Gateway class serves %q and none is the default", alias)
 		}
-		result, err := refuseExpose(component, "class", why+": give the Cluster Profile a default networking.k8s.io/v1/IngressClass or "+
-			"gateway.networking.k8s.io/v1/Gateway class under spec.classes, or write a `class` (public or internal) that one of its classes serves")
-		return result, oam.NewMissingClassError([]string{ingressClassType, gatewayClassType}, lctx.TraitAlias("class"), err)
+		repair := "give the Cluster Profile a default networking.k8s.io/v1/IngressClass or " +
+			"gateway.networking.k8s.io/v1/Gateway class under spec.classes, or write a `class` (public or internal) that one of its classes serves"
+		result, err := refuseExpose(component, "class", why+": "+repair)
+		return result, oam.NewMissingClassError([]string{ingressClassType, gatewayClassType}, lctx.TraitAlias("class"),
+			errors.WithHelp(err, errors.Help{Inline: ": " + repair, Repair: repair + "."}))
 	}
 
 	if err := checkRuleKeys(trait.Properties, class, component); err != nil {
@@ -506,19 +508,37 @@ func checkExposeHost(component, field, at string, value any) error {
 func exposeIssuer(class oam.ClusterClass, hosts []string, component string, lctx oam.LoweringContext) (oam.ClusterClass, bool, error) {
 	issuer, found, err := lctx.ResolveClass("issuer", []string{issuerClassType}, issuerAlias(class, lctx))
 	if err != nil {
-		return oam.ClusterClass{}, false, errors.Wrap(err, "expose trait")
+		// The help keeps "expose trait:" out of what a person is shown under
+		// the name of the trait.
+		return oam.ClusterClass{}, false, errors.Wrap(errors.WithHelp(err, errors.Help{}), "expose trait")
 	}
 	if !found {
 		return oam.ClusterClass{}, false, nil
 	}
 	for _, host := range hosts {
 		if accepted, _ := issuer.ProvesHost(host); !accepted {
+			zones := " (zones: " + strings.Join(issuer.Zones, ", ") + ")"
 			_, err := refuseExpose(component, "hostnames", fmt.Sprintf(
-				"host %q is in no zone of the ClusterIssuer %q (zones: %s)", host, issuer.Name, strings.Join(issuer.Zones, ", ")))
-			return oam.ClusterClass{}, false, err
+				"host %q is in no zone of the ClusterIssuer %q%s", host, issuer.Name, zones))
+			usable := make([]string, len(issuer.Zones))
+			for i, zone := range issuer.Zones {
+				usable[i] = zone + ", and any name under it"
+			}
+			return oam.ClusterClass{}, false, errors.WithHelp(err, errors.Help{
+				Inline: zones,
+				Repair: fmt.Sprintf("use a host below. Where the package makes the host with platform.domain, add hostnames to the %s %q in the cluster profile.",
+					classKindName(class), class.Name),
+				ListLabel: "hosts you can use",
+				Items:     usable,
+			})
 		}
 	}
 	return issuer, true, nil
+}
+
+// classKindName is the kind of class without its group and version.
+func classKindName(class oam.ClusterClass) string {
+	return class.Type[strings.LastIndex(class.Type, "/")+1:]
 }
 
 // checkClassHosts holds hosts to the hostnames of class; a class that states
@@ -526,9 +546,27 @@ func exposeIssuer(class oam.ClusterClass, hosts []string, component string, lctx
 func checkClassHosts(class oam.ClusterClass, hosts []string, component string) error {
 	for _, host := range hosts {
 		if accepted, _ := class.AcceptsHost(host); !accepted {
+			hostnames := " (hostnames: " + strings.Join(class.Hostnames, ", ") + ")"
 			_, err := refuseExpose(component, "hostnames", fmt.Sprintf(
-				"host %q is not one the class %q accepts (hostnames: %s)", host, class.Name, strings.Join(class.Hostnames, ", ")))
-			return err
+				"host %q is not one the class %q accepts%s", host, class.Name, hostnames))
+			usable := make([]string, len(class.Hostnames))
+			for i, name := range class.Hostnames {
+				switch suffix, wildcard := strings.CutPrefix(name, "*."); {
+				case name == "*":
+					usable[i] = "any name"
+				case wildcard:
+					usable[i] = "any name under " + suffix
+				default:
+					usable[i] = name
+				}
+			}
+			return errors.WithHelp(err, errors.Help{
+				Inline: hostnames,
+				Repair: fmt.Sprintf("use a host below, or add this one to the hostnames of the %s %q in the cluster profile.",
+					classKindName(class), class.Name),
+				ListLabel: "hosts you can use",
+				Items:     usable,
+			})
 		}
 	}
 	return nil

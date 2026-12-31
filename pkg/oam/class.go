@@ -197,8 +197,10 @@ func resolveClassAlias(classes []ClusterClass, kinds []string, alias string) (Cl
 		if a.Name != alias || a.Fallback != FallbackError || !slices.ContainsFunc(a.APIKinds, func(k string) bool { return slices.Contains(kinds, k) }) {
 			continue
 		}
-		return ClusterClass{}, "", NewMissingClassError(kinds, alias, errors.Errorf("no %s class of the Cluster Profile serves %q, and the default does not stand in: %s; %s",
-			kindNames(kinds), alias, a.Refusal, listedClasses(classes, kinds)))
+		listed := listedClasses(classes, kinds)
+		refusal := errors.Errorf("no %s class of the Cluster Profile serves %q, and the default does not stand in: %s; %s",
+			kindNames(kinds), alias, a.Refusal, listed)
+		return ClusterClass{}, "", NewMissingClassError(kinds, alias, errors.WithHelp(refusal, unservedAliasHelp(classes, kinds, alias, listed)))
 	}
 	c, _ := defaultClass(classes, kinds)
 	return c, ClassFellBack, nil
@@ -229,6 +231,35 @@ const listedClassesMax = 5
 // listedClasses says which classes of kinds the profile lists, in its order, and
 // what each serves (go-kure/launcher#2131).
 func listedClasses(classes []ClusterClass, kinds []string) string {
+	named := classNotes(classes, kinds)
+	if len(named) == 0 {
+		return fmt.Sprintf("the Cluster Profile lists no %s class", kindNames(kinds))
+	}
+	var more string
+	if len(named) > listedClassesMax {
+		more = fmt.Sprintf(" and %d more", len(named)-listedClassesMax)
+		named = named[:listedClassesMax]
+	}
+	return fmt.Sprintf("the Cluster Profile lists these %s classes: %s%s", kindNames(kinds), strings.Join(named, ", "), more)
+}
+
+// unservedAliasHelp is what a person is told beside the refusal of alias, which
+// no class of kinds serves; listed is the part of the refusal that names them.
+func unservedAliasHelp(classes []ClusterClass, kinds []string, alias, listed string) errors.Help {
+	named := classNotes(classes, kinds)
+	if len(named) == 0 {
+		return errors.Help{Repair: fmt.Sprintf("add a %s class with serves: [%s] under spec.classes in the cluster profile.", kindNames(kinds), alias)}
+	}
+	return errors.Help{
+		Inline:    "; " + listed,
+		Repair:    fmt.Sprintf("add %q to the serves list of one of these classes in the cluster profile.", alias),
+		ListLabel: "classes",
+		Items:     named,
+	}
+}
+
+// classNotes is each class of kinds with what it serves, in the profile's order.
+func classNotes(classes []ClusterClass, kinds []string) []string {
 	var named []string
 	for _, c := range classes {
 		if !slices.Contains(kinds, c.Type) {
@@ -254,15 +285,15 @@ func listedClasses(classes []ClusterClass, kinds []string) string {
 		}
 		named = append(named, name)
 	}
-	if len(named) == 0 {
-		return fmt.Sprintf("the Cluster Profile lists no %s class", kindNames(kinds))
+	return named
+}
+
+// inProperty records on err's help that key is the property it refuses.
+func inProperty(err error, key string) error {
+	if _, help := errors.HelpOf(err); help != nil {
+		help.Property = key
 	}
-	var more string
-	if len(named) > listedClassesMax {
-		more = fmt.Sprintf(" and %d more", len(named)-listedClassesMax)
-		named = named[:listedClassesMax]
-	}
-	return fmt.Sprintf("the Cluster Profile lists these %s classes: %s%s", kindNames(kinds), strings.Join(named, ", "), more)
+	return errors.Wrapf(err, "property %q", key)
 }
 
 // namesClass reports whether a property names a class by its name: a string with
@@ -737,7 +768,7 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 				if by != "" {
 					err = narrowedRefusal(err, ctx.Classes, all, s.Of, alias, by)
 				}
-				return trait, nil, nil, errors.Wrapf(err, "property %q", key)
+				return trait, nil, nil, inProperty(err, key)
 			}
 			done.Alias, aliases[key] = alias, alias
 		}

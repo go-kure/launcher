@@ -148,7 +148,7 @@ func exampleInput(pkg *libkurel.Package, example libkurel.PackageExample) (libku
 func validateBuild(ctx context.Context, w io.Writer, label string, in libkurel.BuildInput) bool {
 	res, err := libkurel.Build(ctx, in)
 	if err != nil {
-		printf(w, "%s: failed: %v\n", label, err)
+		printf(w, "%s", failedReport(label, err))
 		return false
 	}
 	objects := "objects"

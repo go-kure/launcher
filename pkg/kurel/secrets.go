@@ -148,14 +148,16 @@ func resolveSecrets(m *merged, decls map[string]secretDecl) (map[string]secretVa
 	}
 	// A key of the values may hold a dot, so who wrote a value is found by its
 	// keys, and not by the path that names it.
-	refuse := func(keys []string, text string) error {
+	refuseWith := func(keys []string, text string, help errors.Help) error {
 		path, source := strings.Join(keys, "."), m.at(keys)
 		// A --set that writes below the refused path made a map of it.
 		if set, ok := strings.CutPrefix(source, setPrefix); ok && strings.HasPrefix(set, path+".") {
 			text += " (" + source + " splits at every dot; for a key that holds a dot, use a values file)"
 		}
-		return errors.Errorf("%s: %s: %s", source, path, text)
+		help.Where = valueFrom + source
+		return errors.Errorf("%s: %w", source, errors.WithHelp(errors.Errorf("%s: %s", path, text), help))
 	}
+	refuse := func(keys []string, text string) error { return refuseWith(keys, text, errors.Help{}) }
 	tree, ok := written.(map[string]any)
 	if !ok {
 		return nil, refuse([]string{secretsKey}, "is a mapping of secret names to their settings")
@@ -166,10 +168,13 @@ func resolveSecrets(m *merged, decls map[string]secretDecl) (map[string]secretVa
 		decl, ok := decls[name]
 		if !ok {
 			known := "it has none"
+			help := errors.Help{Repair: "remove it: the package has no secret."}
 			if len(decls) > 0 {
-				known = "it has " + strings.Join(slices.Sorted(maps.Keys(decls)), ", ")
+				help = errors.Help{Repair: "use one of these names.", ListLabel: "secrets of the package", Items: slices.Sorted(maps.Keys(decls))}
+				known = "it has " + strings.Join(help.Items, ", ")
 			}
-			return nil, refuse(path, "is no secret of the package: "+known)
+			help.Inline = ": " + known
+			return nil, refuseWith(path, "is no secret of the package: "+known, help)
 		}
 		fields, ok := tree[name].(map[string]any)
 		if !ok {

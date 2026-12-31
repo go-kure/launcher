@@ -804,6 +804,11 @@ alias or class name, and its text is the refusal's own. A rule or handler marks 
 (go-kure/launcher#2139; details under
 [Classes of the Cluster Profile](/site/content/api-reference/oam/policy-and-capability.md#classes-of-the-cluster-profile)).
 
+Some refusals carry help for a person beside their text, which `errors.HelpOf` of `pkg/errors`
+reads: how to repair it and a list to choose from, such as the hosts a class accepts, the classes
+with what each serves, or the API to add to the profile. A `TransformError` of a property check also
+names its `Component` and `Trait`. The error's text is the same with and without it.
+
 A trait handler that cannot work without a class implements `TraitRequiredClass`:
 `RequiredClass(properties)` names the class property it needs from these properties, or `""`. The
 engine then refuses a profile with no class to take, naming the property. `Trait.Warnf` adds a

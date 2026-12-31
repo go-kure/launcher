@@ -104,6 +104,10 @@ func mergeValues(inputs map[string]oam.PropertySchema, images map[string]map[str
 		if _, isImage := images[segments[0]]; !isImage || len(segments) > 1 || text == "null" {
 			v, err := setValue(inputs, segments, text)
 			if err != nil {
+				if _, help := errors.HelpOf(err); help != nil {
+					help.Where = valueFrom + source
+					help.Repair = "change the value given with " + source + "."
+				}
 				return nil, errors.Errorf("%s: %w", source, err)
 			}
 			value = v
@@ -276,8 +280,11 @@ func setValue(inputs map[string]oam.PropertySchema, path []string, text string) 
 	for i, t := range declared {
 		names[i] = string(t)
 	}
-	return nil, errors.Errorf("inputs.%s wants type %s", strings.Join(path, "."), strings.Join(names, " or "))
+	return nil, errors.WithHelp(errors.Errorf("inputs.%s wants type %s", strings.Join(path, "."), strings.Join(names, " or ")), errors.Help{})
 }
+
+// valueFrom is what a refusal's help says before who wrote the refused value.
+const valueFrom = "value from "
 
 // scalar reads text as a value of the type t.
 func scalar(t oam.PropertyType, text string) (any, bool) {

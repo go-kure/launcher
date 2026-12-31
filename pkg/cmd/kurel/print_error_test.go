@@ -1,0 +1,250 @@
+package kurel
+
+import (
+	"bytes"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/go-kure/launcher/pkg/errors"
+)
+
+// printed runs kurel with args and returns what a person sees on stderr when the
+// command fails.
+func printed(t *testing.T, args ...string) string {
+	t.Helper()
+	cmd := NewKurelCommand()
+	var stdout, stderr bytes.Buffer
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	cmd.SetArgs(args)
+	if err := execute(cmd); err == nil {
+		t.Fatalf("kurel %s succeeded", strings.Join(args, " "))
+	}
+	return stderr.String()
+}
+
+// profileWith is a ClusterProfile with spec, each line of which is indented.
+func profileWith(spec string) string {
+	return "apiVersion: launcher.gokure.dev/v1alpha1\nkind: ClusterProfile\nmetadata:\n  name: test\nspec:\n" + spec
+}
+
+// zonedProfile has a ClusterIssuer with zones; classLines is added to its
+// IngressClass.
+func zonedProfile(classLines string) string {
+	return profileWith(`  networkPolicies: unenforced
+  classes:
+    - name: standard
+      type: storage.k8s.io/v1/StorageClass
+      default: true
+    - name: nginx
+      type: networking.k8s.io/v1/IngressClass
+      controller: ingress-nginx
+      default: true
+      serves: [internal]
+` + classLines + `    - name: letsencrypt
+      type: cert-manager.io/v1/ClusterIssuer
+      default: true
+      serves: [internal, public]
+      zones: [a.example.com, b.example.com]
+`)
+}
+
+const requiredPackage = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: shop.example.org
+  version: v1.0.0
+spec:
+  inputs:
+    image: {type: string, required: true}
+  components:
+    - id: web
+      type: webservice@v1
+      properties:
+        image: "${ inputs.image }"
+        port: 8080
+`
+
+const widgetPackage = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: shop.example.org
+  version: v1.0.0
+spec:
+  components:
+    - id: raw
+      type: manifests@v1
+      properties:
+        inline: |
+          apiVersion: example.test/v1
+          kind: Widget
+          metadata: {name: one, namespace: default}
+`
+
+// Every refusal a user meets first, as the command prints it (go-kure/launcher#2296).
+func TestPrintedRefusals(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"shop/package.yaml":     shopPackage,
+		"required/package.yaml": requiredPackage,
+		"widget/package.yaml":   widgetPackage,
+		"typed/package.yaml":    strings.Replace(shopPackage, `"${ inputs.replicas }"`, "many", 1),
+		"zoned.yaml":            zonedProfile(""),
+		"hosted.yaml":           zonedProfile("      hostnames: [\"*.a.example.com\", app.b.example.com]\n"),
+	})
+	shop, zoned := filepath.Join(dir, "shop"), filepath.Join(dir, "zoned.yaml")
+	manifest := filepath.Join(dir, "shop", "package.yaml")
+
+	for name, tc := range map[string]struct {
+		args []string
+		want string
+	}{
+		"host in no zone": {
+			args: []string{"build", helloWeb, "--profile", zoned},
+			want: `Error: the package does not build
+
+  component hello-web, trait expose
+    host "hello.localtest.me" is in no zone of the ClusterIssuer "letsencrypt"
+    repair: use a host below. Where the package makes the host with platform.domain, add hostnames to the IngressClass "nginx" in the cluster profile.
+    hosts you can use:
+      a.example.com, and any name under it
+      b.example.com, and any name under it
+`,
+		},
+		"host the class does not accept": {
+			args: []string{"build", helloWeb, "--profile", filepath.Join(dir, "hosted.yaml"), "--set", "host=web.example.net"},
+			want: `Error: the package does not build
+
+  component hello-web, trait expose
+    host "web.example.net" is not one the class "nginx" accepts
+    repair: use a host below, or add this one to the hostnames of the IngressClass "nginx" in the cluster profile.
+    hosts you can use:
+      any name under a.example.com
+      app.b.example.com
+`,
+		},
+		"no class serves the alias": {
+			args: []string{"build", helloWeb, "--profile", zoned, "--set", "exposure=public"},
+			want: `Error: the package does not build
+
+  component hello-web, trait expose, property class
+    no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable
+    repair: add "public" to the serves list of one of these classes in the cluster profile.
+    classes:
+      IngressClass "nginx" (default, serves "internal")
+`,
+		},
+		"API the profile does not serve": {
+			args: []string{"build", filepath.Join(dir, "widget")},
+			want: `Error: the package does not build
+
+  component shop-raw
+    Widget "one" (example.test/Widget) is refused in a package build: the profile does not serve example.test/v1/Widget
+    repair: if a controller on the cluster acts on it, add example.test/v1/Widget to apis in the cluster profile.
+`,
+		},
+		"unsupported field in the values": {
+			args: []string{"build", shop, "--set", "replica=2"},
+			want: `Error: the package does not build
+
+  value from --set replica
+    inputs: unsupported field "replica"
+    repair: remove it, or use an allowed name.
+    allowed:
+      image
+      replicas
+`,
+		},
+		"required input missing": {
+			args: []string{"build", filepath.Join(dir, "required")},
+			want: `Error: inputs: "image" is required
+  repair: give it with --set image=VALUE, or in a file given with --values.
+`,
+		},
+		"unknown secret": {
+			args: []string{"build", shop, "--set", "secrets.db.store=vault"},
+			want: `Error: the package does not build
+
+  value from --set secrets.db.store
+    secrets.db: is no secret of the package (--set secrets.db.store splits at every dot; for a key that holds a dot, use a values file)
+    repair: remove it: the package has no secret.
+`,
+		},
+		"wrong type of a value": {
+			args: []string{"build", shop, "--set", "replicas=many"},
+			want: `Error: the package does not build
+
+  value from --set replicas
+    inputs.replicas wants type integer
+    repair: change the value given with --set replicas.
+`,
+		},
+		"wrong type in the package": {
+			args: []string{"build", filepath.Join(dir, "typed")},
+			want: `Error: the package does not build
+
+  package.yaml, line 15
+  component shop-web
+    replicas: expected integer, got string
+    repair: change the value in package.yaml, line 15.
+`,
+		},
+		"package one level too high": {
+			args: []string{"build", dir},
+			want: `Error: the package does not build
+
+  package "` + dir + `"
+    more than one Package document
+    repair: give the directory of one package.
+    Package documents:
+      required/package.yaml line 1
+      shop/package.yaml line 1
+      typed/package.yaml line 1
+      widget/package.yaml line 1
+`,
+		},
+		"file in place of a directory": {
+			args: []string{"build", manifest},
+			want: `Error: "` + manifest + `" is a file: kurel build takes a package directory
+  An app.yaml, with or without kurel.yaml, is not built any more. A package is a directory with one Package document; "kurel init" writes one.
+  repair: give the directory that holds the package: ` + shop + `
+`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := printed(t, tc.args...); got != tc.want {
+				t.Errorf("stderr\n got:\n%s\nwant:\n%s", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestReport(t *testing.T) {
+	first := errors.WithHelp(errors.New("first is wrong"), errors.Help{Component: "a", Repair: "fix a."})
+	second := errors.WithHelp(errors.New("second is wrong"), errors.Help{Component: "b", Trait: "expose"})
+	nested := errors.WithHelp(errors.Errorf("outer: %w", first), errors.Help{Component: "outer", Repair: "do not print."})
+
+	for name, tc := range map[string]struct {
+		errs []error
+		want string
+	}{
+		"several errors": {
+			errs: []error{first, second},
+			want: "Error: the package does not build\n\n  component a\n    first is wrong\n    repair: fix a.\n\n  component b, trait expose\n    second is wrong\n",
+		},
+		"help at two depths": {
+			errs: []error{nested},
+			want: "Error: the package does not build\n\n  component a\n    first is wrong\n    repair: fix a.\n",
+		},
+		"an error of no known shape": {
+			errs: []error{errors.Errorf("reading %q: %w", "x", errors.New("no such file"))},
+			want: "Error: reading \"x\": no such file\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := errorReport(tc.errs); got != tc.want {
+				t.Errorf("errorReport\n got:\n%s\nwant:\n%s", got, tc.want)
+			}
+		})
+	}
+}

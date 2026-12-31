@@ -30,7 +30,7 @@ func TestValidate_ReportsEveryExample(t *testing.T) {
 	if stdout != "" {
 		t.Errorf("stdout = %q, want nothing", stdout)
 	}
-	requireHolds(t, stderr, "example broken: failed: ", "replicas", "example laptop: ok, ")
+	requireHolds(t, stderr, "example broken: failed\n", "replicas", "example laptop: ok, ")
 	if strings.Index(stderr, "example broken") > strings.Index(stderr, "example laptop") {
 		t.Errorf("the examples are out of name order:\n%s", stderr)
 	}
@@ -109,7 +109,7 @@ func TestValidate_GivenFiles(t *testing.T) {
 
 	_, stderr, err = run(t, "validate", dir, "--values", filepath.Join(other, "bad.yaml"))
 	requireError(t, err, "the build failed")
-	requireHolds(t, stderr, "build: failed: ", "replicas")
+	requireHolds(t, stderr, "build: failed\n", "replicas")
 }
 
 // A package that does not load fails before any example.
