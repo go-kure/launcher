@@ -33,6 +33,9 @@ type exampleRow struct {
 	name                        string
 	plain, withValues, notBuilt []string
 	values                      string // the file the values cell names
+	// reasons holds, for each profile of the last cell, the words its reason
+	// quotes from the build's own message.
+	reasons map[string][]string
 }
 
 func sharedProfiles(t *testing.T) []string {
@@ -135,6 +138,18 @@ func exampleTable(t *testing.T, profiles []string) []exampleRow {
 				row.values = file
 			}
 		}
+		// The last cell is one "profiles: reason" clause per sentence.
+		row.reasons = map[string][]string{}
+		for clause := range strings.SplitSeq(cells[4], ". ") {
+			head, reason, _ := strings.Cut(clause, ": ")
+			var words []string
+			for _, m := range backticked.FindAllStringSubmatch(reason, -1) {
+				words = append(words, m[1])
+			}
+			for _, profile := range named(head) {
+				row.reasons[profile] = words
+			}
+		}
 		rows = append(rows, row)
 	}
 	if len(rows) == 0 {
@@ -195,11 +210,27 @@ func TestExamplesTable(t *testing.T) {
 			production := dir + "/" + productionFile
 			_, statErr := os.Stat(production)
 			for _, profile := range row.notBuilt {
+				var said []string
 				if err := build(profile); err == nil {
 					t.Errorf("%s: builds, the table says it does not", profile)
+				} else {
+					said = append(said, err.Error())
 				}
-				if statErr == nil && build(profile, production) == nil {
-					t.Errorf("%s: builds with %s, the table says it does not", profile, production)
+				if statErr == nil {
+					if err := build(profile, production); err == nil {
+						t.Errorf("%s: builds with %s, the table says it does not", profile, production)
+					} else {
+						said = append(said, err.Error())
+					}
+				}
+				words := row.reasons[profile]
+				if len(words) == 0 {
+					t.Errorf("%s: the reason quotes no word of the build's message", profile)
+				}
+				for _, word := range words {
+					if !strings.Contains(strings.Join(said, "\n"), word) {
+						t.Errorf("%s: the reason quotes %q, the build says: %s", profile, word, said)
+					}
 				}
 			}
 		})

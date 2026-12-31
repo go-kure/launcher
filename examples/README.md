@@ -16,7 +16,7 @@ default values and, where it has one, its `examples/production.yaml`. Other valu
 | Package | What it shows | Builds on | Builds on, when you add | Does not build on |
 |---|---|---|---|---|
 | [`hello-web`](hello-web/) | a small web service with a configuration file and one route | `dev`, `gateway-certmanager-aws`, `prod` | `--values examples/hello-web/examples/production.yaml` on `getting-started`, `minimal`, `nginx-certmanager-vault` | none |
-| [`notes`](notes/) | a web service with PostgreSQL, a volume, secrets and monitoring | `dev`, `prod` | nothing | `getting-started`, `minimal`, `nginx-certmanager-vault`: no class serves `internal`, and no storage class serves `shared`. `gateway-certmanager-aws`: no PostgreSQL operator and no storage class |
+| [`notes`](notes/) | a web service with PostgreSQL, a volume, secrets and monitoring | `dev`, `prod` | nothing | `getting-started`, `minimal`, `nginx-certmanager-vault`: no class serves `internal`, and no storage class serves `shared`. `gateway-certmanager-aws`: no PostgreSQL operator, so it does not serve `postgresql.cnpg.io/v1/Cluster`, and no storage class serves `shared` |
 | [`custom-trait`](custom-trait/) | a trait type written in YAML | all six | nothing | none |
 | [`redis-trait`](redis-trait/) | a trait that adds a Redis container to a web service | all six | nothing | none |
 | [`custom-model`](custom-model/) | a component type written in YAML | all six | nothing | none |
