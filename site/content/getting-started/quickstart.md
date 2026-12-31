@@ -74,7 +74,7 @@ kurel validate examples/hello-web
 package builds on which cluster profile.
 
 Tested version: CI builds the package of step 1, and hello-web on both platforms, from the same
-source revision as this site. The commands above were also tried with kurel v0.2.0-beta.31.
+source revision as this site. The commands above were also tried with kurel v0.2.0-beta.32.
 
 ## Next steps
 

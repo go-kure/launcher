@@ -351,8 +351,7 @@ Where the cluster already runs, `kurel` can write the first draft:
 kurel profile discover > platform.yaml
 ```
 
-The command is newer than `v0.2.0-beta.30`: until the next release, build `kurel` from launcher's
-`main` branch. It reads the cluster of your kubeconfig's current context; `--context` and
+The command is in `kurel` from `v0.2.0-beta.31` on. It reads the cluster of your kubeconfig's current context; `--context` and
 `--kubeconfig` choose another. It only reads, and asks for no Secret.
 
 Finish the draft by hand:
