@@ -119,7 +119,7 @@ func TestPrintedRefusals(t *testing.T) {
 
   component hello-web, trait expose
     host "web.example.net" is not one the class "nginx" accepts
-    repair: use a host below, or add this one to the hostnames of the IngressClass "nginx" in the cluster profile.
+    repair: use a host below, or add this one to the hostnames of the IngressClass "nginx" and to the zones of the ClusterIssuer "letsencrypt" in the cluster profile.
     hosts you can use:
       any name under a.example.com
       app.b.example.com
@@ -310,8 +310,8 @@ func TestPrintedRefusals_Keeps(t *testing.T) {
 		},
 		"a host that only one of class and issuer takes": {
 			args: []string{"build", helloWeb, "--profile", filepath.Join(dir, "gated.yaml"), "--set", "host=web.example.net"},
-			want: []string{"hosts you can use:\n      app.a.example.com\n"},
-			not:  []string{"app.other.test", "add this one"},
+			want: []string{"hosts you can use:\n      app.a.example.com\n", `and to the zones of the ClusterIssuer "letsencrypt"`},
+			not:  []string{"app.other.test"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
