@@ -61,7 +61,10 @@ cluster: a route class with no wildcard in `hostnames`, or several and no `prefe
 among them (storage apart, where a claim takes the cluster's own); and no statement on whether
 NetworkPolicies are enforced. What the file does **not have at all** follows, one line each, since
 that is right for a cluster that has none: a word no class serves, no `ClusterIssuer`, no secret
-store, no `metrics`, facts not stated. Each entry says what a build does without it.
+store, no `metrics`, facts not stated. Each entry says what a build does without it. The open points
+stand under the line and name of what they belong to, one head for each. A route or issuer class that
+is not the default and serves no word can also be removed, where no package uses it, and its point
+says so.
 
 Where the file holds a suggestion for an entry, a line with a single `#` as `profile discover`
 writes it, the entry names its line. Lines with `##` or `# ` are not read.
