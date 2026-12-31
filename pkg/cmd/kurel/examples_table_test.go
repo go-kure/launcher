@@ -214,6 +214,12 @@ func TestExamplesTable(t *testing.T) {
 				}
 			}
 			reasons := reasonWords(section, profiles)
+			// The page gives a reason for no profile the table says builds.
+			for _, profile := range profiles {
+				if _, given := reasons[profile]; given && !slices.Contains(row.notBuilt, profile) {
+					t.Errorf("%s: the page gives a reason it does not build, the table says it does", profile)
+				}
+			}
 			build := func(profile string, values ...string) error {
 				args := []string{"build", dir, "--profile", exampleProfiles + "/" + profile + ".yaml"}
 				for _, file := range values {

@@ -139,6 +139,18 @@ func TestValidate_RepositoryExamples(t *testing.T) {
 	}
 }
 
+// The portal example builds in all three of its examples. Its profiles draw
+// warnings, so it is not among the packages above.
+func TestValidate_PortalExample(t *testing.T) {
+	_, stderr, err := run(t, "validate", "../../../examples/portal")
+	if err != nil {
+		t.Fatalf("validate: %v\n%s", err, stderr)
+	}
+	for _, name := range []string{"internal", "issuer", "own-certificate"} {
+		requireHolds(t, stderr, "example "+name+": ok, ")
+	}
+}
+
 func requireNoFindings(t *testing.T, stderr string) {
 	t.Helper()
 	if strings.Contains(stderr, "warning: ") || strings.Contains(stderr, "error: ") {

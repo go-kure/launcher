@@ -232,7 +232,8 @@ spec:
       description: Host name; default portal.<domain of the exposure>
     certificateSecret:
       type: string
-      description: A TLS Secret you made yourself; without it the cluster sees to the certificate
+      default: ""
+      description: A TLS Secret you made yourself; empty, the cluster sees to the certificate
 
   locals:
     - name: host
@@ -245,14 +246,14 @@ spec:
         image: "${ inputs.image.ref }"
         port: 8080
       traits:
-        - type: expose@v1             # the cluster's issuer, or its Gateway, holds the certificate
-          when: "${ inputs.certificateSecret == null }"
+        - type: expose@v1             # the cluster sees to the certificate: its issuer or its Gateway
+          when: "${ inputs.certificateSecret == '' }"
           properties:
             class: "${ inputs.exposure }"
             hostnames:
               - "${ locals.host }"
         - type: ingress@v1            # your own certificate: an Ingress that names your Secret
-          when: "${ inputs.certificateSecret != null }"
+          when: "${ inputs.certificateSecret != '' }"
           properties:
             class: "${ inputs.exposure }"
             rules:
@@ -286,7 +287,8 @@ The package is the same on every cluster. The profile decides, by the class it h
 - The class is an `IngressClass` and the cluster has an issuer: the `Ingress` asks the issuer, as above.
 - The class is a `Gateway`: the `Gateway` holds the certificate. The package writes an `HTTPRoute` and
   asks for no certificate.
-- The cluster has no issuer, as on `minimal`: the `Ingress` serves plain HTTP, and `kurel` warns you.
+- The class is an `IngressClass` and the cluster has no issuer, as on `minimal`: the `Ingress` serves
+  plain HTTP, and `kurel` warns you.
 
 On a `Gateway`:
 
@@ -303,9 +305,11 @@ kind: HTTPRoute
 Your certificate goes through the `ingress` trait and not through `expose`, because `expose` takes a
 certificate from an issuer or a `Gateway` only.
 
-Make the Secret from a certificate file and a key file, in the namespace of the application:
+Make the Secret from a certificate file and a key file, in the namespace of the application. Where that
+namespace does not exist yet, make it first:
 
 ```bash {run="never"}
+kubectl create namespace portal
 kubectl create secret tls portal-certificate --cert=tls.crt --key=tls.key -n portal
 ```
 
@@ -324,12 +328,22 @@ The `Ingress` uses your Secret:
 
 It also gives `minimal` HTTPS.
 
+This `Ingress` has a name of its own, `portal-web-ingress`. On an application that already runs, delete
+the old one, or the two claim the same host: `kubectl apply` does not remove it.
+
+```bash {run="never"}
+kubectl delete ingress portal-web -n portal
+```
+
 ## Cluster profiles
 
 It builds on `minimal`, `getting-started`, `nginx-certmanager-vault`, `gateway-certmanager-aws` and
 `prod`. `minimal` has no certificate issuer, so there it serves plain HTTP unless you bring your own
 certificate. Your own certificate needs an `IngressClass` for the exposure you ask: `prod` has none, and
 `gateway-certmanager-aws` has one for `internal` only.
+
+`nginx-certmanager-vault` and `gateway-certmanager-aws` give no domain for `public`, so the host there is
+`portal.localtest.me`: set `host` to a name of yours.
 
 `dev` has no `public` address, so ask for `internal` there:
 

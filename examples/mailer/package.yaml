@@ -1,4 +1,4 @@
-# A worker that sends queued mail. It serves nothing, so it has no Service and no address.
+# A worker that sends queued mail. It serves nothing, so it has no Service.
 # Builds on every profile in examples/cluster-profiles/.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: Package

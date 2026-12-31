@@ -75,12 +75,12 @@ spec:
 
 ## When a run is late, long or failed
 
-No two runs are at work at once. A run that comes due while one is busy starts after it, if that is
-still within an hour (`startingDeadlineSeconds`); else it is skipped.
+No two runs are at work at once. Of the runs that come due while one is busy, only the latest starts
+after it, and only within an hour of its time (`startingDeadlineSeconds`); the others are skipped.
 
-A run that fails is tried twice more (`backoffLimit`). The whole run, retries included, is stopped after
-30 minutes (`activeDeadlineSeconds`). The last three runs that succeeded and the last three that
-failed stay, with their logs (the two history limits).
+A run that fails is tried up to twice more (`backoffLimit`). The whole run, retries included, is stopped
+after 30 minutes (`activeDeadlineSeconds`), even with a retry left. The last three runs that succeeded
+and the last three that failed are kept (the two history limits).
 
 ## The package
 
@@ -125,15 +125,15 @@ spec:
       properties:
         schedule: "${ inputs.schedule }"
         timeZone: "${ inputs.timeZone }"
-        # No two runs at once. A run that comes due while one is busy starts after it, if that
-        # is still within startingDeadlineSeconds; else it is skipped.
+        # No two runs at once. Of the runs that come due while one is busy, only the latest
+        # starts after it, and only within startingDeadlineSeconds of its time.
         concurrencyPolicy: Forbid
         startingDeadlineSeconds: 3600
-        successfulJobsHistoryLimit: 3 # runs that stay after they end, with their logs
+        successfulJobsHistoryLimit: 3 # runs that are kept after they end
         failedJobsHistoryLimit: 3
         jobTemplate:
           spec:
-            backoffLimit: 2           # a failed run is tried twice more
+            backoffLimit: 2           # a failed run is tried up to twice more
             activeDeadlineSeconds: 1800 # for the whole run, retries included
             template:
               spec:
