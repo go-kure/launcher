@@ -129,8 +129,8 @@ lower-case DNS-1123 subdomain, or one behind `*.`; `requestRedirect.hostname` an
 `urlRewrite.hostname` take no `*.`. A dotted IPv4 address passes in `tls[].hosts` and
 `managedTLS.hosts`, where Kubernetes takes it, and is refused everywhere else; an IPv6 address is no
 name and is refused everywhere. The refusal names the field, the entry (a list is counted from 0)
-and what is wrong, and does not print the name, as for certificate names. A `redirectTo` that is
-neither a path nor a host name is not printed either. **Pre-GA tightening:**
+and what is wrong, and does not print the name, as for certificate names. A `redirectTo` that does
+not start with `/` and is no full host name is not printed either. **Pre-GA tightening:**
 such a name used to be written as it was. The platform file holds a class's `hostnames` and `zones`
 to the same rule when it is read.
 
