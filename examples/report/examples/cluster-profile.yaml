@@ -1,0 +1,12 @@
+# The smallest useful cluster: one Traefik IngressClass for public hosts, and nothing else.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: staging-minimal
+spec:
+  classes:
+    - name: traefik
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      serves:
+        - public

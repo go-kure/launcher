@@ -251,14 +251,21 @@ func TestExamplesNotesOwnDatabase(t *testing.T) {
 	}
 }
 
-// A package stands alone, so it holds its own copy of the profile its
-// production example names.
-func TestExamplesProductionProfile(t *testing.T) {
+// A package stands alone, so it holds its own copy of each shared profile its
+// examples name.
+func TestExamplesProfileCopies(t *testing.T) {
 	const root = "../../../examples/"
-	shared := []byte(readFile(t, root+"cluster-profiles/prod.yaml"))
-	for _, name := range []string{"hello-web", "notes"} {
-		if !bytes.Equal([]byte(readFile(t, root+name+"/examples/production-profile.yaml")), shared) {
-			t.Errorf("%s/examples/production-profile.yaml differs from cluster-profiles/prod.yaml", name)
+	for file, profile := range map[string]string{
+		"hello-web/examples/production-profile.yaml": "prod",
+		"notes/examples/production-profile.yaml":     "prod",
+		"portal/examples/cluster-profile.yaml":       "getting-started",
+		"portal/examples/dev-profile.yaml":           "dev",
+		"mailer/examples/cluster-profile.yaml":       "getting-started",
+		"report/examples/cluster-profile.yaml":       "minimal",
+	} {
+		shared := "cluster-profiles/" + profile + ".yaml"
+		if !bytes.Equal([]byte(readFile(t, root+file)), []byte(readFile(t, root+shared))) {
+			t.Errorf("%s differs from %s", file, shared)
 		}
 	}
 }

@@ -247,10 +247,13 @@ extra_mounts:
   - {source: examples/README.md, target: getting-started/examples/_index.md, title: Examples, weight: 7}
   - {source: examples/hello-web/README.md, target: getting-started/examples/hello-web.md, title: hello-web, weight: 1}
   - {source: examples/notes/README.md, target: getting-started/examples/notes.md, title: notes, weight: 2}
-  - {source: examples/custom-trait/README.md, target: getting-started/examples/custom-trait.md, title: custom-trait, weight: 3}
-  - {source: examples/redis-trait/README.md, target: getting-started/examples/redis-trait.md, title: redis-trait, weight: 4}
-  - {source: examples/custom-model/README.md, target: getting-started/examples/custom-model.md, title: custom-model, weight: 5}
-  - {source: examples/custom-component/README.md, target: getting-started/examples/custom-component.md, title: custom-component, weight: 6}
+  - {source: examples/portal/README.md, target: getting-started/examples/portal.md, title: portal, weight: 3}
+  - {source: examples/mailer/README.md, target: getting-started/examples/mailer.md, title: mailer, weight: 4}
+  - {source: examples/report/README.md, target: getting-started/examples/report.md, title: report, weight: 5}
+  - {source: examples/custom-trait/README.md, target: getting-started/examples/custom-trait.md, title: custom-trait, weight: 6}
+  - {source: examples/redis-trait/README.md, target: getting-started/examples/redis-trait.md, title: redis-trait, weight: 7}
+  - {source: examples/custom-model/README.md, target: getting-started/examples/custom-model.md, title: custom-model, weight: 8}
+  - {source: examples/custom-component/README.md, target: getting-started/examples/custom-component.md, title: custom-component, weight: 9}
   - {source: docs/oam/model-and-layers.md, target: concepts/oam-model.md, title: Model and Layers, weight: 5}
   - {source: docs/terms.md, target: concepts/terms.md, title: Terms, weight: 7}
   - {source: docs/oam/vocabulary.md, target: concepts/vocabulary.md, title: Vocabulary, weight: 8}

@@ -35,9 +35,9 @@ func TestExpand_UnreadInputWarnings(t *testing.T) {
 	}
 }
 
-// Every input of an example package is read, so neither expands with a warning.
+// Every input of an example package is read, so none expands with a warning.
 func TestExpand_ExamplesWarnOfNothing(t *testing.T) {
-	for _, name := range []string{"hello-web", "notes"} {
+	for _, name := range []string{"hello-web", "notes", "portal", "mailer", "report"} {
 		t.Run(name, func(t *testing.T) {
 			pkg, err := kurel.Load(context.Background(), os.DirFS("../../examples/"+name))
 			if err != nil {

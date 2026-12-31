@@ -1,0 +1,31 @@
+# A small development cluster: ingress-nginx for internal hosts only, a private CA, one StorageClass and
+# CloudNativePG. NetworkPolicies are not enforced; no public route, no monitoring, no secret store.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: dev-1
+spec:
+  kubernetesVersion: "1.34"
+  apis:
+    - postgresql.cnpg.io/v1
+  networkPolicies: unenforced
+  classes:
+    - name: local-path
+      type: storage.k8s.io/v1/StorageClass
+      default: true
+    - name: nginx
+      type: networking.k8s.io/v1/IngressClass
+      controller: ingress-nginx
+      default: true
+      serves:
+        - internal
+      hostnames:
+        - "*.dev.example.internal"
+    - name: office-ca
+      type: cert-manager.io/v1/ClusterIssuer
+      default: true
+      serves:
+        - internal
+  facts:
+    clusterName: dev-1
+    environment: dev
