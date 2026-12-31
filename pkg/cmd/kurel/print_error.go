@@ -24,10 +24,10 @@ func errorReport(errs []error) string {
 		r := readRefusal(errs[0])
 		switch {
 		case !r.shaped():
-			return sprintf("Error: %v\n", errs[0])
+			return sprintf("Error: %v\n", errs[0]) + more
 		case !r.located():
 			first, rest, _ := strings.Cut(r.message, "\n")
-			return "Error: " + first + "\n" + indented("  ", rest) + r.after("  ")
+			return "Error: " + first + "\n" + indented("  ", rest) + r.after("  ") + more
 		}
 	}
 	out := "Error: the package does not build\n"
@@ -51,7 +51,7 @@ func moreMayShow(err error) string {
 func failedReport(label string, err error) string {
 	errs := joined(err)
 	if len(errs) == 1 && !readRefusal(errs[0]).shaped() {
-		return sprintf("%s: failed: %v\n", label, err)
+		return sprintf("%s: failed: %v\n", label, err) + moreMayShow(err)
 	}
 	out := label + ": failed\n"
 	for _, member := range errs {

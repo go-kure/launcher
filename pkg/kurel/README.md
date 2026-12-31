@@ -378,16 +378,19 @@ pipeline.
 
 **More than one refusal.** After a refusal, `Build` sets what was refused aside and checks the rest, so one
 error can list several mistakes: its text is one refusal a line, in the order of the components of the
-package, and `Unwrap() []error` gives them one by one. Such an error also has `MoreMayShow() bool`, which
-is true: some checks were left out, and a next run can show more. One mistake is returned as its own error,
-as `Expand` returns it. What could follow from another refusal is left out:
+package, and `Unwrap() []error` gives them one by one. Where a next run can show more, the error is such a
+list, also with one mistake in it, and it has `MoreMayShow() bool`, which is true. One mistake beside which
+everything was checked is returned as its own error, as `Expand` returns it. What could follow from another
+refusal is left out:
 
-- a property that is refused while the package is expanded is taken out of a copy of the package, which is
-  expanded again; that component is not built, and an entry that reads it is not judged;
+- a refused property, or the whole entry where a component refuses itself or repeats a name, is taken out of
+  a copy of the package, which is expanded again; that component is not built, and an entry that reads it
+  is not judged;
 - a refused trait or component is not built again, and neither is a dependency rule that names it;
 - a later refusal of the build that names a refused component is left out, as is one of a component whose
   properties name it;
-- a refusal that is not about one component ends the list, and so does a fixed number of rounds.
+- a wrong `when`, a wrong read, a refusal that is not about one component and a fixed number of rounds end
+  the list.
 
 The package of the caller is not changed. When `ctx` is done meanwhile, `Build` returns the stop, not a
 part of the list.

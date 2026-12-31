@@ -238,8 +238,10 @@ the property. A refusal with none of these but with a repair or a list starts wi
 `Error:`, the repair below it. Any other error is printed whole behind `Error:`.
 
 One run lists each mistake it can find, one block each, in the order of the components of the package; a
-wrong value of a values file is one block too. A mistake that could follow from another is left out, so the
-list of a build ends with `More may show up after you repair these.` With one mistake there is no such line.
+wrong value of a values file is one block too. A mistake that could follow from another is left out, and a
+run can end before it has checked everything. The report of a build then ends with
+`More may show up after you repair these.`, also with one mistake. It has no such line where the one mistake
+is all there is to find.
 The exit code is 1 either way. Which errors are listed is in [`pkg/kurel`](/pkg/kurel/README.md).
 
 ## `kurel validate`
