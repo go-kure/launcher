@@ -6,6 +6,8 @@ application that keeps no data. The image `ghcr.io/example/hello` stands for you
 
 ## Build it
 
+Run it from the top of a checkout of launcher: see [Build one](/examples/README.md#build-one).
+
 ```bash
 kurel build examples/hello-web --profile examples/cluster-profiles/dev.yaml -n hello
 ```

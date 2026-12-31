@@ -6,6 +6,8 @@ Start from it when you repeat the same group of objects, without Go code.
 
 ## Build it
 
+Run it from the top of a checkout of launcher: see [Build one](/examples/README.md#build-one).
+
 ```bash
 kurel build examples/custom-model --profile examples/cluster-profiles/minimal.yaml -n shop
 ```

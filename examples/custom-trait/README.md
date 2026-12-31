@@ -6,6 +6,8 @@ Start from it when you want to add the same extra to several applications, witho
 
 ## Build it
 
+Run it from the top of a checkout of launcher: see [Build one](/examples/README.md#build-one).
+
 ```bash
 kurel build examples/custom-trait --profile examples/cluster-profiles/minimal.yaml -n shop
 ```
@@ -181,7 +183,7 @@ metadata:
   name: stamp.example.org
   version: v1
 spec:
-  # The component types the trait fits, as written in app.yaml; ["*"] fits every type.
+  # The component types the trait fits, as written in package.yaml; ["*"] fits every type.
   supports: [webservice]
   inputs:
     tier:

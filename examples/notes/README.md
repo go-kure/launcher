@@ -6,6 +6,8 @@ your own. [All examples](/examples/README.md).
 
 ## Build it
 
+Run it from the top of a checkout of launcher: see [Build one](/examples/README.md#build-one).
+
 ```bash
 kurel build examples/notes --profile examples/cluster-profiles/dev.yaml -n notes
 ```
