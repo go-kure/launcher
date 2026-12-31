@@ -415,6 +415,9 @@ type decoratedConfig interface {
 	networkPolicyWriter
 	oam.RouteClaimer
 	oam.PathPatternRoute
+	// Not a forward to the world: this package's own read (metadataConfig), which
+	// the wrapper has to keep too.
+	ruleMetadataTraits() []string
 }
 
 // augmentingDecorator adds AugmentLayout to an outer decorator only when the
