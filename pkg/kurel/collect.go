@@ -46,7 +46,11 @@ func listed(errs []error, skipped bool) error {
 	var out []error
 	seen := map[string]bool{}
 	for _, err := range errs {
-		for _, member := range members(err) {
+		members := []error{err}
+		if join, ok := err.(interface{ Unwrap() []error }); ok && isJoin(err, join.Unwrap()) { //nolint:errorlint // only a list at the top is taken apart
+			members = join.Unwrap()
+		}
+		for _, member := range members {
 			if !seen[member.Error()] {
 				seen[member.Error()] = true
 				out = append(out, member)
@@ -140,7 +144,7 @@ func cut(tree map[string]any, path string) (map[string]any, string, bool) {
 // follows says whether pe may only follow from what was taken out at removed.
 func follows(pe *oam.PropertyError, removed []string) bool {
 	// A key can be written in another case than its schema's.
-	field := strings.ToLower(pe.Field)
+	field := fold(pe.Field)
 	object := field
 	switch pe.Kind {
 	case oam.PropertyErrorRequired:
@@ -148,7 +152,7 @@ func follows(pe *oam.PropertyError, removed []string) bool {
 		// key, what holds it or the switch of what holds it was taken out.
 		if strings.HasSuffix(pe.Error(), " is required") {
 			return slices.ContainsFunc(removed, func(path string) bool {
-				path = strings.TrimSuffix(strings.ToLower(path), ".enabled")
+				path = strings.TrimSuffix(fold(path), ".enabled")
 				return field == path || strings.HasPrefix(field, path+".")
 			})
 		}
@@ -159,10 +163,14 @@ func follows(pe *oam.PropertyError, removed []string) bool {
 	}
 	// A rule over the keys of an object follows where one of them was taken out.
 	return slices.ContainsFunc(removed, func(path string) bool {
-		path = strings.ToLower(path)
+		path = fold(path)
 		return object == "" || path == object || strings.HasPrefix(path, object+".")
 	})
 }
+
+// fold is s with the letters that strings.EqualFold takes for one made one, as
+// validation reads a key.
+func fold(s string) string { return strings.ToLower(strings.ToUpper(s)) }
 
 // element is a component, a trait or a policy that a refusal names.
 type element struct{ position, component, trait, policy string }
@@ -443,29 +451,6 @@ func (b builtFrom) of(app *oam.Application) builtFrom {
 	}
 	b.app, b.ids = app, ids
 	return b
-}
-
-// objectRefusals is err, of a check of the objects, listed as this file lists
-// refusals: in the order of the package.
-func objectRefusals(from builtFrom, err error) error {
-	c := &collection{from: from}
-	for _, member := range members(err) {
-		name := ""
-		if _, help := errors.HelpOf(member); help != nil {
-			name = help.Component
-		}
-		c.add(member, name)
-	}
-	return listed(errorsOf(c.found), false)
-}
-
-// members are the errors that err lists one a line, and err alone where it lists
-// none.
-func members(err error) []error {
-	if join, ok := err.(interface{ Unwrap() []error }); ok && isJoin(err, join.Unwrap()) { //nolint:errorlint // only a list at the top is taken apart
-		return join.Unwrap()
-	}
-	return []error{err}
 }
 
 // lessOf is app without the property pe refuses, or, where that cannot be taken

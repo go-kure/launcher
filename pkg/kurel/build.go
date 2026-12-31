@@ -247,12 +247,12 @@ func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
 		return nil, all
 	}
 	if err := t.CheckPackageObjects(apps, namespace, profile); err != nil {
-		return nil, objectRefusals(from, err)
+		return nil, err
 	}
 	// It changes the objects, so it runs after the checks and before the encoding.
 	restart, err := oam.SetRestartChecksums(apps, result.Secrets)
 	if err != nil {
-		return nil, objectRefusals(from, err)
+		return nil, err
 	}
 	objects, yaml, err := encodeObjects(apps)
 	if err != nil {
