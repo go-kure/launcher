@@ -75,8 +75,10 @@ spec:
 
 ## When a run is late, long or failed
 
-No two runs are at work at once. Of the runs that come due while one is busy, only the latest starts
-after it, and only within an hour of its time (`startingDeadlineSeconds`); the others are skipped.
+While a run is busy, no new one is started (`concurrencyPolicy: Forbid`). A run that comes due then
+starts later or is skipped, and none starts more than an hour late (`startingDeadlineSeconds`).
+Kubernetes does not promise exactly one run for each time on the schedule, so write a report that can
+be run twice, or not at all, without harm.
 
 A run that fails is tried up to twice more (`backoffLimit`). The whole run, retries included, is stopped
 after 30 minutes (`activeDeadlineSeconds`), even with a retry left. The last three runs that succeeded
@@ -125,8 +127,8 @@ spec:
       properties:
         schedule: "${ inputs.schedule }"
         timeZone: "${ inputs.timeZone }"
-        # No two runs at once. Of the runs that come due while one is busy, only the latest
-        # starts after it, and only within startingDeadlineSeconds of its time.
+        # Start no run while one is busy, and none more than startingDeadlineSeconds late.
+        # Kubernetes does not promise exactly one run for each time on the schedule.
         concurrencyPolicy: Forbid
         startingDeadlineSeconds: 3600
         successfulJobsHistoryLimit: 3 # runs that are kept after they end

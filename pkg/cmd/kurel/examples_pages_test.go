@@ -195,10 +195,12 @@ func checkExamplePage(t *testing.T, page string) examplePage {
 			if lang != "bash" || value != "never" {
 				t.Errorf(`line %d: write a command block that is not run as bash {run="never"}`, i+1)
 			}
-			for command := range strings.Lines(strings.ReplaceAll(body, "\\\n", " ")) {
+			// One command a line: no operator, substitution, comment or
+			// continuation, so that no line can hold a second command.
+			for command := range strings.Lines(body) {
 				command = strings.TrimSpace(command)
-				if command != "" && (!strings.HasPrefix(command, "kubectl ") || strings.ContainsAny(command, "&|;<>$`")) {
-					t.Errorf("line %d: a block that is not run holds single kubectl commands only, not %q", i+1, command)
+				if command != "" && (!strings.HasPrefix(command, "kubectl ") || strings.ContainsAny(command, "&|;<>()$`#\\")) {
+					t.Errorf("line %d: a block that is not run holds one kubectl command a line, not %q", i+1, command)
 				}
 			}
 		case mark == "file":
