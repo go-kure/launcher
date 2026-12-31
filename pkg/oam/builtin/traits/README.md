@@ -2038,9 +2038,8 @@ traits:
   an `ingress`, a `scaler`: each is its own application); the pod template of an object passed
   through as raw, unstructured output; what a chart renders; and the metadata an operator hands on
   (a CloudNativePG `inheritedMetadata`, a Prometheus `podMetadata`). A component type whose rule
-  emits several members gives the trait to the member that carries the component's traits; only the
-  role components above pass it to all of them (a `postgresql` component's Cluster is the one
-  member that gets it).
+  emits several members gives the trait to all of them, `postgresql` included; a Flux source that
+  belongs to the document (the one `helm` generates, one that `oci` components share) takes none.
 - **A selector never changes.** The trait writes `metadata.labels`, `metadata.annotations` and the
   pod template's `metadata`, and never a selector of a workload, a Service, a PodDisruptionBudget or
   a NetworkPolicy. After it stamps a pod template it checks that the workload's own selector still
