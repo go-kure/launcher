@@ -115,12 +115,11 @@ func readRefusal(err error) refusal {
 				at = v
 				r.component, r.trait, r.message = v.Component, v.Trait, v.Cause.Error()
 			}
-		case *oam.PropertyError:
-			property = v
-			if v.Position != "" {
-				r.component, r.trait = v.Component, v.Trait
-			}
 		}
+	}
+	// A refused property can be one of two causes of a link, off the chain above.
+	if stderrors.As(err, &property) && property.Position != "" {
+		r.component, r.trait = property.Component, property.Trait
 	}
 	if at != nil {
 		r.message += addedAfter(err, at, lowering)
