@@ -79,6 +79,10 @@ func (d *Draft) unread(unread []Unread) error {
 			return err
 		}
 		what := strings.Trim(u.Group+"/"+u.Resource, "/")
+		// The draft then cannot say that no Ingress names a host.
+		if what == "networking.k8s.io/ingresses" {
+			d.noIngresses = true
+		}
 		// A client's error text may have several lines; a note has one.
 		reason := strings.Join(strings.FieldsFunc(strings.ToValidUTF8(u.Reason, "\ufffd"), unwritable), " ")
 		d.note(NoteUnread, "", what, fmt.Sprintf("%s could not be read (%s): the draft lacks what it would show", what, reason))
@@ -91,6 +95,7 @@ func (d *Draft) unread(unread []Unread) error {
 func (d *Draft) classes(objects []object) error {
 	f := found{marked: map[string][]int{}, regions: map[string]bool{}}
 	skipped := map[[2]string]bool{}
+	var ingresses []object
 	for _, o := range objects {
 		var err error
 		switch {
@@ -110,6 +115,8 @@ func (d *Draft) classes(objects []object) error {
 			err = d.snapshotClass(o, &f)
 		case o.kind == deployment:
 			err = d.deployment(o)
+		case o.kind == ingress:
+			ingresses = append(ingresses, o)
 		case o.kind == node:
 			var n *corev1.Node
 			if n, err = decode[corev1.Node](o); err == nil {
@@ -129,6 +136,10 @@ func (d *Draft) classes(objects []object) error {
 		d.note(NoteSkipped, "", what, what+" objects are not read")
 	}
 	d.defaults(f.marked)
+	// After the defaults: an Ingress that names no class is the default's.
+	if err := d.ingressHosts(ingresses); err != nil {
+		return err
+	}
 	return d.facts(f.regions)
 }
 
@@ -162,6 +173,13 @@ func (d *Draft) ingressClass(o object, f *found) error {
 		c.Controller = oam.IngressControllerNginx
 	}
 	i := d.class(c)
+	// A second ingress-nginx in one cluster runs under a value that starts the
+	// same; what it is, a person has to say.
+	if c.Controller == "" && strings.HasPrefix(ic.Spec.Controller, ingressNginxController) {
+		d.propose(c).controller = true
+		d.note(NoteGuess, classField(i, "controller"), o.name,
+			"controller may be ingress-nginx under a value of its own: check it")
+	}
 	if ic.Annotations[networkingv1.AnnotationIsDefaultIngressClass] == "true" {
 		f.marked[o.kind] = append(f.marked[o.kind], i)
 	}
@@ -205,13 +223,15 @@ func (d *Draft) gateway(o object) error {
 		d.note(NoteSkipped, "", o.ref(), "Gateway "+o.ref()+": a platform file takes no host name of its listeners, so no class is written for it")
 		return nil
 	}
-	i := d.class(oam.ClusterClass{
+	c := oam.ClusterClass{
 		Name: o.name, Type: o.apiVersion + "/" + o.kind, Namespace: o.namespace, TLS: "gateway",
-		Hostnames:   hostnames,
-		TrafficFrom: []oam.ClusterTrafficSource{{Namespace: o.namespace}},
-	})
+		Hostnames: hostnames,
+	}
+	i := d.class(c)
+	d.propose(c).trafficFrom = []oam.ClusterTrafficSource{{Namespace: o.namespace}}
 	d.note(NoteGuess, classField(i, "trafficFrom"), o.ref(),
-		"trafficFrom names the Gateway's namespace: check it, the program that forwards the traffic may run elsewhere")
+		"trafficFrom is not stated: the Gateway's namespace, "+o.namespace+
+			", is suggested. Check it, the program that forwards the traffic may run elsewhere")
 	if a := gw.Spec.AllowedListeners; a != nil && a.Namespaces != nil && a.Namespaces.From != nil {
 		admits := map[gwv1.FromNamespaces]string{
 			gwv1.NamespacesFromAll:      "admits other namespaces",
@@ -239,6 +259,7 @@ func (d *Draft) clusterIssuer(o object, f *found) error {
 	if labels != nil {
 		labelled = "a solver takes only Certificates with these labels, which zones do not show: " + strings.Join(labels, "; ")
 	}
+	leftOut := false
 	// A class without zones takes every name, the opposite of this issuer.
 	if !ok {
 		text := "ClusterIssuer " + o.name + ": no dnsNames entry of its solvers lies in their dnsZones, so no class is written for it"
@@ -249,25 +270,43 @@ func (d *Draft) clusterIssuer(o object, f *found) error {
 		return nil
 	}
 	if limits != nil {
+		skipped := len(d.Notes)
 		if limits = d.hostNames("ClusterIssuer "+o.name, "ClusterIssuer "+o.name, false, limits); len(limits) == 0 {
 			d.note(NoteSkipped, "", "ClusterIssuer "+o.name,
 				"ClusterIssuer "+o.name+": a platform file takes none of its zones, so no class is written for it")
 			return nil
 		}
+		// hostNames notes each name it left out.
+		leftOut = len(d.Notes) > skipped
 		// The note on exact names speaks of the zones that are written.
 		exact = slices.DeleteFunc(exact, func(name string) bool {
 			return !slices.Contains(limits, strings.ToLower(strings.TrimPrefix(name, "*.")))
 		})
 	}
-	i := d.class(oam.ClusterClass{Name: o.name, Type: o.apiVersion + "/" + o.kind, Zones: limits})
+	c := oam.ClusterClass{Name: o.name, Type: o.apiVersion + "/" + o.kind, Zones: limits}
+	// A list that lacks a name the issuer proves would refuse hosts it serves,
+	// so it is a person's to switch on. A wider list is stated, with its note:
+	// no list at all would be wider still.
+	if leftOut {
+		c.Zones = nil
+	}
+	i := d.class(c)
+	d.propose(c).signs = signsOf(issuer)
+	if leftOut {
+		d.propose(c).zones = limits
+	}
 	f.marked[o.kind] = append(f.marked[o.kind], i)
 	if limits != nil {
-		text := "zones are taken from the ACME solvers' selectors: check them"
+		text := "zones are taken from the ACME solvers' selectors"
 		if len(exact) > 0 {
-			text = "zones are taken from the ACME solvers' selectors. A zone also holds every name below it, " +
-				"and these dnsNames entries are one name only: " + strings.Join(exact, ", ") + ": check them"
+			text += ". A zone also holds every name below it, " +
+				"and these dnsNames entries are one name only: " + strings.Join(exact, ", ")
 		}
-		d.note(NoteGuess, classField(i, "zones"), o.name, text)
+		if leftOut {
+			text += ". A name the platform file does not take is missing, so they are not stated: " +
+				strings.Join(limits, ", ") + " suggested"
+		}
+		d.note(NoteGuess, classField(i, "zones"), o.name, text+": check them")
 	}
 	if labelled != "" {
 		d.note(NoteGuess, classField(i, "zones"), o.name, labelled)
@@ -401,17 +440,17 @@ func (d *Draft) defaults(marked map[string][]int) {
 	}
 }
 
-// facts writes what the nodes and the host names suggest.
+// facts keeps what the nodes and the host names suggest: neither is certain, so
+// no fact is stated.
 func (d *Draft) facts(regions map[string]bool) error {
-	var facts oam.ClusterFacts
 	switch names := slices.Sorted(maps.Keys(regions)); len(names) {
 	case 0:
 	case 1:
 		if err := checkText("a region label", names[0]); err != nil {
 			return err
 		}
-		facts.Region = names[0]
-		d.note(NoteGuess, "spec.facts.region", "", "region is the nodes' "+corev1.LabelTopologyRegion+" label: check it")
+		d.region = names[0]
+		d.note(NoteGuess, "spec.facts.region", "", "region "+names[0]+" is the nodes' "+corev1.LabelTopologyRegion+" label: check it")
 	default:
 		if err := checkText("a region label", names...); err != nil {
 			return err
@@ -423,12 +462,9 @@ func (d *Draft) facts(regions map[string]bool) error {
 		if err := hostname.Check(domain, false, false); err != nil {
 			d.note(NoteSkipped, "spec.facts.baseDomain", "", fmt.Sprintf("facts.baseDomain %q is left out, a platform file does not take it: %v", domain, err))
 		} else {
-			facts.BaseDomain = domain
-			d.note(NoteGuess, "spec.facts.baseDomain", "", `baseDomain is the longest suffix shared by the host names of the Gateways' HTTP and HTTPS listeners, a leading "*." dropped; a listener for any host is not counted: check it`)
+			d.baseDomain = domain
+			d.note(NoteGuess, "spec.facts.baseDomain", "", "baseDomain "+domain+` is the longest suffix shared by the host names of the Gateways' HTTP and HTTPS listeners, a leading "*." dropped; a listener for any host is not counted: check it`)
 		}
-	}
-	if facts.Region != "" || facts.BaseDomain != "" {
-		d.Profile.Spec.Facts = &facts
 	}
 	return nil
 }

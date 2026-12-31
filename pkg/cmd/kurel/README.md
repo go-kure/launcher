@@ -52,7 +52,8 @@ kurel profile discover --context prod --name prod-eu-1 > platform.yaml
 ```
 
 Reads a cluster and writes a draft platform file, a `ClusterProfile`, to stdout. A person finishes
-it: its comments say what was guessed, what could not be read and what was left out.
+it: its `##` lines say what was guessed, what could not be read and what was left out, and a line
+with a single `#` is a suggestion, switched on by removing that `#`.
 [What goes into the draft](/pkg/discover/README.md#what-comes-out).
 
 | Flag | Meaning |

@@ -30,6 +30,7 @@ const (
 	volumeSnapshotClass = "VolumeSnapshotClass"
 	deployment          = "Deployment"
 	node                = "Node"
+	ingress             = "Ingress"
 )
 
 // Resources returns what has to be fetched. The caller owns the result. The
@@ -54,7 +55,12 @@ func Resources() []Resource {
 		},
 		{
 			Group: "cert-manager.io", Version: "v1", Resource: "clusterissuers", Kind: clusterIssuer,
-			Fields: []string{"metadata.name", "spec.acme.solvers.selector.dnsZones", "spec.acme.solvers.selector.dnsNames", "spec.acme.solvers.selector.matchLabels"},
+			Fields: []string{
+				"metadata.name", "spec.acme.solvers.selector.dnsZones", "spec.acme.solvers.selector.dnsNames", "spec.acme.solvers.selector.matchLabels",
+				// Who trusts what the issuer signs; of selfSigned and ca only
+				// that they are there is used.
+				"spec.acme.server", "spec.selfSigned", "spec.ca",
+			},
 		},
 		{
 			Group: "external-secrets.io", Version: "v1", Resource: "clustersecretstores", Kind: clusterSecretStore,
@@ -71,6 +77,13 @@ func Resources() []Resource {
 		{
 			Version: "v1", Resource: "nodes", Kind: node,
 			Fields: []string{"metadata.name", "metadata.labels"},
+		},
+		{
+			Group: "networking.k8s.io", Version: "v1", Resource: "ingresses", Kind: ingress, Namespaced: true,
+			Fields: []string{
+				"metadata.name", "metadata.namespace", "metadata.annotations",
+				"spec.ingressClassName", "spec.rules.host",
+			},
 		},
 	}
 }
@@ -119,10 +132,18 @@ type Note struct {
 	Text   string
 }
 
-// Draft is a platform file that a person finishes by hand.
+// Draft is a platform file that a person finishes by hand. Profile is what the
+// draft states. What it only suggests stands in the YAML, as a line with a "#"
+// that is not part of Profile until it is removed.
 type Draft struct {
 	Profile oam.ClusterProfile
 	Notes   []Note
+
+	// What the YAML suggests and Profile does not state.
+	proposals   map[classID]*proposal
+	region      string
+	baseDomain  string
+	noIngresses bool // the Ingresses could not be read
 }
 
 func (d *Draft) note(kind NoteKind, field, object, text string) {
@@ -148,11 +169,12 @@ func FromCluster(in Cluster) (*Draft, error) {
 	}}
 	// First in the text: it is the first thing a build with this file meets.
 	d.note(NoteGuess, "spec.networkPolicies", "", "No NetworkPolicy statement is written: a build that writes a NetworkPolicy "+
-		"(a route on a class with trafficFrom, for one) fails until you state one of these two:\n"+
-		"  spec.apis: add \"networking.k8s.io/v1/NetworkPolicy\"   (the cluster enforces NetworkPolicies)\n"+
-		"  spec.networkPolicies: unenforced                      (it does not)")
+		"(a route on a class with trafficFrom, for one) fails until you state one of two:\n"+
+		"spec.networkPolicies: unenforced, where the cluster does not enforce NetworkPolicies, or\n"+
+		networkPolicyAPI+" in spec.apis, where it does. Switch on one of the two lines.")
 	d.note(NoteGuess, "spec.policy", "", "No spec.policy is written, so host access is off: where a build reads that a "+
-		"pod asks for the host network or a host path, it refuses, until you allow it (spec.policy.allowHostNetwork: true, for one)")
+		"pod asks for the host network or a host path, it refuses, until you allow it (spec.policy.allowHostNetwork: true, for one).\n"+
+		"The other switches: allowPrivileged, allowHostPID, allowHostIPC, allowHostPathVolumes.")
 	if err := d.unread(in.Unread); err != nil {
 		return nil, err
 	}

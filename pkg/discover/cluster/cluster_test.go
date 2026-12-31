@@ -270,7 +270,7 @@ func baseAPIs() []metav1.APIResourceList {
 		served("v1", "Node", "Pod"),
 		served("apps/v1", "Deployment"),
 		served("storage.k8s.io/v1", "StorageClass"),
-		served("networking.k8s.io/v1", "IngressClass"),
+		served("networking.k8s.io/v1", "IngressClass", "Ingress"),
 	}
 }
 
@@ -293,6 +293,11 @@ apiVersion: networking.k8s.io/v1
 kind: IngressClass
 metadata: {name: nginx}
 spec: {controller: k8s.io/ingress-nginx}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: shop, namespace: shop}
+spec: {ingressClassName: nginx, rules: [{host: shop.example.com}]}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway

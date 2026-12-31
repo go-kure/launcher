@@ -167,6 +167,7 @@ func draft(t *testing.T, cluster discover.Cluster) (*discover.Draft, *oam.Cluste
 	if err != nil {
 		t.Fatalf("the draft is no platform file: %v\n%s", err, text)
 	}
+	checkSwitchOn(t, string(text))
 	return d, profile, string(text)
 }
 
@@ -192,15 +193,13 @@ func TestFromCluster_FullCluster(t *testing.T) {
 			{Name: "standard", Type: "storage.k8s.io/v1/StorageClass", Default: true},
 			{
 				Name: "public", Type: "gateway.networking.k8s.io/v1/Gateway", Namespace: "infra", TLS: "gateway",
-				Hostnames:   []string{"*.apps.example.com", "app.example.com"},
-				TrafficFrom: []oam.ClusterTrafficSource{{Namespace: "infra"}},
+				Hostnames: []string{"*.apps.example.com", "app.example.com"},
 			},
 			{Name: "nginx", Type: "networking.k8s.io/v1/IngressClass", Default: true, Controller: oam.IngressControllerNginx},
 			{Name: "letsencrypt", Type: "cert-manager.io/v1/ClusterIssuer", Default: true, Zones: []string{"apps.example.com", "example.com"}},
 			{Name: "vault", Type: "external-secrets.io/v1/ClusterSecretStore", Default: true},
 			{Name: "csi", Type: "snapshot.storage.k8s.io/v1/VolumeSnapshotClass", Default: true},
 		},
-		Facts: &oam.ClusterFacts{Region: "eu-west", BaseDomain: "example.com"},
 	}
 	if !reflect.DeepEqual(profile.Spec, want) {
 		t.Errorf("spec:\n got %#v\nwant %#v", profile.Spec, want)
@@ -238,15 +237,17 @@ func TestFromCluster_FullCluster(t *testing.T) {
 		}
 	}
 	for _, line := range []string{
-		"#   spec.apis: add \"networking.k8s.io/v1/NetworkPolicy\"",
-		"#   spec.networkPolicies: unenforced",
-		"# guess: found, check",
-		"# monitoring.coreos.com/v1",
-		"fast, bulk, shared",
-		"public, internal",
-		"clusterName:",
-		"environment:",
-		"provider:",
+		"\n  #networkPolicies: unenforced\n",
+		"\n    #- networking.k8s.io/v1/NetworkPolicy\n",
+		"## guess: found, check",
+		"#serves: [fast, bulk, shared]",
+		"#serves: [public, internal]",
+		"#trafficFrom: [{namespace: infra}]",
+		"#clusterName: prod-eu-1",
+		"#environment: production",
+		"#region: eu-west",
+		"#baseDomain: example.com",
+		"#provider: hetzner",
 	} {
 		if !strings.Contains(text, line) {
 			t.Errorf("the draft lacks %q:\n%s", line, text)
@@ -255,10 +256,6 @@ func TestFromCluster_FullCluster(t *testing.T) {
 	if n := strings.Count(text, "found, check"); n != 1 {
 		t.Errorf("\"found, check\" %d times", n)
 	}
-	if first := strings.Index(text, "networkPolicies: unenforced"); first < 0 || first > strings.Index(text, "apiVersion:") {
-		t.Errorf("the NetworkPolicy choice is not at the top:\n%s", text)
-	}
-
 	golden, err := os.ReadFile(filepath.Join("testdata", "full-cluster.yaml"))
 	if err != nil {
 		t.Fatal(err)
@@ -314,7 +311,7 @@ metadata: {name: standard}
 			t.Errorf("unexpected unread note %#v", n)
 		}
 	}
-	if !strings.Contains(text, "# facts:") {
+	if !strings.Contains(text, "\n  #facts:\n") {
 		t.Errorf("no commented facts:\n%s", text)
 	}
 
@@ -544,7 +541,7 @@ spec: {acme: {solvers: [{selector: {dnsZones: [example.org]}}]}}
 // does not take is left out and noted, and a class that had some and keeps none
 // is not written, as a class with none would take every name.
 func TestFromCluster_NamesThePlatformFileRefuses(t *testing.T) {
-	d, profile, _ := draft(t, discover.Cluster{Objects: objects(t, `
+	d, profile, text := draft(t, discover.Cluster{Objects: objects(t, `
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata: {name: some, namespace: gateway-system}
@@ -567,12 +564,15 @@ spec: {acme: {solvers: [{selector: {dnsZones: ["example.com.", "Example.com", "b
 	for _, c := range profile.Spec.Classes {
 		got[c.Name] = slices.Concat(c.Hostnames, c.Zones)
 	}
-	want := map[string][]string{"some": {"*.example.com"}, "le": {"example.com"}}
+	// The issuer's list lacks names, so it is suggested and not stated.
+	want := map[string][]string{"some": {"*.example.com"}, "le": nil}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("classes = %#v, want %#v", got, want)
 	}
-	if profile.Spec.Facts == nil || profile.Spec.Facts.BaseDomain != "example.com" {
-		t.Errorf("facts = %#v", profile.Spec.Facts)
+	for _, line := range []string{"#zones: [example.com]", "#baseDomain: example.com"} {
+		if !strings.Contains(text, line) {
+			t.Errorf("the draft lacks %q:\n%s", line, text)
+		}
 	}
 	for _, parts := range [][]string{
 		{"gateway-system/some", `"10.0.0.1"`},

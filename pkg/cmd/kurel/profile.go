@@ -35,8 +35,9 @@ func newProfileDiscoverCommand() *cobra.Command {
 		Use:   "discover",
 		Short: "Write a draft platform file from a cluster",
 		Long: `Discover reads a cluster and writes a draft platform file, a ClusterProfile, to
-stdout: kurel profile discover > platform.yaml. Finish it by hand: the comments
-in it say what was guessed, what could not be read and what was left out.
+stdout: kurel profile discover > platform.yaml. Finish it by hand: its "##"
+lines say what was guessed, what could not be read and what was left out, and a
+line with a single "#" is a suggestion, switched on by removing that "#".
 
 It only reads: the server's version, the APIs the server serves, and the objects
 of the kinds classes and facts come from. It asks for no Secret. The cluster is
