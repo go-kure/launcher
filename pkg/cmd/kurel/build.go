@@ -146,12 +146,17 @@ func loadPackage(ctx context.Context, command, dir string) (*libkurel.Package, e
 		return nil, errors.Wrapf(err, "package %q", dir)
 	}
 	if !info.IsDir() {
-		return nil, errors.Errorf("%q is a file: %s takes a package directory\n%s", dir, command, oldPackageHint)
+		return nil, errors.WithHelp(errors.Errorf("%q is a file: %s takes a package directory\n%s", dir, command, oldPackageHint),
+			errors.Help{Repair: "give the directory that holds the package: " + filepath.Dir(dir)})
 	}
 	pkg, err := libkurel.Load(ctx, os.DirFS(dir))
 	if err != nil {
 		if _, statErr := os.Lstat(filepath.Join(dir, "app.yaml")); statErr == nil {
 			return nil, errors.Errorf("package %q: %w\n%s", dir, err, oldPackageHint)
+		}
+		// The help says nothing of the directory, which a load is not given.
+		if _, help := errors.HelpOf(err); help != nil {
+			help.Where = sprintf("package %q", dir)
 		}
 		return nil, errors.Wrapf(err, "package %q", dir)
 	}

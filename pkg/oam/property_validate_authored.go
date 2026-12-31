@@ -190,7 +190,7 @@ func (t *Transformer) enforceDocumentReservations(app *Application) error {
 			continue
 		}
 		if err := t.enforceComponentReservations(comp, "properties", PropertyError{Position: "component", Component: comp.Name}); err != nil {
-			return &TransformError{Message: fmt.Sprintf("component %q", comp.Name), Cause: err}
+			return &TransformError{Message: fmt.Sprintf("component %q", comp.Name), Cause: err, Component: comp.Name}
 		}
 	}
 	for i := range app.Spec.Components {
@@ -200,7 +200,7 @@ func (t *Transformer) enforceDocumentReservations(app *Application) error {
 				continue
 			}
 			if err := t.enforceTraitReservations(&comp.Traits[j], "properties", PropertyError{Position: "trait", Component: comp.Name, Trait: comp.Traits[j].Type}); err != nil {
-				return &TransformError{Message: fmt.Sprintf("component %q trait %q", comp.Name, comp.Traits[j].Type), Cause: err}
+				return &TransformError{Message: fmt.Sprintf("component %q trait %q", comp.Name, comp.Traits[j].Type), Cause: err, Component: comp.Name, Trait: comp.Traits[j].Type}
 			}
 		}
 	}
@@ -290,6 +290,7 @@ func newUnsupportedField(path, key string, schema map[string]PropertySchema) *Pr
 	allowed := declaredFields(schema)
 	e := propertyErrorf(PropertyErrorUnsupportedField, path, "unsupported field %q (allowed: %s)", key, allowed).withKey(key)
 	e.allowed = allowed
+	e.allowedKeys = slices.Sorted(maps.Keys(schema))
 	return e
 }
 

@@ -160,7 +160,7 @@ func resolvePartSelectors(entries []componentEntry) error {
 			selector = c.selectors.partLabels(authoredComponent(*c), c.selectors.part)
 		}
 		if err := setter.SetDefaultSelector(selector, c.selectors.partErr); err != nil {
-			return &TransformError{Message: "component " + strconv.Quote(c.Name), Cause: err}
+			return &TransformError{Message: "component " + strconv.Quote(c.Name), Cause: err, Component: c.Name}
 		}
 	}
 	return nil

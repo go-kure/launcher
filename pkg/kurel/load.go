@@ -141,6 +141,7 @@ type failure struct {
 	path string
 	line int
 	msg  string
+	help *errors.Help
 }
 
 func newLoader() *loader {
@@ -149,6 +150,11 @@ func newLoader() *loader {
 
 func (l *loader) fail(path string, line int, format string, args ...any) {
 	l.failures = append(l.failures, failure{path: path, line: line, msg: fmt.Sprintf(format, args...)})
+}
+
+// withHelp gives the failure recorded last what a person is told beside it.
+func (l *loader) withHelp(help errors.Help) {
+	l.failures[len(l.failures)-1].help = &help
 }
 
 // failErr records err for path, reading the line out of a message that starts
@@ -439,6 +445,7 @@ func (l *loader) assemble() (*Package, error) {
 	switch len(l.packages) {
 	case 0:
 		l.fail("", 0, "no Package document: a package holds exactly one")
+		l.withHelp(errors.Help{Repair: "give the directory that holds the Package document."})
 	case 1:
 		pkg = l.decodePackage(l.packages[0])
 	default:
@@ -446,7 +453,9 @@ func (l *loader) assemble() (*Package, error) {
 		for i, p := range l.packages {
 			places[i] = fmt.Sprintf("%s line %d", p.path, p.line)
 		}
-		l.fail("", 0, "more than one Package document: %s", strings.Join(places, ", "))
+		list := strings.Join(places, ", ")
+		l.fail("", 0, "more than one Package document: %s", list)
+		l.withHelp(errors.Help{Inline: ": " + list, Repair: "give the directory of one package.", ListLabel: "Package documents", Items: places})
 	}
 	if pkg != nil {
 		l.joinFiles(pkg, l.packages[0])
@@ -623,6 +632,9 @@ func (l *loader) err() error {
 			msg = f.path + ": " + msg
 		}
 		found[i] = errors.New(msg)
+		if f.help != nil {
+			found[i] = errors.WithHelp(found[i], *f.help)
+		}
 	}
 	return stderrors.Join(found...)
 }

@@ -79,6 +79,9 @@ func NewMissingClassError(kinds []string, name string, refusal error) error {
 type TransformError struct {
 	Message string
 	Cause   error
+	// Component and Trait name what Message is about, for a caller that shows
+	// Cause under it. Both are empty where Message names no component.
+	Component, Trait string
 }
 
 func (e *TransformError) Error() string {

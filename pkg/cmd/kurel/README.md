@@ -218,6 +218,24 @@ source, a host name, a component's name in `Hosts` or `read by`, an API kind, or
 holds a value the build writes into a Secret is left out, with the limit of `build`'s messages: a value that the package changes first or spells another
 way, as with an escape in a condition, is not recognised.
 
+## How a refusal is printed
+
+`build`, `validate`, `describe` and `images` write a refusal on stderr in short lines: where it is, what
+is wrong, how to repair it where that is known, and then each list, one item a line:
+
+```text
+Error: the package does not build
+
+  component hello-web, trait expose
+    host "hello.localtest.me" is in no zone of the ClusterIssuer "letsencrypt"
+    repair: use a host below. Where the package makes the host with platform.domain, add hostnames to the IngressClass "nginx" in the cluster profile.
+    hosts you can use:
+      a.example.com, and any name under it
+```
+
+The first lines name what applies of: the value source, the file and line, the component, the trait and
+the property. An error with none of these is printed whole behind `Error:`.
+
 ## `kurel validate`
 
 `validate` builds every entry of `spec.examples` with its profile, values, name and namespace, in the
@@ -225,9 +243,15 @@ order of their names, and writes no manifests. One that fails does not stop the 
 
 ```text
 example laptop: ok, 5 objects
-example prod: failed: <why>
+example prod: failed
+
+  component <name>
+    <what is wrong>
+    repair: <how to repair it>
 Error: 1 of 2 examples failed
 ```
+
+A refusal that does not say where it is stays on the one line, as `example prod: failed: <why>`.
 
 A package with no examples is loaded and nothing is built; the command says so, and exits with 0 unless
 the check below finds an error or the package does not compile. With

@@ -86,7 +86,9 @@ Profile's [classes](/site/content/api-reference/oam/transform-and-lowering.md) r
 
 A refusal of `certificate`, `external-secret`, `expose` or `secret` for a class the profile does not
 give is an [`*oam.MissingClassError`](/site/content/api-reference/oam/policy-and-capability.md#classes-of-the-cluster-profile)
-(go-kure/launcher#2139).
+(go-kure/launcher#2139). Where `expose` refuses a host, a missing class or no default, and where
+`secret` finds no store, the refusal also carries the hosts that can be used and the repair, for a
+printer (`errors.HelpOf` of `pkg/errors`); its text does not change.
 
 `issuerRef` and `scope` are refused. For a namespaced `Issuer`, or an issuer named by its real name, write a `certificate`
 component.

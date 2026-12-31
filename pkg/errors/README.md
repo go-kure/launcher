@@ -50,6 +50,21 @@ return errors.Errorf("invalid value: %s", val)
 `Wrap`/`Wrapf` return `nil` when the input error is `nil`, so they are safe to use
 unconditionally.
 
+## Help beside an error
+
+`WithHelp` keeps beside an error what a person can be told about it: where it is, how to repair it
+and a list to choose from. The error's text and `errors.Is`/`errors.As` are unchanged, so only a
+caller that asks with `HelpOf` sees it.
+
+```go
+return errors.WithHelp(err, errors.Help{Repair: "give the directory of one package."})
+
+helped, help := errors.HelpOf(err) // the innermost help, or nil, nil
+```
+
+`Help.Inline` is the part of the text that `Repair` and `Items` say again; a printer leaves it out of
+the message.
+
 ## API overview
 
 | Symbol | Purpose |
@@ -60,5 +75,6 @@ unconditionally.
 | `New`, `Errorf` | Create plain/formatted errors. |
 | `Wrap`, `Wrapf` | Wrap an error with context (nil-safe). |
 | `Is`, `As` | `errors.Is`/`errors.As` passthroughs for inspection. |
+| `Help`, `WithHelp`, `HelpOf` | What a person is told beside an error. |
 
 The package comment in `doc.go` gives the same summary on pkg.go.dev.

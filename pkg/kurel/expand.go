@@ -137,9 +137,22 @@ func (m *merged) blame(err error, declared map[string]oam.PropertySchema, groups
 		return err
 	}
 	source := m.writer(pe.Field)
-	if source == "" {
-		return err
+	var help errors.Help
+	if pe.Kind == oam.PropertyErrorRequired {
+		help.Repair = "give it with --set " + pe.Field + "=VALUE, or in a file given with --values."
 	}
+	if source == "" {
+		if help.Repair == "" {
+			return err
+		}
+		return errors.WithHelp(err, help)
+	}
+	help.Where = valueFrom + source
+	switch pe.Kind {
+	case oam.PropertyErrorType, oam.PropertyErrorEnum, oam.PropertyErrorRange:
+		help.Repair = "change the value given with " + source + "."
+	}
+	err = errors.WithHelp(err, help)
 	// A --set that writes below the refused path made a map of it.
 	if path, ok := strings.CutPrefix(source, setPrefix); ok && strings.HasPrefix(path, pe.Field+".") {
 		return errors.Errorf("%w (%s splits at every dot; for a key that holds a dot, use a values file)", err, source)

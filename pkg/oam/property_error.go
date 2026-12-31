@@ -2,6 +2,7 @@ package oam
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/go-kure/launcher/pkg/errors"
@@ -72,9 +73,11 @@ type PropertyError struct {
 	// says there is one, because an empty key is a key.
 	at, key string
 	keyed   bool
-	// An unsupported-field refusal also keeps what a handler's hint reads.
-	allowed string
-	parents []string
+	// An unsupported-field refusal also keeps what a handler's hint reads, and
+	// the keys its text lists.
+	allowed     string
+	allowedKeys []string
+	parents     []string
 	// cause is the sentinel a platform-reserved refusal wraps. Only that refusal sets
 	// it, so Unwrap is nil for every other kind.
 	cause error
@@ -89,6 +92,34 @@ func (e *PropertyError) Unwrap() error { return e.cause }
 // propertyErrorf is a refusal at path, worded "<path>: <text>".
 func propertyErrorf(kind PropertyErrorKind, path, format string, args ...any) *PropertyError {
 	return &PropertyError{Kind: kind, at: path, msg: path + ": " + fmt.Sprintf(format, args...)}
+}
+
+// Allowed returns, for an unsupported-field refusal of an object that takes
+// keys, those keys and the part of the text that lists them. Both are empty for
+// any other refusal.
+func (e *PropertyError) Allowed() (inline string, keys []string) {
+	if len(e.allowedKeys) == 0 {
+		return "", nil
+	}
+	return " (allowed: " + e.allowed + ")", slices.Clone(e.allowedKeys)
+}
+
+// Short is the text of a refusal that has a Position, without that position: the
+// field below the properties that holds what is wrong, and what is wrong. It is
+// the whole text where there is no Position.
+func (e *PropertyError) Short() string {
+	reason, cut := strings.CutPrefix(e.msg, e.at+": ")
+	if e.Position == "" || !cut {
+		return e.msg
+	}
+	field := e.Field
+	if e.keyed {
+		field = strings.TrimSuffix(strings.TrimSuffix(field, e.key), ".")
+	}
+	if field == "" {
+		return reason
+	}
+	return field + ": " + reason
 }
 
 // At is the path the text of the refusal starts with: the path the caller gave the

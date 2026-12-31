@@ -1497,7 +1497,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 		// it still holds the recorded value.
 		if p, ok := handler.(PropertySchemaProvider); ok && !component.synthesized {
 			if err := enforcePlatformReserved(BuildSchema(p), component.Properties, component.rendered, "properties", PropertyError{Position: "component", Component: component.Name}); err != nil {
-				return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
+				return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err, Component: component.Name}
 			}
 		}
 
@@ -1506,13 +1506,13 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 		// never sees the property.
 		named, err := withObjectName(component, handler, namespace, ctx.FluxNamespace, ctx.names)
 		if err != nil {
-			return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
+			return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err, Component: component.Name}
 		}
 		component = named
 		// The same for the object's labels and annotations (go-kure/launcher#790).
 		labelled, err := withObjectMetadata(component, handler, ctx.selectorScope(app.Metadata.Name))
 		if err != nil {
-			return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
+			return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err, Component: component.Name}
 		}
 		component = labelled
 		component.selectors = ctx.selectorScope(app.Metadata.Name)
@@ -1531,7 +1531,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 				err = checkHandlerOutputs(&component, handler, decls, outs)
 			}
 			if err != nil {
-				return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
+				return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err, Component: component.Name}
 			}
 		}
 
@@ -1564,7 +1564,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 		if f, ok := handler.(ComponentClassFiller); ok {
 			filled, err := fillComponentClasses(f, component.Properties, component.Name, ctx, rec)
 			if err != nil {
-				return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
+				return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err, Component: component.Name}
 			}
 			component.Properties = filled
 		}
@@ -1576,7 +1576,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 		component.imageLevel = ctx.imageLevel
 		config, err := handler.ToApplicationConfig(&component, namespace)
 		if err != nil {
-			return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
+			return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err, Component: component.Name}
 		}
 		// Before anything below renders: ApplyPolicy of a chart does.
 		ctx.bindCancellation(config)
@@ -1587,7 +1587,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 		}
 		if prefixed, ok := config.(HookGroupNamePrefixSetter); ok {
 			if err := ctx.names.resolveHookGroupNamePrefix(component.Name, prefixed); err != nil {
-				return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
+				return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err, Component: component.Name}
 			}
 		}
 
@@ -1614,7 +1614,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 				if errors.As(err, &refusal) {
 					return nil, NewViolationError(component.Name, err)
 				}
-				return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
+				return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err, Component: component.Name}
 			}
 		}
 		// What those steps filled is read once they all ran, under the same owner.
@@ -1626,7 +1626,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 		// policy is never nil here, so a helmtemplate config has rendered.
 		if checked, ok := config.(HookGroupNameChecker); ok {
 			if err := checked.CheckHookGroupNames(); err != nil {
-				return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
+				return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err, Component: component.Name}
 			}
 		}
 
@@ -1634,7 +1634,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 		// per-component re-validation inside ClassifyComponentWithDomain is idempotent.
 		tier, err := ClassifyComponentWithDomain(&component, ctx.Domain)
 		if err != nil {
-			return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
+			return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err, Component: component.Name}
 		}
 
 		stackApp := stack.NewApplication(component.Name, namespace, config)
@@ -1887,7 +1887,7 @@ func (t *Transformer) buildBundle(app *Application, name string, entries []compo
 	for _, e := range entries {
 		if named, ok := e.app.Config.(LayoutKustomizationNameSetter); ok {
 			if err := ctx.names.resolveLayoutKustomizationName(name, e.app.Name, e.component.Name, named); err != nil {
-				return nil, &TransformError{Message: fmt.Sprintf("component %q", e.component.Name), Cause: err}
+				return nil, &TransformError{Message: fmt.Sprintf("component %q", e.component.Name), Cause: err, Component: e.component.Name}
 			}
 		}
 		apps = append(apps, e.app)
@@ -2227,8 +2227,9 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			if p, ok := handler.(PropertySchemaProvider); ok {
 				if err := checkObjectGroups(BuildSchema(p), topGroups(p), "properties"); err != nil {
 					return nil, &TransformError{
-						Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
-						Cause:   err,
+						Message:   fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
+						Component: entry.component.Name, Trait: trait.Type,
+						Cause: err,
 					}
 				}
 			}
@@ -2264,15 +2265,17 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				if p, ok := handler.(PropertySchemaProvider); ok {
 					if err := enforcePlatformReserved(BuildSchema(p), trait.Properties, trait.rendered, "properties", PropertyError{Position: "trait", Component: entry.component.Name, Trait: trait.Type}); err != nil {
 						return nil, &TransformError{
-							Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
-							Cause:   err,
+							Message:   fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
+							Component: entry.component.Name, Trait: trait.Type,
+							Cause: err,
 						}
 					}
 					// Nested Required (go-kure/launcher#765).
 					if err := checkNestedRequired(BuildSchema(p), topGroups(p), resolved.Properties, "properties"); err != nil {
 						return nil, &TransformError{
-							Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
-							Cause:   err,
+							Message:   fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
+							Component: entry.component.Name, Trait: trait.Type,
+							Cause: err,
 						}
 					}
 				}
@@ -2283,8 +2286,9 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				// the rule recorded with Trait.RenderReserved exempt.
 				if err := enforcePlatformReserved(BuildSchema(p), trait.Properties, trait.rendered, "properties", PropertyError{Position: "trait", Component: entry.component.Name, Trait: trait.Type}); err != nil {
 					return nil, &TransformError{
-						Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
-						Cause:   err,
+						Message:   fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
+						Component: entry.component.Name, Trait: trait.Type,
+						Cause: err,
 					}
 				}
 			}
@@ -2317,8 +2321,9 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				}
 				if err != nil {
 					return nil, &TransformError{
-						Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
-						Cause:   err,
+						Message:   fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
+						Component: entry.component.Name, Trait: trait.Type,
+						Cause: err,
 					}
 				}
 				if ctx.classResolutions != nil {
@@ -2373,8 +2378,9 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			configBefore := entry.app.Config
 			if err := handler.Apply(&resolved, entry.app, bundle); err != nil {
 				return nil, &TransformError{
-					Message: fmt.Sprintf("component %q trait %q", entry.component.Name, reportedTraitType(trait, err)),
-					Cause:   err,
+					Message:   fmt.Sprintf("component %q trait %q", entry.component.Name, reportedTraitType(trait, err)),
+					Component: entry.component.Name, Trait: reportedTraitType(trait, err),
+					Cause: err,
 				}
 			}
 			if rec != nil && ctx.decoratorFills != nil && !sameConfig(configBefore, entry.app.Config) {
