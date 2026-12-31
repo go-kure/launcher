@@ -289,6 +289,16 @@ func (d decoratorBase) EnvWriters() []envWriter {
 	return nil
 }
 
+// ruleMetadataTraits forwards the names of the traits whose rules wrote a
+// `metadata` trait that a decorator inside this config stamps (metadataConfig),
+// or none.
+func (d decoratorBase) ruleMetadataTraits() []string {
+	if m, ok := d.Inner.(interface{ ruleMetadataTraits() []string }); ok {
+		return m.ruleMetadataTraits()
+	}
+	return nil
+}
+
 // checkPodNamespace refuses to write into a pod a reference to an object of
 // another namespace: a pod reads a claim, a ConfigMap or a Secret of its own
 // namespace only, so the reference would leave it pending or give it another

@@ -2053,7 +2053,9 @@ traits:
   three selector labels are launcher's: another value under any of them is refused, and under a
   transform that refusal is an `oam.ComponentLabelError`, this trait's own included
   (go-kure/launcher#2134). Over a config that renders a sensitive value (`secretValues`) the
-  trait's refusal is withheld and untyped.
+  trait's refusal is withheld and untyped. Where a trait rule wrote a `metadata` trait that stamps
+  the object, as a trait document does, the refusal also names the component and that trait, whose
+  value may be the one already there (go-kure/launcher#2303).
 - **Reserved keys.** The label and annotation keys a consumer reserves
   (`TransformContext.ReservedMetadataKeys`) are refused at generation, on an object's metadata and on a
   pod template alike, with `oam.ReservedMetadataKeyError` (`oam.ErrReservedMetadataKey`), by the check

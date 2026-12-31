@@ -1281,6 +1281,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 	var steps []LoweringStep
 	newComponents := make([]Component, 0, len(doc.Spec.Components))
 	var pendingPolicies []ApplicationPolicy
+	var shared []sharedMetadata
 
 	for i := range doc.Spec.Components {
 		if err := ctx.canceled(); err != nil {
@@ -1467,6 +1468,8 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			continue
 		}
 
+		// The metadata traits the trait rules emit on this member of a sibling group.
+		var asked []Trait
 		newTraits := make([]Trait, 0, len(comp.Traits))
 		for k := range comp.Traits {
 			trait := comp.Traits[k]
@@ -1614,6 +1617,11 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			}
 			t.recordRuleTraits(namer, trait.Type, result.Traits)
 			newTraits = append(newTraits, result.Traits...)
+			for _, emitted := range result.Traits {
+				if comp.siblingGroup != nil && emittedKey(t.traitTypes, t.isTraitKey, emitted.Type) == "metadata" {
+					asked = append(asked, emitted)
+				}
+			}
 			for j := range result.Components {
 				result.Components[j].origin = &traitOrigin
 				result.Components[j].emissions = append(slices.Clip(comp.emissions), marks...)
@@ -1653,6 +1661,9 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 		}
 		comp.Traits = newTraits
 		newComponents = append(newComponents, comp)
+		if len(asked) > 0 {
+			shared = append(shared, sharedMetadata{comp.siblingGroup, comp.Type, asked})
+		}
 	}
 
 	// doc.Spec.Components is deliberately NOT updated here, before the policy loop
@@ -1666,6 +1677,8 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 	// contradicting LoweringContext.Document's own doc comment ("the enclosing
 	// document as it stands at this round"). Both newComponents and newPolicies
 	// are committed to doc together, after every rule in this round has run.
+
+	shareMetadata(newComponents, shared)
 
 	newPolicies := make([]ApplicationPolicy, 0, len(doc.Spec.Policies))
 	for i := range doc.Spec.Policies {
@@ -1911,6 +1924,32 @@ func TraitWithoutPodMetadata(trait Trait) Trait {
 	delete(props, "workload")
 	trait.Properties = props
 	return trait
+}
+
+// sharedMetadata is the metadata traits that trait rules emitted on one member of
+// a sibling group.
+type sharedMetadata struct {
+	group  *siblingGroup
+	member string
+	traits []Trait
+}
+
+// shareMetadata gives the other members of each group a copy without
+// podMetadata, so the labels and annotations reach every object of the group.
+func shareMetadata(components []Component, shared []sharedMetadata) {
+	for _, s := range shared {
+		for i := range components {
+			c := &components[i]
+			if c.siblingGroup != s.group || c.Type == s.member {
+				continue
+			}
+			c.Traits = slices.Clip(c.Traits)
+			for _, trait := range s.traits {
+				trait.Type = "metadata"
+				c.Traits = append(c.Traits, TraitWithoutPodMetadata(trait))
+			}
+		}
+	}
 }
 
 // clearForwardingMarks drops the forwarding mark from every trait of comps once a

@@ -20,7 +20,7 @@ spec:
           component: "${ self.name }"
           tier: "${ inputs.tier }"
   carrierTraits:
-    # A built-in trait asked for on the carrier: it stamps a label, here on the Deployment.
+    # A built-in trait asked for on the carrier: it stamps a label on the objects of the web service.
     - id: stamp
       type: metadata.launcher.gokure.dev@v1
       properties:

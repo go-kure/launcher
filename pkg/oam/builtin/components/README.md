@@ -170,7 +170,10 @@ member's group is applied in. The rules of this package forward by what a trait 
   source) receives the trait without either (`oam.TraitWithoutPodMetadata`), and is not refused; the
   Kustomization of `oci` carries the trait as authored, so a `podMetadata` on an `oci` component
   is refused there. `postgresql`
-  gives it to the Cluster only, as it gives every trait that is not a delivery intent.
+  gives it to the Cluster only, as it gives every trait that is not a delivery intent. A `metadata`
+  that a trait rule emits on one member, as a trait document's carrier trait does, reaches the other
+  members of the same name too (go-kure/launcher#2303): all of a `webservice`, a `worker` and an
+  `oci` with its own source, and on `postgresql` the ObjectStore beside the Cluster.
 - **A trait that configures how a bundle is delivered** (`fluxcd-patches`,
   `fluxcd-postbuild`: not built in; a consumer that delivers through Flux registers
   them) goes to one member per bundle, never to two members of one group, so its

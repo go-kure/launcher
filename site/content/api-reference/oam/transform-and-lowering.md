@@ -574,7 +574,11 @@ a routing member selecting its pods gets the Service `selector` policy.
 
 Traits run per member, against that member's own config: the rule decides which
 member carries each trait. A routing trait (ingress, Gateway API routes) belongs on
-the member that owns the Service; a workload trait on the workload member. The
+the member that owns the Service; a workload trait on the workload member. One trait
+is shared by the engine: a `metadata` that a `TraitLoweringRule` emits on a member is
+also given to the other members of the group, without `podMetadata` and `workload`,
+so its labels and annotations reach every object of the group. A member that already
+holds one of its keys at another value refuses the build. The
 group applies its members' traits in authored order, not member by member: the
 rule's own traits first, in member order, then the traits it forwarded, by the
 slot each held among the authored traits (a forwarded trait a trait rule lowers
