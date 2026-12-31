@@ -108,7 +108,7 @@ func resolveValues(ctx context.Context, t *oam.Transformer, pkg *Package, values
 		for i, one := range found {
 			found[i] = merged.blame(one, declared, pkg.Spec.Exclusive)
 		}
-		return nil, listed(found)
+		return nil, listed(found, false)
 	}
 	inputs, err := model.FillInputs(declared, written)
 	if err != nil {

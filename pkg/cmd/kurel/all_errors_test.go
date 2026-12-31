@@ -71,6 +71,30 @@ func TestAllErrors_OneMistakeHasNoLastLine(t *testing.T) {
 	}
 }
 
+// A run that ends on a mistake it does not name says that more may show up, also
+// with one mistake listed.
+func TestAllErrors_OneListedMistakeSaysMore(t *testing.T) {
+	const pkg = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: two.example.org
+  version: v1.0.0
+spec:
+  components:
+    - id: a
+      type: webservice@v1
+      properties: {image: "ghcr.io/example/app:1.0.0", port: eighty}
+    - id: b
+      type: webservice@v1
+      properties: {image: "ghcr.io/example/app:1.0.0", port: 8080}
+      traits:
+        - type: nosuch@v1
+`
+	dir := writeFiles(t, map[string]string{"package.yaml": pkg})
+	got := printed(t, "build", dir, "--profile", writeProfile(t))
+	requireInOrder(t, got, "port", "nosuch", moreLine)
+}
+
 // Every wrong value of a values file is in one report.
 func TestAllErrors_EveryValue(t *testing.T) {
 	dir := writeFiles(t, map[string]string{

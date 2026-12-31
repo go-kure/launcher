@@ -36,21 +36,27 @@ func (r *refusals) Error() string {
 // Unwrap lets errors.Is and errors.As find each refusal.
 func (r *refusals) Unwrap() []error { return r.errs }
 
-// MoreMayShow says that a check was left out because of a refusal here.
+// MoreMayShow says that a check may have been left out.
 func (r *refusals) MoreMayShow() bool { return true }
 
-// listed is errs as one error, each text once: the error itself where there is
-// one.
-func listed(errs []error) error {
+// listed is errs as one error, each text once. It is the error itself where there
+// is one and every check ran; skipped says that one may not have.
+func listed(errs []error, skipped bool) error {
 	var out []error
 	seen := map[string]bool{}
 	for _, err := range errs {
-		if !seen[err.Error()] {
-			seen[err.Error()] = true
-			out = append(out, err)
+		members := []error{err}
+		if join, ok := err.(interface{ Unwrap() []error }); ok && isJoin(err, join.Unwrap()) { //nolint:errorlint // only a list at the top is taken apart
+			members = join.Unwrap()
+		}
+		for _, member := range members {
+			if !seen[member.Error()] {
+				seen[member.Error()] = true
+				out = append(out, member)
+			}
 		}
 	}
-	if len(out) == 1 {
+	if len(out) == 1 && !skipped {
 		return out[0]
 	}
 	return &refusals{errs: out}
@@ -172,14 +178,16 @@ type expansionFound struct {
 	// names are what a later refusal may name a refused component by.
 	names  map[string]bool
 	rounds int
+	// skipped says that a refusal was not listed.
+	skipped bool
 }
 
-// expansionRefusals lists the refusals of the expansion of pkg that are about a
-// property of a component, first being the first of them. Each property is taken
-// out of a copy of pkg, which is expanded again, until it expands or is refused
-// for something else. reads are the reads between the entries. It returns also
+// expansionRefusals lists the refusals of the expansion of pkg that are about one
+// component, first being the first of them. The refused property, or else the
+// whole entry, is taken out of a copy of pkg, which is expanded again, until it
+// expands or is refused for something else. app is the application's name. reads are the reads between the entries. It returns also
 // the expansion that came, nil where none did.
-func expansionRefusals(pkg *Package, first error, reads func() []model.ComponentOrder, expand func(*Package) (*expanded, error)) (expansionFound, *expanded) {
+func expansionRefusals(pkg *Package, app string, first error, reads func() []model.ComponentOrder, expand func(*Package) (*expanded, error)) (expansionFound, *expanded) {
 	before := expansionFound{aside: map[string]bool{}, removed: map[string][]string{}, names: map[string]bool{}}
 	var order []model.ComponentOrder
 	var got *expanded
@@ -187,23 +195,32 @@ func expansionRefusals(pkg *Package, first error, reads func() []model.Component
 	// not there.
 	reading := map[string]bool{}
 	for work, err := pkg, first; err != nil && before.rounds < maxRounds; before.rounds++ {
-		i, pe := refusedEntry(err)
-		if pe == nil || i >= len(work.Spec.Components) {
+		i, pe, ok := refusedEntry(err)
+		if !ok || i >= len(work.Spec.Components) || before.aside[work.Spec.Components[i].ID] {
 			break
 		}
 		if before.rounds == 0 {
 			order = reads()
 		}
 		id := work.Spec.Components[i].ID
-		if !follows(pe, before.removed[id]) && !reading[id] {
+		// A component's own rule can follow from a property taken out of it.
+		var field string
+		follow := len(before.removed[id]) > 0
+		if pe != nil {
+			field, follow = pe.Field, follows(pe, before.removed[id])
+		}
+		switch {
+		case reading[id]:
+			before.skipped = true
+		case !follow:
 			before.found = append(before.found, refusedAt{err: err, entry: i})
 		}
-		before.names[pe.Component] = true
+		before.names[cmp.Or(work.Spec.Components[i].Name, app+"-"+id)] = true
 		for _, reader := range readersOf(order, id) {
 			before.aside[reader], reading[reader] = true, true
 		}
 		var gone string
-		work, gone = withoutProperty(work, i, pe.Field)
+		work, gone = withoutProperty(work, i, field)
 		if gone == "" {
 			before.aside[id] = true
 		}
@@ -213,21 +230,25 @@ func expansionRefusals(pkg *Package, first error, reads func() []model.Component
 	return before, got
 }
 
-// refusedEntry is the entry of spec.components whose property err refuses, and
-// the refusal, nil where err is no refusal of a property of a component.
-func refusedEntry(err error) (int, *oam.PropertyError) {
+// refusedEntry is the entry of spec.components that err refuses: a property of
+// it, with the refusal, or the component as a whole, with nil.
+func refusedEntry(err error) (int, *oam.PropertyError, bool) {
 	var field *model.FieldError
-	var pe *oam.PropertyError
-	if !stderrors.As(err, &field) || !stderrors.As(err, &pe) || pe.Position != "component" || pe.Kind == oam.PropertyErrorSchema {
-		return 0, nil
+	if !stderrors.As(err, &field) {
+		return 0, nil, false
 	}
 	rest, ok := strings.CutPrefix(field.Path, "spec.components[")
-	number, rest, closed := strings.Cut(rest, "]")
+	number, rest, _ := strings.Cut(rest, "]")
 	i, notNumber := strconv.Atoi(number)
-	if !ok || !closed || notNumber != nil || i < 0 || !strings.HasPrefix(rest, ".properties") {
-		return 0, nil //nolint:nilerr // a path of another shape is no refused property, not a failure
+	if !ok || notNumber != nil || i < 0 {
+		return 0, nil, false //nolint:nilerr // a path of another shape is no refused entry, not a failure
 	}
-	return i, pe
+	var pe *oam.PropertyError
+	if !stderrors.As(err, &pe) {
+		// A rule of the component itself, or its name; not its `when`.
+		return i, nil, rest == "" || rest == ".name"
+	}
+	return i, pe, pe.Position == "component" && pe.Kind != oam.PropertyErrorSchema && strings.HasPrefix(rest, ".properties")
 }
 
 // readersOf are the entries that read id, directly or through another.
@@ -266,8 +287,8 @@ func withoutProperty(pkg *Package, i int, field string) (*Package, string) {
 	return &out, gone
 }
 
-// err is the refusals of the expansion as one error.
-func (e expansionFound) err() error { return listed(errorsOf(e.found)) }
+// err is the refusals of an expansion that did not come to an end.
+func (e expansionFound) err() error { return listed(errorsOf(e.found), true) }
 
 // errorsOf are the errors of found, in the order of their entries.
 func errorsOf(found []refusedAt) []error {
@@ -288,6 +309,10 @@ type collection struct {
 	// names are what a refusal may name a set-aside component by.
 	names  map[string]bool
 	rounds int
+	// probe is the application with only the refused parts taken out, and
+	// skipped says that a check may not have run.
+	probe   *oam.Application
+	skipped bool
 }
 
 // refusedAt is one refusal and where the entry it is about stands in the
@@ -299,12 +324,13 @@ type refusedAt struct {
 
 // buildRefusals is the refusals of the build of from.app, where before is what
 // the expansion already refused and first the refusal of the build of the whole,
-// nil where it was not tried: one of them alone, or a list that holds them. check
+// nil where it was not tried. It returns one refusal alone where every check ran
+// beside it, else a list. check
 // is the check of the authored properties of an application, and build its whole
 // build.
 func buildRefusals(from builtFrom, before expansionFound, first error, check, build func(*oam.Application) error) error {
 	c := &collection{
-		from: from, found: before.found, rounds: before.rounds,
+		from: from, found: before.found, rounds: before.rounds, skipped: before.skipped || len(before.aside) > 0,
 		aside: map[string]bool{}, policies: map[string]bool{}, names: map[string]bool{},
 	}
 	for i, comp := range from.app.Spec.Components {
@@ -315,7 +341,12 @@ func buildRefusals(from builtFrom, before expansionFound, first error, check, bu
 	maps.Copy(c.names, before.names)
 	removed := map[element][]string{}
 	for i, comp := range from.app.Spec.Components {
-		removed[element{position: "component", component: comp.Name}] = before.removed[from.ids[i]]
+		id := from.ids[i]
+		removed[element{position: "component", component: comp.Name}] = before.removed[id]
+		// An entry refused for repeating a name leaves it to the earlier one.
+		if len(before.removed[id]) == 0 && !before.aside[id] {
+			delete(c.names, comp.Name)
+		}
 	}
 	rest := c.authored(check, removed)
 	// A component a property was taken out of is not built: what the build
@@ -329,9 +360,14 @@ func buildRefusals(from builtFrom, before expansionFound, first error, check, bu
 		c.built(build)
 	}
 	if len(c.found) == 0 {
-		return first
+		return listed([]error{first}, true)
 	}
-	return listed(errorsOf(c.found))
+	// One refusal: whether the rest of its component is in order too is seen
+	// only in a build of all that is left.
+	if len(c.found) == 1 && !c.skipped {
+		c.skipped = build(c.probe) != nil
+	}
+	return listed(errorsOf(c.found), c.skipped)
 }
 
 // entry is where the entry of the component name stands in the package, after
@@ -364,11 +400,20 @@ func (c *collection) authored(check func(*oam.Application) error, removed map[el
 	for ; c.rounds < maxRounds; c.rounds++ {
 		err := check(app)
 		if err == nil {
+			c.probe = app
 			return true
+		}
+		var unknown *oam.TypeReferenceError
+		if stderrors.As(err, &unknown) && unknown.Component < len(app.Spec.Components) {
+			name := app.Spec.Components[unknown.Component].Name
+			c.add(err, name)
+			c.setAside(name)
+			app = c.withoutType(app, unknown)
+			continue
 		}
 		var pe *oam.PropertyError
 		if !stderrors.As(err, &pe) || pe.Position == "" || pe.Kind == oam.PropertyErrorSchema {
-			return false
+			break
 		}
 		at := element{pe.Position, pe.Component, pe.Trait, pe.Policy}
 		if !follows(pe, removed[at]) {
@@ -381,12 +426,27 @@ func (c *collection) authored(check func(*oam.Application) error, removed map[el
 		}
 		next, gone, ok := c.lessOf(app, pe)
 		if !ok {
-			return false
+			break
 		}
 		app = next
 		removed[at] = append(removed[at], gone)
 	}
+	c.skipped = true
 	return false
+}
+
+// withoutType is app without the trait, or the component, whose type is unknown.
+func (c *collection) withoutType(app *oam.Application, unknown *oam.TypeReferenceError) *oam.Application {
+	out := *app
+	out.Spec.Components = slices.Clone(app.Spec.Components)
+	i := unknown.Component
+	if traits := out.Spec.Components[i].Traits; unknown.Trait >= 0 && unknown.Trait < len(traits) {
+		out.Spec.Components[i].Traits = slices.Delete(slices.Clone(traits), unknown.Trait, unknown.Trait+1)
+		return &out
+	}
+	c.skipped = true
+	out.Spec.Components = slices.Delete(out.Spec.Components, i, i+1)
+	return &out
 }
 
 // lessOf is app without the property pe refuses, or, where that cannot be taken
@@ -401,6 +461,7 @@ func (c *collection) lessOf(app *oam.Application, pe *oam.PropertyError) (*oam.A
 			return nil, "", false
 		}
 		out.Spec.Policies = slices.Delete(out.Spec.Policies, i, i+1)
+		c.skipped = true
 		return &out, "", true
 	}
 	i := slices.IndexFunc(out.Spec.Components, func(comp oam.Component) bool { return comp.Name == pe.Component })
@@ -412,6 +473,7 @@ func (c *collection) lessOf(app *oam.Application, pe *oam.PropertyError) (*oam.A
 		props, gone, ok := leaveOut(comp.Properties, pe.Field)
 		if !ok {
 			out.Spec.Components = slices.Delete(out.Spec.Components, i, i+1)
+			c.skipped = true
 			return &out, "", true
 		}
 		comp.Properties = props
@@ -426,6 +488,7 @@ func (c *collection) lessOf(app *oam.Application, pe *oam.PropertyError) (*oam.A
 			matched = true
 			props, gone, ok := leaveOut(trait.Properties, pe.Field)
 			if !ok {
+				c.skipped = true
 				continue
 			}
 			trait.Properties, removed = props, gone
@@ -527,16 +590,49 @@ func (c *collection) built(build func(*oam.Application) error) {
 		switch {
 		case len(c.found) == 0:
 			c.add(err, name)
-		case !known:
-			return
-		case !namesAny(err.Error(), c.names) && !componentNamesAny(c.from.app.Spec.Components[i], c.names):
+		case known && !namesAny(err.Error(), c.names) && !componentNamesAny(c.from.app.Spec.Components[i], c.names):
 			c.add(err, name)
+		default:
+			c.skipped = true
 		}
 		if !known {
+			c.skipped = true
 			return
 		}
 		c.setAside(name)
+		c.narrow(err, name)
 	}
+	c.skipped = true
+}
+
+// narrow takes out of the probe what the build refusal err of the component name
+// is about: the property, or the trait.
+func (c *collection) narrow(err error, name string) {
+	var pe *oam.PropertyError
+	var lowering *oam.LoweringError
+	var transform *oam.TransformError
+	trait := ""
+	switch {
+	case stderrors.As(err, &pe) && pe.Position != "" && pe.Kind != oam.PropertyErrorSchema:
+		if next, _, ok := c.lessOf(c.probe, pe); ok {
+			c.probe = next
+			return
+		}
+	case stderrors.As(err, &lowering):
+		trait = lowering.Origin.TraitType
+	case stderrors.As(err, &transform):
+		trait = transform.Trait
+	}
+	i := slices.IndexFunc(c.probe.Spec.Components, func(comp oam.Component) bool { return comp.Name == name })
+	if i < 0 || trait == "" {
+		c.skipped = true
+		return
+	}
+	out := *c.probe
+	out.Spec.Components = slices.Clone(out.Spec.Components)
+	out.Spec.Components[i].Traits = slices.DeleteFunc(slices.Clone(out.Spec.Components[i].Traits),
+		func(t oam.Trait) bool { return c.from.sameTrait(t.Type, trait) })
+	c.probe = &out
 }
 
 // refusedComponent is the component err refuses, "" where it refuses none or

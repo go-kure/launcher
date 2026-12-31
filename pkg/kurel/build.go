@@ -185,13 +185,18 @@ func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
 	got, err := expand(in.Package)
 	if err != nil {
 		first := err
-		before, got = expansionRefusals(in.Package, first, func() []model.ComponentOrder { return readsOf(t, in.Package) }, expand)
+		before, got = expansionRefusals(in.Package, in.Name, first, func() []model.ComponentOrder { return readsOf(t, in.Package) }, expand)
 		// A caller that stopped meanwhile gets that, not a part of a list.
 		if err := stoppedError(ctx, first); err != nil {
 			return nil, err
 		}
 		switch {
 		case len(before.found) == 0:
+			// A refusal of a part of the package: what follows it was not checked.
+			var field *model.FieldError
+			if errors.As(first, &field) && strings.HasPrefix(field.Path, "spec.") {
+				return nil, listed([]error{first}, true)
+			}
 			return nil, first
 		case got == nil:
 			return nil, before.err()
