@@ -54,7 +54,7 @@ The package and the platform file give a Deployment, a Service and a ServiceAcco
 
 ## 4. A fuller package: hello-web
 
-[`examples/hello-web`](https://github.com/go-kure/launcher/tree/main/examples/hello-web)
+[`examples/hello-web`](/examples/hello-web/README.md)
 adds inputs, a configuration file and a route. The package is not part of a release: get it with a
 checkout of launcher, and run these from the top of the checkout:
 
@@ -70,8 +70,8 @@ kurel build examples/hello-web \
 kurel validate examples/hello-web
 ```
 
-[The examples' README](https://github.com/go-kure/launcher/blob/main/examples/README.md) says which
-package builds on which cluster profile.
+[Examples](/examples/README.md) says which package builds on which cluster profile, and shows what
+each one builds.
 
 Tested version: CI builds the package of step 1, and hello-web on both platforms, from the same
 source revision as this site. The commands above were also tried with kurel v0.2.0-beta.32.

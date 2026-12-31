@@ -261,7 +261,7 @@ Runs on main and `release/*` branches only (not PRs):
   YAML fences"
 - **Source-revision check** — `docs-build` runs `make check-revision-shown` right after the Hugo
   build (go-kure/launcher#1336). The built site shows the commit it came from: the sidebar footer
-  of every page reads "Version <label>, built from commit <sha>" and links the commit. The commit
+  of every page reads `Version <label>, built from commit <sha>` and links the commit. The commit
   is `git rev-parse --short HEAD`, which `scripts/gen-versions-toml.sh` writes into the overlay as
   `commitSha`. The gate (`site/scripts/check-revision-shown.sh`) reads the home page and one nested
   page of `site/public`. It fails on a missing line, on another commit or label, and on an overlay
@@ -567,7 +567,7 @@ Runs on main and `release/*` branches only (not PRs):
 2. Reads Hugo, Go and yq versions from `mise.toml`
 3. Runs `scripts/gen-versions-toml.sh` to generate versioned Hugo config overlay. The overlay
    carries the short commit of the checkout, and the sidebar footer of every page shows it as
-   "built from commit <sha>". The commit is the one the run checked out, which for a dispatch is
+   `built from commit <sha>`. The commit is the one the run checked out, which for a dispatch is
    the dispatched ref and not always the tag in the label
 4. Builds the Hugo site targeting `https://www.gokure.dev/launcher/<slot>/`
 5. If `set_latest=true`, also builds at `https://www.gokure.dev/launcher/`

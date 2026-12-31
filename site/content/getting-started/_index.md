@@ -14,4 +14,4 @@ Pick the route that matches how you use launcher:
   the [library quickstart](library-quickstart/) to run the same pipeline from your program.
 
 [Introduction](introduction/) explains the two-config-set model both routes share, and
-[Examples](examples/) lists the example packages.
+[Examples](examples/) has one page for each example package.

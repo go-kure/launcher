@@ -1,4 +1,4 @@
-{{- /* Keep links in the API reference usable both on GitHub and in a versioned build. */ -}}
+{{- /* Keep links that are written for GitHub usable in a versioned build. */ -}}
 {{- $url := .Destination -}}
 {{- /* Match Relearn's render-link unescaping for links passed through Markdown twice. */ -}}
 {{- range $from, $to := dict "&#34;" `"` "&#39;" `'` "&#43;" `+` "&amp;" `&` -}}
@@ -7,17 +7,25 @@
 {{- $u := urls.Parse $url -}}
 {{- /* The published host counts as this site even on a preview build under another hostname. */ -}}
 {{- $local := or (not $u.Host) (eq (lower $u.Hostname) (lower (urls.Parse site.BaseURL).Hostname)) (eq (lower $u.Hostname) "www.gokure.dev") -}}
-{{- if and $local (findRE `^/launcher/((dev|v[^/]+)/)?api-reference(/|$)` $u.Path) -}}
+{{- if and (hasPrefix .Page.Path "/api-reference") $local (findRE `^/launcher/((dev|v[^/]+)/)?api-reference(/|$)` $u.Path) -}}
   {{- errorf "%s: %q hard-codes a published API reference. Link to the Markdown file instead" .Page.Path .Destination -}}
 {{- end -}}
-{{- if or (hasPrefix $url "/site/content/") (and (hasPrefix $url "/pkg/") (hasSuffix $u.Path "/README.md")) -}}
-  {{- $path := strings.TrimPrefix "/site/content" $u.Path -}}
-  {{- if hasPrefix $path "/pkg/" -}}
-    {{- $map := transform.Unmarshal (os.ReadFile "docs-map.yaml") -}}
-    {{- with where $map.packages "readme" (strings.TrimPrefix "/" $u.Path) -}}
-      {{- with (index . 0).mount -}}{{- $path = printf "/%s" .target -}}{{- end -}}
-    {{- end -}}
+{{- /* A link from the repository root names a file. Where docs-map.yaml mounts that file, the page is the target. */ -}}
+{{- $mounted := "" -}}
+{{- if hasPrefix $url "/" -}}
+  {{- $map := transform.Unmarshal (os.ReadFile "docs-map.yaml") -}}
+  {{- $source := strings.TrimPrefix "/" $u.Path -}}
+  {{- range where $map.extra_mounts "source" $source -}}
+    {{- $mounted = printf "/%s" .target -}}
   {{- end -}}
+  {{- range where $map.packages "readme" $source -}}
+    {{- with .mount -}}{{- $mounted = printf "/%s" .target -}}{{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- /* A link that can only mean a page of this site fails the build when there is none. */ -}}
+{{- $readme := and (or (hasPrefix $url "/pkg/") (hasPrefix $url "/examples/")) (hasSuffix $u.Path "/README.md") -}}
+{{- if or $mounted $readme (hasPrefix $url "/site/content/") -}}
+  {{- $path := $mounted | default (strings.TrimPrefix "/site/content" $u.Path) -}}
   {{- with site.GetPage $path -}}
     {{- $url = .Path -}}
     {{- with $u.RawQuery -}}{{- $url = printf "%s?%s" $url . -}}{{- end -}}

@@ -13,6 +13,11 @@ title = 'Go Kure — Launcher'
   commitSha = ""
   sourceURL = "https://github.com/go-kure/launcher"
 
+# Raw HTML in a page is rendered, not dropped: a page folds a long file with <details>, which GitHub
+# renders too. Every mounted page is a file of this repository.
+[markup.goldmark.renderer]
+  unsafe = true
+
 [module]
   [[module.imports]]
     path = 'github.com/McShelby/hugo-theme-relearn'
