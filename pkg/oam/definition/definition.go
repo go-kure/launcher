@@ -732,12 +732,16 @@ func ownFields(root *apiext.JSONSchemaProps) apiext.JSONSchemaProps {
 func asSpec(root *structural.Structural) *structural.Structural {
 	object := structural.Generic{Type: "object"}
 	fields := maps.Clone(root.Properties)
-	for _, name := range objectOwnKeys {
-		delete(fields, name)
-	}
+	maps.DeleteFunc(fields, func(name string, _ structural.Structural) bool { return isObjectOwnKey(name) })
 	return &structural.Structural{Generic: object, Properties: map[string]structural.Structural{
 		"spec": {Generic: object, Properties: fields},
 	}}
+}
+
+// isObjectOwnKey reports whether name is one of objectOwnKeys in any case, so a name no
+// component can author.
+func isObjectOwnKey(name string) bool {
+	return slices.ContainsFunc(objectOwnKeys, func(own string) bool { return strings.EqualFold(own, name) })
 }
 
 // topPath is the path from the object's top level of a path found in the schema asSpec made.
@@ -828,8 +832,8 @@ func (h *Handler) TypeName() string { return h.typeName }
 // Hints returns the warnings of the load (go-kure/launcher#1833), each "<path>: <text>" with the path of a
 // node of the CRD's spec in the grammar of the markers, sorted by path. They name a node the definition does
 // not cover, where a podSpecs path or a marker may be wanted, and they change no check. For a CRD with no
-// spec the path starts at the object's top level, and the node is one no definition can list. The slice is
-// the caller's.
+// spec the path starts at the object's top level, so it is no marker path, and the node is one no definition
+// can list. The slice is the caller's.
 func (h *Handler) Hints() []string {
 	out := make([]string, len(h.hints))
 	for i, hint := range h.hints {
@@ -900,7 +904,7 @@ func (h *Handler) object(component *oam.Component) (map[string]any, error) {
 	}
 	for _, key := range slices.Sorted(maps.Keys(component.Properties)) {
 		// The match is case-insensitive, as the API server's decode of the identity is.
-		if slices.ContainsFunc(objectOwnKeys, func(own string) bool { return strings.EqualFold(own, key) }) {
+		if isObjectOwnKey(key) {
 			return nil, errors.Errorf("component %q: %s: not authorable: launcher sets the object's apiVersion, kind and metadata (its name is the component's), and status is the cluster's", component.Name, key)
 		}
 		object[key] = component.Properties[key]

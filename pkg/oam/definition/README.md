@@ -69,8 +69,9 @@ starts at the object's top level. It can add no check there, since no path can n
 - a recognized pod spec refuses the definition, because its pods could not be checked;
 - a recognized node of a class that `spec.markerClasses` states refuses the definition. The way out is to
   leave the class out: a policy that bounds it then refuses the type at build, with `marker-class-unstated`;
-- a node of a class that is not stated, a trimmed pod spec, a node that is nearly a pod spec, a node that
-  cannot be listed and a field whose name suggests a class each give a hint, which advises no path to list.
+- a node of a class that is not stated, a trimmed pod spec, a node that is nearly a pod spec, a recognized
+  node that cannot be listed and a field whose name suggests a class each give a hint, which advises no path
+  to list (see "Hints").
 
 As a `spec` is not itself read as a pod spec, neither are the top-level fields taken together: each field and
 the nodes below it are read.
@@ -352,9 +353,11 @@ does not cover, where a `podSpecs` path or a marker may be wanted. `Handler.Hint
 stderr as `warning: <type>: <path>: <text>`. **A hint changes no check**: a node it
 names stays unchecked until the author writes it down, and no policy outcome depends on one.
 
-In a CRD with no `spec` the path starts at the object's top level, and no hint advises a `podSpecs` path or
-a marker, which such a definition cannot list: it says that the node is not read, and for a class, that
-leaving the class out of `markerClasses` has a policy that bounds it refuse the type at build.
+In a CRD with no `spec` the path starts at the object's top level, so it only says where the node is and is
+no `podSpecs` or marker path. No hint advises to list one, which such a definition cannot: it says that the
+node is not read, and for a class, that leaving the class out of `markerClasses` has a policy that bounds it
+refuse the type at build. A node that cannot be listed gives the reason alone, as below a `spec`, and a
+property under a key the path grammar cannot write gives no field hint, as below a `spec`.
 
 Structural hints name a node recognition found and could not use:
 

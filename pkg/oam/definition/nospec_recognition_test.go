@@ -282,6 +282,14 @@ func TestNoSpecRecognition_AKindWithASpecIsReadAsBefore(t *testing.T) {
 
 // status is the cluster's: a component cannot author it, so what it holds is not read. A structural
 // schema lets metadata declare only name and generateName.
+func TestNoSpecRecognition_DoesNotReadAReservedNameInAnyCase(t *testing.T) {
+	// No component can author a property of a reserved name in any case, so none is read.
+	path := gadgetWith(t, "secret, image, hostPath",
+		"Status: {type: object, properties: {workload: "+schemaPodSpec()+", password: {type: string}, sidecar: "+schemaContainer+"}}",
+		"Kind: "+schemaPodSpec())
+	wantHints(t, hintLines(t, path))
+}
+
 func TestNoSpecRecognition_DoesNotReadStatusOrMetadata(t *testing.T) {
 	crd := strings.NewReplacer(
 		"status: {type: object, properties: {ready: {type: boolean}}}",
