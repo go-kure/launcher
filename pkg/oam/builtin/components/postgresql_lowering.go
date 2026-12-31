@@ -200,23 +200,15 @@ func (r PostgresqlRule) LowerComponent(comp *oam.Component, lctx oam.LoweringCon
 	return oam.LoweringResult{Components: out, Policies: policies}, nil
 }
 
-// postgresqlObjectTraits are the authored trait types that cover every
-// object the component generates (they set a delivery intent on each
-// application that generates one), and postgresqlBundleTraits those that
-// configure how the component's bundle is delivered (launcher has no handler
-// for them; a consumer that delivers through Flux registers its own). Each
-// applied to every object or to the bundle of a postgresql component; the
-// rule keeps that by forwarding them to the members it emits beside the
-// Cluster.
-var (
-	postgresqlObjectTraits = map[string]bool{"prune-protection": true, "force-replace": true}
-	postgresqlBundleTraits = map[string]bool{"fluxcd-patches": true, "fluxcd-postbuild": true}
-)
+// postgresqlBundleTraits are the authored trait types that configure how the
+// component's bundle is delivered (launcher has no handler for them; a consumer
+// that delivers through Flux registers its own).
+var postgresqlBundleTraits = map[string]bool{"fluxcd-patches": true, "fluxcd-postbuild": true}
 
 // forwardMemberTraits gives each component after the Cluster (out[0]) the
-// authored traits that covered its objects when postgresql generated them
-// itself: the object-decorating ones always, since each member's traits apply
-// to its own objects only; the bundle ones only when split is set (the rule
+// authored traits that cover its objects too, since each member's traits apply
+// to its own objects only: the object-wide ones (oam.IsObjectWideTrait)
+// always, without podMetadata; the bundle ones only when split is set (the rule
 // emitted a dependency policy, so the members are ordered after the Cluster
 // and land in a later group's bundle than its own) and only to the first
 // member that is not a sibling of the Cluster: every member waits for the
@@ -233,6 +225,8 @@ var (
 // Each is a by-value copy of the authored element with the same properties
 // map, which the engine recognises as forwarded rather than built by the rule
 // (oam's isForwardedTrait): it keeps its authored classification and checks.
+// The one exception is a `metadata` trait with podMetadata, whose members get a
+// copy without it.
 func forwardMemberTraits(out []oam.Component, authored []oam.Trait, split bool, own map[string]bool) {
 	membersBundle := split
 	for i := 1; i < len(out); i++ {
@@ -241,7 +235,10 @@ func forwardMemberTraits(out []oam.Component, authored []oam.Trait, split bool, 
 			ownBundle, membersBundle = true, false
 		}
 		for _, t := range authored {
-			if postgresqlObjectTraits[t.Type] || (ownBundle && postgresqlBundleTraits[t.Type]) {
+			switch {
+			case oam.IsObjectWideTrait(t.Type):
+				out[i].Traits = append(out[i].Traits, oam.TraitWithoutPodMetadata(t))
+			case ownBundle && postgresqlBundleTraits[t.Type]:
 				out[i].Traits = append(out[i].Traits, t)
 			}
 		}

@@ -183,6 +183,11 @@ type Trait struct {
 	// emissions is Component.emissions for a trait a trait rule emitted: the
 	// rules it came out of, which what it emits in turn came out of too.
 	emissions []emission
+	// writtenDepth is len(Component.lineage) of the component the trait was written
+	// on: 0 for a trait of the application, more for one a component rule wrote on a
+	// part it emitted. A forwarded trait and one a trait rule lowered keep it. It
+	// bounds the components an object-wide trait is shared with (shareObjectWide).
+	writtenDepth int
 	// forwardedFrom is set only while a ComponentLoweringRule runs: the engine
 	// hands the rule a marked copy of the component's traits (forwardableTraits,
 	// lowering.go), so a by-value copy the rule forwards is still recognised as

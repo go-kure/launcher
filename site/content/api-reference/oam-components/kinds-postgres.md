@@ -525,7 +525,8 @@ before the authored traits: `enablePDB` (`instances > 1`) and the `1Gi` storage
 fallback, under the policy maximum with postgresql's text (`storageSize "1Gi"
 exceeds enforced maximum "512Mi"`). Authored traits go to the Cluster, and those
 that covered every object postgresql generated are forwarded to the other
-members so they still do: `prune-protection` and `force-replace` to each member,
+members so they still do: the object-wide traits (`prune-protection`, `force-replace` and
+`metadata`, which goes without its `podMetadata`) to each member,
 and `fluxcd-patches` and `fluxcd-postbuild` (not built in; a consumer that
 delivers through Flux registers them) to the first member that is ordered after
 the Cluster (below): the members share one group, so one of them carries the

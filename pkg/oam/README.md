@@ -548,10 +548,13 @@ model, as an author writes a trait in `app.yaml`, so its hand-written traits are
 value like an authored trait (see [Component Models](/pkg/oam/model/README.md)). A trait lowering rule
 that implements it gets the same refusal on the traits it emits: they stay sealed. A trait document's
 rule does.
-A `metadata` trait that a trait rule emits on a member of a same-name sibling group is also given to
-the group's other members, without `podMetadata` and `workload` (`TraitWithoutPodMetadata`), so its
-labels and annotations reach every object of the group. A trait the author wrote stays where the
-component rule put it.
+An object-wide trait (`IsObjectWideTrait`) that a trait rule emits on a component is also given,
+without `podMetadata` and `workload` (`TraitWithoutPodMetadata`), to the other components that came
+of the component it was written on: the other members of its sibling group and, where it was written
+on an authored component that lowered into several, the others of them. So it covers what the same
+trait covers written there. A component a trait rule added takes none, and neither does a shared
+element (`NameAllocator.EmitOrAdopt`). A trait the author wrote stays where the component rule put
+it.
 A component lowering rule whose output counts as checked marks the components it emits `synthesized`, and
 the engine then skips the authored property checks of the emitted type, the platform-reserved refusal
 included. A rule that implements `AuthoredComponentEmitter` and returns `true` from

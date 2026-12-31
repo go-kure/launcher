@@ -86,17 +86,19 @@ the files. A document is read as written: no value is substituted in it when it 
   [`examples/redis-trait`](https://github.com/go-kure/launcher/tree/main/examples/redis-trait) asks
   for a `sidecar`.
 - An object-wide trait that `spec.carrierTraits` asks for (`metadata`, `prune-protection`,
-  `force-replace`) reaches more than the object that carries it. On a `webservice`, a `worker` and an
-  `oci` with its own source it reaches what the same trait written on the component reaches: a
-  `metadata` puts its labels and annotations on the Deployment, the Service and the ServiceAccount of
-  a `webservice`, and its `podMetadata` on the pods only. Two cases differ:
-  - On a `postgresql` component it reaches the `Cluster` and the `ObjectStore`, not the objects with
-    a name of their own (`Database`, `Pooler`, `ScheduledBackup`). So a `prune-protection` that a
-    trait document asks for leaves those three unprotected. Write `prune-protection` or
-    `force-replace` on the component to reach them all. A `metadata` written on the component reaches
-    the `Cluster` alone.
-  - On a component of a model type it reaches the entry the trait lands on, not the other entries.
-    Write the trait on the component to reach them.
+  `force-replace`) reaches what the same trait written on the component reaches: every object the
+  component generates. A `metadata` puts its labels and annotations on the Deployment, the Service and
+  the ServiceAccount of a `webservice`, and its `podMetadata` on the pods only. On a `postgresql` it
+  reaches the `Cluster` and every object beside it (`ObjectStore`, `Database`, `Pooler`,
+  `ScheduledBackup`), and on a component of a model type every entry of the model.
+  - Where a model writes the trait on one of its entries, it covers that entry only.
+  - A source that belongs to the document (the one `helm` generates, or one that `oci` components
+    share) takes none of them, and neither does a component that the trait document adds with
+    `spec.components`.
+  - With a consumer's own lowering rules, two cases are not covered: a component rule that keeps a
+    written object-wide trait off a part still lets a trait document's trait reach that part, and a
+    rule that copies one trait document onto two parts applies its object-wide traits to each of the
+    two twice.
 - `self.name` is the name of the carrier, `self.application` the name of its document, and
   `self.selector` the two labels its pods are selected by.
 - A trait publishes its `inputs` as the schema of its properties, so an author who writes a

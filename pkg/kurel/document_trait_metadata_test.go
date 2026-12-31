@@ -162,19 +162,19 @@ func TestDocumentBuild_TraitDocumentMetadataReachesEveryObject(t *testing.T) {
 	}
 }
 
-// On a component of a model type the trait lands on the entry the model names, and reaches
-// every object of that entry. The other entries do not get it.
+// On a component of a model type the label reaches every entry of the model, as one written
+// on the component does, and not only the entry `traitsTo` names.
 func TestDocumentBuild_TraitDocumentMetadataOnAModelEntry(t *testing.T) {
 	got := labelled(buildAsked(t, "pair.acme.example@v1", "{}", askedTraits, true,
 		map[string]string{"models/pair.yaml": appAndSettingsModel}))
-	want := []string{"Deployment/web-app", "Service/web-app", "ServiceAccount/web-app"}
+	want := []string{"ConfigMap/web-settings", "Deployment/web-app", "Service/web-app", "ServiceAccount/web-app"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("the label is on %v, want %v", got, want)
 	}
 }
 
-// The members of a postgresql component that share its name get the label. The others do not:
-// an author writes the trait on the component to reach them.
+// Every object of a postgresql component gets the label, the ones with a name of their own
+// included.
 func TestDocumentBuild_TraitDocumentMetadataOnPostgresql(t *testing.T) {
 	props := `{version: "17", storageSize: 1Gi, pooler: {enabled: true}, ` +
 		`databases: [{name: app, owner: app}], ` +
@@ -184,11 +184,8 @@ func TestDocumentBuild_TraitDocumentMetadataOnPostgresql(t *testing.T) {
 		map[string]string{"models/asked.yaml": askedTraitDoc(false)})
 	out, err := runDocument(t, "build", dir, "--profile", "../../examples/cluster-profiles/prod.yaml")
 	requireBuilt(t, out, err)
-	objects := buildObjects(t, out)
-	if len(objects) <= 2 {
-		t.Fatalf("the build holds no member with a name of its own:\n%s", out)
-	}
-	if got, want := labelled(objects), []string{"Cluster/web", "ObjectStore/web"}; !reflect.DeepEqual(got, want) {
+	want := []string{"Cluster/web", "Database/web-app", "ObjectStore/web", "Pooler/web-pooler", "ScheduledBackup/web-daily"}
+	if got := labelled(buildObjects(t, out)); !reflect.DeepEqual(got, want) {
 		t.Errorf("the label is on %v, want %v", got, want)
 	}
 }
