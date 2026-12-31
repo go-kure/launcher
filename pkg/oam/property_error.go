@@ -94,11 +94,11 @@ func propertyErrorf(kind PropertyErrorKind, path, format string, args ...any) *P
 	return &PropertyError{Kind: kind, at: path, msg: path + ": " + fmt.Sprintf(format, args...)}
 }
 
-// Allowed returns, for an unsupported-field refusal of an object that takes
-// keys, those keys and the part of the text that lists them. Both are empty for
-// any other refusal.
+// Allowed returns, for an unsupported-field refusal, the part of the text that
+// lists the declared keys, and the keys of them that may be written. keys is
+// empty where none may; both are empty for any other refusal.
 func (e *PropertyError) Allowed() (inline string, keys []string) {
-	if len(e.allowedKeys) == 0 {
+	if e.allowed == "" {
 		return "", nil
 	}
 	return " (allowed: " + e.allowed + ")", slices.Clone(e.allowedKeys)

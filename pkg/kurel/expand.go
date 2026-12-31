@@ -143,7 +143,7 @@ func (m *merged) blame(err error, declared map[string]oam.PropertySchema, groups
 		help.Missing = pe.Field
 		help.Repair = "give it in a file given with --values."
 		if takenBySet(declared, pe.Field) {
-			help.Repair = "give it with --set " + pe.Field + "=VALUE, or in a file given with --values."
+			help.Repair = "give it with " + setPrefix + pe.Field + "=VALUE, or in a file given with --values."
 		}
 		// A required key that depends on another says so in its own text.
 		if strings.HasSuffix(pe.Error(), " is required") {
@@ -170,6 +170,14 @@ func (m *merged) blame(err error, declared map[string]oam.PropertySchema, groups
 	if path, ok := strings.CutPrefix(source, setPrefix); ok && strings.HasPrefix(path, pe.Field+".") {
 		added = " (" + source + " splits at every dot; for a key that holds a dot, use a values file)"
 		help.Appended, help.Repair = added, source+" splits at every dot: give a key that holds a dot in a values file."
+		// A declared input that takes no keys has no key that holds a dot.
+		if field, declaredHere := declaredAt(declared, pe.Field); declaredHere && field.Type != oam.PropertyTypeObject {
+			give := pe.Field + " in a file given with --values."
+			if takenBySet(declared, pe.Field) {
+				give = pe.Field + " with " + setPrefix + pe.Field + "=VALUE, or in a file given with --values."
+			}
+			help.Repair = "leave out " + source + ", as " + pe.Field + " takes no key below it, and give " + give
+		}
 	}
 	return errors.Errorf("%w%s", errors.WithHelp(err, help), added)
 }
@@ -177,15 +185,22 @@ func (m *merged) blame(err error, declared map[string]oam.PropertySchema, groups
 // takenBySet says whether --set can give the input at path: a list and a mapping
 // are given in a values file.
 func takenBySet(declared map[string]oam.PropertySchema, path string) bool {
+	field, ok := declaredAt(declared, path)
+	return ok && field.Type != oam.PropertyTypeArray && field.Type != oam.PropertyTypeObject
+}
+
+// declaredAt gives the declaration of the input at path, and false where path
+// is declared by no name, such as a key of a free mapping.
+func declaredAt(declared map[string]oam.PropertySchema, path string) (oam.PropertySchema, bool) {
 	var field oam.PropertySchema
 	for name := range strings.SplitSeq(path, ".") {
 		var ok bool
 		if field, ok = declared[name]; !ok {
-			return false
+			return oam.PropertySchema{}, false
 		}
 		declared = field.Properties
 	}
-	return field.Type != oam.PropertyTypeArray && field.Type != oam.PropertyTypeObject
+	return field, true
 }
 
 // blameGroup adds to the refusal of an exclusive group of the inputs who wrote
