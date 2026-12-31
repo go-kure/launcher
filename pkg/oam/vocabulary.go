@@ -38,7 +38,12 @@ func ClassAliases() []ClassAlias {
 		},
 		{
 			Name: "bulk", APIKinds: []string{storageClassKind},
-			Meaning: "Large and cheap: backups, media", Fallback: FallbackDefault,
+			Meaning: "Large and cheap, may be slow: backups, media", Fallback: FallbackDefault,
+		},
+		{
+			Name: "local", APIKinds: []string{storageClassKind},
+			Meaning:  "On a disk of one node: the pod stays on that node, and the data is lost with the node; for an application that keeps its own copies",
+			Fallback: FallbackDefault,
 		},
 		{
 			Name: "shared", APIKinds: []string{storageClassKind},
@@ -62,7 +67,8 @@ func ClassAliases() []ClassAlias {
 		},
 		{
 			Name: "internal", APIKinds: []string{clusterIssuerKind},
-			Meaning: "From the organisation's own CA", Fallback: FallbackDefault,
+			Meaning:  "From the organisation's own CA; an ACME issuer may serve it too, as an internal host can lie in a public DNS zone",
+			Fallback: FallbackDefault,
 		},
 	}
 }

@@ -557,8 +557,8 @@ same claim. Only the ownership fields differ: the claim's name, its selector
 labels, namespace and bundle. An unauthored `storageClassName` (absent or
 `null`) is the name of the Cluster Profile's default `StorageClass` class; with
 no default class it stays unset, which is the cluster's own default class. The
-trait writes no `storageClassName`: it takes a `class` alias (`fast`, `bulk` or
-`shared`), and takes the same default without one. A claim that exists keeps its
+trait writes no `storageClassName`: it takes a `class` alias (`fast`, `bulk`,
+`local` or `shared`), and takes the same default without one. A claim that exists keeps its
 class: a change of the profile's default, or of the class that serves an alias,
 does not move it, and the API server refuses the change of `storageClassName`.
 A claim created with no class may take one later, so it applies. An unauthored `size`

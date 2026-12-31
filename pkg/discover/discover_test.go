@@ -240,7 +240,7 @@ func TestFromCluster_FullCluster(t *testing.T) {
 		"\n  #networkPolicies: unenforced\n",
 		"\n    #- networking.k8s.io/v1/NetworkPolicy\n",
 		"## guess: found, check",
-		"#serves: [fast, bulk, shared]",
+		"#serves: [fast, bulk, local, shared]",
 		"#serves: [public, internal]",
 		"#trafficFrom: [{namespace: infra}]",
 		"#clusterName: prod-eu-1",

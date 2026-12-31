@@ -52,7 +52,7 @@ func TestParseClusterProfile_Refusals(t *testing.T) {
 		{"class twice", "classes: [{name: a, type: " + scType + "}, {name: a, type: " + scType + "}]", "spec.classes[1].name", "listed twice"},
 		{"Gateway twice", "classes: [{name: a, " + gwOK + "}, {name: a, " + gwOK + "}]", "spec.classes[1].name", "listed twice"},
 
-		{"unknown alias", "classes: [{name: a, type: " + scType + ", serves: [premium]}]", "spec.classes[0].serves", `takes the aliases fast, bulk, shared`},
+		{"unknown alias", "classes: [{name: a, type: " + scType + ", serves: [premium]}]", "spec.classes[0].serves", `takes the aliases fast, bulk, local, shared`},
 		{"alias of another type", "classes: [{name: a, " + gwOK + ", serves: [fast]}]", "spec.classes[0].serves", `takes the aliases public, internal`},
 		{"alias on a store", "classes: [{name: a, type: " + storeType + ", serves: [internal]}]", "spec.classes[0].serves", "takes no alias"},
 

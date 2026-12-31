@@ -506,7 +506,7 @@ func TestSuggest_ServesLeftFree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	holds(t, "b", block(t, string(text), "b"), "#serves: [bulk, shared]")
+	holds(t, "b", block(t, string(text), "b"), "#serves: [bulk, local, shared]")
 	checkSwitchOn(t, string(text))
 }
 

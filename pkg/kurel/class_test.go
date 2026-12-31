@@ -28,6 +28,12 @@ const classProfile = classProfileHead + `  classes:
     - {name: nfs, type: storage.k8s.io/v1/StorageClass, serves: [shared]}
 `
 
+// localProfile serves local beside its default class.
+const localProfile = classProfileHead + `  classes:
+    - {name: standard, type: storage.k8s.io/v1/StorageClass, default: true}
+    - {name: node-disk, type: storage.k8s.io/v1/StorageClass, serves: [local]}
+`
+
 // defaultOnlyProfile serves no alias.
 const defaultOnlyProfile = classProfileHead + `  classes:
     - {name: standard, type: storage.k8s.io/v1/StorageClass, default: true}
@@ -112,6 +118,8 @@ func TestClass_PVCTraitResolution(t *testing.T) {
 		warn    string
 	}{
 		{name: "served", props: ", class: fast", profile: classProfile, class: "local-nvme"},
+		{name: "local served", props: ", class: local", profile: localProfile, class: "node-disk"},
+		{name: "local not served", props: ", class: local", profile: classProfile, class: "standard", warn: `"local"`},
 		{name: "not served", props: ", class: bulk", profile: classProfile, class: "standard", warn: `"bulk"`},
 		{name: "unwritten", profile: classProfile, class: "standard"},
 		{name: "null", props: ", class: null", profile: classProfile, class: "standard"},
@@ -150,13 +158,14 @@ func TestClass_PVCTraitRefusals(t *testing.T) {
 		want    []string
 	}{
 		{name: "wrong case", props: ", class: Fast", want: []string{`"Fast"`, `"fast"`}},
-		{name: "unknown", props: ", class: gold", want: []string{"unknown class alias", "fast", "bulk", "shared"}},
+		{name: "unknown", props: ", class: gold", want: []string{"unknown class alias", "fast", "bulk", "local", "shared"}},
 		{name: "empty", props: `, class: ""`, want: []string{`unknown class alias ""`, "fast"}},
 		{name: "a real class name", props: ", class: local-nvme", want: []string{"unknown class alias", "fast"}},
 		{name: "alias of another kind", props: ", class: public", want: []string{"unknown class alias", "fast"}},
 		{name: "not a string", props: ", class: 3", want: []string{"expected string"}},
 		{name: "shared, not served", props: ", class: shared", profile: defaultOnlyProfile, want: []string{`"shared"`, "StorageClass"}},
 		{name: "ReadWriteMany with fast", props: ", class: fast, accessModes: [ReadWriteMany]", want: []string{"ReadWriteMany", `"shared"`}},
+		{name: "ReadWriteMany with local", props: ", class: local, accessModes: [ReadWriteMany]", profile: localProfile, want: []string{"ReadWriteMany", `"shared"`, `not "local"`}},
 		{name: "storageClassName", props: ", storageClassName: standard", want: []string{"storageClassName", "class"}},
 		{name: "empty storageClassName", props: `, storageClassName: ""`, want: []string{"storageClassName", "class"}},
 		{name: "scope", props: ", scope: fast", want: []string{"scope", "class"}},

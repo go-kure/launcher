@@ -299,7 +299,7 @@ func TestDescribe_PartsTheExamplesLack(t *testing.T) {
 	requireHolds(t, stdout,
 		"  cache   feature  off by default\n",
 		"  At most one of: cache, proxy\n",
-		"computed; takes fast, bulk, shared, or the cluster's default class  = ${ 'fa' + 'st' }\n",
+		"computed; takes fast, bulk, local, shared, or the cluster's default class  = ${ 'fa' + 'st' }\n",
 		// A refusal is a line of its own, under the choice it is about.
 		"      shared  -> (none)\n        if needed, a build says: no StorageClass class",
 		"      (not set)  -> (none)",

@@ -130,7 +130,7 @@ the class says which aliases it serves:
 
 | Kind of class | Aliases |
 |---|---|
-| StorageClass | `fast`, `bulk`, `shared` |
+| StorageClass | `fast`, `bulk`, `local`, `shared` |
 | Gateway, IngressClass | `public`, `internal` |
 | ClusterIssuer | `public`, `internal` |
 
