@@ -1,0 +1,58 @@
+# A report that runs on a schedule.
+# Builds on every profile in examples/cluster-profiles/.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: report.example.org
+  version: v1.0.0
+  description: A report that runs on a schedule.
+spec:
+  inputs:
+    image:
+      type: image
+      default:
+        registry: ghcr.io
+        repository: example/report
+        tag: 1.0.0
+    schedule:
+      type: string
+      default: "0 6 * * *"
+      description: When a run starts, as a cron line
+    timeZone:
+      type: string
+      default: Etc/UTC
+      description: The time zone of the schedule
+
+  components:
+    - id: daily
+      type: cronjob@v1
+      properties:
+        schedule: "${ inputs.schedule }"
+        timeZone: "${ inputs.timeZone }"
+        # No two runs at once. A run that comes due while one is busy starts after it, if that
+        # is still within startingDeadlineSeconds; else it is skipped.
+        concurrencyPolicy: Forbid
+        startingDeadlineSeconds: 3600
+        successfulJobsHistoryLimit: 3 # runs that stay after they end, with their logs
+        failedJobsHistoryLimit: 3
+        jobTemplate:
+          spec:
+            backoffLimit: 2           # a failed run is tried twice more
+            activeDeadlineSeconds: 1800 # for the whole run, retries included
+            template:
+              spec:
+                restartPolicy: Never
+                automountServiceAccountToken: false
+                containers:
+                  - name: report
+                    image: "${ inputs.image.ref }"
+                    resources:
+                      requests:
+                        cpu: 100m
+                        memory: 128Mi
+                      limits:
+                        memory: 128Mi
+
+  examples:
+    daily:
+      profile: examples/cluster-profile.yaml

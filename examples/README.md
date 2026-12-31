@@ -9,6 +9,9 @@ a cluster offers. `kurel build` puts the two together and writes the Kubernetes 
 |---|---|---|---|---|
 | [`hello-web`](/examples/hello-web/README.md) | a small web service with a configuration file and one route | `dev`, `gateway-certmanager-aws`, `prod` | `--values examples/hello-web/examples/production.yaml` on `getting-started`, `minimal`, `nginx-certmanager-vault` | — |
 | [`notes`](/examples/notes/README.md) | a web service with PostgreSQL, a volume, secrets and monitoring | `dev`, `prod` | — | `getting-started`, `minimal`, `nginx-certmanager-vault`: no class serves `internal`, no storage class serves `shared`, and there is no PostgreSQL operator. `gateway-certmanager-aws`: no PostgreSQL operator, so it does not serve `postgresql.cnpg.io/v1/Cluster`, and no storage class serves `shared` |
+| [`portal`](/examples/portal/README.md) | a web application over HTTPS, with the cluster's certificate or your own | `minimal` (plain HTTP), `getting-started`, `nginx-certmanager-vault`, `gateway-certmanager-aws`, `prod` | `--values examples/portal/examples/internal.yaml` on `dev` | — |
+| [`mailer`](/examples/mailer/README.md) | a worker with no address, a setting and a Secret | all six | — | — |
+| [`report`](/examples/report/README.md) | a job that runs on a schedule | all six | — | — |
 | [`custom-trait`](/examples/custom-trait/README.md) | a trait type written in YAML | all six | — | — |
 | [`redis-trait`](/examples/redis-trait/README.md) | a trait that adds a Redis container to a web service | all six | — | — |
 | [`custom-model`](/examples/custom-model/README.md) | a component type written in YAML | all six | — | — |

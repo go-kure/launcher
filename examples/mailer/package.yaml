@@ -1,0 +1,53 @@
+# A worker that sends queued mail. It serves nothing, so it has no Service and no address.
+# Builds on every profile in examples/cluster-profiles/.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: mailer.example.org
+  version: v1.0.0
+  description: A worker that sends queued mail.
+spec:
+  inputs:
+    image:
+      type: image
+      default:
+        registry: ghcr.io
+        repository: example/mailer
+        tag: 1.2.0
+    replicas:
+      type: integer
+      default: 1
+    mailServer:
+      type: string
+      default: smtp.example.internal
+      description: Host name of the mail server
+    sender:
+      type: string
+      default: noreply@example.com
+      description: Address the mail comes from
+
+  components:
+    - id: worker
+      type: worker@v1
+      properties:
+        image: "${ inputs.image.ref }"
+        replicas: "${ inputs.replicas }"
+        env:
+          - name: MAIL_SERVER
+            value: "${ inputs.mailServer }"
+          - name: MAIL_SENDER
+            value: "${ inputs.sender }"
+      traits:
+        - type: secret@v1
+          properties:
+            name: smtp
+            description: Login for the mail server
+            keys:
+              - key: username
+                env: MAIL_USER
+              - key: password
+                env: MAIL_PASSWORD
+
+  examples:
+    store:
+      profile: examples/cluster-profile.yaml

@@ -549,8 +549,8 @@ Runs on main and `release/*` branches only (not PRs):
 
 ### Triggers
 
-- **Push to main** (paths: `site/**`, `docs/**`, `*.md`, `CHANGELOG.md`, `DEVELOPMENT.md`,
-  `scripts/gen-versions-toml.sh`)
+- **Push to main** (paths: `site/**`, `docs/**`, `examples/**`, `pkg/**/README.md`, `README.md`,
+  `CHANGELOG.md`, `DEVELOPMENT.md`, `scripts/gen-versions-toml.sh`)
 - **Manual dispatch** with inputs: `version_slot`, `version_label`, `set_latest`.
   `version_slot` must be `dev` or start with `v` (e.g. `v0.1`), as one path segment, because a
   root write replaces everything under `launcher/` except `dev/` and the `v*/` slots.

@@ -1,0 +1,34 @@
+# The cluster of the guide "Write a platform file": Traefik for public hosts, Let's Encrypt certificates
+# and a Vault secret store. No StorageClass and no database operator.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: my-cluster
+spec:
+  apis:
+    - networking.k8s.io/v1/NetworkPolicy
+  classes:
+    - name: traefik
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      serves:
+        - public
+      hostnames:
+        - "*.example.com"
+      trafficFrom:
+        - namespace: traefik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+    - name: letsencrypt
+      type: cert-manager.io/v1/ClusterIssuer
+      default: true
+      serves:
+        - public
+      zones:
+        - example.com
+    - name: vault
+      type: external-secrets.io/v1/ClusterSecretStore
+      default: true
+  facts:
+    clusterName: prod-eu-1

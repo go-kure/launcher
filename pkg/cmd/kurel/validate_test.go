@@ -126,7 +126,7 @@ func TestValidate_LoadError(t *testing.T) {
 // The example packages of the repository build.
 func TestValidate_RepositoryExamples(t *testing.T) {
 	for _, name := range []string{
-		"custom-component", "custom-model", "custom-trait", "redis-trait",
+		"custom-component", "custom-model", "custom-trait", "mailer", "redis-trait", "report",
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, stderr, err := run(t, "validate", "../../../examples/"+name)

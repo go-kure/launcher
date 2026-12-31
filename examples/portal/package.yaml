@@ -1,0 +1,73 @@
+# A web application served over HTTPS, with the cluster's certificate or your own.
+# Builds on minimal, getting-started, nginx-certmanager-vault, gateway-certmanager-aws and prod of
+# examples/cluster-profiles/; minimal has no certificate issuer, so there it serves plain HTTP.
+# On dev add --values examples/portal/examples/internal.yaml.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: portal.example.org
+  version: v1.0.0
+  description: A web application served over HTTPS.
+spec:
+  inputs:
+    image:
+      type: image
+      default:
+        registry: ghcr.io
+        repository: example/portal
+        tag: 2.1.0
+    exposure:
+      type: class
+      of:
+        - gateway.networking.k8s.io/v1/Gateway
+        - networking.k8s.io/v1/IngressClass
+      default: public
+      description: Who reaches the application (public or internal)
+    host:
+      type: string
+      description: Host name; default portal.<domain of the exposure>
+    certificateSecret:
+      type: string
+      description: A TLS Secret you made yourself; without it the cluster sees to the certificate
+
+  locals:
+    - name: host
+      expr: "${ inputs.host != null ? inputs.host : 'portal.' + platform.domain(inputs.exposure, 'localtest.me') }"
+
+  components:
+    - id: web
+      type: webservice@v1
+      properties:
+        image: "${ inputs.image.ref }"
+        port: 8080
+      traits:
+        - type: expose@v1             # the cluster's issuer, or its Gateway, holds the certificate
+          when: "${ inputs.certificateSecret == null }"
+          properties:
+            class: "${ inputs.exposure }"
+            hostnames:
+              - "${ locals.host }"
+        - type: ingress@v1            # your own certificate: an Ingress that names your Secret
+          when: "${ inputs.certificateSecret != null }"
+          properties:
+            class: "${ inputs.exposure }"
+            rules:
+              - host: "${ locals.host }"
+                paths:
+                  - path: /
+            tls:
+              - hosts:
+                  - "${ locals.host }"
+                secretName: "${ inputs.certificateSecret }"
+
+  examples:
+    issuer:
+      profile: examples/cluster-profile.yaml
+    internal:
+      values:
+        - examples/internal.yaml
+      profile: examples/dev-profile.yaml
+    own-certificate:
+      values:
+        - examples/own-certificate.yaml
+      profile: examples/cluster-profile.yaml
