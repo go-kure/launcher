@@ -71,17 +71,22 @@ func (s ClusterProfileSpec) RouteDomain(alias string) (string, bool, error) {
 		domain := strings.TrimPrefix(class.Preferred, "*.")
 		return domain, domain != "", nil
 	}
-	domain := ""
-	for _, host := range class.Hostnames {
-		rest, wildcard := strings.CutPrefix(host, "*.")
-		// Listeners of one Gateway can repeat a hostname.
-		if !wildcard || strings.EqualFold(rest, domain) {
-			continue
-		}
-		if domain != "" {
-			return "", false, nil
-		}
-		domain = rest
+	domains := wildcardDomains(class.Hostnames)
+	if len(domains) != 1 {
+		return "", false, nil
 	}
-	return domain, domain != "", nil
+	return domains[0], true, nil
+}
+
+// wildcardDomains are the domains of the wildcards among hosts, without "*.".
+// Listeners of one Gateway can repeat a hostname, so each is named once.
+func wildcardDomains(hosts []string) []string {
+	var domains []string
+	for _, host := range hosts {
+		rest, wildcard := strings.CutPrefix(host, "*.")
+		if wildcard && rest != "" && !slices.ContainsFunc(domains, func(d string) bool { return strings.EqualFold(d, rest) }) {
+			domains = append(domains, rest)
+		}
+	}
+	return domains
 }

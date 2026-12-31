@@ -1,0 +1,134 @@
+package kurel
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/spf13/cobra"
+	"go.yaml.in/yaml/v3"
+
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
+)
+
+// openPointsStatus is the exit status of `profile check` for a file with open
+// points. A file it cannot read ends in 1, like every other error.
+const openPointsStatus = exitStatus(2)
+
+func newProfileCheckCommand() *cobra.Command {
+	var output string
+
+	cmd := &cobra.Command{
+		Use:   "check <file>",
+		Short: "Print what a platform file leaves open",
+		Long: `Check reads a platform file, a ClusterProfile, and prints what a build would
+miss in it: kurel profile check platform.yaml. It reads that file only: it asks
+no cluster and changes nothing.
+
+An open point is something the file has and leaves incomplete. What the file does
+not have at all is listed after them, one line each: that is right for a cluster
+that has none. Where the file has a suggestion for something, a line with a
+single "#", its line number is named.
+
+The exit status is 0 with no open point, 2 with open points, and 1 where the
+file is refused or cannot be read. With -o yaml every entry is written with its
+line and the places that can take it.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("output") && output != "yaml" {
+				return errors.Errorf(`-o %q: profile check takes "yaml" only; leave the flag out for text`, output)
+			}
+			return runProfileCheck(cmd.OutOrStdout(), args[0], output == "yaml")
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "", `"yaml" gives each entry with its line and its fixes (default: text)`)
+
+	return cmd
+}
+
+func runProfileCheck(out io.Writer, path string, asYAML bool) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return errors.Wrapf(err, "reading profile file %q", path)
+	}
+	points, err := oam.OpenProfilePoints(data)
+	if err != nil {
+		return refusedProfile(path, data, err)
+	}
+
+	var text []byte
+	if asYAML {
+		if points == nil {
+			points = []oam.ProfileOpenPoint{}
+		}
+		if text, err = yaml.Marshal(points); err != nil {
+			return errors.Wrap(err, "encoding the entries")
+		}
+	} else {
+		text = []byte(openPointsText(filepath.Base(path), points))
+	}
+	if _, err := out.Write(text); err != nil {
+		return errors.Wrap(err, "writing to stdout")
+	}
+	for _, p := range points {
+		if !p.NotOffered {
+			return openPointsStatus
+		}
+	}
+	return nil
+}
+
+// refusedProfile is the refusal a build gives for the file, with the line where
+// the refusal names a field and no line.
+func refusedProfile(path string, data []byte, err error) error {
+	err = errors.Wrapf(err, "parsing profile file %q", path)
+	var invalid *errors.ValidationError
+	if !errors.As(err, &invalid) || strings.Contains(err.Error(), "(line ") {
+		return err
+	}
+	if line := oam.ProfileFieldLine(data, invalid.Field); line > 0 {
+		return errors.Errorf("%w (line %d)", err, line)
+	}
+	return err
+}
+
+// openPointsText writes the open points in full, and then one line for each
+// thing the file does not offer.
+func openPointsText(name string, points []oam.ProfileOpenPoint) string {
+	var open, absent []oam.ProfileOpenPoint
+	for _, p := range points {
+		if p.NotOffered {
+			absent = append(absent, p)
+		} else {
+			open = append(open, p)
+		}
+	}
+
+	var b strings.Builder
+	switch len(open) {
+	case 0:
+		fmt.Fprintf(&b, "%s: no open points\n", name)
+	case 1:
+		fmt.Fprintf(&b, "%s: 1 open point\n", name)
+	default:
+		fmt.Fprintf(&b, "%s: %d open points\n", name, len(open))
+	}
+	for _, p := range open {
+		fmt.Fprintf(&b, "\n  line %d, %s: %s\n    %s\n", p.Line, p.Subject, p.Missing, p.Effect)
+		fmt.Fprintf(&b, "    %s\n", strings.ReplaceAll(p.Advice, "\n", "\n    "))
+	}
+	if len(absent) > 0 {
+		b.WriteString("\nNot in this file (fine if the cluster has none):\n")
+		for _, p := range absent {
+			fmt.Fprintf(&b, "  %s: %s", p.Missing, p.Effect)
+			if p.Advice != "" {
+				b.WriteString(" " + p.Advice)
+			}
+			b.WriteString("\n")
+		}
+	}
+	return b.String()
+}

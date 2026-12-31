@@ -109,6 +109,7 @@ func (d *Draft) YAML() ([]byte, error) {
 		"A draft platform file, written from what a cluster showed. Check what it states.",
 		`"##" is explanation. A line with a single "#" is a suggestion: remove that "#" to switch it on.`,
 		`Adjacent "#" lines go together, and an indented one needs the "#" line it stands under.`,
+		`"kurel profile check <file>" prints what is still open.`,
 	)
 	if w.err != nil {
 		return nil, errors.Wrap(w.err, "encoding the draft")

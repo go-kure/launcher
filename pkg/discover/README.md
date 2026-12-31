@@ -2,7 +2,9 @@
 
 Writes a first draft of a platform file (a `ClusterProfile`) from what was read from a cluster
 ([design §5.5](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md)). A person
-finishes the draft by hand.
+finishes the draft by hand; the head of the draft names
+[`kurel profile check`](/pkg/cmd/kurel/README.md#kurel-profile-check), which prints what is still
+open.
 
 The package reads data, not a cluster. It holds no Kubernetes client: the caller fetches the
 objects in any way it likes and passes them in. `kurel profile discover` does so with

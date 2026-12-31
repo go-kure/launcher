@@ -337,9 +337,10 @@ functions:
     proof: pkg/kurel/policies_build_test.go:TestBuiltinDependencyPolicy_OrdersTheGroups
   - id: cluster-profile
     name: Describe a cluster
-    does: Draft a platform file from a cluster, with what it serves, its facts and its classes, for a person to finish.
-    read: 2026-12-28
+    does: Draft a platform file from a cluster for a person to finish, and print what a platform file leaves open.
+    read: 2026-12-31
     surfaces:
+      - /profile/check
       - /profile/discover
     proof: pkg/cmd/kurel/profile_test.go:TestProfileDiscover
 internal:

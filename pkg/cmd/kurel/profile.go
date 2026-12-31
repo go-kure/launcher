@@ -24,7 +24,7 @@ func newProfileCommand() *cobra.Command {
 		Use:   "profile",
 		Short: "Work with platform files",
 	}
-	cmd.AddCommand(newProfileDiscoverCommand())
+	cmd.AddCommand(newProfileCheckCommand(), newProfileDiscoverCommand())
 	return cmd
 }
 
@@ -38,6 +38,7 @@ func newProfileDiscoverCommand() *cobra.Command {
 stdout: kurel profile discover > platform.yaml. Finish it by hand: its "##"
 lines say what was guessed, what could not be read and what was left out, and a
 line with a single "#" is a suggestion, switched on by removing that "#".
+"kurel profile check platform.yaml" prints what is still open.
 
 It only reads: the server's version, the APIs the server serves, and the objects
 of the kinds classes and facts come from. It asks for no Secret. The cluster is

@@ -22,6 +22,7 @@ kurel
 ├── describe <package>                      Say what one install of a package produces
 ├── images <package>                        List the images a package uses
 ├── init <dir>                              Start a package in an empty directory
+├── profile check <file>                    Print what a platform file leaves open
 ├── profile discover                        Write a draft platform file from a cluster
 ├── validate <package>                      Check a package, build its examples and report what fails
 ├── completion [bash|zsh|fish|powershell]   Generate a shell completion script
@@ -44,6 +45,37 @@ builds it; stderr prints both commands. `--name` is required.
 The directory is made where there is none. One that holds an entry that is not hidden is refused, so
 no file is written over; `.git` and `.gitignore` of a new repository do not count.
 
+## `kurel profile check`
+
+```bash
+kurel profile check platform.yaml
+kurel profile check platform.yaml -o yaml
+```
+
+Reads one platform file and prints what a build would miss in it. It asks no cluster and changes
+nothing.
+
+An **open point** is something the file has and leaves incomplete, so it can be settled for any
+cluster: a route class with no wildcard in `hostnames`, or several and no `preferred`; one with no
+`trafficFrom`; route or issuer classes of a type of which none serves a word; classes with no default
+among them (storage apart, where a claim takes the cluster's own); and no statement on whether
+NetworkPolicies are enforced. What the file does **not have at all** follows, one line each, since
+that is right for a cluster that has none: a word no class serves, no `ClusterIssuer`, no secret
+store, no `metrics`, facts not stated. Each entry says what a build does without it.
+
+Where the file holds a suggestion for an entry, a line with a single `#` as `profile discover`
+writes it, the entry names its line. Lines with `##` or `# ` are not read.
+
+| Exit status | Meaning |
+|---|---|
+| `0` | no open point |
+| `2` | open points |
+| `1` | the file is refused, with the error a build gives, or cannot be read |
+
+`-o yaml` writes a list of the entries, both kinds: `notOffered`, `subject`, `line`, `missing`,
+`effect`, `advice` and `fixes`, each a `path` to the mapping that can take it, the `line` of the
+suggestion where there is one, and the `yaml` that settles it.
+
 ## `kurel profile discover`
 
 ```bash
@@ -54,6 +86,7 @@ kurel profile discover --context prod --name prod-eu-1 > platform.yaml
 Reads a cluster and writes a draft platform file, a `ClusterProfile`, to stdout. A person finishes
 it: its `##` lines say what was guessed, what could not be read and what was left out, and a line
 with a single `#` is a suggestion, switched on by removing that `#`.
+[`kurel profile check`](#kurel-profile-check) prints what is still open.
 [What goes into the draft](/pkg/discover/README.md#what-comes-out).
 
 | Flag | Meaning |
