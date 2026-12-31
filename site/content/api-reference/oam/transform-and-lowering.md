@@ -63,7 +63,7 @@ holds to the rules the profile parser does. A trait property of the schema type 
 [vocabulary](https://github.com/go-kure/launcher/blob/main/docs/oam/vocabulary.md), in exact
 lower case. The engine replaces it, in the copy the handler or trait lowering rule receives,
 with the name of the class that serves it (a rule that implements `oam.ClassAliasReader` and
-answers true receives the alias, see [Lowering](#lowering)); `fast` and `bulk` fall back to the default class
+answers true receives the alias, see [Lowering](#lowering)); `fast`, `bulk` and `local` fall back to the default class
 with a warning, and `shared` fails without a class that serves it. An unwritten property
 takes the default class. The document keeps the alias. `PolicyResult.Classes` lists each
 class chosen, with the component, trait, property, alias, kind and how it was chosen

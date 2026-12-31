@@ -162,8 +162,8 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
   store and write no `remoteKey`, so two keys of one name read the same value unless `properties`
   sets them apart.
 
-**Storage classes in a build.** A `pvc` trait writes `class: fast`, `bulk` or `shared`.
-`fast` and `bulk` take the class that serves them, else the default class, with a warning.
+**Storage classes in a build.** A `pvc` trait writes `class: fast`, `bulk`, `local` or `shared`.
+`fast`, `bulk` and `local` take the class that serves them, else the default class, with a warning.
 `shared` needs a class that serves it, and makes the claim `ReadWriteMany` unless
 `accessModes` is written. A claim that names no class, from a `pvc` trait, a
 `persistentvolumeclaim` component, a `statefulset` claim template or a `webservice` or

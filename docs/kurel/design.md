@@ -1192,25 +1192,27 @@ that knowledge into the platform file once. What clusters do share are the axes 
 follow: managed clouds name StorageClasses by speed or price (`standard`, `premium`, `gp3`) and by
 access (`-rwo` for one node, `-rwx` for many), and their Gateway classes by reach (`internal`,
 `external`). Issuers are commonly named after the CA, with a production and a staging one
-(`letsencrypt-prod`, `letsencrypt-staging`). The fixed list follows exactly these axes: `fast` and
+(`letsencrypt-prod`, `letsencrypt-staging`). The fixed list follows these axes: `fast` and
 `bulk` for speed and price, `shared` for many-node access, `public` and `internal` for reach and for
-trust. `public` is kept over the cloud word `external`, because "external" can mean "outside the
+trust. `local` adds one more: a disk of one node, for an application that keeps its own copies.
+`public` is kept over the cloud word `external`, because "external" can mean "outside the
 cluster but still private", and the difference matters for the fallback rule.
 
 **The fixed list per API kind, and what happens on a cluster that does not serve an alias.** A
 cluster with one StorageClass must still run every package, so an alias about quality falls back to
-the default. An alias about what works, or about who can reach the application, never falls back:
+the default, and so does `local`: an application that keeps its own copies also runs on the default. An alias about what works, or about who can reach the application, never falls back:
 guessing there breaks the application or exposes it.
 
 | API kind | Alias | Means | No class of the cluster serves it |
 |---|---|---|---|
 | `storage.k8s.io/v1/StorageClass` | `fast` | Low latency: databases, queues | The default, with a line in the build report |
-| `storage.k8s.io/v1/StorageClass` | `bulk` | Large and cheap: backups, media | The default, with a line in the build report |
+| `storage.k8s.io/v1/StorageClass` | `bulk` | Large and cheap, may be slow: backups, media | The default, with a line in the build report |
+| `storage.k8s.io/v1/StorageClass` | `local` | On a disk of one node: the pod stays on that node, and the data is lost with the node; for an application that keeps its own copies | The default, with a line in the build report |
 | `storage.k8s.io/v1/StorageClass` | `shared` | Mounted by many pods at once. It also sets `accessModes` to ReadWriteMany, unless the author wrote `accessModes`; ReadWriteMany with another alias is an error, "ReadWriteMany needs class shared" | A build error: a single-pod class cannot do it |
 | `gateway.networking.k8s.io/v1/Gateway`, `networking.k8s.io/v1/IngressClass` | `public` | Reachable from the internet | A build error: the default might be internal, and the application would be unreachable |
 | `gateway.networking.k8s.io/v1/Gateway`, `networking.k8s.io/v1/IngressClass` | `internal` | Reachable only inside the organisation | A build error: the default might be public, and the application would be exposed |
 | `cert-manager.io/v1/ClusterIssuer` | `public` | Trusted by browsers | A build error: browsers trust a private CA only where it is installed |
-| `cert-manager.io/v1/ClusterIssuer` | `internal` | From the organisation's own CA | The default, with a line in the build report |
+| `cert-manager.io/v1/ClusterIssuer` | `internal` | From the organisation's own CA; an ACME issuer may serve it too, as an internal host can lie in a public DNS zone | The default, with a line in the build report |
 | `external-secrets.io/v1/ClusterSecretStore` | (none) | Stores have no aliases: the profile marks one `default: true`, and the user may pick another per secret in the values (§7.2) | |
 | `snapshot.storage.k8s.io/v1/VolumeSnapshotClass` | (none) | Snapshot classes have no aliases: the profile marks one `default: true`, a trait may name another, and each may name the StorageClass of a backup's copy (`copyStorageClass`) | |
 | any | no class written | The cluster's default for the types the property accepts | A build error only for a trait that cannot work without a class (`certificate`, `expose`), as today |
@@ -1931,7 +1933,7 @@ kurel describe ./shop
   classes
     api / expose           Gateway or IngressClass   input exposure (public | internal, default internal)
     api / pvc uploads      StorageClass              input storageTier (fast | bulk | shared, default bulk)
-    api / pvc cache        StorageClass              computed: fast | bulk | shared
+    api / pvc cache        StorageClass              computed: fast | bulk | local | shared
 ```
 
 Without values this is what is possible: a computed class shows every alias it may become. With

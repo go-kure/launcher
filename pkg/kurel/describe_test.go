@@ -200,7 +200,7 @@ func TestDescribe_Classes(t *testing.T) {
 	want := []ClassUse{
 		{Component: "app", Trait: "pvc@v1", Property: "class", Kinds: storage, Written: "${ inputs.replicas > 1 ? 'shared' : 'bulk' }", Aliases: []string{"shared", "bulk"}, Bounded: true},
 		// A local is read by none of the bounded shapes.
-		{Component: "app", Trait: "pvc@v1", Property: "class", Kinds: storage, Written: "${ locals.disk }", Aliases: []string{"fast", "bulk", "shared"}, MayBeUnset: true},
+		{Component: "app", Trait: "pvc@v1", Property: "class", Kinds: storage, Written: "${ locals.disk }", Aliases: []string{"fast", "bulk", "local", "shared"}, MayBeUnset: true},
 		{Component: "app", Trait: "pvc@v1", Property: "class", Kinds: storage, Written: "fast", Aliases: []string{"fast"}, Bounded: true},
 	}
 	if !reflect.DeepEqual(pvc, want) {

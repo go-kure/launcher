@@ -16,11 +16,11 @@ spec:
     - name: fast
       type: storage.k8s.io/v1/StorageClass
       ## Keep the words that are true; one class of a type for each word.
-      #serves: [fast, bulk, shared]
+      #serves: [fast, bulk, local, shared]
     - name: standard
       type: storage.k8s.io/v1/StorageClass
       ## Keep the words that are true; one class of a type for each word.
-      #serves: [fast, bulk, shared]
+      #serves: [fast, bulk, local, shared]
       default: true
     - name: public
       type: gateway.networking.k8s.io/v1/Gateway
