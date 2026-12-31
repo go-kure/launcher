@@ -21,11 +21,11 @@ the [status words](../../#status-words).
 
 | Package | Shows |
 |---------|-------|
-| `custom-component` | a component type for your own custom resource, from a `ComponentDefinition` and its CRD |
-| `custom-model` | component types written as `Model` documents |
-| `custom-trait` / `redis-trait` | a trait written as a `Trait` document |
 | `hello-web` | a small web service with a configuration file and one route |
 | `notes` | a web service with PostgreSQL, a volume, secrets and monitoring |
+| `custom-trait` / `redis-trait` | a trait written as a `Trait` document |
+| `custom-model` | component types written as `Model` documents |
+| `custom-component` | a component type for your own custom resource, from a `ComponentDefinition` and its CRD |
 
 Not every package builds on every cluster profile. The
 [table in the examples' README](https://github.com/go-kure/launcher/blob/main/examples/README.md#which-package-builds-on-which-cluster-profile)
