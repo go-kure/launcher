@@ -59,6 +59,19 @@ func TestAuthoredDocuments_RefuseBinaryThatIsNotBase64(t *testing.T) {
 	}
 }
 
+// The decode skips a merged value for a key written beside the merge, so such a
+// value is no reason to refuse the document.
+func TestParse_KeepsDocumentWhoseBadBinaryIsNotDecoded(t *testing.T) {
+	app, err := oam.Parse(applicationWith("        stringData:\n          <<: {k: !!binary pa55word$}\n          k: ok\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stringData := app.Spec.Components[0].Properties["stringData"].(map[string]any)
+	if stringData["k"] != "ok" {
+		t.Errorf("stringData = %q, want k: ok", stringData)
+	}
+}
+
 // The library judges the base64, so line breaks in it stay allowed.
 func TestParse_KeepsBinaryOverSeveralLines(t *testing.T) {
 	app, err := oam.Parse(applicationWith("        stringData:\n          a: !!binary |\n            aGVsbG8g\n            d29ybGQ=\n"))

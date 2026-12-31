@@ -129,7 +129,8 @@ lower-case DNS-1123 subdomain, or one behind `*.`; `requestRedirect.hostname` an
 `urlRewrite.hostname` take no `*.`. A dotted IPv4 address passes in `tls[].hosts` and
 `managedTLS.hosts`, where Kubernetes takes it, and is refused everywhere else; an IPv6 address is no
 name and is refused everywhere. The refusal names the field, the entry (a list is counted from 0)
-and what is wrong, and does not print the name, as for certificate names. **Pre-GA tightening:**
+and what is wrong, and does not print the name, as for certificate names. A `redirectTo` that is
+neither a path nor a host name is not printed either. **Pre-GA tightening:**
 such a name used to be written as it was. The platform file holds a class's `hostnames` and `zones`
 to the same rule when it is read.
 
@@ -653,12 +654,13 @@ The Cluster Profile lists the stores an application may name:
   list, write an `externalsecret` component.
 
   A `dataFrom[]` entry takes `extract` (`key`, `decodingStrategy`, `conversionStrategy`,
-  `metadataPolicy`) and `find` (`name.regexp`, `tags`): an entry takes one of the two or both, an
-  `extract` needs its `key`, a `find` needs `name` or `tags`, and a `name` needs its `regexp`. Any other key
-  is refused with its path, and one that External Secrets has and the trait does not support,
+  `metadataPolicy`) and `find` (`name.regexp`, `tags`); an `extract` needs its `key`, and a `name`
+  its `regexp`. Any other key is refused with its path, and one that External Secrets has and the trait does not support,
   `sourceRef` among them, is named as such (go-kure/launcher#2131). A value of another type is
   refused, except a tag's: a tag is written as its text, and a null one is left out. These are
   checks of the published property schema, which `ValidateAuthoredProperties` holds a document to.
+  The build alone refuses an entry with neither `extract` nor `find`, an empty `key`, and a `find`
+  without `name` or `tags`.
   **Pre-GA tightening:** a build used to drop such a key, or such a value where the rest of the
   entry still built.
 

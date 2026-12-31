@@ -595,10 +595,10 @@ func checkExposeValues(props map[string]any, component string) error {
 		if !ok {
 			return refuse(key, key+" must be a list")
 		}
-		for _, entry := range list {
+		for i, entry := range list {
 			if key == "hostnames" {
 				if !named(entry) {
-					return refuse(key, "hostnames: every entry must be a host name")
+					return refuse(key, fmt.Sprintf("hostnames[%d]: every entry must be a host name", i))
 				}
 				continue
 			}
