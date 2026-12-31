@@ -113,6 +113,10 @@ packages:
     readme: pkg/internal/addrcheck/README.md
     mounted: false
     reason: "Internal address check shared by the URL source fetch and the chart render."
+  - path: pkg/internal/classrepair
+    readme: pkg/internal/classrepair/README.md
+    mounted: false
+    reason: "Internal words of a repair that says to add a class, shared by the class lookup and the secret trait."
   - path: pkg/internal/hostname
     readme: pkg/internal/hostname/README.md
     mounted: false
