@@ -55,6 +55,9 @@ type recognition struct {
 	Markers []recognizedMarker
 	// Dropped are nodes recognition found and could not list, each with the reason.
 	Dropped []dropped
+	// noSpec says the schema read is that of a kind with no spec (asSpec): a hint of it names a path
+	// from the object's top level and advises no path to list.
+	noSpec bool
 }
 
 // recognizedMarker is a node recognition reads as a field marker of a class.
@@ -339,8 +342,9 @@ type recognizer struct {
 }
 
 // recognize reads the schema of a CRD, whose root holds the spec, and lists the pod specs and pod
-// templates below the spec, as paths in the grammar of spec.podSpecs. It reads declared structure
-// only: a node the CRD leaves open holds nothing it can see.
+// templates below the spec, as paths in the grammar of spec.podSpecs. For a kind with no spec it is
+// given the authored fields in the place of one (asSpec). It reads declared structure only: a node
+// the CRD leaves open holds nothing it can see.
 func recognize(root *structural.Structural) recognition {
 	r := &recognizer{root: root}
 	if spec, ok := root.Properties["spec"]; ok {

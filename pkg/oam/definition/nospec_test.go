@@ -296,8 +296,8 @@ func TestNoSpec_RefusesAnOpenRootAndAKindWithNoField(t *testing.T) {
 	}
 }
 
-// Recognition reads below spec, and this kind has none: it finds no pod spec, and the object a
-// default could fill is read as any other.
+// This kind holds no pod spec (one that did would be refused at load), so its component names
+// no node for the pod policy, and the object a default could fill is read as any other.
 func TestNoSpec_RecognizesNoPodSpec(t *testing.T) {
 	h := loadGadget(t, "Cluster")
 	cfg, err := h.ToApplicationConfig(&oam.Component{Name: "web", Properties: goodGadget()}, "demo")

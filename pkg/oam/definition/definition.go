@@ -327,9 +327,20 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 
 	// The classes sit on the top-level property that holds a path.
 	bounds := map[string][]oam.RefusalClass{}
+	// Recognition and the hints read the CRD's schema. For a kind with no spec they read the
+	// fields a component authors in the place of a spec, so that both kinds are read alike.
+	read := s
+	if noSpec {
+		read = asSpec(s)
+	}
 	// The pod specs the author lists, and those recognition finds in the schema.
 	podSpecs := slices.Clone(doc.Spec.PodSpecs)
-	rec := recognize(s)
+	rec := recognize(read)
+	rec.noSpec = noSpec
+	// A definition of a kind with no spec lists no path, so a pod spec of it cannot be checked.
+	if noSpec && len(rec.PodSpecs) > 0 {
+		return nil, errors.Errorf("%s is a pod spec, and the CRD declares no spec: a definition of such a kind lists no podSpecs path, so its pods cannot be checked", topPath(rec.PodSpecs[0]))
+	}
 	for _, p := range rec.PodSpecs {
 		if !slices.Contains(podSpecs, p) {
 			podSpecs = append(podSpecs, p)
@@ -348,8 +359,17 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	addRecognizedMarkers(s, markers, rec.Markers, podSpecs, bounds)
-	hints := hintsOf(s, rec, podSpecs, markers)
+	if noSpec {
+		// A recognized node of a stated class would need a marker, which this kind cannot list.
+		for _, m := range usableMarkers(read, markers, rec.Markers, podSpecs) {
+			if slices.Contains(markers.Stated, m.Class) {
+				return nil, errors.Errorf("%s holds what a %s marker reads, and a definition of a kind with no spec lists no marker: leave %s out of spec.markerClasses; a policy that bounds it then refuses the type at build", topPath(m.Path), m.Class, m.Class)
+			}
+		}
+	} else {
+		addRecognizedMarkers(s, markers, rec.Markers, podSpecs, bounds)
+	}
+	hints := hintsOf(read, rec, podSpecs, markers)
 
 	defaulted := s.DeepCopy()
 	if err := defaulting.PruneDefaults(defaulted); err != nil {
@@ -706,6 +726,23 @@ func ownFields(root *apiext.JSONSchemaProps) apiext.JSONSchemaProps {
 	return out
 }
 
+// asSpec is the schema of a CRD with no spec as recognition reads it: the fields a component
+// authors, in the place of a spec. A path found in it starts with a "spec." the object does not
+// have, which topPath takes off.
+func asSpec(root *structural.Structural) *structural.Structural {
+	object := structural.Generic{Type: "object"}
+	fields := maps.Clone(root.Properties)
+	for _, name := range objectOwnKeys {
+		delete(fields, name)
+	}
+	return &structural.Structural{Generic: object, Properties: map[string]structural.Structural{
+		"spec": {Generic: object, Properties: fields},
+	}}
+}
+
+// topPath is the path from the object's top level of a path found in the schema asSpec made.
+func topPath(path string) string { return strings.TrimPrefix(path, "spec.") }
+
 // topLevelProperties is the schema the build reads: the top level of the CRD's
 // spec, its nested shape left open and checked in full by the CRD validator. A
 // property of no declared type (the CRD leaves it to
@@ -790,8 +827,9 @@ func (h *Handler) TypeName() string { return h.typeName }
 
 // Hints returns the warnings of the load (go-kure/launcher#1833), each "<path>: <text>" with the path of a
 // node of the CRD's spec in the grammar of the markers, sorted by path. They name a node the definition does
-// not cover, where a podSpecs path or a marker may be wanted, and they change no check. The slice is the
-// caller's.
+// not cover, where a podSpecs path or a marker may be wanted, and they change no check. For a CRD with no
+// spec the path starts at the object's top level, and the node is one no definition can list. The slice is
+// the caller's.
 func (h *Handler) Hints() []string {
 	out := make([]string, len(h.hints))
 	for i, hint := range h.hints {

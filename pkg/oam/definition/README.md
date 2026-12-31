@@ -59,8 +59,21 @@ is refused as not authorable. Everything else is as for a spec: unknown fields, 
 enums are checked by the CRD's schema over the whole object, and the scope is the CRD's. `Load` refuses a
 CRD whose top level is open (as it refuses an open `spec`), one that declares neither a `spec` nor a field
 of its own, and a document of such a kind that lists `spec.podSpecs` or `spec.markers`, since a path of
-either starts at `spec`: a kind with no spec has its pods and its marked fields unread, and states in
-`spec.markerClasses` the classes it was read for, as any definition does.
+either starts at `spec`. Such a definition states in `spec.markerClasses` the classes its CRD was read for, as
+any definition does.
+
+The loader reads the fields of such a kind for pod specs and marked fields as it reads the fields below a
+`spec` (see "Pod specs the loader recognizes", "Markers recognition finds" and "Hints"), and a path it names
+starts at the object's top level. It can add no check there, since no path can name a node of such a kind:
+
+- a recognized pod spec refuses the definition, because its pods could not be checked;
+- a recognized node of a class that `spec.markerClasses` states refuses the definition. The way out is to
+  leave the class out: a policy that bounds it then refuses the type at build, with `marker-class-unstated`;
+- a node of a class that is not stated, a trimmed pod spec, a node that is nearly a pod spec, a node that
+  cannot be listed and a field whose name suggests a class each give a hint, which advises no path to list.
+
+As a `spec` is not itself read as a pod spec, neither are the top-level fields taken together: each field and
+the nodes below it are read.
 
 The scope reaches the object kind policy too. `Handler.DeclaredKindScope` (`oam.KindScopeDeclarer`)
 states the kind the definition emits and the scope its CRD gives it. The transform hands the object kind
@@ -108,7 +121,8 @@ patterns, formats, array items, `additionalProperties`, int-or-string values and
   on `spec` itself) is refused: the published properties are the declared ones. Open
   properties further down are accepted.
 - A CRD with no `spec` is read at its top level (see above); one that declares neither a `spec` nor a
-  field of its own, and a document that lists a pod spec or a marker path for such a CRD, are refused.
+  field of its own, and a document that lists a pod spec or a marker path for such a CRD, are refused, as is
+  a CRD with no `spec` whose fields hold a recognized pod spec or a recognized node of a stated class.
 - A CRD with a field marked `x-kubernetes-embedded-resource` is refused: the API server checks
   that field's apiVersion, kind and metadata apart from the schema, and this loader does not.
 - A definition file and a pinned CRD file each hold one YAML document, read with
@@ -186,7 +200,8 @@ spec:
 ### Pod specs the loader recognizes
 
 A definition need not list a pod spec whose place in the CRD shows it (go-kure/launcher#1833). `Load`
-reads the CRD's schema, and a node under `spec` is a pod spec when it holds the anchor properties of
+reads the CRD's schema, and a node under `spec` (in a CRD with no `spec`, a top-level field or a node
+below one) is a pod spec when it holds the anchor properties of
 a Kubernetes `PodSpec` with the same JSON kinds (`containers`, a list of objects that hold a string
 `name` and a string `image`), holds no property a `PodSpec` does not have, declares none of its properties with
 a kind the `PodSpec` property cannot hold (a field the CRD leaves untyped is no mismatch), and declares at
@@ -194,7 +209,8 @@ least half of the properties a `PodSpec` has. The key it sits under is never rea
 Rollouts `Rollout` is found at `spec.template.spec`, and that of a JobSet at
 `spec.replicatedJobs[].template.spec.template.spec`. Each path found joins `podSpecs` and is held to
 everything above, with the property that holds it publishing the pod classes. Listing a path that
-recognition also finds changes nothing.
+recognition also finds changes nothing. A CRD with no `spec` takes no path: a pod spec found in it refuses
+the definition, and the advice below to list a node in `podSpecs` is not open to it.
 
 - A pod template (`metadata` and a recognized pod spec) is recognized for its `spec` only; the
   template has no check of its own.
@@ -325,7 +341,8 @@ A definition adds the nodes of the classes it states, since recognition states n
 document leaves out is refused where the policy bounds it. It adds none below a pod spec, which the pod
 policy already reads whole, none whose path the document lists, and none whose path the CRD shows no node
 of the class for. A node with a property of its own is not recognized, as for pod specs, and is listed
-by hand.
+by hand. A CRD with no `spec` takes no marker: a node recognized in it for a stated class refuses the
+definition (see "A CRD with no `spec`" above).
 
 ### Hints
 
@@ -334,6 +351,10 @@ does not cover, where a `podSpecs` path or a marker may be wanted. `Handler.Hint
 `"<path>: <text>"` with the path in the grammar of `markers`, sorted by path. `kurel build` writes each to
 stderr as `warning: <type>: <path>: <text>`. **A hint changes no check**: a node it
 names stays unchecked until the author writes it down, and no policy outcome depends on one.
+
+In a CRD with no `spec` the path starts at the object's top level, and no hint advises a `podSpecs` path or
+a marker, which such a definition cannot list: it says that the node is not read, and for a class, that
+leaving the class out of `markerClasses` has a policy that bounds it refuse the type at build.
 
 Structural hints name a node recognition found and could not use:
 
@@ -345,7 +366,8 @@ Structural hints name a node recognition found and could not use:
 - a node of a marker class `markerClasses` does not state: state the class once the CRD is read for it, and
   the node is held to the class's check.
 
-Field hints are rule v2 of go-kure/launcher#1828 without its URL rule: a property under `spec` that no marker
+Field hints are rule v2 of go-kure/launcher#1828 without its URL rule: a property under `spec` (or, in a CRD
+with no `spec`, of its top level or below) that no marker
 covers and that is not below a pod spec, whose name and type suggest a class.
 
 | Class | A property named | Of the type |
