@@ -10,11 +10,11 @@ a cluster offers. `kurel build` puts the two together and writes the Kubernetes 
 | [`hello-web`](/examples/hello-web/README.md) | a small web service with a configuration file and one route | [with values](/examples/hello-web/README.md#cluster-profiles) | [with values](/examples/hello-web/README.md#cluster-profiles) | [with values](/examples/hello-web/README.md#cluster-profiles) | yes | yes | yes |
 | [`notes`](/examples/notes/README.md) | a web service with PostgreSQL, a volume, secrets and monitoring | [no](/examples/notes/README.md#cluster-profiles) | [no](/examples/notes/README.md#cluster-profiles) | [no](/examples/notes/README.md#cluster-profiles) | [no](/examples/notes/README.md#cluster-profiles) | yes | yes |
 | [`portal`](/examples/portal/README.md) | a web application over HTTPS, with the cluster's certificate or your own | yes | yes | yes | yes | [with values](/examples/portal/README.md#cluster-profiles) | yes |
+| [`mailer`](/examples/mailer/README.md) | a worker with no Service, a setting and a Secret | yes | yes | yes | yes | yes | yes |
+| [`report`](/examples/report/README.md) | a job that runs on a schedule | yes | yes | yes | yes | yes | yes |
 | [`ledger`](/examples/ledger/README.md) | a PostgreSQL database with backups to object storage, and its restore | [no](/examples/ledger/README.md#cluster-profiles) | [no](/examples/ledger/README.md#cluster-profiles) | [no](/examples/ledger/README.md#cluster-profiles) | [no](/examples/ledger/README.md#cluster-profiles) | yes | yes |
 | [`search`](/examples/search/README.md) | a stateful application: several nodes, each with its own volume | yes | yes | yes | yes | yes | yes |
 | [`shop`](/examples/shop/README.md) | a web front, an API, a worker and their database in one package | [no](/examples/shop/README.md#cluster-profiles) | [no](/examples/shop/README.md#cluster-profiles) | [no](/examples/shop/README.md#cluster-profiles) | [no](/examples/shop/README.md#cluster-profiles) | yes | yes |
-| [`mailer`](/examples/mailer/README.md) | a worker with no Service, a setting and a Secret | yes | yes | yes | yes | yes | yes |
-| [`report`](/examples/report/README.md) | a job that runs on a schedule | yes | yes | yes | yes | yes | yes |
 | [`custom-trait`](/examples/custom-trait/README.md) | a trait type written in YAML | yes | yes | yes | yes | yes | yes |
 | [`redis-trait`](/examples/redis-trait/README.md) | a trait that adds a Redis container to a web service | yes | yes | yes | yes | yes | yes |
 | [`custom-model`](/examples/custom-model/README.md) | a component type written in YAML | yes | yes | yes | yes | yes | yes |

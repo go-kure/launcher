@@ -34,8 +34,8 @@ It writes: `Cluster`, `ObjectStore`, `ExternalSecret`, `ScheduledBackup`.
 
 The `Cluster` is the database, with three instances. The `ObjectStore` names the bucket and the keys.
 The `Cluster` sends its write-ahead log there, and the `ScheduledBackup` asks for a base backup on the
-schedule in the package: every night at 03:00. The `ExternalSecret` fetches the keys from the cluster's
-secret store.
+schedule in the package: every night at 03:00. It also asks for one backup at once (`immediate: true`).
+The `ExternalSecret` fetches the keys from the cluster's secret store.
 
 <details><summary>All manifests</summary>
 
