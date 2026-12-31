@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"sigs.k8s.io/yaml"
 )
 
 // examples/README.md and the README of each example package are pages of the
@@ -34,6 +36,10 @@ const (
 	foldAbove = 60
 )
 
+// setupCommands are the lines of a command block which are no kurel command and
+// which this test cannot run: they fetch the repository.
+var setupCommands = []string{"git clone https://github.com/go-kure/launcher", "cd launcher"}
+
 var (
 	pageFence   = regexp.MustCompile("^```([a-z]*)(?: \\{(file|shows)=\"([^\"]*)\"\\})?$")
 	writtenKind = regexp.MustCompile(`(?m)^kind: (\S+)$`)
@@ -49,21 +55,33 @@ type examplePage struct {
 
 func TestExamplePages(t *testing.T) {
 	t.Chdir("../../..")
-	docsMap := readFile(t, "site/docs-map.yaml")
+	var docsMap struct {
+		Mounts []struct{ Source, Target string } `json:"extra_mounts"`
+	}
+	if err := yaml.Unmarshal([]byte(readFile(t, "site/docs-map.yaml")), &docsMap); err != nil {
+		t.Fatal(err)
+	}
+	mounted := map[string]string{}
+	for _, mount := range docsMap.Mounts {
+		mounted[mount.Source] = mount.Target
+	}
+
 	overview := readFile(t, examplesOverview)
 	pages := []string{examplesOverview}
+	targets := map[string]string{examplesOverview: "getting-started/examples/_index.md"}
 	for _, name := range examplePackages(t) {
 		page := "examples/" + name + "/README.md"
 		pages = append(pages, page)
-		if !strings.Contains(overview, "[`"+name+"`](/"+page+")") {
-			t.Errorf("%s: no link to %s", examplesOverview, page)
+		targets[page] = "getting-started/examples/" + name + ".md"
+		if !strings.Contains(overview, "\n| [`"+name+"`](/"+page+") |") {
+			t.Errorf("%s: the table row of %s does not link to %s", examplesOverview, name, page)
 		}
 	}
 
 	for _, page := range pages {
 		t.Run(page, func(t *testing.T) {
-			if !strings.Contains(docsMap, "{source: "+page+", ") {
-				t.Errorf("site/docs-map.yaml mounts no page from %s", page)
+			if mounted[page] != targets[page] {
+				t.Errorf("site/docs-map.yaml mounts %s at %q, want %q", page, mounted[page], targets[page])
 			}
 			seen := checkExamplePage(t, page)
 			if page == examplesOverview {
@@ -107,16 +125,27 @@ func checkExamplePage(t *testing.T, page string) examplePage {
 	for i := 0; i < len(lines); i++ {
 		line := lines[i]
 		out = append(out, line)
+		// A fold that does not end where it should hides the text after it.
 		switch {
 		case strings.HasPrefix(line, "<details>"):
+			if folded {
+				t.Errorf("line %d: a fold starts in a fold", i+1)
+			}
 			folded = true
 		case line == "</details>":
 			folded = false
+		case folded && strings.HasPrefix(line, "## "):
+			t.Errorf("line %d: a fold holds a heading; end it with </details> before", i+1)
 		}
 		if list, ok := strings.CutPrefix(line, "It writes: "); ok {
 			for _, m := range backticked.FindAllStringSubmatch(list, -1) {
 				kinds = append(kinds, m[1])
 			}
+		}
+		// A page renders other fences too, and this test would not read their blocks.
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "~~~") || strings.HasPrefix(trimmed, "```") && trimmed != line {
+			t.Fatalf("line %d: write a fence as ``` at the start of the line", i+1)
 		}
 		if !strings.HasPrefix(line, "```") {
 			continue
@@ -141,8 +170,12 @@ func checkExamplePage(t *testing.T, page string) examplePage {
 		case mark == "" && lang == "bash":
 			commands := strings.ReplaceAll(body, "\\\n", " ")
 			for command := range strings.Lines(commands) {
-				args, ok := strings.CutPrefix(strings.TrimSpace(command), "kurel ")
+				command = strings.TrimSpace(command)
+				args, ok := strings.CutPrefix(command, "kurel ")
 				if !ok {
+					if command != "" && !strings.HasPrefix(command, "#") && !slices.Contains(setupCommands, command) {
+						t.Errorf("line %d: this test does not run %q", i+1, command)
+					}
 					continue
 				}
 				fields := strings.Fields(args)
@@ -204,6 +237,9 @@ func checkExamplePage(t *testing.T, page string) examplePage {
 	}
 	if kinds != nil {
 		t.Error("an `It writes: ` line has no output block after it")
+	}
+	if folded {
+		t.Error("a <details> has no </details>")
 	}
 	if renewed := strings.Join(out, "\n"); *updateExamples && renewed != text {
 		if err := os.WriteFile(page, []byte(renewed), 0o644); err != nil {
