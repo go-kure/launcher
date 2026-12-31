@@ -129,7 +129,7 @@ func TestOpenProfilePoints_Advice(t *testing.T) {
 		},
 		{
 			name:  "a suggested word that another class has is not offered",
-			text:  openHead + "  classes:\n    - {name: a, " + ingress + ", serves: [public], " + hosts + "}\n" + "    - name: b\n      " + strings.ReplaceAll(ingress, ", ", "\n      ") + "\n      " + hosts + "\n      #serves: [public]\n",
+			text:  openHead + "  classes:\n    - {name: a, " + ingress + ", serves: [public], " + hosts + "}\n" + "    - name: b\n      " + strings.ReplaceAll(ingress, ", ", "\n      ") + "\n      " + hosts + "\n      #serves: [public, internal]\n",
 			never: []string{"on line 14"},
 		},
 		{
