@@ -452,9 +452,15 @@ spec:
 
 ## Cluster profiles
 
-It builds on `dev` and `prod`. The other four have no PostgreSQL operator, and three of them have no
-`internal` way in. With your own database server and a public address, one replica builds on those four
-too. On `minimal`:
+It builds on `dev` and `prod`. It does not build on the others:
+
+- `getting-started`, `minimal`, `nginx-certmanager-vault`: no class serves `internal`, no storage class
+  serves `shared`, and there is no PostgreSQL operator.
+- `gateway-certmanager-aws`: no PostgreSQL operator, so it does not serve
+  `postgresql.cnpg.io/v1/Cluster`, and no storage class serves `shared`.
+
+With your own database server and a public address, one replica builds on those four too. On
+`minimal`:
 
 ```bash
 kurel build examples/notes --profile examples/cluster-profiles/minimal.yaml -n notes \
@@ -463,7 +469,7 @@ kurel build examples/notes --profile examples/cluster-profiles/minimal.yaml -n n
 ```
 
 The same settings work on `getting-started`, `nginx-certmanager-vault` and `gateway-certmanager-aws`.
-`exposure=public` picks the cluster's public way in: set it only if you want that. It gives no address
+`exposure=public` picks the cluster's public route: set it only if you want that. It gives no address
 of your own. On `minimal` the address is `notes.localtest.me`, served over HTTP only; `--set host=...`
 sets yours.
 For your own cluster, [write a platform file](/site/content/getting-started/write-a-platform-file.md).

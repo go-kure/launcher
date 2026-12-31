@@ -285,7 +285,7 @@ spec:
 ## Cluster profiles
 
 It builds on `dev`, `gateway-certmanager-aws` and `prod`. The application is internal unless you say
-otherwise, and `getting-started`, `minimal` and `nginx-certmanager-vault` have no internal way in. A
+otherwise, and `getting-started`, `minimal` and `nginx-certmanager-vault` have no `internal` address. A
 values file makes it public:
 
 ```yaml {file="examples/hello-web/examples/production.yaml"}

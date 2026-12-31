@@ -158,7 +158,7 @@ spec:
 
 ## Cluster profiles
 
-It builds on every shared profile: a `CronJob` asks the cluster for nothing. For your own cluster,
+It builds on every shared profile: a `CronJob` needs nothing special from the cluster. For your own cluster,
 [write a platform file](/site/content/getting-started/write-a-platform-file.md).
 
 ## Try a change

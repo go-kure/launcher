@@ -221,11 +221,14 @@ A change to these Secrets does not restart the workload named; restart it yourse
 
 Put each value in a file of its own, with no newline at the end, and make the Secret in the namespace of
 the application:
-`kubectl create secret generic mailer-smtp --from-file=username --from-file=password -n mailer`.
+
+```bash {run="never"}
+kubectl create secret generic mailer-smtp --from-file=username --from-file=password -n mailer
+```
 
 ## Cluster profiles
 
-It builds on every shared profile: a worker needs no way in. The profile decides only where the Secret
+It builds on every shared profile: a worker needs no route. The profile decides only where the Secret
 comes from. For your own cluster,
 [write a platform file](/site/content/getting-started/write-a-platform-file.md).
 
