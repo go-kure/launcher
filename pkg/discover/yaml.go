@@ -151,7 +151,8 @@ func wrap(indent, explanation string) []string {
 	var lines []string
 	start := indent + "##"
 	line := start
-	for _, word := range strings.Split(explanation, " ") {
+	// A run of spaces in a cluster's text makes no line of its own.
+	for _, word := range strings.Fields(explanation) {
 		if line != start && utf8.RuneCountInString(line)+1+utf8.RuneCountInString(word) > width {
 			lines, line = append(lines, line), start
 		}
@@ -347,11 +348,11 @@ func (w *writer) networkPolicies(spec *yaml.Node) {
 	if open {
 		lines := w.take("spec.networkPolicies")
 		if lines == nil {
-			lines = []string{"The cluster does not enforce NetworkPolicies. Never with the NetworkPolicy line of apis."}
+			lines = []string{"Switch on where the cluster does not enforce NetworkPolicies. Never with the NetworkPolicy line of apis."}
 		}
 		w.suggest(spec, specKeys, "networkPolicies", "unenforced", lines...)
 	}
-	const enforced = "The cluster enforces NetworkPolicies."
+	const enforced = "Switch on where the cluster enforces NetworkPolicies."
 	key, apis := entry(spec, "apis")
 	if apis == nil {
 		if open {

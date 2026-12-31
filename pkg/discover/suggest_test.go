@@ -80,6 +80,36 @@ func checkCommentForm(t *testing.T, text string) {
 	}
 }
 
+// A reason from a cluster with a long run of spaces leaves no explanation
+// without text.
+func TestSuggest_WrapKeepsText(t *testing.T) {
+	_, _, text := draft(t, discover.Cluster{Unread: []discover.Unread{
+		{Group: "apps", Resource: "deployments", Reason: "timeout" + strings.Repeat(" ", 200) + "retry"},
+	}})
+	for _, l := range draftLines(text) {
+		if strings.TrimSpace(l.text) == "##" {
+			t.Errorf("an explanation with no text in:\n%s", text)
+		}
+	}
+}
+
+// A host counts for the longest wildcard of a Gateway that holds it, at any
+// depth below it.
+func TestSuggest_PreferredCountsDeepHosts(t *testing.T) {
+	_, _, text := draft(t, discover.Cluster{Objects: objects(t, strings.Join([]string{
+		"apiVersion: gateway.networking.k8s.io/v1\nkind: Gateway\nmetadata: {name: deep, namespace: infra}\n" +
+			"spec: {gatewayClassName: x, listeners: [{name: a, port: 443, protocol: HTTPS, hostname: '*.a.example.org'}, " +
+			"{name: z, port: 443, protocol: HTTPS, hostname: '*.z.example.org'}]}",
+		"apiVersion: gateway.networking.k8s.io/v1\nkind: Gateway\nmetadata: {name: nested, namespace: infra}\n" +
+			"spec: {gatewayClassName: x, listeners: [{name: a, port: 443, protocol: HTTPS, hostname: '*.example.org'}, " +
+			"{name: z, port: 443, protocol: HTTPS, hostname: '*.z.example.org'}]}",
+		"apiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata: {name: a, namespace: shop}\n" +
+			"spec: {rules: [{host: x.deep.z.example.org}]}",
+	}, "\n---\n"))})
+	holds(t, "deep", block(t, text, "deep"), "#preferred: '*.z.example.org'")
+	holds(t, "nested", block(t, text, "nested"), "#preferred: '*.z.example.org'")
+}
+
 // switchOn removes the "#" of the lines at the given indexes.
 func switchOn(lines []draftLine, on map[int]bool) string {
 	var out strings.Builder
@@ -349,7 +379,8 @@ func TestSuggest_ShortNotes(t *testing.T) {
 	lacks(t, "the draft", text, "spec.policy", "spec.apis", "spec.networkPolicies")
 	holds(t, "the draft", text,
 		"## Host access is off; this line allows the host network. The other switches: allowPrivileged, allowHostPID, allowHostIPC, allowHostPathVolumes.\n  #policy:",
-		"## The cluster does not enforce NetworkPolicies: switch this on. It does: switch on the line at the end of apis. One of the two.\n  #networkPolicies:")
+		"## Switch on where the cluster does not enforce NetworkPolicies. Where it does, switch on the line at the end of apis instead. One of the two.\n  #networkPolicies:",
+		"## Switch on where the cluster enforces NetworkPolicies.\n  #apis:")
 }
 
 func TestSuggest_IssuerServes(t *testing.T) {

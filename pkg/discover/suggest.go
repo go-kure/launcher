@@ -109,6 +109,18 @@ func (h hostsUnder) most(names []string) string {
 	return slices.MaxFunc(names, func(a, b string) int { return cmp.Compare(len(h[a]), len(h[b])) })
 }
 
+// closest is the longest of wildcards that holds host, at any depth below it, or
+// "".
+func closest(wildcards []string, host string) (best string) {
+	for _, name := range wildcards {
+		class := oam.ClusterClass{Hostnames: []string{name}}
+		if holds, _ := class.AcceptsHost(host); holds && len(name) > len(best) {
+			best = name
+		}
+	}
+	return best
+}
+
 // ingressHosts suggests the hostnames of each IngressClass class from the hosts
 // of the Ingresses that use it, and from every Ingress which wildcard of a
 // Gateway with several is preferred.
@@ -125,7 +137,7 @@ func (d *Draft) ingressHosts(ingresses []object) error {
 		}
 	}
 	under := map[int]hostsUnder{} // of the Ingresses of a class
-	all := hostsUnder{}
+	all := map[string]bool{}      // the hosts of every Ingress, in lower case
 	for _, o := range ingresses {
 		ing, err := decode[networkingv1.Ingress](o)
 		if err != nil {
@@ -140,10 +152,8 @@ func (d *Draft) ingressHosts(ingresses []object) error {
 			if rule.Host == "" {
 				continue
 			}
+			all[strings.ToLower(rule.Host)] = true
 			wildcard := parentWildcard(rule.Host)
-			if wildcard != "" {
-				all.add(wildcard, rule.Host)
-			}
 			if !ok {
 				continue
 			}
@@ -162,7 +172,13 @@ func (d *Draft) ingressHosts(ingresses []object) error {
 		}
 		wildcards := slices.DeleteFunc(slices.Clone(c.Hostnames), func(name string) bool { return !strings.HasPrefix(name, "*.") })
 		if len(wildcards) > 1 {
-			d.propose(c).preferred = all.most(wildcards)
+			held := hostsUnder{}
+			for host := range all {
+				if wildcard := closest(wildcards, host); wildcard != "" {
+					held.add(wildcard, host)
+				}
+			}
+			d.propose(c).preferred = held.most(wildcards)
 		}
 	}
 	for _, i := range slices.Sorted(maps.Keys(under)) {

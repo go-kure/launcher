@@ -85,13 +85,13 @@ spec:
   ## Host access is off; this line allows the host network. The other switches: allowPrivileged,
   ## allowHostPID, allowHostIPC, allowHostPathVolumes.
   #policy: {allowHostNetwork: true}
-  ## The cluster does not enforce NetworkPolicies: switch this on. It does: switch on the line at
-  ## the end of apis. One of the two.
+  ## Switch on where the cluster does not enforce NetworkPolicies. Where it does, switch on the line
+  ## at the end of apis instead. One of the two.
   #networkPolicies: unenforced
   ## guess: found, check: an installed API does not show that a controller acts on it
   apis:
     - gateway.networking.k8s.io/v1beta1/HTTPRoute
     - monitoring.coreos.com/v1/PodMonitor
     - monitoring.coreos.com/v1/ServiceMonitor
-    ## The cluster enforces NetworkPolicies.
+    ## Switch on where the cluster enforces NetworkPolicies.
     #- networking.k8s.io/v1/NetworkPolicy
