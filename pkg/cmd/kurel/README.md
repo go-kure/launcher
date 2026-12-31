@@ -252,8 +252,8 @@ example prod: failed
 Error: 1 of 2 examples failed
 ```
 
-A refusal that says neither where it is nor how to repair it stays on the one line, as
-`example prod: failed: <why>`.
+A refusal that says neither where it is nor how to repair it follows on the same line, as
+`example prod: failed: <why>`, with any line breaks of its own.
 
 A package with no examples is loaded and nothing is built; the command says so, and exits with 0 unless
 the check below finds an error or the package does not compile. With

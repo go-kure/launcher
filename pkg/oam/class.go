@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/internal/classrepair"
 )
 
 // This file resolves class aliases against the classes of a Cluster Profile
@@ -378,8 +379,11 @@ func resolveNamedClass(classes []ClusterClass, kinds []string, key string, writt
 		return c, ClassDefaulted, nil
 	}
 	if list == "" {
-		return ClusterClass{}, "", NewMissingClassError(kinds, "", propertyErrorf(PropertyErrorRequired, path,
-			"the Cluster Profile lists no %s class: list the cluster's %ss under spec.classes", kindNames(kinds), kindNames(kinds)))
+		told := fmt.Sprintf(": list the cluster's %ss under spec.classes", kindNames(kinds))
+		missing := NewMissingClassError(kinds, "", propertyErrorf(PropertyErrorRequired, path,
+			"the Cluster Profile lists no %s class%s", kindNames(kinds), told))
+		// The help goes around the class error, whose Err stays the refusal itself.
+		return ClusterClass{}, "", errors.WithHelp(missing, errors.Help{Inline: told, Repair: classrepair.AddDefault(kindNames(kinds)) + "."})
 	}
 	return ClusterClass{}, "", NewMissingClassError(kinds, "", propertyErrorf(PropertyErrorRequired, path,
 		"the Cluster Profile has no default %s class: mark one `default: true`, or write `%s` (%s)", kindNames(kinds), key, list))

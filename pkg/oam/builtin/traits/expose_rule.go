@@ -530,6 +530,11 @@ func exposeIssuer(class oam.ClusterClass, hosts []string, component string, lctx
 				"host %q is in no zone of the ClusterIssuer %q%s", host, issuer.Name, zones))
 			repair := fmt.Sprintf("use a host below. Where the package makes the host with platform.domain, add hostnames to the %s %q in the cluster profile.",
 				classKindName(class), class.Name)
+			// Beside a wildcard of the class, platform.domain takes a new one
+			// only where `preferred` names it.
+			if slices.ContainsFunc(class.Hostnames, func(h string) bool { return strings.HasPrefix(h, "*.") }) {
+				repair = strings.TrimSuffix(repair, ".") + ", and name the new wildcard in its `preferred`."
+			}
 			usable := usableHosts(class.Hostnames, issuer.Zones)
 			if len(usable) == 0 {
 				repair = noUsableHost(class, issuer)
