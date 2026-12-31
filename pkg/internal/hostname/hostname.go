@@ -17,19 +17,20 @@ import (
 // Hostname are a DNS-1123 subdomain, or one behind "*." where wildcard says so;
 // a Gateway API PreciseHostname takes no wildcard. ip says that the field takes
 // a dotted IPv4 address, which only a TLS host does: it is a subdomain by form,
-// as an IPv6 address is not.
+// as an IPv6 address is not. No refusal prints host or a spelling of it, as
+// CheckCertificate prints no entry: the caller names the field and the entry.
 func Check(host string, wildcard, ip bool) error {
 	if !ip && len(validation.IsValidIPForLegacyField(nil, host, false, nil)) == 0 {
-		return errors.Errorf("host %q is an IP address, and this takes a host name", host)
+		return errors.New("an IP address, and this takes a host name")
 	}
 	faults := problems(host, wildcard)
 	if len(faults) == 0 {
 		return nil
 	}
 	if lower := strings.ToLower(host); lower != host && len(problems(lower, wildcard)) == 0 {
-		return errors.Errorf("host %q has upper case, which Kubernetes refuses: write %q", host, lower)
+		return errors.New("upper case, which Kubernetes refuses: write the host name in lower case")
 	}
-	return errors.Errorf("host %q is not a name Kubernetes takes: %s", host, strings.Join(faults, "; "))
+	return errors.Errorf("not a host name Kubernetes takes: %s", strings.Join(faults, "; "))
 }
 
 // problems is what the apiserver says is wrong with host, chosen as it chooses

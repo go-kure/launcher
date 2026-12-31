@@ -1,7 +1,6 @@
 package traits_test
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 
@@ -47,22 +46,18 @@ var hostPlaces = []struct {
 }
 
 func TestRouteHostNameKubernetesRefuses(t *testing.T) {
-	refused := func(host string) string {
-		return fmt.Sprintf("host %q is not a name Kubernetes takes", host)
-	}
-	upper := `host "Hello.Example.com" has upper case, which Kubernetes refuses: write "hello.example.com"`
 	for _, place := range hostPlaces {
 		cases := map[string]string{
 			"hello.example.com":     "",
-			"Hello.Example.com":     upper,
-			"he_llo.example.com":    refused("he_llo.example.com"),
-			"a..example.com":        refused("a..example.com"),
-			"https://x.example.com": refused("https://x.example.com"),
-			"-x.example.com":        refused("-x.example.com"),
-			"x.example.com.":        refused("x.example.com."),
-			"*.*.example.com":       refused("*.*.example.com"),
-			"*.example.com":         refused("*.example.com"),
-			"10.0.0.1":              `host "10.0.0.1" is an IP address`,
+			"Hello.Example.com":     upperRule,
+			"he_llo.example.com":    nameRule,
+			"a..example.com":        nameRule,
+			"https://x.example.com": nameRule,
+			"-x.example.com":        nameRule,
+			"x.example.com.":        nameRule,
+			"*.*.example.com":       nameRule,
+			"*.example.com":         nameRule,
+			"10.0.0.1":              ipRule,
 		}
 		if place.wildcard {
 			cases["*.example.com"] = ""

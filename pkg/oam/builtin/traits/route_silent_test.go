@@ -123,10 +123,8 @@ func TestServerAliasOutsideClassHostnamesIsRefused(t *testing.T) {
 		return `host "` + host + `" is not one the class "nginx" accepts (hostnames: *.example.com); ` +
 			`written in annotation ` + aliasKey
 	}
-	pattern := func(name string) string {
-		return `server name "` + name + `" of annotation ` + aliasKey + ` is a pattern, which cannot be compared ` +
-			`with the host names of the class "nginx" (hostnames: *.example.com)`
-	}
+	const pattern = `server name 1 (counted from 1) of annotation ` + aliasKey + ` is a pattern, which cannot be compared ` +
+		`with the host names of the class "nginx" (hostnames: *.example.com)`
 	for _, traitType := range []string{"ingress", "expose"} {
 		for _, tc := range []struct {
 			alias string
@@ -135,10 +133,10 @@ func TestServerAliasOutsideClassHostnamesIsRefused(t *testing.T) {
 		}{
 			{"api.example.com, web.other.org", []string{"*.example.com"}, outside("web.other.org")},
 			{"*.other.net", []string{"*.example.com"}, outside("*.other.net")},
-			{`~^www\d+\.example\.com$`, []string{"*.example.com"}, pattern(`~^www\\d+\\.example\\.com$`)},
+			{`~^www\d+\.example\.com$`, []string{"*.example.com"}, pattern},
 			// It ends as a host of the class does, and matches any host.
-			{"~.*.example.com", []string{"*.example.com"}, pattern("~.*.example.com")},
-			{"www.example.*", []string{"*.example.com"}, pattern("www.example.*")},
+			{"~.*.example.com", []string{"*.example.com"}, pattern},
+			{"www.example.*", []string{"*.example.com"}, pattern},
 			{" api.example.com ,, *.example.com,", []string{"*.example.com"}, ""},
 			{"~.*", []string{"*"}, ""},
 			{"web.other.org", nil, ""},

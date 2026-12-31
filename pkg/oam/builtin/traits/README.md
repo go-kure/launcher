@@ -128,9 +128,10 @@ A host name is held to what Kubernetes takes (go-kure/launcher#2131), on `expose
 lower-case DNS-1123 subdomain, or one behind `*.`; `requestRedirect.hostname` and
 `urlRewrite.hostname` take no `*.`. A dotted IPv4 address passes in `tls[].hosts` and
 `managedTLS.hosts`, where Kubernetes takes it, and is refused everywhere else; an IPv6 address is no
-name and is refused everywhere. The refusal names the host and what is wrong with it, and for upper
-case the lower-case name. **Pre-GA tightening:** such a name used to be written as it was. The
-platform file holds a class's `hostnames` and `zones` to the same rule when it is read.
+name and is refused everywhere. The refusal names the field, the entry (a list is counted from 0)
+and what is wrong, and does not print the name, as for certificate names. **Pre-GA tightening:**
+such a name used to be written as it was. The platform file holds a class's `hostnames` and `zones`
+to the same rule when it is read.
 
 `expose` with neither `hostnames` nor `rules` is refused as `expose needs "hostnames" or "rules"`.
 
@@ -521,7 +522,9 @@ restricts host names where it states `hostnames` and `"*"` is not one of them.
   authored `nginx.ingress.kubernetes.io/server-alias` annotation is held to its `hostnames` like
   any other host, on `expose` and on the `ingress` trait; `.example.com` counts as `example.com`
   and `*.example.com`. A pattern (`~…` or `name.*`) is refused there, because it cannot be
-  compared with them.
+  compared with them. A refusal prints a name of the annotation only where it has the form of a
+  host name, a leading `.` allowed; else it says which of the comma-separated names it is,
+  counted from 1.
 - **A second issuer.** Where a ClusterIssuer class signs for `expose`, an authored
   `cert-manager.io/issuer`, `cert-manager.io/issuer-kind` or `cert-manager.io/issuer-group` is
   refused: cert-manager issues no certificate for an Ingress that has one of them beside

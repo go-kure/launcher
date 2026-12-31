@@ -197,8 +197,8 @@ func validateClusterClasses(classes []ClusterClass) error {
 		}
 		for j, zone := range c.Zones {
 			field := fmt.Sprintf("zones[%d]", j)
-			if below, ok := strings.CutPrefix(zone, "*."); ok {
-				return refuse(field, "%q: a zone holds every name below it: write %q", zone, below)
+			if strings.HasPrefix(zone, "*.") {
+				return refuse(field, "a zone holds every name below it: write it without the leading \"*.\"")
 			}
 			if err := hostname.Check(zone, false, false); err != nil {
 				return refuse(field, "%v", err)
@@ -371,7 +371,7 @@ func validateTrafficSources(path string, sources []ClusterTrafficSource, entitie
 			}
 			value := s.PodSelector.MatchLabels[key]
 			if faults := validation.IsValidLabelValue(value); len(faults) > 0 {
-				return refuse("podSelector.matchLabels", "%q, the value of %q, is not a label value Kubernetes takes: %s", value, key, strings.Join(faults, "; "))
+				return refuse("podSelector.matchLabels", "the value of %q is not a label value Kubernetes takes: %s", key, strings.Join(faults, "; "))
 			}
 		}
 	}

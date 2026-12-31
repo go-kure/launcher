@@ -212,15 +212,18 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 		return refuseExpose(component, "hostnames", `expose needs "hostnames" or "rules"`)
 	}
 	// The name is read before the class: a class can accept what is no name.
-	for _, written := range []struct {
-		field string
-		hosts []string
-	}{{"rules", ruleHosts(props)}, {"hostnames", hostnameList(props)}} {
-		for _, host := range written.hosts {
-			if err := hostname.Check(host, true, false); err != nil {
-				_, refusal := refuseExpose(component, written.field, err.Error())
-				return oam.LoweringResult{}, refusal
-			}
+	// The entries are counted in the lists as written.
+	writtenRules, _ := props["rules"].([]any)
+	for i, raw := range writtenRules {
+		rule, _ := raw.(map[string]any)
+		if err := checkExposeHost(component, "rules", fmt.Sprintf("rules[%d].host", i), rule["host"]); err != nil {
+			return oam.LoweringResult{}, err
+		}
+	}
+	writtenNames, _ := props["hostnames"].([]any)
+	for i, raw := range writtenNames {
+		if err := checkExposeHost(component, "hostnames", fmt.Sprintf("hostnames[%d]", i), raw); err != nil {
+			return oam.LoweringResult{}, err
 		}
 	}
 	err := checkClassHosts(class, hosts, component)
@@ -479,6 +482,21 @@ func issuerAlias(class oam.ClusterClass, lctx oam.LoweringContext) string {
 		alias = class.Serves[0]
 	}
 	return alias
+}
+
+// checkExposeHost holds one written host to the form of a name. field is the
+// property the refusal names and at the entry of it. A value that is no string,
+// or "", is not judged here.
+func checkExposeHost(component, field, at string, value any) error {
+	host, ok := value.(string)
+	if !ok || host == "" {
+		return nil
+	}
+	if err := hostname.Check(host, true, false); err != nil {
+		_, refusal := refuseExpose(component, field, at+": "+err.Error())
+		return refusal
+	}
+	return nil
 }
 
 // exposeIssuer resolves the ClusterIssuer of an Ingress on class, under
