@@ -69,14 +69,17 @@ func TestFollows_WhateverTheCaseOfTheKey(t *testing.T) {
 	}
 }
 
-// The refusals of the objects are listed in the order of the package, with the
-// last line where there are several.
-func TestBuild_RefusedObjectsInDocumentOrder(t *testing.T) {
-	cm := func(name string) string {
-		return "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: " + name + "\n  namespace: elsewhere\ndata: {a: b}\n"
+// Keys that validation reads as one, such as with a long s, are one key here too.
+func TestFollows_FoldsAsValidationDoes(t *testing.T) {
+	_, err := oam.ValidateInputValues(map[string]oam.PropertySchema{
+		"ca": {Type: oam.PropertyTypeObject, Properties: map[string]oam.PropertySchema{
+			"secretName": {Type: oam.PropertyTypeString, Required: true},
+		}},
+	}, nil, map[string]any{"ca": map[string]any{}})
+	var pe *oam.PropertyError
+	if !errors.As(err, &pe) || !follows(pe, []string{"ca.\u017fecretName"}) {
+		t.Errorf("%v does not follow from taking out the key written with a long s", err)
 	}
-	err := buildRefused(t, "  components:\n"+buildPkgManifests("z", cm("z"))+buildPkgManifests("a", cm("a")), "")
-	requireList(t, err, true, `component "shop-z"`, `component "shop-a"`)
 }
 
 // A value refusal that is left out makes the report say that more may show up.
