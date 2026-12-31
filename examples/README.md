@@ -17,9 +17,9 @@ a cluster offers. `kurel build` puts the two together and writes the Kubernetes 
 | [`custom-model`](/examples/custom-model/README.md) | a component type written in YAML | yes | yes | yes | yes | yes | yes |
 | [`custom-component`](/examples/custom-component/README.md) | a component type for your own custom resource | [no](/examples/custom-component/README.md#cluster-profiles) | [no](/examples/custom-component/README.md#cluster-profiles) | [no](/examples/custom-component/README.md#cluster-profiles) | [no](/examples/custom-component/README.md#cluster-profiles) | [no](/examples/custom-component/README.md#cluster-profiles) | [no](/examples/custom-component/README.md#cluster-profiles) |
 
-`yes`: it builds as it is. `with values`: it builds with a values file. `no`: it does not build. The
-package's page names the file or the reason. The table is about each package's default values, its
-production values where it has them, and the values file a `with values` cell leads to.
+`yes`: it builds with its default values. `with values`: the default values do not build, and the
+values file named on the package's page does. `no`: neither the default values nor, where the package
+has them, its production values build; the page says why. A `yes` says nothing about production values.
 
 New here? Read [`hello-web`](/examples/hello-web/README.md) first, then
 [`notes`](/examples/notes/README.md).

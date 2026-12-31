@@ -284,7 +284,9 @@ spec:
 
 The package is the same on every cluster. The profile decides, by the class it has for `exposure`.
 
-- The class is an `IngressClass` and the cluster has an issuer: the `Ingress` asks the issuer, as above.
+- The class is an `IngressClass` and the cluster has an issuer: the `Ingress` asks the issuer that
+  serves your `exposure`, as above. Where no issuer serves it, or the issuer does not cover the host
+  name, the build fails and says so.
 - The class is a `Gateway`: the `Gateway` holds the certificate. The package writes an `HTTPRoute` and
   asks for no certificate.
 - The class is an `IngressClass` and the cluster has no issuer, as on `minimal`: the `Ingress` serves
@@ -342,8 +344,8 @@ It builds on `minimal`, `getting-started`, `nginx-certmanager-vault`, `gateway-c
 certificate. Your own certificate needs an `IngressClass` for the exposure you ask: `prod` has none, and
 `gateway-certmanager-aws` has one for `internal` only.
 
-`nginx-certmanager-vault` and `gateway-certmanager-aws` give no domain for `public`, so the host there is
-`portal.localtest.me`: set `host` to a name of yours.
+`minimal`, `nginx-certmanager-vault` and `gateway-certmanager-aws` give no domain for `public`, so the
+host there is `portal.localtest.me`: set `host` to a name of yours.
 
 `dev` has no `public` address, so ask for `internal` there:
 
