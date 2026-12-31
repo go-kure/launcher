@@ -217,8 +217,9 @@ func TestBuild_TwentyRefusedComponents(t *testing.T) {
 // One mistake is the error it is alone, not a list.
 func TestBuild_OneMistakeStaysOneError(t *testing.T) {
 	for name, spec := range map[string]string{
-		"a property":      buildWeb("a", "        unknownThing: true\n") + buildWeb("b", ""),
-		"a build refusal": buildWeb("a", withTraits(host("a.other.net"))) + buildWeb("b", ""),
+		"a property":                            buildWeb("a", "        unknownThing: true\n") + buildWeb("b", ""),
+		"a required property of the wrong type": buildWeb("a", withTraits(refusingTrait("pvc@v1", "name: data", "size: [1]", "mountPath: /data"))),
+		"a build refusal":                       buildWeb("a", withTraits(host("a.other.net"))) + buildWeb("b", ""),
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := buildRefused(t, "  components:\n"+spec, "")
