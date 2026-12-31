@@ -16,6 +16,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/internal/classrepair"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 )
@@ -286,7 +287,7 @@ func readSecret(trait *oam.Trait, application, namespace string, props map[strin
 				_, _, err := refuse("%s is set (by the trait, or by a package's values), but the Cluster Profile has no secret store (no class of type %s), so nothing reads it: leave it out, or add a store to the profile", property, secretStoreType)
 				return source, nil, oam.NewMissingClassError([]string{secretStoreType}, "", errors.WithHelp(err, errors.Help{
 					Inline: ": leave it out, or add a store to the profile",
-					Repair: "leave " + property + " out, or add a ClusterSecretStore class to the cluster profile.",
+					Repair: "leave " + property + " out, or " + classrepair.AddDefault("ClusterSecretStore") + ".",
 				}))
 			}
 		}
