@@ -1,6 +1,21 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.32] - 2026-12-31
+
+### Document Format
+
+- **Breaking:** Read a ComponentDefinition of a kind with no spec for pod specs and marked fields
+- Leave a reserved name in any case unread in a kind with no spec
+
+### Fixed
+
+- A refused host name is not printed, as for certificate names
+- Name the path and line of a !!binary value that is not base64
+- Publish extract.key of the external-secret trait as required
+- A refused redirectTo value is not printed, and only a decoded !!binary value is judged
+- Give a !!binary value its place on the second decode too
+
 ## [0.2.0-beta.31] - 2026-12-30
 
 ### Added
