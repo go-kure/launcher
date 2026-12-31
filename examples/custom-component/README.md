@@ -6,6 +6,8 @@ from it when your application is one object of a kind kurel does not know.
 
 ## Build it
 
+Run it from the top of a checkout of launcher: see [Build one](/examples/README.md#build-one).
+
 ```bash
 kurel build examples/custom-component \
   --profile examples/custom-component/examples/cluster-profile.yaml -n analytics

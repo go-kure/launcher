@@ -7,12 +7,12 @@ a cluster offers. `kurel build` puts the two together and writes the Kubernetes 
 
 | Package | What it shows | Builds on | Builds on, when you add | Does not build on |
 |---|---|---|---|---|
-| [`hello-web`](/examples/hello-web/README.md) | a small web service with a configuration file and one route | `dev`, `gateway-certmanager-aws`, `prod` | `--values examples/hello-web/examples/production.yaml` on `getting-started`, `minimal`, `nginx-certmanager-vault` | none |
-| [`notes`](/examples/notes/README.md) | a web service with PostgreSQL, a volume, secrets and monitoring | `dev`, `prod` | nothing | `getting-started`, `minimal`, `nginx-certmanager-vault`: no class serves `internal`, no storage class serves `shared`, and there is no PostgreSQL operator. `gateway-certmanager-aws`: no PostgreSQL operator, so it does not serve `postgresql.cnpg.io/v1/Cluster`, and no storage class serves `shared` |
-| [`custom-trait`](/examples/custom-trait/README.md) | a trait type written in YAML | all six | nothing | none |
-| [`redis-trait`](/examples/redis-trait/README.md) | a trait that adds a Redis container to a web service | all six | nothing | none |
-| [`custom-model`](/examples/custom-model/README.md) | a component type written in YAML | all six | nothing | none |
-| [`custom-component`](/examples/custom-component/README.md) | a component type for your own custom resource | none of these: use its own profile | nothing | all six: none offers the `BatchJob` API |
+| [`hello-web`](/examples/hello-web/README.md) | a small web service with a configuration file and one route | `dev`, `gateway-certmanager-aws`, `prod` | `--values examples/hello-web/examples/production.yaml` on `getting-started`, `minimal`, `nginx-certmanager-vault` | — |
+| [`notes`](/examples/notes/README.md) | a web service with PostgreSQL, a volume, secrets and monitoring | `dev`, `prod` | — | `getting-started`, `minimal`, `nginx-certmanager-vault`: no class serves `internal`, no storage class serves `shared`, and there is no PostgreSQL operator. `gateway-certmanager-aws`: no PostgreSQL operator, so it does not serve `postgresql.cnpg.io/v1/Cluster`, and no storage class serves `shared` |
+| [`custom-trait`](/examples/custom-trait/README.md) | a trait type written in YAML | all six | — | — |
+| [`redis-trait`](/examples/redis-trait/README.md) | a trait that adds a Redis container to a web service | all six | — | — |
+| [`custom-model`](/examples/custom-model/README.md) | a component type written in YAML | all six | — | — |
+| [`custom-component`](/examples/custom-component/README.md) | a component type for your own custom resource | none of these: use its own profile | — | all six: none offers the `BatchJob` API |
 
 The table is about each package's default values and, where it has one, its production values.
 
@@ -59,7 +59,7 @@ cluster, and `production`, on a copy of the `prod` profile. They follow the
 
 A profile lists the cluster's *classes*: things it offers under a name, such as a kind of storage or a
 way in from outside. A class *serves* a word such as `public` or `internal`, and a package asks by that
-word. These profiles are made up, to show different clusters.
+word. The guides call this file a platform file. These profiles are made up, to show different clusters.
 
 | Profile | Way in from outside | Certificates | Secrets | Storage and database |
 |---|---|---|---|---|
