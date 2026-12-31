@@ -66,12 +66,6 @@ func TestBuild_SaysThatMoreMayShow(t *testing.T) {
 			[]string{"properties.replicas"},
 			false,
 		},
-		// The trait cannot be read without its size, so the rest of it is unchecked.
-		"a required property of the wrong type": {
-			buildWeb("a", withTraits(refusingTrait("pvc@v1", "name: data", "size: [1]", "mountPath: /data"))),
-			[]string{"properties.size"},
-			true,
-		},
 		"one trait, the rest in order": {
 			buildWeb("a", withTraits(host("a.other.net"))) + buildWeb("b", ""),
 			[]string{"a.other.net"},
