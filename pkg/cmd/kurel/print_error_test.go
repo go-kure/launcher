@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
 )
 
 // printed runs kurel with args and returns what a person sees on stderr when the
@@ -327,6 +328,82 @@ func TestPrintedRefusals_Keeps(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A repair works when the reader does what it says.
+func TestPrintedRepairs_Work(t *testing.T) {
+	hosted := zonedProfile("      hostnames: [\"*.a.example.com\", app.b.example.com]\n")
+	wider := zonedProfile("      hostnames: [\"*.a.example.com\", app.b.example.com, \"*.c.example.com\"]\n")
+	wider = strings.Replace(wider, "zones: [a.example.com, b.example.com]", "zones: [a.example.com, b.example.com, c.example.com]", 1)
+	dir := writeFiles(t, map[string]string{
+		"hosted.yaml":               hosted,
+		"wider.yaml":                wider,
+		"blocked/package.yaml/keep": "",
+		"blocked/site.yaml":         "{}\n",
+	})
+	build := func(profile string, set ...string) []string {
+		args := []string{"build", helloWeb, "--profile", filepath.Join(dir, profile)}
+		for _, s := range set {
+			args = append(args, "--set", s)
+		}
+		return args
+	}
+
+	for name, tc := range map[string]struct {
+		refused  []string
+		repair   string
+		repaired []string
+	}{
+		"a wildcard host in no zone": {
+			refused:  build("hosted.yaml", "host=*.c.example.com"),
+			repair:   `add this one to the hostnames of the IngressClass "nginx" and "c.example.com" to the zones of the ClusterIssuer "letsencrypt"`,
+			repaired: build("wider.yaml", "host=*.c.example.com"),
+		},
+		"a key below a number": {
+			refused:  build("hosted.yaml", "host=app.b.example.com", "replicas.extra=2"),
+			repair:   "leave out --set replicas.extra, as replicas takes no key below it, and give replicas with --set replicas=VALUE, or in a file given with --values.",
+			repaired: build("hosted.yaml", "host=app.b.example.com", "replicas=2"),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := printed(t, tc.refused...); !strings.Contains(got, "repair: "+tc.repair) && !strings.Contains(got, ", or "+tc.repair) {
+				t.Errorf("stderr lacks the repair %q:\n%s", tc.repair, got)
+			}
+			if _, stderr, err := run(t, tc.repaired...); err != nil {
+				t.Errorf("the repaired build fails: %v\n%s", err, stderr)
+			}
+		})
+	}
+
+	// A directory of that name is no Package document.
+	got := printed(t, "build", filepath.Join(dir, "blocked", "site.yaml"))
+	if want := "repair: give the directory that holds the Package document, not a file."; !strings.Contains(got, want) {
+		t.Errorf("stderr lacks %q:\n%s", want, got)
+	}
+}
+
+// Where no declared key may be written, no list of them is printed.
+func TestRefusal_NoWritableKey(t *testing.T) {
+	shape := map[string]oam.PropertySchema{"o": {
+		Type:       oam.PropertyTypeObject,
+		Properties: map[string]oam.PropertySchema{"locked": {Type: oam.PropertyTypeString, PlatformReserved: true}},
+	}}
+	given := map[string]any{"o": map[string]any{"extra": "x"}}
+	_, err := oam.ValidateInputValues(shape, nil, given)
+	var property *oam.PropertyError
+	if !errors.As(err, &property) {
+		t.Fatalf("no property refusal: %v", err)
+	}
+	got := refusal{message: property.Error()}
+	got.repairProperty(property)
+	if strings.Contains(got.message, "locked") || len(got.items) != 0 || got.repair != "remove it." {
+		t.Errorf("refusal = %+v", got)
+	}
+	// The repair works.
+	delete(given["o"].(map[string]any), "extra")
+	if _, err := oam.ValidateInputValues(shape, nil, given); err != nil {
+		t.Errorf("without the field: %v", err)
 	}
 }
 

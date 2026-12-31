@@ -148,7 +148,7 @@ func loadPackage(ctx context.Context, command, dir string) (*libkurel.Package, e
 	if !info.IsDir() {
 		// A directory is named only where it is seen to hold a package.
 		repair := "give the directory that holds the Package document, not a file."
-		if _, statErr := os.Stat(filepath.Join(filepath.Dir(dir), "package.yaml")); statErr == nil {
+		if found, statErr := os.Stat(filepath.Join(filepath.Dir(dir), "package.yaml")); statErr == nil && found.Mode().IsRegular() {
 			repair = "give the directory that holds the package: " + shellWord(filepath.Dir(dir))
 		}
 		return nil, errors.WithHelp(errors.Errorf("%q is a file: %s takes a package directory\n%s", dir, command, oldPackageHint),

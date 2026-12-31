@@ -187,13 +187,17 @@ func (r *refusal) repairProperty(property *oam.PropertyError) {
 	switch property.Kind {
 	case oam.PropertyErrorUnsupportedField:
 		inline, keys := property.Allowed()
-		if len(keys) == 0 {
+		if inline == "" {
 			return
 		}
 		r.message = strings.Replace(r.message, inline, "", 1)
-		r.label, r.items = "allowed", slices.Clone(keys)
+		repair := "remove it" + at + "."
+		if len(keys) > 0 {
+			r.label, r.items = "allowed", slices.Clone(keys)
+			repair = "remove it" + at + ", or use an allowed name."
+		}
 		if r.repair == "" {
-			r.repair = "remove it" + at + ", or use an allowed name."
+			r.repair = repair
 		}
 	case oam.PropertyErrorType, oam.PropertyErrorEnum, oam.PropertyErrorRange:
 		if r.repair == "" && at != "" {
