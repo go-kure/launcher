@@ -13,8 +13,6 @@ spec:
       default: true
       serves:
         - public
-    # `internal` is an IngressClass: an authored `ingress` trait takes a class,
-    # and one alias is served once over IngressClasses and Gateways.
     - name: nginx-internal
       type: networking.k8s.io/v1/IngressClass
       controller: ingress-nginx

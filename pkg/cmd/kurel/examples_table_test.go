@@ -22,6 +22,12 @@ const (
 
 var backticked = regexp.MustCompile("`([^`]+)`")
 
+// A cell may say "all six" for every shared profile; the word is their number.
+var (
+	allProfiles = regexp.MustCompile(`^all ([a-z]+)\b`)
+	numberWords = []string{"no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}
+)
+
 type exampleRow struct {
 	name                        string
 	plain, withValues, notBuilt []string
@@ -63,6 +69,12 @@ func exampleTable(t *testing.T, profiles []string) []exampleRow {
 	// In the two last cells a word in backticks that is no profile is part of a
 	// reason.
 	named := func(cell string) []string {
+		if m := allProfiles.FindStringSubmatch(strings.TrimSpace(cell)); m != nil {
+			if slices.Index(numberWords, m[1]) != len(profiles) {
+				t.Fatalf("a cell says %q, there are %d profiles", m[0], len(profiles))
+			}
+			return slices.Clone(profiles)
+		}
 		var out []string
 		for _, m := range backticked.FindAllStringSubmatch(cell, -1) {
 			if slices.Contains(profiles, m[1]) {
