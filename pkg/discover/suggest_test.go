@@ -398,6 +398,10 @@ func TestSuggest_IngressHostnames(t *testing.T) {
 			t.Errorf("class %s states what is only suggested: %#v", c.Name, c)
 		}
 	}
+	// Switched on, the list also limits the hosts a build takes.
+	for _, name := range []string{"main", "second", "unused"} {
+		holds(t, name, block(t, text, name), "Switched on, a build refuses a host that lies under none of them.")
+	}
 	holds(t, "main", block(t, text, "main"),
 		"#hostnames: ['*.apps.example.com', '*.int.example.com']\n#preferred: '*.apps.example.com'",
 		"#trafficFrom: [{namespace: ingress-nginx}]", "\ncontroller: ingress-nginx")

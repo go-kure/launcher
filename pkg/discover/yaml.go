@@ -234,20 +234,24 @@ func (w *writer) classes(spec *yaml.Node) {
 		}
 		isIngressClass := c.Type == ingressClassType
 		if isIngressClass && c.Hostnames == nil {
+			// hosts suggests the list, which also limits what a build takes.
+			hosts := func(names []string, lines ...string) {
+				suggest("hostnames", names, append(lines, "Switched on, a build refuses a host that lies under none of them.")...)
+			}
 			switch {
 			case p.hostnames != nil:
-				suggest("hostnames", p.hostnames, note("hostnames")...)
+				hosts(p.hostnames, note("hostnames")...)
 				if p.preferred != "" && c.Preferred == "" {
 					w.suggest(item, classKeys, "preferred", p.preferred)
 				}
 			case w.d.noIngresses:
-				suggest("hostnames", []string{exampleWildcard},
+				hosts([]string{exampleWildcard},
 					"The Ingresses could not be read (example). A package makes its default host from hostnames.")
 			case p.hosts:
-				suggest("hostnames", []string{exampleWildcard},
+				hosts([]string{exampleWildcard},
 					"No host of its Ingresses gives a usable wildcard (example). A package makes its default host from hostnames.")
 			default:
-				suggest("hostnames", []string{exampleWildcard},
+				hosts([]string{exampleWildcard},
 					"No Ingress with a host name uses this class (example). A package makes its default host from hostnames.")
 			}
 		}

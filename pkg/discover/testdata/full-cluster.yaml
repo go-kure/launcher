@@ -43,6 +43,7 @@ spec:
       default: true
       ## No Ingress with a host name uses this class (example). A package makes its default host
       ## from hostnames.
+      ## Switched on, a build refuses a host that lies under none of them.
       #hostnames: ['*.apps.example.com']
       ## guess: the namespace the controller's own manifests use: check it.
       ## Without it a route adds no NetworkPolicy rule for its traffic.
