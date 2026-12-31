@@ -240,9 +240,17 @@ packages:
     reason: "Vendored Alertmanager source read by the components tests; not a launcher package."
 
 # Non-package docs mounted into the site. Not gated by code changes.
-# (README.md and examples/README.md are deferred to the content PR, where their
-# repo-relative links are reworked for the site.)
+# A mounted file links another page by its path from the repository root, which
+# layouts/_markup/render-link.html turns into the page's address. (README.md is
+# not mounted: its links are relative.)
 extra_mounts:
+  - {source: examples/README.md, target: getting-started/examples/_index.md, title: Examples, weight: 7}
+  - {source: examples/hello-web/README.md, target: getting-started/examples/hello-web.md, title: hello-web, weight: 1}
+  - {source: examples/notes/README.md, target: getting-started/examples/notes.md, title: notes, weight: 2}
+  - {source: examples/custom-trait/README.md, target: getting-started/examples/custom-trait.md, title: custom-trait, weight: 3}
+  - {source: examples/redis-trait/README.md, target: getting-started/examples/redis-trait.md, title: redis-trait, weight: 4}
+  - {source: examples/custom-model/README.md, target: getting-started/examples/custom-model.md, title: custom-model, weight: 5}
+  - {source: examples/custom-component/README.md, target: getting-started/examples/custom-component.md, title: custom-component, weight: 6}
   - {source: docs/oam/model-and-layers.md, target: concepts/oam-model.md, title: Model and Layers, weight: 5}
   - {source: docs/terms.md, target: concepts/terms.md, title: Terms, weight: 7}
   - {source: docs/oam/vocabulary.md, target: concepts/vocabulary.md, title: Vocabulary, weight: 8}

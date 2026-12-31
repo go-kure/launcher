@@ -337,7 +337,6 @@ spec:
 - [Write a platform file](write-a-platform-file/) for your cluster.
 - Component types: [Component Handlers](../api-reference/oam-components/). Trait types:
   [Trait Handlers](../api-reference/oam-traits/).
-- A larger package:
-  [`examples/notes`](https://github.com/go-kure/launcher/tree/main/examples/notes).
+- A larger package: [`examples/notes`](/examples/notes/README.md).
   The reasons behind the format: the
   [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md).

@@ -10,9 +10,8 @@ import (
 )
 
 // The table of examples/README.md says which package builds on which shared
-// profile. These tests hold the table and the commands under it to what kurel
-// does (go-kure/launcher#2293). Commands run from the repository root, as the
-// README writes them.
+// profile. These tests hold the table to what kurel does
+// (go-kure/launcher#2293). The commands under it run in TestExamplePages.
 
 const (
 	exampleProfiles = "examples/cluster-profiles"
@@ -237,33 +236,17 @@ func TestExamplesTable(t *testing.T) {
 	}
 }
 
-// Every kurel command of the README runs as written, and every package has one.
-func TestExamplesCommands(t *testing.T) {
+// The page of notes shows the build with an existing database server on one
+// profile, and says the same settings work on the three others that have no
+// PostgreSQL operator.
+func TestExamplesNotesOwnDatabase(t *testing.T) {
 	t.Chdir("../../..")
-	text := strings.ReplaceAll(readFile(t, "examples/README.md"), "\\\n", " ")
-	built := map[string]bool{}
-	fenced := false
-	for line := range strings.Lines(text) {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "```") {
-			fenced = !fenced
-			continue
-		}
-		args, ok := strings.CutPrefix(line, "kurel ")
-		if !fenced || !ok {
-			continue
-		}
-		fields := strings.Fields(args)
-		if _, stderr, err := run(t, fields...); err != nil {
-			t.Errorf("%s: %v\n%s", line, err, stderr)
-		}
-		if len(fields) > 1 && fields[0] == "build" {
-			built[strings.TrimPrefix(fields[1], "examples/")] = true
-		}
-	}
-	for _, name := range examplePackages(t) {
-		if !built[name] {
-			t.Errorf("the README has no `kurel build examples/%s` command", name)
+	for _, profile := range []string{"minimal", "getting-started", "nginx-certmanager-vault", "gateway-certmanager-aws"} {
+		if _, stderr, err := run(t, "build", "examples/notes",
+			"--profile", exampleProfiles+"/"+profile+".yaml",
+			"--set", "exposure=public", "--set", "database.enabled=false",
+			"--set", "externalDatabase.enabled=true", "--set", "externalDatabase.host=db.example.com"); err != nil {
+			t.Errorf("%s: %v\n%s", profile, err, stderr)
 		}
 	}
 }

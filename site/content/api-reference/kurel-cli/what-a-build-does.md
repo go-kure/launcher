@@ -38,9 +38,9 @@ A package may add types of its own, as documents beside its `Package` document:
 
 | Document | What it declares | Read | Example |
 |---|---|---|---|
-| `Model` | A component type that expands to other components, written with CEL expressions. | [Component models](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/model) | [`examples/custom-model`](https://github.com/go-kure/launcher/tree/main/examples/custom-model) |
-| `Trait` | A trait type written in YAML. | [Trait documents](/site/content/api-reference/oam/trait-documents.md) | [`examples/custom-trait`](https://github.com/go-kure/launcher/tree/main/examples/custom-trait) |
-| `ComponentDefinition` | A component type for one custom resource, checked against its CRD (the resource's schema), which the document pins by digest. | [Component definitions](/pkg/oam/definition/README.md) | [`examples/custom-component`](https://github.com/go-kure/launcher/tree/main/examples/custom-component) |
+| `Model` | A component type that expands to other components, written with CEL expressions. | [Component models](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/model) | [`examples/custom-model`](/examples/custom-model/README.md) |
+| `Trait` | A trait type written in YAML. | [Trait documents](/site/content/api-reference/oam/trait-documents.md) | [`examples/custom-trait`](/examples/custom-trait/README.md) |
+| `ComponentDefinition` | A component type for one custom resource, checked against its CRD (the resource's schema), which the document pins by digest. | [Component definitions](/pkg/oam/definition/README.md) | [`examples/custom-component`](/examples/custom-component/README.md) |
 
 A document with the name or identity of a type that `kurel` ships is refused: a shipped type is
 never replaced.

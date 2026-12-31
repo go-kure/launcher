@@ -9,8 +9,8 @@ package to manifests you can apply, and on to a later change.
 Building a package is a **published prerelease** (see the [status words](../../#status-words)).
 
 **This page shows the steps. It does not give you a running application.** It uses the example
-package `notes`, and the application image that `notes` names cannot be pulled, so its pod will not
-start. For a real install, use your own package.
+package [`notes`](/examples/notes/README.md), and the application image that `notes` names cannot be
+pulled, so its pod will not start. For a real install, use your own package.
 
 ## Before you start
 

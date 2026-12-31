@@ -1,59 +1,47 @@
 # Examples
 
-Every directory here except `cluster-profiles/` is a kurel package. A package says what an application
-needs. A cluster profile says what a cluster offers. `kurel build` puts the two together and writes the
-Kubernetes manifests.
-
-A profile lists the cluster's *classes*: the things the cluster offers under a name, such as a storage
-class or an ingress class. A class *serves* a word such as `public` or `internal`, and a package asks
-for a class by that word.
+Each example is a kurel package. A package says what an application needs. A cluster profile says what
+a cluster offers. `kurel build` puts the two together and writes the Kubernetes manifests.
 
 ## Which package builds on which cluster profile
 
-The profiles are the files in [`cluster-profiles/`](cluster-profiles/). A row is about the package's
-default values and, where it has one, its `examples/production.yaml`. Other values can change the answer.
-
 | Package | What it shows | Builds on | Builds on, when you add | Does not build on |
 |---|---|---|---|---|
-| [`hello-web`](hello-web/) | a small web service with a configuration file and one route | `dev`, `gateway-certmanager-aws`, `prod` | `--values examples/hello-web/examples/production.yaml` on `getting-started`, `minimal`, `nginx-certmanager-vault` | none |
-| [`notes`](notes/) | a web service with PostgreSQL, a volume, secrets and monitoring | `dev`, `prod` | nothing | `getting-started`, `minimal`, `nginx-certmanager-vault`: no class serves `internal`, and no storage class serves `shared`. `gateway-certmanager-aws`: no PostgreSQL operator, so it does not serve `postgresql.cnpg.io/v1/Cluster`, and no storage class serves `shared` |
-| [`custom-trait`](custom-trait/) | a trait type written in YAML | all six | nothing | none |
-| [`redis-trait`](redis-trait/) | a trait that adds a Redis container to a web service | all six | nothing | none |
-| [`custom-model`](custom-model/) | a component type written in YAML | all six | nothing | none |
-| [`custom-component`](custom-component/) | a component type for your own custom resource | none of these: use its own profile | nothing | all six: none offers the `BatchJob` API |
+| [`hello-web`](/examples/hello-web/README.md) | a small web service with a configuration file and one route | `dev`, `gateway-certmanager-aws`, `prod` | `--values examples/hello-web/examples/production.yaml` on `getting-started`, `minimal`, `nginx-certmanager-vault` | none |
+| [`notes`](/examples/notes/README.md) | a web service with PostgreSQL, a volume, secrets and monitoring | `dev`, `prod` | nothing | `getting-started`, `minimal`, `nginx-certmanager-vault`: no class serves `internal`, no storage class serves `shared`, and there is no PostgreSQL operator. `gateway-certmanager-aws`: no PostgreSQL operator, so it does not serve `postgresql.cnpg.io/v1/Cluster`, and no storage class serves `shared` |
+| [`custom-trait`](/examples/custom-trait/README.md) | a trait type written in YAML | all six | nothing | none |
+| [`redis-trait`](/examples/redis-trait/README.md) | a trait that adds a Redis container to a web service | all six | nothing | none |
+| [`custom-model`](/examples/custom-model/README.md) | a component type written in YAML | all six | nothing | none |
+| [`custom-component`](/examples/custom-component/README.md) | a component type for your own custom resource | none of these: use its own profile | nothing | all six: none offers the `BatchJob` API |
+
+The table is about each package's default values and, where it has one, its production values.
+
+New here? Read [`hello-web`](/examples/hello-web/README.md) first, then
+[`notes`](/examples/notes/README.md).
 
 ## Build one
 
-You need a checkout of launcher and the `kurel` command: take one from a
+You need the repository and the `kurel` command. Get `kurel` from a
 [release](https://github.com/go-kure/launcher/releases), or run `mise run build` and use `bin/kurel`.
-These examples were tried with v0.2.0-beta.32. Run the commands from the top of the checkout.
+A release does not hold the examples.
 
 ```bash
-kurel build examples/hello-web --profile examples/cluster-profiles/dev.yaml
-
-kurel build examples/notes --profile examples/cluster-profiles/prod.yaml \
-  --values examples/notes/examples/production.yaml -n notes-prod
-
-kurel build examples/custom-trait --profile examples/cluster-profiles/minimal.yaml
-
-kurel build examples/redis-trait --profile examples/cluster-profiles/minimal.yaml
-
-kurel build examples/custom-model --profile examples/cluster-profiles/minimal.yaml
-
-kurel build examples/custom-component --profile examples/custom-component/examples/cluster-profile.yaml
+git clone https://github.com/go-kure/launcher
+cd launcher
+kurel build examples/hello-web --profile examples/cluster-profiles/dev.yaml -n hello
 ```
 
-`kurel describe` tells you what a package asks for. With values and a profile it tells you what that
-install would make:
+`kurel describe` tells you what a package asks for:
 
 ```bash
 kurel describe examples/notes
-
-kurel describe examples/notes --profile examples/cluster-profiles/prod.yaml \
-  --values examples/notes/examples/production.yaml -n notes-prod
 ```
 
-`kurel validate examples/notes` builds every example that the package keeps.
+`kurel validate` builds every example that a package keeps:
+
+```bash
+kurel validate examples/notes
+```
 
 ## What is in a package
 
@@ -64,71 +52,33 @@ kurel describe examples/notes --profile examples/cluster-profiles/prod.yaml \
 | `models/`, `definitions/` | The package's own types, where it has them. |
 
 `hello-web` and `notes` each keep two examples: `laptop`, for a [kind](https://kind.sigs.k8s.io/)
-cluster, and `production`, on a copy of [`cluster-profiles/prod.yaml`](cluster-profiles/prod.yaml). They
-follow the [Kurel Design](../docs/kurel/design.md).
-
-### custom-trait
-
-| File | Purpose |
-|------|---------|
-| [`package.yaml`](custom-trait/package.yaml) | Package whose `webservice` carries a trait by its full identity, `stamp.example.org@v1` |
-| [`models/stamp.yaml`](custom-trait/models/stamp.yaml) | A `kind: Trait` document: a ConfigMap next to the carrier, and a `metadata` trait that stamps a label on the carrier's objects |
-
-A trait document adds a trait type without Go code. A package writes the trait by its full identity:
-a short name is refused. [Trait documents](../site/content/api-reference/oam/trait-documents.md)
-describes the format.
-
-### redis-trait
-
-| File | Purpose |
-|------|---------|
-| [`package.yaml`](redis-trait/package.yaml) | Package whose `webservice` carries a trait by its full identity, `redis.example.org@v1` |
-| [`models/redis.yaml`](redis-trait/models/redis.yaml) | A `kind: Trait` document that asks for a built-in `sidecar` trait on its carrier: the Deployment gains a `redis` container |
-
-A trait document cannot write into a pod, but it can ask for a built-in trait that does. The
-five built-in traits that change a workload are in
-[Workload traits](../site/content/api-reference/oam/workload-traits.md). The trait ships nothing in the
-binary: it is a file in the package, as `custom-trait` is.
-
-### custom-model
-
-| File | Purpose |
-|------|---------|
-| [`package.yaml`](custom-model/package.yaml) | Package whose one component has a model's type, `queue-consumers.example.org@v1` |
-| [`models/queue-consumer.yaml`](custom-model/models/queue-consumer.yaml) | A component model: a ConfigMap and a worker that reads the queue name from it |
-| [`models/consumers.yaml`](custom-model/models/consumers.yaml) | A model that names the other one, once for each queue; its file name sorts first, and it still registers second |
-
-A component model adds a component type without Go code. A package build registers the package's
-`Model` documents, each after the models it names, whatever the files are called.
-[Component Models](../pkg/oam/model/README.md) describes the format and the limits a model is evaluated
-under.
-
-### custom-component
-
-| File | Purpose |
-|------|---------|
-| [`package.yaml`](custom-component/package.yaml) | Package with one component of the type `batchjob.example.gokure.dev@v1alpha1`; its properties are the `BatchJob` spec |
-| [`definitions/batchjob.yaml`](custom-component/definitions/batchjob.yaml) | ComponentDefinition: the type, the kind it emits, the CRD file and its SHA-256 |
-| [`definitions/crds/batchjob.yaml`](custom-component/definitions/crds/batchjob.yaml) | The pinned CRD, a small one written for this example |
-| [`examples/cluster-profile.yaml`](custom-component/examples/cluster-profile.yaml) | ClusterProfile that lists the `BatchJob` API, which a package build asks for |
-
-A component type for a custom resource is declared by a `ComponentDefinition` and checked against a
-CRD pinned by digest. The check is structural: CRD CEL rules are not evaluated and API-server defaults
-are not applied to the emitted object; the environment policy alone reads the object with the CRD's
-defaults. See [Component definitions](../pkg/oam/definition/README.md).
+cluster, and `production`, on a copy of the `prod` profile. They follow the
+[Kurel Design](/docs/kurel/design.md).
 
 ## Cluster profiles
 
-| File | Profile name | What it offers |
-|------|-------------|----------------|
-| [minimal.yaml](cluster-profiles/minimal.yaml) | `staging-minimal` | a `public` IngressClass class (Traefik) |
-| [getting-started.yaml](cluster-profiles/getting-started.yaml) | `my-cluster` | a `public` IngressClass class (Traefik), a `public` ClusterIssuer class, a default ClusterSecretStore class (Vault) |
-| [nginx-certmanager-vault.yaml](cluster-profiles/nginx-certmanager-vault.yaml) | `prod-nginx` | a `public` IngressClass class (NGINX), a `public` ClusterIssuer class (Let's Encrypt), a default ClusterSecretStore class (Vault) |
-| [gateway-certmanager-aws.yaml](cluster-profiles/gateway-certmanager-aws.yaml) | `prod-gateway` | a `public` Gateway class, an `internal` IngressClass class (NGINX), an `internal` ClusterIssuer class (internal CA), a default ClusterSecretStore class (AWS Secrets Manager) |
-| [dev.yaml](cluster-profiles/dev.yaml) | `dev-1` | a default StorageClass, an `internal` IngressClass class (ingress-nginx), an `internal` ClusterIssuer class, NetworkPolicies not enforced |
-| [prod.yaml](cluster-profiles/prod.yaml) | `prod-eu-1` | three StorageClasses, a `public` and an `internal` Gateway class, a default ClusterSecretStore class, a metrics collector |
+A profile lists the cluster's *classes*: things it offers under a name, such as a kind of storage or a
+way in from outside. A class *serves* a word such as `public` or `internal`, and a package asks by that
+word. These profiles are made up, to show different clusters.
+
+| Profile | Way in from outside | Certificates | Secrets | Storage and database |
+|---|---|---|---|---|
+| [`minimal`](https://github.com/go-kure/launcher/blob/main/examples/cluster-profiles/minimal.yaml) | public (Traefik) | none | none | none |
+| [`getting-started`](https://github.com/go-kure/launcher/blob/main/examples/cluster-profiles/getting-started.yaml) | public (Traefik) | public (Let's Encrypt) | Vault | none |
+| [`nginx-certmanager-vault`](https://github.com/go-kure/launcher/blob/main/examples/cluster-profiles/nginx-certmanager-vault.yaml) | public (NGINX) | public (Let's Encrypt) | Vault | none |
+| [`gateway-certmanager-aws`](https://github.com/go-kure/launcher/blob/main/examples/cluster-profiles/gateway-certmanager-aws.yaml) | public (Gateway), internal (NGINX) | on the Gateway, private CA for internal | AWS Secrets Manager | none |
+| [`dev`](https://github.com/go-kure/launcher/blob/main/examples/cluster-profiles/dev.yaml) | internal (NGINX) | private CA | none | one storage class, PostgreSQL |
+| [`prod`](https://github.com/go-kure/launcher/blob/main/examples/cluster-profiles/prod.yaml) | public and internal (Gateway) | on the Gateway | Vault | three storage classes, PostgreSQL, metrics |
+
+For your own cluster, [write a platform file](/site/content/getting-started/write-a-platform-file.md).
 
 ## Application documents
 
-The Go library reads OAM `Application` documents, which `kurel build` refuses. Its examples of them are
-test input, in [`pkg/kurel/testdata/applications`](../pkg/kurel/testdata/applications/README.md).
+The Go library reads OAM `Application` documents, which `kurel build` refuses. Its examples of them
+are in
+[`pkg/kurel/testdata/applications`](https://github.com/go-kure/launcher/tree/main/pkg/kurel/testdata/applications).
+
+## Change an example
+
+A test holds every file and output on these pages to the real one. After a change, renew them with
+`go test ./pkg/cmd/kurel -run TestExamplePages -update-examples`.
