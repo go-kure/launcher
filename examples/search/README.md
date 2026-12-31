@@ -222,8 +222,9 @@ StatefulSet. Removing a claim is yours to do.
 
 ## Cluster profiles
 
-It builds on every shared profile: it needs no route and no operator. The profile decides the storage
-class of the claims. On `prod`:
+It builds on every shared profile: it needs no route and no operator. `prod` names a storage class for
+the claims. `minimal` names none, so the cluster's default StorageClass applies, if it has one. On
+`prod`:
 
 ```bash
 kurel build examples/search --profile examples/cluster-profiles/prod.yaml -n search

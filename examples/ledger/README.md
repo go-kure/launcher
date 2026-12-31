@@ -6,7 +6,7 @@ database behind an application, see [`notes`](/examples/notes/README.md). [All e
 
 The cluster needs CloudNativePG and its Barman Cloud plugin, as the
 [`postgresql` entry](/pkg/oam/builtin/components/README.md) says. You need a bucket, and keys that may
-read and write it.
+read, write and delete in it: the 30-day retention deletes old backups.
 
 ## Build it
 
@@ -20,7 +20,7 @@ kurel build examples/ledger --profile examples/cluster-profiles/prod.yaml -n led
 
 ```text {shows="messages"}
 Put these values in store "vault" before you apply:
-  put accessKeyId and secretAccessKey at apps/ledger/ledger/backup in store vault   (Keys that may read and write the bucket)
+  put accessKeyId and secretAccessKey at apps/ledger/ledger/backup in store vault   (Keys that may read, write and delete in the bucket)
 A change to these Secrets does not restart the workload named; restart it yourself
   ledger-backup  launcher sees no workload to restart
 ```
@@ -233,7 +233,7 @@ spec:
         - type: secret@v1
           properties:
             name: backup
-            description: Keys that may read and write the bucket
+            description: Keys that may read, write and delete in the bucket
             keys:
               - key: accessKeyId
               - key: secretAccessKey
@@ -262,7 +262,9 @@ folder: second              # the new database writes a folder of its own
 recovery:
   source:
     serverName: first       # the folder the old database wrote
-    objectStoreName: ledger-db   # the ObjectStore this package writes in the new namespace
+    # The ObjectStore this package writes in the new namespace. Leave it: with this name, kurel refuses
+    # a build that would write the folder it reads; with another name it cannot compare the two.
+    objectStoreName: ledger-db
 ```
 
 ```bash
@@ -274,7 +276,7 @@ The new namespace needs its own keys for the bucket. The build prints where to p
 
 ```text {shows="messages"}
 Put these values in store "vault" before you apply:
-  put accessKeyId and secretAccessKey at apps/ledger-restored/ledger/backup in store vault   (Keys that may read and write the bucket)
+  put accessKeyId and secretAccessKey at apps/ledger-restored/ledger/backup in store vault   (Keys that may read, write and delete in the bucket)
 A change to these Secrets does not restart the workload named; restart it yourself
   ledger-backup  launcher sees no workload to restart
 ```
@@ -300,9 +302,10 @@ new namespace:
         serverName: first
 ```
 
-It writes its own backups to the folder `second`. `kurel` refuses a build that would write the folder it
-is recovered from. The new database finds the old backups in the bucket of its own build, so give it the
-same `bucket` and `endpoint` as the old one.
+It writes its own backups to the folder `second`. Leave `objectStoreName` as it is. With that name,
+`kurel` refuses a build that would write the folder it reads; with another name it cannot compare the
+two. The new database finds the old backups in the bucket of its own build, so give it the same `bucket`
+and `endpoint` as the old one.
 
 ## A cluster with no secret store
 
@@ -314,7 +317,7 @@ kurel build examples/ledger --profile examples/cluster-profiles/dev.yaml -n ledg
 
 ```text {shows="messages"}
 Create these Secrets in namespace ledger before you apply (no secret store in the platform file):
-  ledger-backup with accessKeyId and secretAccessKey   (Keys that may read and write the bucket)
+  ledger-backup with accessKeyId and secretAccessKey   (Keys that may read, write and delete in the bucket)
 A change to these Secrets does not restart the workload named; restart it yourself
   ledger-backup  launcher sees no workload to restart
 ```
