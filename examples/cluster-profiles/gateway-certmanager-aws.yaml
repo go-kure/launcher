@@ -1,3 +1,5 @@
+# A production cluster on AWS: a Gateway for public hosts, ingress-nginx and a private CA for internal
+# ones, and AWS Secrets Manager. No StorageClass and no database operator.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: ClusterProfile
 metadata:

@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	helloWeb       = "../../../examples/hello-web/kurel"
-	notesPackage   = "../../../examples/notes/kurel"
+	helloWeb       = "../../../examples/hello-web"
+	notesPackage   = "../../../examples/notes"
 	referencePaths = "../../../examples/cluster-profiles/"
 )
 

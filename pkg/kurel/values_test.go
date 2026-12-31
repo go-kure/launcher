@@ -695,11 +695,11 @@ func TestCheckValues_ReferencePackages(t *testing.T) {
 		"notes":     "ghcr.io/example/notes:3.2.0",
 	} {
 		dir := "../../examples/" + name + "/"
-		pkg, err := Load(context.Background(), os.DirFS(dir+"kurel"))
+		pkg, err := Load(context.Background(), os.DirFS(dir))
 		if err != nil {
 			t.Fatalf("%s: Load: %v", name, err)
 		}
-		for _, file := range []string{"", "values/dev.yaml", "values/prod.yaml", "kurel/examples/laptop.yaml"} {
+		for _, file := range []string{"", "examples/production.yaml", "examples/laptop.yaml"} {
 			var values Values
 			if file != "" {
 				data, err := os.ReadFile(dir + file)

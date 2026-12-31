@@ -362,7 +362,7 @@ func TestReferenceRefusals(t *testing.T) {
 	examples := filepath.Join("..", "..", "examples")
 	for _, refusal := range refusals {
 		t.Run(refusal.Name, func(t *testing.T) {
-			report, err := os.ReadFile(filepath.Join(examples, refusal.Package, "build-report.txt"))
+			report, err := os.ReadFile(filepath.Join(referenceDir, refusal.Package+"-report.txt"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -382,7 +382,7 @@ func TestReferenceRefusals(t *testing.T) {
 				}
 				return data
 			}
-			pkg, err := Load(context.Background(), os.DirFS(filepath.Join(examples, refusal.Package, "kurel")))
+			pkg, err := Load(context.Background(), os.DirFS(filepath.Join(examples, refusal.Package)))
 			if err != nil {
 				t.Fatal(err)
 			}

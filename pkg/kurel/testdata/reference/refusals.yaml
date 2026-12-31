@@ -1,5 +1,5 @@
 # Builds of notes that must be refused. `error` lists what the refusal has to name, for the author to act
-# on; examples/notes/build-report.txt carries each of them. Paths are relative to
+# on; notes-report.txt beside this file carries each of them. Paths are relative to
 # the examples/ folder.
 - name: two replicas with no StorageClass that serves ReadWriteMany
   package: notes
@@ -15,5 +15,5 @@
   package: notes
   profile: cluster-profiles/prod.yaml
   profileWithout: metrics
-  values: notes/values/prod.yaml
+  values: notes/examples/production.yaml
   error: [has no metrics.trafficFrom, would block scraping]

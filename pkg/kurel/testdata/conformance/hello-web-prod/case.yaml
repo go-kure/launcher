@@ -1,6 +1,6 @@
-package: ../../../../../examples/hello-web/kurel
+package: ../../../../../examples/hello-web
 name: hello
 namespace: hello-prod
 profile: ../../../../../examples/cluster-profiles/prod.yaml
-values: [../../../../../examples/hello-web/values/prod.yaml]
+values: [../../../../../examples/hello-web/examples/production.yaml]
 expect: ../../reference/hello-web-prod/expect.yaml

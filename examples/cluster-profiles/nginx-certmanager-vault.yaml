@@ -1,3 +1,5 @@
+# A production cluster: ingress-nginx for public hosts, Let's Encrypt certificates and a Vault secret
+# store. No StorageClass and no database operator.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: ClusterProfile
 metadata:

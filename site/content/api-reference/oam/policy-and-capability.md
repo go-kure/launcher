@@ -574,5 +574,5 @@ trait wrote with `Trait.ClassAlias`.
 
 This is a large internal builder surface; the tables on this page and in [Transform, extension and lowering](transform-and-lowering.md#transform--extension) cover the entry points.
 See [pkg.go.dev](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam) for the full
-type reference, the design notes under the Concepts section, and `examples/` for
-runnable applications.
+type reference, the design notes under the Concepts section, and
+`pkg/kurel/testdata/applications/` for `Application` documents.

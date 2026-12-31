@@ -1,4 +1,5 @@
 # A package that holds a trait document (models/stamp.yaml) and puts its trait on a web service.
+# Builds on every profile in examples/cluster-profiles/, and on its own examples/cluster-profile.yaml.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: Package
 metadata:

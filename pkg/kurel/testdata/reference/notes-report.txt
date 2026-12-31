@@ -3,7 +3,7 @@ Each `kurel describe` block is what the command writes; a test runs it and compa
 blocks are written by hand. Run from the examples/ folder.
 =================================================================================================
 
-$ kurel describe ./notes/kurel
+$ kurel describe ./notes
 Package      notes.example.org v1.0.0
 Description  A team notes service - one web process, PostgreSQL, file attachments, metrics.
 Profile      none given
@@ -56,7 +56,7 @@ Platform questions
 Documents
   Package  notes.example.org  package.yaml
 
-$ kurel describe ./notes/kurel --profile cluster-profiles/prod.yaml
+$ kurel describe ./notes --profile cluster-profiles/prod.yaml
 Package      notes.example.org v1.0.0
 Description  A team notes service - one web process, PostgreSQL, file attachments, metrics.
 Profile      cluster-profiles/prod.yaml
@@ -116,11 +116,11 @@ Platform questions
 Documents
   Package  notes.example.org  package.yaml
 
-$ kurel describe ./notes/kurel --profile cluster-profiles/prod.yaml --values notes/values/prod.yaml -n notes-prod
+$ kurel describe ./notes --profile cluster-profiles/prod.yaml --values notes/examples/production.yaml -n notes-prod
 Package      notes.example.org v1.0.0
 Application  notes in namespace notes-prod
 Profile      cluster-profiles/prod.yaml
-Values       defaults, then notes/values/prod.yaml
+Values       defaults, then notes/examples/production.yaml
 
 Features
   database          on   default
@@ -179,7 +179,7 @@ Objects (11)
   NetworkPolicy notes-app-allow-ingress-traffic
   NetworkPolicy notes-app-allow-metrics
 
-$ kurel describe ./notes/kurel --profile cluster-profiles/dev.yaml --defaults -n notes-dev
+$ kurel describe ./notes --profile cluster-profiles/dev.yaml --defaults -n notes-dev
 Package      notes.example.org v1.0.0
 Application  notes in namespace notes-dev
 Profile      cluster-profiles/dev.yaml
@@ -239,17 +239,17 @@ Objects (6)
   PersistentVolumeClaim notes-app-attachments
   Ingress notes-app
 
-$ kurel build ./notes/kurel --profile cluster-profiles/dev.yaml --set replicas=2 -n notes-dev
+$ kurel build ./notes --profile cluster-profiles/dev.yaml --set replicas=2 -n notes-dev
 error: transforming application: component "notes-app" trait "pvc": property "class": no StorageClass class
        of the Cluster Profile serves "shared", and the default does not stand in: a single-pod class
        cannot do it; the Cluster Profile lists these StorageClass classes: "local-path" (default)
 
-$ kurel build ./notes/kurel --profile cluster-profiles/dev.yaml --set externalDatabase.enabled=true \
+$ kurel build ./notes --profile cluster-profiles/dev.yaml --set externalDatabase.enabled=true \
       --set externalDatabase.host=pg.example.org -n notes-dev
 error: inputs: "database" and "externalDatabase" are mutually exclusive; "database" is on unless
        database.enabled is false (externalDatabase from --set externalDatabase.host)
 
-$ kurel build ./notes/kurel --profile prod-without-metrics.yaml --values notes/values/prod.yaml -n notes-prod
+$ kurel build ./notes --profile prod-without-metrics.yaml --values notes/examples/production.yaml -n notes-prod
   (prod-without-metrics.yaml: cluster-profiles/prod.yaml without its metrics section)
 error: transforming application: component notes-app carries monitoring and its pods get a NetworkPolicy,
        but the profile has no metrics.trafficFrom: the policy would block scraping. Add

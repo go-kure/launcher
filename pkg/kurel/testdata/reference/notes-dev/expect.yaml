@@ -1,5 +1,5 @@
 # What a build of notes on the dev profile has to do, written by hand from
-# helm.yaml beside this file and the report that examples/notes/build-report.txt
+# helm.yaml beside this file and the report that testdata/reference/notes-report.txt
 # held before it became the output of `kurel describe`.
 uncounted: [NetworkPolicy]
 # The class of a claim that names none: the dev profile's default.

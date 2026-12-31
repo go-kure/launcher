@@ -55,22 +55,26 @@ The package and the platform file give a Deployment, a Service and a ServiceAcco
 ## 4. A fuller package: hello-web
 
 [`examples/hello-web`](https://github.com/go-kure/launcher/tree/main/examples/hello-web)
-adds inputs, a configuration file and a route, and builds on two reference platforms. From a checkout:
+adds inputs, a configuration file and a route. The package is not part of a release: get it with a
+checkout of launcher, and run these from the top of the checkout:
 
 ```bash
-kurel build examples/hello-web/kurel \
+kurel build examples/hello-web \
   --profile examples/cluster-profiles/dev.yaml -n hello-dev
 
-kurel build examples/hello-web/kurel \
+kurel build examples/hello-web \
   --profile examples/cluster-profiles/prod.yaml \
-  --values examples/hello-web/values/prod.yaml -n hello-prod
+  --values examples/hello-web/examples/production.yaml -n hello-prod
 
 # Build every example the package holds
-kurel validate examples/hello-web/kurel
+kurel validate examples/hello-web
 ```
 
+[The examples' README](https://github.com/go-kure/launcher/blob/main/examples/README.md) says which
+package builds on which cluster profile.
+
 Tested version: CI builds the package of step 1, and hello-web on both platforms, from the same
-source revision as this site.
+source revision as this site. The commands above were also tried with kurel v0.2.0-beta.31.
 
 ## Next steps
 
@@ -82,4 +86,4 @@ source revision as this site.
 - Set the output order of components with a `dependency` policy — see the
   [Policy Handlers](../api-reference/oam-policies/).
 - Inputs, `--values` and `--set` — see the full [kurel CLI reference](../api-reference/kurel-cli/).
-- Browse runnable [Examples](examples/).
+- Browse the [example packages](examples/).

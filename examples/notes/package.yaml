@@ -1,6 +1,7 @@
 # Kurel package format, design docs/kurel/design.md: `kurel build` and `kurel validate` read it.
 # Reference package 2: a realistic application with a database, persistent storage, secrets and
 # monitoring. Uses only first-release features (design section 14).
+# Builds on dev and prod of examples/cluster-profiles/; the other shared profiles lack what it asks for.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: Package
 metadata:
@@ -171,3 +172,7 @@ spec:
       values:
         - examples/laptop.yaml
       profile: examples/kind-profile.yaml
+    production:
+      values:
+        - examples/production.yaml
+      profile: examples/production-profile.yaml

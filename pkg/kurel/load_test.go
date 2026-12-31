@@ -501,7 +501,7 @@ func TestLoadReferencePackages(t *testing.T) {
 	}
 	for dir, c := range cases {
 		t.Run(dir, func(t *testing.T) {
-			fsys := os.DirFS(filepath.Join("..", "..", "examples", dir, "kurel"))
+			fsys := os.DirFS(filepath.Join("..", "..", "examples", dir))
 			pkg, err := kurel.Load(context.Background(), fsys)
 			if err != nil {
 				t.Fatalf("Load: %v", err)
@@ -523,7 +523,7 @@ func TestLoadReferencePackages(t *testing.T) {
 			if !slices.Equal(ids, c.components) {
 				t.Errorf("components = %q, want %q", ids, c.components)
 			}
-			for _, path := range []string{"examples/laptop.yaml", "examples/kind-profile.yaml"} {
+			for _, path := range []string{"examples/laptop.yaml", "examples/kind-profile.yaml", "examples/production.yaml", "examples/production-profile.yaml"} {
 				if len(pkg.Files[path]) == 0 {
 					t.Errorf("Files[%q] is empty", path)
 				}

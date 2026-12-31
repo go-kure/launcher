@@ -1,6 +1,6 @@
-package: ../../../../../examples/notes/kurel
+package: ../../../../../examples/notes
 name: notes
 namespace: notes-prod
 profile: ../../../../../examples/cluster-profiles/prod.yaml
-values: [../../../../../examples/notes/values/prod.yaml]
+values: [../../../../../examples/notes/examples/production.yaml]
 expect: ../../reference/notes-prod/expect.yaml

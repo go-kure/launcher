@@ -1236,7 +1236,8 @@ rule attaches a post-policy step to the component it emits
 
 See [pkg.go.dev](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/builtin/traits)
 for the full config-field reference, the [OAM model](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam)
-for the interfaces, and `examples/` for runnable applications.
+for the interfaces, and `pkg/kurel/testdata/applications/`
+for `Application` documents.
 
 ## Pod-spec traits on a component without a workload
 

@@ -39,7 +39,9 @@ func TestValidate_ReportsEveryExample(t *testing.T) {
 func TestValidate_ExamplePackage(t *testing.T) {
 	for _, tc := range []struct{ name, dir, built string }{
 		{"hello-web", helloWeb, "example laptop: ok, 5 objects\n"},
+		{"hello-web production", helloWeb, "example production: ok, "},
 		{"notes", notesPackage, "example laptop: ok, 6 objects\n"},
+		{"notes production", notesPackage, "example production: ok, "},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stdout, stderr, err := run(t, "validate", tc.dir)

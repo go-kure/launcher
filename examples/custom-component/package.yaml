@@ -1,5 +1,6 @@
 # A package with one component of the type definitions/batchjob.yaml declares. Its properties are
 # the BatchJob's spec, checked against the pinned CRD.
+# Builds only on its own profile, examples/cluster-profile.yaml: no shared profile offers the BatchJob API.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: Package
 metadata:

@@ -153,7 +153,7 @@ alone, except step 1, which is two.
    in; on an ingress-nginx class as below.
 4. `stripPath`. **Built**: on a Gateway class the standard filter; on an ingress-nginx class as below.
 
-`examples/16-expose-paths.yaml` is the example above, and builds on a class of each type.
+`pkg/kurel/testdata/applications/16-expose-paths.yaml` is the example above, and builds on a class of each type.
 
 ## One certificate per hostname
 

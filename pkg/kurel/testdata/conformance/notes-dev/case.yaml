@@ -1,4 +1,4 @@
-package: ../../../../../examples/notes/kurel
+package: ../../../../../examples/notes
 name: notes
 namespace: notes-dev
 profile: ../../../../../examples/cluster-profiles/dev.yaml
