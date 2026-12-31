@@ -32,8 +32,11 @@ type ProfileOpenPoint struct {
 	Effect string `yaml:"effect"`
 	// Advice says how to settle it, on one line or several.
 	Advice string `yaml:"advice,omitempty"`
-	// Fixes are the places that can take it. Several are a choice.
+	// Fixes are the places that can take it. Several are a choice, unless
+	// AllFixes is set.
 	Fixes []ProfileFix `yaml:"fixes,omitempty"`
+	// AllFixes is set where the fixes belong together: each one is wanted.
+	AllFixes bool `yaml:"allFixes,omitempty"`
 }
 
 // ProfileFix is one place of a platform file that can take what an entry misses.
@@ -109,53 +112,100 @@ func (o *openFinder) classPoints() {
 		subject := kindNames([]string{c.Type}) + " " + c.Name
 		path := fmt.Sprintf("spec.classes[%d]", i)
 		line := o.text.classLine(i)
-		add := func(missing, effect, how, key, yamlText, word string) {
-			fix := ProfileFix{Path: path, YAML: yamlText}
-			if s, ok := o.text.classSuggestion(i, key, word); ok {
-				fix.Line, fix.YAML = s.line, s.yaml
-			}
+		point := func(missing, effect, advice string, fixes ...ProfileFix) {
+			o.points = append(o.points, ProfileOpenPoint{
+				Subject: subject, Line: line, Missing: missing, Effect: effect, Advice: advice,
+				Fixes: fixes, AllFixes: len(fixes) > 1,
+			})
+		}
+		// add is a point that one line settles: the class's "#" line for key
+		// where it has one, else the example.
+		add := func(missing, effect, how, key, example string) {
+			fix := ProfileFix{Path: path, YAML: example}
 			// A class nobody asks for need not be completed.
 			var drop string
 			if key == "serves" && !c.Default {
 				drop = ", or remove the class if no package uses it"
 			}
-			advice := how + drop + ":\n  " + yamlText
-			if fix.Line > 0 {
-				advice = fmt.Sprintf("Remove the \"#\" on line %d %s%s.", fix.Line, rightOrWords(key), drop)
+			advice := how + drop + ":\n  " + example
+			if s, ok := o.text.classSuggestion(i, key, ""); ok {
+				fix.Line, fix.YAML = s.line, s.yaml
+				advice = fmt.Sprintf("Remove the \"#\" on line %d %s%s.", s.line, rightOrWords(key), drop)
 			}
-			o.points = append(o.points, ProfileOpenPoint{
-				Subject: subject, Line: line, Missing: missing, Effect: effect, Advice: advice, Fixes: []ProfileFix{fix},
-			})
+			point(missing, effect, advice, fix)
 		}
 
 		if o.servesPoint[c.Type] {
 			effect := `a route that asks for "public" or "internal" cannot use it.`
 			if c.Type == clusterIssuerKind {
 				effect = `a certificate that asks for "public" or "internal" cannot name it.`
+				// The word "internal" falls back to the default issuer.
+				if c.Default {
+					effect = `a certificate that asks for "public" cannot name it.`
+				}
 			}
 			add("serves no word", effect, "Add to the class the words that are true",
-				"serves", "serves: [public, internal]", "")
+				"serves", "serves: [public, internal]")
 		}
 		// A build reaches a route class that is the default or serves a word.
 		if c.Type == clusterIssuerKind || !c.Default && len(c.Serves) == 0 && !o.servesPoint[c.Type] {
 			continue
 		}
 		if domains := wildcardDomains(c.Hostnames); c.Preferred == "" && len(domains) != 1 {
-			const effect = "a package cannot make its own host name here."
-			if len(domains) == 0 {
-				add("no wildcard in hostnames", effect, "Add to the class, with your own domain",
-					"hostnames", "hostnames: ['*.apps.example.com']", "")
-			} else {
-				add("several wildcards in hostnames and no preferred", effect, "Add to the class the one that packages get",
-					"preferred", "preferred: '*."+domains[0]+"'", "")
+			const (
+				effect  = "a package cannot make its own host name here."
+				none    = "no wildcard in hostnames"
+				several = "several wildcards in hostnames and no preferred"
+				example = "hostnames: ['*.apps.example.com']"
+				how     = "Add to the class, with your own domain"
+			)
+			suggested, hasSuggestion := o.text.classSuggestion(i, "hostnames", "")
+			offered := wildcardDomains(stringList(suggested.value))
+			switch {
+			case len(domains) > 1:
+				add(several, effect, "Add to the class the one that packages get",
+					"preferred", "preferred: '*."+domains[0]+"'")
+			case len(c.Hostnames) > 0:
+				// A second "hostnames" key would refuse the file.
+				point(none, effect, "Add to its hostnames, with your own domain:\n  - '*.apps.example.com'",
+					ProfileFix{Path: path + ".hostnames", YAML: "- '*.apps.example.com'"})
+			case !hasSuggestion || len(offered) == 0:
+				point(none, effect, how+":\n  "+example, ProfileFix{Path: path, YAML: example})
+			case len(offered) == 1:
+				add(none, effect, how, "hostnames", example)
+			default:
+				// The suggested names settle it only with a preferred one.
+				hosts := ProfileFix{Path: path, Line: suggested.line, YAML: suggested.yaml}
+				preferred := ProfileFix{Path: path, YAML: "preferred: '*." + offered[0] + "'"}
+				advice := fmt.Sprintf("Remove the \"#\" on line %d if it is right, and add the one that packages get:\n  %s",
+					suggested.line, preferred.YAML)
+				if s, ok := o.text.classSuggestion(i, "preferred", ""); ok {
+					preferred.Line, preferred.YAML = s.line, s.yaml
+					lines := []int{suggested.line, s.line}
+					slices.Sort(lines)
+					advice = fmt.Sprintf("Remove the \"#\" on lines %s if they are right.", joined(lines, "and"))
+				}
+				point(none, effect, advice, hosts, preferred)
 			}
 		}
 		if len(c.TrafficFrom) == 0 && !o.unenforced() {
 			add("no trafficFrom", trafficFromEffect,
 				"Add to the class, with the namespace and labels of your router (for Cilium's own router: ciliumEntity: ingress)",
-				"trafficFrom", "trafficFrom: [{namespace: router-example, podSelector: {matchLabels: {app: router-example}}}]", "")
+				"trafficFrom", "trafficFrom: [{namespace: router-example, podSelector: {matchLabels: {app: router-example}}}]")
 		}
 	}
+}
+
+// stringList is the strings of a YAML list, and nil for anything else.
+func stringList(value any) []string {
+	items, _ := value.([]any)
+	var list []string
+	for _, item := range items {
+		if s, ok := item.(string); ok {
+			list = append(list, s)
+		}
+	}
+	return list
 }
 
 // rightOrWords is what to do with a suggestion line besides removing its "#".
@@ -292,7 +342,8 @@ func (o *openFinder) notOffered(subject, missing, effect string, fixes []Profile
 		advice = fmt.Sprintf("Remove the \"#\" on one of lines %s, and keep the words that are true.", joined(lines, "and"))
 	}
 	o.points = append(o.points, ProfileOpenPoint{
-		NotOffered: true, Subject: subject, Missing: missing, Effect: effect, Advice: advice, Fixes: fixes,
+		NotOffered: true, Subject: subject, Missing: missing, Effect: effect, Advice: advice,
+		Fixes: fixes, AllFixes: subject == "facts" && len(fixes) > 1,
 	})
 }
 
