@@ -5,7 +5,9 @@ The rules for a host name that launcher writes into an object
 
 `Check(host, wildcard, ip)` refuses a name that Kubernetes would refuse, and says
 why: not a DNS-1123 subdomain (or one behind `*.`, where `wildcard` allows it),
-upper case (with the spelling to write), or an IP address where `ip` is false.
+upper case, or an IP address where `ip` is false. No refusal prints the name or
+a spelling of it, as for certificate names: the caller names the field and the
+entry.
 
 Callers: the route traits (`pkg/oam/builtin/traits`), the checks of the platform
 file (`pkg/oam`) and the drafting of one from a cluster (`pkg/discover`).

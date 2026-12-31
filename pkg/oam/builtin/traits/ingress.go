@@ -398,9 +398,9 @@ func managedTLSOf(raw any) (*managedTLS, error) {
 	if len(value.Hosts) == 0 {
 		return nil, errors.Errorf("%s.hosts: at least one host is required", managedTLSProperty)
 	}
-	for _, host := range value.Hosts {
+	for i, host := range value.Hosts {
 		if err := hostname.Check(host, true, true); err != nil {
-			return nil, errors.Errorf("%s.hosts: %w", managedTLSProperty, err)
+			return nil, errors.Errorf("%s.hosts[%d]: %w", managedTLSProperty, i, err)
 		}
 	}
 	managed := &managedTLS{hosts: value.Hosts}
@@ -713,13 +713,13 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 			}
 			tlsEntry := IngressTLS{}
 			if rawHosts, ok := entry["hosts"].([]any); ok {
-				for _, h := range rawHosts {
+				for j, h := range rawHosts {
 					s, ok := h.(string)
 					if !ok {
 						return nil, errors.Errorf("tls[%d].hosts entries must be strings", i)
 					}
 					if err := hostname.Check(s, true, true); err != nil {
-						return nil, errors.Errorf("tls[%d].hosts: %w", i, err)
+						return nil, errors.Errorf("tls[%d].hosts[%d]: %w", i, j, err)
 					}
 					tlsEntry.Hosts = append(tlsEntry.Hosts, s)
 				}

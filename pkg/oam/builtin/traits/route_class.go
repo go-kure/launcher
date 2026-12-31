@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/internal/hostname"
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
@@ -137,19 +138,24 @@ const serverAliasAnnotation = "nginx.ingress.kubernetes.io/server-alias"
 // A pattern, a regular expression ("~…") or a trailing wildcard, is refused: it
 // cannot be compared with hostnames, and a regular expression can end as one of
 // them does. A class that accepts every host is not checked.
+//
+// A name of the value gets no check of its form, so a refusal prints it only
+// where it has the form of a host name, a leading "." allowed, and else says
+// which of the names it is.
 func checkServerAliases(class oam.ClusterClass, value, component string) error {
 	if acceptsEveryHost(class) {
 		return nil
 	}
-	for name := range strings.SplitSeq(value, ",") {
+	for i, name := range strings.Split(value, ",") {
 		name = strings.TrimSpace(name)
 		if name == "" {
 			continue
 		}
+		which := fmt.Sprintf("server name %d (counted from 1) of annotation %s", i+1, serverAliasAnnotation)
 		if strings.HasPrefix(name, "~") || strings.HasSuffix(name, ".*") {
 			_, err := refuseExpose(component, "annotations."+serverAliasAnnotation, fmt.Sprintf(
-				"server name %q of annotation %s is a pattern, which cannot be compared with the host names of the class %q (hostnames: %s)",
-				name, serverAliasAnnotation, class.Name, strings.Join(class.Hostnames, ", ")))
+				"%s is a pattern, which cannot be compared with the host names of the class %q (hostnames: %s)",
+				which, class.Name, strings.Join(class.Hostnames, ", ")))
 			return err
 		}
 		hosts := []string{name}
@@ -161,6 +167,11 @@ func checkServerAliases(class oam.ClusterClass, value, component string) error {
 			var refusal *errors.ValidationError
 			if errors.As(err, &refusal) {
 				refusal.Field = "annotations." + serverAliasAnnotation
+				if hostname.Check(strings.TrimPrefix(name, "."), true, false) != nil {
+					refusal.Message = fmt.Sprintf("%s is not one the class %q accepts (hostnames: %s)",
+						which, class.Name, strings.Join(class.Hostnames, ", "))
+					return err
+				}
 				refusal.Message += "; written in annotation " + serverAliasAnnotation
 				if hosts[0] != name {
 					refusal.Message += fmt.Sprintf(" as %q", name)

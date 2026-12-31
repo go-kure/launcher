@@ -292,8 +292,9 @@ func (d *Draft) hostNames(what, object string, wildcard bool, names []string) []
 			kept = append(kept, lower)
 			continue
 		}
-		d.note(NoteSkipped, "", object, fmt.Sprintf("%s: left out, a platform file does not take it: %v",
-			what, hostname.Check(name, wildcard, false)))
+		// The name is a cluster object's, not text an author wrote: the note names it.
+		d.note(NoteSkipped, "", object, fmt.Sprintf("%s %q: left out, a platform file does not take it: %v",
+			what, name, hostname.Check(name, wildcard, false)))
 	}
 	slices.Sort(kept)
 	return slices.Compact(kept)
@@ -420,7 +421,7 @@ func (d *Draft) facts(regions map[string]bool) error {
 	}
 	if domain := commonDomain(d.Profile.Spec.Classes); domain != "" {
 		if err := hostname.Check(domain, false, false); err != nil {
-			d.note(NoteSkipped, "spec.facts.baseDomain", "", fmt.Sprintf("facts.baseDomain is left out, a platform file does not take it: %v", err))
+			d.note(NoteSkipped, "spec.facts.baseDomain", "", fmt.Sprintf("facts.baseDomain %q is left out, a platform file does not take it: %v", domain, err))
 		} else {
 			facts.BaseDomain = domain
 			d.note(NoteGuess, "spec.facts.baseDomain", "", `baseDomain is the longest suffix shared by the host names of the Gateways' HTTP and HTTPS listeners, a leading "*." dropped; a listener for any host is not counted: check it`)

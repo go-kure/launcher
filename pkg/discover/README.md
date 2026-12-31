@@ -55,7 +55,8 @@ The draft is a valid platform file, and the same input in any order gives the sa
 Host names and zones are written in lower case, which names the same host. One that a platform file
 does not take (an IP address as a listener's host name, a zone with `*`) is left out and noted, and a
 Gateway or ClusterIssuer that had some and keeps none gets no class: a class without them takes every
-name.
+name. The note names what was left out, since it is read from a cluster's object and not from a file
+you wrote.
 
 Beside each class whose type has aliases, a comment lists them. The well-known facts that the draft
 does not set are comments under `facts`, or at the end of the file where it sets none. These two are
