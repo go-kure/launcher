@@ -53,8 +53,8 @@ type ProfileFix struct {
 const (
 	networkPolicyAPIName = "networking.k8s.io/v1/NetworkPolicy"
 
-	trafficFromEffect = "a route through this class gets no NetworkPolicy rule that lets the router in, so it " +
-		"cannot be reached where another rule closes its pods."
+	trafficFromEffect = "kurel writes no NetworkPolicy rule that lets the router in to a route through this " +
+		"class, so allow it yourself where a NetworkPolicy closes the pods."
 )
 
 // OpenProfilePoints reads a platform file and returns what it leaves open: first
@@ -70,7 +70,24 @@ func OpenProfilePoints(data []byte) ([]ProfileOpenPoint, error) {
 	if err != nil {
 		return nil, err
 	}
-	o := &openFinder{spec: profile.Spec, text: f, servesPoint: map[string]bool{}}
+	// A "#" line that does not settle the entry naming it is set aside, and the
+	// file is looked through again.
+	for {
+		points := findOpenPoints(profile.Spec, f)
+		unsettling := f.unsettling(points)
+		if len(unsettling) == 0 {
+			return points, nil
+		}
+		for _, line := range unsettling {
+			f.aside[line] = true
+		}
+	}
+}
+
+// findOpenPoints is OpenProfilePoints with every "#" line of text that is not
+// set aside taken as it reads.
+func findOpenPoints(spec ClusterProfileSpec, text *profileText) []ProfileOpenPoint {
+	o := &openFinder{spec: spec, text: text, servesPoint: map[string]bool{}}
 	o.classPoints()
 	o.defaultPoints()
 	slices.SortStableFunc(o.points, func(a, b ProfileOpenPoint) int { return cmp.Compare(a.Line, b.Line) })
@@ -81,7 +98,81 @@ func OpenProfilePoints(data []byte) ([]ProfileOpenPoint, error) {
 	o.storesNotOffered()
 	o.metricsNotOffered()
 	o.factsNotOffered()
-	return o.points, nil
+	return o.points
+}
+
+// lineSet is the "#" lines an entry says to switch on together. whole is set
+// where they are all the entry asks for.
+type lineSet struct {
+	lines []int
+	whole bool
+}
+
+// switchedTogether are the line sets of p: each choice alone, or the fixes that
+// belong together. A suggested "#facts:" block opens with each of its facts.
+func switchedTogether(p ProfileOpenPoint) []lineSet {
+	var lines []int
+	for _, fix := range p.Fixes {
+		if fix.Line > 0 {
+			lines = append(lines, fix.Line)
+		}
+	}
+	var sets []lineSet
+	switch {
+	case !p.AllFixes:
+		for _, line := range lines {
+			sets = append(sets, lineSet{lines: []int{line}, whole: true})
+		}
+	case p.Subject == "facts" && p.Fixes[0].Path == "spec":
+		for _, line := range lines[1:] {
+			sets = append(sets, lineSet{lines: []int{lines[0], line}, whole: true})
+		}
+	case len(lines) > 0:
+		sets = append(sets, lineSet{lines: lines, whole: len(lines) == len(p.Fixes)})
+	}
+	return sets
+}
+
+// unsettling are the "#" lines that do not settle the entry of points naming
+// them.
+func (t *profileText) unsettling(points []ProfileOpenPoint) []int {
+	var found []int
+	for _, p := range points {
+		for _, set := range switchedTogether(p) {
+			if !t.settles(points, p, set) {
+				found = append(found, set.lines...)
+			}
+		}
+	}
+	return found
+}
+
+// settles says whether the file with the lines of set switched on is one a build
+// takes, and, where they are all p asks for, one that has p no longer and no
+// open point it did not have before.
+func (t *profileText) settles(before []ProfileOpenPoint, p ProfileOpenPoint, set lineSet) bool {
+	lines := slices.Clone(t.lines)
+	for _, line := range set.lines {
+		lines[line-1] = strings.Replace(lines[line-1], "#", "", 1)
+	}
+	data := []byte(strings.Join(lines, "\n"))
+	profile, err := ParseClusterProfile(data)
+	if err != nil {
+		return false
+	}
+	if !set.whole {
+		return true
+	}
+	switched, err := newProfileText(data)
+	if err != nil {
+		return false
+	}
+	switched.aside = t.aside
+	same := func(a, b ProfileOpenPoint) bool { return a.Subject == b.Subject && a.Missing == b.Missing }
+	return !slices.ContainsFunc(findOpenPoints(profile.Spec, switched), func(after ProfileOpenPoint) bool {
+		had := func(b ProfileOpenPoint) bool { return same(after, b) }
+		return same(after, p) || !after.NotOffered && !slices.ContainsFunc(before, had)
+	})
 }
 
 type openFinder struct {
@@ -183,7 +274,7 @@ func (o *openFinder) classPoints() {
 				preferred := ProfileFix{Path: path, YAML: "preferred: '*." + offered[0] + "'"}
 				advice := fmt.Sprintf("Remove the \"#\" on line %d if it is right, and add the one that packages get:\n  %s",
 					suggested.line, preferred.YAML)
-				if s, ok := o.text.classSuggestion(i, "preferred", "", suggested.line); ok {
+				if s, ok := o.text.classSuggestion(i, "preferred", ""); ok {
 					preferred.Line, preferred.YAML = s.line, s.yaml
 					lines := []int{suggested.line, s.line}
 					slices.Sort(lines)
@@ -214,8 +305,10 @@ func (o *openFinder) selectable(i int) bool {
 	if _, ok := defaultClass(o.spec.Classes, RouteClassTypes()); !ok {
 		return true
 	}
-	_, ok := o.text.classSuggestion(i, "serves", "")
-	return ok
+	s, ok := o.text.classSuggestion(i, "serves", "")
+	return ok && slices.ContainsFunc(stringList(s.value), func(word string) bool {
+		return !o.served(RouteClassTypes(), word)
+	})
 }
 
 // givesDomain says whether a build can take a host name from route class c. A
@@ -322,7 +415,7 @@ func (o *openFinder) networkPolicyPoint() {
 		enforced = ProfileFix{Path: "spec.apis", YAML: "- " + networkPolicyAPIName}
 		how = "Add to apis, if the cluster enforces NetworkPolicies:\n  " + enforced.YAML
 	}
-	if s, ok := o.text.apiSuggestion(); ok && o.text.accepts(s.line) {
+	if s, ok := o.text.apiSuggestion(); ok {
 		enforced.Line, enforced.YAML = s.line, s.yaml
 		how = fmt.Sprintf("Remove the \"#\" on line %d if the cluster enforces NetworkPolicies", s.line)
 	}
@@ -330,7 +423,7 @@ func (o *openFinder) networkPolicyPoint() {
 	var otherwise string
 	s, suggested := o.text.specSuggestion("networkPolicies")
 	switch {
-	case suggested && o.text.accepts(s.line):
+	case suggested:
 		open.Line, open.YAML = s.line, s.yaml
 		if enforced.Line > 0 {
 			otherwise = fmt.Sprintf(", or on line %d if it does not.", s.line)
@@ -448,7 +541,7 @@ func (o *openFinder) metricsNotOffered() {
 	}
 	const effect = "a package does not build where a NetworkPolicy closes the pods it monitors."
 	var fixes []ProfileFix
-	if s, ok := o.text.specSuggestion("metrics"); ok && o.text.accepts(s.line) {
+	if s, ok := o.text.specSuggestion("metrics"); ok {
 		fixes = []ProfileFix{{Path: "spec", Line: s.line, YAML: s.yaml}}
 	}
 	o.notOffered("metrics", "no metrics", effect, fixes)
@@ -505,6 +598,8 @@ type profileText struct {
 	lines         []string
 	specKey, spec *yaml.Node
 	classes       []*yaml.Node
+	// aside holds the "#" lines that settle nothing.
+	aside map[int]bool
 }
 
 // suggestion is the YAML of one suggestion line.
@@ -520,7 +615,7 @@ func newProfileText(data []byte) (*profileText, error) {
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return nil, errors.Wrap(err, "parsing ClusterProfile")
 	}
-	t := &profileText{lines: strings.Split(string(data), "\n")}
+	t := &profileText{lines: strings.Split(string(data), "\n"), aside: map[int]bool{}}
 	if len(doc.Content) > 0 {
 		t.specKey, t.spec = mappingEntry(doc.Content[0], "spec")
 	}
@@ -601,7 +696,7 @@ func (t *profileText) among(after, indent int) []suggestion {
 		}
 		s, ok := readSuggestion(body, i+1)
 		switch {
-		case !ok:
+		case !ok || t.aside[i+1]:
 		case at == indent:
 			found = append(found, s)
 		case at < indent:
@@ -649,7 +744,7 @@ func keyColumn(mapping *yaml.Node, fallback int) int {
 
 // classSuggestion is the suggestion of key in class i. With word, the suggested
 // value has to hold it.
-func (t *profileText) classSuggestion(i int, key, word string, with ...int) (suggestion, bool) {
+func (t *profileText) classSuggestion(i int, key, word string) (suggestion, bool) {
 	if i >= len(t.classes) || t.classes[i].Style&yaml.FlowStyle != 0 {
 		return suggestion{}, false
 	}
@@ -662,23 +757,9 @@ func (t *profileText) classSuggestion(i int, key, word string, with ...int) (sug
 		if words, list := s.value.([]any); word != "" && (!list || !slices.Contains(words, any(word))) {
 			continue
 		}
-		if key == "default" && s.value != true || !t.accepts(append(with, s.line)...) {
-			continue
-		}
 		return s, true
 	}
 	return suggestion{}, false
-}
-
-// accepts says whether the file is still one that a build takes with the "#"
-// of each of lines removed.
-func (t *profileText) accepts(lines ...int) bool {
-	text := slices.Clone(t.lines)
-	for _, line := range lines {
-		text[line-1] = strings.Replace(text[line-1], "#", "", 1)
-	}
-	_, err := ParseClusterProfile([]byte(strings.Join(text, "\n")))
-	return err == nil
 }
 
 // specSuggestion is the suggestion of key in spec.
@@ -722,7 +803,7 @@ func (t *profileText) factSuggestion(name string) (suggestion, bool) {
 			return suggestion{}, false
 		}
 		for _, s := range t.among(key.Line, keyColumn(facts, key.Column+1)) {
-			if s.key == name && t.accepts(s.line) {
+			if s.key == name {
 				return s, true
 			}
 		}
@@ -745,14 +826,14 @@ func (t *profileText) factSuggestion(name string) (suggestion, bool) {
 			break
 		}
 		s, ok := readSuggestion(body, i+1)
-		if !ok {
+		if !ok || t.aside[i+1] {
 			continue
 		}
 		// A line further in than the first belongs to a fact's own block.
 		if inner < 0 {
 			inner = at
 		}
-		if at == inner && s.key == name && t.accepts(block.line, s.line) {
+		if at == inner && s.key == name {
 			return s, true
 		}
 	}
