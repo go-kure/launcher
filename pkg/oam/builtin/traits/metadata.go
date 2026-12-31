@@ -117,6 +117,11 @@ func (h *MetadataHandler) Apply(trait *oam.Trait, app *stack.Application, _ *sta
 		return errors.Wrap(err, "metadata")
 	}
 	cfg := &metadataConfig{decoratorBase: decoratorBase{Inner: app.Config}, object: object, pod: pod, target: target}
+	if trait != nil {
+		if origin, ok := trait.Origin(); ok && origin.Position == oam.PositionTrait && origin.TraitType != "metadata" {
+			cfg.writtenBy = origin.TraitType
+		}
+	}
 	if !cfg.hasPod() {
 		if err := refuseIdleTarget("metadata", target, metadataPodProperty); err != nil {
 			return err
@@ -135,6 +140,20 @@ type metadataConfig struct {
 	// target names the workloads whose pod template podMetadata goes on. It reaches
 	// podMetadata only: labels and annotations go on every object.
 	target targetSpec
+	// writtenBy is the type of the trait whose rule wrote this one, "" for a
+	// `metadata` trait no trait rule wrote.
+	writtenBy string
+}
+
+// ruleMetadataTraits names this config's writtenBy after those of the decorators
+// inside it, so a refusal names the trait whose rule wrote the value that is
+// already there, too.
+func (c *metadataConfig) ruleMetadataTraits() []string {
+	traits := c.decoratorBase.ruleMetadataTraits()
+	if name := fmt.Sprintf("trait %q", c.writtenBy); c.writtenBy != "" && !slices.Contains(traits, name) {
+		traits = append(traits, name)
+	}
+	return traits
 }
 
 // hasPod reports whether the trait carries pod template metadata.
@@ -187,7 +206,11 @@ func (c *metadataConfig) Generate(app *stack.Application) ([]*client.Object, err
 		// them the same way).
 		for _, applied := range oam.AppliedSelfAndMembers(*objPtr) {
 			if err := c.object.ApplyTo(applied); err != nil {
-				return nil, errors.Wrapf(err, "metadata: %s", describeObject(applied))
+				where := describeObject(applied)
+				if traits := c.ruleMetadataTraits(); len(traits) > 0 {
+					where = fmt.Sprintf("component %q: %s, which takes metadata from %s", decoratedComponent(c.decoratorBase, app), where, wordList(traits))
+				}
+				return nil, errors.Wrapf(err, "metadata: %s", where)
 			}
 		}
 	}

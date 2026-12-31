@@ -85,6 +85,15 @@ the files. A document is read as written: no value is substituted in it when it 
   into the pod of its carrier, but it can ask for a [workload trait](workload-traits.md) that does:
   [`examples/redis-trait`](https://github.com/go-kure/launcher/tree/main/examples/redis-trait) asks
   for a `sidecar`.
+- An object-wide trait that `spec.carrierTraits` asks for (`metadata`, `prune-protection`,
+  `force-replace`) reaches the objects the component generates, as the same trait written on the
+  component does: a `metadata` puts its labels and annotations on the Deployment, the Service and the
+  ServiceAccount of a `webservice`, and its `podMetadata` on the pods only. Two cases differ. On a `postgresql` component it reaches the `Cluster` and the `ObjectStore`, not the objects
+  with a name of their own (`Database`, `Pooler`, `ScheduledBackup`). On a component of a model type
+  it reaches the entry the trait lands on, not the other entries. In both cases, write the trait on
+  the component itself: for one, `prune-protection` written there protects every object of a
+  `postgresql` component, and asked for by a trait document it leaves the `Database`, the `Pooler`
+  and the `ScheduledBackup` unprotected.
 - `self.name` is the name of the carrier, `self.application` the name of its document, and
   `self.selector` the two labels its pods are selected by.
 - A trait publishes its `inputs` as the schema of its properties, so an author who writes a

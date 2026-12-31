@@ -306,7 +306,9 @@ the run) and the same reads of `components.<id>.name`:
   them. A model declares it too, for the component it lowers.
 - Each entry of `spec.components` is a component the engine builds in the next round, and each carrier trait is a trait the
   engine applies to the carrier. The `metadata` trait as a carrier trait stamps the labels and
-  annotations its author chose on the objects the carrier generates. A carrier trait counts as one component
+  annotations its author chose on the objects the carrier generates. Where the carrier is one of
+  several members of one name (the `role-deployment` member of a `webservice`), the other members
+  take it too, without `podMetadata` and `workload`. A carrier trait counts as one component
   against `model.MaxComponents`. When no component and no carrier trait is emitted, the render fails with
   `model.ErrInvalid`.
 - A trait on an added component is sealed at trait position, as the engine seals the output of any trait rule.
