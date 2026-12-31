@@ -118,27 +118,33 @@ func suggestions(t *testing.T, lines []draftLine) []suggestion {
 	return out
 }
 
-// excludes names the group of which only one line can be switched on, or "".
-func excludes(lines []draftLine, i int) string {
+// excludes names what only one switched-on line can hold, or nothing.
+func excludes(lines []draftLine, i int) []string {
 	rest := lines[i].text[lines[i].indent+1:]
 	switch {
 	case rest == "networkPolicies: unenforced" || strings.Contains(rest, "networking.k8s.io/v1/NetworkPolicy"):
-		return "NetworkPolicy"
+		return []string{"NetworkPolicy"}
 	case !strings.HasPrefix(rest, "default:") && !strings.HasPrefix(rest, "serves:"):
-		return ""
+		return nil
 	}
 	kind := ""
 	for k := i - 1; k >= 0 && kind == ""; k-- {
-		kind, _ = strings.CutPrefix(strings.TrimSpace(lines[k].text), "type: ")
+		if after, ok := strings.CutPrefix(strings.TrimSpace(lines[k].text), "type: "); ok {
+			kind = after
+		}
 	}
-	if strings.HasPrefix(rest, "serves:") {
-		return "serves " + kind
+	if words, ok := strings.CutPrefix(rest, "serves: "); ok {
+		var out []string
+		for _, word := range strings.Split(strings.Trim(words, "[]"), ", ") {
+			out = append(out, "serves "+kind+" "+word)
+		}
+		return out
 	}
 	// An IngressClass and a Gateway share their one default.
 	if strings.HasSuffix(kind, "/Gateway") || strings.HasSuffix(kind, "/IngressClass") {
 		kind = "route"
 	}
-	return "default " + kind
+	return []string{"default " + kind}
 }
 
 // checkSwitchOn holds a draft to what it promises: it is a platform file as
@@ -183,11 +189,13 @@ func checkSwitchOn(t *testing.T, text string) {
 			slices.Reverse(order)
 		}
 		for _, s := range order {
-			group := excludes(lines, s[0])
-			if group != "" && taken[group] {
+			groups := excludes(lines, s[0])
+			if slices.ContainsFunc(groups, func(g string) bool { return taken[g] }) {
 				continue
 			}
-			taken[group] = true
+			for _, g := range groups {
+				taken[g] = true
+			}
 			for _, i := range s {
 				on[i] = true
 			}
@@ -335,6 +343,52 @@ func TestSuggest_Default(t *testing.T) {
 	}
 	// The IngressClass holds the one default of the two route types.
 	lacks(t, "gw", block(t, text, "gw"), "#default")
+}
+
+// The preferred wildcard is the one most hosts lie under, not most rules, and
+// hosts that give none are not reported as absent.
+func TestSuggest_PreferredCountsHosts(t *testing.T) {
+	ingress := func(name, class string, hosts ...string) string {
+		return "apiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata: {name: " + name + ", namespace: shop}\n" +
+			"spec: {ingressClassName: " + class + ", rules: [{host: " + strings.Join(hosts, "}, {host: ") + "}]}"
+	}
+	class := func(name string) string {
+		return "apiVersion: networking.k8s.io/v1\nkind: IngressClass\nmetadata: {name: " + name + "}\nspec: {controller: k8s.io/ingress-nginx}"
+	}
+	_, _, text := draft(t, discover.Cluster{Objects: objects(t, strings.Join([]string{
+		class("web"), class("apex"),
+		ingress("a", "web", "shop.a.example.org", "shop.a.example.org", "Shop.a.example.org"),
+		ingress("b", "web", "one.b.example.org", "two.b.example.org"),
+		ingress("c", "apex", "example.com"),
+	}, "\n---\n"))})
+	holds(t, "web", block(t, text, "web"), "#preferred: '*.b.example.org'")
+	holds(t, "apex", block(t, text, "apex"), "No host of its Ingresses gives a usable wildcard")
+}
+
+// A word a class states already is not suggested for another class of its type.
+func TestSuggest_ServesLeftFree(t *testing.T) {
+	d, _, _ := draft(t, discover.Cluster{Objects: objects(t,
+		"apiVersion: storage.k8s.io/v1\nkind: StorageClass\nmetadata: {name: a}\n---\n"+
+			"apiVersion: storage.k8s.io/v1\nkind: StorageClass\nmetadata: {name: b}")})
+	d.Profile.Spec.Classes[0].Serves = []string{"fast"}
+	text, err := d.YAML()
+	if err != nil {
+		t.Fatal(err)
+	}
+	holds(t, "b", block(t, string(text), "b"), "#serves: [bulk, shared]")
+	checkSwitchOn(t, string(text))
+}
+
+// A cluster's text that ends as the writer's mark does stays an explanation.
+func TestSuggest_MarkInAClusterText(t *testing.T) {
+	node := func(name, region string) unstructured.Unstructured {
+		return unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "v1", "kind": "Node",
+			"metadata": map[string]any{"name": name, "labels": map[string]any{"topology.kubernetes.io/region": region}},
+		}}
+	}
+	_, _, text := draft(t, discover.Cluster{Objects: []unstructured.Unstructured{node("a", "a"), node("b", "z #\ue000")}})
+	holds(t, "the draft", text, "a, z #\ue000")
 }
 
 // What a cluster says goes into a suggestion without leaving its line.

@@ -119,8 +119,9 @@ func (d *Draft) YAML() ([]byte, error) {
 func unmark(text string) []byte {
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
-		if line, marked := strings.CutSuffix(line, suggestMark); marked {
-			indent := len(line) - len(strings.TrimLeft(line, " "))
+		indent := len(line) - len(strings.TrimLeft(line, " "))
+		// An explanation that ends in the mark holds it as a cluster's text.
+		if line, marked := strings.CutSuffix(line, suggestMark); marked && !strings.HasPrefix(line[indent:], "#") {
 			lines[i] = line[:indent] + "#" + line[indent:]
 		}
 	}
@@ -141,8 +142,12 @@ func (w *writer) classes(spec *yaml.Node) {
 		return
 	}
 	marked := map[string]bool{}
+	served := map[[2]string]bool{} // a type and a word a class of it states
 	for _, c := range w.d.Profile.Spec.Classes {
 		marked[defaultGroup(c.Type)] = marked[defaultGroup(c.Type)] || c.Default
+		for _, word := range c.Serves {
+			served[[2]string{c.Type, word}] = true
+		}
 	}
 	for i, item := range classes.Content {
 		c := w.d.Profile.Spec.Classes[i]
@@ -169,17 +174,24 @@ func (w *writer) classes(spec *yaml.Node) {
 		var about []string
 		if words := aliasesOf(c.Type); words != nil && c.Serves == nil {
 			const each = "One class of a type for each word."
+			// serves suggests the words no class of the type states already.
+			serves := func(words []string, lines ...string) {
+				words = slices.DeleteFunc(words, func(word string) bool { return served[[2]string{c.Type, word}] })
+				if len(words) > 0 {
+					suggest("serves", words, lines...)
+				}
+			}
 			switch {
 			case !strings.HasSuffix(c.Type, "/"+clusterIssuer):
-				suggest("serves", words, `"serves" holds the words packages ask for: keep those that are true.`, each)
+				serves(words, `"serves" holds the words packages ask for: keep those that are true.`, each)
 			case p.signs == signsPublic:
-				suggest("serves", []string{"public"}, "This issuer uses Let's Encrypt's production directory, which browsers trust.", each)
+				serves([]string{"public"}, "This issuer uses Let's Encrypt's production directory, which browsers trust.", each)
 			case p.signs == signsPrivate:
-				suggest("serves", []string{"internal"}, "This issuer signs with your own certificate, which browsers do not trust by itself.", each)
+				serves([]string{"internal"}, "This issuer signs with your own certificate, which browsers do not trust by itself.", each)
 			case p.signs == signsStaging:
 				about = append(about, `Let's Encrypt's staging directory: browsers do not trust it, so no "serves" word is suggested.`)
 			default:
-				suggest("serves", []string{"internal"},
+				serves([]string{"internal"},
 					`"public" where browsers trust its certificates, "internal" for your own CA (example).`, each)
 			}
 		}
@@ -198,6 +210,9 @@ func (w *writer) classes(spec *yaml.Node) {
 			case w.d.noIngresses:
 				suggest("hostnames", []string{exampleWildcard},
 					"The Ingresses could not be read (example). A package makes its default host from hostnames.")
+			case p.hosts:
+				suggest("hostnames", []string{exampleWildcard},
+					"No host of its Ingresses gives a usable wildcard (example). A package makes its default host from hostnames.")
 			default:
 				suggest("hostnames", []string{exampleWildcard},
 					"No Ingress with a host name uses this class (example). A package makes its default host from hostnames.")

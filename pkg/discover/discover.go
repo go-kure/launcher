@@ -167,7 +167,7 @@ func FromCluster(in Cluster) (*Draft, error) {
 		Kind:       "ClusterProfile",
 		Metadata:   oam.ClusterProfileMetadata{Name: name},
 	}}
-	// First in the text: it is the first thing a build with this file meets.
+	// First in Notes: it is the first thing a build with this file meets.
 	d.note(NoteGuess, "spec.networkPolicies", "", "No NetworkPolicy statement is written: a build that writes a NetworkPolicy "+
 		"(a route on a class with trafficFrom, for one) fails until you state one of two:\n"+
 		"spec.networkPolicies: unenforced, where the cluster does not enforce NetworkPolicies, or\n"+

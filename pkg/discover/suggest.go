@@ -60,6 +60,7 @@ type proposal struct {
 	// controller is set for an IngressClass whose controller may be
 	// ingress-nginx under a value of its own.
 	controller  bool
+	hosts       bool // an Ingress of the class names a host
 	trafficFrom []oam.ClusterTrafficSource
 	hostnames   []string
 	preferred   string
@@ -106,7 +107,7 @@ func (d *Draft) ingressHosts(ingresses []object) error {
 			fallback = c.Name
 		}
 	}
-	counts := map[int]map[string]int{} // class -> wildcard -> hosts
+	under := map[int]map[string]map[string]bool{} // class -> wildcard -> its hosts
 	for _, o := range ingresses {
 		ing, err := decode[networkingv1.Ingress](o)
 		if err != nil {
@@ -121,17 +122,24 @@ func (d *Draft) ingressHosts(ingresses []object) error {
 			continue
 		}
 		for _, rule := range ing.Spec.Rules {
+			if rule.Host == "" {
+				continue
+			}
+			d.propose(d.Profile.Spec.Classes[i]).hosts = true
 			if wildcard := parentWildcard(rule.Host); wildcard != "" {
-				if counts[i] == nil {
-					counts[i] = map[string]int{}
+				if under[i] == nil {
+					under[i] = map[string]map[string]bool{}
 				}
-				counts[i][wildcard]++
+				if under[i][wildcard] == nil {
+					under[i][wildcard] = map[string]bool{}
+				}
+				under[i][wildcard][strings.ToLower(rule.Host)] = true
 			}
 		}
 	}
-	for _, i := range slices.Sorted(maps.Keys(counts)) {
+	for _, i := range slices.Sorted(maps.Keys(under)) {
 		c := d.Profile.Spec.Classes[i]
-		names := d.hostNames("IngressClass "+c.Name, "IngressClass "+c.Name, true, slices.Collect(maps.Keys(counts[i])))
+		names := d.hostNames("IngressClass "+c.Name, "IngressClass "+c.Name, true, slices.Collect(maps.Keys(under[i])))
 		if len(names) == 0 {
 			continue
 		}
@@ -139,7 +147,7 @@ func (d *Draft) ingressHosts(ingresses []object) error {
 		p.hostnames = names
 		if len(names) > 1 {
 			// The one most hosts lie in; names is sorted, which settles a tie.
-			p.preferred = slices.MaxFunc(names, func(a, b string) int { return cmp.Compare(counts[i][a], counts[i][b]) })
+			p.preferred = slices.MaxFunc(names, func(a, b string) int { return cmp.Compare(len(under[i][a]), len(under[i][b])) })
 		}
 		d.note(NoteGuess, classField(i, "hostnames"), c.Name,
 			"hostnames are not stated: the Ingresses of this class suggest "+strings.Join(names, ", ")+
