@@ -1932,7 +1932,7 @@ aliases it can become:
 kurel describe ./shop
   classes
     api / expose           Gateway or IngressClass   input exposure (public | internal, default internal)
-    api / pvc uploads      StorageClass              input storageTier (fast | bulk | shared, default bulk)
+    api / pvc uploads      StorageClass              input storageTier (fast | bulk | local | shared, default bulk)
     api / pvc cache        StorageClass              computed: fast | bulk | local | shared
 ```
 
