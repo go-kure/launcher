@@ -156,6 +156,8 @@ func (m *merged) blame(err error, declared map[string]oam.PropertySchema, groups
 	switch pe.Kind {
 	case oam.PropertyErrorType, oam.PropertyErrorEnum, oam.PropertyErrorRange:
 		help.Repair = "change the value given with " + source + "."
+	default:
+		// The other refusals are not of the value that was given.
 	}
 	err = errors.WithHelp(err, help)
 	// A --set that writes below the refused path made a map of it.

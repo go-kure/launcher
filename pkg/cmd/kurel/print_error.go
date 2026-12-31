@@ -198,6 +198,8 @@ func (r *refusal) repairProperty(property *oam.PropertyError) {
 		if r.repair == "" && at != "" {
 			r.repair = "change the value" + at + "."
 		}
+	default:
+		// The other refusals list nothing, and their help says the repair.
 	}
 }
 

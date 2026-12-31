@@ -1,7 +1,6 @@
 package kurel
 
 import (
-	"fmt"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -47,7 +46,7 @@ func Execute() {
 func execute(cmd *cobra.Command) error {
 	err := cmd.Execute()
 	if err != nil {
-		fmt.Fprint(cmd.ErrOrStderr(), errorReport([]error{err}))
+		printf(cmd.ErrOrStderr(), "%s", errorReport([]error{err}))
 	}
 	return err
 }
