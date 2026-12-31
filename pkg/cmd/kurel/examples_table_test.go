@@ -297,6 +297,9 @@ func TestExamplesProfileCopies(t *testing.T) {
 		"portal/examples/dev-profile.yaml":           "dev",
 		"mailer/examples/cluster-profile.yaml":       "getting-started",
 		"report/examples/cluster-profile.yaml":       "minimal",
+		"ledger/examples/cluster-profile.yaml":       "prod",
+		"search/examples/cluster-profile.yaml":       "prod",
+		"shop/examples/cluster-profile.yaml":         "prod",
 	} {
 		shared := "cluster-profiles/" + profile + ".yaml"
 		if !bytes.Equal([]byte(readFile(t, root+file)), []byte(readFile(t, root+shared))) {

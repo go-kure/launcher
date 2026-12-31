@@ -1,0 +1,77 @@
+# PostgreSQL that backs itself up to object storage, and comes back from it.
+# Builds on dev and prod of examples/cluster-profiles/; the other shared profiles name no PostgreSQL.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: ledger.example.org
+  version: v1.0.0
+  description: A PostgreSQL database with backups to object storage.
+spec:
+  inputs:
+    instances:
+      type: integer
+      default: 3
+    size:
+      type: string
+      default: 20Gi
+    bucket:
+      type: string
+      default: s3://example-backups/ledger
+      description: Where the backups go, on S3 or a compatible store
+    endpoint:
+      type: string
+      description: Address of an S3-compatible store; unset for AWS S3
+    folder:
+      type: string
+      default: first
+      description: The folder in the bucket this database writes
+    recovery:
+      type: object
+      description: Set only to start a new database from another one's backups
+      properties:
+        source:
+          type: object
+          properties:
+            serverName: {type: string, required: true}
+            objectStoreName: {type: string, required: true}
+
+  components:
+    - id: db
+      type: postgresql@v1
+      properties:
+        version: "17"
+        replicas: "${ inputs.instances }"
+        storageSize: "${ inputs.size }"
+        backup:
+          serverName: "${ inputs.folder }"
+          retentionPolicy: 30d
+          objectStore:
+            destinationPath: "${ inputs.bucket }"
+            endpointURL: "${ inputs.endpoint }"
+            s3Credentials:
+              accessKeyId:
+                name: "${ secrets.backup.name }"
+                key: accessKeyId
+              secretAccessKey:
+                name: "${ secrets.backup.name }"
+                key: secretAccessKey
+          schedules:
+            - name: nightly
+              schedule: "0 0 3 * * *"   # six fields, seconds first: every day at 03:00
+        recovery: "${ inputs.recovery }"
+      traits:
+        - type: secret@v1
+          properties:
+            name: backup
+            description: Keys that may read and write the bucket
+            keys:
+              - key: accessKeyId
+              - key: secretAccessKey
+
+  examples:
+    daily:
+      profile: examples/cluster-profile.yaml
+    restore:
+      values:
+        - examples/restore.yaml
+      profile: examples/cluster-profile.yaml
