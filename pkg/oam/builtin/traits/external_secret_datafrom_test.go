@@ -14,9 +14,9 @@ import (
 
 // go-kure/launcher#2131: nothing written in a `dataFrom` entry is dropped.
 
-// buildDataFrom checks and transforms, as a build does, a component with an
-// external-secret trait of one dataFrom entry.
-func buildDataFrom(entry obj) error {
+// checkDataFrom is the document check of a component with an external-secret
+// trait of one dataFrom entry.
+func checkDataFrom(entry obj) (*oam.Transformer, *oam.Application, error) {
 	tr := oam.NewTransformer(map[string]oam.ComponentHandler{"deployment": &components.DeploymentHandler{}}, nil)
 	tr.RegisterBuiltinTrait("external-secret", &traits.ExternalSecretHandler{})
 	app, err := tr.ValidateAuthoredProperties(&oam.Application{
@@ -28,6 +28,12 @@ func buildDataFrom(entry obj) error {
 			Traits:     []oam.Trait{{Type: "external-secret", Properties: obj{"secretName": "s", "dataFrom": list{entry}}}},
 		}}},
 	})
+	return tr, app, err
+}
+
+// buildDataFrom checks and transforms such a component, as a build does.
+func buildDataFrom(entry obj) error {
+	tr, app, err := checkDataFrom(entry)
 	if err != nil {
 		return err
 	}
@@ -84,6 +90,46 @@ func TestExternalSecretDataFromRefusesWhatItDrops(t *testing.T) {
 			}
 			if !strings.Contains(strings.Join(tc.want, " "), has) && strings.Contains(err.Error(), has) {
 				t.Errorf("error = %v\nsays External Secrets has the key, which it does not", err)
+			}
+		})
+	}
+}
+
+// The published schema says that extract.key is required, so the document check
+// refuses an entry without one. What it lets through, "" and an expression, the
+// build answers as it did.
+func TestExternalSecretDataFromExtractKeyIsRequired(t *testing.T) {
+	handler := &traits.ExternalSecretHandler{}
+	extract := handler.PropertySchema()["dataFrom"].Items.Properties["extract"]
+	if !extract.Properties["key"].Required {
+		t.Error("dataFrom[].extract.key is not published as required")
+	}
+	for name, entry := range map[string]obj{
+		"no key":     {"extract": obj{}},
+		"a null key": {"extract": obj{"key": nil}},
+		"beside find": {
+			"extract": obj{"decodingStrategy": "None"}, "find": obj{"tags": obj{"a": "b"}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := checkDataFrom(entry)
+			if err == nil || !strings.Contains(err.Error(), `"key" is required`) {
+				t.Errorf("document check: error = %v\nwant it to say %q is required", err, "key")
+			}
+		})
+	}
+	if err := buildDataFrom(obj{"extract": nil, "find": obj{"tags": obj{"a": "b"}}}); err != nil {
+		t.Errorf("a null extract beside find: %v", err)
+	}
+	for name, key := range map[string]string{"an empty key": "", "an expression": "${inputs.key}"} {
+		t.Run(name, func(t *testing.T) {
+			entry := obj{"extract": obj{"key": key}}
+			if _, _, err := checkDataFrom(entry); err != nil {
+				t.Fatalf("document check: %v", err)
+			}
+			err := buildDataFrom(entry)
+			if refused := err != nil && strings.Contains(err.Error(), "required field 'key' missing or empty"); refused != (key == "") {
+				t.Errorf("build: error = %v", err)
 			}
 		})
 	}
