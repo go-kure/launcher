@@ -649,6 +649,9 @@ func (n *NameAllocator) Reserve(name string, origin Origin) error {
 // element: the adopting rule still emits its own output for the element it lowers,
 // since the engine rejects an empty LoweringResult as a deletion (D2), so a rule
 // whose whole expansion is the shared element is outside this API's contract.
+//
+// An element claimed here is the document's: an object-wide trait that a trait rule
+// emits on a component is not shared with it.
 func (n *NameAllocator) EmitOrAdopt(name, identity string, origin Origin) (adopted bool, err error) {
 	if identity == "" {
 		return false, errors.Errorf("lowering: %s claimed generated name %q with an empty content identity", origin, name)
@@ -668,6 +671,12 @@ func (n *NameAllocator) EmitOrAdopt(name, identity string, origin Origin) (adopt
 	}
 	n.taken[key] = nameClaim{origin: origin, round: n.round, identity: identity}
 	return false, nil
+}
+
+// sharedElement reports whether c is an element claimed with EmitOrAdopt.
+func (n *NameAllocator) sharedElement(c *Component) bool {
+	origin, _ := c.Origin()
+	return n.taken[origin.Namespace+"\x00"+c.Name].identity != ""
 }
 
 // Name builds "<base>-<suffix>", validates it as a DNS-1123 subdomain, reserves it
@@ -1281,7 +1290,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 	var steps []LoweringStep
 	newComponents := make([]Component, 0, len(doc.Spec.Components))
 	var pendingPolicies []ApplicationPolicy
-	var shared []sharedMetadata
+	var shared []sharedTraits
 
 	for i := range doc.Spec.Components {
 		if err := ctx.canceled(); err != nil {
@@ -1468,7 +1477,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			continue
 		}
 
-		// The metadata traits the trait rules emit on this member of a sibling group.
+		// The object-wide traits the trait rules emit on this component.
 		var asked []Trait
 		newTraits := make([]Trait, 0, len(comp.Traits))
 		for k := range comp.Traits {
@@ -1610,6 +1619,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				// And what the author wrote, for the names and errors it is
 				// reported by (go-kure/launcher#2187).
 				result.Traits[j].written = trait.written
+				result.Traits[j].writtenDepth = trait.writtenDepth
 				names[j] = result.Traits[j].Type
 				if err := t.validateEmittedTrait(&result.Traits[j]); err != nil {
 					return false, steps, atOrigin(err, traitOrigin)
@@ -1618,7 +1628,8 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			t.recordRuleTraits(namer, trait.Type, result.Traits)
 			newTraits = append(newTraits, result.Traits...)
 			for _, emitted := range result.Traits {
-				if comp.siblingGroup != nil && emittedKey(t.traitTypes, t.isTraitKey, emitted.Type) == "metadata" {
+				if key := emittedKey(t.traitTypes, t.isTraitKey, emitted.Type); IsObjectWideTrait(key) {
+					emitted.Type = key
 					asked = append(asked, emitted)
 				}
 			}
@@ -1660,10 +1671,10 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			changed = true
 		}
 		comp.Traits = newTraits
-		newComponents = append(newComponents, comp)
 		if len(asked) > 0 {
-			shared = append(shared, sharedMetadata{comp.siblingGroup, comp.Type, asked})
+			shared = append(shared, sharedTraits{carrier: len(newComponents), traits: asked})
 		}
+		newComponents = append(newComponents, comp)
 	}
 
 	// doc.Spec.Components is deliberately NOT updated here, before the policy loop
@@ -1678,7 +1689,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 	// document as it stands at this round"). Both newComponents and newPolicies
 	// are committed to doc together, after every rule in this round has run.
 
-	shareMetadata(newComponents, shared)
+	shareObjectWide(newComponents, shared, namer)
 
 	newPolicies := make([]ApplicationPolicy, 0, len(doc.Spec.Policies))
 	for i := range doc.Spec.Policies {
@@ -1826,6 +1837,8 @@ func (t *Transformer) markNestedTraits(comp *Component, parentOrigin Origin, sea
 		trait.ruleInput = nil
 		// Nor is it a trait the author wrote, a changed copy of one included.
 		trait.written = nil
+		// The rule wrote it on this part.
+		trait.writtenDepth = len(comp.lineage)
 		trait.sealed = seal
 		trait.synthesized = seal && synthesized
 		validate := t.validateEmittedTrait
@@ -1926,27 +1939,34 @@ func TraitWithoutPodMetadata(trait Trait) Trait {
 	return trait
 }
 
-// sharedMetadata is the metadata traits that trait rules emitted on one member of
-// a sibling group.
-type sharedMetadata struct {
-	group  *siblingGroup
-	member string
-	traits []Trait
+// sharedTraits is the object-wide traits that trait rules emitted on the component
+// at index carrier.
+type sharedTraits struct {
+	carrier int
+	traits  []Trait
 }
 
-// shareMetadata gives the other members of each group a copy without
-// podMetadata, so the labels and annotations reach every object of the group.
-func shareMetadata(components []Component, shared []sharedMetadata) {
+// shareObjectWide gives each of the traits, without podMetadata, to every other
+// component that came of the one it was written on (Trait.writtenDepth), so an
+// object-wide trait a trait rule emits covers what the same trait covers where it
+// is written there. A component a trait rule added is of another tree, and an
+// element the document shares (NameAllocator.EmitOrAdopt) is no component's own:
+// neither takes a copy.
+func shareObjectWide(components []Component, shared []sharedTraits, namer *NameAllocator) {
 	for _, s := range shared {
+		carrier := components[s.carrier]
+		path := append(slices.Clip(carrier.lineage), carrier.Name)
 		for i := range components {
 			c := &components[i]
-			if c.siblingGroup != s.group || c.Type == s.member {
+			if i == s.carrier || c.tree != carrier.tree || namer.sharedElement(c) {
 				continue
 			}
+			other := append(slices.Clip(c.lineage), c.Name)
 			c.Traits = slices.Clip(c.Traits)
 			for _, trait := range s.traits {
-				trait.Type = "metadata"
-				c.Traits = append(c.Traits, TraitWithoutPodMetadata(trait))
+				if n := trait.writtenDepth + 1; len(other) >= n && slices.Equal(other[:n], path[:n]) {
+					c.Traits = append(c.Traits, TraitWithoutPodMetadata(trait))
+				}
 			}
 		}
 	}

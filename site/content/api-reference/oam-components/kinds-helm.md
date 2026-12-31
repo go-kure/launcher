@@ -1691,9 +1691,9 @@ provider other than `cosign`, which source-controller does not read.
   OCIRepository first. This is the pair of objects `oci` has always emitted,
   byte for byte. Annotations go to both members, so a tier annotation, a
   `placement` policy or a `dependency` rule naming the component acts on the
-  pair. `prune-protection` and `force-replace` cover both objects (the pair's
-  application takes the delivery intent); every other trait goes to the
-  Kustomization.
+  pair. The object-wide traits cover both objects: `metadata` stamps both, and
+  `prune-protection` and `force-replace` set the delivery intent of the pair's
+  application. Every other trait goes to the Kustomization.
 - *Two or more `oci` components of one document on the same source* share it.
   The source then belongs to the document, not to the component that comes
   first: it is emitted once, named `<document>-source-<digest>` (the 10-hex

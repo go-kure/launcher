@@ -162,8 +162,9 @@ member's group is applied in. The rules of this package forward by what a trait 
   other member of `postgresql`. A source `helm` generates, and a source several `oci`
   components share, belongs to the document and carries no trait.
 - **A trait that stamps labels and annotations on every object** (`metadata`,
-  go-kure/launcher#1912) goes to every member of `webservice` and `worker` and to the
-  Kustomization and the own source of `oci` (`oam.IsObjectWideTrait`), so the Deployment, the Service
+  go-kure/launcher#1912) goes to every member of `webservice` and `worker`, to the Cluster and every
+  other member of `postgresql`, and to the Kustomization and the own source of `oci`
+  (`oam.IsObjectWideTrait`), so the Deployment, the Service
   and the ServiceAccount of a `webservice` each carry them. Its `podMetadata` applies to the
   members that run pods, and so does the workload property that names its pod (go-kure/launcher#2023): a
   member that runs none (the Service, the ServiceAccount, an `oci`
