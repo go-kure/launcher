@@ -74,8 +74,9 @@ func checkRedirectTo(props map[string]any, component string) error {
 			return refuse(why)
 		}
 	case !isFullHostName(target):
-		return refuse(fmt.Sprintf("redirectTo %q: write a path that starts with \"/\", or a full host name "+
-			"such as \"www.example.com\" (no scheme, port or \"*\")", target))
+		// The value is not printed: it is no host name (go-kure/launcher#2131).
+		return refuse("redirectTo: write a path that starts with \"/\", or a full host name " +
+			"such as \"www.example.com\" (no scheme, port or \"*\")")
 	}
 
 	if !oam.IsNullValue(props["rules"]) {
@@ -107,7 +108,9 @@ func checkRedirectTo(props map[string]any, component string) error {
 		return nil
 	}
 	for _, host := range hosts {
-		if strings.EqualFold(host, target) {
+		// Exactly: a host that differs in case is refused for its form, later,
+		// and this message would print it in lower case.
+		if host == target {
 			return refuse(fmt.Sprintf("redirectTo %q is one of hostnames, so it redirects to itself", target))
 		}
 	}

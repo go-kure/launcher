@@ -3,6 +3,10 @@ package traits_test
 import (
 	"strings"
 	"testing"
+
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/components"
+	"github.com/go-kure/launcher/pkg/oam/builtin/traits"
 )
 
 // go-kure/launcher#2131: a refused host name is not printed, as for certificate
@@ -98,6 +102,42 @@ func TestIngressManagedTLSHostRefusalDoesNotPrintTheName(t *testing.T) {
 				"managedTLS": map[string]any{"hosts": []any{"a.example.com", tc.host}},
 			}))
 			requireHidden(t, err, "managedTLS.hosts[1]: "+tc.rule, tc.hidden)
+		})
+	}
+}
+
+// redirectTo is a path or a host name, so a value that is neither is not printed,
+// and neither is a hostnames entry it differs from only in case.
+func TestExposeRedirectRefusalDoesNotPrintTheHost(t *testing.T) {
+	const form = `redirectTo: write a path that starts with "/", or a full host name`
+	for _, tc := range []struct {
+		name, host, to, want string
+		hidden               []string
+	}{
+		{"a url with a password", "a.example.com", "https://user:pa55word@x.example.com", form, []string{"pa55word", "user:"}},
+		{"a token in upper case", "a.example.com", "TOKEN-A1B2C3.example.com", form, []string{"TOKEN-A1B2C3", "token-a1b2c3"}},
+		{"an address", "a.example.com", "10.1.2.3", form, []string{"10.1.2.3"}},
+		{"a host in upper case", "TOKEN-A1B2C3.example.com", "token-a1b2c3.example.com",
+			"hostnames[0]: " + upperRule, []string{"TOKEN-A1B2C3", "token-a1b2c3"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Not silentRoute: a route that redirects takes no servicePort.
+			tr := oam.NewTransformer(map[string]oam.ComponentHandler{"deployment": &components.DeploymentHandler{}}, nil)
+			tr.RegisterBuiltinTrait("httproute", &traits.HTTPRouteHandler{})
+			tr.RegisterBuiltinTrait("ingress", &traits.IngressHandler{})
+			tr.RegisterBuiltinTraitLowering(traits.ExposeRule{})
+			_, err := tr.Transform(&oam.Application{
+				APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+				Metadata: oam.Metadata{Name: "a", Namespace: "default"},
+				Spec: oam.ApplicationSpec{Components: []oam.Component{{
+					Name: "web", Type: "deployment",
+					Properties: obj{"template": obj{"spec": obj{"containers": list{obj{"name": "c", "image": "nginx:1.25"}}}}},
+					Traits: []oam.Trait{{Type: "expose", Properties: obj{
+						"hostnames": list{tc.host}, "redirectTo": tc.to,
+					}}},
+				}}},
+			}, oam.TransformContext{Namespace: "default", Classes: ingressClasses()})
+			requireHidden(t, err, tc.want, tc.hidden)
 		})
 	}
 }

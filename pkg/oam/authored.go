@@ -23,8 +23,8 @@ import (
 // ReadAuthored makes the node tree of an authored document hold what its author wrote, before it is
 // decoded: an unquoted date or time is a string, as a value and as a key, and a number or boolean
 // key is a string. A number or boolean value keeps its type. A value with a tag it does not fit is
-// left for the decoder to report, a !!binary value that is not base64 among them, which
-// AuthoredDecoder.Decode refuses itself. It reports whether it changed the tree.
+// left for the decoder to report, a !!binary value that is not base64 among them, to which
+// AuthoredDecoder.Decode gives a path and a line. It reports whether it changed the tree.
 //
 // A mapping key is written as plain or quoted text. It refuses a key that is null, that is an alias,
 // that has an anchor or that has a tag, and two keys of one mapping that read as one text, with the
@@ -92,9 +92,10 @@ func holdsText(n *yaml.Node) bool {
 // notBase64 is the refusal of a !!binary scalar that does not decode. It names no value.
 const notBase64 = "a !!binary value that is not base64 is not allowed"
 
-// refuseBadBinary refuses, below n, a !!binary scalar that the YAML library cannot decode: the
-// library's own error names no line. The library is the judge, by its decode of the node. An alias
-// is not followed: the node it names stands before it.
+// refuseBadBinary finds, below n, the first !!binary scalar that the YAML library cannot decode,
+// for a document whose decode failed on one: the library's own error names no line. The library is
+// the judge, by its decode of the node. An alias is not followed: the node it names stands before
+// it.
 func refuseBadBinary(n *yaml.Node) *refusedKey {
 	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!binary" && !decodes(n) {
 		return &refusedKey{line: n.Line, why: notBase64}
@@ -262,10 +263,10 @@ func NewAuthoredDecoder(data []byte) *AuthoredDecoder {
 // call it again.
 //
 // The nodes are read first, to refuse what the checks of a document cannot see and what a decode
-// into a value reports without a line: see refuseEarlierAliases, refuseUnhashableKeys and
-// refuseBadBinary. The decode into v then
-// reads the bytes, so that an unknown field and a type error are reported as ever: yaml.v3 refuses
-// no unknown field when it decodes a node.
+// into a value reports without a line: see refuseEarlierAliases and refuseUnhashableKeys. The decode
+// into v then reads the bytes, so that an unknown field and a type error are reported as ever:
+// yaml.v3 refuses no unknown field when it decodes a node. Where that decode fails on a !!binary
+// value that is not base64, the nodes give its place: see refuseBadBinary.
 //
 // A type error, an unknown field and a refused key give their line: errors.As finds them as
 // interface{ Line() int }.
@@ -310,12 +311,6 @@ func (d *AuthoredDecoder) decode(v any) error {
 		if refused == nil {
 			refused = refuseUnhashableKeys(&doc, map[*yaml.Node]bool{})
 		}
-		if refused == nil {
-			// assigned only when set: a nil *refusedKey is no nil error
-			if bad := refuseBadBinary(&doc); bad != nil {
-				refused = bad
-			}
-		}
 		if refused != nil {
 			var passed yaml.Node // the other stream passes over the document too
 			if err := d.strict.Decode(&passed); err != nil {
@@ -327,6 +322,13 @@ func (d *AuthoredDecoder) decode(v any) error {
 	// read whatever the node decode says, so that both stay at one document
 	err := d.strict.Decode(v)
 	if err != nil {
+		// yaml.v3 names no line for a !!binary value that is not base64. It is looked for only now:
+		// the decode skips some values, such as one a merge brings in for a key written beside it.
+		if nodeErr == nil && strings.Contains(err.Error(), "!!binary value contains invalid base64 data") {
+			if refused := refuseBadBinary(&doc); refused != nil {
+				return refused
+			}
+		}
 		return err // as it is: the callers read io.EOF and the YAML errors
 	}
 	if nodeErr != nil {

@@ -128,8 +128,13 @@ func TestExternalSecretDataFromExtractKeyIsRequired(t *testing.T) {
 				t.Fatalf("document check: %v", err)
 			}
 			err := buildDataFrom(entry)
-			if refused := err != nil && strings.Contains(err.Error(), "required field 'key' missing or empty"); refused != (key == "") {
-				t.Errorf("build: error = %v", err)
+			switch {
+			case key != "":
+				if err != nil {
+					t.Errorf("build: %v", err)
+				}
+			case err == nil || !strings.Contains(err.Error(), "required field 'key' missing or empty"):
+				t.Errorf("build: error = %v, want the empty key refused", err)
 			}
 		})
 	}
