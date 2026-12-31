@@ -102,14 +102,15 @@ func findOpenPoints(spec ClusterProfileSpec, text *profileText) []ProfileOpenPoi
 }
 
 // lineSet is the "#" lines an entry says to switch on together. whole is set
-// where they are all the entry asks for.
+// where they are all the entry asks for, and aside names the ones to set aside
+// where they settle nothing.
 type lineSet struct {
-	lines []int
-	whole bool
+	lines, aside []int
+	whole        bool
 }
 
-// switchedTogether are the line sets of p: each choice alone, or the fixes that
-// belong together. A suggested "#facts:" block opens with each of its facts.
+// switchedTogether are the line sets of p: each choice alone, the fixes that
+// belong together, or each suggested fact.
 func switchedTogether(p ProfileOpenPoint) []lineSet {
 	var lines []int
 	for _, fix := range p.Fixes {
@@ -121,14 +122,20 @@ func switchedTogether(p ProfileOpenPoint) []lineSet {
 	switch {
 	case !p.AllFixes:
 		for _, line := range lines {
-			sets = append(sets, lineSet{lines: []int{line}, whole: true})
+			sets = append(sets, lineSet{lines: []int{line}, aside: []int{line}, whole: true})
 		}
-	case p.Subject == "facts" && p.Fixes[0].Path == "spec":
-		for _, line := range lines[1:] {
-			sets = append(sets, lineSet{lines: []int{lines[0], line}, whole: true})
+	case p.Subject == "facts":
+		// A fact is tried with the line that opens a suggested block, and a
+		// refused value takes only its own line with it.
+		var opening []int
+		if p.Fixes[0].Path == "spec" {
+			opening, lines = lines[:1], lines[1:]
+		}
+		for _, line := range lines {
+			sets = append(sets, lineSet{lines: append(slices.Clone(opening), line), aside: []int{line}, whole: true})
 		}
 	case len(lines) > 0:
-		sets = append(sets, lineSet{lines: lines, whole: len(lines) == len(p.Fixes)})
+		sets = append(sets, lineSet{lines: lines, aside: lines, whole: len(lines) == len(p.Fixes)})
 	}
 	return sets
 }
@@ -140,7 +147,7 @@ func (t *profileText) unsettling(points []ProfileOpenPoint) []int {
 	for _, p := range points {
 		for _, set := range switchedTogether(p) {
 			if !t.settles(points, p, set) {
-				found = append(found, set.lines...)
+				found = append(found, set.aside...)
 			}
 		}
 	}

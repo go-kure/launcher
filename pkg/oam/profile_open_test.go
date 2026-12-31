@@ -171,6 +171,19 @@ func TestOpenProfilePoints_Advice(t *testing.T) {
 				"  #facts:\n    #custom:\n      #region: west\n", 1),
 			never: []string{"Remove the"},
 		},
+		{
+			name: "a refused suggested fact takes only its own line with it",
+			text: strings.Replace(openHead, "  facts: {clusterName: c1, region: r1, baseDomain: example.com, provider: p1}\n",
+				"  #facts:\n    #clusterName: c1\n    #region: ''\n    #baseDomain: example.com\n    #provider: p1\n", 1),
+			want: []string{`Remove the "#" on lines 7, 8, 10 and 11 where they are right.`},
+		},
+		{
+			name: "a facts line that cannot be switched on gives no advice",
+			text: strings.Replace(openHead, "  facts: {clusterName: c1, region: r1, baseDomain: example.com, provider: p1}\n",
+				"  #facts: none\n    #clusterName: c1\n    #region: r1\n", 1),
+			want:  []string{"no fact clusterName, region, baseDomain, provider"},
+			never: []string{"Remove the"},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

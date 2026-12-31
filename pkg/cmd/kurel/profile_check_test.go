@@ -413,7 +413,7 @@ spec:
 		t.Fatal(err)
 	}
 	if !strings.Contains(got, "no wildcard in hostnames") || strings.Contains(got, "other.example.com") ||
-		strings.Contains(got, "Line 12") {
+		namesLine(got, 12) {
 		t.Errorf("a line below another block was read as the class's:\n%s", got)
 	}
 }
