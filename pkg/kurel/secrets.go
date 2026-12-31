@@ -1,6 +1,7 @@
 package kurel
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -139,6 +140,18 @@ func ambiguousSecretTrait(t *oam.Transformer, pkg *Package) error {
 	return nil
 }
 
+// namesSecret says that name with more of below, the dotted keys a --set wrote
+// under it, is a secret of decls.
+func namesSecret(decls map[string]secretDecl, name, below string) bool {
+	for part := range strings.SplitSeq(strings.TrimPrefix(below, "."), ".") {
+		name += "." + part
+		if _, ok := decls[name]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 // resolveSecrets holds the values key `secrets` to the secrets of the package.
 // A name is in the result where the values name it.
 func resolveSecrets(m *merged, decls map[string]secretDecl) (map[string]secretValue, error) {
@@ -152,7 +165,13 @@ func resolveSecrets(m *merged, decls map[string]secretDecl) (map[string]secretVa
 		path, source := strings.Join(keys, "."), m.at(keys)
 		// A --set that writes below the refused path made a map of it.
 		if set, ok := strings.CutPrefix(source, setPrefix); ok && strings.HasPrefix(set, path+".") {
-			text += " (" + source + " splits at every dot; for a key that holds a dot, use a values file)"
+			note := " (" + source + " splits at every dot; for a key that holds a dot, use a values file)"
+			text += note
+			// Of an unknown name, the note helps only where a longer part of the
+			// key is a name of the package.
+			if help.Message != "" && namesSecret(decls, keys[1], set[len(path):]) {
+				help.Message += note
+			}
 		}
 		help.Where = valueFrom + source
 		return errors.Errorf("%s: %w", source, errors.WithHelp(errors.Errorf("%s: %s", path, text), help))
@@ -173,7 +192,7 @@ func resolveSecrets(m *merged, decls map[string]secretDecl) (map[string]secretVa
 				help = errors.Help{Repair: "use one of these names.", ListLabel: "secrets of the package", Items: slices.Sorted(maps.Keys(decls))}
 				known = "it has " + strings.Join(help.Items, ", ")
 			}
-			help.Inline = ": " + known
+			help.Message = fmt.Sprintf("%q is no secret of the package", name)
 			return nil, refuseWith(path, "is no secret of the package: "+known, help)
 		}
 		fields, ok := tree[name].(map[string]any)

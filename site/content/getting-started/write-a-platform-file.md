@@ -116,7 +116,11 @@ kurel build hello --profile profile.yaml
 ```
 
 ```text
-Error: transforming application: lowering trait "expose" on component "hello-web" in document "hello" (kind "Application"): property "class": no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable; the Cluster Profile lists no Gateway or IngressClass class
+Error: the package does not build
+
+  component hello-web, trait expose, property class
+    no Gateway or IngressClass class of the Cluster Profile serves "public", and the default does not stand in: the default might be internal, and the application would be unreachable; the Cluster Profile lists no Gateway or IngressClass class
+    repair: add a Gateway or IngressClass class with serves: [public] under spec.classes in the cluster profile.
 ...
 ```
 
@@ -233,7 +237,10 @@ that writes one needs the file to say which kind of cluster this is. With a `tra
 names a namespace, and neither statement below, the build stops:
 
 ```text
-Error: component "hello-web": NetworkPolicy "hello-web-allow-ingress-traffic" (networking.k8s.io/NetworkPolicy) is refused in a package build: this build generates NetworkPolicies; the profile lists neither networking.k8s.io/v1/NetworkPolicy nor networkPolicies: unenforced
+Error: the package does not build
+
+  component hello-web
+    NetworkPolicy "hello-web-allow-ingress-traffic" (networking.k8s.io/NetworkPolicy) is refused in a package build: this build generates NetworkPolicies; the profile lists neither networking.k8s.io/v1/NetworkPolicy nor networkPolicies: unenforced
 ```
 
 Where your network plugin enforces NetworkPolicy, add this:
@@ -307,7 +314,10 @@ the pods that ask for it unless the platform file allows it, and the refusal nam
 write:
 
 ```text
-Error: transforming application: component "agent-api": hostNetwork is not allowed by environment policy (a platform file allows it with spec.policy.allowHostNetwork: true)
+Error: the package does not build
+
+  component agent-api
+    hostNetwork is not allowed by environment policy (a platform file allows it with spec.policy.allowHostNetwork: true)
 ```
 
 ```yaml {check="snippet"}
@@ -406,13 +416,19 @@ sometimes with a warning. Another package, `ask.example.org`, reads
 `platform.domain('public')` and `platform.fact('clusterName')`. On a file with no `hostnames`:
 
 ```text
-Error: package ask.example.org: evaluate spec.locals[0].expr: platform.domain('public'): the platform file has no domain for it: a Gateway or IngressClass class has one by its one wildcard hostname, or by `preferred`; or give a default as a second argument
+Error: the package does not build
+
+  package.yaml, line 9
+    package ask.example.org: evaluate spec.locals[0].expr: platform.domain('public'): the platform file has no domain for it: a Gateway or IngressClass class has one by its one wildcard hostname, or by `preferred`; or give a default as a second argument
 ```
 
 With `hostnames` added, but no facts:
 
 ```text
-Error: package ask.example.org: evaluate spec.components[0].properties.env[0].value: platform.fact('clusterName'): the platform file has no fact clusterName; or give a default as a second argument
+Error: the package does not build
+
+  package.yaml, line 18
+    package ask.example.org: evaluate spec.components[0].properties.env[0].value: platform.fact('clusterName'): the platform file has no fact clusterName; or give a default as a second argument
 ```
 
 A package can give its own default (`platform.fact('region', 'unknown')`), or skip a part:

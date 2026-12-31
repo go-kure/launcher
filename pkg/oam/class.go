@@ -200,7 +200,7 @@ func resolveClassAlias(classes []ClusterClass, kinds []string, alias string) (Cl
 		listed := listedClasses(classes, kinds)
 		refusal := errors.Errorf("no %s class of the Cluster Profile serves %q, and the default does not stand in: %s; %s",
 			kindNames(kinds), alias, a.Refusal, listed)
-		return ClusterClass{}, "", NewMissingClassError(kinds, alias, errors.WithHelp(refusal, unservedAliasHelp(classes, kinds, alias, listed)))
+		return ClusterClass{}, "", NewMissingClassError(kinds, alias, errors.WithHelp(refusal, unservedAliasHelp(classes, kinds, a, listed)))
 	}
 	c, _ := defaultClass(classes, kinds)
 	return c, ClassFellBack, nil
@@ -243,19 +243,42 @@ func listedClasses(classes []ClusterClass, kinds []string) string {
 	return fmt.Sprintf("the Cluster Profile lists these %s classes: %s%s", kindNames(kinds), strings.Join(named, ", "), more)
 }
 
-// unservedAliasHelp is what a person is told beside the refusal of alias, which
+// unservedAliasHelp is what a person is told beside the refusal of asked, which
 // no class of kinds serves; listed is the part of the refusal that names them.
-func unservedAliasHelp(classes []ClusterClass, kinds []string, alias, listed string) errors.Help {
+func unservedAliasHelp(classes []ClusterClass, kinds []string, asked ClassAlias, listed string) errors.Help {
 	named := classNotes(classes, kinds)
 	if len(named) == 0 {
-		return errors.Help{Repair: fmt.Sprintf("add a %s class with serves: [%s] under spec.classes in the cluster profile.", kindNames(kinds), alias)}
+		return errors.Help{Repair: fmt.Sprintf("add a %s class with serves: [%s] under spec.classes in the cluster profile.", kindNames(kinds), asked.Name)}
 	}
-	return errors.Help{
-		Inline:    "; " + listed,
-		Repair:    fmt.Sprintf("add %q to the serves list of one of these classes in the cluster profile.", alias),
-		ListLabel: "classes",
-		Items:     named,
+	// The meaning of the alias is the condition: a class is not to be called
+	// what it is not, to make a build pass.
+	repair := fmt.Sprintf("if a class below is %s, add %q to its serves list in the cluster profile.",
+		strings.ToLower(asked.Meaning[:1])+asked.Meaning[1:], asked.Name)
+	if served := servedAliases(classes, kinds, asked.Name); len(served) > 0 {
+		which := "which a class below serves"
+		if len(served) > 1 {
+			which = "each of which a class below serves"
+		}
+		repair = fmt.Sprintf("ask for %s, %s; or, %s", strings.Join(served, " or "), which, repair)
 	}
+	return errors.Help{Inline: "; " + listed, Repair: repair, ListLabel: "classes", Items: named}
+}
+
+// servedAliases is each alias of kinds but asked that a class of them serves,
+// quoted, in the order of the vocabulary.
+func servedAliases(classes []ClusterClass, kinds []string, asked string) []string {
+	var served []string
+	for _, a := range ClassAliases() {
+		name := fmt.Sprintf("%q", a.Name)
+		if a.Name == asked || slices.Contains(served, name) ||
+			!slices.ContainsFunc(classes, func(c ClusterClass) bool {
+				return slices.Contains(kinds, c.Type) && slices.Contains(a.APIKinds, c.Type) && slices.Contains(c.Serves, a.Name)
+			}) {
+			continue
+		}
+		served = append(served, name)
+	}
+	return served
 }
 
 // classNotes is each class of kinds with what it serves, in the profile's order.

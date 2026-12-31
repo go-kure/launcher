@@ -49,12 +49,25 @@ Every object a component owns carries the label `launcher.gokure.dev/component`.
 
 ## What a build refuses
 
-A refusal ends the build and writes nothing. These are three you are likely to meet.
+A refusal ends the build and writes nothing. It says where it is, what is wrong and, where that is
+known, how to repair it. These are three you are likely to meet.
 
 **A property the type does not have.**
 
 ```text
-Error: validating package shop.example.org: component "shop-web" (type "configmap"): properties: unsupported field "imutable" (allowed: annotations, binaryData, data, immutable, labels, objectName)
+Error: the package does not build
+
+  package.yaml, line 13
+  component shop-web
+    unsupported field "imutable"
+    repair: remove it in package.yaml, line 13, or use an allowed name.
+    allowed:
+      annotations
+      binaryData
+      data
+      immutable
+      labels
+      objectName
 ```
 
 Correct the spelling, or use one of the names in the list.
@@ -62,7 +75,12 @@ Correct the spelling, or use one of the names in the list.
 **A value of the wrong type.**
 
 ```text
-Error: package shop.example.org: spec.components[0]: spec.components entry "web": port: must be an integer, got string
+Error: the package does not build
+
+  package.yaml, line 12
+  component shop-web
+    port: expected integer, got string
+    repair: change the value in package.yaml, line 12.
 ```
 
 Give the property the type the message names. Here `port: 8080` is right and `port: "8080"`
@@ -72,7 +90,10 @@ is not.
 platform file does not allow.
 
 ```text
-Error: transforming application: component "shop-web": template.spec: hostNetwork is not allowed by environment policy (a platform file allows it with spec.policy.allowHostNetwork: true)
+Error: the package does not build
+
+  component shop-web
+    template.spec: hostNetwork is not allowed by environment policy (a platform file allows it with spec.policy.allowHostNetwork: true)
 ```
 
 If this cluster allows that access, turn on the setting the message names in the platform file.

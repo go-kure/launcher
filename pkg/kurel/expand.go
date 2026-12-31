@@ -3,6 +3,7 @@ package kurel
 import (
 	"context"
 	stderrors "errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -140,6 +141,10 @@ func (m *merged) blame(err error, declared map[string]oam.PropertySchema, groups
 	var help errors.Help
 	if pe.Kind == oam.PropertyErrorRequired {
 		help.Repair = "give it with --set " + pe.Field + "=VALUE, or in a file given with --values."
+		// A required key that depends on another says so in its own text.
+		if strings.HasSuffix(pe.Error(), " is required") {
+			help.Message = fmt.Sprintf("the input %q needs a value", pe.Field)
+		}
 	}
 	if source == "" {
 		if help.Repair == "" {

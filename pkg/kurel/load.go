@@ -438,6 +438,22 @@ func (l *loader) finish(ctx context.Context) (*Package, error) {
 	return pkg, err
 }
 
+// ownDirs says that each of dirs holds one package: none is the directory that
+// was loaded, comes twice or lies below another.
+func ownDirs(dirs []string) bool {
+	for i, dir := range dirs {
+		if dir == "." {
+			return false
+		}
+		for j, other := range dirs {
+			if i != j && (other == dir || strings.HasPrefix(other, dir+"/")) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // assemble decodes the Package document, joins the inline files with the files
 // on disk and checks every path a document states.
 func (l *loader) assemble() (*Package, error) {
@@ -455,7 +471,18 @@ func (l *loader) assemble() (*Package, error) {
 		}
 		list := strings.Join(places, ", ")
 		l.fail("", 0, "more than one Package document: %s", list)
-		l.withHelp(errors.Help{Inline: ": " + list, Repair: "give the directory of one package.", ListLabel: "Package documents", Items: places})
+		help := errors.Help{Inline: ": " + list, Repair: "give the directory of one package.", ListLabel: "Package documents", Items: places}
+		// Where each document is in a directory of its own, the directories are
+		// what a person gives.
+		dirs := make([]string, len(l.packages))
+		for i, p := range l.packages {
+			dirs[i] = path.Dir(p.path)
+		}
+		slices.Sort(dirs)
+		if ownDirs(dirs) {
+			help.ListLabel, help.Items, help.ItemsArePaths = "packages in it", dirs, true
+		}
+		l.withHelp(help)
 	}
 	if pkg != nil {
 		l.joinFiles(pkg, l.packages[0])
