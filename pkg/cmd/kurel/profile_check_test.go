@@ -612,6 +612,31 @@ func TestProfileCheckYAML(t *testing.T) {
 	}
 }
 
+// Run as the program runs it, open points end in status 2 with nothing on
+// stderr, and a refused file is written with its line.
+func TestProfileCheckAsRun(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"open.yaml":    without(t, ", "+hosts, ""),
+		"refused.yaml": without(t, "serves: [fast, bulk, shared]", "serves: [fast, quick]"),
+	})
+
+	cmd := NewKurelCommand()
+	var stdout, stderr bytes.Buffer
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	cmd.SetArgs([]string{"profile", "check", filepath.Join(dir, "open.yaml")})
+	err := execute(cmd)
+	var status exitStatus
+	if !errors.As(err, &status) || status != 2 || stderr.Len() > 0 {
+		t.Errorf("open points: error %v, stderr %q", err, stderr.String())
+	}
+
+	got := printed(t, "profile", "check", filepath.Join(dir, "refused.yaml"))
+	if !strings.HasPrefix(got, "Error: parsing profile file ") || !strings.HasSuffix(got, "(line 9)\n") {
+		t.Errorf("a refused file: stderr %q", got)
+	}
+}
+
 // A file the format refuses gives the error a build gives, with its line.
 // A file name that reads as a line does not stand in for the refusal's line.
 func TestProfileCheckRefusedFileNamedAsALine(t *testing.T) {
