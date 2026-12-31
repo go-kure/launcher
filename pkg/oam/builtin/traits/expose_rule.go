@@ -610,12 +610,12 @@ func checkClassHosts(class, issuer oam.ClusterClass, hosts []string, component s
 			hostnames := " (hostnames: " + strings.Join(class.Hostnames, ", ") + ")"
 			_, err := refuseExpose(component, "hostnames", fmt.Sprintf(
 				"host %q is not one the class %q accepts%s", host, class.Name, hostnames))
-			repair := "use a host below."
-			// A host the issuer refuses is not repaired by a class that takes it.
-			if proved, _ := issuer.ProvesHost(host); proved {
-				repair = fmt.Sprintf("use a host below, or add this one to the hostnames of the %s %q in the cluster profile.",
-					classKindName(class), class.Name)
+			also := fmt.Sprintf("to the hostnames of the %s %q", classKindName(class), class.Name)
+			// A host the issuer refuses is not repaired by the class alone.
+			if proved, _ := issuer.ProvesHost(host); !proved {
+				also += fmt.Sprintf(" and to the zones of the ClusterIssuer %q", issuer.Name)
 			}
+			repair := "use a host below, or add this one " + also + " in the cluster profile."
 			usable := usableHosts(class.Hostnames, issuer.Zones)
 			if len(usable) == 0 {
 				repair = noUsableHost(class, issuer)
