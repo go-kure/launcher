@@ -1,5 +1,5 @@
 # A production cluster: a public and an internal Gateway, three StorageClasses, a Vault secret store,
-# CloudNativePG, VictoriaMetrics and enforced NetworkPolicies.
+# CloudNativePG with the Barman Cloud plugin for backups, VictoriaMetrics and enforced NetworkPolicies.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: ClusterProfile
 metadata:
@@ -8,6 +8,7 @@ spec:
   kubernetesVersion: "1.35"
   apis:
     - postgresql.cnpg.io/v1
+    - barmancloud.cnpg.io/v1
     - operator.victoriametrics.com/v1beta1/VMServiceScrape
     - networking.k8s.io/v1/NetworkPolicy
     - cilium.io/v2

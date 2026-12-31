@@ -1,0 +1,95 @@
+# A shop: a web front, an API, a worker and their database, in one package.
+# Builds on dev and prod of examples/cluster-profiles/; the other shared profiles name no PostgreSQL.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: shop.example.org
+  version: v1.0.0
+  description: A web front, an API, a worker and a PostgreSQL database.
+spec:
+  inputs:
+    apiImage:
+      type: image
+      default: {registry: ghcr.io, repository: example/shop-api, tag: 1.0.0}
+    webImage:
+      type: image
+      default: {registry: ghcr.io, repository: example/shop-web, tag: 1.0.0}
+    workerImage:
+      type: image
+      default: {registry: ghcr.io, repository: example/shop-worker, tag: 1.0.0}
+    exposure:
+      type: class
+      of:
+        - gateway.networking.k8s.io/v1/Gateway
+        - networking.k8s.io/v1/IngressClass
+      default: internal
+    host:
+      type: string
+      description: Host name; default shop.<domain of the exposure>
+
+  locals:
+    - name: host
+      expr: "${ inputs.host != null ? inputs.host : 'shop.' + platform.domain(inputs.exposure, 'localtest.me') }"
+
+  components:
+    - id: db
+      type: postgresql@v1
+      properties:
+        storageSize: 5Gi
+        credentialsSecret: "${ secrets.db.name }"
+
+    - id: api
+      type: webservice@v1
+      properties:
+        image: "${ inputs.apiImage.ref }"
+        port: 8080
+        env:
+          - name: DATABASE_HOST
+            value: "${ components.db.rw_service.name }"
+      traits:
+        - type: secret@v1
+          properties:
+            name: db
+            description: Login for the database; the username must be app
+            keys:
+              - key: username
+                env: DATABASE_USER
+              - key: password
+                env: DATABASE_PASSWORD
+
+    - id: web
+      type: webservice@v1
+      properties:
+        image: "${ inputs.webImage.ref }"
+        port: 8080
+        env:
+          - name: API_URL
+            value: "${ 'http://' + components.api.service.name + ':8080' }"
+      traits:
+        - type: expose@v1
+          properties:
+            class: "${ inputs.exposure }"
+            hostnames:
+              - "${ locals.host }"
+
+    - id: worker
+      type: worker@v1
+      properties:
+        image: "${ inputs.workerImage.ref }"
+        env:
+          - name: DATABASE_HOST
+            value: "${ components.db.rw_service.name }"
+      traits:
+        - type: secret@v1             # the same Secret as the API's
+          properties:
+            name: db
+            description: Login for the database; the username must be app
+            keys:
+              - key: username
+                env: DATABASE_USER
+              - key: password
+                env: DATABASE_PASSWORD
+
+  examples:
+    internal:
+      profile: examples/cluster-profile.yaml

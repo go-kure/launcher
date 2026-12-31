@@ -1,0 +1,7 @@
+# Start a new database from the backups of the old one. Build it into a new namespace:
+#   kurel build examples/ledger --profile <file> -n ledger-restored --values examples/ledger/examples/restore.yaml
+folder: second              # the new database writes a folder of its own
+recovery:
+  source:
+    serverName: first       # the folder the old database wrote
+    objectStoreName: ledger-db   # the ObjectStore this package writes in the new namespace

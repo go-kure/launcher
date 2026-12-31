@@ -1,0 +1,81 @@
+# A search index on several nodes. Each node keeps its own volume and its own name.
+# Builds on every profile in examples/cluster-profiles/.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: search.example.org
+  version: v1.0.0
+  description: A search index on several nodes, each with its own volume.
+spec:
+  inputs:
+    image:
+      type: image
+      default:
+        registry: ghcr.io
+        repository: example/search
+        tag: 4.0.0
+    nodes:
+      type: integer
+      default: 3
+    size:
+      type: string
+      default: 10Gi
+
+  components:
+    - id: peers                        # the headless Service that gives each node its name
+      type: service@v1
+      properties:
+        clusterIP: None
+        selector:
+          app: "${ self.name }"
+        ports:
+          - name: http
+            port: 9200
+
+    - id: node
+      type: statefulset@v1             # the apps/v1 StatefulSet spec, as Kubernetes has it
+      properties:
+        replicas: "${ inputs.nodes }"
+        serviceName: "${ components.peers.name }"
+        # What happens to a node's volume when you scale down, or delete the StatefulSet.
+        persistentVolumeClaimRetentionPolicy:
+          whenScaled: Retain
+          whenDeleted: Retain
+        selector:
+          matchLabels:
+            app: "${ self.name }"
+        template:
+          metadata:
+            labels:
+              app: "${ self.name }"
+          spec:
+            containers:
+              - name: search
+                image: "${ inputs.image.ref }"
+                env:
+                  - name: FIRST_NODE     # a fixed address: the first node, by name
+                    value: "${ self.name + '-node-0.' + components.peers.name }"
+                ports:
+                  - name: http
+                    containerPort: 9200
+                resources:
+                  requests:
+                    cpu: 100m
+                    memory: 512Mi
+                  limits:
+                    memory: 512Mi
+                volumeMounts:
+                  - name: data
+                    mountPath: /var/lib/search
+        volumeClaimTemplates:            # one volume for each node
+          - metadata:
+              name: data
+            spec:
+              accessModes:
+                - ReadWriteOnce
+              resources:
+                requests:
+                  storage: "${ inputs.size }"
+  examples:
+    three-nodes:
+      profile: examples/cluster-profile.yaml
