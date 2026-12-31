@@ -4,4 +4,6 @@ folder: second              # the new database writes a folder of its own
 recovery:
   source:
     serverName: first       # the folder the old database wrote
-    objectStoreName: ledger-db   # the ObjectStore this package writes in the new namespace
+    # The ObjectStore this package writes in the new namespace. Leave it: with this name, kurel refuses
+    # a build that would write the folder it reads; with another name it cannot compare the two.
+    objectStoreName: ledger-db

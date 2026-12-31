@@ -63,7 +63,7 @@ spec:
         - type: secret@v1
           properties:
             name: backup
-            description: Keys that may read and write the bucket
+            description: Keys that may read, write and delete in the bucket
             keys:
               - key: accessKeyId
               - key: secretAccessKey
