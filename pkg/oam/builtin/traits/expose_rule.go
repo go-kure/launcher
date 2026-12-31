@@ -614,11 +614,11 @@ func checkClassHosts(class, issuer oam.ClusterClass, hosts []string, component s
 			// A host the issuer refuses is not repaired by the class alone. A
 			// zone is written without the "*." of a wildcard.
 			if proved, _ := issuer.ProvesHost(host); !proved {
-				zone := "this one"
+				zone := "to"
 				if parent, wildcard := strings.CutPrefix(host, "*."); wildcard {
-					zone = strconv.Quote(parent)
+					zone = strconv.Quote(parent) + " to"
 				}
-				also += fmt.Sprintf(" and %s to the zones of the ClusterIssuer %q", zone, issuer.Name)
+				also += fmt.Sprintf(" and %s the zones of the ClusterIssuer %q", zone, issuer.Name)
 			}
 			repair := "use a host below, or " + also + " in the cluster profile."
 			usable := usableHosts(class.Hostnames, issuer.Zones)
