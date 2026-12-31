@@ -200,8 +200,11 @@ the API server's defaults. [Component definitions](/pkg/oam/definition/README.md
 
 ## Cluster profiles
 
-It builds on none of the six shared profiles, because none offers the `BatchJob` API. Its own profile
-does:
+It builds on none of the shared profiles:
+
+- every shared profile: none offers the `BatchJob` API.
+
+Its own profile does:
 
 ```yaml {file="examples/custom-component/examples/cluster-profile.yaml"}
 apiVersion: launcher.gokure.dev/v1alpha1

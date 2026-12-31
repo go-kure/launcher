@@ -24,7 +24,8 @@ It writes: `Deployment`, `Service`, `ServiceAccount`, `Ingress`, `NetworkPolicy`
 
 The `Ingress` serves `https://portal.example.com`. Its annotation `cert-manager.io/cluster-issuer` asks
 the cluster's issuer, Let's Encrypt on this profile, for a certificate, and cert-manager puts it in the
-Secret `portal-web-tls`. The `NetworkPolicy` lets the traffic from the way in reach the application.
+Secret `portal-web-tls`. The `NetworkPolicy` lets the cluster's router, Traefik here, reach the
+application.
 
 <details><summary>All manifests</summary>
 
@@ -194,7 +195,7 @@ spec:
   own certificate Secret.
 - `locals`: the host name, worked out once: `portal.` and the domain the cluster gives for that
   exposure.
-- `traits`: one of the two applies. `expose` asks the cluster for a way in and leaves the certificate to
+- `traits`: one of the two applies. `expose` asks the cluster for a route and leaves the certificate to
   it. `ingress` writes an `Ingress` that names your Secret.
 - `examples`: the builds that `kurel validate` runs.
 
@@ -280,13 +281,12 @@ spec:
 
 ## Where the certificate comes from
 
-The package is the same on every cluster; the profile decides.
+The package is the same on every cluster. The profile decides, by the class it has for `exposure`.
 
-- A way in through an `IngressClass`, with a certificate issuer: the `Ingress` asks the issuer, as
-  above.
-- A way in through a `Gateway`: the `Gateway` holds the certificate. The package writes an `HTTPRoute`
-  and asks for no certificate.
-- No issuer, as on `minimal`: the `Ingress` serves plain HTTP, and `kurel` warns you.
+- The class is an `IngressClass` and the cluster has an issuer: the `Ingress` asks the issuer, as above.
+- The class is a `Gateway`: the `Gateway` holds the certificate. The package writes an `HTTPRoute` and
+  asks for no certificate.
+- The cluster has no issuer, as on `minimal`: the `Ingress` serves plain HTTP, and `kurel` warns you.
 
 On a `Gateway`:
 
@@ -304,8 +304,12 @@ Your certificate goes through the `ingress` trait and not through `expose`, beca
 certificate from an issuer or a `Gateway` only.
 
 Make the Secret from a certificate file and a key file, in the namespace of the application:
-`kubectl create secret tls portal-certificate --cert=tls.crt --key=tls.key -n portal`. Then name it,
-here with a values file that holds `certificateSecret: portal-certificate`:
+
+```bash {run="never"}
+kubectl create secret tls portal-certificate --cert=tls.crt --key=tls.key -n portal
+```
+
+Then name it, here with a values file that holds `certificateSecret: portal-certificate`:
 
 ```bash
 kurel build examples/portal --profile examples/cluster-profiles/getting-started.yaml -n portal \
@@ -318,13 +322,16 @@ The `Ingress` uses your Secret:
     secretName: portal-certificate
 ```
 
-This way needs a cluster with an `IngressClass` for the exposure you ask: `prod` has none, and
-`gateway-certmanager-aws` has one for `internal` only. It also gives `minimal` HTTPS.
+It also gives `minimal` HTTPS.
 
 ## Cluster profiles
 
 It builds on `minimal`, `getting-started`, `nginx-certmanager-vault`, `gateway-certmanager-aws` and
-`prod`. `dev` has no `public` way in, so ask for `internal` there:
+`prod`. `minimal` has no certificate issuer, so there it serves plain HTTP unless you bring your own
+certificate. Your own certificate needs an `IngressClass` for the exposure you ask: `prod` has none, and
+`gateway-certmanager-aws` has one for `internal` only.
+
+`dev` has no `public` address, so ask for `internal` there:
 
 ```bash
 kurel build examples/portal --profile examples/cluster-profiles/dev.yaml -n portal \

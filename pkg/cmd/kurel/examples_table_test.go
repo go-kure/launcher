@@ -9,32 +9,30 @@ import (
 	"testing"
 )
 
-// The table of examples/README.md says which package builds on which shared
-// profile. These tests hold the table to what kurel does
-// (go-kure/launcher#2293). The commands under it run in TestExamplePages.
+// The table of examples/README.md says, for each package and shared profile,
+// whether the package builds there: as it is, with a values file, or not. The
+// package's page names the file and the reasons under "Cluster profiles". These
+// tests hold both to what kurel does (go-kure/launcher#2293). The commands under
+// the table run in TestExamplePages.
 
 const (
 	exampleProfiles = "examples/cluster-profiles"
 	productionFile  = "examples/production.yaml"
+	// In a page's list of reasons, this stands for every shared profile.
+	everyProfile = "every shared profile"
 )
 
-var backticked = regexp.MustCompile("`([^`]+)`")
-
-var exampleColumns = []string{"Package", "What it shows", "Builds on", "Builds on, when you add", "Does not build on"}
-
-// A cell may say "all six" for every shared profile; the word is their number.
 var (
-	allProfiles = regexp.MustCompile(`^all ([a-z]+)(:|$)`)
-	numberWords = []string{"no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}
+	backticked     = regexp.MustCompile("`([^`]+)`")
+	valuesArgument = regexp.MustCompile(`--values (\S+)`)
 )
+
+// The columns before those of the profiles.
+var exampleColumns = []string{"Package", "What it shows"}
 
 type exampleRow struct {
 	name                        string
 	plain, withValues, notBuilt []string
-	values                      string // the file the values cell names
-	// reasons holds, for each profile of the last cell, the words its reason
-	// quotes from the build's own message.
-	reasons map[string][]string
 }
 
 func sharedProfiles(t *testing.T) []string {
@@ -71,82 +69,57 @@ func examplePackages(t *testing.T) []string {
 }
 
 // exampleTable reads the rows of the first table of examples/README.md: package,
-// what it shows, builds on, builds on with a values file, does not build on.
+// what it shows, then one column for each shared profile.
 func exampleTable(t *testing.T, profiles []string) []exampleRow {
 	t.Helper()
-	// In the last cell a word in backticks that is no profile is part of a
-	// reason.
-	named := func(cell string) []string {
-		if m := allProfiles.FindStringSubmatch(strings.TrimSpace(cell)); m != nil {
-			if slices.Index(numberWords, m[1]) != len(profiles) {
-				t.Fatalf("a cell says %q, there are %d profiles", m[0], len(profiles))
-			}
-			return slices.Clone(profiles)
-		}
-		var out []string
-		for _, m := range backticked.FindAllStringSubmatch(cell, -1) {
-			if slices.Contains(profiles, m[1]) {
-				out = append(out, m[1])
-			}
-		}
-		return out
-	}
-	var rows []exampleRow
-	inTable := false
-	for line := range strings.Lines(readFile(t, "examples/README.md")) {
+	var (
+		rows    []exampleRow
+		columns []string // the profiles, in the table's order
+	)
+	for line := range strings.Lines(readFile(t, examplesOverview)) {
 		line = strings.TrimSpace(line)
 		if !strings.HasPrefix(line, "|") {
-			if inTable {
+			if columns != nil {
 				break
 			}
 			continue
 		}
 		cells := strings.Split(strings.Trim(line, "|"), "|")
-		if !inTable {
-			inTable = true
-			for i := range cells {
-				cells[i] = strings.TrimSpace(cells[i])
+		for i := range cells {
+			cells[i] = strings.TrimSpace(cells[i])
+		}
+		if columns == nil {
+			if len(cells) < len(exampleColumns) || !slices.Equal(cells[:len(exampleColumns)], exampleColumns) {
+				t.Fatalf("the columns are %q, want %q and one for each profile", cells, exampleColumns)
 			}
-			if !slices.Equal(cells, exampleColumns) {
-				t.Fatalf("the columns are %q, want %q", cells, exampleColumns)
+			columns = cells[len(exampleColumns):]
+			if !slices.Equal(slices.Sorted(slices.Values(columns)), profiles) {
+				t.Fatalf("the profile columns are %q, the shared profiles %q", columns, profiles)
 			}
 			continue
 		}
-		if strings.HasPrefix(strings.TrimSpace(cells[0]), "---") {
+		if strings.HasPrefix(cells[0], "---") {
 			continue
 		}
-		if len(cells) != 5 {
-			t.Fatalf("a row has %d cells, want 5: %s", len(cells), line)
+		if len(cells) != len(exampleColumns)+len(columns) {
+			t.Fatalf("a row has %d cells, want %d: %s", len(cells), len(exampleColumns)+len(columns), line)
 		}
 		name := backticked.FindStringSubmatch(cells[0])
 		if name == nil {
 			t.Fatalf("a row names no package: %s", line)
 		}
-		// In the two columns of what builds, a word in backticks is a profile or
-		// the values argument.
-		for _, cell := range cells[2:4] {
-			for _, m := range backticked.FindAllStringSubmatch(cell, -1) {
-				if !slices.Contains(profiles, m[1]) && !strings.HasPrefix(m[1], "--values ") {
-					t.Fatalf("%q is no shared profile: %s", m[1], line)
-				}
-			}
-		}
-		row := exampleRow{name: name[1], plain: named(cells[2]), withValues: named(cells[3]), notBuilt: named(cells[4])}
-		for _, m := range backticked.FindAllStringSubmatch(cells[3], -1) {
-			if file, ok := strings.CutPrefix(m[1], "--values "); ok {
-				row.values = file
-			}
-		}
-		// The last cell is one "profiles: reason" clause per sentence.
-		row.reasons = map[string][]string{}
-		for clause := range strings.SplitSeq(cells[4], ". ") {
-			head, reason, _ := strings.Cut(clause, ": ")
-			var words []string
-			for _, m := range backticked.FindAllStringSubmatch(reason, -1) {
-				words = append(words, m[1])
-			}
-			for _, profile := range named(head) {
-				row.reasons[profile] = words
+		row := exampleRow{name: name[1]}
+		why := "](/examples/" + row.name + "/README.md#cluster-profiles)"
+		for i, cell := range cells[len(exampleColumns):] {
+			switch cell {
+			case "yes":
+				row.plain = append(row.plain, columns[i])
+			case "[with values" + why:
+				row.withValues = append(row.withValues, columns[i])
+			case "[no" + why:
+				row.notBuilt = append(row.notBuilt, columns[i])
+			default:
+				t.Fatalf("%s on %s: the cell %q is not `yes`, `[with values%s` or `[no%s`", row.name, columns[i], cell, why, why)
 			}
 		}
 		rows = append(rows, row)
@@ -155,6 +128,56 @@ func exampleTable(t *testing.T, profiles []string) []exampleRow {
 		t.Fatal("examples/README.md has no table")
 	}
 	return rows
+}
+
+// profileSection is the "Cluster profiles" section of a package's page.
+func profileSection(t *testing.T, name string) string {
+	t.Helper()
+	page := "examples/" + name + "/README.md"
+	_, rest, ok := strings.Cut(readFile(t, page), "\n## Cluster profiles\n")
+	if !ok {
+		t.Fatalf("%s: no `## Cluster profiles` section", page)
+	}
+	section, _, _ := strings.Cut(rest, "\n## ")
+	return section
+}
+
+// reasonWords reads the list items "- `profile`, `profile`: reason" of a section
+// and gives, for each profile, the words its reason quotes from the build's own
+// message.
+func reasonWords(section string, profiles []string) map[string][]string {
+	var items []string
+	inItem := false
+	for line := range strings.Lines(section) {
+		switch rest, ok := strings.CutPrefix(line, "- "); {
+		case ok:
+			items = append(items, strings.TrimSpace(rest))
+			inItem = true
+		case inItem && strings.HasPrefix(line, "  "):
+			items[len(items)-1] += " " + strings.TrimSpace(line)
+		default:
+			inItem = false
+		}
+	}
+	quoted := func(text string) []string {
+		var words []string
+		for _, m := range backticked.FindAllStringSubmatch(text, -1) {
+			words = append(words, m[1])
+		}
+		return words
+	}
+	reasons := map[string][]string{}
+	for _, item := range items {
+		head, reason, _ := strings.Cut(item, ": ")
+		named := quoted(head)
+		if head == everyProfile {
+			named = profiles
+		}
+		for _, profile := range named {
+			reasons[profile] = quoted(reason)
+		}
+	}
+	return reasons
 }
 
 func TestExamplesTable(t *testing.T) {
@@ -177,14 +200,20 @@ func TestExamplesTable(t *testing.T) {
 			if _, stderr, err := run(t, "validate", dir); err != nil {
 				t.Errorf("validate: %v\n%s", err, stderr)
 			}
-			all := slices.Concat(row.plain, row.withValues, row.notBuilt)
-			slices.Sort(all)
-			if !slices.Equal(all, profiles) {
-				t.Fatalf("the row names %v, each of %v must stand in one cell", all, profiles)
+			section := profileSection(t, row.name)
+			var valuesFile string
+			if len(row.withValues) > 0 {
+				for _, m := range valuesArgument.FindAllStringSubmatch(section, -1) {
+					if valuesFile != "" && m[1] != valuesFile {
+						t.Fatalf("the page's section names two values files: %s and %s", valuesFile, m[1])
+					}
+					valuesFile = m[1]
+				}
+				if valuesFile == "" {
+					t.Fatal("the page's section names no `--values <file>`")
+				}
 			}
-			if len(row.withValues) > 0 && row.values == "" {
-				t.Fatal("the values cell names no `--values <file>`")
-			}
+			reasons := reasonWords(section, profiles)
 			build := func(profile string, values ...string) error {
 				args := []string{"build", dir, "--profile", exampleProfiles + "/" + profile + ".yaml"}
 				for _, file := range values {
@@ -202,8 +231,8 @@ func TestExamplesTable(t *testing.T) {
 				if err := build(profile); err == nil {
 					t.Errorf("%s: builds with no values file, the table says it needs one", profile)
 				}
-				if err := build(profile, row.values); err != nil {
-					t.Errorf("%s with %s: the table says it builds: %v", profile, row.values, err)
+				if err := build(profile, valuesFile); err != nil {
+					t.Errorf("%s with %s: the table says it builds: %v", profile, valuesFile, err)
 				}
 			}
 			production := dir + "/" + productionFile
@@ -222,9 +251,9 @@ func TestExamplesTable(t *testing.T) {
 						said = append(said, err.Error())
 					}
 				}
-				words := row.reasons[profile]
+				words := reasons[profile]
 				if len(words) == 0 {
-					t.Errorf("%s: the reason quotes no word of the build's message", profile)
+					t.Errorf("%s: the page gives no reason that quotes a word of the build's message", profile)
 				}
 				for _, word := range words {
 					if !strings.Contains(strings.Join(said, "\n"), word) {

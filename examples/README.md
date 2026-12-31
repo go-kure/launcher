@@ -5,19 +5,21 @@ a cluster offers. `kurel build` puts the two together and writes the Kubernetes 
 
 ## Which package builds on which cluster profile
 
-| Package | What it shows | Builds on | Builds on, when you add | Does not build on |
-|---|---|---|---|---|
-| [`hello-web`](/examples/hello-web/README.md) | a small web service with a configuration file and one route | `dev`, `gateway-certmanager-aws`, `prod` | `--values examples/hello-web/examples/production.yaml` on `getting-started`, `minimal`, `nginx-certmanager-vault` | — |
-| [`notes`](/examples/notes/README.md) | a web service with PostgreSQL, a volume, secrets and monitoring | `dev`, `prod` | — | `getting-started`, `minimal`, `nginx-certmanager-vault`: no class serves `internal`, no storage class serves `shared`, and there is no PostgreSQL operator. `gateway-certmanager-aws`: no PostgreSQL operator, so it does not serve `postgresql.cnpg.io/v1/Cluster`, and no storage class serves `shared` |
-| [`portal`](/examples/portal/README.md) | a web application over HTTPS, with the cluster's certificate or your own | `minimal` (plain HTTP), `getting-started`, `nginx-certmanager-vault`, `gateway-certmanager-aws`, `prod` | `--values examples/portal/examples/internal.yaml` on `dev` | — |
-| [`mailer`](/examples/mailer/README.md) | a worker with no address, a setting and a Secret | all six | — | — |
-| [`report`](/examples/report/README.md) | a job that runs on a schedule | all six | — | — |
-| [`custom-trait`](/examples/custom-trait/README.md) | a trait type written in YAML | all six | — | — |
-| [`redis-trait`](/examples/redis-trait/README.md) | a trait that adds a Redis container to a web service | all six | — | — |
-| [`custom-model`](/examples/custom-model/README.md) | a component type written in YAML | all six | — | — |
-| [`custom-component`](/examples/custom-component/README.md) | a component type for your own custom resource | none of these: use its own profile | — | all six: none offers the `BatchJob` API |
+| Package | What it shows | minimal | getting-started | nginx-certmanager-vault | gateway-certmanager-aws | dev | prod |
+|---|---|---|---|---|---|---|---|
+| [`hello-web`](/examples/hello-web/README.md) | a small web service with a configuration file and one route | [with values](/examples/hello-web/README.md#cluster-profiles) | [with values](/examples/hello-web/README.md#cluster-profiles) | [with values](/examples/hello-web/README.md#cluster-profiles) | yes | yes | yes |
+| [`notes`](/examples/notes/README.md) | a web service with PostgreSQL, a volume, secrets and monitoring | [no](/examples/notes/README.md#cluster-profiles) | [no](/examples/notes/README.md#cluster-profiles) | [no](/examples/notes/README.md#cluster-profiles) | [no](/examples/notes/README.md#cluster-profiles) | yes | yes |
+| [`portal`](/examples/portal/README.md) | a web application over HTTPS, with the cluster's certificate or your own | yes | yes | yes | yes | [with values](/examples/portal/README.md#cluster-profiles) | yes |
+| [`mailer`](/examples/mailer/README.md) | a worker with no address, a setting and a Secret | yes | yes | yes | yes | yes | yes |
+| [`report`](/examples/report/README.md) | a job that runs on a schedule | yes | yes | yes | yes | yes | yes |
+| [`custom-trait`](/examples/custom-trait/README.md) | a trait type written in YAML | yes | yes | yes | yes | yes | yes |
+| [`redis-trait`](/examples/redis-trait/README.md) | a trait that adds a Redis container to a web service | yes | yes | yes | yes | yes | yes |
+| [`custom-model`](/examples/custom-model/README.md) | a component type written in YAML | yes | yes | yes | yes | yes | yes |
+| [`custom-component`](/examples/custom-component/README.md) | a component type for your own custom resource | [no](/examples/custom-component/README.md#cluster-profiles) | [no](/examples/custom-component/README.md#cluster-profiles) | [no](/examples/custom-component/README.md#cluster-profiles) | [no](/examples/custom-component/README.md#cluster-profiles) | [no](/examples/custom-component/README.md#cluster-profiles) | [no](/examples/custom-component/README.md#cluster-profiles) |
 
-The table is about each package's default values and, where it has one, its production values.
+`yes`: it builds as it is. `with values`: it builds with a values file. `no`: it does not build. The
+package's page names the file or the reason. The table is about each package's default values and,
+where it has one, its production values.
 
 New here? Read [`hello-web`](/examples/hello-web/README.md) first, then
 [`notes`](/examples/notes/README.md).
@@ -61,10 +63,10 @@ cluster, and `production`, on a copy of the `prod` profile. They follow the
 ## Cluster profiles
 
 A profile lists the cluster's *classes*: things it offers under a name, such as a kind of storage or a
-way in from outside. A class *serves* a word such as `public` or `internal`, and a package asks by that
+route from outside. A class *serves* a word such as `public` or `internal`, and a package asks by that
 word. The guides call this file a platform file. These profiles are made up, to show different clusters.
 
-| Profile | Way in from outside | Certificates | Secrets | Storage and database |
+| Profile | Route from outside | Certificates | Secrets | Storage and database |
 |---|---|---|---|---|
 | [`minimal`](https://github.com/go-kure/launcher/blob/main/examples/cluster-profiles/minimal.yaml) | public (Traefik) | none | none | none |
 | [`getting-started`](https://github.com/go-kure/launcher/blob/main/examples/cluster-profiles/getting-started.yaml) | public (Traefik) | public (Let's Encrypt) | Vault | none |

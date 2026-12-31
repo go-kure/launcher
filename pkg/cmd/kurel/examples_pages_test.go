@@ -26,7 +26,8 @@ import (
 //	{shows="messages"} what that command says beside the manifests
 //	{shows="part"}     lines of that output which the page's first build has not
 //
-// A block of any other kind than a command has one of them.
+// A block of any other kind than a command has one of them. A block of kubectl
+// commands, which the reader copies and no test can run, is marked {run="never"}.
 
 var updateExamples = flag.Bool("update-examples", false, "renew the file and output blocks of the example pages")
 
@@ -41,7 +42,7 @@ const (
 var setupCommands = []string{"git clone https://github.com/go-kure/launcher", "cd launcher"}
 
 var (
-	pageFence   = regexp.MustCompile("^```([a-z]*)(?: \\{(file|shows)=\"([^\"]*)\"\\})?$")
+	pageFence   = regexp.MustCompile("^```([a-z]*)(?: \\{(file|shows|run)=\"([^\"]*)\"\\})?$")
 	writtenKind = regexp.MustCompile(`(?m)^kind: (\S+)$`)
 	mainLink    = regexp.MustCompile(`https://github\.com/go-kure/launcher/(?:blob|tree)/main/([^)\s#]+)`)
 	rootLink    = regexp.MustCompile(`\]\((/[^)\s#]+)`)
@@ -188,6 +189,15 @@ func checkExamplePage(t *testing.T, page string) examplePage {
 					if first == "" {
 						first = stdout
 					}
+				}
+			}
+		case mark == "run":
+			if lang != "bash" || value != "never" {
+				t.Errorf(`line %d: write a command block that is not run as bash {run="never"}`, i+1)
+			}
+			for command := range strings.Lines(strings.ReplaceAll(body, "\\\n", " ")) {
+				if command = strings.TrimSpace(command); command != "" && !strings.HasPrefix(command, "kubectl ") {
+					t.Errorf("line %d: a block that is not run holds kubectl commands only, not %q", i+1, command)
 				}
 			}
 		case mark == "file":
