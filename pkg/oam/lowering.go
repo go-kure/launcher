@@ -1627,8 +1627,10 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			}
 			t.recordRuleTraits(namer, trait.Type, result.Traits)
 			newTraits = append(newTraits, result.Traits...)
+			// What a rule makes of an object-wide trait is not shared: that trait is
+			// on every component it covers already, and each lowers its own.
 			for _, emitted := range result.Traits {
-				if key := emittedKey(t.traitTypes, t.isTraitKey, emitted.Type); IsObjectWideTrait(key) {
+				if key := emittedKey(t.traitTypes, t.isTraitKey, emitted.Type); !IsObjectWideTrait(trait.Type) && IsObjectWideTrait(key) {
 					emitted.Type = key
 					asked = append(asked, emitted)
 				}
