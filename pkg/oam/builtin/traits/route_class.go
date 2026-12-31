@@ -99,7 +99,7 @@ func withRouteClass(trait *oam.Trait) (map[string]any, oam.ClusterClass, bool) {
 // reports what the class leaves unchecked. props are the ones withRouteClass
 // returned.
 func checkRouteClass(trait *oam.Trait, props map[string]any, class oam.ClusterClass, hosts []string, component string) error {
-	if err := checkClassHosts(class, hosts, component); err != nil {
+	if err := checkClassHosts(class, oam.ClusterClass{}, hosts, component); err != nil {
 		return err
 	}
 	if len(hosts) > 0 && len(class.Hostnames) == 0 {
@@ -163,13 +163,17 @@ func checkServerAliases(class oam.ClusterClass, value, component string) error {
 		if apex, dotted := strings.CutPrefix(name, "."); dotted {
 			hosts = []string{apex, "*" + name}
 		}
-		if err := checkClassHosts(class, hosts, component); err != nil {
+		if err := checkClassHosts(class, oam.ClusterClass{}, hosts, component); err != nil {
 			var refusal *errors.ValidationError
 			if errors.As(err, &refusal) {
 				refusal.Field = "annotations." + serverAliasAnnotation
 				if hostname.Check(strings.TrimPrefix(name, "."), true, false) != nil {
 					refusal.Message = fmt.Sprintf("%s is not one the class %q accepts (hostnames: %s)",
 						which, class.Name, strings.Join(class.Hostnames, ", "))
+					// A value that is no host name cannot be added to the class.
+					if _, help := errors.HelpOf(err); help != nil {
+						help.Repair = "replace or remove that name in the annotation."
+					}
 					return err
 				}
 				refusal.Message += "; written in annotation " + serverAliasAnnotation

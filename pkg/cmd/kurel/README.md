@@ -234,7 +234,8 @@ Error: the package does not build
 ```
 
 The first lines name what applies of: the value source, the file and line, the component, the trait and
-the property. An error with none of these is printed whole behind `Error:`.
+the property. A refusal with none of these but with a repair or a list starts with what is wrong behind
+`Error:`, the repair below it. Any other error is printed whole behind `Error:`.
 
 ## `kurel validate`
 
@@ -251,7 +252,8 @@ example prod: failed
 Error: 1 of 2 examples failed
 ```
 
-A refusal that does not say where it is stays on the one line, as `example prod: failed: <why>`.
+A refusal that says neither where it is nor how to repair it stays on the one line, as
+`example prod: failed: <why>`.
 
 A package with no examples is loaded and nothing is built; the command says so, and exits with 0 unless
 the check below finds an error or the package does not compile. With

@@ -140,7 +140,11 @@ func (m *merged) blame(err error, declared map[string]oam.PropertySchema, groups
 	source := m.writer(pe.Field)
 	var help errors.Help
 	if pe.Kind == oam.PropertyErrorRequired {
-		help.Repair = "give it with --set " + pe.Field + "=VALUE, or in a file given with --values."
+		help.Missing = pe.Field
+		help.Repair = "give it in a file given with --values."
+		if takenBySet(declared, pe.Field) {
+			help.Repair = "give it with --set " + pe.Field + "=VALUE, or in a file given with --values."
+		}
 		// A required key that depends on another says so in its own text.
 		if strings.HasSuffix(pe.Error(), " is required") {
 			help.Message = fmt.Sprintf("the input %q needs a value", pe.Field)
@@ -159,12 +163,29 @@ func (m *merged) blame(err error, declared map[string]oam.PropertySchema, groups
 	default:
 		// The other refusals are not of the value that was given.
 	}
-	err = errors.WithHelp(err, help)
+	// Where says who wrote the value, so the source is not printed again.
+	help.Appended = " (" + source + ")"
+	added := help.Appended
 	// A --set that writes below the refused path made a map of it.
 	if path, ok := strings.CutPrefix(source, setPrefix); ok && strings.HasPrefix(path, pe.Field+".") {
-		return errors.Errorf("%w (%s splits at every dot; for a key that holds a dot, use a values file)", err, source)
+		added = " (" + source + " splits at every dot; for a key that holds a dot, use a values file)"
+		help.Appended, help.Repair = added, source+" splits at every dot: give a key that holds a dot in a values file."
 	}
-	return errors.Errorf("%w (%s)", err, source)
+	return errors.Errorf("%w%s", errors.WithHelp(err, help), added)
+}
+
+// takenBySet says whether --set can give the input at path: a list and a mapping
+// are given in a values file.
+func takenBySet(declared map[string]oam.PropertySchema, path string) bool {
+	var field oam.PropertySchema
+	for name := range strings.SplitSeq(path, ".") {
+		var ok bool
+		if field, ok = declared[name]; !ok {
+			return false
+		}
+		declared = field.Properties
+	}
+	return field.Type != oam.PropertyTypeArray && field.Type != oam.PropertyTypeObject
 }
 
 // blameGroup adds to the refusal of an exclusive group of the inputs who wrote
