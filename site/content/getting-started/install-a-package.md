@@ -21,7 +21,7 @@ start. For a real install, use your own package.
 
 [Terms](../concepts/terms/) lists the other words. You need `kurel` ([install](install/) it) and
 `kubectl`. The example package is not part of a release: the commands below run from the `examples`
-folder of a checkout of launcher, and were tried with kurel v0.2.0-beta.31. Your own files go in a
+folder of a checkout of launcher, and were tried with kurel v0.2.0-beta.32. Your own files go in a
 folder outside that checkout:
 
 ```bash
@@ -266,8 +266,12 @@ kurel build ./notes --profile cluster-profiles/prod.yaml \
 ```
 
 Put the values in the store with the store's own tool. The output holds an `ExternalSecret` for each
-Secret, so you create none by hand. Check the kinds as in step 8, create the namespace `notes-prod`,
-then apply as in step 9.
+Secret, so you create none by hand. Check the kinds as in step 8 and create the namespace
+`notes-prod`. Then apply the production file:
+
+```bash
+kubectl apply -f ../../notes-install/notes-prod.yaml
+```
 
 ## Other commands
 

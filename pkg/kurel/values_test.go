@@ -714,6 +714,8 @@ func TestCheckValues_ReferencePackages(t *testing.T) {
 				t.Errorf("%s %s: inputs.image.ref = %v, want %s", name, file, input["ref"], image)
 			}
 		}
+		// A values file that sets nothing is a values file too.
+		requireValues(t, pkg, Values{Files: []ValuesFile{{Name: "empty.yaml", Data: []byte("{}\n")}}}, ProfileSource{})
 		requireRefusal(t, CheckValues(context.Background(), pkg, Values{Set: []string{"replica=2"}}, ProfileSource{}), "replica")
 	}
 }

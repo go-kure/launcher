@@ -3,7 +3,6 @@ package kurel
 import (
 	"bytes"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -22,9 +21,11 @@ const (
 
 var backticked = regexp.MustCompile("`([^`]+)`")
 
+var exampleColumns = []string{"Package", "What it shows", "Builds on", "Builds on, when you add", "Does not build on"}
+
 // A cell may say "all six" for every shared profile; the word is their number.
 var (
-	allProfiles = regexp.MustCompile(`^all ([a-z]+)\b`)
+	allProfiles = regexp.MustCompile(`^all ([a-z]+)(:|$)`)
 	numberWords = []string{"no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}
 )
 
@@ -36,14 +37,19 @@ type exampleRow struct {
 
 func sharedProfiles(t *testing.T) []string {
 	t.Helper()
-	files, err := filepath.Glob(exampleProfiles + "/*.yaml")
-	if err != nil || len(files) == 0 {
+	entries, err := os.ReadDir(exampleProfiles)
+	if err != nil || len(entries) == 0 {
 		t.Fatalf("no shared profile: %v", err)
 	}
-	names := make([]string, len(files))
-	for i, file := range files {
-		names[i] = strings.TrimSuffix(filepath.Base(file), ".yaml")
+	var names []string
+	for _, entry := range entries {
+		name, ok := strings.CutSuffix(entry.Name(), ".yaml")
+		if !ok {
+			t.Fatalf("%s/%s: a shared profile is a .yaml file", exampleProfiles, entry.Name())
+		}
+		names = append(names, name)
 	}
+	slices.Sort(names)
 	return names
 }
 
@@ -66,7 +72,7 @@ func examplePackages(t *testing.T) []string {
 // what it shows, builds on, builds on with a values file, does not build on.
 func exampleTable(t *testing.T, profiles []string) []exampleRow {
 	t.Helper()
-	// In the two last cells a word in backticks that is no profile is part of a
+	// In the last cell a word in backticks that is no profile is part of a
 	// reason.
 	named := func(cell string) []string {
 		if m := allProfiles.FindStringSubmatch(strings.TrimSpace(cell)); m != nil {
@@ -96,6 +102,12 @@ func exampleTable(t *testing.T, profiles []string) []exampleRow {
 		cells := strings.Split(strings.Trim(line, "|"), "|")
 		if !inTable {
 			inTable = true
+			for i := range cells {
+				cells[i] = strings.TrimSpace(cells[i])
+			}
+			if !slices.Equal(cells, exampleColumns) {
+				t.Fatalf("the columns are %q, want %q", cells, exampleColumns)
+			}
 			continue
 		}
 		if strings.HasPrefix(strings.TrimSpace(cells[0]), "---") {
@@ -107,6 +119,15 @@ func exampleTable(t *testing.T, profiles []string) []exampleRow {
 		name := backticked.FindStringSubmatch(cells[0])
 		if name == nil {
 			t.Fatalf("a row names no package: %s", line)
+		}
+		// In the two columns of what builds, a word in backticks is a profile or
+		// the values argument.
+		for _, cell := range cells[2:4] {
+			for _, m := range backticked.FindAllStringSubmatch(cell, -1) {
+				if !slices.Contains(profiles, m[1]) && !strings.HasPrefix(m[1], "--values ") {
+					t.Fatalf("%q is no shared profile: %s", m[1], line)
+				}
+			}
 		}
 		row := exampleRow{name: name[1], plain: named(cells[2]), withValues: named(cells[3]), notBuilt: named(cells[4])}
 		for _, m := range backticked.FindAllStringSubmatch(cells[3], -1) {

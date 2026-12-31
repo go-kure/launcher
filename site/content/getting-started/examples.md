@@ -13,7 +13,7 @@ cd launcher
 kurel build examples/hello-web --profile examples/cluster-profiles/dev.yaml
 ```
 
-These commands were tried with kurel v0.2.0-beta.31. The
+These commands were tried with kurel v0.2.0-beta.32. The
 [releases page](https://github.com/go-kure/launcher/releases) lists the published prereleases; see
 the [status words](../../#status-words).
 

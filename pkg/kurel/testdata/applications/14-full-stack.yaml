@@ -2,7 +2,7 @@
 # Component types: webservice, worker, cronjob, postgresql, helm, daemonset, statefulset, service
 # Trait types: expose (classes public and internal), ingress, httproute, certificate,
 #              external-secret, configmap, scaler
-# Use with cluster-profiles/gateway-certmanager-aws.yaml: its `public` class is a
+# Use with examples/cluster-profiles/gateway-certmanager-aws.yaml: its `public` class is a
 # Gateway and its `internal` class an IngressClass.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: Application

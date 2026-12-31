@@ -10,7 +10,8 @@ for a class by that word.
 
 ## Which package builds on which cluster profile
 
-The profiles are the files in [`cluster-profiles/`](cluster-profiles/).
+The profiles are the files in [`cluster-profiles/`](cluster-profiles/). A row is about the package's
+default values and, where it has one, its `examples/production.yaml`. Other values can change the answer.
 
 | Package | What it shows | Builds on | Builds on, when you add | Does not build on |
 |---|---|---|---|---|
@@ -25,7 +26,7 @@ The profiles are the files in [`cluster-profiles/`](cluster-profiles/).
 
 You need a checkout of launcher and the `kurel` command: take one from a
 [release](https://github.com/go-kure/launcher/releases), or run `mise run build` and use `bin/kurel`.
-These examples were tried with v0.2.0-beta.31. Run the commands from the top of the checkout.
+These examples were tried with v0.2.0-beta.32. Run the commands from the top of the checkout.
 
 ```bash
 kurel build examples/hello-web --profile examples/cluster-profiles/dev.yaml
@@ -42,7 +43,8 @@ kurel build examples/custom-model --profile examples/cluster-profiles/minimal.ya
 kurel build examples/custom-component --profile examples/custom-component/examples/cluster-profile.yaml
 ```
 
-`kurel describe` tells you what a package asks for, and with a profile what the build would do:
+`kurel describe` tells you what a package asks for. With values and a profile it tells you what that
+install would make:
 
 ```bash
 kurel describe examples/notes
