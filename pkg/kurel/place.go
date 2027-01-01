@@ -3,6 +3,7 @@ package kurel
 import (
 	stderrors "errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -72,13 +73,18 @@ func (p *Package) placed(err error) error {
 // at returns err with the file of the Package document of p and the line of the
 // field at path, where that is known; path "" names none.
 func (p *Package) at(path string, err error) error {
+	return p.wordedAt(path, err.Error(), err)
+}
+
+// wordedAt is at with msg as what is wrong there.
+func (p *Package) wordedAt(path, msg string, err error) error {
 	for _, d := range p.documents {
 		if d.kind == PackageKind {
 			line := 0
 			if path != "" {
 				line = lineOfField(d.node.Content[0], path)
 			}
-			return newPlacedError(d.path, line, err.Error(), err)
+			return newPlacedError(d.path, line, msg, err)
 		}
 	}
 	return err
@@ -148,6 +154,100 @@ func (b builtFrom) placed(err error) error {
 		at += "." + field
 	}
 	return b.pkg.at(at, err)
+}
+
+// refusedInBuild returns err, what a package build refuses of b.app before it
+// generates anything, with each refusal of a component or of a trait at its line
+// of package.yaml and named as that file writes it. Several are returned joined,
+// one line each. Any other error it returns as it is.
+func (b builtFrom) refusedInBuild(err error) error {
+	var refused *oam.PackageBuildRefusalError
+	if !stderrors.As(err, &refused) {
+		return err
+	}
+	var out []error
+	seen := map[string]bool{}
+	for _, member := range joinedIn(err) {
+		member = b.atEntry(member)
+		// One entry can make several components, which are refused alike.
+		if !seen[member.Error()] {
+			seen[member.Error()] = true
+			out = append(out, member)
+		}
+	}
+	if len(out) == 1 {
+		return out[0]
+	}
+	return stderrors.Join(out...)
+}
+
+// joinedIn returns the members of the first join of the chain of err, and err
+// alone where it has none.
+func joinedIn(err error) []error {
+	for e := err; e != nil; e = stderrors.Unwrap(e) {
+		if join, ok := e.(interface{ Unwrap() []error }); ok { //nolint:errorlint // each link of the chain is read
+			return join.Unwrap()
+		}
+	}
+	return []error{err}
+}
+
+// atEntry places err at the entry of the package whose component it refuses, and
+// returns it as it is where it refuses none.
+func (b builtFrom) atEntry(err error) error {
+	var refused *oam.PackageBuildRefusalError
+	if !stderrors.As(err, &refused) {
+		return err
+	}
+	component := slices.IndexFunc(b.app.Spec.Components, func(c oam.Component) bool { return c.Name == refused.Component })
+	if component < 0 {
+		return err
+	}
+	i := slices.IndexFunc(b.pkg.Spec.Components, func(c model.Component) bool { return c.ID == b.ids[component] })
+	if i < 0 {
+		return err
+	}
+	entry := b.pkg.Spec.Components[i]
+	at := indexed("spec.components", i)
+	path, subject := at+".type", fmt.Sprintf("component %q: type %q", entry.ID, entry.Type)
+	if refused.Trait != "" {
+		// A trait whose place in the entry is not known has the line of its
+		// component, and is not said to be written there.
+		subject = fmt.Sprintf("component %q (type %q): trait %q", entry.ID, entry.Type, refused.Trait)
+		if j := entryTrait(b, entry, b.app.Spec.Components[component].Traits, refused.TraitIndex); j >= 0 {
+			path, subject = indexed(at+".traits", j)+".type", fmt.Sprintf("component %q: trait %q", entry.ID, entry.Traits[j].Type)
+		}
+	}
+	message := subject + " is refused in a package build: " + refused.Reason
+	_, help := errors.HelpOf(err)
+	if help == nil {
+		err = errors.WithHelp(err, errors.Help{})
+		_, help = errors.HelpOf(err)
+	}
+	help.Message = message
+	return b.pkg.wordedAt(path, message, err)
+}
+
+// entryTrait is the index of the trait of entry that stands as traits[k] in the
+// application, -1 where that is not known. An expansion can add the traits of a
+// model and leaves out those switched off, so the two lists do not count alike:
+// the one trait of entry with that type and the same property keys is taken.
+func entryTrait(b builtFrom, entry model.Component, traits []oam.Trait, k int) int {
+	if k < 0 || k >= len(traits) {
+		return -1
+	}
+	keys := slices.Sorted(maps.Keys(traits[k].Properties))
+	found := -1
+	for j, t := range entry.Traits {
+		if !b.sameTrait(t.Type, traits[k].Type) || !slices.Equal(keys, slices.Sorted(maps.Keys(t.Properties))) {
+			continue
+		}
+		if found >= 0 {
+			return -1
+		}
+		found = j
+	}
+	return found
 }
 
 // isNetworkPolicy tells whether namedPeers takes the type written as typ for the

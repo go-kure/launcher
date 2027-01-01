@@ -1026,6 +1026,9 @@ These types implement `oam.PackageBuildRefuser`, asked only under
 | `helmrelease`, `helmrepository`, `helmchart` (so `helm` too, which lowers to them) | always: a package holds no object of Flux's Helm API |
 | `manifests`, `crd` | with `url`: a package build does not fetch, so the content is copied into the package |
 
+The Helm refusals carry a repair (`errors.HelpOf`): render the chart yourself and put its objects in a
+`manifests` component (`inline`).
+
 ## Policy refusal classes
 
 See [Policy defaults, endpoints and outputs](/site/content/api-reference/oam-components/policy-and-endpoints.md#policy-refusal-classes).

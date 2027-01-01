@@ -450,6 +450,10 @@ build a package through it.
 1. **Before generation.** With `TransformContext.PackageBuild`, `Transform` asks every component,
    trait and policy handler that implements `PackageBuildRefuser`, after lowering and before any handler
    runs, so before anything is rendered or fetched. It also refuses the `<domain>/tier` annotation.
+   A refusal of a component or of a trait is a `*PackageBuildRefusalError` (`errors.As`): the authored
+   component, the type it was written with (a version or an identity as the name it resolves to), the
+   refused trait with its place among the written traits, and the reason; `errors.HelpOf` gives the
+   repair where a handler states one.
 2. **On the final objects.** `Transformer.CheckPackageObjects(apps, namespace, spec)` reads what
    `GenerateApplications` returned, a list by its members, and refuses:
    - a `HelmRelease`, `HelmRepository` or `HelmChart` of Flux's Helm API, whatever wrote it;
