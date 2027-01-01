@@ -161,6 +161,38 @@ Create these Secrets in namespace default before you apply (no secret store in t
 ...
 ```
 
+### Backups on a cluster with two storage drivers
+
+A backup takes a volume snapshot, and a snapshot works only with the storage driver of its volume.
+Where your cluster has more than one driver, state it on each storage class and each snapshot class,
+as `driver`. A storage class's driver is its `provisioner`, and a snapshot class has a `driver` of
+its own:
+
+```yaml {check="snippet"}
+spec:
+  classes:
+    - name: block
+      type: storage.k8s.io/v1/StorageClass
+      default: true
+      driver: rbd.csi.example.com
+    - name: files
+      type: storage.k8s.io/v1/StorageClass
+      serves:
+        - shared
+      driver: files.csi.example.com
+    - name: block-snapshots
+      type: snapshot.storage.k8s.io/v1/VolumeSnapshotClass
+      default: true
+      driver: rbd.csi.example.com
+    - name: files-snapshots
+      type: snapshot.storage.k8s.io/v1/VolumeSnapshotClass
+      driver: files.csi.example.com
+```
+
+A backup that names no snapshot class then takes the one of its volume's driver. Where your file
+lists none of that driver, and states a driver for every snapshot class, the build stops and says
+which is missing. [`kurel profile discover`](#start-from-your-cluster) writes `driver` from what your cluster shows.
+
 ## 3. Domains, certificates and a secret store
 
 - `hostnames` on an ingress class says which host names it can serve.

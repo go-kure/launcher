@@ -46,6 +46,12 @@ trait that takes such a class by name or default, declares `storageClassName` an
 that StorageClass, listed in `PolicyResult.Classes` with `How` `copyStorageClass`
 (`oam.ClassCopy`) where the output takes it (below).
 
+A `StorageClass` and a `VolumeSnapshotClass` class may state their storage `driver`
+(`CheckDriverName`). A trait handler that implements `oam.TraitSnapshotter` (`volsync`) and names no
+snapshot class takes the one of the driver of its claim's StorageClass, with `How` `driver`
+(`oam.ClassByDriver`) where that is not the default class. The claim is read from the handlers that
+implement `oam.ComponentClaimer` (`persistentvolumeclaim`) and `oam.TraitClaimer` (`pvc`).
+
 `PolicyResult.Classes` lists no class that a trait handler which implements `oam.ClassUser` says its
 output does not take (`volsync`).
 

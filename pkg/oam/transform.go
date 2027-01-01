@@ -90,6 +90,8 @@ type TransformContext struct {
 	NetworkPolicies string
 	// classResolutions collects what PolicyResult.Classes reports.
 	classResolutions *[]ClassResolution
+	// volumes is the claims whose storage driver is known, by name.
+	volumes map[string]claimVolume
 	// traitNeeds collects what the TraitPlatformNeeds handlers answer for the
 	// traits they are given, part of PolicyResult.PlatformNeeds.
 	traitNeeds *[]PlatformNeed
@@ -1274,6 +1276,9 @@ func (t *Transformer) transformSteps(app *Application, ctx TransformContext, hoo
 		makers = t.componentMakers(order, namespace, ctx.FluxNamespace)
 	}
 
+	// Before any trait is applied: a backup may stand before its claim.
+	ctx.volumes = t.declaredVolumes(app, ctx.Classes)
+
 	cluster, err := t.buildCluster(app, order, ctx)
 	if err != nil {
 		return nil, nil, err
@@ -2307,6 +2312,16 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			if p, ok := handler.(PropertySchemaProvider); ok && (required != "" || (!conditional && !literal)) {
 				var err error
 				owner := classOwner{component: entry.component.Name, trait: trait.Type}
+				if s, ok := handler.(TraitSnapshotter); ok {
+					properties := resolved.Properties
+					if volume, known := ctx.volumes[s.SnapshottedClaim(properties)]; known {
+						owner.volume = &volume
+						owner.takes = func(key string) bool {
+							user, ok := handler.(ClassUser)
+							return !ok || user.UsesClass(key, properties)
+						}
+					}
+				}
 				var classes map[string]ClusterClass
 				var aliases map[string]string
 				schema := BuildSchema(p)

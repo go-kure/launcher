@@ -64,12 +64,12 @@ type classType struct {
 
 func classTypes() []classType {
 	return []classType{
-		{storageClassKind, "storage", nil},
+		{storageClassKind, "storage", []string{"driver"}},
 		{gatewayKind, "route", []string{"namespace", "tls", "hostnames", "preferred", "trafficFrom"}},
 		{ingressClassKind, "route", []string{"hostnames", "preferred", "trafficFrom", "auth", "controller"}},
 		{clusterIssuerKind, "issuer", []string{"zones"}},
 		{clusterSecretStoreKind, "store", []string{"keyPattern"}},
-		{volumeSnapshotKind, "snapshot", []string{"copyStorageClass"}},
+		{volumeSnapshotKind, "snapshot", []string{"copyStorageClass", "driver"}},
 	}
 }
 
@@ -227,6 +227,11 @@ func validateClusterClasses(classes []ClusterClass) error {
 			return refuse("auth", "the class %q names no controller that launcher can sign in with; "+
 				"if it runs %s, state controller: %s, else leave auth out", c.Name, IngressControllerNginx, IngressControllerNginx)
 		}
+		if c.Driver != "" {
+			if err := CheckDriverName(c.Driver); err != nil {
+				return refuse("driver", "%v", err)
+			}
+		}
 		if err := checkKeyPattern(c.KeyPattern); err != nil {
 			return refuse("keyPattern", "%v", err)
 		}
@@ -259,9 +264,19 @@ func validateClusterClasses(classes []ClusterClass) error {
 	}
 	// Once every class is read: the StorageClass may stand after the entry.
 	for i, c := range classes {
-		if c.CopyStorageClass != "" && !names[[3]string{storageClassKind, "", c.CopyStorageClass}] {
-			field := fmt.Sprintf("spec.classes[%d].copyStorageClass", i)
+		if c.CopyStorageClass == "" {
+			continue
+		}
+		field := fmt.Sprintf("spec.classes[%d].copyStorageClass", i)
+		if !names[[3]string{storageClassKind, "", c.CopyStorageClass}] {
 			return profileValidationError(field, fmt.Sprintf("%s: the profile lists no StorageClass %q", field, c.CopyStorageClass))
+		}
+		// A copy is made from the snapshot, by the snapshot's driver.
+		for _, sc := range classes {
+			if sc.Type == storageClassKind && sc.Name == c.CopyStorageClass && c.Driver != "" && sc.Driver != "" && sc.Driver != c.Driver {
+				return profileValidationError(field, fmt.Sprintf("%s: the StorageClass %q is of driver %s, and this class of driver %s",
+					field, sc.Name, sc.Driver, c.Driver))
+			}
 		}
 	}
 	return nil
@@ -285,6 +300,7 @@ func (c ClusterClass) settings() []string {
 		{"auth", c.Auth != nil},
 		{"controller", c.Controller != ""},
 		{"copyStorageClass", c.CopyStorageClass != ""},
+		{"driver", c.Driver != ""},
 	} {
 		if s.written {
 			stated = append(stated, s.name)
@@ -541,9 +557,9 @@ func refuseEmptySources(path string, sources []writtenSource) error {
 	return nil
 }
 
-// refuseEmptySettings refuses a keyPattern, a copyStorageClass, a controller or
-// a trafficFrom value written empty, which the typed decode reads as one left
-// out.
+// refuseEmptySettings refuses a keyPattern, a copyStorageClass, a controller, a
+// driver or a trafficFrom value written empty, which the typed decode reads as
+// one left out.
 func refuseEmptySettings(data []byte) error {
 	var written struct {
 		Spec struct {
@@ -551,6 +567,7 @@ func refuseEmptySettings(data []byte) error {
 				KeyPattern       *string         `yaml:"keyPattern"`
 				CopyStorageClass *string         `yaml:"copyStorageClass"`
 				Controller       *string         `yaml:"controller"`
+				Driver           *string         `yaml:"driver"`
 				TrafficFrom      []writtenSource `yaml:"trafficFrom"`
 			} `yaml:"classes"`
 			Metrics struct {
@@ -576,6 +593,7 @@ func refuseEmptySettings(data []byte) error {
 			{"copyStorageClass", "a StorageClass of the profile", c.CopyStorageClass},
 			// The class type is not read here, so the hint says which takes it.
 			{"controller", strconv.Quote(IngressControllerNginx) + " on an IngressClass", c.Controller},
+			{"driver", "the storage driver of the class", c.Driver},
 		} {
 			if setting.value != nil && *setting.value == "" {
 				field := fmt.Sprintf("spec.classes[%d].%s", i, setting.name)
@@ -671,6 +689,9 @@ type ClusterClass struct {
 	// CopyStorageClass is the name of the StorageClass, listed in the same
 	// profile, that a point-in-time copy takes beside this VolumeSnapshotClass.
 	CopyStorageClass string `yaml:"copyStorageClass,omitempty" json:"copyStorageClass,omitempty"`
+	// Driver is the storage driver of a StorageClass (its provisioner) or of a
+	// VolumeSnapshotClass. A backup takes a snapshot class of the volume's.
+	Driver string `yaml:"driver,omitempty" json:"driver,omitempty"`
 }
 
 // RemoteKey is the key in a secret store for secret of application in namespace,

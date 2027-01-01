@@ -263,7 +263,7 @@ func TestProfileCheck(t *testing.T) {
 		{
 			name: "no default snapshot class", text: []string{"VolumeSnapshotClass, default: true", "VolumeSnapshotClass"},
 			want: oneOpenPoint + `line 13, VolumeSnapshotClass snap
-  - no default class: a volsync trait that names no snapshot class does not build.
+  - no default class: a volsync trait that names no snapshot class does not build, unless one has the driver of its volume.
     Set in the class:
       default: true
 `, status: 2,
@@ -333,7 +333,7 @@ func TestProfileCheck(t *testing.T) {
 			text: []string{hosts + ", ", "", "VolumeSnapshotClass, default: true", "VolumeSnapshotClass", "networking.k8s.io/v1/NetworkPolicy", "cilium.io/v2"},
 			want: "platform.yaml: 3 open points\n\n" + noWildcard + `
 line 13, VolumeSnapshotClass snap
-  - no default class: a volsync trait that names no snapshot class does not build.
+  - no default class: a volsync trait that names no snapshot class does not build, unless one has the driver of its volume.
     Set in the class:
       default: true
 

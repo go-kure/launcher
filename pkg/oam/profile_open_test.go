@@ -35,6 +35,7 @@ var profileFields = map[string]string{
 	"classes.keyPattern":       "none: a package then writes keys as they are",
 	"classes.auth":             "none: a cluster may have no sign-in",
 	"classes.controller":       "none: another controller has no value to write",
+	"classes.driver":           "none: without it the default snapshot class stands",
 	"classes.copyStorageClass": "none: a copy then takes the claim's class",
 
 	"facts.clusterName": "not offered",

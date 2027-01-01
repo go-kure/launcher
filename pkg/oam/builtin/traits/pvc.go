@@ -101,6 +101,17 @@ func (h *PVCHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *sta
 	return nil
 }
 
+// DeclaredClaim implements oam.TraitClaimer.
+func (h *PVCHandler) DeclaredClaim(trait *oam.Trait, component string) (string, string) {
+	name, _ := trait.Properties["name"].(string)
+	claim, err := traitObjectName(trait, component, name)
+	if name == "" || err != nil {
+		return "", ""
+	}
+	alias, _ := trait.Properties["class"].(string)
+	return claim, alias
+}
+
 // claimProperties returns the trait's properties as the claim parser reads them:
 // the StorageClass name the engine resolved `class` to, or the one a lowering
 // rule set (oam.Trait.SetStorageClassName), as storageClassName.

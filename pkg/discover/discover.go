@@ -40,7 +40,7 @@ func Resources() []Resource {
 	return []Resource{
 		{
 			Group: "storage.k8s.io", Version: "v1", Resource: "storageclasses", Kind: storageClass,
-			Fields: []string{"metadata.name", "metadata.annotations"},
+			Fields: []string{"metadata.name", "metadata.annotations", "provisioner"},
 		},
 		{
 			Group: "gateway.networking.k8s.io", Version: "v1", Resource: "gateways", Kind: gateway, Namespaced: true,
@@ -68,7 +68,7 @@ func Resources() []Resource {
 		},
 		{
 			Group: "snapshot.storage.k8s.io", Version: "v1", Resource: "volumesnapshotclasses", Kind: volumeSnapshotClass,
-			Fields: []string{"metadata.name", "metadata.annotations"},
+			Fields: []string{"metadata.name", "metadata.annotations", "driver"},
 		},
 		{
 			Group: "apps", Version: "v1", Resource: "deployments", Kind: deployment, Namespaced: true,

@@ -20,6 +20,7 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 		"warn":             true,
 	}
 	notRead := map[string]string{
+		"volumes":                  "read from the lowered document, after every rule has run",
 		"ClusterID":                "generation input; LoweringContext has no accessor for it",
 		"TenantID":                 "generation input; LoweringContext has no accessor for it",
 		"Environment":              "generation input; LoweringContext has no accessor for it",
