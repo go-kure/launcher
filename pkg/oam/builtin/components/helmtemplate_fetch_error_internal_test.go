@@ -134,6 +134,33 @@ func TestChartFetchFailure_OnlyAFetchWrapIsReplaced(t *testing.T) {
 	}
 }
 
+// TestChartFetchFailure_AnArchiveTheIndexNames pins that kure's errors about an
+// oci:// archive an http repository's index names, which start with that
+// archive's reference and not with the author's chart, are replaced whole: a
+// child's pull that failed, and a child that is not the one asked for.
+func TestChartFetchFailure_AnArchiveTheIndexNames(t *testing.T) {
+	src := chartSource{Kind: "HelmRepository", URL: "https://charts.example", Chart: "testchart", Version: "0.1.0"}
+	const want = `helmtemplate "web": rendering chart: chart fetch failed: the chart archive the repository's index names could not be pulled, or failed a check`
+	for name, text := range map[string]string{
+		"a failed child pull": `chart oci://registry.example/charts/zz9marker:0.1.0: pull index child sha256:aa: GET "https://registry.example/v2/x?sig=zz9marker": unauthorized`,
+		"another child":       "chart oci://registry.example/charts/zz9marker:0.1.0: pulled index child digest sha256:bb does not match requested digest sha256:aa",
+	} {
+		t.Run(name, func(t *testing.T) {
+			stub := func(string, string, map[string]any, ...helm.RenderOption) ([]byte, error) {
+				return nil, errors.New(text)
+			}
+			_, err := renderChartGroups(stub, "helmtemplate", "web", src, nil)
+			if err == nil || err.Error() != want {
+				t.Errorf("error = %v, want %q", err, want)
+			}
+			var failed *fetchError
+			if !errors.As(err, &failed) || failed.Unwrap() != nil {
+				t.Errorf("error = %v, want a fetchError with no cause", err)
+			}
+		})
+	}
+}
+
 // TestChartFetchFailure_KeepsTheClassOnly pins the class and the cause of a
 // replaced error: a timeout matches context.DeadlineExceeded, a refused
 // connection its system error, and no *url.Error remains in the chain.

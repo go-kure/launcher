@@ -975,9 +975,11 @@ connection refused`, `: host lookup failed`). The error keeps only that class as
 matches `context.DeadlineExceeded`, a failed network operation its `syscall.Errno`, and nothing else of
 kure's error is in the chain. The steps are told apart by the prefix of kure's own wraps (`chartFetchStages`)
 until kure has a typed fetch error; a template failure of the chart and kure's own digest and manifest
-checks are not fetch failures and keep their text. With `secretValues` set the error of the render that has
-them is withheld, and `secretRenderFailure` reports what a render without them says, which is that same
-sentence where that render fails the same way. `InternalSourceHosts()` cannot lift one refusal of an OCI
+checks of the chart the author names are not fetch failures and keep their text. For an `oci://` archive a
+repository's index names, every failure of its pull and of those checks is instead `the chart archive the
+repository's index names could not be pulled, or failed a check`, since the reference is the server's
+choice. With `secretValues` set a failed fetch is returned as it is, with no second render: its text holds
+no value. `InternalSourceHosts()` cannot lift one refusal of an OCI
 registry's token service: before launcher's checks are asked, oras-go refuses a token realm on a host
 other than the registry's that is, or resolves to, a loopback, link-local, private, unspecified or
 carrier-grade NAT address (a narrower set than launcher's own check refuses), and a realm over plain
