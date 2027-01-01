@@ -54,7 +54,9 @@ type isolatingPolicy struct {
 	selector *metav1.LabelSelector
 	// cilium marks a Cilium rule: it can rule pods out, but launcher never
 	// writes an allowance on its account.
-	cilium    bool
+	cilium bool
+	// denies marks a Cilium rule with ingressDeny entries.
+	denies    bool
 	sensitive bool
 	// generated is the synthesized policy behind the object, whose name is
 	// final only after the names are resolved.
@@ -62,18 +64,27 @@ type isolatingPolicy struct {
 }
 
 // metricsOmission is an allowance left out: for reason, or because launcher
-// cannot tell about policy.
+// cannot tell about policy. With denies it is no omission but a warning that
+// policy may deny the scrape.
 type metricsOmission struct {
 	name, component string
 	reason          string
 	policy          *isolatingPolicy
 	sourced         bool
+	denies          bool
 }
 
 // reportMetricsOmissions records the allowances left out. It runs once the
 // synthesized policies have their names, which the reasons quote.
 func (t *Transformer) reportMetricsOmissions(omissions []metricsOmission, result *PolicyResult) {
 	for _, o := range omissions {
+		if o.denies {
+			if t.warnHandler != nil {
+				t.warnHandler("component " + strconv.Quote(o.component) + ": " + described(o.policy) +
+					" has an ingressDeny rule and may select the scraped pods; if it denies the metrics collector, no allowance takes that back")
+			}
+			continue
+		}
 		reason := o.reason
 		if o.policy != nil {
 			reason = cannotTell(o.policy, o.sourced)
@@ -187,9 +198,10 @@ func synthesizeMetricsNetworkPolicies(ctx TransformContext, cluster *stack.Clust
 	if err != nil {
 		return nil, err
 	}
-	// Read only when no written policy settles a component: rendering can fetch.
-	var rendered []isolatingPolicy
-	renderedRead := false
+	// Read whatever the written ones say, since one the author brought can still
+	// deny the scrape. Its error counts only where it is needed to tell whether
+	// the pods are isolated; the warning alone refuses no build.
+	rendered, renderErr := renderedIsolatingPolicies(apps)
 
 	var omissions []metricsOmission
 	for _, component := range slices.Sorted(maps.Keys(scrapes)) {
@@ -209,11 +221,8 @@ func synthesizeMetricsNetworkPolicies(ctx TransformContext, cluster *stack.Clust
 		// "unenforced" speaks of NetworkPolicy: only a Cilium one can then block.
 		isolated, unknown := judgeIsolation(written, s.namespace, labels, unenforced)
 		if !isolated || (unenforced && unknown == nil) {
-			if !renderedRead {
-				if rendered, err = renderedIsolatingPolicies(apps); err != nil {
-					return nil, err
-				}
-				renderedRead = true
+			if renderErr != nil {
+				return nil, renderErr
 			}
 			surely, other := judgeIsolation(rendered, s.namespace, labels, unenforced)
 			isolated = isolated || surely
@@ -247,13 +256,33 @@ func synthesizeMetricsNetworkPolicies(ctx TransformContext, cluster *stack.Clust
 		case unknown != nil:
 			omit("", unknown)
 		}
+		for _, deny := range mayDeny(slices.Concat(written, rendered), s.namespace, labels, unenforced) {
+			omissions = append(omissions, metricsOmission{name: name, component: owner, policy: deny, denies: true})
+		}
 	}
 	return omissions, nil
 }
 
-// cannotTell is the reason of an allowance left out because launcher cannot tell
-// whether policy selects the scraped pods.
-func cannotTell(policy *isolatingPolicy, sourced bool) string {
+// mayDeny returns the policies with an ingressDeny rule that select the pods
+// with labels, or may, one for each name. Under unenforced, launcher's own are
+// dropped and deny nothing.
+func mayDeny(policies []isolatingPolicy, namespace string, labels map[string]string, unenforced bool) []*isolatingPolicy {
+	var out []*isolatingPolicy
+	named := map[string]bool{}
+	for i := range policies {
+		p := &policies[i]
+		if p.denies && (p.namespace == "" || p.namespace == namespace) &&
+			!(unenforced && p.generated != nil) && selectsPods(p.selector, labels) != selectsNot &&
+			!named[described(p)] {
+			named[described(p)] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// described names policy in a line of a report.
+func described(policy *isolatingPolicy) string {
 	kind, name := "NetworkPolicy", policy.name
 	if policy.cilium {
 		kind = "Cilium policy"
@@ -261,10 +290,15 @@ func cannotTell(policy *isolatingPolicy, sourced bool) string {
 	if policy.generated != nil {
 		name = policy.generated.policyName()
 	}
-	which := "a rendered " + kind
-	if !policy.sensitive {
-		which = kind + " " + strconv.Quote(name)
+	if policy.sensitive {
+		return "a rendered " + kind
 	}
+	return kind + " " + strconv.Quote(name)
+}
+
+// cannotTell is the reason of an allowance left out because launcher cannot tell
+// whether policy selects the scraped pods.
+func cannotTell(policy *isolatingPolicy, sourced bool) string {
 	remedy := "if it does, let the metrics collector in with a networkpolicy rule"
 	switch {
 	case policy.cilium:
@@ -272,7 +306,7 @@ func cannotTell(policy *isolatingPolicy, sourced bool) string {
 	case !sourced:
 		remedy = "the profile has no metrics.trafficFrom either; if it does, add one to the profile"
 	}
-	return "launcher cannot tell whether " + which + " selects these pods; " + remedy
+	return "launcher cannot tell whether " + described(policy) + " selects these pods; " + remedy
 }
 
 // groupMembers returns app, or the members of the sibling group it is.
@@ -369,28 +403,30 @@ func writtenIsolatingPolicies(apps []*stack.Application) ([]isolatingPolicy, err
 }
 
 // renderedIsolatingPolicies returns the policies among the objects the author
-// brought (`manifests`, `helmtemplate`).
+// brought (`manifests`, `helmtemplate`). With an error it returns those of the
+// other components, and the first error.
 func renderedIsolatingPolicies(apps []*stack.Application) ([]isolatingPolicy, error) {
 	var out []isolatingPolicy
+	var first error
 	for _, app := range apps {
 		renderer, ok := app.Config.(ObjectRenderer)
 		if !ok {
 			continue
 		}
+		var policies []isolatingPolicy
 		rendered, ok, err := renderer.RenderedObjects()
-		if err != nil {
-			return nil, errors.Wrapf(err, "component %q: reading its objects for %s", app.Name, metricsPolicySuffix[1:])
+		switch {
+		case err != nil:
+			err = errors.Wrapf(err, "component %q: reading its objects for %s", app.Name, metricsPolicySuffix[1:])
+		case ok:
+			policies, err = isolatingObjects(rendered.Objects, app.Namespace, isolatingPolicy{sensitive: rendered.Sensitive})
 		}
-		if !ok {
-			continue
-		}
-		policies, err := isolatingObjects(rendered.Objects, app.Namespace, isolatingPolicy{sensitive: rendered.Sensitive})
-		if err != nil {
-			return nil, err
+		if first == nil {
+			first = err
 		}
 		out = append(out, policies...)
 	}
-	return out, nil
+	return out, first
 }
 
 // ciliumRule is what says whether a Cilium rule isolates for ingress, and which
@@ -468,7 +504,8 @@ func isolatingObjects(objects []*client.Object, namespace string, base isolating
 				if rule.Ingress == nil && rule.IngressDeny == nil {
 					continue
 				}
-				policy.selector = rule.selector()
+				// A rule of nodes denies nothing to pods.
+				policy.selector, policy.denies = rule.selector(), len(rule.IngressDeny) > 0 && rule.NodeSelector == nil
 				out = append(out, policy)
 			}
 		}

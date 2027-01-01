@@ -1,6 +1,7 @@
 package kurel
 
 import (
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -550,6 +551,97 @@ func TestMetricsAllowance_CiliumPolicy(t *testing.T) {
 			}
 			requireSilent(t, built)
 		})
+	}
+}
+
+// TestMetricsAllowance_CiliumDeny: an ingressDeny rule that may select the
+// scraped pods is named beside the allowance it would override.
+func TestMetricsAllowance_CiliumDeny(t *testing.T) {
+	web := componentWith("web", "webservice", webProps, monitored)
+	all := componentWith("all", "networkpolicy", "{podSelector: {}}", "")
+	deny := func(selector string) netpolBuild {
+		return buildComponents(t, plainWithMetrics, web, all, manifestsInline("raw",
+			"apiVersion: cilium.io/v2\nkind: CiliumNetworkPolicy\nmetadata: {name: by-hand}\n"+
+				"spec: {endpointSelector: "+selector+", ingressDeny: [{fromEntities: [cluster]}]}"))
+	}
+	named := func(built netpolBuild) bool {
+		return slices.ContainsFunc(built.warnings, func(w string) bool {
+			return strings.Contains(w, `Cilium policy "by-hand" has an ingressDeny rule`)
+		})
+	}
+	selected := deny("{}")
+	if policyNamed(selected.apps, "web-allow-metrics") == nil {
+		t.Errorf("no web-allow-metrics among %v", policyNames(selected.apps))
+	}
+	if !named(selected) {
+		t.Errorf("warnings = %q, want the denying policy named", selected.warnings)
+	}
+	if other := deny(`{matchLabels: {"` + kurelDomain + `/component": guard}}`); named(other) {
+		t.Errorf("warnings = %q, want no line about a policy of other pods", other.warnings)
+	}
+
+	cilium := func(name, rule string) string {
+		return manifestsInline(name, "apiVersion: cilium.io/v2\nkind: CiliumClusterwideNetworkPolicy\nmetadata: {name: "+name+"}\nspec: {"+rule+"}")
+	}
+	const refusing = "endpointSelector: {}, ingressDeny: [{fromEntities: [cluster]}]"
+	t.Run("the only policy is the denying one", func(t *testing.T) {
+		built := buildComponents(t, plainWithMetrics, web, cilium("by-hand", refusing))
+		if !slices.ContainsFunc(built.warnings, func(w string) bool { return strings.Contains(w, "has an ingressDeny rule") }) {
+			t.Errorf("warnings = %q, want the deny named beside the omitted allowance", built.warnings)
+		}
+	})
+	t.Run("each denying policy", func(t *testing.T) {
+		built := buildComponents(t, plainWithMetrics, web, all, cilium("first", refusing), cilium("second", refusing))
+		for _, name := range []string{`"first"`, `"second"`} {
+			if !slices.ContainsFunc(built.warnings, func(w string) bool { return strings.Contains(w, name) }) {
+				t.Errorf("warnings = %q, want %s named", built.warnings, name)
+			}
+		}
+	})
+	t.Run("a policy of nodes", func(t *testing.T) {
+		built := buildComponents(t, plainWithMetrics, web, all,
+			cilium("nodes", "nodeSelector: {}, ingressDeny: [{fromEntities: [world]}]"))
+		if slices.ContainsFunc(built.warnings, func(w string) bool { return strings.Contains(w, "ingressDeny") }) {
+			t.Errorf("warnings = %q, want none about a policy of nodes", built.warnings)
+		}
+	})
+}
+
+// unreadableRender is a component whose rendered objects cannot be read.
+type unreadableRender struct{}
+
+func (unreadableRender) CanHandle(string) bool { return true }
+
+func (u unreadableRender) ToApplicationConfig(*oam.Component, string) (stack.ApplicationConfig, error) {
+	return u, nil
+}
+
+func (unreadableRender) Generate(*stack.Application) ([]*client.Object, error) { return nil, nil }
+
+func (unreadableRender) RenderedObjects() (oam.RenderedObjects, bool, error) {
+	return oam.RenderedObjects{}, false, errors.New("cannot be read")
+}
+
+// unreadableRule lowers an "odd" component into one whose objects cannot be read.
+type unreadableRule struct{}
+
+func (unreadableRule) ComponentType() string { return "odd" }
+
+func (unreadableRule) LowerComponent(comp *oam.Component, _ oam.LoweringContext) (oam.LoweringResult, error) {
+	return oam.LoweringResult{Components: []oam.Component{{Name: comp.Name, Type: "unread"}}}, nil
+}
+
+// TestMetricsAllowance_UnreadObjects: objects that cannot be read refuse no
+// build whose written policy already says the pods are isolated.
+func TestMetricsAllowance_UnreadObjects(t *testing.T) {
+	tr := NewBuiltinTransformer()
+	tr.RegisterComponentLowering(unreadableRule{})
+	tr.RegisterComponent("unread", unreadableRender{})
+	doc := packageApp("  components:\n" + componentWith("web", "webservice", webProps, monitored) +
+		componentWith("all", "networkpolicy", "{podSelector: {}}", "") + componentWith("extra", "odd", "{}", ""))
+	built := buildNetpol(t, tr, doc, "none", plainWithMetrics, netpolClasses)
+	if policyNamed(built.apps, "web-allow-metrics") == nil {
+		t.Errorf("no web-allow-metrics among %v", policyNames(built.apps))
 	}
 }
 

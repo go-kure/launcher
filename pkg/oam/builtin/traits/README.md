@@ -1840,6 +1840,9 @@ traits:
     the same way unless the `matchLabels` of each such rule's
     `endpointSelector` (keys bare, `any:` or `k8s:`) surely rule the pods out,
     under `unenforced` too.
+  - A Cilium `ingressDeny` rule that selects, or may select, the scraped pods is
+    named in a warning, beside an allowance that is written too: what it denies,
+    no allowance takes back.
   - It says so too where a policy isolates the pods and launcher cannot tell the
     pod port: a `service` component whose scraped port name is no TCP port, or a
     caller's own component handler that names a port with no number.
