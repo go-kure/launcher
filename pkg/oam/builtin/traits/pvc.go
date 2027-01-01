@@ -108,7 +108,9 @@ func (h *PVCHandler) DeclaredClaim(trait *oam.Trait, component string) (string, 
 	if name == "" || err != nil {
 		return "", ""
 	}
-	alias, _ := trait.Properties["class"].(string)
+	// "" for a class left out, and for one the trait is refused for where it is
+	// applied. Read as the class is resolved, a named string type included.
+	alias, _ := oam.CheckClassAlias(h.PropertySchema()["class"], trait.Properties["class"], "properties.class")
 	return claim, alias
 }
 

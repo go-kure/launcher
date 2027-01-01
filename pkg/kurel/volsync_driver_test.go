@@ -144,7 +144,7 @@ func TestClass_VolsyncWhereNoSnapshotClassFits(t *testing.T) {
 		if err == nil {
 			t.Fatal("build succeeded, want a refusal")
 		}
-		for _, want := range []string{filesDriver, blockDriver, `"owner-data"`, `"files"`, "block-snapshots", "driver: " + filesDriver} {
+		for _, want := range []string{filesDriver, blockDriver, `"owner-data"`, `"files"`, "block-snapshots", "driver: " + filesDriver, "`copyMethod: Direct`"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error %q does not name %s", err, want)
 			}

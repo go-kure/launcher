@@ -1850,12 +1850,16 @@ spec:
   the claim of `sourcePVC` (a `persistentvolumeclaim` component, a `pvc` trait or a workload's `pvc`
   volume) and its StorageClass states a `driver`, an unwritten `volumeSnapshotClassName` takes the
   entry of that driver: the default one, else the only one; several and no default are refused.
-  - No entry of the driver, and every entry states one: the build is refused.
+  - No entry of the driver, and every entry states one: the build is refused. The refusal names the
+    two ways out: list an entry of the driver, or write `copyMethod: Direct`.
   - No entry of the driver, and one states none: as without drivers, with a warning where the
     default is of another driver.
-  - Only where an object takes a snapshot class are these refused or warned. A `Clone` backup takes
-    the `copyStorageClass` of an entry of the driver, and none of another driver's.
-  - A written entry of another driver stays, with a warning.
+  - Only a backup that takes a snapshot of the claim (`copyMethod: Snapshot`, the unwritten method)
+    is refused or warned for its driver.
+  - A copy of the claim (`Snapshot` or `Clone`) takes no `copyStorageClass` that states another
+    driver. A `Snapshot` backup keeps the pair of a snapshot class of another driver, which it was
+    warned about.
+  - A written entry of another driver stays, with a warning under `Snapshot`.
   - A claim the package only names, a `statefulset`'s claim templates, and a StorageClass with no
     `driver` or an in-tree `kubernetes.io/` one change nothing.
 - A trait that writes no `storageClassName` takes the `copyStorageClass` of its snapshot class,
@@ -1868,9 +1872,11 @@ spec:
 - A profile that lists no `VolumeSnapshotClass` fills neither, so the cluster's own default
   applies. A snapshot taken with no class named then warns: a `copyMethod: Snapshot` backup, or a
   `restore` that writes no class of its own.
-- A profile that lists entries and marks none default refuses a trait that names none, **also with
-  `copyMethod: Direct` and no `restore`**, which takes no snapshot. Mark one entry `default: true`,
-  or write `volumeSnapshotClassName` on the trait.
+- A profile that lists entries and marks none default refuses a trait that names none and for which
+  the storage driver picks none. Where the driver of the claim is not known, that is **also with
+  `copyMethod: Direct` and no `restore`**, which takes no snapshot; where it is known, such a trait
+  takes none and builds. Mark one entry `default: true`, or write `volumeSnapshotClassName` on the
+  trait.
 - `storageClassName`, the trait's and `restore`'s, and `restore.volumeSnapshotClassName` are plain
   strings: none is checked against the profile.
 

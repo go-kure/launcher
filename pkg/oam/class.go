@@ -692,10 +692,13 @@ func CheckClassAliases(schema PropertySchema, value any, path string) error {
 type classOwner struct {
 	component string
 	trait     string
-	// volume is the claim the trait takes a snapshot of, nil where its driver
-	// is not known, and takes whether an object takes the class of a property.
-	volume *claimVolume
-	takes  func(property string) bool
+	// volume is the claim the trait backs up, nil where its driver is not
+	// known. copies and snapshots say what the backup does with that volume
+	// (TraitClaimBackup), and takes whether an object takes the class of a
+	// property.
+	volume            *claimVolume
+	copies, snapshots bool
+	takes             func(property string) bool
 }
 
 // resolveTraitClasses replaces each class property at the top level of trait's
@@ -778,9 +781,17 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 			if _, declared := schema[storageClassNameKey]; !declared || class.CopyStorageClass == "" || !isNullValue(trait.Properties[storageClassNameKey]) {
 				continue
 			}
-			// Without a snapshot, no copy is made in a class of another driver.
-			if byDriver && !owner.takes(key) && class.Driver != "" && class.Driver != owner.volume.driver {
-				continue
+			// A copy of the claim's volume goes into no class of another driver.
+			// A snapshot class of another driver keeps its pair where a snapshot is
+			// taken with it: that backup has its warning already.
+			if byDriver && owner.copies {
+				if otherDriver(class.Driver, owner.volume.driver) {
+					if !owner.snapshots {
+						continue
+					}
+				} else if otherDriver(storageDriver(ctx.Classes, class.CopyStorageClass), owner.volume.driver) {
+					continue
+				}
 			}
 			set(storageClassNameKey, class.CopyStorageClass, Source{Kind: SourceClass, Detail: string(ClassCopy)})
 			if ctx.classResolutions != nil {
