@@ -1,6 +1,60 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.34] - 2027-01-01
+
+### Added
+
+- Rendered chart output that does not decode has an error type
+
+### CI
+
+- Run the kurel command and traits tests in the model-registry part
+- Say why the two packages moved
+
+### Document Format
+
+- Let a property of a Package, Model or Trait document be left out by an optional value
+- Unwrap the optional value of every property that is one hole
+- The workload model of an app.yaml takes exposure.class
+- A manifest url can carry a digest, and the fetch is exported
+- The cluster.yaml IngressClass class takes certificateHostnames
+- Count server aliases against a class's certificate names
+- A wildcard server alias is never covered by a certificate name
+- Model and trait documents read self.namespace
+
+### Documentation
+
+- The components page says a chart's decode failure has a type
+- An expose Ingress serves plain HTTP only where no certificate applies
+- Say which namespace self.namespace is
+- Bound the Flux namespace and the failing read
+- Cut the self.namespace claims that go too far
+
+### Fixed
+
+- Say why a registry's token service was refused, on kure v0.2.0-rc.9
+- Report every failed chart fetch in fixed words
+- Report a chart archive that does not load in fixed words
+- Keep a url's bytes private and a malformed digest out of the error
+- Size-check a stored copy before copying it, and say which digest errors match
+- Undo two profile fixes of one line in reverse order
+- Hand the caller's context to a config a trait adds
+- Name the place and the written type of a package build refusal
+
+### Performance
+
+- Cut set-up CPU in type registration and schema checks
+- Run the tests in three parts and cut their CPU time
+
+### Testing
+
+- Hold the schema error order and the digit range
+- Take a cached control only for an equal document
+- Cover each decode path and say what the failure type holds
+- Hold the second render in the withheld report rows
+- Load the package-scope fixtures before refusing a read
+
 ## [0.2.0-beta.33] - 2027-01-01
 
 ### Added
