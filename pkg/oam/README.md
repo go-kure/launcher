@@ -565,8 +565,8 @@ the model rule reads it through `LoweringContext.ModelBuildTimeout`. A rule whos
 long reads the caller's context with `LoweringContext.Cancellation`, which is never nil.
 A rule reads the application's namespace in the build with `LoweringContext.Namespace`:
 `TransformContext.Namespace`, else the document's `metadata.namespace`, else `default`
-(go-kure/launcher#2336). It is not `TransformContext.FluxNamespace`, where Flux objects go when
-that is set. `ComponentOutputs`, `ComponentEndpoints` and their `Named` forms, called outside a
+(go-kure/launcher#2336). It is not `TransformContext.FluxNamespace`, where the build places the
+Flux objects of its Flux component types when that is set. `ComponentOutputs`, `ComponentEndpoints` and their `Named` forms, called outside a
 build, answer for the namespace `Component.WithNamespace` gave their component and have none
 without it; the `Within` forms keep the one of the context they are given. A caller that drives a
 rule directly sets it with `LoweringContext.WithNamespace`.

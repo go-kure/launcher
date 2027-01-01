@@ -375,11 +375,12 @@ type LoweringContext struct {
 // Namespace is the application's namespace in the build:
 // TransformContext.Namespace, else the document's metadata.namespace, else
 // "default" (go-kure/launcher#2336). It is not TransformContext.FluxNamespace,
-// where Flux objects go when that is set. ComponentOutputs, ComponentEndpoints
-// and their Named forms, called outside a build, have the one
-// Component.WithNamespace gave their component; the *Within forms keep the one
-// of the context they are given. It is empty without one, as on a context built
-// by hand without WithNamespace: no default is put in.
+// where the build places the Flux objects of its Flux component types when that
+// is set. ComponentOutputs, ComponentEndpoints and their Named forms, called
+// outside a build, have the one Component.WithNamespace gave their component;
+// the *Within forms keep the one of the context they are given. It is empty
+// without one, as on a context built by hand without WithNamespace: no default
+// is put in.
 func (l LoweringContext) Namespace() string {
 	return l.namespace
 }
