@@ -277,6 +277,7 @@ func TestVMKinds_SayAFieldListHoldsAList(t *testing.T) {
 // of a path the kind refuses when left out (nestedRequiredPaths). A value outside
 // an added set, a logLevel, is newly refused.
 func TestVMKinds_KeepSetsAndMarks(t *testing.T) {
+	t.Parallel()
 	handlers := map[string]interface {
 		oam.PropertySchemaProvider
 		declaredSchema() map[string]oam.PropertySchema

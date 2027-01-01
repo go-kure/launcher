@@ -244,6 +244,7 @@ func TestKindEnums_OpenNodesAreTheDroppedOnes(t *testing.T) {
 }
 
 func TestKindEnums_DeclareEveryFixedSet(t *testing.T) {
+	t.Parallel()
 	typesOf := enumKindTypes(t)
 	src := newEnumSource(t)
 	handlers := registry.ComponentHandlers()

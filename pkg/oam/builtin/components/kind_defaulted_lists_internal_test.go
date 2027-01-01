@@ -112,6 +112,7 @@ var listDefaultedTables = map[string]defaultedZeroFields{
 // refused one; and a list found without an answer, or an answer nothing finds,
 // fails. A dependency bump that defaults a new list fails here, naming it.
 func TestKindComponents_DefaultedEmptyLists(t *testing.T) {
+	t.Parallel()
 	type found struct {
 		def   string // the source's default; empty when found by the comment
 		paths []string

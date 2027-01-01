@@ -60,6 +60,7 @@ var launcherRequired = map[string][]string{
 // mariadb-operator job kinds is one their CRD requires: the required lists of the Kubernetes types they hold
 // (apiRequired) add none the API does not ask for.
 func TestSchemas_RequireOnlyWhatTheCRDRequires(t *testing.T) {
+	t.Parallel()
 	for component, c := range map[string]struct {
 		handler oam.PropertySchemaProvider
 		// floor is what the walk meets today: a walk that reaches less proves

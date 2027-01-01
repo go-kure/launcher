@@ -669,6 +669,7 @@ func reachedRules(t *testing.T, typ reflect.Type) map[string][]string {
 // go-kure/launcher#883, are test data). A dependency bump that adds a rule to a
 // reached type, drops one or rewords one fails here, naming it.
 func TestMonitoringWorkloadKinds_RulesListed(t *testing.T) {
+	t.Parallel()
 	// Vacuity guard: the markers are read, on a type the kinds do not reach
 	// and on one they do.
 	dir, _ := markerPackageDir(t, reflect.TypeFor[monitoringv1.AlertmanagerSpec]().PkgPath())
@@ -723,6 +724,7 @@ func swaggerDocs(typ reflect.Type) (map[string]string, bool) {
 // do. A container port's hostPort, which the API server defaults only under
 // hostNetwork, is shown by TestMonitoringWorkloadKinds_HostNetworkHostPort.
 func TestMonitoringWorkloadKinds_DefaultedZeros(t *testing.T) {
+	t.Parallel()
 	src := markerAPISource(t)
 	podWrites := loadVendoredK8s(t).podSpecWrites(t, k8sCoreV1, "SetObjectDefaults_Pod", reflect.TypeFor[corev1.Pod](), "spec.")
 	podRows := podSpecDefaultedZeros("", nil).fields

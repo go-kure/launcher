@@ -1937,6 +1937,7 @@ func TestPolicyFreeKinds_ObjectIdentityIsNotAuthorable(t *testing.T) {
 // a top-level one, and on the Prometheus operator's and cert-manager's kinds
 // a nested one the type would write unauthored.
 func TestPolicyFreeKinds_Refusals(t *testing.T) {
+	t.Parallel()
 	const notA = "properties do not decode into a "
 	type refusal struct {
 		name  string
@@ -3909,6 +3910,7 @@ func policyFreeTransform(typ string, h oam.ComponentHandler, naming func(oam.Nam
 // for its name it is the object the same properties build under the component
 // name. The hook is asked for the declared kind.
 func TestPolicyFreeKinds_ObjectName(t *testing.T) {
+	t.Parallel()
 	const component = "web"
 	for _, kind := range policyFreeKinds {
 		authored := "renamed.example.com"

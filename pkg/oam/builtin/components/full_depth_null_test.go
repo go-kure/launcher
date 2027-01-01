@@ -177,6 +177,7 @@ var nullMapModules = []string{
 // writes it would lose it without a word. The objects of a component kind's map
 // are compared; a trait's maps are held to refusals only.
 func TestFullDepth_NullMapEntries(t *testing.T) {
+	t.Parallel()
 	null := map[string]any{"k": nil}
 	compared := 0
 	walked := map[string]bool{}

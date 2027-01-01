@@ -36,6 +36,7 @@ func vmDistributedDocument(t *testing.T, doc string) map[string]any {
 }
 
 func TestDistributedKinds_BuildWhatTheyBuilt(t *testing.T) {
+	t.Parallel()
 	for _, f := range vmDistributedFamilies {
 		for name, doc := range map[string]string{
 			"plain":      "zones:\n- name: a\n",

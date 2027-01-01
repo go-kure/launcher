@@ -225,6 +225,7 @@ func TestUnionLeaves_IntegerAndStringPassBothPaths(t *testing.T) {
 // lowering rule is where these shapes come from, but the authored entry point takes
 // a map[string]any too, so both paths are held to it.
 func TestUnionLeaves_EveryParserKindStillAccepted(t *testing.T) {
+	t.Parallel()
 	type namedInt int32
 	type namedUint uint16
 	type namedPtr uintptr

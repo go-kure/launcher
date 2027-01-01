@@ -148,6 +148,7 @@ func TestSchemaCache_GivesWhatTheDerivationGives(t *testing.T) {
 // The components only: the schemas of this package are what the cache holds. A
 // trait with a hand-written schema may hand out a part of a package variable.
 func TestSchemaCache_AChangedSchemaDoesNotReachTheNextReader(t *testing.T) {
+	t.Parallel()
 	for name, s := range registered() {
 		if !strings.HasPrefix(name, "component") {
 			continue

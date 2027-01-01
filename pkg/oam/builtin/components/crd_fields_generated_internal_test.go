@@ -560,6 +560,7 @@ func TestMariadbServerUnsetPaths_EachTakesASetOff(t *testing.T) {
 // type, or of one of the same name, would otherwise narrow a field the API leaves
 // open. A set launcher states by hand may list more than the CRD.
 func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
+	t.Parallel()
 	handlers := map[string]oam.PropertySchemaProvider{
 		"artifactgenerator":        &ArtifactGeneratorHandler{},
 		"bucket":                   &BucketHandler{},
@@ -1529,6 +1530,7 @@ func readings(seen map[string]string) string {
 }
 
 func TestCRDFields_AreGenerated(t *testing.T) {
+	t.Parallel()
 	update := os.Getenv(crdFieldsUpdate) == "1"
 	if update && os.Getenv("CI") != "" {
 		t.Fatalf("%s=1 rewrites %s and compares nothing; it is refused where CI is set", crdFieldsUpdate, crdFieldsFile)

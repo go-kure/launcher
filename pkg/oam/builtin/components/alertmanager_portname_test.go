@@ -139,6 +139,7 @@ func (s amShape) refusals() []string {
 // exactly where the model of the pod (amShape.refusals) says a reader reaches no
 // port or the wrong one, or the API refuses the container.
 func TestAlertmanager_PortNameMatrix(t *testing.T) {
+	t.Parallel()
 	h := &components.AlertmanagerHandler{}
 	var rows []amShape
 	for _, listenLocal := range []bool{false, true} {
