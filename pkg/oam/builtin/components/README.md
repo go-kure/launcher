@@ -906,8 +906,10 @@ Full text: [Policy defaults, endpoints and outputs](/site/content/api-reference/
 
 **Fetching a `url`** (go-kure/launcher#2333). `FetchManifestURL(ctx, url, digest, policy)` is the fetch
 of a `crd` or `manifests` url for a caller that reads the file before the component is built; the
-components run the same fetch with what `manifestConfig.ApplyPolicy` read of the policy. It does not
-check the documents, and a nil policy means no allowlist, no internal host and no content source. With a `digest`,
+components run the same fetch with what `manifestConfig.ApplyPolicy` read of the policy. It applies
+neither the CRD-only check nor the policy's object checks: fetched bytes are returned unparsed, and a
+stored copy is served only if it passes the manifest decoder. A nil policy means no allowlist, no
+internal host and no content source. With a `digest`,
 fetched bytes with another one are refused before they are parsed or stored; `errors.Is` finds
 `ErrDigestMismatch` there and `ErrDigestMalformed` for a digest of another form, on the function and
 on the component, and neither for a policy refusal or a failed download.

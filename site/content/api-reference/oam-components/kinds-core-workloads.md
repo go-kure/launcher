@@ -2515,10 +2515,12 @@ one.
 
 A caller can read the file before the component is built with
 `components.FetchManifestURL(ctx, url, digest, policy)`, the fetch the component runs. It
-applies the allowed registries, internal hosts and content source of the policy, and does not
-check the documents: fetched bytes are not parsed, and a stored copy is served only if it
-parses as manifests. Its refusals of a digest, and the component's, match
-`components.ErrDigestMismatch` and `components.ErrDigestMalformed` under `errors.Is`.
+applies the allowed registries, internal hosts and content source of the policy, and neither
+the CRD-only check nor the policy's object checks: fetched bytes are returned unparsed, and a
+stored copy is served only if it passes the manifest decoder. Under `errors.Is`, fetched bytes
+with another digest match `components.ErrDigestMismatch` and a digest of another form matches
+`components.ErrDigestMalformed`, on the function and on the component. The refusal of a
+`digest` without `url` matches neither.
 
 ### Example
 
