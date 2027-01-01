@@ -216,6 +216,12 @@ func undeclaredFieldsError(gvk schema.GroupVersionKind, paths []string) error {
 // documents behind it are not. The parser ends at malformed JSON it cannot read
 // past (go-kure/kure#1012); what follows is not read.
 func decodeManifestDocuments(raw []byte) ([]client.Object, error) {
+	return decodeDocuments(raw, func(err error) error { return err })
+}
+
+// decodeDocuments is decodeManifestDocuments with refused applied to the refusal
+// of a document that parses.
+func decodeDocuments(raw []byte, refused func(error) error) ([]client.Object, error) {
 	docs, splitErr := splitManifestDocuments(raw)
 	decoded := make([][]client.Object, len(docs))
 	var err error
@@ -233,7 +239,7 @@ func decodeManifestDocuments(raw []byte) ([]client.Object, error) {
 	for i, doc := range docs {
 		objs, err := keepDocumentFields(doc, decoded[i])
 		if err != nil {
-			return nil, err
+			return nil, refused(err)
 		}
 		out = append(out, objs...)
 	}

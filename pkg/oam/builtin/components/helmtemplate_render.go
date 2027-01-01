@@ -458,7 +458,7 @@ func (r *chartRender) render(renderFn renderChartFunc, componentType, name strin
 		// version, and no value reaches either.
 		var version *helm.KubeVersionError
 		if len(src.SecretValues) > 0 && !errors.As(err, &refusal) && !errors.As(err, &version) && !stoppedByCaller(src, err) {
-			return secretRenderFailure(renderFn, componentType, name, src)
+			return secretRenderFailure(renderFn, componentType, name, src, err)
 		}
 		return err
 	}
@@ -470,7 +470,7 @@ func (r *chartRender) render(renderFn renderChartFunc, componentType, name strin
 				err = errors.Errorf("a %s entry is contradicted by a CustomResourceDefinition the chart renders with %s, and not the same way without them; the object's name and the cause are withheld because they can repeat a sensitive value", scopeOverridesKey, helmSecretValuesKey)
 			}
 		}
-		return errors.Wrapf(err, "%s %q", componentType, name)
+		return errors.Wrapf(oam.NewRenderedObjectRefusal(err), "%s %q", componentType, name)
 	}
 	// The volumeMounts of a rendered workload are held to the rules of an
 	// app.yaml mount, and its pod spec to the container name, lifecycle sleep and
@@ -514,11 +514,11 @@ type renderedCheck struct {
 func checkRenderedObjects(renderFn renderChartFunc, componentType, name string, src chartSource, groups []helm.HookGroup, prefix string, checks []renderedCheck) error {
 	obj, check, refusal := firstRenderedRefusal(groups, prefix, checks)
 	if refusal == nil || len(src.SecretValues) == 0 {
-		return refusal
+		return oam.NewRenderedObjectRefusal(refusal)
 	}
 	if plain, err := renderWithoutSecretValues(renderFn, componentType, name, src); err == nil {
 		if _, _, same := firstRenderedRefusal(plain, prefix, checks); same != nil && same.Error() == refusal.Error() {
-			return refusal
+			return oam.NewRenderedObjectRefusal(refusal)
 		}
 	}
 	// An untyped object's kind is whatever the chart wrote.
@@ -533,9 +533,9 @@ func checkRenderedObjects(renderFn renderChartFunc, componentType, name string, 
 		// own constructor named.
 		kept := *policy
 		kept.Message = withheld
-		return &kept
+		return oam.NewRenderedObjectRefusal(&kept)
 	}
-	return errors.New(withheld)
+	return oam.NewRenderedObjectRefusal(errors.New(withheld))
 }
 
 // firstRenderedRefusal returns the first object of groups that one of checks
@@ -687,13 +687,28 @@ func renderWithoutSecretValues(renderFn renderChartFunc, componentType, name str
 // fails this second render for that reason, which is why the message says the
 // reported cause is the one without them. When the second render succeeds, the
 // cause lies in secretValues and is withheld.
-func secretRenderFailure(renderFn renderChartFunc, componentType, name string, src chartSource) error {
+//
+// first is the failure with secretValues. The report is a
+// oam.RenderedObjectRefusal exactly when first is one, whatever the second
+// render says.
+func secretRenderFailure(renderFn renderChartFunc, componentType, name string, src chartSource, first error) error {
 	const withheld = "the cause is withheld because it can repeat a sensitive value"
+	var refused *oam.RenderedObjectRefusal
+	isRefusal := errors.As(first, &refused)
 	_, err := renderChartGroups(renderFn, componentType, name, src, src.Values)
+	var report error
 	if err == nil {
-		return errors.Errorf("%s %q: rendering chart with %s failed, and without them it renders; %s", componentType, name, helmSecretValuesKey, withheld)
+		report = errors.Errorf("%s %q: rendering chart with %s failed, and without them it renders; %s", componentType, name, helmSecretValuesKey, withheld)
+	} else {
+		if !isRefusal && errors.As(err, &refused) {
+			err = errors.New(err.Error())
+		}
+		report = errors.Wrapf(err, "%s %q: rendering chart with %s failed; %s. Without them it fails with", componentType, name, helmSecretValuesKey, withheld)
 	}
-	return errors.Wrapf(err, "%s %q: rendering chart with %s failed; %s. Without them it fails with", componentType, name, helmSecretValuesKey, withheld)
+	if isRefusal {
+		return oam.NewRenderedObjectRefusal(report)
+	}
+	return report
 }
 
 // stampRenderedNamespaces sets namespace on every emitted object that is
@@ -1244,7 +1259,7 @@ func decodeChartManifests(raw []byte) ([]client.Object, error) {
 	if err := refuseHookInList(raw); err != nil {
 		return nil, errors.Wrap(err, "decoding rendered manifests")
 	}
-	objs, err := decodeManifestDocuments(raw)
+	objs, err := decodeDocuments(raw, oam.NewRenderedObjectRefusal)
 	if err != nil {
 		return nil, errors.Wrap(err, "decoding rendered manifests")
 	}
@@ -1284,7 +1299,7 @@ func refuseHookInList(raw []byte) error {
 	var doc runtime.RawExtension
 	for decoder.Decode(&doc) == nil {
 		if err := hookInList(doc.Raw, listIdentity{}, 0); err != nil {
-			return err
+			return oam.NewRenderedObjectRefusal(err)
 		}
 		doc = runtime.RawExtension{}
 	}
