@@ -563,6 +563,11 @@ so that they belong to one transform. A caller sets the time limit of a build in
 `TransformContext.ModelBuildTimeout` (zero is the default of one second, a negative value is refused);
 the model rule reads it through `LoweringContext.ModelBuildTimeout`. A rule whose own work can take
 long reads the caller's context with `LoweringContext.Cancellation`, which is never nil.
+A rule reads the namespace the build writes its objects into with `LoweringContext.Namespace`:
+`TransformContext.Namespace`, else the document's `metadata.namespace`, else `default`
+(go-kure/launcher#2336). A query made outside a build answers for the namespace
+`Component.WithNamespace` gave its component and has none without it; a caller that drives a rule
+directly sets it with `LoweringContext.WithNamespace`.
 A component lowering rule seals the traits it writes by hand: their properties are final, and when the
 rule's input counted as checked (it declares a property schema, or its input was synthesized) they skip
 the platform-reserved refusal. A rule that implements `AuthoredTraitEmitter` and returns `true` from

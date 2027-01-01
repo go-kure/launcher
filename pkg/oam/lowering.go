@@ -366,6 +366,26 @@ type LoweringContext struct {
 	// of (selector_labels.go), which an endpoints query made under this context
 	// passes to the components it asks about.
 	selectors selectorScope
+	// namespace is the namespace the build writes its objects into, decided
+	// before lowering; on a query's context, the one its component carries. Read
+	// it through Namespace.
+	namespace string
+}
+
+// Namespace is the namespace the build writes its objects into:
+// TransformContext.Namespace, else the document's metadata.namespace, else
+// "default" (go-kure/launcher#2336). A query made outside a build has the one
+// Component.WithNamespace gave its component. It is empty there without one,
+// and on a context built by hand without WithNamespace: no default is put in.
+func (l LoweringContext) Namespace() string {
+	return l.namespace
+}
+
+// WithNamespace returns the context with the namespace set, for code that
+// drives a rule directly.
+func (l LoweringContext) WithNamespace(namespace string) LoweringContext {
+	l.namespace = namespace
+	return l
 }
 
 // forComponent names the application and hands comp, the component being
@@ -386,7 +406,7 @@ func (l *LoweringContext) forComponent(comp *Component) {
 // are reachable without one, and they carry no classes. A field a query also
 // needs must be carried there too.
 func (ctx TransformContext) loweringContext() LoweringContext {
-	return LoweringContext{classes: ctx.Classes, resolutions: ctx.classResolutions, warn: ctx.warn, imageLevel: ctx.imageLevel, sourceLevel: ctx.sourceLevel, reserved: ctx.reservedKeys, selectors: selectorScope{domain: ctx.Domain}}
+	return LoweringContext{classes: ctx.Classes, resolutions: ctx.classResolutions, warn: ctx.warn, imageLevel: ctx.imageLevel, sourceLevel: ctx.sourceLevel, reserved: ctx.reservedKeys, selectors: selectorScope{domain: ctx.Domain}, namespace: ctx.builtNamespace}
 }
 
 // SourceLevel is the level the reference of an OCI source component is held to
@@ -1363,7 +1383,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			if p, ok := rule.(OutputProvider); ok && namer != nil {
 				probe := probeCopy(comp)
 				var err error
-				if declared, answered, err = outputsOf(p, &probe, lctx.documentName(), namer.hook, namer, lctx.imageLevel, lctx.sourceLevel); err != nil {
+				if declared, answered, err = outputsOf(p, &probe, lctx.documentName(), lctx.namespace, namer.hook, namer, lctx.imageLevel, lctx.sourceLevel); err != nil {
 					return false, steps, atOrigin(err, compOrigin)
 				}
 			}
@@ -1382,7 +1402,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				// named by the hook for the role object (withObjectName), so the query does not
 				// ask for it either. A rule among the emitted components keeps the whole hook.
 				outputsOf := func(c *Component) ([]Output, error) {
-					return t.componentOutputs(c, lctx.documentName(), namer.hook, namer, true, lctx.imageLevel, lctx.sourceLevel, withinScope(lctx))
+					return t.componentOutputs(c, lctx.documentName(), lctx.namespace, namer.hook, namer, true, lctx.imageLevel, lctx.sourceLevel, withinScope(lctx))
 				}
 				if err := checkRuleOutputs(compName, declared, answered, namer.lowered[resolvedBefore:], result.Components, outputsOf); err != nil {
 					return false, steps, atOrigin(err, compOrigin)

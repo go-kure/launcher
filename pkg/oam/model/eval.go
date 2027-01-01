@@ -35,11 +35,27 @@ var ErrNonFinite = errors.New("model: result is not a finite number")
 // built (for a trait, the component that carries it) and of its application. Selector is
 // the labels a selector for the pods of that component matches on, read as `self.selector`
 // (oam.Component.SelectorLabels); nil reads as the two labels of Name and Application
-// under the default domain.
+// under the default domain. Namespace is `self.namespace`, the namespace the
+// build writes its objects into (oam.LoweringContext.Namespace); where it is
+// empty, reading `self.namespace` fails in a model or a trait, and gives the
+// empty string in a package.
 type Self struct {
 	Name        string
 	Application string
 	Selector    map[string]string
+	Namespace   string
+}
+
+// namespaceValue is the value of `self.namespace` of a model or a trait. Without
+// a namespace it is the refusal, made where an expression reads it and nowhere
+// else: no default is put in, since the build may write into another.
+func (s Self) namespaceValue() any {
+	if s.Namespace != "" {
+		return s.Namespace
+	}
+	return func() ref.Val {
+		return refuse(errors.New("self.namespace has no value here: set Self.Namespace on the scope of Expand, or give a queried component one with Component.WithNamespace"))
+	}
 }
 
 // selector is the value of `self.selector`, as Selector documents it.
@@ -105,9 +121,6 @@ type Scope struct {
 	// ignoreWhen makes an expansion treat the when of every entry as true. Only ManifestInlines
 	// sets it: an emit never does.
 	ignoreWhen bool
-
-	// namespace is `self.namespace`, which only a package reads.
-	namespace string
 
 	// files is what `files` and `filesBase64` hold, which only a package reads.
 	files *fileValues
@@ -973,8 +986,9 @@ func (c *Compiled) evalSite(path string, sc Scope, keepNulls bool) (any, int64, 
 	act["self.name"] = sc.Self.Name
 	act["self.application"] = sc.Self.Application
 	act["self.selector"] = sc.Self.selector()
+	act["self.namespace"] = sc.Self.namespaceValue()
 	if c.pkg != nil {
-		act["self.namespace"] = sc.namespace
+		act["self.namespace"] = sc.Self.Namespace
 		act["self.package.name"] = c.pkg.name
 		act["self.package.version"] = c.pkg.version
 		act[filesVar] = sc.files.text

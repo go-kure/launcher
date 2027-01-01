@@ -18,6 +18,7 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 		"Classes":          true,
 		"classResolutions": true,
 		"warn":             true,
+		"builtNamespace":   true,
 	}
 	notRead := map[string]string{
 		"volumes":                  "read from the lowered document, after every rule has run",
@@ -27,7 +28,7 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 		"AppVersion":               "generation input; LoweringContext has no accessor for it",
 		"PackageName":              "generation input; LoweringContext has no accessor for it",
 		"TeamID":                   "generation input; LoweringContext has no accessor for it",
-		"Namespace":                "generation input; LoweringContext has no accessor for it",
+		"Namespace":                "a rule reads what the build decides from it and the document (builtNamespace)",
 		"FluxNamespace":            "generation input; LoweringContext has no accessor for it",
 		"GroupsWaitForFluxObjects": "generation input; LoweringContext has no accessor for it",
 		"Policy":                   "a rule reads the two levels derived from it (imageLevel, sourceLevel), not the policy",
@@ -95,6 +96,7 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 		imageLevel:       ImageLevelDigest,
 		sourceLevel:      ImageLevelVersion,
 		reservedKeys:     reserved,
+		builtNamespace:   "built",
 		Classes:          []ClusterClass{{Name: "standard", Type: storageClassKind, Default: true}},
 	}
 	lctx := ctx.loweringContext()
@@ -107,6 +109,9 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 	}
 	if got := lctx.SourceLevel(); got != ImageLevelVersion {
 		t.Errorf("sourceLevel not carried: got %q, want %q", got, ImageLevelVersion)
+	}
+	if got := lctx.Namespace(); got != "built" {
+		t.Errorf("builtNamespace not carried: Namespace = %q", got)
 	}
 	if lctx.reserved != reserved {
 		t.Error("reservedKeys not carried as the same parsed list")

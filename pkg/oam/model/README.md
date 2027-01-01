@@ -303,7 +303,8 @@ the run) and the same reads of `components.<id>.name`:
 - `self.name` is the name of the carrier, `self.application` the name of its document, and
   `self.selector` the map of the two labels launcher selects the carrier's pods by,
   `<domain>/application` and `<domain>/component`, so `matchLabels: "${ self.selector }"` matches
-  them. A model declares it too, for the component it lowers.
+  them. A model declares it too, for the component it lowers. `self.namespace` is the namespace
+  the build writes its objects into ([Lowering](#lowering)).
 - Each entry of `spec.components` is a component the engine builds in the next round, and each carrier trait is a trait the
   engine applies to the carrier. The `metadata` trait as a carrier trait stamps the labels and
   annotations its author chose on the objects the carrier generates. Where the carrier is one of
@@ -479,7 +480,7 @@ so `x in list` and `k in map` compile. The golden file marks each disabled funct
 
 A variable has a type from the input schema. `inputs.<name>` has the type of its schema. An
 `object` input is `map(string, dyn)` and a `types` union is `dyn`. A list inside an object
-input is therefore `dyn`. `self.name` and `self.application` are strings, and `self.selector` is a map of strings. `locals.<name>` has
+input is therefore `dyn`. `self.name`, `self.application` and `self.namespace` are strings, and `self.selector` is a map of strings. `locals.<name>` has
 the type of its expression. A local of a model reads inputs and earlier locals only.
 
 A comment in a hole runs from `//` to the end of the line, as in CEL. A `}` or a quote inside a
@@ -662,7 +663,8 @@ asked as an emit asks them, about a member the model emits, so a read of `compon
 the name an emit gives. The `scope` of a model comes from
 `model.ModelScope(m, properties, component, application)`, which fills the inputs as the lowering does.
 Its `self.selector` is the one of `component`; for a model that another model emits, set
-`scope.Self.Selector` to the labels of the component the document names. A `Scope` built by hand is not
+`scope.Self.Selector` to the labels of the component the document names. Its `self.namespace` has
+no value until the caller sets `scope.Self.Namespace`. A `Scope` built by hand is not
 filled, so a read of a declared field that the component did not write
 fails there although the build works. It applies no image policy: an image reference is held to no level, so a
 component that an emit under a stricter level would refuse does not stop the call. Three limits, each
@@ -687,7 +689,7 @@ lowering builds for the trait written with `properties` on the component named `
 (`<carrier>-<name>`, shortened by the one rule for generated names where it is too long).
 The scope holds every input as `properties` writes it, filled with the defaults at every depth
 (an explicit null reads as absent and never overwrites a default), and `self` names the carrier, the application
-and `selector`; `scope.Ctx` is nil until the caller sets it. `TraitScope` validates nothing: not
+and `selector`; `scope.Ctx` is nil and `scope.Self.Namespace` empty until the caller sets them. `TraitScope` validates nothing: not
 the properties against the inputs, not the `exclusive` groups, and not whether the trait supports
 the carrier's type. It resolves no class: a class input holds the alias as `properties` writes it.
 
@@ -729,6 +731,13 @@ A component of the model type lowers into the components of its `spec.components
 - A field that the component does not set, or sets to an explicit null, takes its default, or is
   null without one, at every depth. `self.name` is the component name and
   `self.application` is the name of its document.
+- `self.namespace` is the namespace the build writes its objects into: `TransformContext.Namespace`,
+  else the document's `metadata.namespace`, else `default`. It is the same at every depth, for a
+  model a model emits and for a trait on an emitted component, and a lowering rule reads it as
+  `LoweringContext.Namespace`. Outside a build no default is put in. A query (`ComponentOutputs`,
+  `ComponentEndpoints` and their `Named` forms) answers for the namespace `Component.WithNamespace`
+  gave the component, and a caller of `Expand` or `ManifestInlines` sets `scope.Self.Namespace`.
+  Without one, an expression that reads it fails where it is evaluated.
 - An emitted component is named `<component>-<name>`, where `<name>` is the `name` of its entry, or
   the `id` where the entry sets none. The name allocator of the run gives it, so two that want one
   name fail the build, and the error names the name.
@@ -1122,7 +1131,7 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Model).Key()` | The identity with the version in the canonical form (`name@v2.0.0`). The registry returns a version as it was registered, so compare and store this form (`oam.TypeID.Canonical`). |
 | `model.CheckInputs(inputs, groups)` | Holds the input declarations of a document that is no model, and its exclusive groups, to the rules of a model's inputs, with the same refusals, and returns the declarations to use for the values; those given are not changed. A group may be `required: true`, which the caller enforces. For `pkg/kurel`. |
 | `model.FillInputs(schemas, written)` | Returns `written` with every declared default filled in, at every depth, as a build of a model fills them. It validates nothing and does not change `written`. |
-| `model.CompilePackage(d)` | Compiles the expressions of a package document, for `pkg/kurel`. The scope is a model's, except `self`: `self.name` is the application name, with `self.namespace`, `self.package.name` and `self.package.version`, and no `self.application` or `self.selector`. A package also reads the data files `PackageDocument.Files` names, as `files['<path>']` (text only) and `filesBase64['<path>']`, the path a literal and the two maps used in no other way. It reads the name of a Secret of each secret `PackageDocument.Secrets` declares as `secrets.<name>.name`, in backticks where the name has a hyphen (``secrets.`oidc-client`.name``), and nothing else of `secrets`; `PackageBuild.Secrets` gives the names, and a secret marked optional there whose name it leaves out reads `null`, held to the rules of an optional input. A loop variable may not be named `secrets`. It may also call `platform.hasAPI`, `platform.hasClass`, `platform.domain` and `platform.fact`, which ask the `PackageBuild.Platform` given to `Expand` (nil is a cluster that states nothing); every argument is a literal string, except `domain`'s first, which may be an input of type `class` whose classes are Gateway or IngressClass, and a class type, alias or well-known fact name that does not exist is refused here (a `custom/` name is taken as written). A model has no data files and calls none of the four: it gets the answer as a property. It holds inputs, locals, checks and components to a model's rules, and refuses an entry with `forEach` whose `name` does not read the loop variable, or whose variable is named `files`, `filesBase64` or `platform`. A refusal names the package. `platform.domain` without a default, asked for an alias that no route class serves, fails with an `oam.ErrMissingClass`. A `Platform.Domain` that returns an error fails the expression, also where it gives a default: the cluster cannot tell which class the alias comes to. |
+| `model.CompilePackage(d)` | Compiles the expressions of a package document, for `pkg/kurel`. The scope is a model's, except `self`: `self.name` is the application name, with `self.package.name` and `self.package.version`, and no `self.application` or `self.selector`; `self.namespace` is `PackageBuild.Namespace`, and the empty string where the build gives none. A package also reads the data files `PackageDocument.Files` names, as `files['<path>']` (text only) and `filesBase64['<path>']`, the path a literal and the two maps used in no other way. It reads the name of a Secret of each secret `PackageDocument.Secrets` declares as `secrets.<name>.name`, in backticks where the name has a hyphen (``secrets.`oidc-client`.name``), and nothing else of `secrets`; `PackageBuild.Secrets` gives the names, and a secret marked optional there whose name it leaves out reads `null`, held to the rules of an optional input. A loop variable may not be named `secrets`. It may also call `platform.hasAPI`, `platform.hasClass`, `platform.domain` and `platform.fact`, which ask the `PackageBuild.Platform` given to `Expand` (nil is a cluster that states nothing); every argument is a literal string, except `domain`'s first, which may be an input of type `class` whose classes are Gateway or IngressClass, and a class type, alias or well-known fact name that does not exist is refused here (a `custom/` name is taken as written). A model has no data files and calls none of the four: it gets the answer as a property. It holds inputs, locals, checks and components to a model's rules, and refuses an entry with `forEach` whose `name` does not read the loop variable, or whose variable is named `files`, `filesBase64` or `platform`. A refusal names the package. `platform.domain` without a default, asked for an alias that no route class serves, fails with an `oam.ErrMissingClass`. A `Platform.Domain` that returns an error fails the expression, also where it gives a default: the cluster cannot tell which class the alias comes to. |
 | `(*Package).Questions()` | The `platform.` questions the expressions can ask, read from their text, each once, sorted by function and then by what they name; those of an entry a condition switches off are among them. A `Question` holds the function, its literal arguments without a default (`hasClass` always a type and an alias, `""` for none), for a `domain` over an input of type `class` the input's path, and whether every call of it gives a default. |
 | `(*Package).Possible(path)` | What the expression at `path`, such as `spec.components[0].properties.storage.class`, can come to, as far as its shape says: a string literal, a conditional of two bounded branches, or a read of an input of type `class`, which gives that input's path. The condition is not judged. `bounded` is false for a path with no expression and for every other shape. |
 | `(*Package).InputSchema(path)` | A copy of the declaration of the input at a path as `Possible` and `Questions` name it: dotted, with a key that holds a dot or a bracket, or is `*`, quoted in brackets. A key of an open map has the map's entry schema, and a path that names nothing the zero schema. |
