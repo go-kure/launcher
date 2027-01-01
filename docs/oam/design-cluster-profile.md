@@ -138,8 +138,9 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
   the class's `hostnames` still bound it.
 - `preferred` is one of the class's own `*.` wildcards in `hostnames`.
 - `certificateHostnames` are the host names the controller of an IngressClass holds a certificate
-  for, and launcher believes the list. An `expose` whose routed hosts they all cover gets a TLS
-  entry without `secretName` and asks no ClusterIssuer
+  for, and launcher believes the list. An `expose` whose routed hosts they all cover, server
+  aliases included, and that writes no `certificateSecret`, gets a TLS entry without `secretName`
+  and asks no ClusterIssuer
   ([the trait](https://github.com/go-kure/launcher/blob/main/pkg/oam/builtin/traits/README.md#the-expose-trait)).
   A wildcard covers one label, unlike in `hostnames`, and `"*"` is refused. The list bounds no
   host: `hostnames` does.

@@ -376,10 +376,20 @@ func exposeIngress(props map[string]any, path, target, own string, trait *oam.Tr
 		}
 	}
 	delete(props, "hostnames")
+	authored, _ := props["annotations"].(map[string]any)
+	// A certificate covers the hosts the Ingress routes: where both rules and
+	// hostnames are written, the rules drive routing.
+	routed := uniqueStrings(ruleHosts(props))
+	// A Secret the author made needs no issuer, whatever the profile lists, and
+	// no more do hosts whose certificate the class's controller holds. A server
+	// alias is a host the Ingress answers for too.
+	held := own == "" && certificateCovers(class.CertificateHostnames, routed) &&
+		certificateCoversAliases(class.CertificateHostnames, authored[serverAliasAnnotation])
 	// Present but wrong-typed or empty is an error, not a fallback to
-	// <component>-tls, which would collide.
+	// <component>-tls, which would collide. Where the certificate is held,
+	// secretName is refused whatever it says, below.
 	var secretName string
-	if raw, present := trait.Properties["secretName"]; present && own == "" {
+	if raw, present := trait.Properties["secretName"]; present && own == "" && !held {
 		s, ok := raw.(string)
 		if !ok || s == "" {
 			return refuse("secretName", "secretName must be a non-empty string")
@@ -389,14 +399,7 @@ func exposeIngress(props map[string]any, path, target, own string, trait *oam.Tr
 		}
 		secretName = s
 	}
-	authored, _ := props["annotations"].(map[string]any)
 	platform := &exposeAnnotations{component: component, authored: authored}
-	// A certificate covers the hosts the Ingress routes: where both rules and
-	// hostnames are written, the rules drive routing.
-	routed := uniqueStrings(ruleHosts(props))
-	// A Secret the author made needs no issuer, whatever the profile lists, and
-	// no more do hosts whose certificate the class's controller holds.
-	held := own == "" && certificateCovers(class.CertificateHostnames, routed)
 	var issuer oam.ClusterClass
 	var signed bool
 	if own == "" && !held {
@@ -434,7 +437,7 @@ func exposeIngress(props map[string]any, path, target, own string, trait *oam.Tr
 		// names and may share between Ingresses.
 		props["tls"] = []any{ingressTLSEntry(routed, own)}
 	case held:
-		if secretName != "" {
+		if _, written := trait.Properties["secretName"]; written {
 			return refuse("secretName", fmt.Sprintf("secretName is not used here: the controller of the class %q holds the certificate "+
 				"of these hosts, so there is no Secret to name; leave it out", class.Name))
 		}
@@ -1091,6 +1094,21 @@ func certificateCovers(names, hosts []string) bool {
 		})
 	}
 	return len(hosts) > 0 && !slices.ContainsFunc(hosts, func(host string) bool { return !covered(host) })
+}
+
+// certificateCoversAliases says whether a certificate for names covers every
+// host name of a server-alias annotation, value nil where none is written. A
+// pattern among them cannot be compared, so it is not covered.
+func certificateCoversAliases(names []string, value any) bool {
+	if oam.IsNullValue(value) {
+		return true
+	}
+	for name := range strings.SplitSeq(fmt.Sprintf("%v", value), ",") {
+		if name = strings.TrimSpace(name); name != "" && !certificateCovers(names, serverAliasHosts(name)) {
+			return false
+		}
+	}
+	return true
 }
 
 // managedIngressTLS builds the value of the ingress trait's managedTLS property:

@@ -496,7 +496,10 @@ it. It runs no `check` and no other check of a component or trait.
   empty one.
 - **With a profile**, each alias has the class it gets, or what a build says if it refuses it, the class's host
   names, and for an `expose` trait on an Ingress the zones of the ClusterIssuer that signs for it. Each question
-  has its answer, or what a failing call says. A secret has the default store and the key in it.
+  has its answer, or what a failing call says. A secret has the default store and the key in it. On an
+  IngressClass with `certificateHostnames` a missing ClusterIssuer is not shown as a refusal, since a build
+  of a host the list covers asks none and a description knows no host; a build of a host outside the list can
+  still be refused for the want of one.
 - **A class property** is listed where a component or trait writes it, where its type declares it in an object
   that is there, and inside an object that one expression writes. An object that nothing writes is there where its
   default gives it, and directly in `properties` where it declares fields and is not required, as a `Model`'s

@@ -31,7 +31,7 @@ var profileFields = map[string]string{
 	"classes.tls":                  "none: required on a Gateway",
 	"classes.hostnames":            "open: no wildcard",
 	"classes.preferred":            "open: several wildcards",
-	"classes.certificateHostnames": "none: a ClusterIssuer then signs",
+	"classes.certificateHostnames": "none: no host is then held to have a certificate",
 	"classes.trafficFrom":          "open",
 	"classes.zones":                "none: an issuer without zones signs any name",
 	"classes.keyPattern":           "none: a package then writes keys as they are",

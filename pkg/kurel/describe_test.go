@@ -258,6 +258,28 @@ spec:
 	}
 }
 
+// Where the IngressClass's controller holds certificates, a build of a covered
+// host asks no issuer, and a description does not know the hosts: a missing
+// issuer is no refusal there (go-kure/launcher#2335).
+func TestDescribe_ClassCertificate(t *testing.T) {
+	profile := `apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata: {name: prod}
+spec:
+  classes:
+    - {name: nginx, type: networking.k8s.io/v1/IngressClass, default: true, serves: [public, internal], certificateHostnames: ["*.apps.example.internal"]}
+    - {name: corp-ca, type: cert-manager.io/v1/ClusterIssuer, default: true, serves: [internal], zones: [example.internal]}
+`
+	d := describeShop(t, DescribeInput{Profile: secretProfile(t, profile)})
+	got := classUse(t, d, "app expose@v1 class").Choices
+	if len(got) != 2 || got[0].Class != "nginx" || got[0].Refusal != "" || got[0].CertificateZones != nil {
+		t.Fatalf("choices = %+v, want public on nginx without a refusal", got)
+	}
+	if !slices.Equal(got[1].CertificateZones, []string{"example.internal"}) {
+		t.Errorf("zones = %v, want the issuer's", got[1].CertificateZones)
+	}
+}
+
 // A written classType narrows what an alias of expose can come to.
 func TestDescribe_ClassType(t *testing.T) {
 	doc := secretPkgHead + secretPkgComponent("web", "") +
