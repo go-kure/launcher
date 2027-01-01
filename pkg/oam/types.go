@@ -129,8 +129,8 @@ type Component struct {
 	// component built by hand. The Transformer sets it on the copy it hands a
 	// lowering rule or a handler, as it does imageLevel.
 	selectors selectorScope
-	// namespace is what WithNamespace set: read by the queries made outside a
-	// build, and by nothing of a transform, which has its own.
+	// namespace is what WithNamespace set, for the queries made outside a
+	// build. A transform ignores it.
 	namespace string
 }
 

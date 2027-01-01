@@ -739,8 +739,7 @@ A component of the model type lowers into the components of its `spec.components
   in. A query (`ComponentOutputs`,
   `ComponentEndpoints` and their `Named` forms) answers for the namespace `Component.WithNamespace`
   gave the component, and a caller of `Expand` or `ManifestInlines` sets `scope.Self.Namespace`.
-  Without one, reading it is a CEL error: the expression fails, unless `||` or `&&` give a result
-  that their other side decides alone.
+  Without one, reading it is a CEL error, which the expression treats as any other.
 - An emitted component is named `<component>-<name>`, where `<name>` is the `name` of its entry, or
   the `id` where the entry sets none. The name allocator of the run gives it, so two that want one
   name fail the build, and the error names the name.

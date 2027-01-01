@@ -60,8 +60,7 @@ func (c Component) WithDomain(domain string) Component {
 // answers for (go-kure/launcher#2336): ComponentOutputs, ComponentEndpoints and
 // their Named forms hand it on as LoweringContext.Namespace, which is the
 // build's inside a transform. Without one such a query has none, and in a model
-// it renders reading self.namespace is a CEL error. A transform reads nothing
-// of it: a component that carries one builds into the build's namespace. The
+// it renders reading self.namespace is a CEL error. A transform ignores it. The
 // *Within forms keep the namespace of the context they are given.
 func (c Component) WithNamespace(namespace string) Component {
 	c.namespace = namespace
