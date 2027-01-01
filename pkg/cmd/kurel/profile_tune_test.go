@@ -381,6 +381,49 @@ func TestProfileTuneSkippedFact(t *testing.T) {
 	}
 }
 
+// A character that is a space to Unicode and none to YAML belongs to the line: a
+// skipped fact stays its question, and the value is taken with it.
+func TestProfileTuneNoBreakSpace(t *testing.T) {
+	for name, line := range map[string]string{
+		"in a comment": "#clusterName: c1 # ours\u00a0",
+		"in the value": "#clusterName: c1\u00a0",
+	} {
+		t.Run(name, func(t *testing.T) {
+			text := strings.Replace(tunedProfile,
+				"  facts: {clusterName: c1, region: r1, baseDomain: example.com, provider: p1}\n",
+				"  #facts:\n    "+line+"\n    #region: r1\n", 1)
+			// The skipped cluster name must not come back after the region.
+			got, _, after, err := tune(t, text, "s", "s", "s", "y", "y")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := switched(text, "facts", "region"); after != want {
+				t.Errorf("the file is %q, want %q:\n%s", after, want, got)
+			}
+			got, _, after, err = tune(t, text, "s", "s", "y", "s", "y")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := switched(text, "facts", "clusterName"); after != want {
+				t.Errorf("the file is %q, want %q:\n%s", after, want, got)
+			}
+		})
+	}
+}
+
+// YAML ends a line at more than a line feed. The "#" lines are counted by line
+// feeds, so a file with another line end is refused before anything is asked.
+func TestProfileTuneOtherLineEnds(t *testing.T) {
+	for _, end := range []string{"\r", "\u0085", "\u2028", "\u2029"} {
+		text := strings.Replace(tunedProfile, "['*.apps.example.com']\n",
+			"['*.apps.example.com']"+end+"      ## Router (example).\n", 1)
+		got, status, after, err := tune(t, text, "s", "y", "y")
+		if err == nil || status != 1 || after != text || got != "" {
+			t.Errorf("%q: status %d, error %v, file changed: %t\n%s", end, status, err, after != text, got)
+		}
+	}
+}
+
 // The last question offers the numbers it takes, where one of them is gone.
 func TestProfileTuneNumbersWithAGap(t *testing.T) {
 	text := strings.Replace(tunedProfile, "  apis: [networking.k8s.io/v1/NetworkPolicy]\n",

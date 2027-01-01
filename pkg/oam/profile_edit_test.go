@@ -56,6 +56,12 @@ func TestSwitchOnProfile(t *testing.T) {
 			text:  "spec:\n  a: &v 1\n  #b: &v 01\n  c: *v\n",
 			fixes: []oam.ProfileFix{{Path: "spec", Line: 3, YAML: "b: &v 01"}},
 		},
+		{
+			// A text field reads the bytes that the tag names, not their base64.
+			name:  "an anchor that an alias takes another tag from",
+			text:  "spec:\n  a: &v YQ==\n  #b: &v !!binary YQ==\n  c: *v\n",
+			fixes: []oam.ProfileFix{{Path: "spec", Line: 3, YAML: "b: &v !!binary YQ=="}},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

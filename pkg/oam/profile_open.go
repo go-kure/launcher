@@ -871,7 +871,9 @@ func (t *profileText) factSuggestion(name string) (suggestion, bool) {
 	outer := strings.Index(t.lines[block.line-1], "#")
 	inner := -1
 	for i := block.line; i < len(t.lines); i++ {
-		body := strings.TrimSpace(t.lines[i])
+		// YAML's spaces only, as among reads a line: a no-break space is part
+		// of the value or the comment.
+		body := strings.Trim(t.lines[i], " \t\r")
 		if body == "" {
 			continue
 		}
