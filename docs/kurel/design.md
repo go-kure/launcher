@@ -2516,7 +2516,8 @@ library). Every function keeps the build deterministic.
 - An input needs neither `has()` nor CEL's optional-field syntax: every declared field is present,
   with `null` where it may stay unset (§3.3). The optional syntax is refused. Encoders version 2 and
   Regex give optional values, so the environment has `cel.OptionalTypes()`: end such a value with
-  `.orValue(x)`, because a document cannot hold it.
+  `.orValue(x)`, because a document cannot hold it. A property is the exception: where one
+  expression is its whole value it may give an optional value, and `none` leaves the property out.
 - `json.encode` and `yaml.encode` write map keys in byte order at every depth, so the output is
   stable.
 - Each added library is pinned to a version, as today, and the stored function list

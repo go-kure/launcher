@@ -342,6 +342,37 @@ spec:
 
 [Write a platform file](write-a-platform-file/) explains each line.
 
+## Leave a property out
+
+A setting with no default is `null` until a person sets it, and `"${ inputs.endpoint }"` then
+leaves its property out. To decide with a condition, for example for a mapping that the package
+builds, write `optional.none()` to leave the property out and `optional.of(...)` to give a value.
+`null` does not work in such a condition.
+
+This database starts from another one's backups only where a person sets `restoreFrom`:
+
+```yaml {check="snippet"}
+spec:
+  inputs:
+    restoreFrom:
+      type: string
+      description: The database to start from; unset for a new one
+  components:
+    - id: db
+      type: postgresql@v1
+      properties:
+        version: "17"
+        storageSize: 10Gi
+        recovery: >-
+          ${ inputs.restoreFrom == null ? optional.none() : optional.of(
+          {'source': {'serverName': inputs.restoreFrom, 'objectStoreName': 'shop-store'}}) }
+```
+
+The expression must be the whole value of the property. In a list, `none` does not drop the item:
+it is a null item, as an unset setting is, and the build refuses that in a list that a property
+declares. [Expressions](https://github.com/go-kure/launcher/blob/main/docs/kurel/expressions.md#leaving-a-property-out)
+has the full rule.
+
 ## Next
 
 - `kurel describe hello` lists the settings, features, classes and Secrets of a package.
