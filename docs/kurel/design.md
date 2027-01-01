@@ -1714,8 +1714,9 @@ Where the file holds a `#` suggestion for an entry, the entry names its line.
 
 `kurel profile tune <file>` goes through the open points, and what else has a `#` suggestion, with a
 person, one answer at a time: it switches a `#` line on, or writes the value the person takes or
-types, on that line, in place of the value a key has, or on a line it adds. It keeps no rules of its own, changes only the lines it was asked
-about, and writes only after a yes at the end. A value the file marks `(example)` it does not offer to
+types, on that line, in place of the value a key has, or on a line it adds. It keeps no rules of its
+own about what is open, changes only the lines it was asked about, and writes only after a yes at the
+end. A value the file marks `(example)` it does not offer to
 take, the words of `serves` apart: a person types their own.
 
 | It reads | It writes |

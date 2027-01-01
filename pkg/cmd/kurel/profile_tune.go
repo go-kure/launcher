@@ -130,6 +130,7 @@ type tuneAnswer struct {
 	number  int
 	key     string
 	subject string
+	missing string
 	label   string
 	// done is unset where the user takes the answer back.
 	done bool
@@ -321,7 +322,7 @@ func (s *tuneSession) ask(q tuneQuestion, total int) error {
 		s.answers = append(s.answers, answer)
 	}
 	p := q.point
-	answer.subject, answer.label = p.Subject, q.label
+	answer.subject, answer.missing, answer.label = p.Subject, p.Missing, q.label
 	answer.fixes, answer.edits, answer.was, answer.now = nil, nil, nil, nil
 
 	where := "line " + strconv.Itoa(p.Line) + ", " + p.Subject
@@ -535,7 +536,11 @@ func (s *tuneSession) apply(answer *tuneAnswer, fixes []oam.ProfileFix, typed bo
 		if err != nil {
 			return refusedValue{refusedProfile(s.name, changed, err)}
 		}
-		if slices.ContainsFunc(tuneQuestions(points), func(q tuneQuestion) bool { return q.key == answer.key }) {
+		// By what is missing, not by the question: a value can move where the
+		// same point is then fixed.
+		if slices.ContainsFunc(points, func(p oam.ProfileOpenPoint) bool {
+			return p.Subject == answer.subject && p.Missing == answer.missing
+		}) {
 			return refusedValue{errors.New("that leaves the point open")}
 		}
 	}
