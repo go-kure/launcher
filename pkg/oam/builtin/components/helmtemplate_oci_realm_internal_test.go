@@ -8,14 +8,17 @@ import (
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack/helm"
+
+	"github.com/go-kure/launcher/pkg/errors"
 )
 
 // TestChartFetchFailure_OCIRealmRefusalIsFromThisRender pins the reason a token
 // realm error is reported as a registry pull failure, from the very render that
-// gets launcher's options: kure's own error, taken from that call, is oras-go's
-// refusal of the realm, and what the caller gets is the one sentence. A registry
-// whose challenge never reached oras-go, or an untrusted certificate, would end
-// in the same sentence and fail the first check. The test runs under the address
+// gets launcher's options: kure's own error, taken from that call, is a
+// helm.TokenRealmError, and what the caller gets is the fixed sentence of the
+// step with the sentence of that refusal, and no error of the library's. A
+// registry whose challenge never reached the refusal, or an untrusted
+// certificate, would fail the first check. The test runs under the address
 // check as production has it (loopback refused), so the registry on 127.0.0.1 is
 // reached only when InternalHosts names it. The render is first made without that
 // entry and must be refused before the registry answers, which it is not if the
@@ -66,13 +69,59 @@ func TestChartFetchFailure_OCIRealmRefusalIsFromThisRender(t *testing.T) {
 			if challenges.Load() == 0 {
 				t.Fatal("the registry sent no challenge: the pull never reached the token realm")
 			}
-			if kureErr == nil || !strings.Contains(kureErr.Error(), "bearer realm") {
-				t.Fatalf("kure's error from this render = %v, want oras-go's refusal of the realm", kureErr)
+			var refused *helm.TokenRealmError
+			if !errors.As(kureErr, &refused) {
+				t.Fatalf("kure's error from this render = %v, want its refusal of the token service", kureErr)
 			}
-			const want = `helmtemplate "web": rendering chart: chart fetch failed: the chart could not be pulled from the registry`
+			const want = `helmtemplate "web": rendering chart: chart fetch failed: the chart could not be pulled from the registry: the registry sends the login to an address, or over a scheme, that is not allowed`
 			if err == nil || err.Error() != want {
 				t.Errorf("error = %v, want %q", err, want)
 			}
+			wantNoCause(t, err)
+		})
+	}
+}
+
+// wantNoCause fails unless err holds a fetchError with nothing below it, and no
+// refusal of kure's.
+func wantNoCause(t *testing.T, err error) {
+	t.Helper()
+	var failed *fetchError
+	if !errors.As(err, &failed) || failed.Unwrap() != nil {
+		t.Errorf("error = %v, want a fetchError with no cause", err)
+	}
+	var refused *helm.TokenRealmError
+	if errors.As(err, &refused) {
+		t.Errorf("the error chain holds kure's refusal: %v", refused)
+	}
+}
+
+// TestChartFetchFailure_TokenRealmUnderEveryPullWrap pins the sentence under the
+// two other wraps a refusal of the token service arrives in, which no test server
+// reaches: an index child's pull, and the download of an OCI archive an index
+// names.
+func TestChartFetchFailure_TokenRealmUnderEveryPullWrap(t *testing.T) {
+	const why = ": the registry sends the login to an address, or over a scheme, that is not allowed"
+	for name, tc := range map[string]struct{ wrap, want string }{
+		"an index child": {
+			wrap: "chart oci://registry.example/charts/testchart:0.1.0: pull index child sha256:aa",
+			want: "the chart could not be pulled from the registry",
+		},
+		"an archive an index names": {
+			wrap: "download chart oci://registry.example/charts/testchart:0.1.0",
+			want: "the chart archive could not be downloaded",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stub := func(string, string, map[string]any, ...helm.RenderOption) ([]byte, error) {
+				return nil, errors.Wrap(&helm.TokenRealmError{}, tc.wrap)
+			}
+			_, err := renderChartGroups(stub, "helmtemplate", "web", ociChartSource, nil)
+			want := `helmtemplate "web": rendering chart: chart fetch failed: ` + tc.want + why
+			if err == nil || err.Error() != want {
+				t.Errorf("error = %v, want %q", err, want)
+			}
+			wantNoCause(t, err)
 		})
 	}
 }

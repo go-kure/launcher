@@ -472,8 +472,10 @@ var plainHost = regexp.MustCompile(`^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]
 // is "timed out" for a timeout, with no system error even where one sits behind
 // it, and for another failed network operation the operation and its system
 // error where it has one. A failed host lookup is "host lookup failed" with no
-// cause, although it is a failed network operation too. Its Error is that fixed
-// text. Where failureOf names no class the text holds the fixed sentence alone:
+// cause, although it is a failed network operation too. A chart fetch has one
+// class more, for a registry whose token service is refused (tokenRealmClass),
+// with no cause. Its Error is that fixed text. Where neither names a class the
+// text holds the fixed sentence alone:
 // a url fetch's ends in its fallback sentence ("request failed", "response body
 // could not be read"), after the scheme and host it names or one of
 // displayURL's placeholders ("(url without a host)", "(url whose host is not

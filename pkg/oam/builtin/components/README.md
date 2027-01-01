@@ -983,7 +983,9 @@ other than the registry's that is, or resolves to, a loopback, link-local, priva
 carrier-grade NAT address (a narrower set than launcher's own check refuses), and a realm over plain
 `http://` for a registry reached over `https://`, so such a pull fails closed whatever the policy names. A
 realm oras-go accepts is fetched through launcher's own checks, where the policy applies as to every other
-request. No
+request. A token service refused this way, its realm or a redirect of the token request, is a class of its
+own (`helm.TokenRealmError` of kure's): the sentence ends in `: the registry sends the login to an
+address, or over a scheme, that is not allowed`, and the error keeps no cause. No
 policy, `NoopPolicy` and a policy without the interface name no host.
 Not covered: a proxy set in the environment (the check sees the proxy's address), an internal service on a
 public address, a host named by `InternalSourceHosts()` (reached wherever its name resolves), and a body a

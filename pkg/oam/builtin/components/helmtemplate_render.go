@@ -611,7 +611,7 @@ func renderChartGroups(renderFn renderChartFunc, componentType, name string, src
 
 // chartFetchStages are the wraps kure puts around a fetch that failed, each with
 // the sentence that reports it here. The list mirrors kure's own wraps in
-// pkg/stack/helm/render.go (v0.2.0-rc.8): renderHTTP's "find chart" (the index),
+// pkg/stack/helm/render.go (v0.2.0-rc.9): renderHTTP's "find chart" (the index),
 // "parse archive URL", "no getter for scheme" and "download chart" (the archive an
 // index names), and renderOCI's "pull chart" (the registry) and, for a chart whose
 // root is an image index, pullChild's "chart <url>:<version>: pull index child".
@@ -637,11 +637,14 @@ var chartFetchStages = []struct{ prefix, sentence string }{
 const (
 	unusableArchiveSentence = "the chart repository's index names an archive url that cannot be used"
 	pullSentence            = "the chart could not be pulled from the registry"
+	// tokenRealmClass is the class of a helm.TokenRealmError: the registry's
+	// login challenge names a token service that is not used.
+	tokenRealmClass = "the registry sends the login to an address, or over a scheme, that is not allowed"
 )
 
 // chartFetchFailure replaces a failed chart fetch of kure's with a fetchError: a
 // fixed sentence for the step that failed and, where the failure has one, its
-// class (failureOf). kure's error holds what the server chose: the archive url an
+// class (tokenRealmClass, else failureOf). kure's error holds what the server chose: the archive url an
 // index names, the target of a redirect, a registry's token realm and the address
 // a name resolved to, and none of it is shown or kept
 // (go-kure/launcher#1997). The host of the author's own chart url is not named
@@ -657,6 +660,12 @@ func chartFetchFailure(err error, src chartSource) error {
 		}
 		msg := "chart fetch failed: " + stage.sentence
 		class, kept := failureOf(err)
+		// Nothing of a token service refusal is kept: what it wraps quotes
+		// what the registry chose.
+		var refused *helm.TokenRealmError
+		if errors.As(err, &refused) {
+			class, kept = tokenRealmClass, nil
+		}
 		if class != "" {
 			msg += ": " + class
 		}

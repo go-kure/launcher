@@ -176,7 +176,9 @@ func TestHelmTemplate_FetchFailureWithSecretValuesNamesNothingTheServerChose(t *
 // that names the realm host does not lift that refusal, which is made before
 // launcher's checks are asked, so the pull fails closed. (A realm oras-go accepts
 // is fetched through launcher's own checks, where the policy applies as to every
-// other request.) The same realm cases, with the raw error taken from the render
+// other request.) kure types the refusal (helm.TokenRealmError), and the error
+// here says that the registry's login was refused, with and without
+// secretValues. The same realm cases, with the raw error taken from the render
 // that gets launcher's options, are in
 // helmtemplate_oci_realm_internal_test.go.
 func TestHelmTemplate_OCIRealmErrorNamesNothingTheServerChose(t *testing.T) {
@@ -198,8 +200,9 @@ func TestHelmTemplate_OCIRealmErrorNamesNothingTheServerChose(t *testing.T) {
 		// certificate the process does not trust (which fails earlier, in the same
 		// pull sentence) cannot let the cases below pass.
 		_, rawErr := helm.RenderChart(ociURL, "0.1.0", nil)
-		if rawErr == nil || !strings.Contains(rawErr.Error(), "bearer realm") {
-			t.Fatalf("%s: kure's own render fails with %v, want oras-go's refusal of the realm", realmName, rawErr)
+		var refused *helm.TokenRealmError
+		if !errors.As(rawErr, &refused) {
+			t.Fatalf("%s: kure's own render fails with %v, want its refusal of the token service", realmName, rawErr)
 		}
 
 		for policyName, policy := range map[string]oam.EnvironmentPolicy{
@@ -209,13 +212,75 @@ func TestHelmTemplate_OCIRealmErrorNamesNothingTheServerChose(t *testing.T) {
 			t.Run(realmName+", "+policyName, func(t *testing.T) {
 				before := challenges.Load()
 				_, err := htTransform(ociURL, policy)
-				wantNoServerChoice(t, err, chartErrPrefix+registryStep, "10.0.0.7", "auth.example", "realm", "/auth")
+				wantNoServerChoice(t, err, chartErrPrefix+registryStep+tokenRealmWhy, "10.0.0.7", "auth.example", "realm", "/auth")
+				wantNoTokenRealmError(t, err)
 				if challenges.Load() == before {
 					t.Error("the registry sent no challenge: the pull never reached the token realm")
 				}
 			})
 		}
+
+		t.Run(realmName+", with secretValues", func(t *testing.T) {
+			before := challenges.Load()
+			err := htTransformWithSecretValue(ociURL, "sentinel-value-1")
+			if err == nil {
+				t.Fatal("the fetch succeeded, want a failure")
+			}
+			for _, s := range []string{"chart fetch failed: " + registryStep + tokenRealmWhy, "the cause is withheld"} {
+				if !strings.Contains(err.Error(), s) {
+					t.Errorf("error = %q, want it to contain %q", err, s)
+				}
+			}
+			for _, s := range []string{"10.0.0.7", "auth.example", "realm", "/auth", fetchErrorMarker, "sentinel-value-1"} {
+				if strings.Contains(err.Error(), s) {
+					t.Errorf("error %q carries %q", err, s)
+				}
+			}
+			wantNoTokenRealmError(t, err)
+			if challenges.Load() == before {
+				t.Error("the registry sent no challenge: the pull never reached the token realm")
+			}
+		})
 	}
+}
+
+// tokenRealmWhy is what a refusal of a registry's token service adds to the
+// sentence of the step that failed.
+const tokenRealmWhy = ": the registry sends the login to an address, or over a scheme, that is not allowed"
+
+// wantNoTokenRealmError fails when kure's refusal, which holds the library's
+// error and what the registry chose, is in err's chain.
+func wantNoTokenRealmError(t *testing.T, err error) {
+	t.Helper()
+	var refused *helm.TokenRealmError
+	if errors.As(err, &refused) {
+		t.Errorf("the error chain holds kure's refusal: %v", errors.Unwrap(refused))
+	}
+}
+
+// htTransformWithSecretValue is htTransform for a component that also sets one
+// secretValues entry.
+func htTransformWithSecretValue(srvURL, secret string) error {
+	tr := oam.NewTransformer(map[string]oam.ComponentHandler{"helmtemplate": &components.HelmTemplateHandler{}}, nil)
+	app := &oam.Application{
+		Metadata: oam.Metadata{Name: "shop"},
+		Spec: oam.ApplicationSpec{Components: []oam.Component{{
+			Name: "web",
+			Type: "helmtemplate",
+			Properties: map[string]any{
+				"chart":        "testchart",
+				"version":      "0.1.0",
+				"source":       map[string]any{"url": srvURL},
+				"secretValues": map[string]any{"credential": secret},
+			},
+		}}},
+	}
+	cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "demo", Policy: &oam.NoopPolicy{}})
+	if err != nil {
+		return err
+	}
+	_, err = oam.GenerateApplications(cluster)
+	return err
 }
 
 // TestHelmTemplate_RefusalOfAnotherPortNamesNoPort pins that a refusal shows the
