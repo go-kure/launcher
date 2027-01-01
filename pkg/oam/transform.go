@@ -2447,8 +2447,10 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				}
 			}
 			for _, newApp := range added {
-				// A chart a trait added renders for the same release as a
-				// component's, so it is told before its policy renders it.
+				// A config a trait added is bound as a component's is: it is
+				// told the caller's context, and the release its chart renders
+				// for, before its policy runs.
+				ctx.bindCancellation(newApp.Config)
 				ctx.bindKubernetesVersion(newApp.Config)
 				if enforceable, ok := newApp.Config.(Enforceable); ok {
 					// Any sub-application recorded so far, not only this trait's,

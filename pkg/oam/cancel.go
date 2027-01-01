@@ -9,9 +9,11 @@ import (
 // CancellationBound is an ApplicationConfig that does work a context can stop:
 // a fetch, or a render that fetches (go-kure/launcher#1559). On a transform
 // given a TransformContext.Cancellation, the transform hands that context to the
-// config a component handler returns, right after ToApplicationConfig, and
-// hands it context.Background again before it returns, so that generating from
-// the finished cluster does not fail because the caller has cancelled since.
+// config a component handler returns, right after ToApplicationConfig, and to
+// the config a trait adds as an application of its own, before its policy runs.
+// It hands each context.Background again before it returns, so that generating
+// from the finished cluster does not fail because the caller has cancelled since.
+// A config that a handler puts in place of another is not handed the context.
 //
 // Work the context stops returns an error that matches the context's error. A
 // config that implements this belongs to one transform: two

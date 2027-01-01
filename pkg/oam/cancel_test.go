@@ -407,6 +407,62 @@ func TestCancellation_Binding(t *testing.T) {
 	}
 }
 
+// addingTrait adds config as an application of its own.
+type addingTrait struct{ config stack.ApplicationConfig }
+
+func (addingTrait) CanHandle(t string) bool { return t == "add" }
+
+func (a addingTrait) Apply(_ *Trait, app *stack.Application, bundle *stack.Bundle) error {
+	bundle.Applications = append(bundle.Applications, stack.NewApplication(app.Name+"-add", app.Namespace, a.config))
+	return nil
+}
+
+func addedTransform(ctx context.Context, cfg *boundConfig) error {
+	tr := NewTransformer(
+		map[string]ComponentHandler{"step": &cancelComponentHandler{}},
+		map[string]TraitHandler{"add": addingTrait{config: cfg}},
+	)
+	app := provApp(Component{Name: "a", Type: "step", Traits: []Trait{{Type: "add"}}})
+	_, err := tr.Transform(app, TransformContext{Cancellation: ctx})
+	return err
+}
+
+// A config that a trait adds as an application of its own is bound as a
+// component's is.
+func TestCancellation_BindsWhatATraitAdds(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cfg := &boundConfig{}
+	if err := addedTransform(ctx, cfg); err != nil {
+		t.Fatalf("transform: %v", err)
+	}
+	if len(cfg.handed) != 2 || cfg.handed[0] != ctx || cfg.handed[1] != context.Background() {
+		t.Errorf("handed %v, want the caller's context then context.Background", cfg.handed)
+	}
+}
+
+// The work of such a config sees the caller stop, and the build ends.
+func TestCancellation_DuringAnAddedConfig(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cfg := &boundConfig{}
+	var seen error
+	cfg.policy = func() error {
+		cancel()
+		if len(cfg.handed) > 0 {
+			seen = cfg.handed[0].Err()
+		}
+		return seen
+	}
+	err := addedTransform(ctx, cfg)
+	if !errors.Is(seen, context.Canceled) {
+		t.Errorf("the config's work saw %v, want context.Canceled", seen)
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("error = %v, want context.Canceled", err)
+	}
+}
+
 func TestCancellation_NoneGivenBindsNothing(t *testing.T) {
 	cfg := &boundConfig{}
 	if _, err := cancelTransformer(&cancelComponentHandler{config: cfg}).Transform(stepApp("step", "a"), TransformContext{}); err != nil {
