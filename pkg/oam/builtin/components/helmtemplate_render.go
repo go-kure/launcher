@@ -613,14 +613,16 @@ func renderChartGroups(renderFn renderChartFunc, componentType, name string, src
 	return parseChartManifests(raw, src.HookEvents)
 }
 
-// chartFetchStages are the wraps kure puts around a fetch that failed, each with
-// the sentence that reports it here. The list mirrors kure's own wraps in
-// pkg/stack/helm/render.go (v0.2.0-rc.9): renderHTTP's "find chart" (the index),
-// "parse archive URL", "no getter for scheme" and "download chart" (the archive an
-// index names), and renderOCI's "pull chart" (the registry) and, for a chart whose
-// root is an image index, pullChild's "chart <url>:<version>: pull index child".
-// The last one begins with the chart, which the caller knows, so {chart} stands
-// for it. Each sentence names only what the author wrote or the step that failed.
+// chartFetchStages are the wraps kure puts around a fetch that failed, or an
+// archive that does not load, each with the sentence that reports it here. The
+// list mirrors kure's own wraps in pkg/stack/helm/render.go (v0.2.0-rc.9):
+// renderHTTP's "find chart" (the index), "parse archive URL", "no getter for
+// scheme" and "download chart" (the archive an index names), renderOCI's "pull
+// chart" (the registry) and, for a chart whose root is an image index,
+// pullChild's "chart <url>:<version>: pull index child", and both renders' "load
+// chart archive", whose cause can quote an entry name of the archive. The index
+// child wrap begins with the chart, which the caller knows, so {chart} stands for
+// it. Each sentence names only what the author wrote or the step that failed.
 //
 // This is a prefix match on kure's text until kure has a typed fetch error, so a
 // kure release that renames one of the wraps lets that error through (a
@@ -638,20 +640,25 @@ var chartFetchStages = []struct{ prefix, sentence string }{
 	{"download chart ", "the chart archive could not be downloaded"},
 	{"pull chart ", pullSentence},
 	{"chart {chart}: pull index child ", pullSentence},
+	{"load chart archive: ", "the downloaded chart archive cannot be read as a chart"},
 }
 
 const (
 	unusableArchiveSentence = "the chart repository's index names an archive url that cannot be used"
 	pullSentence            = "the chart could not be pulled from the registry"
-	// indexArchiveSentence reports every error about an oci:// archive an http
-	// repository's index names: its pull and kure's checks of what came.
+	// indexArchiveSentence reports an error kure gives under the reference of an
+	// oci:// archive an http repository's index names: a failed pull of an image
+	// index's child, and kure's checks of what came. A failed first pull of that
+	// archive is a "download chart" error, and an archive that does not load a
+	// "load chart archive" one; each reads as its stage.
 	indexArchiveSentence = "the chart archive the repository's index names could not be pulled, or failed a check"
 	// tokenRealmClass is the class of a helm.TokenRealmError: the registry's
 	// login challenge names a token service that is not used.
 	tokenRealmClass = "the registry sends the login to an address, or over a scheme, that is not allowed"
 )
 
-// chartFetchFailure replaces a failed chart fetch of kure's with a fetchError: a
+// chartFetchFailure replaces a failed chart fetch of kure's, a fetched archive
+// that does not load included, with a fetchError: a
 // fixed sentence for the step that failed and, where the failure has one, its
 // class (tokenRealmClass, else failureOf). kure's error holds what the server chose: the archive url an
 // index names, the target of a redirect, a registry's token realm and the address

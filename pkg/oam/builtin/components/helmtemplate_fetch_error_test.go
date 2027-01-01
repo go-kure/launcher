@@ -1,6 +1,9 @@
 package components_test
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"errors"
 	"fmt"
 	"net"
@@ -48,6 +51,19 @@ func fetchErrorServer(t *testing.T, serve func(w http.ResponseWriter, r *http.Re
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL
+}
+
+// archiveWithEntry is a gzipped tar of one empty file called name.
+func archiveWithEntry(name string) []byte {
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	// A write to a buffer does not fail; a broken archive would fail the case
+	// that reads it on its text.
+	_ = tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Typeflag: tar.TypeReg})
+	_ = tw.Close()
+	_ = gz.Close()
+	return buf.Bytes()
 }
 
 // wantNoServerChoice fails when err is not exactly want, holds a part of what the
@@ -117,6 +133,18 @@ func TestHelmTemplate_FetchFailureNamesNothingTheServerChose(t *testing.T) {
 			},
 			want:   chartErrPrefix + "the chart repository's index names an archive url that cannot be used",
 			absent: []string{"archive.example", "ftp", "testchart-0.1.0", "sig="},
+		},
+		// Helm's loader quotes the name of an entry that leaves the base directory.
+		"an archive holds an entry the loader refuses by name": {
+			serve: func(w http.ResponseWriter, r *http.Request, port string) {
+				if r.URL.Path == "/testchart-0.1.0.tgz" {
+					_, _ = w.Write(archiveWithEntry(fetchErrorMarker + "/."))
+					return
+				}
+				fmt.Fprint(w, indexNaming("http://localhost:"+port+"/testchart-0.1.0.tgz"))
+			},
+			want:   chartErrPrefix + "the downloaded chart archive cannot be read as a chart",
+			absent: []string{"localhost", "testchart-0.1.0", "illegally"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -1435,12 +1435,16 @@ steps; the transform calls it with `NoopPolicy` when no policy is passed.
   the class where the failure has one (`timed out`, `dial failed: connection
   refused`, `host lookup failed`). The error's cause is that class and nothing
   else: a timeout matches `context.DeadlineExceeded`, a failed network
-  operation its `syscall.Errno`. A template failure of the chart, and the
-  refusals of the digest and manifest checks of the chart you name, keep their
-  text. For an `oci://` archive that a repository's index names, every failure
-  of its pull and of those checks is instead one sentence, `the chart archive
-  the repository's index names could not be pulled, or failed a check`, since
-  the archive's reference is the server's choice.
+  operation its `syscall.Errno`. A downloaded archive that Helm cannot load
+  reads `the downloaded chart archive cannot be read as a chart`, since the
+  loader's text can quote an entry name of the archive. A template failure of
+  the chart, and the refusals of the digest and manifest checks of the chart you
+  name, keep their text. For an `oci://` archive that a repository's index
+  names, a failure of those checks, or of the pull of an image index's child,
+  reads `the chart archive the repository's index names could not be pulled, or
+  failed a check`, since the archive's reference is the server's choice; a
+  failed first pull of that archive reads `the chart archive could not be
+  downloaded`.
   `oam.InternalSourcePolicy` cannot lift one refusal of a registry's token
   service: before launcher's checks are asked, oras-go refuses a token realm on
   a host other than the registry's that is, or resolves to, a loopback,
