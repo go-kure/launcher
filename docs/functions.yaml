@@ -337,7 +337,7 @@ functions:
     proof: pkg/kurel/policies_build_test.go:TestBuiltinDependencyPolicy_OrdersTheGroups
   - id: cluster-profile
     name: Describe a cluster
-    does: Draft a platform file from a cluster, list what one leaves open, and switch its suggestions on with the user.
+    does: Draft a platform file from a cluster, list what one leaves open, and settle that with the user.
     read: 2027-01-01
     surfaces:
       - /profile/check
