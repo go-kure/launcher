@@ -171,7 +171,8 @@ exit `2`, so use it only for pass/fail. See `docs/github-workflows.md` § Which 
   `handler.go`, `certificates.go`, `route_claims.go`, `path_patterns.go`,
   `contained_path.go`, `image_reference.go`, `image_reference_level.go`, `naming_engine.go`, `pipeline.go`, `pod_check.go`, `policy.go`, `scaler_targets.go`, `schema.go`,
   `shorten_name.go` (go-kure/launcher#1377: each holds a helper that a refusal elsewhere
-  calls), `package_build.go` or `package_restart.go` (what a package build refuses), or any non-test
+  calls), `driver.go` (which snapshot class fits the driver of a claim), `package_build.go` or
+  `package_restart.go` (what a package build refuses), or any non-test
   `.go` file under `pkg/oam/builtin/`, `pkg/oam/internal/`, `pkg/oam/model/`,
   `pkg/oam/definition/` or `pkg/internal/hostname/` other than
   `contract.go`, `doc.go` and files under `testdata/`, must

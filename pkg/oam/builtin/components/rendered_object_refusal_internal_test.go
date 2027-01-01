@@ -1,6 +1,7 @@
 package components
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack/helm"
@@ -99,6 +100,38 @@ func TestHelmTemplateConfig_RenderedObjectRefusal_ScopeOverride(t *testing.T) {
 		assertErrorMentions(t, err, "scopeOverrides says Cluster")
 		if !isRenderedRefusal(err) {
 			t.Errorf("%s: not a RenderedObjectRefusal: %v", name, err)
+		}
+	}
+}
+
+// Every document the parser reads and launcher then refuses gives the type,
+// with few and with many keys written twice.
+func TestHelmTemplateConfig_RenderedObjectRefusal_RepeatedKeys(t *testing.T) {
+	const undeclared = `, "spec": {"futureField": true}`
+	for _, n := range []int{1, strictErrorLimit - 1, strictErrorLimit, 3 * strictErrorLimit} {
+		for name, doc := range map[string]struct {
+			raw   string
+			field bool
+		}{
+			"a workload with an undeclared field": {documentWithRepeatedKeys("v1", "Pod", n, undeclared), true},
+			"a workload without one":              {documentWithRepeatedKeys("v1", "Pod", n, ""), false},
+			"another kind without one":            {documentWithRepeatedKeys("v1", "ConfigMap", n, ""), false},
+		} {
+			t.Run(fmt.Sprintf("%s, %d", name, n), func(t *testing.T) {
+				if _, err := parseManifest([]byte(doc.raw)); err != nil {
+					t.Fatalf("the parser does not read the document: %v", err)
+				}
+				cfg := &HelmTemplateConfig{
+					Name: "myapp", SourceURL: "https://charts.example.com", Chart: "myapp", renderChart: stubRender(doc.raw),
+				}
+				err := cfg.ApplyPolicy(&oam.NoopPolicy{})
+				if want := doc.field || n >= strictErrorLimit; (err != nil) != want {
+					t.Fatalf("refused = %v, want %v: %v", !want, want, err)
+				}
+				if err != nil && !isRenderedRefusal(err) {
+					t.Errorf("not a RenderedObjectRefusal: %v", err)
+				}
+			})
 		}
 	}
 }
