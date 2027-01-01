@@ -82,13 +82,18 @@ func runProfileCheck(out io.Writer, path string, asYAML bool) error {
 	return nil
 }
 
-// namedLine matches a line that a refusal already names.
-var namedLine = regexp.MustCompile(`\bline [0-9]+`)
+var (
+	// namedLine matches a line that a refusal already names.
+	namedLine = regexp.MustCompile(`\bline [0-9]+`)
+	// quotedValue matches a value that a refusal quotes from the file, which can
+	// read as a line.
+	quotedValue = regexp.MustCompile(`"(\\.|[^"\\])*"`)
+)
 
 // refusedProfile is the refusal a build gives for the file, with the line where
 // the refusal names a field and no line.
 func refusedProfile(path string, data []byte, err error) error {
-	named := namedLine.MatchString(err.Error())
+	named := namedLine.MatchString(quotedValue.ReplaceAllString(err.Error(), ""))
 	err = errors.Wrapf(err, "parsing profile file %q", path)
 	var invalid *errors.ValidationError
 	if named || !errors.As(err, &invalid) {
