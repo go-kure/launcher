@@ -166,7 +166,8 @@ keeps its certificate. Where a hostname still gets two certificates, the build r
 them one.
 
 An `expose` with `certificateSecret` names a Secret that the author made. Its Ingress asks for no certificate and takes
-no part in this: it names no other Ingress's Secret, and no other Ingress names its one.
+no part in this: sharing gives it no other Ingress's Secret, and gives its Secret to none. launcher claims no name for it,
+so an Ingress or a `certificate` that writes the same `secretName` still has cert-manager write into that Secret.
 
 **A running application:** the asking Ingress keeps its Secret, and the others switch to that Secret, which already lists
 their hostnames. A gap remains only where the asking Ingress is new, gains a hostname in the same release, or never had
