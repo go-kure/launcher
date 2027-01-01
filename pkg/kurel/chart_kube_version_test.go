@@ -7,11 +7,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-kure/kure/pkg/stack"
 	"github.com/go-kure/kure/pkg/stack/helm"
 	"helm.sh/helm/v4/pkg/chart/common"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 )
 
 // These tests pin the Kubernetes version a chart is rendered for
@@ -133,10 +135,13 @@ func TestChartKubeVersion_SecondRender(t *testing.T) {
 
 // transformedChart transforms doc under ctx and generates its YAML, as a library
 // caller that states the target itself does.
-func transformedChart(t *testing.T, doc string, ctx oam.TransformContext) (string, error) {
+func transformedChart(t *testing.T, doc string, ctx oam.TransformContext, addChart ...oam.TraitHandler) (string, error) {
 	t.Helper()
 	transformer := NewBuiltinTransformer()
-	app, err := oam.ParseWithExtraTypes([]byte(doc), nil, transformer.LowerableTypes())
+	for _, handler := range addChart {
+		transformer.RegisterTrait("addchart", handler)
+	}
+	app, err := oam.ParseWithExtraTypes([]byte(doc), []string{"addchart"}, transformer.LowerableTypes())
 	if err != nil {
 		t.Fatalf("parsing: %v", err)
 	}
@@ -155,6 +160,38 @@ func transformedChart(t *testing.T, doc string, ctx oam.TransformContext) (strin
 	}
 	_, yaml, err := encodeObjects(apps)
 	return string(yaml), err
+}
+
+// addChartTrait appends a sub-application that renders a chart, as a library
+// caller's own trait can.
+type addChartTrait struct{ url string }
+
+func (addChartTrait) CanHandle(t string) bool { return t == "addchart" }
+
+func (h addChartTrait) Apply(_ *oam.Trait, app *stack.Application, bundle *stack.Bundle) error {
+	bundle.Applications = append(bundle.Applications, stack.NewApplication("added", app.Namespace,
+		&components.HelmTemplateConfig{Name: "added", SourceURL: h.url, Chart: "testchart", Version: "0.1.0"}))
+	return nil
+}
+
+func TestChartKubeVersion_TraitAddedChart(t *testing.T) {
+	doc := hookApp("app", `    - name: web
+      type: configmap
+      properties:
+        data:
+          a: b
+      traits:
+        - type: addchart
+`, "")
+	patch := 3
+	ctx := oam.TransformContext{TargetVersion: &oam.KubernetesVersion{Major: 1, Minor: 25}, TargetPatch: &patch}
+	got, err := transformedChart(t, doc, ctx, addChartTrait{serveKubeVersionChart(t, "")})
+	if err != nil {
+		t.Fatalf("transform: %v", err)
+	}
+	if want := "version: v1.25.3\n"; !strings.Contains(got, want) {
+		t.Errorf("output does not hold %q:\n%s", want, got)
+	}
 }
 
 func TestChartKubeVersion_LibraryCaller(t *testing.T) {
