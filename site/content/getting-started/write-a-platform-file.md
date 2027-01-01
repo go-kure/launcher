@@ -190,8 +190,10 @@ spec:
 ```
 
 A backup that names no snapshot class then takes the one of its volume's driver. Where your file
-lists none of that driver, and states a driver for every snapshot class, the build stops and says
-which is missing. [`kurel profile discover`](#start-from-your-cluster) writes `driver` from what your cluster shows.
+lists none of that driver, and states a driver for every snapshot class, a backup that takes a
+snapshot stops the build, which says what is missing. A volume whose driver has no snapshots at all
+can still be backed up with `copyMethod: Direct`.
+[`kurel profile discover`](#start-from-your-cluster) writes `driver` from what your cluster shows.
 
 ## 3. Domains, certificates and a secret store
 

@@ -273,7 +273,7 @@ func validateClusterClasses(classes []ClusterClass) error {
 		}
 		// A copy is made from the snapshot, by the snapshot's driver.
 		for _, sc := range classes {
-			if sc.Type == storageClassKind && sc.Name == c.CopyStorageClass && c.Driver != "" && sc.Driver != "" && sc.Driver != c.Driver {
+			if sc.Type == storageClassKind && sc.Name == c.CopyStorageClass && c.Driver != "" && otherDriver(sc.Driver, c.Driver) {
 				return profileValidationError(field, fmt.Sprintf("%s: the StorageClass %q is of driver %s, and this class of driver %s",
 					field, sc.Name, sc.Driver, c.Driver))
 			}

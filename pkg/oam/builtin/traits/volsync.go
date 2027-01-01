@@ -311,10 +311,14 @@ func (h *VolSyncHandler) parseProperties(props map[string]any, app *stack.Applic
 	return config, nil
 }
 
-// SnapshottedClaim implements oam.TraitSnapshotter.
-func (h *VolSyncHandler) SnapshottedClaim(props map[string]any) string {
+// BackedUpClaim implements oam.TraitClaimBackup: a Snapshot backup, the
+// unwritten method, copies the claim's volume from a snapshot of it, a Clone
+// backup copies it without one, and a Direct backup does neither.
+func (h *VolSyncHandler) BackedUpClaim(props map[string]any) (string, bool, bool) {
 	claim, _ := props["sourcePVC"].(string)
-	return claim
+	copyMethod, _ := props["copyMethod"].(string)
+	snapshots := copyMethod == "" || copyMethod == "Snapshot"
+	return claim, snapshots || copyMethod == "Clone", snapshots
 }
 
 // UsesClass says whether an object takes the class of property, so that the

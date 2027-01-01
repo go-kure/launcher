@@ -207,8 +207,11 @@ func (d *Draft) snapshotClass(o object, f *found) error {
 	}
 	i := d.class(oam.ClusterClass{Name: o.name, Type: o.apiVersion + "/" + o.kind})
 	// The driver is a top-level field, which the metadata does not hold.
-	driver, _ := o.content["driver"].(string)
-	d.driver(i, o.name, driver)
+	if driver, written := o.content["driver"].(string); written && driver == "" {
+		d.note(NoteSkipped, classField(i, "driver"), o.name, fmt.Sprintf("the driver of %s is left out: it is empty", o.name))
+	} else {
+		d.driver(i, o.name, driver)
+	}
 	if meta.Annotations[defaultSnapshotClass] == "true" {
 		f.marked[o.kind] = append(f.marked[o.kind], i)
 	}

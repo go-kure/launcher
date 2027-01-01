@@ -672,7 +672,15 @@ apiVersion: snapshot.storage.k8s.io/v1
 kind: VolumeSnapshotClass
 metadata: {name: snaps}
 driver: "also\nnot"
+---
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata: {name: blank}
+driver: ""
 `)})
+	if !noteHas(d.Notes, discover.NoteSkipped, "driver", "blank", "empty") {
+		t.Errorf("no note about the driver of blank: %#v", d.Notes)
+	}
 	for i, c := range profile.Spec.Classes {
 		if c.Driver != "" {
 			t.Errorf("classes[%d].driver = %q, want none", i, c.Driver)

@@ -1277,7 +1277,7 @@ func (t *Transformer) transformSteps(app *Application, ctx TransformContext, hoo
 	}
 
 	// Before any trait is applied: a backup may stand before its claim.
-	ctx.volumes = t.declaredVolumes(app, ctx.Classes)
+	ctx.volumes = t.declaredVolumes(app, entries, ctx.Classes)
 
 	cluster, err := t.buildCluster(app, order, ctx)
 	if err != nil {
@@ -2312,10 +2312,11 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			if p, ok := handler.(PropertySchemaProvider); ok && (required != "" || (!conditional && !literal)) {
 				var err error
 				owner := classOwner{component: entry.component.Name, trait: trait.Type}
-				if s, ok := handler.(TraitSnapshotter); ok {
+				if b, ok := handler.(TraitClaimBackup); ok {
 					properties := resolved.Properties
-					if volume, known := ctx.volumes[s.SnapshottedClaim(properties)]; known {
-						owner.volume = &volume
+					claim, copies, snapshots := b.BackedUpClaim(properties)
+					if volume, known := ctx.volumes[claim]; known {
+						owner.volume, owner.copies, owner.snapshots = &volume, copies, snapshots
 						owner.takes = func(key string) bool {
 							user, ok := handler.(ClassUser)
 							return !ok || user.UsesClass(key, properties)

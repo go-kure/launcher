@@ -16,7 +16,8 @@ import (
 // ComponentClaimer is an optional interface for a ComponentHandler whose
 // component is one PersistentVolumeClaim. DeclaredClaim returns the claim's
 // name and the name of its StorageClass, "" where the claim names none or asks
-// for none.
+// for none. It is asked the component as the handler builds it: with its object
+// name and its filled classes.
 type ComponentClaimer interface {
 	DeclaredClaim(component *Component) (claim, storageClass string)
 }
@@ -30,10 +31,11 @@ type TraitClaimer interface {
 	DeclaredClaim(trait *Trait, component string) (claim, alias string)
 }
 
-// TraitSnapshotter is an optional interface for a TraitHandler that takes a
-// volume snapshot of a claim. SnapshottedClaim returns the claim's name.
-type TraitSnapshotter interface {
-	SnapshottedClaim(properties map[string]any) string
+// TraitClaimBackup is an optional interface for a TraitHandler that backs up a
+// claim. BackedUpClaim returns the claim's name, whether the backup copies that
+// claim's volume, and whether it takes a volume snapshot of it to do so.
+type TraitClaimBackup interface {
+	BackedUpClaim(properties map[string]any) (claim string, copies, snapshots bool)
 }
 
 // CheckDriverName returns why name cannot be the `driver` of a class: a storage
@@ -49,42 +51,66 @@ func CheckDriverName(name string) error {
 // driver has another name.
 const inTreeDriverPrefix = "kubernetes.io/"
 
+// otherDriver reports whether stated, the `driver` of a class, is known to be
+// another one than driver.
+func otherDriver(stated, driver string) bool {
+	return stated != "" && !strings.HasPrefix(stated, inTreeDriverPrefix) && stated != driver
+}
+
+// storageDriver is the stated driver of the StorageClass named name, "" where
+// there is none.
+func storageDriver(classes []ClusterClass, name string) string {
+	i := slices.IndexFunc(classes, func(c ClusterClass) bool { return c.Type == storageClassKind && c.Name == name })
+	if i < 0 {
+		return ""
+	}
+	return classes[i].Driver
+}
+
 // claimVolume is a claim the document declares on a StorageClass whose driver
 // the Cluster Profile states.
 type claimVolume struct{ claim, class, driver string }
 
-// declaredVolumes reads those claims of app, by claim name.
-func (t *Transformer) declaredVolumes(app *Application, classes []ClusterClass) map[string]claimVolume {
+// declaredVolumes reads those claims of app, by claim name, off the entries the
+// build made of its components.
+func (t *Transformer) declaredVolumes(app *Application, entries []componentEntry, classes []ClusterClass) map[string]claimVolume {
 	if !slices.ContainsFunc(classes, func(c ClusterClass) bool { return c.Type == storageClassKind && c.Driver != "" }) {
 		return nil
 	}
 	storage := []string{storageClassKind}
 	volumes := map[string]claimVolume{}
 	add := func(claim, class string) {
-		i := slices.IndexFunc(classes, func(c ClusterClass) bool { return c.Type == storageClassKind && c.Name == class })
-		if claim == "" || i < 0 || classes[i].Driver == "" || strings.HasPrefix(classes[i].Driver, inTreeDriverPrefix) {
+		driver := storageDriver(classes, class)
+		if claim == "" || driver == "" || strings.HasPrefix(driver, inTreeDriverPrefix) {
 			return
 		}
-		volumes[claim] = claimVolume{claim: claim, class: class, driver: classes[i].Driver}
+		volumes[claim] = claimVolume{claim: claim, class: class, driver: driver}
 	}
-	for i := range app.Spec.Components {
-		component := &app.Spec.Components[i]
-		if h, ok := t.findComponentHandler(component.Type).(ComponentClaimer); ok {
-			add(h.DeclaredClaim(component))
+	for _, e := range entries {
+		members := e.members
+		if len(members) == 0 {
+			members = []componentEntry{e}
 		}
-		for _, trait := range component.Traits {
-			h, ok := t.findTraitHandler(trait.Type).(TraitClaimer)
-			if !ok {
-				continue
+		for _, m := range members {
+			if h, ok := t.findComponentHandler(m.component.Type).(ComponentClaimer); ok {
+				add(h.DeclaredClaim(&m.component))
 			}
-			claim, alias := h.DeclaredClaim(&trait, component.Name)
-			if name, set := trait.StorageClassName(); set && alias == "" {
-				add(claim, name)
-				continue
-			}
-			// An alias that names no class is refused where the trait is applied.
-			if class, _, err := lookupClass(classes, storage, alias); err == nil {
-				add(claim, class.Name)
+		}
+		for _, step := range e.traitSteps(app) {
+			for _, trait := range step.traits {
+				h, ok := t.findTraitHandler(trait.Type).(TraitClaimer)
+				if !ok {
+					continue
+				}
+				claim, alias := h.DeclaredClaim(&trait, step.entry.component.Name)
+				if name, set := trait.StorageClassName(); set && alias == "" {
+					add(claim, name)
+					continue
+				}
+				// An alias that names no class is refused where the trait is applied.
+				if class, _, err := lookupClass(classes, storage, alias); err == nil {
+					add(claim, class.Name)
+				}
 			}
 		}
 	}
@@ -92,16 +118,15 @@ func (t *Transformer) declaredVolumes(app *Application, classes []ClusterClass) 
 }
 
 // snapshotClassFor returns the snapshot class of the property at key for a
-// trait that backs up vol. A written name stays. Unwritten, it is a class of
-// the volume's driver. The class is the zero value where none is to be named:
-// taken says whether an object takes it, and only then is a missing or an
-// ambiguous class refused.
+// trait that backs up owner.volume. A written name stays. Unwritten, it is the
+// class of the volume's driver. Only a backup that takes a snapshot of the
+// claim is refused or warned about the driver. The class is the zero value
+// where none is to be named.
 func (t *Transformer) snapshotClassFor(owner classOwner, classes []ClusterClass, kinds []string, key string, written any) (ClusterClass, ClassHow, error) {
 	vol, path := *owner.volume, "properties."+key
-	taken := owner.takes(key)
 	claim := fmt.Sprintf("the claim %q (StorageClass %q) is of driver %s", vol.claim, vol.class, vol.driver)
 	warn := func(format string, args ...any) {
-		if taken && t.warnHandler != nil {
+		if owner.snapshots && t.warnHandler != nil {
 			t.warnHandler(fmt.Sprintf("component %q trait %q: %s, and %s: the backup fails on the cluster, not the build",
 				owner.component, owner.trait, claim, fmt.Sprintf(format, args...)))
 		}
@@ -130,14 +155,18 @@ func (t *Transformer) snapshotClassFor(owner classOwner, classes []ClusterClass,
 		if !ok && len(fitting) == 1 {
 			class, ok = fitting[0], true
 		}
-		switch {
-		case ok && hasDefault && class.Name == def.Name:
-			return class, ClassDefaulted, nil
-		case ok:
+		if ok {
+			if hasDefault && class.Name == def.Name {
+				return class, ClassDefaulted, nil
+			}
 			return class, ClassByDriver, nil
-		case !taken:
-			return ClusterClass{}, "", nil
 		}
+	}
+
+	// A class that states no driver may be of the volume's.
+	allOther := len(listed) > 0 && !slices.ContainsFunc(listed, func(c ClusterClass) bool { return c.Driver == "" })
+	switch {
+	case owner.snapshots && len(fitting) > 0:
 		names := make([]string, len(fitting))
 		for i, c := range fitting {
 			names[i] = c.Name
@@ -145,20 +174,16 @@ func (t *Transformer) snapshotClassFor(owner classOwner, classes []ClusterClass,
 		return ClusterClass{}, "", propertyErrorf(PropertyErrorRequired, path,
 			"%s, and several %s classes of the Cluster Profile are of it, none of them the default: write `%s` (%s)",
 			claim, kindNames(kinds), key, strings.Join(names, ", "))
-	}
-
-	// No class states the volume's driver. One that states none may be of it.
-	if len(listed) > 0 && !slices.ContainsFunc(listed, func(c ClusterClass) bool { return c.Driver == "" }) {
-		if !taken {
-			return ClusterClass{}, "", nil
-		}
+	case owner.snapshots && allOther:
 		others := make([]string, len(listed))
 		for i, c := range listed {
 			others[i] = c.Name + ": " + c.Driver
 		}
 		return ClusterClass{}, "", NewMissingClassError(kinds, "", errors.Errorf(
-			"%s, and every %s class of the Cluster Profile is of another one (%s): list one with `driver: %s`",
+			"%s, and every %s class of the Cluster Profile is of another one (%s): list one with `driver: %s`, or write `copyMethod: Direct`, which takes no snapshot",
 			claim, kindNames(kinds), strings.Join(others, ", "), vol.driver))
+	case !owner.takes(key) && !hasDefault:
+		return ClusterClass{}, "", nil
 	}
 	class, how, err := resolveNamedClass(classes, kinds, key, written)
 	if err == nil && class.Driver != "" {
