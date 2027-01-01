@@ -457,7 +457,8 @@ func (s *tuneSession) takeBack(answer *tuneAnswer) {
 		return
 	}
 	s.data, s.applied = data, kept
-	answer.done = false
+	// It is no change now, also where the question for it does not come back.
+	answer.done, answer.fixes, answer.was, answer.now = false, nil, nil, nil
 }
 
 // replaceFile writes data in place of the file at path, which must still hold
