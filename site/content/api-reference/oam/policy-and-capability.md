@@ -161,7 +161,8 @@ proxy's address), an internal service on a public address, a host the policy nam
 name resolves), one refusal of an OCI registry's token service (before launcher's checks are asked,
 oras-go refuses a realm on a host other than the registry's that is, or resolves to, a loopback,
 link-local, private, unspecified or carrier-grade NAT address, whatever the policy names; a realm it
-accepts is fetched through the render's own checks), and a body a content source serves.
+accepts is fetched through the render's own checks; the error of such a refusal ends in `the registry sends
+the login to an address, or over a scheme, that is not allowed`), and a body a content source serves.
 
 `ObjectKindPolicy` says which kinds of object a build may emit and
 whether it may emit cluster-scoped ones: `AllowedObjectKinds()` (empty allows every kind),

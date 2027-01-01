@@ -1442,7 +1442,11 @@ steps; the transform calls it with `NoopPolicy` when no policy is passed.
   than the address check above refuses), and a realm over `http://` for a
   registry reached over `https://`, so the pull fails closed. A realm oras-go
   accepts is fetched through launcher's own checks, where the policy applies as
-  to every other request.
+  to every other request. A token service refused this way, its realm or a
+  redirect of the token request, is named as such and keeps no cause:
+  `chart fetch failed: the chart could not be pulled from the registry: the
+  registry sends the login to an address, or over a scheme, that is not
+  allowed`.
 - *A stored chart.* A policy that implements `ContentSourcePolicy` can serve the
   chart from a copy the caller holds instead of the network
   (go-kure/launcher#1669). The source is asked only after the host check above
