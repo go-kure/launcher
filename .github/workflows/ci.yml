@@ -580,7 +580,7 @@ jobs:
   # Stage 2: Tests and Security (parallel with lint)
   # =============================================================================
 
-  # The tests run in two parts side by side (go-kure/launcher#2161). The `test` job below
+  # The tests run in three parts side by side (go-kure/launcher#2161). The `test` job below
   # collects them under the name of the required check.
   test-parts:
     name: test (${{ matrix.part }})
@@ -594,7 +594,7 @@ jobs:
       # A failure in one part must not hide what the other finds.
       fail-fast: false
       matrix:
-        part: [components, rest]
+        part: [components, model-registry, rest]
 
     steps:
     - name: Checkout code
@@ -662,7 +662,7 @@ jobs:
       with:
         path: ~/.cache/go-build
         key: ${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go-version.outputs.version }}-gocache-test-race-cover-${{ matrix.part }}-deps-${{ hashFiles('go.mod', 'go.sum') }}-day-${{ steps.cache-bucket.outputs.day }}
-        # The last line also takes the other part's entry, or one from before the split.
+        # The last line also takes another part's entry, or one from before the split.
         restore-keys: |
           ${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go-version.outputs.version }}-gocache-test-race-cover-${{ matrix.part }}-deps-${{ hashFiles('go.mod', 'go.sum') }}-
           ${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go-version.outputs.version }}-gocache-test-race-cover-${{ matrix.part }}-
@@ -677,27 +677,34 @@ jobs:
     - name: Install dependencies
       run: make deps
 
-    # `components` is the one heavy package; `rest` is every other one, so a new package
-    # lands there by itself. `go test` gives the packages listed first priority: `rest` lists
-    # its long ones first (`model`, then the three below), so that none is left to run alone
-    # at the end.
+    # `components` is the one heavy package and `model-registry` the two named for it; `rest`
+    # is every other one, so a new package lands there by itself. `go test` gives the packages
+    # listed first priority: `rest` lists its long ones first, so that none is left to run
+    # alone at the end.
+    #
+    # GOGC: the collector runs half as often, for about a tenth less CPU in the two
+    # binaries measured, at a higher peak of memory (go-kure/launcher#2161).
     - name: Run tests
       env:
         PART: ${{ matrix.part }}
+        GOGC: 200
       run: |
         set -euo pipefail
         mkdir -p coverage
         heavy=github.com/go-kure/launcher/pkg/oam/builtin/components
-        long=(
+        second=(
           github.com/go-kure/launcher/pkg/oam/model
-          github.com/go-kure/launcher/pkg/kurel
           github.com/go-kure/launcher/pkg/oam/builtin/registry
+        )
+        long=(
+          github.com/go-kure/launcher/pkg/kurel
           github.com/go-kure/launcher/pkg/oam/jsonschema
         )
         go list ./... > "$RUNNER_TEMP/packages"
         case "$PART" in
           components) echo "$heavy" > "$RUNNER_TEMP/part" ;;
-          rest) { printf '%s\n' "${long[@]}"; grep -vxF -e "$heavy" "${long[@]/#/-e}" "$RUNNER_TEMP/packages"; } > "$RUNNER_TEMP/part" ;;
+          model-registry) printf '%s\n' "${second[@]}" > "$RUNNER_TEMP/part" ;;
+          rest) { printf '%s\n' "${long[@]}"; grep -vxF -e "$heavy" "${second[@]/#/-e}" "${long[@]/#/-e}" "$RUNNER_TEMP/packages"; } > "$RUNNER_TEMP/part" ;;
           *) echo "::error::unknown part $PART"; exit 1 ;;
         esac
         mapfile -t packages < "$RUNNER_TEMP/part"
@@ -727,7 +734,7 @@ jobs:
         path: ~/.cache/go-build
         key: ${{ steps.gocache.outputs.cache-primary-key }}
 
-    # Both parts restore the modules cache; one of them saves it.
+    # Every part restores the modules cache; one of them saves it.
     - name: Save Go modules cache
       if: success() && matrix.part == 'rest' && steps.gomod.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -780,6 +787,14 @@ jobs:
         name: coverage-components
         path: parts/components
 
+    - name: Download the coverage of model-registry
+      id: model-registry
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      continue-on-error: true
+      with:
+        name: coverage-model-registry
+        path: parts/model-registry
+
     - name: Download the coverage of the rest
       id: rest
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -790,17 +805,17 @@ jobs:
 
     # Each package is in one part and there is no -coverpkg, so no block is in both
     # profiles. With one missing, or with a failed download (it can leave a cut file),
-    # nothing is uploaded and `coverage-check` warns: never a total of half the tree.
+    # nothing is uploaded and `coverage-check` warns: never a total of part of the tree.
     - name: Join coverage
       env:
-        DOWNLOADS: ${{ steps.components.outcome }} ${{ steps.rest.outcome }}
+        DOWNLOADS: ${{ steps.components.outcome }} ${{ steps.model-registry.outcome }} ${{ steps.rest.outcome }}
       run: |
         set -euo pipefail
-        if [ "$DOWNLOADS" != "success success" ]; then
+        if [ "$DOWNLOADS" != "success success success" ]; then
           echo "::warning::a coverage download did not succeed ($DOWNLOADS); no joined coverage"
           exit 0
         fi
-        profiles=(parts/components/coverage.out parts/rest/coverage.out)
+        profiles=(parts/components/coverage.out parts/model-registry/coverage.out parts/rest/coverage.out)
         for profile in "${profiles[@]}"; do
           if [ ! -f "$profile" ]; then
             echo "::warning::$profile is missing; no joined coverage"

@@ -202,10 +202,7 @@ func NewTypeRegistry() *TypeRegistry {
 // two share the inner maps (one name's versions, one short name's names), which
 // is safe because Register replaces an inner map and never writes to one.
 func (r *TypeRegistry) clone() *TypeRegistry {
-	out := NewTypeRegistry()
-	maps.Copy(out.versions, r.versions)
-	maps.Copy(out.shorts, r.shorts)
-	return out
+	return &TypeRegistry{versions: maps.Clone(r.versions), shorts: maps.Clone(r.shorts)}
 }
 
 // Register adds id. It refuses an invalid identity, a version already

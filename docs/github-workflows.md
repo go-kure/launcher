@@ -89,7 +89,7 @@ the gate and it still fails; a job skipped where the script allows it stays acce
      ┌────┴────┐
      ▼         ▼
 ┌────────┐ ┌──────────┐
-│  test  │ │ security │  ← Tests (two parts, then `test`) + govulncheck (parallel)
+│  test  │ │ security │  ← Tests (three parts, then `test`) + govulncheck (parallel)
 └───┬────┘ └──────────┘
     │
     ▼
@@ -174,7 +174,7 @@ self-test (`make test-verify-merge`).
 |-----|------------|---------|--------------|---------|
 | `changes` | `detect-changes` | 2 min | — | Path filter: the `go:` output controls downstream jobs on a PR and in the merge queue, the `docs:` output controls `docs-build` on a PR only (push, schedule and manual runs run them all) |
 | `validate` | `lint` | 40 min | changes | go-version, fmt, tidy, vet, lint (`make lint` gives golangci-lint a 25-minute deadline; setup before it took up to about 12 minutes on a slow runner), tool-version parity (golangci-lint pin across Makefile/ci.yml/docs), govulncheck doc parity, verify-merge self-test, `check-pin-impact.sh` cases (`make test-pin-impact`); diff-based lint on PRs |
-| `test-parts` | `test (components)`, `test (rest)` | 100 min each | changes | Unit tests with race detection and coverage (`-race`), CGO enabled, in [two parts](#the-two-test-parts) |
+| `test-parts` | `test (components)`, `test (model-registry)`, `test (rest)` | 100 min each | changes | Unit tests with race detection and coverage (`-race`), CGO enabled, in [three parts](#the-three-test-parts) |
 | `test` | `test` | 10 min | changes, test-parts | The required check: fails unless every part succeeded, and joins the parts' coverage profiles |
 | `security` | `Security` | 25 min | changes | govulncheck (symbol scan, allowlist-gated), outdated deps check, sensitive file scan (the limit leaves room for a slow Go modules cache restore, go-kure/kure#1377) |
 | `action-pins` | `action-pins` | 2 min | — | Fails if any third-party `uses:` ref is not pinned to a 40-char commit SHA (`go-kure/.github` composite action) |
@@ -188,11 +188,12 @@ self-test (`make test-verify-merge`).
 | `validate-manifests` | `validate-manifests` | 30 min | changes | `kurel build` of the example packages and `renderapp` of the `pkg/kurel/testdata/applications` documents, then `flux schema validate` against the `default` (embedded) and `ecosystem` (schemas.fluxoperator.dev) catalogs; `continue-on-error: true`, not in `build`'s gate (go-kure/launcher#292) |
 | `analyze-changes` | `Analyze Changes` | 5 min | — | Changed files summary, breaking change warning for pkg/ (PR only) |
 
-### The two test parts
+### The three test parts
 
-The tests run in two jobs side by side. `components` is
-`./pkg/oam/builtin/components`, the package that takes longest; `rest` is every other package of
-`go list ./...`, so a new package lands there by itself. `go test` gives the packages listed
+The tests run in three jobs side by side. `components` is `./pkg/oam/builtin/components`, the
+package that takes longest; `model-registry` is `./pkg/oam/model` and
+`./pkg/oam/builtin/registry`; `rest` is every other package of `go list ./...`, so a new package
+lands there by itself. `go test` gives the packages listed
 first priority, so `rest` lists its longest packages first. Each part prints the seconds its
 `go test` took and uploads its log as `test-log-<part>` (also after a failure); a successful part
 uploads `coverage-<part>`. Both uploads are best effort.
@@ -204,13 +205,13 @@ push, scheduled or manual run tests whatever changed.
 
 | Case | `test (…)` | `test` |
 |---|---|---|
-| Both parts pass | success | success |
+| All parts pass | success | success |
 | A part fails or times out | failure or cancelled | failure |
 | The run is cancelled | cancelled | cancelled, which satisfies no required check |
 | A pull request or merge-queue run with no Go-relevant change | skipped | skipped |
 
 It runs with `!cancelled()` because a job whose dependency failed is otherwise skipped, and a
-required check accepts a skipped job. It joins the two coverage profiles into the `coverage`
+required check accepts a skipped job. It joins the three coverage profiles into the `coverage`
 artifact. Each package is in one part and no `-coverpkg` is set, so no block is counted twice.
 When a part's profile is missing or a download fails, it uploads nothing, and `coverage-check`
 warns.
@@ -742,7 +743,7 @@ that a job installs with `go install` (`goimports`, `govulncheck`) can need modu
 not list. The entry holds those only when the job that saved it installed that tool; otherwise a job
 that needs them downloads them again. In general, a job downloads any module version that the
 restored entry does not hold. The `security` job restores this cache and never saves it,
-because it does not download the test dependencies. Of the two test parts, only `rest` saves it.
+because it does not download the test dependencies. Of the three test parts, only `rest` saves it.
 
 **Go build cache** (`~/.cache/go-build`) uses split `actions/cache/restore` + `actions/cache/save`
 so the log can show exact vs fallback restore (`cache-matched-key`). The key ends in a **UTC-day

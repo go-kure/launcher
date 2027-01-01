@@ -552,6 +552,20 @@ func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
 		if kind == "helmrelease" {
 			bases = chartBases
 		}
+		// The completed document without the null is the same for the fields of one
+		// object, so each is built once (go-kure/launcher#2161). The key writes
+		// every value with its type.
+		controls := map[string]error{}
+		control := func(path string) error {
+			keys := strings.Split(path, "/")
+			key := fmt.Sprintf("%#v", completedDocument(kind, keys))
+			err, built := controls[key]
+			if !built {
+				_, _, err = outcome(kind, completedDocument(kind, keys), false)
+				controls[key] = err
+			}
+			return err
+		}
 		for _, base := range bases {
 			for _, path := range paths {
 				if strings.HasPrefix(path, "chart") && kind != "helmrelease" && kind != "helmchart" {
@@ -578,7 +592,7 @@ func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
 				// build refuses a generator in a data entry whatever it holds.
 				choice := isStoreProviderPath(kind, "provider") && strings.Count(path, "/") == 1 && strings.HasPrefix(path, "provider/")
 				if slices.Contains(completedKinds, kind) && !choice && !strings.Contains(path, "data[]/sourceRef/generatorRef") {
-					if _, _, err := outcome(kind, completedDocument(kind, strings.Split(path, "/")), false); err != nil {
+					if err := control(path); err != nil {
 						t.Errorf("%s %s: the document without the null is refused: %v", kind, path, err)
 					}
 				}
