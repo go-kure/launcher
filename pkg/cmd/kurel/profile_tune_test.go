@@ -286,6 +286,125 @@ func TestProfileTuneWithoutAPrompt(t *testing.T) {
 	}
 }
 
+// "q" after a change goes to the list of changes, where the file can still be
+// written. Nothing is asked after it but what is taken up by number.
+func TestProfileTuneQuitWithAChange(t *testing.T) {
+	one := switched(tunedProfile, "serves")
+	for name, tt := range map[string]struct {
+		answers []string
+		want    string
+	}{
+		"written":       {[]string{"y", "q", "y"}, one},
+		"dropped":       {[]string{"y", "q", "n"}, tunedProfile},
+		"taken up":      {[]string{"y", "q", "2", "y", "y"}, switched(one, "trafficFrom")},
+		"quit again":    {[]string{"y", "q", "2", "q", "y"}, one},
+		"end of input":  {[]string{"y", "q"}, tunedProfile},
+		"none accepted": {[]string{"s", "q", "y"}, tunedProfile},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, _, after, err := tune(t, tunedProfile, tt.answers...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if after != tt.want {
+				t.Errorf("the file is:\n%s\nwant:\n%s\n%s", after, tt.want, got)
+			}
+		})
+	}
+}
+
+// An answer that a prompt does not take is answered with the ones it takes.
+func TestProfileTuneSaysWhatItTakes(t *testing.T) {
+	text := strings.Replace(tunedProfile, "  apis: [networking.k8s.io/v1/NetworkPolicy]\n", "", 1)
+	got, _, _, err := tune(t, text, "x", "y", "y", "y", "s", "y")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{"Answer y, e, s or q.\n", "Answer 1, 2, s or q.\n"} {
+		if !strings.Contains(got, part) {
+			t.Errorf("missing %q in:\n%s", part, got)
+		}
+	}
+	got, _, _, err = tune(t, tunedProfile, "y", "y", "x", "y")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "Answer y, n or a listed number.\n"; !strings.Contains(got, want) {
+		t.Errorf("missing %q in:\n%s", want, got)
+	}
+}
+
+// A habit from the other prompts is no value.
+func TestProfileTuneNoKeyForAValue(t *testing.T) {
+	text := without(t, ", "+hosts, "")
+	got, status, after, err := tune(t, text, "y", "n", "e", "s")
+	if err != nil || status != 2 || after != text {
+		t.Errorf("status %d, error %v, file changed: %t", status, err, after != text)
+	}
+	if n := strings.Count(got, "is no value here: type the value itself"); n != 3 {
+		t.Errorf("%d of 3 refused:\n%s", n, got)
+	}
+}
+
+// A value of the wrong form is answered with the form the field takes.
+func TestProfileTuneWrongForm(t *testing.T) {
+	got, _, after, err := tune(t, tunedProfile, "e", "public", "[x", "s", "s")
+	if err != nil || after != tunedProfile {
+		t.Fatalf("error %v, file changed: %t", err, after != tunedProfile)
+	}
+	want := "refused: serves takes a list, such as [public, internal]\n"
+	if n := strings.Count(got, want); n != 2 || strings.Contains(got, "unmarshal") {
+		t.Errorf("%d times %q in:\n%s", n, want, got)
+	}
+}
+
+// A value that leaves the point open is not a change.
+func TestProfileTuneValueThatLeavesItOpen(t *testing.T) {
+	text := without(t, vaultLine, "    - {name: vault, type: external-secrets.io/v1/ClusterSecretStore}\n")
+	got, status, after, err := tune(t, text, "e", "false", "s")
+	if err != nil || status != 2 || after != text {
+		t.Errorf("status %d, error %v, file changed: %t", status, err, after != text)
+	}
+	if want := "refused: that leaves the point open\n"; !strings.Contains(got, want) {
+		t.Errorf("missing %q in:\n%s", want, got)
+	}
+}
+
+// Where one line of a group is an example, each line of it is the user's to
+// type: the others may not fit the typed one.
+func TestProfileTuneExampleBesideAGuess(t *testing.T) {
+	text := strings.Replace(tunedProfile, "      hostnames: ['*.apps.example.com']\n",
+		"      ## Router (example).\n      #hostnames: ['*.a.example.com', '*.b.example.com']\n"+
+			"      #preferred: '*.a.example.com'\n", 1)
+	got, _, after, err := tune(t, text, "s", "['*.c.example.com']", "'*.c.example.com'", "s", "y")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"hostnames: ['*.c.example.com']", "preferred: '*.c.example.com'"} {
+		if !strings.Contains(after, want) {
+			t.Errorf("missing %q in:\n%s\n%s", want, after, got)
+		}
+	}
+}
+
+// A character that is no space to YAML is part of the typed value, and is shown.
+func TestProfileTuneTypedNoBreakSpace(t *testing.T) {
+	got, _, after, err := tune(t, tunedProfile, "e", "[public]\u00a0x", "s", "s")
+	if err != nil || after != tunedProfile {
+		t.Fatalf("error %v, file changed: %t\n%s", err, after != tunedProfile, got)
+	}
+	text := strings.Replace(tunedProfile,
+		"  facts: {clusterName: c1, region: r1, baseDomain: example.com, provider: p1}\n",
+		"  #facts:\n    #clusterName: c1\n", 1)
+	got, _, after, err = tune(t, text, "s", "s", "e", "prod\u00a0", "y")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "clusterName: prod\u00a0\n"; !strings.Contains(after, want) || !strings.Contains(got, "+ "+want) {
+		t.Errorf("missing %q in the file or the session:\n%s\n%s", want, after, got)
+	}
+}
+
 // A change stays taken back after a line was added above it: the lines below
 // moved, and the later change is still where it was written.
 func TestProfileTuneTakeBackAfterAnAddedLine(t *testing.T) {

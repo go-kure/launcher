@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"go.yaml.in/yaml/v3"
 	"golang.org/x/term"
 
 	"github.com/go-kure/launcher/pkg/errors"
@@ -30,11 +31,11 @@ one of several lines is wanted, you pick it by its number. An entry the file doe
 not offer at all is asked only where it has a "#" line.
 
 At the end it shows what changed and asks once whether to write the file. Until
-then you can take a change back or take up a skipped entry. Answering no,
-quitting, end of input and an interrupt write nothing. Every byte you did not
-change stays as it is, and the file keeps its owner, group and permissions, or it
-is not written. A file with a line that ends in anything but LF or CRLF is
-refused.
+then you can take a change back or take up a skipped entry. "q" goes straight
+there once you accepted a change. Answering no, quitting before that, end of
+input and an interrupt write nothing. Every byte you did not change stays as it
+is, and the file keeps its owner, group and file mode, or it is not written. A
+file with a line that ends in anything but LF or CRLF is refused.
 
 It needs a terminal, and no cluster. The exit status is 0 when the file is
 written or has no open point, 2 when nothing is written and open points are
@@ -57,8 +58,11 @@ func onTerminal(in io.Reader, out io.Writer) bool {
 	return fromFile && toFile && term.IsTerminal(int(from.Fd())) && term.IsTerminal(int(to.Fd()))
 }
 
-// errQuit ends a run that the user left, by "q" or by the end of the input.
-var errQuit = errors.New("quit")
+// errQuit is the "q" of a question, and errEnd the end of the input.
+var (
+	errQuit = errors.New("quit")
+	errEnd  = errors.New("end of input")
+)
 
 // errSkip ends a question that the user skipped while writing a value.
 var errSkip = errors.New("skip")
@@ -148,6 +152,9 @@ type tuneSession struct {
 	asked string
 	// applied are the answers that changed data, in the order they did.
 	applied []*tuneAnswer
+	// quit is set where "q" ended the questions: after it only what the user
+	// takes up again is asked.
+	quit bool
 }
 
 // runProfileTune asks about the file at path and writes it if the user says so.
@@ -194,7 +201,7 @@ func runProfileTune(in io.Reader, out io.Writer, path string) error {
 
 	wrote, err := s.run()
 	switch {
-	case errors.Is(err, errQuit):
+	case errors.Is(err, errQuit), errors.Is(err, errEnd):
 		printf(out, "\nNothing written.\n")
 	case err != nil:
 		return err
@@ -223,12 +230,18 @@ func (s *tuneSession) run() (bool, error) {
 			if answer == nil {
 				unasked++
 			}
-			if next == nil && (answer == nil || !answer.done) {
+			if next == nil && (answer == nil && !s.quit || answer != nil && !answer.done) {
 				next = &questions[i]
 			}
 		}
 		if next != nil {
-			if err := s.ask(*next, len(s.answers)+unasked); err != nil {
+			err := s.ask(*next, len(s.answers)+unasked)
+			switch {
+			// What was accepted is not lost by "q": it goes to the last question.
+			case errors.Is(err, errQuit) && len(s.applied) > 0:
+				s.quit = true
+				s.answered(next.key).done = true
+			case err != nil:
 				return false, err
 			}
 			continue
@@ -273,12 +286,16 @@ func (s *tuneSession) read(prompt string) (string, error) {
 	line, err := s.in.ReadString('\n')
 	switch {
 	case errors.Is(err, io.EOF):
-		return "", errQuit
+		return "", errEnd
 	case err != nil:
 		return "", errors.Wrap(err, "reading the answer")
 	}
-	return strings.TrimSpace(line), nil
+	return trimLine(line), nil
 }
+
+// trimLine is line without what YAML takes for space around it. A no-break space
+// is a part of a value.
+func trimLine(line string) string { return strings.Trim(line, " \t\r\n") }
 
 // choose asks for one of keys, until the answer is one. "q" quits.
 func (s *tuneSession) choose(prompt string, keys ...string) (string, error) {
@@ -292,6 +309,7 @@ func (s *tuneSession) choose(prompt string, keys ...string) (string, error) {
 		case slices.Contains(keys, answer):
 			return answer, nil
 		}
+		printf(s.out, "Answer %s or q.\n", strings.Join(keys, ", "))
 	}
 }
 
@@ -341,15 +359,16 @@ func (s *tuneSession) ask(q tuneQuestion, total int) error {
 func (s *tuneSession) settle(answer *tuneAnswer, fixes []oam.ProfileFix) error {
 	if slices.ContainsFunc(fixes, needsValue) {
 		printf(s.out, "\n")
+		// The other values of the choice are typed too: they may not fit.
 		for _, fix := range fixes {
-			if fix.Line > 0 && needsValue(fix) {
+			if fix.Line > 0 && fix.TakesValue() {
 				printf(s.out, "  line %d: %s\n", fix.Line, s.line(fix.Line))
 			}
 		}
 		if slices.ContainsFunc(fixes, func(fix oam.ProfileFix) bool { return fix.Example }) {
 			printf(s.out, "  An example is not taken as it is: write your own value.\n")
 		}
-		return s.typeValues(answer, fixes, needsValue)
+		return s.typeValues(answer, fixes)
 	}
 
 	was, now := s.preview(fixes)
@@ -363,9 +382,9 @@ func (s *tuneSession) settle(answer *tuneAnswer, fixes []oam.ProfileFix) error {
 		case key == "s":
 			return errSkip
 		case key == "e":
-			return s.typeValues(answer, fixes, oam.ProfileFix.TakesValue)
+			return s.typeValues(answer, fixes)
 		}
-		err = s.apply(answer, fixes)
+		err = s.apply(answer, fixes, false)
 		var refused refusedValue
 		switch {
 		case err == nil:
@@ -379,14 +398,14 @@ func (s *tuneSession) settle(answer *tuneAnswer, fixes []oam.ProfileFix) error {
 	}
 }
 
-// typeValues asks for the value of each of fixes that wanted picks, until what
-// they make of the file is taken, or left to the user.
-func (s *tuneSession) typeValues(answer *tuneAnswer, fixes []oam.ProfileFix, wanted func(oam.ProfileFix) bool) error {
+// typeValues asks for the value of each of fixes that holds one, until what they
+// make of the file is taken, or left to the user.
+func (s *tuneSession) typeValues(answer *tuneAnswer, fixes []oam.ProfileFix) error {
 	printf(s.out, "your value, or [s] skip  [q] quit\n")
 	for {
 		written := slices.Clone(fixes)
 		for i, fix := range written {
-			if !wanted(fix) {
+			if !fix.TakesValue() {
 				continue
 			}
 			name, item := fix.Key()
@@ -399,7 +418,7 @@ func (s *tuneSession) typeValues(answer *tuneAnswer, fixes []oam.ProfileFix, wan
 			}
 			written[i] = fix.With(value)
 		}
-		err := s.apply(answer, written)
+		err := s.apply(answer, written, true)
 		switch {
 		case err == nil:
 			printChange(s.out, "  ", nil, answer.now)
@@ -409,12 +428,74 @@ func (s *tuneSession) typeValues(answer *tuneAnswer, fixes []oam.ProfileFix, wan
 			printf(s.out, "not done: %v\nAdd it yourself:\n  %s\n", err, strings.Join(now, "\n  "))
 			return nil
 		}
+		if takes := wrongForm(fixes, written, err); takes != "" {
+			printf(s.out, "refused: %s\n", takes)
+			continue
+		}
 		printf(s.out, "refused: %v\n", err)
 	}
 }
 
-// value asks for the value of name, until the answer is not empty. "s" skips and
-// "q" quits.
+// wrongForm is what to say where a typed value is not of the form its field
+// takes, in place of what the decoder says, and "" where err is about something
+// else. written are offered with the typed values.
+func wrongForm(offered, written []oam.ProfileFix, err error) string {
+	var typed, misformed []int
+	for i := range offered {
+		if offered[i].YAML == written[i].YAML {
+			continue
+		}
+		typed = append(typed, i)
+		got, want := valueNode(written[i]), valueNode(offered[i])
+		if got == nil || want != nil && (got.Kind != want.Kind || want.ShortTag() == "!!bool" && got.ShortTag() != "!!bool") {
+			misformed = append(misformed, i)
+		}
+	}
+	// A list of the wrong entries is of the wrong form only the decoder sees.
+	if len(misformed) == 0 && len(typed) == 1 && strings.Contains(err.Error(), "cannot unmarshal") {
+		misformed = typed
+	}
+	if len(misformed) == 0 {
+		return ""
+	}
+	fix := offered[misformed[0]]
+	want := valueNode(fix)
+	if want == nil {
+		return ""
+	}
+	name, item := fix.Key()
+	example := strings.TrimPrefix(fix.YAML, name+": ")
+	if item {
+		name += " entry"
+		example = strings.TrimPrefix(fix.YAML, "- ")
+	}
+	switch {
+	case want.ShortTag() == "!!bool":
+		return name + " takes true or false"
+	case want.Kind == yaml.SequenceNode:
+		return name + " takes a list, such as " + example
+	case want.Kind == yaml.MappingNode:
+		return name + " takes a mapping, such as " + example
+	}
+	return name + " takes text, such as " + example
+}
+
+// valueNode is the value that fix writes, and nil where it does not parse.
+func valueNode(fix oam.ProfileFix) *yaml.Node {
+	var doc yaml.Node
+	if yaml.Unmarshal([]byte(fix.YAML), &doc) != nil || len(doc.Content) == 0 {
+		return nil
+	}
+	// The value of the one key, or the one entry of a list.
+	node := doc.Content[0]
+	if len(node.Content) == 0 {
+		return nil
+	}
+	return node.Content[len(node.Content)-1]
+}
+
+// value asks for the value of name, until the answer is one. "s" skips and "q"
+// quits.
 func (s *tuneSession) value(name string) (string, error) {
 	for {
 		answer, err := s.read(name)
@@ -425,6 +506,9 @@ func (s *tuneSession) value(name string) (string, error) {
 			return "", errQuit
 		case answer == "s":
 			return "", errSkip
+		// A habit from the other questions is no value.
+		case answer == "y" || answer == "n" || answer == "e":
+			printf(s.out, "%q is no value here: type the value itself, or s or q.\n", answer)
 		case answer != "":
 			return answer, nil
 		}
@@ -437,13 +521,23 @@ type refusedValue struct{ err error }
 func (r refusedValue) Error() string { return r.err.Error() }
 
 // apply writes fixes into the text the run holds, where a build takes the result.
-func (s *tuneSession) apply(answer *tuneAnswer, fixes []oam.ProfileFix) error {
+// A typed value also has to settle what it was asked for.
+func (s *tuneSession) apply(answer *tuneAnswer, fixes []oam.ProfileFix, typed bool) error {
 	changed, edits, err := oam.WriteProfileFixes(s.data, fixes)
 	if err != nil {
 		return err
 	}
 	if _, err := oam.ParseClusterProfile(changed); err != nil {
 		return refusedValue{refusedProfile(s.name, changed, err)}
+	}
+	if typed {
+		points, err := oam.OpenProfilePoints(changed)
+		if err != nil {
+			return refusedValue{refusedProfile(s.name, changed, err)}
+		}
+		if slices.ContainsFunc(tuneQuestions(points), func(q tuneQuestion) bool { return q.key == answer.key }) {
+			return refusedValue{errors.New("that leaves the point open")}
+		}
 	}
 	// A line that was added moves the ones below it.
 	for _, edit := range edits {
@@ -482,7 +576,7 @@ func (s *tuneSession) preview(fixes []oam.ProfileFix) (was, now []string) {
 func changedLines(data []byte, edits []oam.ProfileEdit) (was, now []string) {
 	lines := strings.Split(string(data), "\n")
 	for _, edit := range edits {
-		before, after := strings.TrimSpace(edit.Was), strings.TrimSpace(lines[edit.Line-1])
+		before, after := trimLine(edit.Was), trimLine(lines[edit.Line-1])
 		// A line that only got a line end is no change to show.
 		if !edit.Added && before == after {
 			continue
@@ -507,13 +601,13 @@ func printChange(out io.Writer, indent string, was, now []string) {
 
 // line is line number of the text the run holds, without its indent.
 func (s *tuneSession) line(number int) string {
-	return strings.TrimSpace(strings.Split(string(s.data), "\n")[number-1])
+	return trimLine(strings.Split(string(s.data), "\n")[number-1])
 }
 
 // pick asks which of choices to take, and returns none for a skip.
 func (s *tuneSession) pick(choices [][]oam.ProfileFix) ([]oam.ProfileFix, error) {
 	printf(s.out, "\n")
-	keys := []string{"s"}
+	var keys []string
 	for i, fixes := range choices {
 		last := fixes[len(fixes)-1]
 		note := s.className(last.Path)
@@ -533,7 +627,7 @@ func (s *tuneSession) pick(choices [][]oam.ProfileFix) ([]oam.ProfileFix, error)
 		keys = append(keys, strconv.Itoa(i+1))
 		printf(s.out, "  %d  %s%s\n", i+1, text, note)
 	}
-	key, err := s.choose("[1-"+strconv.Itoa(len(choices))+"] pick  [s] skip  [q] quit", keys...)
+	key, err := s.choose("[1-"+strconv.Itoa(len(choices))+"] pick  [s] skip  [q] quit", append(keys, "s")...)
 	if err != nil || key == "s" {
 		return nil, err
 	}
@@ -635,6 +729,7 @@ func (s *tuneSession) confirm(listed []int) (int, error) {
 		if number, err := strconv.Atoi(answer); err == nil && slices.Contains(listed, number) {
 			return number, nil
 		}
+		printf(s.out, "Answer y, n or a listed number.\n")
 	}
 }
 

@@ -113,9 +113,13 @@ func WriteProfileFixes(data []byte, fixes []ProfileFix) ([]byte, []ProfileEdit, 
 		return nil, nil, err
 	}
 	for _, fix := range fixes {
-		var written any
+		var written yaml.Node
 		if err := yaml.Unmarshal([]byte(fix.YAML), &written); err != nil {
 			return nil, nil, errors.Wrapf(err, "%q is not a line of YAML", fix.YAML)
+		}
+		// An anchor bound again changes what an alias further down reads.
+		if anchored(&written) {
+			return nil, nil, errors.Errorf("%q holds an anchor or an alias, which is written by hand", fix.YAML)
 		}
 	}
 	lines := strings.Split(string(data), "\n")
@@ -160,6 +164,11 @@ func WriteProfileFixes(data []byte, fixes []ProfileFix) ([]byte, []ProfileEdit, 
 		return nil, nil, err
 	}
 	return changed, edits, nil
+}
+
+// anchored says whether node holds an anchor or an alias.
+func anchored(node *yaml.Node) bool {
+	return node.Anchor != "" || node.Kind == yaml.AliasNode || slices.ContainsFunc(node.Content, anchored)
 }
 
 // UndoProfileFixes returns data without what WriteProfileFixes wrote for fixes,
@@ -320,8 +329,11 @@ func ownEntry(mapping *yaml.Node, key string) (*yaml.Node, *yaml.Node) {
 	return nil, nil
 }
 
-// replaceValue writes written over key and value, which stand on one line.
+// replaceValue writes the value of written over value, which stands on one line
+// with key. The key stays as the file spells it.
 func replaceValue(lines []string, key, value *yaml.Node, written string, inFlow bool) ([]string, []ProfileEdit, error) {
+	_, replacement, _ := strings.Cut(written, ":")
+	replacement = strings.TrimLeft(replacement, " \t")
 	line := lines[key.Line-1]
 	start := byteAt(line, key.Column)
 	colon := strings.Index(line[start:], ":")
@@ -330,7 +342,9 @@ func replaceValue(lines []string, key, value *yaml.Node, written string, inFlow 
 	}
 	from := start + colon + 1
 	end := from
-	if value.Kind != yaml.ScalarNode || value.Value != "" || value.Style != 0 {
+	if value.Kind == yaml.ScalarNode && value.Value == "" && value.Style == 0 {
+		replacement = " " + replacement
+	} else {
 		for from < len(line) && (line[from] == ' ' || line[from] == '\t') {
 			from++
 		}
@@ -341,7 +355,7 @@ func replaceValue(lines []string, key, value *yaml.Node, written string, inFlow 
 			return nil, nil, ErrProfileByHand
 		}
 	}
-	lines[key.Line-1] = line[:start] + written + line[end:]
+	lines[key.Line-1] = line[:from] + replacement + line[end:]
 	return lines, []ProfileEdit{{Line: key.Line, Was: line}}, nil
 }
 
@@ -349,6 +363,10 @@ func replaceValue(lines []string, key, value *yaml.Node, written string, inFlow 
 func intoFlow(lines []string, node *yaml.Node, entry string) ([]string, []ProfileEdit, error) {
 	line := lines[node.Line-1]
 	open := byteAt(line, node.Column)
+	// The place of a tagged node is that of its tag, not of its bracket.
+	if open >= len(line) || line[open] != '{' && line[open] != '[' {
+		return nil, nil, ErrProfileByHand
+	}
 	end := flowEnd(line, open, false)
 	if end < 0 {
 		return nil, nil, ErrProfileByHand

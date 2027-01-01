@@ -444,8 +444,8 @@ It goes through the open points of `check`, and what else the file has a `#` lin
 is shown before and after: accept it, edit its value or skip it. Where only some of the words or names
 on a line are true, edit it. A value the draft marks as an example cannot be accepted, except the
 words of `serves`: you type yours. Where a point has no `#` line, you type the value too, as one line
-of YAML without the key, such as `['*.apps.example.org']`. Nothing is written until you answer yes at
-the end.
+of YAML without the key, such as `['*.apps.example.com']`, or take the one thing it asks for, as
+`default: true`. Nothing is written until you answer yes at the end.
 
 Your login has to list the kinds the draft is written from. A cluster administrator can. For another
 user or a service account, bind this `ClusterRole` with a `ClusterRoleBinding`; the built-in `view`
