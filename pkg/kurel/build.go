@@ -210,7 +210,7 @@ func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
 	from := builtFrom{t: t, pkg: in.Package, app: got.application, ids: got.ids}
 	subject := "package " + metadata.Name
 	run := func(app *oam.Application) ([]oam.GeneratedApplication, *oam.PolicyResult, error) {
-		return runPipeline(t, app, subject, from.placed, profile, oam.TransformContext{
+		apps, result, err := runPipeline(t, app, subject, from.placed, profile, oam.TransformContext{
 			Cancellation:    ctx,
 			Namespace:       namespace,
 			Domain:          domain,
@@ -219,6 +219,10 @@ func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
 			PackageBuild:    true,
 			NetworkPolicies: profile.NetworkPolicies,
 		})
+		if err != nil {
+			err = from.of(app).refusedInBuild(err)
+		}
+		return apps, result, err
 	}
 	var apps []oam.GeneratedApplication
 	var result *oam.PolicyResult

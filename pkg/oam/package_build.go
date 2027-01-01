@@ -35,33 +35,74 @@ type PackageBuildRefuser interface {
 	RefusePackageBuild(properties map[string]any) error
 }
 
+// PackageBuildRefusalError is the refusal of a component, or of a trait of one,
+// that a package build does not take, before any object is generated
+// (TransformContext.PackageBuild). errors.HelpOf gives its repair, where the
+// handler states one.
+type PackageBuildRefusalError struct {
+	// Component is the name of the authored component.
+	Component string
+	// Type is the type the author wrote that component with, which a lowering
+	// rule can replace with another. A version or an identity written there is
+	// held as the name it resolves to.
+	Type string
+	// Trait is the type of the refused trait, "" where the component is refused.
+	// It is the type the trait has after lowering.
+	Trait string
+	// TraitIndex is the place of that trait among the traits the component was
+	// written with, -1 where the component is refused or a lowering rule added
+	// the trait.
+	TraitIndex int
+	// Reason says why it is refused.
+	Reason string
+
+	message string
+}
+
+func (e *PackageBuildRefusalError) Error() string { return e.message }
+
 // refusePackageBuild returns everything in the lowered document app that a
 // package build does not take, joined.
 func (t *Transformer) refusePackageBuild(app *Application, domain string) error {
 	var refusals []error
 	seen := map[string]bool{}
-	refuse := func(subject string, reason any) {
-		message := fmt.Sprintf("%s is refused in a package build: %v", subject, reason)
+	add := func(message string, refusal error) {
 		if !seen[message] {
 			seen[message] = true
-			refusals = append(refusals, errors.New(message))
+			refusals = append(refusals, refusal)
 		}
+	}
+	word := func(subject string, reason any) string {
+		return fmt.Sprintf("%s is refused in a package build: %v", subject, reason)
+	}
+	// typed is the refusal of c, or of its trait, that reason states.
+	typed := func(c Component, subject, trait string, index int, reason error) {
+		refusal := &PackageBuildRefusalError{
+			Component: authoredComponent(c), Type: authoredType(c), Trait: trait, TraitIndex: index,
+			Reason: reason.Error(), message: word(subject, reason),
+		}
+		if _, help := errors.HelpOf(reason); help != nil {
+			add(refusal.message, errors.WithHelp(refusal, errors.Help{Repair: help.Repair}))
+			return
+		}
+		add(refusal.message, refusal)
 	}
 	tierKey := TierAnnotationKey(domain)
 	for _, c := range app.Spec.Components {
 		if _, set := c.Annotations[tierKey]; set {
-			refuse(fmt.Sprintf("component %q: the annotation %q", authoredComponent(c), tierKey),
+			message := word(fmt.Sprintf("component %q: the annotation %q", authoredComponent(c), tierKey),
 				"a package orders its components by what they read and declare, not by a tier")
+			add(message, errors.New(message))
 		}
 		if r, ok := t.findComponentHandler(c.Type).(PackageBuildRefuser); ok {
 			if err := r.RefusePackageBuild(c.Properties); err != nil {
-				refuse(refusedComponent(c), err)
+				typed(c, refusedComponent(c), "", -1, err)
 			}
 		}
-		for _, trait := range c.Traits {
+		for i, trait := range c.Traits {
 			if r, ok := t.findTraitHandler(trait.Type).(PackageBuildRefuser); ok {
 				if err := r.RefusePackageBuild(trait.Properties); err != nil {
-					refuse(fmt.Sprintf("component %q: trait %q", authoredComponent(c), trait.Type), err)
+					typed(c, fmt.Sprintf("component %q: trait %q", authoredComponent(c), trait.Type), trait.Type, t.writtenIndex(trait, i), err)
 				}
 			}
 		}
@@ -69,11 +110,33 @@ func (t *Transformer) refusePackageBuild(app *Application, domain string) error 
 	for _, p := range app.Spec.Policies {
 		if r, ok := t.findPolicyHandler(p.Type).(PackageBuildRefuser); ok {
 			if err := r.RefusePackageBuild(p.Properties); err != nil {
-				refuse(fmt.Sprintf("policy %q: type %q%s", p.Name, p.Type, emittedBy(p.origin)), err)
+				message := word(fmt.Sprintf("policy %q: type %q%s", p.Name, p.Type, emittedBy(p.origin)), err)
+				add(message, errors.New(message))
 			}
 		}
 	}
 	return stderrors.Join(refusals...)
+}
+
+// writtenIndex is the place of trait, the i-th of a lowered component, among
+// the traits its author wrote, -1 where a lowering rule added it.
+func (t *Transformer) writtenIndex(trait Trait, i int) int {
+	switch {
+	case trait.written != nil:
+		return trait.written.index
+	case !t.hasLoweringRules():
+		// Nothing was lowered, so the place is the written one.
+		return i
+	}
+	return -1
+}
+
+// authoredType is the type of the authored component c came from.
+func authoredType(c Component) string {
+	if origin, ok := c.Origin(); ok && origin.ComponentType != "" {
+		return origin.ComponentType
+	}
+	return c.Type
 }
 
 // refusedComponent names a refused component by what the author wrote, and by

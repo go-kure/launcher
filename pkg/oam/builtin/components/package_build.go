@@ -6,10 +6,17 @@ import "github.com/go-kure/launcher/pkg/errors"
 // (oam.PackageBuildRefuser): Helm in any form, and a source that is fetched at
 // build time.
 
-func refuseHelmRender() error { return errors.New("kurel renders no Helm chart") }
+func refuseHelmRender() error { return helmRefusal("kurel renders no Helm chart") }
 
 func refuseFluxHelm() error {
-	return errors.New("a package holds no object of Flux's Helm API")
+	return helmRefusal("a package holds no object of Flux's Helm API")
+}
+
+// helmRefusal is reason with what a package does in place of a chart.
+func helmRefusal(reason string) error {
+	return errors.WithHelp(errors.New(reason), errors.Help{
+		Repair: "render the chart yourself and put its objects in a manifests component (inline)",
+	})
 }
 
 // refuseFetch refuses a manifest source with a url; an explicit null reads as

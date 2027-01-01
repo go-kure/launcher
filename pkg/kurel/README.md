@@ -375,6 +375,8 @@ It expands the package as `Expand` does, with every built-in handler and the shi
 the pipeline of `Render` as a package build: it refuses a `url` to fetch, the Helm kinds and Flux's Helm
 objects, a namespaced object of another namespace or of none, an API the profile does not serve, and the
 `<domain>/tier` annotation (`pkg/oam/README.md`, "Package build refusals"). An error gives no result.
+A refused component or trait is named by its line of `package.yaml` and the id and type written there. A trait
+whose place in that file is not known, such as one a model adds, has the line of its component.
 `kurel build` and `kurel validate` call `Build`. A caller with kinds of its own uses `Expand` and its own
 pipeline.
 

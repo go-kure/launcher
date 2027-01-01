@@ -634,6 +634,9 @@ func (c *collection) built(build func(*oam.Application) error) {
 		if err == nil {
 			return
 		}
+		if c.packageRefused(err) {
+			continue
+		}
 		name := refusedComponent(err)
 		i := c.index(name)
 		known := i >= 0 && !c.aside[name]
@@ -652,6 +655,28 @@ func (c *collection) built(build func(*oam.Application) error) {
 		c.setAside(name)
 	}
 	c.skipped = true
+}
+
+// packageRefused lists the refusals of err where a package build refused
+// components or traits, sets their components aside and says whether it did. Each
+// is judged on what its own component writes, so none follows from what was set
+// aside before. What a later check would say of these components is not known.
+func (c *collection) packageRefused(err error) bool {
+	var refused *oam.PackageBuildRefusalError
+	if !stderrors.As(err, &refused) {
+		return false
+	}
+	for _, member := range joinedIn(err) {
+		var of *oam.PackageBuildRefusalError
+		var name string
+		if stderrors.As(member, &of) {
+			name = of.Component
+		}
+		c.add(member, name)
+		c.setAside(name)
+	}
+	c.skipped = true
+	return true
 }
 
 // refusedComponent is the component err refuses, "" where it refuses none or

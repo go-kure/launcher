@@ -265,6 +265,96 @@ spec:
         port: 8080
 `
 
+// buildRefused is a package of the components entries.
+func buildRefused(entries string) string {
+	return "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Package\nmetadata: {name: shop.example.org, version: v1.0.0}\nspec:\n  components:\n" + entries
+}
+
+const helmEntry = `    - id: cm
+      type: helm@v1
+      properties:
+        delivery: template
+        chart: demo
+        version: 1.0.0
+        source: {url: "https://charts.example.test"}
+`
+
+// siteModel is a model that writes a trait a package build refuses.
+const siteModel = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Model
+metadata: {name: site.example.test, version: v1}
+spec:
+  outputs: {}
+  components:
+    - id: main
+      type: webservice@v1
+      properties: {image: "nginx:1.27", port: 80}
+      traits:
+        - type: httproute@v1
+          properties: {parentRefs: [{name: shared, namespace: infra}], rules: [{}]}
+`
+
+// What a package build refuses of a component or of a trait names its place in
+// package.yaml and what is written there (go-kure/launcher#2131).
+func TestPrintedRefusals_PackageBuild(t *testing.T) {
+	const parentRefs = " is refused in a package build: parentRefs names a Gateway of one cluster: write `class`, or nothing for the Cluster Profile's default Gateway class\n"
+	const repair = `    repair: render the chart yourself and put its objects in a manifests component (inline)
+`
+	const chart = `    component "cm": type "helm@v1" is refused in a package build: kurel renders no Helm chart
+` + repair
+	const more = `
+  More may show up after you repair these.
+`
+	for name, tc := range map[string]struct {
+		entries, want string
+	}{
+		"a helm component beside another mistake": {
+			entries: helmEntry + "    - id: extra\n      type: manifests@v1\n      properties:\n        inline: \"just text\"\n",
+			want: `
+  package.yaml, line 7
+` + chart + `
+  component shop-extra
+    manifests component "shop-extra": manifest source: parse manifests: document 1: parse error in Kubernetes object: failed to decode object: the apiVersion and kind cannot be read: the document is no mapping, or one of them is no string
+` + more,
+		},
+		"two refused components and another mistake": {
+			entries: helmEntry + strings.NewReplacer("id: cm", "id: other", "delivery: template", "delivery: flux").Replace(helmEntry) +
+				"    - id: extra\n      type: manifests@v1\n      properties:\n        inline: \"just text\"\n",
+			want: `
+  package.yaml, line 7
+` + chart + `
+  package.yaml, line 14
+    component "other": type "helm@v1" is refused in a package build: a package holds no object of Flux's Helm API
+` + repair + `
+  component shop-extra
+    manifests component "shop-extra": manifest source: parse manifests: document 1: parse error in Kubernetes object: failed to decode object: the apiVersion and kind cannot be read: the document is no mapping, or one of them is no string
+` + more,
+		},
+		"the second of two traits of one type": {
+			entries: "    - id: web\n      type: webservice@v1\n      properties: {image: \"nginx:1.27\", port: 80}\n      traits:\n" +
+				"        - type: httproute@v1\n          properties: {rules: [{}]}\n" +
+				"        - type: httproute@v1\n          properties: {parentRefs: [{name: shared, namespace: infra}], rules: [{}]}\n",
+			want: `
+  package.yaml, line 12
+    component "web": trait "httproute@v1"` + parentRefs + more,
+		},
+		"a trait a model writes": {
+			entries: "    - id: web\n      type: site.example.test@v1\n      properties: {}\n",
+			want: `
+  package.yaml, line 7
+    component "web" (type "site.example.test@v1"): trait "httproute"` + parentRefs + more,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := writeFiles(t, map[string]string{"shop/package.yaml": buildRefused(tc.entries), "shop/models/site.yaml": siteModel})
+			want := "Error: the package does not build\n" + tc.want
+			if got := printed(t, "build", filepath.Join(dir, "shop")); got != want {
+				t.Errorf("stderr\n got:\n%s\nwant:\n%s", got, want)
+			}
+		})
+	}
+}
+
 // What a command or a wrapper adds to a refusal is printed too, and a repair
 // names only what the reader can do.
 func TestPrintedRefusals_Keeps(t *testing.T) {
