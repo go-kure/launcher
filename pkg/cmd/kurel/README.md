@@ -278,9 +278,13 @@ the property. A refusal with none of these but with a repair or a list starts wi
 One run lists each mistake it can find, one block each, in the order of the components of the package; a
 wrong value of a values file is one block too. A mistake that could follow from another is left out. The
 report of a build ends with `More may show up after you repair these.` where it lists two mistakes or more,
-and with one where the run ended early or left a refusal unnamed. The checks of the build name one mistake
-for each component.
-The exit code is 1 either way. Which errors are listed is in [`pkg/kurel`](/pkg/kurel/README.md).
+and with one where the checking broke off after it, a refusal was left unnamed, or more than the refused
+value itself was left unchecked: the rest of an object, or a rule that names the key. A single mistake can
+come with no such line although later checks did not run: the components are not checked while a value of a
+values file is wrong, and a component with a wrong property is not built. The checks of the build name one
+mistake for each component.
+The exit code is 1 either way. Which errors are listed is in
+[`pkg/kurel`](https://github.com/go-kure/launcher/blob/main/pkg/kurel/README.md).
 
 ## `kurel validate`
 

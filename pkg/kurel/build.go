@@ -185,7 +185,8 @@ func Build(ctx context.Context, in BuildInput) (*BuildResult, error) {
 	got, err := expand(in.Package)
 	if err != nil {
 		first := err
-		before, got = expansionRefusals(in.Package, in.Name, first, func() []model.ComponentOrder { return readsOf(t, in.Package) }, expand)
+		before, got = expansionRefusals(in.Package, in.Name, first, func() []model.ComponentOrder { return readsOf(t, in.Package) },
+			func(typ, path string) bool { return ruled(t, false, typ, path) }, expand)
 		// A caller that stopped meanwhile gets that, not a part of a list.
 		if err := stoppedError(ctx, first); err != nil {
 			return nil, err

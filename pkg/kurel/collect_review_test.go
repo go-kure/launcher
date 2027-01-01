@@ -84,6 +84,57 @@ func TestBuild_ADroppedFollowOnSaysMore(t *testing.T) {
 	requireList(t, err, true, "objectStoreName")
 }
 
+// A whole object taken out to go on takes values with it that no check has
+// read, so the report says that more may show up.
+func TestBuild_ACutObjectSaysMore(t *testing.T) {
+	err := buildRefused(t, "  components:\n    - id: db\n      type: postgresql@v1\n      properties:\n        storageSize: 1Gi\n"+
+		"        recovery:\n          source: {objectStoreName: s, serverName: a}\n          target: {time: a, lsn: b, timeline: 5}\n", "")
+	requireList(t, err, true, "mutually exclusive")
+
+	err = buildRefused(t, "  inputs:\n    db:\n      type: object\n      enabledByDefault: false\n      properties:\n"+
+		"        host: {type: string, required: true}\n        port: {type: integer}\n  components:\n"+buildWeb("api", ""),
+		"db: {enabled: true, port: nope}\n")
+	requireList(t, err, true, `"host" is required`)
+
+	err = buildRefused(t, "  components:\n"+
+		buildWeb("a", withTraits(refusingTrait("pvc@v1", "name: data", "size: [1]", "mountPath: /data"))), "")
+	requireList(t, err, true, "expected string")
+}
+
+// A rule over top-level keys is not judged once one of its keys is taken out,
+// and so the report says that more may show up.
+func TestBuild_ACutKeyOfARuleSaysMore(t *testing.T) {
+	err := buildRefused(t, "  inputs:\n    a: {type: string}\n    b: {type: integer}\n  exclusive:\n    - {keys: [a, b]}\n"+
+		"  components:\n"+buildWeb("api", ""), "a: s\nb: x\n")
+	requireList(t, err, true, "wants type integer")
+
+	err = buildRefused(t, "  components:\n"+
+		buildWeb("a", withTraits(refusingTrait("env-from@v1", "configMapRef: 5", "secretRef: {name: s}"))), "")
+	requireList(t, err, true, "configMapRef")
+
+	err = buildRefused(t, "  components:\n    - id: defs\n      type: crd@v1\n      properties: {inline: 5, url: s}\n", "")
+	requireList(t, err, true, "inline")
+
+	// A component model's rule: checked after the expansion, or, where the
+	// model's own rendering fails on the value, while the package is expanded.
+	model := func(outputs, value, reader string) string {
+		return "  components:\n    - id: db\n      type: ruled.example.test@v1\n      properties: {a: s, b: x}\n" + reader +
+			"---\napiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: ruled.example.test\n  version: v1\n" +
+			"spec:\n  inputs:\n    a: {type: string}\n    b: {type: integer}\n  exclusive:\n    - {keys: [a, b]}\n" + outputs +
+			"  components:\n    - id: cm\n      type: configmap@v1\n      properties: {data: {k: " + value + "}}\n"
+	}
+	requireList(t, buildRefused(t, model("  outputs: {}\n", "v", ""), ""), true, "properties.b")
+	requireList(t, buildRefused(t, model("  outputs:\n    config: \"${ components.cm.name }\"\n", "\"${ inputs.b == null ? 'v' : string(inputs.b + 1) }\"", ""), ""),
+		true, "properties.b")
+}
+
+// One plain value taken out leaves nothing unchecked: the report is the error
+// alone.
+func TestBuild_OnePlainValueHasNoLine(t *testing.T) {
+	err := buildRefused(t, "  components:\n"+buildWeb("a", "        replicas: two\n"), "")
+	requireList(t, err, false, "replicas")
+}
+
 // A value refusal that is left out makes the report say that more may show up.
 func TestBuild_ALeftOutValueSaysMore(t *testing.T) {
 	err := buildRefused(t, "  inputs:\n    a: {type: string}\n    b: {type: string}\n"+
