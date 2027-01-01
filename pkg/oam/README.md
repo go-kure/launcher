@@ -797,9 +797,14 @@ a hook on a list or on one of its items, an undeclared field of a workload or a 
 kind that is no list, a document read as two kinds, a contradicted scope override and every check of
 the rendered objects. A `PolicyRefusal` inside stays reachable and the text is unchanged, so a
 consumer never reads the message to tell a refused object from a chart that cannot be fetched or
-rendered, from output that does not parse or from a refused `kubeVersion`. With `secretValues` the
-withheld report is of the type when the failure it replaces was. The transform's later checks of the
-built objects are not of this type.
+rendered, from output that does not parse or from a refused `kubeVersion`. The transform's later
+checks of the built objects are not of this type.
+
+Rendered output that does not parse or decode is an `*oam.RenderedDecodeFailure`
+(go-kure/launcher#2330): text that is no YAML or JSON, a document or a list item that cannot be read,
+a value a field's type does not take. A list item that is read and then refused is a
+`RenderedObjectRefusal`, and no error is of both types. With `secretValues` the withheld report is of
+one of these two types exactly when the failure it replaces was, and of that one.
 
 ## Policy Trait Kind lists
 

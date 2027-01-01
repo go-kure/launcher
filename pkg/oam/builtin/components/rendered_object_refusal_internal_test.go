@@ -11,7 +11,9 @@ import (
 )
 
 // The refusal of a rendered object is an oam.RenderedObjectRefusal
-// (go-kure/launcher#2320), and no other failure of a chart is one.
+// (go-kure/launcher#2320), and output that does not parse or decode is an
+// oam.RenderedDecodeFailure (go-kure/launcher#2330). No other failure of a
+// chart is of either type, and none is of both.
 
 const (
 	refusedHookInList = "apiVersion: v1\nkind: List\nitems:\n- apiVersion: v1\n  kind: ConfigMap\n  metadata:\n    name: a\n" +
@@ -25,11 +27,18 @@ const (
 		"    securityContext:\n      privileged: true\n"
 	// A refusal's words in output that does not parse.
 	unparsable = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm\ndata:\n  list carries a helm.sh/hook annotation: [unclosed\n"
+	// A List whose item has an `items` that is no list: the item cannot be read.
+	unreadableListItem = "apiVersion: v1\nkind: List\nitems:\n- apiVersion: v1\n  kind: ConfigMapList\n  items: 5\n"
 )
 
 func isRenderedRefusal(err error) bool {
 	var refused *oam.RenderedObjectRefusal
 	return errors.As(err, &refused)
+}
+
+func isRenderedDecodeFailure(err error) bool {
+	var failed *oam.RenderedDecodeFailure
+	return errors.As(err, &failed)
 }
 
 func TestHelmTemplateConfig_RenderedObjectRefusal(t *testing.T) {
@@ -48,28 +57,42 @@ func TestHelmTemplateConfig_RenderedObjectRefusal(t *testing.T) {
 		return func(string, string, map[string]any, ...helm.RenderOption) ([]byte, error) { return nil, err }
 	}
 
-	for name, tc := range map[string]struct {
-		render  renderChartFunc
-		secret  map[string]any
-		refused bool
-	}{
-		"hook on a list item":      {render: stubRender(refusedHookInList), refused: true},
-		"undeclared field":         {render: stubRender(refusedUndeclared), refused: true},
-		"items on no list":         {render: stubRender(plain + "items:\n- metadata:\n    name: a\n"), refused: true},
-		"rendered object check":    {render: stubRender(refusedContainers), refused: true},
-		"policy":                   {render: stubRender(refusedPrivileged), refused: true},
-		"withheld decode":          {render: bySecret(refusedHookInList, plain), secret: secret, refused: true},
-		"withheld check":           {render: bySecret(refusedContainers, plain), secret: secret, refused: true},
-		"withheld policy":          {render: bySecret(refusedPrivileged, plain), secret: secret, refused: true},
-		"the same without secrets": {render: stubRender(refusedContainers), secret: secret, refused: true},
+	const (
+		neither = iota
+		refusal
+		decode
+	)
+	const outOfRange = `{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"cm"},"extra":1e400}`
 
-		"output does not parse":                      {render: stubRender(unparsable)},
-		"number out of range":                        {render: stubRender(`{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"cm"},"extra":1e400}`)},
-		"template failure":                           {render: failing(errors.New("render templates: boom"))},
-		"fetch failure":                              {render: failing(errors.New("find chart myapp: not found"))},
-		"kubeVersion refusal":                        {render: failing(&helm.KubeVersionError{})},
-		"render failure, withheld":                   {render: failing(errors.New("render templates: boom")), secret: secret},
-		"only the render without secrets is refused": {render: bySecret(unparsable, refusedHookInList), secret: secret},
+	for name, tc := range map[string]struct {
+		render renderChartFunc
+		secret map[string]any
+		want   int
+	}{
+		"hook on a list item":      {render: stubRender(refusedHookInList), want: refusal},
+		"undeclared field":         {render: stubRender(refusedUndeclared), want: refusal},
+		"items on no list":         {render: stubRender(plain + "items:\n- metadata:\n    name: a\n"), want: refusal},
+		"rendered object check":    {render: stubRender(refusedContainers), want: refusal},
+		"policy":                   {render: stubRender(refusedPrivileged), want: refusal},
+		"withheld decode":          {render: bySecret(refusedHookInList, plain), secret: secret, want: refusal},
+		"withheld check":           {render: bySecret(refusedContainers, plain), secret: secret, want: refusal},
+		"withheld policy":          {render: bySecret(refusedPrivileged, plain), secret: secret, want: refusal},
+		"the same without secrets": {render: stubRender(refusedContainers), secret: secret, want: refusal},
+
+		"output does not parse":          {render: stubRender(unparsable), want: decode},
+		"number out of range":            {render: stubRender(outOfRange), want: decode},
+		"list item cannot be read":       {render: stubRender(unreadableListItem), want: decode},
+		"withheld parse failure":         {render: bySecret(unparsable, plain), secret: secret, want: decode},
+		"withheld unreadable item":       {render: bySecret(unreadableListItem, plain), secret: secret, want: decode},
+		"unparsable, then refused":       {render: bySecret(unparsable, refusedHookInList), secret: secret, want: decode},
+		"unparsable, then policy":        {render: bySecret(unparsable, refusedPrivileged), secret: secret, want: decode},
+		"refused, then unparsable":       {render: bySecret(refusedHookInList, unparsable), secret: secret, want: refusal},
+		"unparsable without secrets too": {render: stubRender(unparsable), secret: secret, want: decode},
+
+		"template failure":         {render: failing(errors.New("render templates: boom"))},
+		"fetch failure":            {render: failing(errors.New("find chart myapp: not found"))},
+		"kubeVersion refusal":      {render: failing(&helm.KubeVersionError{})},
+		"render failure, withheld": {render: failing(errors.New("render templates: boom")), secret: secret},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := &HelmTemplateConfig{
@@ -80,8 +103,11 @@ func TestHelmTemplateConfig_RenderedObjectRefusal(t *testing.T) {
 			if err == nil {
 				t.Fatal("ApplyPolicy: no error")
 			}
-			if got := isRenderedRefusal(err); got != tc.refused {
-				t.Errorf("RenderedObjectRefusal = %v, want %v: %v", got, tc.refused, err)
+			if got := isRenderedRefusal(err); got != (tc.want == refusal) {
+				t.Errorf("RenderedObjectRefusal = %v, want %v: %v", got, !got, err)
+			}
+			if got := isRenderedDecodeFailure(err); got != (tc.want == decode) {
+				t.Errorf("RenderedDecodeFailure = %v, want %v: %v", got, !got, err)
 			}
 			var policy *oam.PolicyRefusal
 			if want := name == "policy" || name == "withheld policy"; errors.As(err, &policy) != want {
@@ -137,10 +163,14 @@ func TestHelmTemplateConfig_RenderedObjectRefusal_RepeatedKeys(t *testing.T) {
 }
 
 // TestDecodeManifestDocuments_NotARenderedObject: the decode a manifests source
-// shares reports no chart's object.
+// shares reports nothing of a chart's output.
 func TestDecodeManifestDocuments_NotARenderedObject(t *testing.T) {
-	_, err := decodeManifestDocuments([]byte(refusedUndeclared))
-	if err == nil || isRenderedRefusal(err) {
-		t.Errorf("decodeManifestDocuments: %v, want a refusal that is no RenderedObjectRefusal", err)
+	for name, raw := range map[string]string{
+		"refused": refusedUndeclared, "unparsable": unparsable, "unreadable list item": unreadableListItem,
+	} {
+		_, err := decodeManifestDocuments([]byte(raw))
+		if err == nil || isRenderedRefusal(err) || isRenderedDecodeFailure(err) {
+			t.Errorf("%s: decodeManifestDocuments: %v, want an error of neither rendered type", name, err)
+		}
 	}
 }

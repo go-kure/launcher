@@ -727,24 +727,31 @@ func renderWithoutSecretValues(renderFn renderChartFunc, componentType, name str
 // cause lies in secretValues and is withheld.
 //
 // first is the failure with secretValues. The report is a
-// oam.RenderedObjectRefusal exactly when first is one, whatever the second
-// render says.
+// oam.RenderedObjectRefusal or a oam.RenderedDecodeFailure exactly when first
+// is one, and of that type only, whatever the second render says.
 func secretRenderFailure(renderFn renderChartFunc, componentType, name string, src chartSource, first error) error {
 	const withheld = "the cause is withheld because it can repeat a sensitive value"
 	var refused *oam.RenderedObjectRefusal
 	isRefusal := errors.As(first, &refused)
+	var undecodable *oam.RenderedDecodeFailure
+	isUndecodable := errors.As(first, &undecodable)
 	_, err := renderChartGroups(renderFn, componentType, name, src, src.Values)
 	var report error
 	if err == nil {
 		report = errors.Errorf("%s %q: rendering chart with %s failed, and without them it renders; %s", componentType, name, helmSecretValuesKey, withheld)
 	} else {
-		if !isRefusal && errors.As(err, &refused) {
+		// The second failure keeps its chain only where that adds no type first
+		// does not have.
+		if (!isRefusal && errors.As(err, &refused)) || (!isUndecodable && errors.As(err, &undecodable)) {
 			err = errors.New(err.Error())
 		}
 		report = errors.Wrapf(err, "%s %q: rendering chart with %s failed; %s. Without them it fails with", componentType, name, helmSecretValuesKey, withheld)
 	}
-	if isRefusal {
+	switch {
+	case isRefusal:
 		return oam.NewRenderedObjectRefusal(report)
+	case isUndecodable:
+		return oam.NewRenderedDecodeFailure(report)
 	}
 	return report
 }
@@ -1297,7 +1304,7 @@ func decodeChartManifests(raw []byte) ([]client.Object, error) {
 	if err := refuseHookInList(raw); err != nil {
 		return nil, errors.Wrap(err, "decoding rendered manifests")
 	}
-	objs, err := decodeDocuments(raw, oam.NewRenderedObjectRefusal)
+	objs, err := decodeDocuments(raw, oam.NewRenderedObjectRefusal, oam.NewRenderedDecodeFailure)
 	if err != nil {
 		return nil, errors.Wrap(err, "decoding rendered manifests")
 	}

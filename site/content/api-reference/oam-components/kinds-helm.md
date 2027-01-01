@@ -1066,7 +1066,8 @@ resources.
 
 **Output order.** Every rendered manifest carrying a `helm.sh/hook` annotation
 (or a standalone `helm.sh/hook-weight`) is grouped by `(phase, weight)` via
-kure's `helm.SplitByHookWeight`. `Generate` returns every rendered object flat,
+kure's `helm.SplitByHookWeight`; a `helm.sh/hook-weight` that is no integer
+counts as zero. `Generate` returns every rendered object flat,
 in hook-execution order — `pre-install, pre-upgrade, main, post-install,
 post-upgrade, <unknown, alphabetical>` — with a multi-event annotation such as
 `pre-install,pre-upgrade` placed by its earliest phase. Within one group the
@@ -1230,7 +1231,10 @@ server does:
   without the annotation, and without any other label or annotation of its own,
   builds; an object that is not a list keeps its hook.
 
-A decode failure is reported as `decoding rendered manifests: …`. `Generate`
+A decode failure is reported as `decoding rendered manifests: …`. Where the
+output does not parse or decode, a Go caller finds an
+`*oam.RenderedDecodeFailure` in the error; where an object is read and then
+refused, an `*oam.RenderedObjectRefusal`. `Generate`
 returns a fresh copy of the decoded objects on every call, as `manifests` does,
 so a trait that decorates a typed workload (`topology-spread`,
 `security-context`, a mounted `configmap` or `pvc`, `external-secret`) acts on a chart's
