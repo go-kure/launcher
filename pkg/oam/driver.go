@@ -1,6 +1,7 @@
 package oam
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -39,11 +40,12 @@ type TraitClaimBackup interface {
 }
 
 // TraitClaimRestore is an optional interface for a TraitClaimBackup that also
-// restores into a volume of its own. RestoreWith returns the name of the object
-// property of that restore and its value with property set to value, where a
-// restore is written that takes property from the trait, and "" otherwise.
+// restores into a volume of its own. RestoreObject returns the name of the
+// object property of that restore and its value, where one is written, and ""
+// and nil otherwise. The restore takes each class property of the trait for
+// which it writes no non-empty string of the same name.
 type TraitClaimRestore interface {
-	RestoreWith(properties map[string]any, property, value string) (name string, restore map[string]any)
+	RestoreObject(properties map[string]any) (name string, restore map[string]any)
 }
 
 // CheckDriverName returns why name cannot be the `driver` of a class: a storage
@@ -73,6 +75,26 @@ func storageDriver(classes []ClusterClass, name string) string {
 		return ""
 	}
 	return classes[i].Driver
+}
+
+// restoreOnOneDriver reports whether the restore's volume and its snapshot
+// class are of one stated driver, once it takes from the trait the snapshot
+// class chosen at key and copyClass, "" where the trait takes no copy class.
+func restoreOnOneDriver(owner classOwner, classes []ClusterClass, kinds []string, key string, trait map[string]any, chosen, copyClass string) bool {
+	own := func(properties map[string]any, property string) string {
+		s, _ := properties[property].(string)
+		return s
+	}
+	volume := cmp.Or(own(owner.restore, storageClassNameKey), own(trait, storageClassNameKey), copyClass)
+	if volume == "" {
+		def, _ := defaultClass(classes, []string{storageClassKind})
+		volume = def.Name
+	}
+	snapshot := cmp.Or(own(owner.restore, key), chosen)
+	driver := storageDriver(classes, volume)
+	return driver != "" && slices.ContainsFunc(classes, func(c ClusterClass) bool {
+		return slices.Contains(kinds, c.Type) && c.Name == snapshot && c.Driver == driver
+	})
 }
 
 // claimVolume is a claim the document declares on a StorageClass whose driver

@@ -695,21 +695,19 @@ type classOwner struct {
 	// volume is the claim the trait backs up, nil where its driver is not
 	// known. copies and snapshots say what the backup does with that volume
 	// (TraitClaimBackup), and takes whether an object takes the class of a
-	// property. restoreWith is the handler's TraitClaimRestore, nil where it
-	// has none.
+	// property. restore is the restore the trait writes and restoreName its
+	// property (TraitClaimRestore), nil where none is written.
 	volume            *claimVolume
 	copies, snapshots bool
 	takes             func(property string) bool
-	restoreWith       func(property, value string) (string, map[string]any)
+	restoreName       string
+	restore           map[string]any
 }
 
 // restoreTakes reports whether a restore of the trait takes property from it.
 func (o classOwner) restoreTakes(property string) bool {
-	if o.restoreWith == nil {
-		return false
-	}
-	name, _ := o.restoreWith(property, "")
-	return name != ""
+	own, _ := o.restore[property].(string)
+	return o.restore != nil && own == ""
 }
 
 // resolveTraitClasses replaces each class property at the top level of trait's
@@ -749,6 +747,23 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 		clone()
 		trait.Properties[key] = value
 		rec.replace(key, value, source)
+	}
+	report := func(path, kind, class string, how ClassHow) {
+		if ctx.classResolutions != nil {
+			*ctx.classResolutions = append(*ctx.classResolutions, ClassResolution{Component: owner.component, Trait: owner.trait,
+				Path: path, Kind: kind, Class: class, How: how})
+		}
+	}
+	// setRestore writes a class the restore takes otherwise than the trait does.
+	setRestore := func(key, class, kind string, how ClassHow) {
+		clone()
+		restore, _ := trait.Properties[owner.restoreName].(map[string]any)
+		restore = maps.Clone(restore)
+		restore[key] = class
+		trait.Properties[owner.restoreName] = restore
+		path := owner.restoreName + "." + key
+		rec.replace(path, class, Source{Kind: SourceClass, Detail: string(how)})
+		report(path, kind, class, how)
 	}
 	for _, key := range keys {
 		s := schema[key]
@@ -792,39 +807,54 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 			}
 			// The snapshot class also says the StorageClass of the copy, for a
 			// trait that declares storageClassName and writes none.
-			if _, declared := schema[storageClassNameKey]; !declared || class.CopyStorageClass == "" || !isNullValue(trait.Properties[storageClassNameKey]) {
-				continue
+			_, declared := schema[storageClassNameKey]
+			fills := declared && isNullValue(trait.Properties[storageClassNameKey])
+			copyClass := ""
+			if fills {
+				copyClass = class.CopyStorageClass
+			}
+			restoreClass := copyClass
+			// A restore takes a snapshot class chosen by driver only where its
+			// volume is of that driver too. Else it gets the pair it gets where
+			// no driver is stated.
+			if how == ClassByDriver && owner.restore != nil &&
+				!restoreOnOneDriver(owner, ctx.Classes, s.Of, key, trait.Properties, class.Name, copyClass) {
+				def, hasDefault := defaultClass(ctx.Classes, s.Of)
+				if owner.restoreTakes(key) {
+					if !hasDefault {
+						return trait, nil, nil, NewMissingClassError(s.Of, "", errors.Errorf(
+							"the `%s` does not go into a StorageClass of the driver of %s %q, and no %s class of the Cluster Profile is the default: write `%s.%s`",
+							owner.restoreName, kindNames(s.Of), class.Name, kindNames(s.Of), owner.restoreName, key))
+					}
+					setRestore(key, def.Name, def.Type, ClassDefaulted)
+				}
+				restoreClass = ""
+				if fills {
+					restoreClass = def.CopyStorageClass
+				}
+				// A restore with no StorageClass of its own would take the trait's.
+				if restoreClass == "" && owner.restoreTakes(storageClassNameKey) {
+					copyClass = ""
+				}
 			}
 			// A copy of the claim's volume goes into no class of another driver.
 			// A snapshot class of another driver keeps its pair where a snapshot is
 			// taken with it: that backup has its warning already.
-			noCopy := false
-			if byDriver && owner.copies {
+			if byDriver && owner.copies && copyClass != "" {
 				if otherDriver(class.Driver, owner.volume.driver) {
-					noCopy = !owner.snapshots
-				} else {
-					noCopy = otherDriver(storageDriver(ctx.Classes, class.CopyStorageClass), owner.volume.driver)
+					if !owner.snapshots {
+						copyClass = ""
+					}
+				} else if otherDriver(storageDriver(ctx.Classes, copyClass), owner.volume.driver) {
+					copyClass = ""
 				}
 			}
-			source := Source{Kind: SourceClass, Detail: string(ClassCopy)}
-			if !noCopy {
-				set(storageClassNameKey, class.CopyStorageClass, source)
-			} else {
-				// A restore is no copy of that volume: it keeps the pair.
-				if owner.restoreWith == nil {
-					continue
-				}
-				name, restore := owner.restoreWith(storageClassNameKey, class.CopyStorageClass)
-				if name == "" {
-					continue
-				}
-				clone()
-				trait.Properties[name] = restore
-				rec.replace(name+"."+storageClassNameKey, class.CopyStorageClass, source)
+			if copyClass != "" {
+				set(storageClassNameKey, copyClass, Source{Kind: SourceClass, Detail: string(ClassCopy)})
+				report(storageClassNameKey, storageClassKind, copyClass, ClassCopy)
 			}
-			if ctx.classResolutions != nil {
-				*ctx.classResolutions = append(*ctx.classResolutions, ClassResolution{Component: owner.component, Trait: owner.trait,
-					Path: storageClassNameKey, Kind: storageClassKind, Class: class.CopyStorageClass, How: ClassCopy})
+			if restoreClass != "" && restoreClass != copyClass && owner.restoreTakes(storageClassNameKey) {
+				setRestore(storageClassNameKey, restoreClass, storageClassKind, ClassCopy)
 			}
 			continue
 		}

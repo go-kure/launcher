@@ -45,7 +45,10 @@ A `VolumeSnapshotClass` class may name the StorageClass of a backup's copy (`cop
 trait that takes such a class by name or default, declares `storageClassName` and writes none gets
 that StorageClass, listed in `PolicyResult.Classes` with `How` `copyStorageClass`
 (`oam.ClassCopy`) where the output takes it (below). A backup's copy of a claim takes none of
-another storage driver than the claim's; its `restore` still does (`oam.TraitClaimRestore`).
+another storage driver than the claim's, except with a `Snapshot` backup's snapshot class of another
+driver, which it is warned about. A `restore` (`oam.TraitClaimRestore`) takes a snapshot class chosen
+by driver only where its volume is of that driver, and else the pair it gets where no `driver` is
+stated.
 
 A `StorageClass` and a `VolumeSnapshotClass` class may state their storage `driver`
 (`CheckDriverName`). A trait handler that implements `oam.TraitClaimBackup` (`volsync`) and names no

@@ -101,8 +101,8 @@ func (h *VolSyncHandler) PropertySchema() map[string]oam.PropertySchema {
 				"name":                    {Type: oam.PropertyTypeString, Description: "Name of the ReplicationDestination, used as written or refused, at most 225 characters; defaults to <sourcePVC>-restore."},
 				"capacity":                {Type: oam.PropertyTypeString, Required: true, Description: "Size of the volume the data is received into, a positive quantity such as 10Gi."},
 				"accessModes":             {Type: oam.PropertyTypeArray, Default: []any{"ReadWriteOnce"}, Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Enum: []any{"ReadWriteOnce", "ReadOnlyMany", "ReadWriteMany", "ReadWriteOncePod"}, Description: "One access mode."}, Description: "Access modes of the volume the data is received into."},
-				"storageClassName":        {Type: oam.PropertyTypeString, Description: "StorageClass of the volume the data is received into; defaults to the trait's storageClassName."},
-				"volumeSnapshotClassName": {Type: oam.PropertyTypeString, Description: "VolumeSnapshotClass of the snapshot the restored data is kept in; defaults to the trait's volumeSnapshotClassName."},
+				"storageClassName":        {Type: oam.PropertyTypeString, Description: "StorageClass of the volume the data is received into; defaults to the trait's storageClassName, except where storage drivers keep the two apart."},
+				"volumeSnapshotClassName": {Type: oam.PropertyTypeString, Description: "VolumeSnapshotClass of the snapshot the restored data is kept in; defaults to the trait's volumeSnapshotClassName, except where storage drivers keep the two apart."},
 				"restoreAsOf":             {Type: oam.PropertyTypeString, Description: "Restore the backup most recent as of this RFC 3339 date-time."},
 				"previous":                {Type: oam.PropertyTypeInteger, Description: "Number of backups to skip, newest first, before the one restored."},
 				"trigger":                 {Type: oam.PropertyTypeString, Default: "restore-once", Description: "Value of the manual trigger: a restore runs once for each new value."},
@@ -321,16 +321,14 @@ func (h *VolSyncHandler) BackedUpClaim(props map[string]any) (string, bool, bool
 	return claim, snapshots || copyMethod == "Clone", snapshots
 }
 
-// RestoreWith implements oam.TraitClaimRestore: a restore takes each of the
+// RestoreObject implements oam.TraitClaimRestore: a restore takes each of the
 // trait's two classes for which it writes no non-empty value
-// (generateDestination).
-func (h *VolSyncHandler) RestoreWith(props map[string]any, property, value string) (string, map[string]any) {
-	restore, ok := props["restore"].(map[string]any)
-	if own, _ := restore[property].(string); !ok || own != "" {
+// (generateDestination). A nil map is no restore (oam.IsNullValue).
+func (h *VolSyncHandler) RestoreObject(props map[string]any) (string, map[string]any) {
+	restore, _ := props["restore"].(map[string]any)
+	if restore == nil {
 		return "", nil
 	}
-	restore = maps.Clone(restore)
-	restore[property] = value
 	return "restore", restore
 }
 

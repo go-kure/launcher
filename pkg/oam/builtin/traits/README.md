@@ -1852,27 +1852,33 @@ spec:
   entry of that driver: the default one, else the only one; several and no default are refused.
   - No entry of the driver, and every entry states one: the build is refused. The refusal names the
     two ways out: list an entry of the driver, or write `copyMethod: Direct`. A `restore` still takes
-    a snapshot class then: with no default entry, it writes its own `volumeSnapshotClassName`, and
-    the refusal says so.
+    a snapshot class then: where it writes no `volumeSnapshotClassName` of its own and no entry is
+    the default, the refusal says that it needs one.
   - No entry of the driver, and one states none: as without drivers, with a warning where the
     default is of another driver.
   - Only a backup that takes a snapshot of the claim (`copyMethod: Snapshot`, the unwritten method)
     is refused or warned for its driver.
   - A copy of the claim (`Snapshot` or `Clone`) takes no `copyStorageClass` that states another
     driver, and a `Clone` takes none of a snapshot class of another driver. A `Snapshot` backup keeps
-    the pair of a snapshot class of another driver, which it was warned about. A `restore` is no copy
-    of the claim: it keeps the `copyStorageClass` of its snapshot class.
+    the pair of a snapshot class of another driver, which it was warned about.
+  - A `restore` takes a snapshot class chosen this way only where its own volume is of that class's
+    driver. Its volume is the StorageClass it writes, else the trait's written one, else the
+    `copyStorageClass` of the chosen class, else the default one. Else it gets the pair it gets where
+    no `driver` is stated: the default snapshot class and that class's `copyStorageClass`, each
+    written on the `restore` where it takes it. Where that class has no copy class and the `restore`
+    writes no `storageClassName`, the backup's copy takes none either. With no default entry, a
+    `restore` that writes no `volumeSnapshotClassName` is refused and asked for one.
   - A written entry of another driver stays, with a warning under `Snapshot`.
   - A claim the package only names, a `statefulset`'s claim templates, and a StorageClass with no
     `driver` or an in-tree `kubernetes.io/` one change nothing.
 - A trait that writes no `storageClassName` takes the `copyStorageClass` of its snapshot class,
-  where that class has one, except for a copy of a claim of another driver (above). A written one
-  wins.
+  where that class has one, except where a rule above leaves it out. A written one wins.
 - `PolicyResult.Classes` lists the snapshot class, written or default, and a `copyStorageClass`,
   each only where an object takes it; the StorageClass row's `How` is `copyStorageClass`. A written
   `storageClassName` is no class of the profile and is not listed. A backup takes the StorageClass
   unless `copyMethod` is `Direct`, and the snapshot class only under `Snapshot`; a `restore` takes
-  each of the two for which it writes no non-empty value (go-kure/launcher#2131).
+  each of the two for which it writes no non-empty value (go-kure/launcher#2131). A class only the
+  `restore` takes is listed at `restore.storageClassName` or `restore.volumeSnapshotClassName`.
 - A profile that lists no `VolumeSnapshotClass` fills neither, so the cluster's own default
   applies. A snapshot taken with no class named then warns: a `copyMethod: Snapshot` backup, or a
   `restore` that writes no class of its own.
@@ -1975,7 +1981,8 @@ it): VolSync then starts no mover pod.
 
 A key written as `null` takes its default, and `restore: null` is no restore. The two class
 defaults are the trait's own `storageClassName` and `volumeSnapshotClassName`, authored or from
-the profile's classes, and each one a restore takes from the trait
+the profile's classes, except where storage drivers keep the two apart
+([The volsync trait's classes](#the-volsync-traits-classes)). Each one a restore takes from the trait
 is reported as a fill (`restore.storageClassName`, `restore.volumeSnapshotClassName`). A
 `VolsyncConfig` built in Go and passed to `Generate` is held to the same rules as a document: the
 same refusals of capacity, access modes, `restoreAsOf`, `previous` and name, a destination named
