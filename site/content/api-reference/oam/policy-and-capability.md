@@ -127,7 +127,7 @@ an error included, is a miss, and the url is fetched.
 `components.FetchManifestURL` reads the same methods of a policy for a caller that fetches the file
 itself (go-kure/launcher#2333).
 After a fetch that succeeded, `Store` receives the body and every host the request went to, the first and
-each redirect hop, in order. A `Store` error is ignored. A source's own errors never fail a build and
+those of the redirects, each once, in the order first reached. A `Store` error is ignored. A source's own errors never fail a build and
 never change its output. A copy it serves is the caller's word for what the url holds: it can differ from the
 url's current body, and a copy that parses as manifests but that the component then refuses (for a `crd`
 component, a document that is not a CRD) fails the build as the fetched body would. Storing, expiry and which

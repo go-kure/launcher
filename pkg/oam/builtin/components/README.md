@@ -904,21 +904,21 @@ first segment where it holds `.` or `:` or is `localhost`, else `docker.io`.
 
 Full text: [Policy defaults, endpoints and outputs](/site/content/api-reference/oam-components/policy-and-endpoints.md#policy-defaults--enforcement-ordering).
 
-**Fetching a `url`** (go-kure/launcher#2333). `FetchManifestURL(ctx, url, digest, policy)` is the one
-fetch of a `crd` or `manifests` url: `manifestConfig.ApplyPolicy` keeps the policy and the component
-calls it, and so can a caller that reads the file before the component is built. It returns the bytes
-unparsed, and a nil policy means no allowlist, no internal host and no content source. With a `digest`,
+**Fetching a `url`** (go-kure/launcher#2333). `FetchManifestURL(ctx, url, digest, policy)` is the fetch
+of a `crd` or `manifests` url for a caller that reads the file before the component is built; the
+components run the same fetch with what `manifestConfig.ApplyPolicy` read of the policy. It does not
+check the documents, and a nil policy means no allowlist, no internal host and no content source. With a `digest`,
 fetched bytes with another one are refused before they are parsed or stored; `errors.Is` finds
 `ErrDigestMismatch` there and `ErrDigestMalformed` for a digest of another form, on the function and
 on the component, and neither for a policy refusal or a failed download.
 
-**A stored copy of a `url`** (go-kure/launcher#1669). `FetchManifestURL` asks the policy's
-`oam.ContentSource` (the optional `ContentSourcePolicy`) after the url's scheme and host pass the
-policy and before any request. A copy is
+**A stored copy of a `url`** (go-kure/launcher#1669). `manifestConfig.ApplyPolicy` keeps the policy's
+`oam.ContentSource` (the optional `ContentSourcePolicy`) beside the allowed registries, and
+the fetch asks it after the url's scheme and host pass the policy and before any request. A copy is
 served only if it is within `maxManifestBytes`, `Content.Hosts` is not empty, every host in it passes the allowed
 registries, it has the digest where one is written, and it parses as manifests; any other answer is a
 miss and the url is fetched with a client
-that records the first host and each redirect hop, which `Store` then receives. An error of the source,
+that records every host it goes to, once each, which `Store` then receives. An error of the source,
 from `Lookup` or `Store`, never fails a build or changes its output; a copy it serves is the caller's word for
 what the url holds, and the component checks it as it checks a fetched body.
 
