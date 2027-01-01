@@ -63,6 +63,12 @@ func TestWriteProfileFixesOnALine(t *testing.T) {
 			text:  "spec:\n  a: &v YQ==\n  #b: &v !!binary YQ==\n  c: *v\n",
 			fixes: []oam.ProfileFix{{Path: "spec", Line: 3, YAML: "b: &v !!binary YQ=="}},
 		},
+		{
+			// A text field reads the spelling also where the file tags a number.
+			name:  "an anchor that an alias takes another tagged number from",
+			text:  "spec:\n  a: &v !!int 01\n  #b: &v !!int 1\n  c: *v\n",
+			fixes: []oam.ProfileFix{{Path: "spec", Line: 3, YAML: "b: &v !!int 1"}},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -133,6 +139,11 @@ func TestWriteProfileFixesWithoutALine(t *testing.T) {
 			name: "an entry of a block list", text: "spec:\n  apis:\n    - a\n    # b is gone\n  c: 1\n",
 			path: "spec.apis", yaml: "- b", want: "spec:\n  apis:\n    - a\n    - b\n    # b is gone\n  c: 1\n",
 		},
+		{
+			name: "a key spelled with quotes stays so", text: "spec:\n  \"a\" : []  # x\n", path: "spec", yaml: "a: [y]",
+			want: "spec:\n  \"a\" : [y]  # x\n",
+		},
+		{name: "braces below their tag", text: "spec: !\n  {}\n", path: "spec", yaml: "c: 3", byHand: true},
 		{name: "a value of two keys", text: "spec: {}\n", path: "spec", yaml: "a: 1, b: 2"},
 		{name: "not YAML", text: "spec:\n  a: 1\n", path: "spec", yaml: "c: [x"},
 		{name: "a value that ends the braces", text: "spec: {a: 1}\n", path: "spec", yaml: "c: 2}"},
