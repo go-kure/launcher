@@ -55,6 +55,9 @@ type ProfileFix struct {
 	// example, as a draft of pkg/discover does: it is not the cluster's until the
 	// owner has written their own.
 	Example bool `yaml:"-"`
+	// Exact is set where YAML is what the entry asks to be written, with nothing
+	// of the cluster's to put in it.
+	Exact bool `yaml:"-"`
 }
 
 const (
@@ -419,7 +422,7 @@ func (o *openFinder) defaultPoints() {
 		}
 		var lines []int
 		for _, i := range listed {
-			fix := ProfileFix{Path: fmt.Sprintf("spec.classes[%d]", i), YAML: "default: true"}
+			fix := ProfileFix{Path: fmt.Sprintf("spec.classes[%d]", i), YAML: "default: true", Exact: true}
 			if s, ok := o.text.classSuggestion(i, "default", ""); ok {
 				fix.Line, fix.YAML = s.line, s.yaml
 				lines = append(lines, s.line)
@@ -478,6 +481,8 @@ func (o *openFinder) networkPolicyPoint() {
 	default:
 		otherwise = "\nand if it does not:\n  " + open.YAML
 	}
+	// Both say one thing of the cluster, and hold nothing of it to fill in.
+	enforced.Exact, open.Exact = true, true
 	enforced.When = "the cluster enforces NetworkPolicies"
 	open.When = "the cluster does not enforce NetworkPolicies"
 	o.points = append(o.points, ProfileOpenPoint{

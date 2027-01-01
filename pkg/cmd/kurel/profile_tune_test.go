@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -166,14 +167,14 @@ func TestProfileTuneSession(t *testing.T) {
 
   - #serves: [public, internal]
   + serves: [public, internal]
-[y] accept  [s] skip  [q] quit >
+[y] accept  [e] edit  [s] skip  [q] quit >
 2 of 2 · line 11, IngressClass web
   no trafficFrom: kurel writes no NetworkPolicy rule that lets the router in to a route through this class, so allow it yourself where a NetworkPolicy closes the pods.
   Remove the "#" on line 16 if it is right.
 
   - #trafficFrom: [{namespace: traefik}]
   + trafficFrom: [{namespace: traefik}]
-[y] accept  [s] skip  [q] quit >
+[y] accept  [e] edit  [s] skip  [q] quit >
 Changes
   1  IngressClass web
      - #serves: [public, internal]
@@ -203,15 +204,120 @@ func TestProfileTuneKeepsEveryByte(t *testing.T) {
 	}
 }
 
-// A point with no "#" line is shown with what to write, and takes no "y".
+// A point with no "#" line is shown with what to write, and the user types the
+// value. One that is refused is asked again.
 func TestProfileTuneWithoutALine(t *testing.T) {
 	text := without(t, ", "+hosts, "")
-	got, status, after, err := tune(t, text, "y", "s")
+	got, status, after, err := tune(t, text, "s")
 	if err != nil || status != 2 || after != text {
 		t.Errorf("status %d, error %v, file changed: %t", status, err, after != text)
 	}
-	if !strings.Contains(got, "hostnames: ['*.apps.example.com']\n[s] skip  [q] quit > [s] skip  [q] quit > ") {
+	if !strings.Contains(got, "hostnames: ['*.apps.example.com']\n\nyour value, or [s] skip  [q] quit\nhostnames > ") {
 		t.Errorf("printed:\n%s", got)
+	}
+
+	got, status, after, err = tune(t, text, "", "[x", "a, b: c", "['*.shop.example.com']", "y")
+	if err != nil || status != 0 {
+		t.Fatalf("status %d, error %v:\n%s", status, err, got)
+	}
+	if want := "hostnames: ['*.shop.example.com']"; !strings.Contains(after, want) {
+		t.Errorf("missing %q in:\n%s", want, after)
+	}
+	if n := strings.Count(got, "refused: "); n != 2 {
+		t.Errorf("%d refusals, want 2:\n%s", n, got)
+	}
+}
+
+// "e" writes the user's value on the "#" line in place of the one it says.
+func TestProfileTuneEdit(t *testing.T) {
+	got, status, after, err := tune(t, tunedProfile, "e", "[pubic]", "[public]", "s", "y")
+	if err != nil || status != 0 {
+		t.Fatalf("status %d, error %v:\n%s", status, err, got)
+	}
+	if want := strings.Replace(tunedProfile, "#serves: [public, internal]", "serves: [public]", 1); after != want {
+		t.Errorf("the file is:\n%s\nwant:\n%s", after, want)
+	}
+	for _, part := range []string{"serves > refused: ", "serves >   + serves: [public]\n", "     + serves: [public]\n"} {
+		if !strings.Contains(got, part) {
+			t.Errorf("missing %q in:\n%s", part, got)
+		}
+	}
+}
+
+// A place that cannot be written safely is named, and left to the user.
+func TestProfileTuneByHand(t *testing.T) {
+	// The class of the ingress is written once and used through an alias.
+	text := strings.NewReplacer(
+		"      hostnames: ['*.apps.example.com']\n", "      hostnames: &names ['*.apps.example.com']\n",
+		"      #serves: [public, internal]\n", "",
+		"    - name: web\n", "    - &web\n      name: web\n",
+	).Replace(tunedProfile)
+	got, status, after, err := tune(t, text, "[public]", "s")
+	if err != nil || status != 2 || after != text {
+		t.Errorf("status %d, error %v, file changed: %t", status, err, after != text)
+	}
+	if want := "not done: that part of the file is not one this can write\nAdd it yourself:\n  serves: [public]\n"; !strings.Contains(got, want) {
+		t.Errorf("missing %q in:\n%s", want, got)
+	}
+}
+
+// failing takes no text once a prompt for an answer is printed.
+type failing struct{}
+
+func (failing) Write(p []byte) (int, error) {
+	if strings.HasSuffix(string(p), " > ") {
+		return 0, errors.New("the terminal is gone")
+	}
+	return len(p), nil
+}
+
+// A question that did not reach the user is not answered.
+func TestProfileTuneWithoutAPrompt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "platform.yaml")
+	if err := os.WriteFile(path, []byte(tunedProfile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := runProfileTune(&typed{lines: []string{"y", "y", "y"}}, failing{}, path)
+	if err == nil || !strings.Contains(err.Error(), "the terminal is gone") {
+		t.Errorf("error %v", err)
+	}
+	if data, readErr := os.ReadFile(path); readErr != nil || string(data) != tunedProfile {
+		t.Errorf("error %v, the file is:\n%s", readErr, data)
+	}
+}
+
+// A change stays taken back after a line was added above it: the lines below
+// moved, and the later change is still where it was written.
+func TestProfileTuneTakeBackAfterAnAddedLine(t *testing.T) {
+	text := strings.NewReplacer(
+		"  apis: [networking.k8s.io/v1/NetworkPolicy]\n", "",
+		"      #serves: [public, internal]\n", "",
+	).Replace(tunedProfile)
+	// serves is typed, which adds a line; then apis, then trafficFrom.
+	for name, tt := range map[string]struct {
+		takeBack string
+		want     func(all string) string
+	}{
+		"the added line": {"1", func(all string) string {
+			return strings.Replace(all, "      serves: [public]\n", "", 1)
+		}},
+		"a change below it": {"2", func(all string) string {
+			return strings.Replace(all, "      trafficFrom:", "      #trafficFrom:", 1)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, all, err := tune(t, text, "[public]", "y", "1", "y", "y")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, _, after, err := tune(t, text, "[public]", "y", "1", "y", tt.takeBack, "s", "y")
+			if err != nil {
+				t.Fatalf("%v:\n%s", err, got)
+			}
+			if want := tt.want(all); after != want || want == all {
+				t.Errorf("the file is:\n%s\nwant:\n%s\n%s", after, want, got)
+			}
+		})
 	}
 }
 
@@ -275,8 +381,8 @@ func TestProfileTuneFacts(t *testing.T) {
 	}
 }
 
-// A "#" line that the file calls an example takes no "y": it is shown, for the
-// user to write their own value. A guess beside it is still asked by itself.
+// A "#" line that the file calls an example takes no "y": it is shown, and the
+// user types their own value. A guess beside it is taken with "y".
 func TestProfileTuneExamples(t *testing.T) {
 	const (
 		wildcard = "      ## No Ingress with a host name uses this class (example).\n      #hostnames: ['*.apps.example.com']\n"
@@ -294,22 +400,23 @@ func TestProfileTuneExamples(t *testing.T) {
 	}
 
 	text := profile(head+name+region+by, wildcard)
-	got, status, after, err := tune(t, text, "y", "y", "s", "y", "y", "y", "s", "y")
+	got, status, after, err := tune(t, text, "y", "s", "y", "s", "y", "hcloud", "y")
 	if err != nil || status != 0 {
 		t.Fatalf("status %d, error %v:\n%s", status, err, got)
 	}
-	if want := switched(text, "serves", "trafficFrom", "facts", "region"); after != want {
+	want := strings.Replace(switched(text, "serves", "trafficFrom", "facts", "region"),
+		"#provider: hetzner", "provider: hcloud", 1)
+	if after != want {
 		t.Errorf("the file is:\n%s\nwant:\n%s", after, want)
 	}
 	for _, part := range []string{
-		"platform.yaml: 3 open points, and 2 more to look at\n",
+		"platform.yaml: 3 open points, and 3 more to look at\n",
 		": #hostnames: ['*.apps.example.com']\n",
-		": #clusterName: prod-eu-1\n  line ",
+		": #clusterName: prod-eu-1\n",
 		": #provider: hetzner\n",
-		"An example is not taken as it is: write your own value there and remove the \"#\".\n[s] skip",
-		"5 of 5 · not in this file, facts\n",
+		"An example is not taken as it is: write your own value.\nyour value, or [s] skip  [q] quit\nhostnames > ",
+		"provider >   + provider: hcloud\n",
 		"  2  IngressClass web: no wildcard in hostnames\n",
-		"  5  facts: examples\n",
 	} {
 		if !strings.Contains(got, part) {
 			t.Errorf("missing %q in:\n%s", part, got)
@@ -319,15 +426,15 @@ func TestProfileTuneExamples(t *testing.T) {
 		t.Errorf("the entry of the facts is printed %d times:\n%s", n, got)
 	}
 
-	// With examples alone the facts are one question, with the line that opens
-	// their block.
-	text = profile(head+name+by, "      hostnames: ['*.apps.example.com']\n")
-	got, _, after, err = tune(t, text, "s", "s", "s")
-	if err != nil || after != text {
-		t.Fatalf("error %v, file changed: %t", err, after != text)
+	// The first fact taken opens the block, also where it is an example.
+	text = profile(head+name, "      hostnames: ['*.apps.example.com']\n")
+	got, _, after, err = tune(t, text, "s", "s", "prod", "y")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(got, ": #facts:\n  line ") || !strings.Contains(got, "3 of 3 · not in this file, facts\n") {
-		t.Errorf("printed:\n%s", got)
+	want = strings.Replace(switched(text, "facts"), "#clusterName: prod-eu-1", "clusterName: prod", 1)
+	if after != want {
+		t.Errorf("the file is:\n%s\nwant:\n%s\n%s", after, want, got)
 	}
 }
 
@@ -566,17 +673,26 @@ func TestProfileTuneRefuses(t *testing.T) {
 	}
 }
 
-// yes accepts every question of a session, and takes the first of a choice.
-type yes struct{ out *bytes.Buffer }
+// yes accepts every question of a session, takes the first of a choice and
+// skips where it is asked for a value. It stops answering after a while, so that
+// a session that asks for ever ends.
+type yes struct {
+	out   *bytes.Buffer
+	reads *int
+}
 
 func (r yes) Read(p []byte) (int, error) {
-	answer := "y\n"
-	if strings.HasSuffix(r.out.String(), "pick  [s] skip  [q] quit > ") {
-		answer = "1\n"
+	if *r.reads++; *r.reads > 200 {
+		return 0, io.EOF
 	}
-	// A question with no "#" line takes a skip alone.
-	if strings.HasSuffix(r.out.String(), "\n[s] skip  [q] quit > ") {
-		answer = "s\n"
+	printed := r.out.String()
+	last := printed[strings.LastIndex(printed, "\n")+1:]
+	answer := "s\n"
+	switch {
+	case strings.HasPrefix(last, "[y] accept"), strings.HasPrefix(last, "Write "):
+		answer = "y\n"
+	case strings.HasPrefix(last, "[1-"):
+		answer = "1\n"
 	}
 	return copy(p, answer), nil
 }
@@ -593,7 +709,7 @@ func TestProfileTuneDiscoveredDraft(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := runProfileTune(yes{&out}, &out, path); err != nil {
+	if err := runProfileTune(yes{&out, new(int)}, &out, path); err != nil {
 		t.Fatalf("%v:\n%s", err, out.String())
 	}
 	for _, part := range []string{"refused:", "not done:"} {
@@ -610,7 +726,10 @@ func TestProfileTuneDiscoveredDraft(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, q := range tuneQuestions(points) {
-		if len(q.choices) > 0 && !q.point.NotOffered {
+		takes := slices.ContainsFunc(q.choices, func(set []oam.ProfileFix) bool {
+			return set[0].Line > 0 && !slices.ContainsFunc(set, needsValue)
+		})
+		if takes && !q.point.NotOffered {
 			t.Errorf("%s: %s still has a \"#\" line to take", q.point.Subject, q.point.Missing)
 		}
 	}
