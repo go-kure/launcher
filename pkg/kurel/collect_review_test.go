@@ -135,6 +135,23 @@ func TestBuild_OnePlainValueHasNoLine(t *testing.T) {
 	requireList(t, err, false, "replicas")
 }
 
+// Two traits of one kind are not told apart, so the second one's value is not
+// read again, and the report says that more may show up.
+func TestBuild_TwoTraitsOfOneKindSayMore(t *testing.T) {
+	claim := func(name string) string {
+		return refusingTrait("pvc@v1", "name: "+name, "size: 1Gi", "accessModes: "+name)
+	}
+	err := buildRefused(t, "  components:\n"+buildWeb("a", withTraits(claim("one"), claim("two"))), "")
+	requireList(t, err, true, "accessModes")
+}
+
+// A list written as one expression is taken out whole, so its later items are
+// not read, and the report says that more may show up.
+func TestBuild_AListWrittenAsOneExpressionSaysMore(t *testing.T) {
+	err := buildRefused(t, "  components:\n"+buildWeb("a", "        command: \"${ [1, 2] }\"\n"), "")
+	requireList(t, err, true, "command[0]")
+}
+
 // A value refusal that is left out makes the report say that more may show up.
 func TestBuild_ALeftOutValueSaysMore(t *testing.T) {
 	err := buildRefused(t, "  inputs:\n    a: {type: string}\n    b: {type: string}\n"+

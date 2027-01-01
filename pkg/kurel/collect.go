@@ -98,15 +98,16 @@ func inputRefusals(declared map[string]oam.PropertySchema, groups []oam.Exclusiv
 
 // leaveOut is tree without what is refused at field, and the path taken out: the
 // key, or, where it is not written, the object that holds it. wide says that
-// more than one plain value went, so a check may not have read some of it. tree
-// is not changed.
+// more than one plain value went, so a check may not have read some of it: also
+// where field ends inside what one value gives, as in a list written as one
+// expression. tree is not changed.
 func leaveOut(tree map[string]any, field string) (out map[string]any, gone string, wide, ok bool) {
 	if out, gone, value, ok := cut(tree, field); ok {
 		switch value.(type) {
 		case map[string]any, []any:
 			return out, gone, true, true
 		}
-		return out, gone, false, true
+		return out, gone, len(gone) < len(field), true
 	}
 	i := strings.LastIndexByte(field, '.')
 	if i < 0 {
@@ -531,10 +532,10 @@ func (c *collection) lessOf(app *oam.Application, pe *oam.PropertyError) (*oam.A
 	// Several traits of one kind are not told apart: each loses the property.
 	var traits []oam.Trait
 	var removed string
-	matched := false
+	matched := 0
 	for _, trait := range comp.Traits {
 		if c.from.sameTrait(trait.Type, pe.Trait) {
-			matched = true
+			matched++
 			props, gone, wide, ok := leaveOut(trait.Properties, pe.Field)
 			c.skipped = c.skipped || wide || ok && ruled(c.from.t, true, trait.Type, gone)
 			if !ok {
@@ -546,7 +547,9 @@ func (c *collection) lessOf(app *oam.Application, pe *oam.PropertyError) (*oam.A
 		traits = append(traits, trait)
 	}
 	comp.Traits = traits
-	return &out, removed, matched
+	// One was refused: what the others write there is not read again.
+	c.skipped = c.skipped || matched > 1
+	return &out, removed, matched > 0
 }
 
 // setAside takes the component name out of the checks that follow, and keeps
