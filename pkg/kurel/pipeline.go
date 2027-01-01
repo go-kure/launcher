@@ -40,6 +40,11 @@ func runPipeline(t *oam.Transformer, app *oam.Application, subject string, place
 	// The same release the gate pass judged the authored properties by: the
 	// objects generated from them are held to it too (go-kure/launcher#1230).
 	ctx.TargetVersion = target
+	// A chart is rendered for the patch level too, where one is written.
+	ctx.TargetPatch = nil
+	if patch, ok := profile.TargetPatch(); ok {
+		ctx.TargetPatch = &patch
+	}
 	// The profile's spec.featureGates ride with it (go-kure/launcher#1231).
 	ctx.FeatureGates = profile.FeatureGates
 	// With no spec.policy the transform takes NoopPolicy, which allows no host access.

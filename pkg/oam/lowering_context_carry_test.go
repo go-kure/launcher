@@ -32,6 +32,7 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 		"GroupsWaitForFluxObjects": "generation input; LoweringContext has no accessor for it",
 		"Policy":                   "a rule reads the two levels derived from it (imageLevel, sourceLevel), not the policy",
 		"TargetVersion":            "generation input; LoweringContext has no accessor for it",
+		"TargetPatch":              "generation input; LoweringContext has no accessor for it",
 		"FeatureGates":             "generation input; LoweringContext has no accessor for it",
 		"Metrics":                  "generation input; LoweringContext has no accessor for it",
 		"EgressPeers":              "generation input; LoweringContext has no accessor for it",

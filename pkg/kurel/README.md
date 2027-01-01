@@ -33,7 +33,9 @@ checks the authored properties against the schema each handler declares
 (go-kure/launcher#2074) and `metrics`, from which a component with `monitoring` behind a NetworkPolicy gets
 `<component>-allow-metrics` (go-kure/launcher#2077); refuses a layout augmenter a handler cannot
 honour; generates the applications; checks them for two objects with one identity; warns for forced volumes;
-and encodes the objects as YAML. The errors name a Component Kind, a Trait Kind or a Policy Kind
+and encodes the objects as YAML. A profile's `kubernetesVersion` also changes what a chart
+renders: a `helmtemplate` component is rendered for it, patch level included, and a chart whose
+`kubeVersion` constraint does not fit is refused (go-kure/launcher#2318). The errors name a Component Kind, a Trait Kind or a Policy Kind
 (`docs/terms.md`).
 
 `RenderInput.Warn` receives each warning (nil drops them). The package prints nothing and never exits.

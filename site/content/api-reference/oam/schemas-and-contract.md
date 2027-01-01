@@ -509,8 +509,9 @@ schema carries the nested fields its build refuses whenever the kind is built (`
   (`ClusterProfileSpec.TargetVersion` returns the profile's). Everything
   `ValidateAuthoredProperties` refuses is refused first. A nil `target` is an unknown version, and
   the result is that of `ValidateAuthoredProperties`, the validated copy included. `Transform` does
-  not read the version for this check: it only refuses, so an accepted document renders the same at
-  any version. `ValidateAuthoredPropertiesForTargetWithGates(app, target, gates)`
+  not read the version for this check, which only refuses. A chart is rendered for
+  `TransformContext.TargetVersion` and `TargetPatch` (`KubernetesVersionSetter`,
+  go-kure/launcher#2318). `ValidateAuthoredPropertiesForTargetWithGates(app, target, gates)`
   is the same call with the profile's `spec.featureGates` (`ClusterProfileSpec.FeatureGates`):
   an entry replaces the table's answer for that gate in both directions, and a refusal it
   causes names `spec.featureGates`. `ValidateAuthoredPropertiesForTarget` is this call with

@@ -106,8 +106,15 @@ type TransformContext struct {
 	// gate is on by default, because the API server would refuse the Service. The
 	// check runs when the objects are generated (GenerateApplications), not in
 	// Transform, and it reads this field with FeatureGates below: a caller that leaves
-	// this one nil gets no check. Non-authorable platform input, like EgressPeers.
+	// this one nil gets no check. It is also the release a chart is rendered for
+	// (KubernetesVersionSetter, go-kure/launcher#2318), so setting it changes what a
+	// chart renders and a chart's kubeVersion constraint can refuse it; nil renders
+	// for the release Helm assumes. Non-authorable platform input, like EgressPeers.
 	TargetVersion *KubernetesVersion
+	// TargetPatch is the patch level of that release, for a chart that reads it. It
+	// is read only with TargetVersion, and one below zero fails the transform. nil
+	// renders for major.minor. Non-authorable platform input, like TargetVersion.
+	TargetPatch *int
 	// FeatureGates is the ClusterProfile's spec.featureGates (go-kure/launcher#1231):
 	// each gate it names is on or off as it says, whatever release TargetVersion
 	// implies, for the Service name check above. It is read only with TargetVersion:
@@ -1109,6 +1116,9 @@ func (t *Transformer) transformSteps(app *Application, ctx TransformContext, hoo
 
 	// Validate + normalize the platform domain once, fail-fast before building anything.
 	// ctx is a value copy, so normalizing ctx.Domain here is local to this call.
+	if err := ctx.checkTargetPatch(); err != nil {
+		return nil, nil, err
+	}
 	ctx.Domain = domainOrDefault(ctx.Domain)
 	if errs := validation.IsDNS1123Subdomain(ctx.Domain); len(errs) > 0 {
 		return nil, nil, errors.Errorf("invalid TransformContext.Domain %q: %s", ctx.Domain, strings.Join(errs, "; "))
@@ -1585,6 +1595,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 		}
 		// Before anything below renders: ApplyPolicy of a chart does.
 		ctx.bindCancellation(config)
+		ctx.bindKubernetesVersion(config)
 
 		// Here, on the handler's own config: a trait decorator wraps it later.
 		if named, ok := config.(ApplicationNameSetter); ok {

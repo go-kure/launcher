@@ -76,6 +76,9 @@ type chartSource struct {
 	// Cancellation is the context the config was given (oam.CancellationBound);
 	// nil for none.
 	Cancellation context.Context
+	// KubeVersion is HelmTemplateConfig.KubeVersion: "" renders for the release
+	// Helm assumes.
+	KubeVersion string
 }
 
 // renderOptions turns the release name and the namespace into kure render
@@ -117,6 +120,10 @@ func (s chartSource) renderOptions() []helm.RenderOption {
 	}
 	if s.Namespace != "" {
 		opts = append(opts, helm.WithNamespace(s.Namespace))
+	}
+	// Unset, kure renders for Helm's default release and judges no constraint.
+	if s.KubeVersion != "" {
+		opts = append(opts, helm.WithKubeVersion(s.KubeVersion))
 	}
 	if s.Content != nil {
 		opts = append(opts, helm.WithContentSource(chartContent{src: s.Content}))
@@ -447,7 +454,10 @@ func (r *chartRender) render(renderFn renderChartFunc, componentType, name strin
 		// So is a render the caller stopped: what renderChartGroups says of
 		// it holds nothing of the chart, and a second render would not run.
 		var refusal *chartRefusal
-		if len(src.SecretValues) > 0 && !errors.As(err, &refusal) && !stoppedByCaller(src, err) {
+		// A kubeVersion refusal holds the chart's constraint and the stated
+		// version, and no value reaches either.
+		var version *helm.KubeVersionError
+		if len(src.SecretValues) > 0 && !errors.As(err, &refusal) && !errors.As(err, &version) && !stoppedByCaller(src, err) {
 			return secretRenderFailure(renderFn, componentType, name, src)
 		}
 		return err
@@ -588,7 +598,12 @@ func renderChartGroups(renderFn renderChartFunc, componentType, name string, src
 		} else {
 			err = chartFetchFailure(err, src)
 		}
-		return nil, errors.Wrapf(err, "%s %q: rendering chart", componentType, name)
+		step := "rendering chart"
+		var version *helm.KubeVersionError
+		if errors.As(err, &version) {
+			step += " for spec.kubernetesVersion"
+		}
+		return nil, errors.Wrapf(err, "%s %q: %s", componentType, name, step)
 	}
 	return parseChartManifests(raw, src.HookEvents)
 }
