@@ -190,12 +190,12 @@ func TestPackage_LoopNameShadowed(t *testing.T) {
 // Only a package has files.
 func TestPackage_FilesNotInAModel(t *testing.T) {
 	for _, read := range []string{"files['a']", "filesBase64['a']"} {
-		m, err := model.Load([]byte(modelHeader + "  outputs: {}\n  components:\n    - id: cfg\n      type: configmap@v1\n      properties: {data: {k: \"${ " + read + " }\"}}\n"))
-		if err == nil {
-			_, err = model.Compile(m)
+		m, err := model.Load([]byte(modelHeader + "    - id: cfg\n      type: configmap@v1\n      properties: {data: {k: \"${ " + read + " }\"}}\n"))
+		if err != nil {
+			t.Fatalf("Load: %v", err)
 		}
-		if !errors.Is(err, model.ErrInvalid) {
-			t.Errorf("a model reading %s: %v, want ErrInvalid", read, err)
+		if _, err = model.Compile(m); !errors.Is(err, model.ErrInvalid) || !strings.Contains(err.Error(), read) {
+			t.Errorf("a model reading %s: %v, want ErrInvalid naming it", read, err)
 		}
 	}
 }

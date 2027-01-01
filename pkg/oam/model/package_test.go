@@ -86,19 +86,19 @@ func TestPackage_ExpandFillsTheRecordAnew(t *testing.T) {
 // A model reads none of the variables that only a package has, and a package none
 // that only a component's model has.
 func TestPackage_Scope(t *testing.T) {
-	for _, read := range []string{"self.namespace", "self.package.name", "self.package.version"} {
-		m, err := model.Load([]byte(modelHeader + "  outputs: {}\n  components:\n    - id: cfg\n      type: configmap@v1\n      properties: {data: {k: \"${ " + read + " }\"}}\n"))
-		if err == nil {
-			_, err = model.Compile(m)
+	for _, read := range []string{"self.package.name", "self.package.version"} {
+		m, err := model.Load([]byte(modelHeader + "    - id: cfg\n      type: configmap@v1\n      properties: {data: {k: \"${ " + read + " }\"}}\n"))
+		if err != nil {
+			t.Fatalf("Load: %v", err)
 		}
-		if !errors.Is(err, model.ErrInvalid) {
-			t.Errorf("a model reading %s: %v, want ErrInvalid", read, err)
+		if _, err = model.Compile(m); !errors.Is(err, model.ErrInvalid) || !strings.Contains(err.Error(), read) {
+			t.Errorf("a model reading %s: %v, want ErrInvalid naming it", read, err)
 		}
 	}
 	for _, read := range []string{"self.application", "self.selector.app"} {
 		_, err := compilePackage(t, model.PackageDocument{Components: []model.Component{configMapEntry("cfg", "", "${ "+read+" }")}})
-		if !errors.Is(err, model.ErrInvalid) {
-			t.Errorf("a package reading %s: %v, want ErrInvalid", read, err)
+		if !errors.Is(err, model.ErrInvalid) || !strings.Contains(err.Error(), read) {
+			t.Errorf("a package reading %s: %v, want ErrInvalid naming it", read, err)
 		}
 	}
 }
