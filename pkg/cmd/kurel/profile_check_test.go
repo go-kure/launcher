@@ -88,7 +88,7 @@ const (
 	hosts       = "hostnames: ['*.apps.example.com']"
 
 	noWildcard = `line 10, IngressClass web
-  - no wildcard in hostnames: a package cannot make its own host name here.
+  - no wildcard in hostnames: a package that asks for the domain of this class, with no default of its own, does not build.
     Set in the class, with your own domain:
       hostnames: ['*.apps.example.com']
 `
@@ -128,7 +128,7 @@ func TestProfileCheck(t *testing.T) {
 		{
 			name: "exact host only", text: []string{"*.apps.example.com", "a.example.com"},
 			want: oneOpenPoint + `line 10, IngressClass web
-  - no wildcard in hostnames: a package cannot make its own host name here.
+  - no wildcard in hostnames: a package that asks for the domain of this class, with no default of its own, does not build.
     Add to its hostnames, with your own domain:
       - '*.apps.example.com'
 `, status: 2,
@@ -136,7 +136,7 @@ func TestProfileCheck(t *testing.T) {
 		{
 			name: "two wildcards", text: []string{hosts, "hostnames: ['*.a.example.com', '*.b.example.com']"},
 			want: oneOpenPoint + `line 10, IngressClass web
-  - several wildcards in hostnames and no preferred: a package cannot make its own host name here.
+  - several wildcards in hostnames and no preferred: a package that asks for the domain of this class, with no default of its own, does not build.
     Set in the class the one that packages get:
       preferred: '*.a.example.com'
 `, status: 2,
@@ -165,7 +165,7 @@ func TestProfileCheck(t *testing.T) {
   - serves no word: a route that asks for "public" or "internal" cannot use it.
     Set in the class the words that are true, or remove the class if no package uses it:
       serves: [public, internal]
-  - no default class: a package with a route that names no class does not build.
+  - no default class: an expose, ingress or httproute trait that names no class does not build.
     Set in the class:
       default: true
 `,
@@ -185,7 +185,7 @@ func TestProfileCheck(t *testing.T) {
   - serves no word: a certificate that asks for "public" or "internal" cannot name it.
     Set in the class the words that are true, or remove the class if no package uses it:
       serves: [public, internal]
-  - no default class: a certificate that names no class does not build.
+  - no default class: a certificate trait that names no class does not build.
     Set in the class:
       default: true
 `,
@@ -201,7 +201,7 @@ func TestProfileCheck(t *testing.T) {
       #preferred: '*.b.example.com'
 `},
 			want: oneOpenPoint + `line 10, IngressClass web
-  - no wildcard in hostnames: a package cannot make its own host name here.
+  - no wildcard in hostnames: a package that asks for the domain of this class, with no default of its own, does not build.
     Remove the "#" on lines 15 and 16 if they are right.
 `,
 		},
@@ -215,7 +215,7 @@ func TestProfileCheck(t *testing.T) {
       #hostnames: ['*.a.example.com', '*.b.example.com']
 `},
 			want: oneOpenPoint + `line 10, IngressClass web
-  - no wildcard in hostnames: a package cannot make its own host name here.
+  - no wildcard in hostnames: a package that asks for the domain of this class, with no default of its own, does not build.
     Remove the "#" on line 15 if it is right, and add the one that packages get:
       preferred: '*.a.example.com'
 `,
@@ -230,7 +230,7 @@ func TestProfileCheck(t *testing.T) {
       #hostnames: [a.example.com]
 `},
 			want: oneOpenPoint + `line 10, IngressClass web
-  - no wildcard in hostnames: a package cannot make its own host name here.
+  - no wildcard in hostnames: a package that asks for the domain of this class, with no default of its own, does not build.
     Set in the class, with your own domain:
       hostnames: ['*.apps.example.com']
 `,
@@ -238,7 +238,7 @@ func TestProfileCheck(t *testing.T) {
 		{
 			name: "no default route class", text: []string{"default: true, serves: [public", "serves: [public"},
 			want: oneOpenPoint + `line 10, IngressClass web
-  - no default class: a package with a route that names no class does not build.
+  - no default class: an expose, ingress or httproute trait that names no class does not build.
     Set in the class:
       default: true
 `, status: 2,
@@ -246,7 +246,7 @@ func TestProfileCheck(t *testing.T) {
 		{
 			name: "no default issuer", text: []string{caLine, strings.Replace(caLine, "default: true, ", "", 1)},
 			want: oneOpenPoint + `line 11, ClusterIssuer ca
-  - no default class: a certificate that names no class does not build.
+  - no default class: a certificate trait that names no class does not build.
     Set in the class:
       default: true
 `, status: 2,
@@ -255,7 +255,7 @@ func TestProfileCheck(t *testing.T) {
 			name: "no default store, of two",
 			text: []string{vaultLine, "    - {name: vault, type: external-secrets.io/v1/ClusterSecretStore}\n    - {name: other, type: external-secrets.io/v1/ClusterSecretStore}\n"},
 			want: oneOpenPoint + `line 12, ClusterSecretStore
-  - no default class: a package that uses a secret store and names none does not build.
+  - no default class: a secret or external-secret trait that is given no store does not build.
     Set in one of the classes:
       default: true
 `, status: 2,
@@ -263,7 +263,7 @@ func TestProfileCheck(t *testing.T) {
 		{
 			name: "no default snapshot class", text: []string{"VolumeSnapshotClass, default: true", "VolumeSnapshotClass"},
 			want: oneOpenPoint + `line 13, VolumeSnapshotClass snap
-  - no default class: a package with a volume backup that names no snapshot class does not build.
+  - no default class: a volsync trait that names no snapshot class does not build.
     Set in the class:
       default: true
 `, status: 2,
@@ -289,51 +289,51 @@ func TestProfileCheck(t *testing.T) {
 			name: "no public and no internal route",
 			text: []string{webLine, ""},
 			want: noOpenPoints + notInFile +
-				"  no class serves \"public\": a package with a public route does not build.\n" +
-				"  no class serves \"internal\": a package with an internal route does not build.\n",
+				"  no class serves \"public\": an expose, ingress or httproute trait that asks for \"public\" does not build.\n" +
+				"  no class serves \"internal\": an expose, ingress or httproute trait that asks for \"internal\" does not build.\n",
 		},
 		{
 			name: "no shared storage", text: []string{"bulk, shared]", "bulk]"},
 			want: noOpenPoints + notInFile +
-				"  no class serves \"shared\": a package that asks for a volume of class \"shared\" does not build.\n",
+				"  no class serves \"shared\": a pvc trait or a postgresql component that asks for class \"shared\" does not build.\n",
 		},
 		{
 			name: "no issuer", text: []string{caLine, ""},
 			want: noOpenPoints + notInFile +
-				"  no ClusterIssuer: no Ingress gets a certificate by itself, and a package that asks for a certificate does not build.\n",
+				"  no ClusterIssuer: no Ingress gets a certificate by itself, and a certificate that names no issuer of its own does not build.\n",
 		},
 		{
 			name: "no public issuer", text: []string{"default: true, serves: [public, internal]}", "default: true, serves: [internal]}"},
 			want: noOpenPoints + notInFile +
-				"  no ClusterIssuer serves \"public\": a package that asks for a public certificate does not build.\n",
+				"  no ClusterIssuer serves \"public\": a certificate that asks for \"public\" does not build.\n",
 		},
 		{
 			name: "no secret store", text: []string{vaultLine, ""},
 			want: noOpenPoints + notInFile +
-				"  no ClusterSecretStore: a package that reads from a secret store does not build.\n",
+				"  no ClusterSecretStore: an external-secret trait does not build, and neither does a secret trait that the values give a store.\n",
 		},
 		{
 			name: "no metrics, NetworkPolicies enforced", text: []string{metricsLine, ""},
 			want: noOpenPoints + notInFile +
-				"  no metrics: a package does not build where a NetworkPolicy closes the pods it monitors.\n",
+				"  no metrics: a monitoring trait on pods that a NetworkPolicy closes does not build.\n",
 		},
 		{
 			name: "no metrics, NetworkPolicies not stated", text: []string{metricsLine, "", apisLine, ""},
 			want: oneOpenPoint + noStatementNoAPIs + notInFile +
-				"  no metrics: a package does not build where a NetworkPolicy closes the pods it monitors.\n",
+				"  no metrics: a monitoring trait on pods that a NetworkPolicy closes does not build.\n",
 			status: 2,
 		},
 		{
 			name: "unstated facts", text: []string{"clusterName: c1, region: r1, ", ""},
 			want: noOpenPoints + notInFile +
-				"  no fact clusterName, region: a package that reads one, with no default of its own, does not build.\n",
+				"  no fact clusterName, region: a package that reads one does not build, unless it has a default of its own or the values give the fact.\n",
 		},
 		{
 			name: "two points, in the order of their lines", status: 2,
 			text: []string{hosts + ", ", "", "VolumeSnapshotClass, default: true", "VolumeSnapshotClass", "networking.k8s.io/v1/NetworkPolicy", "cilium.io/v2"},
 			want: "platform.yaml: 3 open points\n\n" + noWildcard + `
 line 13, VolumeSnapshotClass snap
-  - no default class: a package with a volume backup that names no snapshot class does not build.
+  - no default class: a volsync trait that names no snapshot class does not build.
     Set in the class:
       default: true
 
@@ -361,19 +361,19 @@ line 13, VolumeSnapshotClass snap
 line 14, IngressClass web
   - serves no word: a route that asks for "public" or "internal" cannot use it.
     Remove the "#" on line 16 and keep the words that are true, or remove the class if no package uses it.
-  - no wildcard in hostnames: a package cannot make its own host name here.
+  - no wildcard in hostnames: a package that asks for the domain of this class, with no default of its own, does not build.
     Remove the "#" on line 20 if it is right.
   - no trafficFrom: kurel writes no NetworkPolicy rule that lets the router in to a route through this class, so allow it yourself where a NetworkPolicy closes the pods.
     Remove the "#" on line 21 if it is right.
-  - no default class: a package with a route that names no class does not build.
+  - no default class: an expose, ingress or httproute trait that names no class does not build.
     Remove the "#" on line 17 if it is right.
 
 line 4, NetworkPolicy
   - the file does not say whether the cluster enforces it: a build that writes a NetworkPolicy stops, for example for a route to a backend through a class whose trafficFrom names a namespace.
     Remove the "#" on line 5 if the cluster enforces NetworkPolicies, or on line 11 if it does not.
 ` + notInFile +
-				"  no metrics: a package does not build where a NetworkPolicy closes the pods it monitors. Remove the \"#\" on line 6 if it is right.\n" +
-				"  no fact clusterName, region, baseDomain, provider: a package that reads one, with no default of its own, does not build. Remove the \"#\" on lines 7, 8 and 10 where they are right.\n",
+				"  no metrics: a monitoring trait on pods that a NetworkPolicy closes does not build. Remove the \"#\" on line 6 if it is right.\n" +
+				"  no fact clusterName, region, baseDomain, provider: a package that reads one does not build, unless it has a default of its own or the values give the fact. Remove the \"#\" on lines 7, 8 and 10 where they are right.\n",
 		},
 	}
 	for _, tt := range tests {
@@ -389,6 +389,38 @@ line 4, NetworkPolicy
 				t.Errorf("exit status %d, want %d", status, tt.status)
 			}
 		})
+	}
+}
+
+// Classes in two namespaces can have one name: each is told its own line.
+func TestProfileCheckTwoClassesOfOneName(t *testing.T) {
+	got, _, err := runCheck(t, `apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata: {name: gateways}
+spec:
+  apis: [networking.k8s.io/v1/NetworkPolicy]
+  classes:
+    - name: edge
+      type: gateway.networking.k8s.io/v1/Gateway
+      namespace: public
+      tls: gateway
+      default: true
+      serves: [public]
+      hostnames: ["*.example.com"]
+      #trafficFrom: [{namespace: public}]
+    - name: edge
+      type: gateway.networking.k8s.io/v1/Gateway
+      namespace: private
+      tls: gateway
+      serves: [internal]
+      hostnames: ["*.internal.example.com"]
+      #trafficFrom: [{namespace: private}]
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !namesLine(got, 14) || !namesLine(got, 21) {
+		t.Errorf("a class's own line is not named:\n%s", got)
 	}
 }
 
@@ -470,7 +502,7 @@ func TestProfileCheckDiscoveredDraft(t *testing.T) {
 	// The draft's issuer signs with a certificate of its own, so nothing suggests
 	// a public one.
 	want := noOpenPoints + notInFile +
-		"  no ClusterIssuer serves \"public\": a package that asks for a public certificate does not build.\n"
+		"  no ClusterIssuer serves \"public\": a certificate that asks for \"public\" does not build.\n"
 	if got != want || status != 0 {
 		t.Errorf("exit status %d, printed:\n%s\nwant:\n%s", status, got, want)
 	}
