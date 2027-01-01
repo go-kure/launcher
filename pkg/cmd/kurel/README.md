@@ -105,8 +105,8 @@ as below.
 
 A value the file calls an example, in a `##` line above it that says `(example)` as a draft of
 `profile discover` does, is not the cluster's, so `y` is not offered for it: you type your own value,
-and also the ones that go in with it. The words of `serves` are a choice of yours and stay
-acceptable.
+and also the ones that go in with it. Such a line above a `#facts:` line counts for the facts below
+it. The words of `serves` are a choice of yours and stay acceptable.
 
 A value that makes a file `kurel` refuses is not written: the reason is shown and you are asked
 again. So is a value that would say more than one key or list entry, one that holds a YAML anchor or

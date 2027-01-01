@@ -96,8 +96,9 @@ func OpenProfilePoints(data []byte) ([]ProfileOpenPoint, error) {
 }
 
 // markExamples sets Example on the fixes whose "#" line stands below "##" lines
-// that call its value an example. The words of "serves" are a choice the owner
-// makes, and no example of one.
+// that call its value an example, and on the facts below a "#facts:" line that
+// does. The words of "serves" are a choice the owner makes, and no example of
+// one.
 func (t *profileText) markExamples(points []ProfileOpenPoint) {
 	for _, p := range points {
 		for i, fix := range p.Fixes {
@@ -105,9 +106,20 @@ func (t *profileText) markExamples(points []ProfileOpenPoint) {
 			// A list item is no mapping, and no "serves" either.
 			_ = yaml.Unmarshal([]byte(fix.YAML), &written)
 			_, words := written["serves"]
-			p.Fixes[i].Example = fix.Line > 0 && !words && t.calledExample(fix.Line)
+			p.Fixes[i].Example = fix.Line > 0 && !words &&
+				(t.calledExample(fix.Line) || fix.Path == "spec.facts" && t.factsBlockExample())
 		}
 	}
+}
+
+// factsBlockExample says whether the facts are suggested in a "#facts:" block
+// that the "##" lines above it call an example.
+func (t *profileText) factsBlockExample() bool {
+	if stated, _ := mappingEntry(t.spec, "facts"); stated != nil {
+		return false
+	}
+	block, ok := t.specSuggestion("facts")
+	return ok && t.calledExample(block.line)
 }
 
 // calledExample says whether the "##" lines directly above line hold "(example)".
