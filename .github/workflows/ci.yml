@@ -678,7 +678,7 @@ jobs:
       run: make deps
 
     # `components` is the one heavy package. `model-registry` is the two named for it and two
-    # shorter ones that keep `rest` from running past them. `rest` is every other one, so a new
+    # shorter ones moved there to take work off `rest`. `rest` is every other one, so a new
     # package lands there by itself. `go test` gives the packages listed first priority: each
     # list has its long ones first, so that none is left to run alone at the end.
     #
