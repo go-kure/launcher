@@ -324,7 +324,9 @@ Error: the package does not build
 
 The first lines name what applies of: the value source, the file and line, the component, the trait and
 the property. A refusal with none of these but with a repair or a list starts with what is wrong behind
-`Error:`, the repair below it. Any other error is printed whole behind `Error:`.
+`Error:`, the repair below it. Any other error is printed whole behind `Error:`. A trait is named as the
+file writes it. Where its handler refuses another one that was built from it, both are named, as
+`trait expose (built as ingress)`: a property in the message can be one of either.
 
 One run lists each mistake it can find, one block each, in the order of the components of the package; a
 wrong value of a values file is one block too. A mistake that could follow from another is left out. The

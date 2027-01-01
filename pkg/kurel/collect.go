@@ -646,7 +646,7 @@ func (c *collection) built(build func(*oam.Application) error) {
 		switch {
 		case len(c.found) == 0:
 			c.add(err, name)
-		case known && !namesAny(err.Error(), c.names) && !componentNamesAny(c.from.app.Spec.Components[i], c.names):
+		case known && !namesAny(wrongAt(err), c.names) && !componentNamesAny(c.from.app.Spec.Components[i], c.names):
 			c.add(err, name)
 		default:
 			c.skipped = true
@@ -658,6 +658,17 @@ func (c *collection) built(build func(*oam.Application) error) {
 		c.setAside(name)
 	}
 	c.skipped = true
+}
+
+// wrongAt is the text of err without the file and line it is placed at, whose
+// words are no names of components.
+func wrongAt(err error) string {
+	var at interface{ Place() (string, int, string) }
+	if stderrors.As(err, &at) {
+		_, _, message := at.Place()
+		return message
+	}
+	return err.Error()
 }
 
 // packageRefused lists the refusals of err where a package build refused

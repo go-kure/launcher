@@ -338,6 +338,15 @@ func TestPrintedRefusals_PackageBuild(t *testing.T) {
   package.yaml, line 12
     component "web": trait "httproute@v1"` + parentRefs + more,
 		},
+		"two traits of one type refused alike": {
+			entries: "    - id: web\n      type: webservice@v1\n      properties: {image: \"nginx:1.27\", port: 80}\n      traits:\n" +
+				strings.Repeat("        - type: httproute@v1\n          properties: {parentRefs: [{name: shared, namespace: infra}], rules: [{}]}\n", 2),
+			want: `
+  package.yaml, line 10
+    component "web": trait "httproute@v1"` + parentRefs + `
+  package.yaml, line 12
+    component "web": trait "httproute@v1"` + parentRefs + more,
+		},
 		"a trait a model writes": {
 			entries: "    - id: web\n      type: site.example.test@v1\n      properties: {}\n",
 			want: `
@@ -352,6 +361,21 @@ func TestPrintedRefusals_PackageBuild(t *testing.T) {
 				t.Errorf("stderr\n got:\n%s\nwant:\n%s", got, want)
 			}
 		})
+	}
+}
+
+// A written trait refused in the one built from it is printed under both types,
+// with its line in package.yaml.
+func TestPrintedRefusals_ALoweredTrait(t *testing.T) {
+	dir := writeFiles(t, map[string]string{"shop/package.yaml": buildRefused("    - id: web\n      type: webservice@v1\n" +
+		"      properties: {image: \"nginx:1.27\", port: 80}\n      traits:\n        - type: expose@v1\n" +
+		"          properties: {class: public, hostnames: [a.example.org], annotations: {cert-manager.io/issuer: mine}}\n")})
+	got := printed(t, "build", filepath.Join(dir, "shop"),
+		"--profile", "../../../examples/cluster-profiles/nginx-certmanager-vault.yaml")
+	for _, want := range []string{"package.yaml, line ", "component shop-web, trait expose (built as ingress)\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, got)
+		}
 	}
 }
 

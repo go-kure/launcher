@@ -66,9 +66,9 @@ func (e *PackageBuildRefusalError) Error() string { return e.message }
 func (t *Transformer) refusePackageBuild(app *Application, domain string) error {
 	var refusals []error
 	seen := map[string]bool{}
-	add := func(message string, refusal error) {
-		if !seen[message] {
-			seen[message] = true
+	add := func(key string, refusal error) {
+		if !seen[key] {
+			seen[key] = true
 			refusals = append(refusals, refusal)
 		}
 	}
@@ -81,11 +81,13 @@ func (t *Transformer) refusePackageBuild(app *Application, domain string) error 
 			Component: authoredComponent(c), Type: authoredType(c), Trait: trait, TraitIndex: index,
 			Reason: reason.Error(), message: word(subject, reason),
 		}
+		// Two traits of one type can be refused with one text, each its own.
+		key := fmt.Sprintf("%d %s", index, refusal.message)
 		if _, help := errors.HelpOf(reason); help != nil {
-			add(refusal.message, errors.WithHelp(refusal, errors.Help{Repair: help.Repair}))
+			add(key, errors.WithHelp(refusal, errors.Help{Repair: help.Repair}))
 			return
 		}
-		add(refusal.message, refusal)
+		add(key, refusal)
 	}
 	tierKey := TierAnnotationKey(domain)
 	for _, c := range app.Spec.Components {

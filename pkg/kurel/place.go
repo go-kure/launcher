@@ -159,26 +159,59 @@ func (b builtFrom) placed(err error) error {
 // refusedInBuild returns err, what a package build refuses of b.app before it
 // generates anything, with each refusal of a component or of a trait at its line
 // of package.yaml and named as that file writes it. Several are returned joined,
-// one line each. Any other error it returns as it is.
+// one line each. The refusal of a written trait gets its line too. Any other
+// error it returns as it is.
 func (b builtFrom) refusedInBuild(err error) error {
 	var refused *oam.PackageBuildRefusalError
 	if !stderrors.As(err, &refused) {
-		return err
+		return b.atTrait(err)
 	}
+	// One entry can make several components, which are refused alike. Each is
+	// kept, so that all of them are set aside at once; the list of a build
+	// holds one line for each text.
 	var out []error
-	seen := map[string]bool{}
 	for _, member := range joinedIn(err) {
-		member = b.atEntry(member)
-		// One entry can make several components, which are refused alike.
-		if !seen[member.Error()] {
-			seen[member.Error()] = true
-			out = append(out, member)
-		}
+		out = append(out, b.atEntry(member))
 	}
 	if len(out) == 1 {
 		return out[0]
 	}
 	return stderrors.Join(out...)
+}
+
+// atTrait places the refusal of a trait the author wrote at its line, where the
+// component has one trait of that type; any other error it returns as it is.
+func (b builtFrom) atTrait(err error) error {
+	var transform *oam.TransformError
+	var written interface{ BuiltAs() string }
+	if !stderrors.As(err, &transform) || !stderrors.As(err, &written) {
+		return err
+	}
+	component := slices.IndexFunc(b.app.Spec.Components, func(c oam.Component) bool { return c.Name == transform.Component })
+	if component < 0 {
+		return err
+	}
+	i := slices.IndexFunc(b.pkg.Spec.Components, func(c model.Component) bool { return c.ID == b.ids[component] })
+	if i < 0 {
+		return err
+	}
+	traits := b.app.Spec.Components[component].Traits
+	of := func(t oam.Trait) bool { return b.sameTrait(t.Type, transform.Trait) }
+	k := slices.IndexFunc(traits, of)
+	if k < 0 || slices.ContainsFunc(traits[k+1:], of) {
+		return err
+	}
+	// The one trait of the type written without a `when` is the one that was
+	// built, whatever keys a values file has filled in since.
+	entry := b.pkg.Spec.Components[i]
+	j := onlyTrait(entry.Traits, func(typ string) bool { return b.sameTrait(typ, transform.Trait) })
+	if j < 0 || entry.Traits[j].When != "" {
+		j = entryTrait(b, entry, traits, k)
+	}
+	if j < 0 {
+		return err
+	}
+	return b.pkg.at(indexed(indexed("spec.components", i)+".traits", j)+".type", err)
 }
 
 // joinedIn returns the members of the first join of the chain of err, and err
@@ -232,22 +265,40 @@ func (b builtFrom) atEntry(err error) error {
 // application, -1 where that is not known. An expansion can add the traits of a
 // model and leaves out those switched off, so the two lists do not count alike:
 // the one trait of entry with that type and the same property keys is taken.
+// Where entry writes several such traits, none of them switched by a `when`, and
+// the application holds as many, they stand in the same order.
 func entryTrait(b builtFrom, entry model.Component, traits []oam.Trait, k int) int {
 	if k < 0 || k >= len(traits) {
 		return -1
 	}
 	keys := slices.Sorted(maps.Keys(traits[k].Properties))
-	found := -1
-	for j, t := range entry.Traits {
-		if !b.sameTrait(t.Type, traits[k].Type) || !slices.Equal(keys, slices.Sorted(maps.Keys(t.Properties))) {
-			continue
-		}
-		if found >= 0 {
-			return -1
-		}
-		found = j
+	like := func(typ string, properties map[string]any) bool {
+		return b.sameTrait(typ, traits[k].Type) && slices.Equal(keys, slices.Sorted(maps.Keys(properties)))
 	}
-	return found
+	var found []int
+	switched := false
+	for j, t := range entry.Traits {
+		if like(t.Type, t.Properties) {
+			found = append(found, j)
+			switched = switched || t.When != ""
+		}
+	}
+	if len(found) == 1 {
+		return found[0]
+	}
+	before, all := 0, 0
+	for i, t := range traits {
+		if like(t.Type, t.Properties) {
+			all++
+			if i < k {
+				before++
+			}
+		}
+	}
+	if switched || all != len(found) || all == 0 {
+		return -1
+	}
+	return found[before]
 }
 
 // isNetworkPolicy tells whether namedPeers takes the type written as typ for the

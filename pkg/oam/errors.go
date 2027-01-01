@@ -80,7 +80,8 @@ type TransformError struct {
 	Message string
 	Cause   error
 	// Component and Trait name what Message is about, for a caller that shows
-	// Cause under it. Both are empty where Message names no component.
+	// Cause under it. Both are empty where Message names no component. Trait is
+	// the type the author wrote, where a rule lowered a written trait.
 	Component, Trait string
 }
 
