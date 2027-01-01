@@ -1146,6 +1146,8 @@ sits on the node and a value below it raises it. `object-kind` (the transform's)
 
 ## Pod view of a monitoring workload object (`MonitoringPodSpec`)
 
+`MonitoringPodSpec` returns the pod fields the author wrote, and `MonitoringGeneratedContainers` the names
+of the containers the operator generates beside them.
 See [Policy defaults, endpoints and outputs](/site/content/api-reference/oam-components/policy-and-endpoints.md#pod-view-of-a-monitoring-workload-object-monitoringpodspec).
 
 ## Declared endpoints of a chart
