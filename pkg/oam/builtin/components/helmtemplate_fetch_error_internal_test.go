@@ -123,7 +123,6 @@ func TestChartFetchFailure_OnlyAFetchWrapIsReplaced(t *testing.T) {
 		"render templates: boom",
 		"chart oci://registry.example/charts/testchart:0.1.0: pulled manifest digest sha256:aa does not match pinned digest sha256:bb",
 		"pull chart: not found",
-		"load chart archive: gzip: invalid header",
 		`render templates: template: testchart/templates/x.yaml:1:3: executing "x" at <fail "chart oci://registry.example/charts/testchart:0.1.0: pull index child sha256:aa">: error calling fail: chart oci://registry.example/charts/testchart:0.1.0: pull index child sha256:aa`,
 		"render templates: error calling fail: find chart is not what this says",
 	} {

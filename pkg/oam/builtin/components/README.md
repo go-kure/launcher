@@ -974,12 +974,14 @@ not be downloaded`. The sentence ends in the class where the failure has one (`:
 connection refused`, `: host lookup failed`). The error keeps only that class as its cause: a timeout
 matches `context.DeadlineExceeded`, a failed network operation its `syscall.Errno`, and nothing else of
 kure's error is in the chain. The steps are told apart by the prefix of kure's own wraps (`chartFetchStages`)
-until kure has a typed fetch error; a template failure of the chart and kure's own digest and manifest
-checks of the chart the author names are not fetch failures and keep their text. For an `oci://` archive a
-repository's index names, every failure of its pull and of those checks is instead `the chart archive the
-repository's index names could not be pulled, or failed a check`, since the reference is the server's
-choice. With `secretValues` set a failed fetch is returned as it is, with no second render: its text holds
-no value. `InternalSourceHosts()` cannot lift one refusal of an OCI
+until kure has a typed fetch error. A downloaded archive that Helm cannot load reads `the downloaded chart
+archive cannot be read as a chart`, since the loader's text can quote an entry name of the archive. A
+template failure of the chart and kure's own digest and manifest checks of the chart the author names are
+not fetch failures and keep their text. For an `oci://` archive a repository's index names, a failure of
+those checks, or of the pull of an image index's child, reads `the chart archive the repository's index
+names could not be pulled, or failed a check`, since the reference is the server's choice; a failed first
+pull of that archive reads `the chart archive could not be downloaded`. With `secretValues` set a failed
+fetch or load is returned as it is, with no second render: its text holds no value. `InternalSourceHosts()` cannot lift one refusal of an OCI
 registry's token service: before launcher's checks are asked, oras-go refuses a token realm on a host
 other than the registry's that is, or resolves to, a loopback, link-local, private, unspecified or
 carrier-grade NAT address (a narrower set than launcher's own check refuses), and a realm over plain
