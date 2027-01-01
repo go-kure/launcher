@@ -339,8 +339,8 @@ See [Parsing and type identity](/site/content/api-reference/oam/parsing-and-type
 
 See [Parsing and type identity](/site/content/api-reference/oam/parsing-and-types.md#type-identity).
 
-A copy of a `TypeRegistry` shares the inner maps with its original, so `Register` replaces an inner
-map and never writes to one.
+The registry's internal `clone` shares the inner maps with its original, so `Register` replaces an
+inner map and never writes to one.
 
 ### Grammar
 

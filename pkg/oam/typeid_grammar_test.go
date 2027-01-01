@@ -62,6 +62,10 @@ func TestTypeGrammarMatchesExpressions(t *testing.T) {
 	}
 	walk("", 4)
 	walk("v1", 4) // reaches v1.1.1 and v1alpha1
+	// The far end of the digit range, which the pieces above leave out.
+	for _, s := range []string{"9", "a9", "9a", "v9", "v9.9.9", "v9alpha9", "v1beta9"} {
+		check(s)
+	}
 	if compared < 60000 {
 		t.Fatalf("compared %d strings, want the whole set", compared)
 	}
@@ -99,14 +103,12 @@ func TestTypeRegistryCloneIsUnchangedByRegister(t *testing.T) {
 }
 
 // TestCheckObjectGroupsNestedAmongLeaves finds a malformed node under array items
-// beside properties that hold nothing to check.
+// beside properties that hold nothing to check, and reports the first of two in
+// key order.
 func TestCheckObjectGroupsNestedAmongLeaves(t *testing.T) {
 	str := PropertySchema{Type: PropertyTypeString}
-	schema := map[string]PropertySchema{
-		"a": str,
-		"m": {Type: PropertyTypeArray, Items: &PropertySchema{Type: PropertyTypeString, RequiredWhen: &RequiredWhen{Key: "a"}}},
-		"z": str,
-	}
+	bad := PropertySchema{Type: PropertyTypeArray, Items: &PropertySchema{Type: PropertyTypeString, RequiredWhen: &RequiredWhen{Key: "a"}}}
+	schema := map[string]PropertySchema{"a": str, "m": bad, "n": bad, "z": str}
 	wantError(t, checkObjectGroups(schema, keyGroups{}, "properties"),
 		`properties.m[]: schema declares requiredWhen on a node that is not a property of an object; a rule names a sibling key`)
 }
