@@ -16,13 +16,13 @@ import (
 )
 
 // TestMonitoringPodSpec_CoversEveryRegisteredWorkloadKind holds
-// components.MonitoringPodSpec to the registry (go-kure/launcher#974): every
-// registered component type whose object is of the Prometheus operator's API
-// and lists containers in its spec, the mark of an object the operator builds
-// pods from, has its case, and every other one of that API has none. The set
-// is read from the registry and the operator's types, not from a list kept
-// here, so a monitoring workload kind registered without a case fails, by its
-// type.
+// components.MonitoringPodSpec and MonitoringGeneratedContainers to the
+// registry (go-kure/launcher#974, go-kure/launcher#2322): every registered
+// component type whose object is of the Prometheus operator's API and lists
+// containers in its spec, the mark of an object the operator builds pods from,
+// has its case, and every other one of that API has none. The set is read from
+// the registry and the operator's types, not from a list kept here, so a
+// monitoring workload kind registered without a case fails, by its type.
 func TestMonitoringPodSpec_CoversEveryRegisteredWorkloadKind(t *testing.T) {
 	scheme := runtime.NewScheme()
 	if err := monitoringv1.AddToScheme(scheme); err != nil {
@@ -49,6 +49,13 @@ func TestMonitoringPodSpec_CoversEveryRegisteredWorkloadKind(t *testing.T) {
 			t.Errorf("%s: its %s lists containers, so the Prometheus operator builds pods from it, and MonitoringPodSpec has no case for it (= %v, %q, %v); add one from the kind's monitoringWorkload", typ, kind.Kind, view, prefix, got)
 		case !workload && got:
 			t.Errorf("%s: its %s lists no containers, and MonitoringPodSpec gives it a view", typ, kind.Kind)
+		}
+		containers, initContainers, named := components.MonitoringGeneratedContainers(obj)
+		switch {
+		case workload && (!named || len(containers) == 0):
+			t.Errorf("%s: its %s lists containers, so the Prometheus operator builds pods from it, and MonitoringGeneratedContainers names none (= %q, %q, %v)", typ, kind.Kind, containers, initContainers, named)
+		case !workload && named:
+			t.Errorf("%s: its %s lists no containers, and MonitoringGeneratedContainers answers for it", typ, kind.Kind)
 		}
 	}
 	// The walk found the kinds it is to hold: without one, the test above

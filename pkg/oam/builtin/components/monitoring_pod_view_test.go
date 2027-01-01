@@ -200,8 +200,8 @@ func TestMonitoringPodSpec_Kinds(t *testing.T) {
 
 // TestMonitoringPodSpec_NotAMonitoringWorkload: an object of no monitoring
 // workload kind, of the operator's API or another, a nil object and a nil
-// object of each monitoring workload kind each give no view, no prefix and
-// false.
+// object of each monitoring workload kind each give no view, no prefix, no
+// generated container names and false.
 func TestMonitoringPodSpec_NotAMonitoringWorkload(t *testing.T) {
 	for name, obj := range map[string]client.Object{
 		"a Deployment":       &appsv1.Deployment{Spec: appsv1.DeploymentSpec{Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{HostNetwork: true}}}},
@@ -215,6 +215,64 @@ func TestMonitoringPodSpec_NotAMonitoringWorkload(t *testing.T) {
 			view, prefix, ok := components.MonitoringPodSpec(obj)
 			if view != nil || prefix != "" || ok {
 				t.Errorf("MonitoringPodSpec = %v, %q, %v; want nil, \"\", false", view, prefix, ok)
+			}
+			containers, initContainers, ok := components.MonitoringGeneratedContainers(obj)
+			if containers != nil || initContainers != nil || ok {
+				t.Errorf("MonitoringGeneratedContainers = %q, %q, %v; want nil, nil, false", containers, initContainers, ok)
+			}
+		})
+	}
+}
+
+// TestMonitoringGeneratedContainers: for each monitoring workload kind, the
+// names are those of the containers the operator builds for this object, apart
+// from the init containers. A Prometheus has the Thanos sidecar only with
+// thanos set (go-kure/launcher#2322).
+func TestMonitoringGeneratedContainers(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		obj                client.Object
+		wantContainers     []string
+		wantInitContainers []string
+	}{
+		{
+			name:               "alertmanager",
+			obj:                &monitoringv1.Alertmanager{},
+			wantContainers:     []string{"alertmanager", "config-reloader"},
+			wantInitContainers: []string{"init-config-reloader"},
+		},
+		{
+			name:               "prometheus",
+			obj:                &monitoringv1.Prometheus{},
+			wantContainers:     []string{"prometheus", "config-reloader"},
+			wantInitContainers: []string{"init-config-reloader"},
+		},
+		{
+			name:               "prometheus with thanos",
+			obj:                &monitoringv1.Prometheus{Spec: monitoringv1.PrometheusSpec{Thanos: &monitoringv1.ThanosSpec{}}},
+			wantContainers:     []string{"prometheus", "config-reloader", "thanos-sidecar"},
+			wantInitContainers: []string{"init-config-reloader"},
+		},
+		{
+			name:           "thanosruler",
+			obj:            &monitoringv1.ThanosRuler{},
+			wantContainers: []string{"thanos-ruler", "config-reloader"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			containers, initContainers, ok := components.MonitoringGeneratedContainers(tc.obj)
+			if !ok || !reflect.DeepEqual(containers, tc.wantContainers) || !reflect.DeepEqual(initContainers, tc.wantInitContainers) {
+				t.Fatalf("MonitoringGeneratedContainers = %q, %q, %v; want %q, %q, true", containers, initContainers, ok, tc.wantContainers, tc.wantInitContainers)
+			}
+			// A change to the result does not reach the lists the handlers use.
+			for _, names := range [][]string{containers, initContainers} {
+				for i := range names {
+					names[i] = "changed"
+				}
+			}
+			containers, initContainers, _ = components.MonitoringGeneratedContainers(tc.obj)
+			if !reflect.DeepEqual(containers, tc.wantContainers) || !reflect.DeepEqual(initContainers, tc.wantInitContainers) {
+				t.Errorf("after changing the result: %q, %q; want %q, %q", containers, initContainers, tc.wantContainers, tc.wantInitContainers)
 			}
 		})
 	}

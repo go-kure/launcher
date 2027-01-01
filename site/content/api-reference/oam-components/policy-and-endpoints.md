@@ -327,6 +327,12 @@ if pod, prefix, ok := components.MonitoringPodSpec(obj); ok {
   | `alertmanager` | `alertmanager`, `config-reloader` | `init-config-reloader` |
   | `prometheus` | `prometheus`, `config-reloader`, and `thanos-sidecar` where `thanos` is set | `init-config-reloader` |
   | `thanosruler` | `thanos-ruler`, `config-reloader` | none |
+- **Their names:** `MonitoringGeneratedContainers(obj)` returns these names for one object, the
+  containers and the init containers apart, from the lists the kind's handler uses:
+  `containers, initContainers, ok := components.MonitoringGeneratedContainers(obj)`. A
+  `Prometheus` without `thanos` set gets no `thanos-sidecar`, so a container of that name there is
+  the author's own. It answers for the same objects as `MonitoringPodSpec`, gives
+  `nil, nil, false` for any other, and the slices are the caller's to change.
 - **A copy:** a change to the view does not reach the object.
 - **Typed objects only:** an unstructured monitoring object is converted to its typed object
   first. Any other object, a nil one included, gives `nil, "", false`.

@@ -101,10 +101,13 @@ Text in square brackets is added here to say what a moved sentence refers to.
 - **History:**
   - go-kure/launcher#974
     ["finds none to scan", in the reference's first paragraph.]
+  - go-kure/launcher#2322
+    ["returns these names for one object", in the reference's bullet "Their names".]
 - **Tests:**
   - Each monitoring workload kind adds its case from its own `monitoringWorkload` mapping;
     `TestMonitoringPodSpec_CoversEveryRegisteredWorkloadKind` (`pkg/oam/builtin/registry`) fails on a
-    registered kind of the operator's API whose spec lists containers and that has no case.
+    registered kind of the operator's API whose spec lists containers and that has no case, for the
+    view or for the generated container names.
     ["its own `monitoringWorkload` mapping" is also "the same mapping" in the reference's bullet "What it holds".]
 
 ## Declared endpoints of a chart
