@@ -92,25 +92,31 @@ Goes through the entries `profile check` lists, one at a time: the open points f
 file does not have where it holds a `#` line for it. The first line counts both. It asks no cluster
 and needs a terminal; without one it refuses and names `profile check`.
 
-Where the file has a `#` line for an entry, the line is shown before and after, and `y` takes it, `s`
-skips it. Of lines that exclude each other one is picked by number, each with its class or with what
-has to be true of the cluster. An entry with no `#` line is shown with what to write, and you write
-it yourself. `q` quits.
+Where the file has a `#` line for an entry, the line is shown before and after: `y` takes it, `e`
+lets you type another value for it, `s` skips it. Where an entry of the file has no `#` line, it is
+shown with what to write and you type the value. A value is one line of YAML, without the key: `e` and
+typing open no editor. Where one of several places is wanted, you pick it by number, each with its
+class or with what has to be true of the cluster. `q` quits. What the file does not have at all is
+asked only where it has a `#` line. Each suggested fact is asked by itself.
 
 A value the file calls an example, in a `##` line above it that says `(example)` as a draft of
-`profile discover` does, is not the cluster's, so `y` is not offered for it. Where no other line can
-be taken instead, the line is shown and you write your own value there. The words of `serves` are a
-choice of yours and stay acceptable. Each other suggested fact is asked by itself, and the facts that
-are examples are shown together.
+`profile discover` does, is not the cluster's, so `y` is not offered for it: you type your own value.
+The words of `serves` are a choice of yours and stay acceptable.
 
-Where you accepted a change, at the end it lists the changes and the skipped entries and asks once
+A value that makes a file `kurel` refuses is not written: the reason is shown and you are asked
+again. So is a value that would say more than one key or list entry. Where the place cannot be written
+safely, through a YAML alias, in a mapping with an anchor, or in `{}` or `[]` that run over several
+lines, what to add is shown and left to you.
+
+Where something changed, at the end it lists the changes and the skipped entries and asks once
 whether to write. There a number takes a change back, or takes up a skipped entry, and asks it again;
 a change that another one stands on stays until that one is taken back.
 
-Taking a line removes its `#` and nothing else: comments, order, blank lines and line ends stay. The
-change is refused where the file would then say more than that line writes. A link is followed and
-the file keeps its permissions. A file that changed while you answered, or a link that points
-elsewhere by then, is not written over, and neither is a file you may not write.
+Only the lines that are asked about are written or added: comments, order, blank lines and line ends
+stay. A link is followed and the file keeps its owner, group and permissions, or is not written. A
+file that changed while you answered, or a link that points elsewhere by then, is not written over,
+and neither is a file you may not write. A file with a line that ends in anything but LF or CRLF is
+refused before anything is asked.
 
 | Exit status | Meaning |
 |---|---|

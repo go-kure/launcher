@@ -836,10 +836,17 @@ one). It refuses what `ParseClusterProfile` refuses and nothing else.
 `ProfileFieldLine(data, "spec.classes[1].serves")` is the line a refusal's field is written on.
 A fix whose `#` line stands below `##` lines that say `(example)` has `Example` set (words of
 `serves` apart): its value is not the cluster's.
-`ProfileOpenPoint.Switches` are the ways the `#` lines of an entry are switched on, and
-`SwitchOnProfile(data, fixes)` returns the file with them on and every other byte as it was, for
-`kurel profile tune` (go-kure/launcher#2300). It refuses where the file would then say more than the
-fixes write.
+A fix that asks for nothing of the cluster's, such as `default: true`, has `Exact` set.
+`ProfileOpenPoint.Switches` are the ways the `#` lines of an entry are switched on.
+
+`WriteProfileFixes(data, fixes)` returns the file with each fix written, the lines it wrote
+(`ProfileEdit`), and every other byte as it was, for `kurel profile tune` (go-kure/launcher#2300). A
+fix with a line has its `#` removed and its `YAML` written there; one without a line replaces the
+value of its key or adds a line. `ProfileFix.With(value)` is the fix writing another value, `Key` the
+name it is written under and `TakesValue` false for a line that only opens a block. It refuses where
+the file would then say more than the fixes write, and gives `ErrProfileByHand` where the place cannot
+be written safely. It does not ask whether a build takes the result. `UndoProfileFixes` takes fixes
+out again. `CheckProfileLineEnds` refuses a file with a line end other than LF or CRLF.
 
 A trait handler that cannot work without a class implements `TraitRequiredClass`:
 `RequiredClass(properties)` names the class property it needs from these properties, or `""`. The

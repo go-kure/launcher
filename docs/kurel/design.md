@@ -1713,9 +1713,10 @@ accepts: a field with an absence that changes no build, or one only a person can
 Where the file holds a `#` suggestion for an entry, the entry names its line.
 
 `kurel profile tune <file>` goes through the open points, and what else has a `#` suggestion, with a
-person and switches those lines on, one answer at a time. It keeps no rules of its own, changes
-nothing but the `#` it removes, and writes only after a yes at the end. A value the file marks
-`(example)` it does not offer to take, the words of `serves` apart: a person writes their own.
+person, one answer at a time: it switches a `#` line on, or writes the value the person types, on
+that line or on a line it adds. It keeps no rules of its own, changes only the lines it was asked
+about, and writes only after a yes at the end. A value the file marks `(example)` it does not offer to
+take, the words of `serves` apart: a person types their own.
 
 | It reads | It writes |
 |---|---|
@@ -2812,7 +2813,7 @@ switched off (§6.4).
 | `kurel explain <kind>` | Nothing, or `--package <dir>` | The schema of a kind, or of a package's `Schema` |
 | `kurel profile check <file>` | A platform file (§5.5) | What it leaves open, to stdout; `-o yaml` gives each entry, with its line and the places that can take it where there are any. Exit 0 with no open point, 2 with open points, 1 for a file that is refused. |
 | `kurel profile discover` | A cluster, read-only (§5.5) | A draft platform file to stdout |
-| `kurel profile tune <file>` | A platform file (§5.5), and answers on a terminal | The same file with the accepted `#` lines switched on, after a yes. Exit 0 when written or with no open point, 2 when nothing is written and open points are left, 1 for a file that is refused or no terminal. |
+| `kurel profile tune <file>` | A platform file (§5.5), and answers on a terminal | The same file with the accepted `#` lines switched on and the typed values written, after a yes. Exit 0 when written or with no open point, 2 when nothing is written and open points are left, 1 for a file that is refused or no terminal. |
 | `kurel init <dir> --name <package name>` | Nothing | The smallest package of §3.2 (one `image` input and one `webservice` component), a `values.yaml` with that image, and one example with an empty profile. Nothing else. The directory is made where there is none, and holds nothing but hidden entries; no file is written over. |
 
 Every command that reads a package takes either form, a directory or a packed file.
