@@ -140,7 +140,7 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
 - `certificateHostnames` are the host names the controller of an IngressClass holds a certificate
   for, and launcher believes the list. An `expose` whose routed hosts they all cover, server
   aliases included, and that writes no `certificateSecret`, gets a TLS entry without `secretName`
-  and asks no ClusterIssuer
+  and asks no ClusterIssuer; a `secretName` or a cert-manager annotation on it is refused
   ([the trait](https://github.com/go-kure/launcher/blob/main/pkg/oam/builtin/traits/README.md#the-expose-trait)).
   A wildcard covers one label, unlike in `hostnames`, and `"*"` is refused. The list bounds no
   host: `hostnames` does.
