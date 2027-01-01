@@ -462,11 +462,12 @@ on both, and so does `hostnames` with `path`.
     the application takes a path of it through the same class. The Ingress has the path `/(.*)`
     and `rewrite-target` with the new address, so the status is 302, the path and query are kept,
     and `%2F` in the address arrives as `/`. The address is `https://` with a managed certificate
-    and `httpsRedirect`, else it keeps the request's scheme. ingress-nginx then reads every path
+    or `certificateSecret`, and `httpsRedirect`, else it keeps the request's scheme. ingress-nginx then reads every path
     of the host name as a pattern, those of other applications too, and the build report says so.
   - A path redirect takes one host name, written in full. The annotation is
     `permanent-redirect`: status 301, and the query string is **dropped**. The address is
-    `https://` with a managed certificate, else `http://`, also behind a proxy that ends TLS.
+    `https://` with a managed certificate or `certificateSecret`, else `http://`, also behind a
+    proxy that ends TLS.
   - An Ingress path must name a Service, whether or not it exists: the trait names the
     component's (its own name where it has none, `redirect-backend` where that can be no
     Service's) and the port launcher routes to on it, else 80.

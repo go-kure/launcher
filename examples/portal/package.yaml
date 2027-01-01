@@ -46,7 +46,7 @@ spec:
             class: "${ inputs.exposure }"
             hostnames:
               - "${ locals.host }"
-            # Unset, the property is left out and the cluster sees to the certificate.
+            # Unset, the value is null, which counts as not written: the cluster sees to the certificate.
             certificateSecret: "${ inputs.certificateSecret }"
 
   examples:

@@ -111,6 +111,23 @@ func TestExposeRule_OwnCertificateNull(t *testing.T) {
 	}
 }
 
+// A null secretName, as an unset package input leaves, is none beside an own
+// certificate: the Ingress builds, and a Gateway refuses certificateSecret.
+func TestExposeRule_OwnCertificateNullSecretName(t *testing.T) {
+	trait := ownCertificate(map[string]any{"secretName": nil})
+	ing, _, err := ownCertificateIngress(t, trait, exposeClasses())
+	if err != nil {
+		t.Fatalf("Transform: %v", err)
+	}
+	if got := ing.Spec.TLS; len(got) != 1 || got[0].SecretName != "my-cert" {
+		t.Errorf("TLS = %+v, want my-cert", got)
+	}
+	gateway := []oam.ClusterClass{{Name: "gw", Namespace: "infra", Type: "gateway.networking.k8s.io/v1/Gateway", Default: true, Serves: []string{"public"}, TLS: "gateway"}}
+	if _, _, err := ownCertificateIngress(t, trait, gateway); err == nil || !strings.Contains(err.Error(), "certificateSecret is not used on the Gateway") {
+		t.Errorf("Gateway: %v, want certificateSecret refused", err)
+	}
+}
+
 // The class's hostnames hold the hosts of an own certificate, the issuer's zones
 // do not, and a class with neither is reported as unchecked.
 func TestExposeRule_OwnCertificateHosts(t *testing.T) {

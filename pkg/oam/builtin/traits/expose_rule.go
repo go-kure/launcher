@@ -281,7 +281,9 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 			lctx.Warnf("the class %q states no hostnames, so host names are not checked", class.Name)
 		}
 		reportNoHostName(class, hosts, lctx.Warnf)
-		if _, written := trait.Properties["secretName"]; written {
+		// Beside certificateSecret only a null secretName is left (ownSecret), and
+		// a null writes none.
+		if _, written := trait.Properties["secretName"]; written && own == "" {
 			return refuseExpose(component, "secretName", fmt.Sprintf(
 				"secretName is not used on the Gateway %q: the Gateway holds its certificates", class.Name))
 		}
@@ -377,7 +379,7 @@ func exposeIngress(props map[string]any, path, target, own string, trait *oam.Tr
 	// Present but wrong-typed or empty is an error, not a fallback to
 	// <component>-tls, which would collide.
 	var secretName string
-	if raw, present := trait.Properties["secretName"]; present {
+	if raw, present := trait.Properties["secretName"]; present && own == "" {
 		s, ok := raw.(string)
 		if !ok || s == "" {
 			return refuse("secretName", "secretName must be a non-empty string")
@@ -417,7 +419,7 @@ func exposeIngress(props map[string]any, path, target, own string, trait *oam.Tr
 	switch {
 	case own != "":
 		if len(routed) == 0 {
-			return refuse("certificateSecret", "certificateSecret needs a host: name one in `hostnames` or in a rule")
+			return refuse("certificateSecret", "certificateSecret needs a host: name one in `hostnames`, or, where `rules` is written, in a rule's `host`")
 		}
 		for _, k := range slices.Sorted(maps.Keys(authored)) {
 			if isCertManagerAnnotation(k) && !oam.IsNullValue(authored[k]) {

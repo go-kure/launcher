@@ -250,7 +250,7 @@ spec:
             class: "${ inputs.exposure }"
             hostnames:
               - "${ locals.host }"
-            # Unset, the property is left out and the cluster sees to the certificate.
+            # Unset, the value is null, which counts as not written: the cluster sees to the certificate.
             certificateSecret: "${ inputs.certificateSecret }"
 
   examples:
@@ -309,8 +309,10 @@ kurel build examples/portal --profile examples/cluster-profiles/getting-started.
   --values examples/portal/examples/own-certificate.yaml
 ```
 
-The `Ingress` keeps its name, `portal-web`, so on an application that already runs `kubectl apply`
-changes it in place. The request to the issuer goes, and the line that names the Secret becomes yours:
+The `Ingress` keeps its name, `portal-web`, so `kubectl apply` moves a running application from the
+issuer's certificate to yours in place. If an `Ingress` named `portal-web-ingress` is left from an
+earlier copy of this example, delete it first: both would claim the host name. The request to the
+issuer goes, and the line that names the Secret becomes yours:
 
 ```yaml {shows="part"}
     secretName: portal-certificate
