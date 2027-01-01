@@ -54,15 +54,20 @@ func fetchErrorServer(t *testing.T, serve func(w http.ResponseWriter, r *http.Re
 }
 
 // archiveWithEntry is a gzipped tar of one empty file called name.
-func archiveWithEntry(name string) []byte {
+func archiveWithEntry(t *testing.T, name string) []byte {
+	t.Helper()
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	// A write to a buffer does not fail; a broken archive would fail the case
-	// that reads it on its text.
-	_ = tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Typeflag: tar.TypeReg})
-	_ = tw.Close()
-	_ = gz.Close()
+	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Typeflag: tar.TypeReg}); err != nil {
+		t.Fatalf("archive header: %v", err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatalf("archive: %v", err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatalf("archive: %v", err)
+	}
 	return buf.Bytes()
 }
 
@@ -88,10 +93,17 @@ func wantNoServerChoice(t *testing.T, err error, want string, absent ...string) 
 }
 
 func TestHelmTemplate_FetchFailureNamesNothingTheServerChose(t *testing.T) {
+	const fetchFailed = "chart fetch failed: "
+	const unreadable = "the downloaded chart archive cannot be read as a chart"
+	badEntry := archiveWithEntry(t, fetchErrorMarker+"/.")
 	for name, tc := range map[string]struct {
 		serve  func(w http.ResponseWriter, r *http.Request, port string)
 		want   string
 		absent []string
+		// loader, when set, is what kure's own render, with no launcher around
+		// it, must say: without it a case could pass and never reach Helm's
+		// loader. Launcher must then keep no cause of that error.
+		loader []string
 	}{
 		"an archive on another host answers 404": {
 			serve: func(w http.ResponseWriter, r *http.Request, port string) {
@@ -138,18 +150,41 @@ func TestHelmTemplate_FetchFailureNamesNothingTheServerChose(t *testing.T) {
 		"an archive holds an entry the loader refuses by name": {
 			serve: func(w http.ResponseWriter, r *http.Request, port string) {
 				if r.URL.Path == "/testchart-0.1.0.tgz" {
-					_, _ = w.Write(archiveWithEntry(fetchErrorMarker + "/."))
+					_, _ = w.Write(badEntry)
 					return
 				}
 				fmt.Fprint(w, indexNaming("http://localhost:"+port+"/testchart-0.1.0.tgz"))
 			},
-			want:   chartErrPrefix + "the downloaded chart archive cannot be read as a chart",
+			want:   chartErrPrefix + unreadable,
 			absent: []string{"localhost", "testchart-0.1.0", "illegally"},
+			loader: []string{"illegally", fetchErrorMarker},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := htTransform(fetchErrorServer(t, tc.serve), &oam.NoopPolicy{})
+			srvURL := fetchErrorServer(t, tc.serve)
+			if tc.loader != nil {
+				_, rawErr := helm.RenderChart(srvURL+"/testchart", "0.1.0", nil)
+				if rawErr == nil || !strings.HasPrefix(rawErr.Error(), "load chart archive: ") {
+					t.Fatalf("kure's own render fails with %v, want a loader error", rawErr)
+				}
+				for _, s := range tc.loader {
+					if !strings.Contains(rawErr.Error(), s) {
+						t.Fatalf("kure's own render fails with %v, want it to say %q", rawErr, s)
+					}
+				}
+			}
+			_, err := htTransform(srvURL, &oam.NoopPolicy{})
 			wantNoServerChoice(t, err, tc.want, tc.absent...)
+			if tc.loader == nil {
+				return
+			}
+			last := err
+			for next := errors.Unwrap(last); next != nil; next = errors.Unwrap(last) {
+				last = next
+			}
+			if want := fetchFailed + unreadable; last.Error() != want {
+				t.Errorf("the chain ends in %q, want %q and no cause behind it", last, want)
+			}
 		})
 	}
 }

@@ -216,7 +216,8 @@ func undeclaredFieldsError(gvk schema.GroupVersionKind, paths []string) error {
 // documents behind it are not. The parser ends at malformed JSON it cannot read
 // past (go-kure/kure#1012); what follows is not read.
 func decodeManifestDocuments(raw []byte) ([]client.Object, error) {
-	return decodeDocuments(raw, func(err error) error { return err })
+	same := func(err error) error { return err }
+	return decodeDocuments(raw, same, same)
 }
 
 // undecodedDocument is the failure to read a document that the parser took, as a
@@ -229,8 +230,9 @@ func (e *undecodedDocument) Error() string { return e.cause.Error() }
 func (e *undecodedDocument) Unwrap() error { return e.cause }
 
 // decodeDocuments is decodeManifestDocuments with refused applied to the refusal
-// of a document that parses and decodes.
-func decodeDocuments(raw []byte, refused func(error) error) ([]client.Object, error) {
+// of a document that parses and decodes, and undecoded to the failure of one
+// that does not.
+func decodeDocuments(raw []byte, refused, undecoded func(error) error) ([]client.Object, error) {
 	docs, splitErr := splitManifestDocuments(raw)
 	decoded := make([][]client.Object, len(docs))
 	var err error
@@ -241,16 +243,16 @@ func decodeDocuments(raw []byte, refused func(error) error) ([]client.Object, er
 		err = splitErr
 	}
 	if err != nil {
-		return nil, manifestDecodeError(raw, docs, splitErr, err)
+		return nil, undecoded(manifestDecodeError(raw, docs, splitErr, err))
 	}
 
 	var out []client.Object
 	for i, doc := range docs {
 		objs, err := keepDocumentFields(doc, decoded[i])
-		var undecoded *undecodedDocument
+		var unread *undecodedDocument
 		switch {
-		case errors.As(err, &undecoded):
-			return nil, err
+		case errors.As(err, &unread):
+			return nil, undecoded(err)
 		case err != nil:
 			return nil, refused(err)
 		}

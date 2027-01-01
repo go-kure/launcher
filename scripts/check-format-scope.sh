@@ -202,6 +202,7 @@ LEFT_OUT_PATHS=(
   pkg/oam/generated_object_collision.go
   pkg/oam/outputs.go
   pkg/oam/rendered_object_refusal.go
+  pkg/oam/rendered_decode_failure.go
   # The release a chart is rendered for (go-kure/launcher#2318): its one refusal is of a
   # TransformContext.TargetPatch below zero, a Go caller's value.
   pkg/oam/kubernetes_version.go
