@@ -1,6 +1,106 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.33] - 2027-01-01
+
+### Added
+
+- A draft that is finished by removing "#"
+- Print kurel refusals in short lines
+- Say what the reader can do in five refusals
+- Print what a platform file leaves open
+- Group the open points by what they belong to
+- Report every mistake of a build in one run
+- Add kurel profile tune for the "#" lines of a platform file
+- Name the containers the operator generates for a monitoring object
+- Let profile tune take the user's value for an open point
+- Give the refusal of a rendered object its own type
+
+### Build
+
+- Update dependency hugo to v0.174.0
+
+### Document Format
+
+- Add the storage alias local for packages and Cluster Profiles
+- A Trait document's metadata labels every object of an app.yaml or package component
+- A refused second metadata value names the trait on a chart component too
+- Object-wide traits of a Trait document reach every object of an app.yaml or package component
+- A trait lowered from an object-wide one is not shared a second time
+- App.yaml and package documents can name their own TLS Secret on expose
+- App.yaml and package documents may leave a null secretName beside certificateSecret
+- Cluster.yaml classes take `driver`, and a volsync backup takes the snapshot class of its volume's driver
+- Move to kure v0.2.0-rc.8
+- Render a chart for the release the platform file states
+
+### Documentation
+
+- Move the example files to one layout
+- Say which package builds on which cluster profile
+- List the easiest package first
+- Correct what review found in the example pages and tests
+- One website page per example package
+- Say where the commands run, and name the platform file once
+- Correct two page statements and close test holes
+- Add portal, mailer and report example packages
+- Make the overview a package by profile matrix
+- Correct page statements from review and close two test holes
+- Narrow three statements and close the not-run block check
+- Say less about CronJob behaviour and link Kubernetes
+- Cut the portal statements that do not hold in every case
+- List the alias local among the storage words of a class input
+- List pkg/internal/classrepair in the map of the architecture
+- Add database, stateful and full-stack packages
+- Order the overview like the menu and tidy two texts
+- Narrow the restore guarantee and name delete rights
+- Describe kurel profile tune
+- Describe kurel profile tune
+- List kure v0.2.0-rc.8's seven new constructors in the kind inventory
+- Correct what the release and the pinned kure make of earlier sentences
+
+### Fixed
+
+- What the draft suggests stays true and on its line
+- A shorter draft, with metrics and a Gateway's preferred
+- Say that a class's hostnames limit the hosts a build takes
+- Count deep hosts for a Gateway's preferred wildcard
+- Name the component of a refused property that has two causes
+- State the unhandled refusal kinds and print through printf
+- Offer only repairs that can be followed and keep what wrappers add
+- Name the zone a refused host needs too
+- Keep four repair lines from naming what cannot be done
+- Keep the zone repair of a plain host as it was
+- Say that a class added for a repair has to be the default
+- Say only what a build does, and leave no point behind
+- Name only what a build confirms, and settle what the review found
+- Offer a "#" line only where switching it on settles the entry
+- Set aside only the refused fact's line, and test the block guard
+- Say only what a build shows, and tell two classes of one name apart
+- Name the mistakes a run stopped at, or say more may show up
+- Drop the extra build that decided the last line
+- Correct what the list of a build can get wrong
+- Leave the checks of the built objects as they are
+- Say that more may show up where a follow-on was dropped
+- Say that more may show up where more than the value went unchecked
+- End on a self-merge, and keep the advice and line a file hides
+- Count no change that tune took back
+- Take no example value for the cluster's in profile tune
+- Hold profile tune to what it says about the file
+- Read the claim as built, and judge only a snapshot that is taken
+- Keep a restore's StorageClass where the backup's copy has none
+- Keep a restore's pair where the chosen snapshot class does not fit
+- Close four ways profile tune could write a wrong file
+- Keep accepted answers at q, and close review findings in profile tune
+- Take a typed value only where it settles what it was asked for
+- Bind the release on a trait's chart; a decode failure is no refusal
+- A full strict record stays the refusal of a rendered object
+
+### Testing
+
+- Hold each refusal reason to the build's own message
+- Suggest a taken and a free word on one line, refs go-kure/launcher#2299
+- Hold that open points print nothing on stderr
+
 ## [0.2.0-beta.32] - 2026-12-31
 
 ### Document Format
