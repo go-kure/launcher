@@ -572,7 +572,13 @@ func keepUndeclaredFields(doc []byte, objs []client.Object, itemKind *schema.Gro
 	}
 	readAs, paths, err := undeclaredFieldsAs(doc, itemKind)
 	if err != nil {
-		return nil, &undecodedDocument{errors.Wrap(scrubDecodeError(err), renderedObjectRef(obj))}
+		failed := errors.Wrap(scrubDecodeError(err), renderedObjectRef(obj))
+		// A full record of strict errors is launcher's own refusal of a document
+		// that does decode.
+		if stderrors.Is(err, errStrictRecordFull) {
+			return nil, failed
+		}
+		return nil, &undecodedDocument{failed}
 	}
 	if err := refuseAnotherReading(obj, readAs); err != nil {
 		return nil, err
