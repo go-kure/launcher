@@ -35,10 +35,10 @@ var ErrNonFinite = errors.New("model: result is not a finite number")
 // built (for a trait, the component that carries it) and of its application. Selector is
 // the labels a selector for the pods of that component matches on, read as `self.selector`
 // (oam.Component.SelectorLabels); nil reads as the two labels of Name and Application
-// under the default domain. Namespace is `self.namespace`, the namespace the
-// build writes its objects into (oam.LoweringContext.Namespace); where it is
-// empty, reading `self.namespace` fails in a model or a trait, and gives the
-// empty string in a package.
+// under the default domain. Namespace is `self.namespace`, the application's
+// namespace in the build (oam.LoweringContext.Namespace). Where it is empty, a
+// package reads the empty string, and in a model or a trait reading it is an
+// error: an expression whose result depends on it fails.
 type Self struct {
 	Name        string
 	Application string
