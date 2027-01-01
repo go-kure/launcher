@@ -24,7 +24,7 @@ func newProfileCommand() *cobra.Command {
 		Use:   "profile",
 		Short: "Work with platform files",
 	}
-	cmd.AddCommand(newProfileCheckCommand(), newProfileDiscoverCommand())
+	cmd.AddCommand(newProfileCheckCommand(), newProfileDiscoverCommand(), newProfileTuneCommand())
 	return cmd
 }
 

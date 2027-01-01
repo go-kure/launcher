@@ -208,6 +208,9 @@ LEFT_OUT_PATHS=(
   # What a ClusterProfile leaves open, for `kurel profile check` (go-kure/launcher#2299): it reads a file
   # that ParseClusterProfile took, and refuses nothing.
   pkg/oam/profile_open.go
+  # Writes those "#" lines on in the text of a platform file, for `kurel profile tune`
+  # (go-kure/launcher#2300): it decides nothing a build reads.
+  pkg/oam/profile_edit.go
   # A caller's context that stops a transform (go-kure/launcher#1559): what it returns says the
   # caller stopped, never that the document is wrong.
   pkg/oam/cancel.go

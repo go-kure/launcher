@@ -1,0 +1,408 @@
+package kurel
+
+import (
+	"bytes"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
+)
+
+// tunedProfile has two open points, each with a "#" line: its class serves no
+// word (line 14) and has no trafficFrom (line 16).
+const tunedProfile = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata: {name: checked}
+spec:
+  # Written by hand.
+  apis: [networking.k8s.io/v1/NetworkPolicy]
+  metrics: {trafficFrom: [{namespace: monitoring}]}
+  facts: {clusterName: c1, region: r1, baseDomain: example.com, provider: p1}
+  classes:
+    - {name: disk, type: storage.k8s.io/v1/StorageClass, default: true, serves: [fast, bulk, shared]}
+    - name: web
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      #serves: [public, internal]
+      hostnames: ['*.apps.example.com']
+      #trafficFrom: [{namespace: traefik}]
+    - {name: ca, type: cert-manager.io/v1/ClusterIssuer, default: true, serves: [public, internal]}
+    - {name: vault, type: external-secrets.io/v1/ClusterSecretStore, default: true}
+    - {name: snap, type: snapshot.storage.k8s.io/v1/VolumeSnapshotClass, default: true}
+`
+
+// switched is text with the "#" of each line that starts, after its indent, with
+// one of starts removed.
+func switched(text string, starts ...string) string {
+	for _, start := range starts {
+		text = strings.Replace(text, "#"+start, start, 1)
+	}
+	return text
+}
+
+// typed gives the session one line for each read, and runs before ahead of the
+// line of that number.
+type typed struct {
+	lines  []string
+	before map[int]func()
+	read   int
+}
+
+func (r *typed) Read(p []byte) (int, error) {
+	if r.read == len(r.lines) {
+		return 0, io.EOF
+	}
+	if do := r.before[r.read]; do != nil {
+		do()
+	}
+	n := copy(p, r.lines[r.read]+"\n")
+	r.read++
+	return n, nil
+}
+
+// tune runs a session on text with the answers typed, and returns what it
+// printed, its exit status, what the file holds then, and its error.
+func tune(t *testing.T, text string, answers ...string) (string, int, string, error) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "platform.yaml")
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err := runProfileTune(&typed{lines: answers}, &out, path)
+	after, readErr := os.ReadFile(path)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	entries, readErr := os.ReadDir(filepath.Dir(path))
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if len(entries) != 1 {
+		t.Errorf("the directory holds %d files, want the platform file alone", len(entries))
+	}
+	printed := strings.ReplaceAll(out.String(), path, "platform.yaml")
+	var status exitStatus
+	switch {
+	case err == nil:
+		return printed, 0, string(after), nil
+	case errors.As(err, &status):
+		return printed, int(status), string(after), nil
+	default:
+		return printed, 1, string(after), err
+	}
+}
+
+func TestProfileTune(t *testing.T) {
+	both := switched(tunedProfile, "serves", "trafficFrom")
+	tests := []struct {
+		name    string
+		answers []string
+		want    string
+		status  int
+		says    []string
+		never   []string
+	}{
+		{name: "accept all", answers: []string{"y", "y", "y"}, want: both, says: []string{"platform.yaml written."}},
+		{
+			name: "an answer that is none is asked again", answers: []string{"x", "", "yes", "y", "y", "maybe", "7", "y"},
+			want: both,
+		},
+		{
+			name: "skip all", answers: []string{"s", "s"}, want: tunedProfile, status: 2,
+			says: []string{"Skipped\n", "Nothing written."}, never: []string{"Write platform.yaml?", "Changes"},
+		},
+		{name: "no at the end", answers: []string{"y", "y", "n"}, want: tunedProfile, status: 2, says: []string{"Nothing written."}},
+		{name: "end of input at a point", answers: []string{"y"}, want: tunedProfile, status: 2, says: []string{"Nothing written."}},
+		{name: "end of input at the last question", answers: []string{"y", "y"}, want: tunedProfile, status: 2},
+		{name: "quit", answers: []string{"q"}, want: tunedProfile, status: 2, says: []string{"Nothing written."}},
+		{
+			name: "take a change back", answers: []string{"y", "y", "1", "s", "y"},
+			want: switched(tunedProfile, "trafficFrom"), says: []string{"Skipped\n  1  IngressClass web: serves no word"},
+		},
+		{name: "take up a skipped one", answers: []string{"s", "y", "1", "y", "y"}, want: both},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, status, after, err := tune(t, tunedProfile, tt.answers...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if status != tt.status {
+				t.Errorf("exit status %d, want %d:\n%s", status, tt.status, got)
+			}
+			if after != tt.want {
+				t.Errorf("the file is:\n%s\nwant:\n%s", after, tt.want)
+			}
+			for _, part := range tt.says {
+				if !strings.Contains(got, part) {
+					t.Errorf("missing %q in:\n%s", part, got)
+				}
+			}
+			for _, part := range tt.never {
+				if strings.Contains(got, part) {
+					t.Errorf("unwanted %q in:\n%s", part, got)
+				}
+			}
+		})
+	}
+}
+
+// The whole of one session, as the user reads it.
+func TestProfileTuneSession(t *testing.T) {
+	got, _, _, err := tune(t, tunedProfile, "y", "s", "n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `platform.yaml: 2 open points
+
+1 of 2 · line 11, IngressClass web
+  serves no word: a route that asks for "public" or "internal" cannot use it.
+  Remove the "#" on line 14 and keep the words that are true.
+
+  - #serves: [public, internal]
+  + serves: [public, internal]
+[y] accept  [s] skip  [q] quit >
+2 of 2 · line 11, IngressClass web
+  no trafficFrom: kurel writes no NetworkPolicy rule that lets the router in to a route through this class, so allow it yourself where a NetworkPolicy closes the pods.
+  Remove the "#" on line 16 if it is right.
+
+  - #trafficFrom: [{namespace: traefik}]
+  + trafficFrom: [{namespace: traefik}]
+[y] accept  [s] skip  [q] quit >
+Changes
+  1  - #serves: [public, internal]
+     + serves: [public, internal]
+
+Skipped
+  2  IngressClass web: no trafficFrom
+
+Write platform.yaml? [y] yes  [n] no  [1-2] change that one > Nothing written.
+`
+	// A terminal shows the typed answer and its line end after a prompt; here
+	// the next text follows the prompt's space.
+	if expected := strings.ReplaceAll(want, "quit >\n", "quit > \n"); got != expected {
+		t.Errorf("printed:\n%q\nwant:\n%q", got, expected)
+	}
+}
+
+// Line ends and a missing last one stay.
+func TestProfileTuneKeepsEveryByte(t *testing.T) {
+	text := strings.TrimSuffix(strings.ReplaceAll(tunedProfile, "\n", "\r\n"), "\r\n")
+	_, _, after, err := tune(t, text, "y", "y", "y")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := switched(text, "serves", "trafficFrom"); after != want {
+		t.Errorf("the file is %q, want %q", after, want)
+	}
+}
+
+// A point with no "#" line is shown with what to write, and takes no "y".
+func TestProfileTuneWithoutALine(t *testing.T) {
+	text := without(t, ", "+hosts, "")
+	got, status, after, err := tune(t, text, "y", "s")
+	if err != nil || status != 2 || after != text {
+		t.Errorf("status %d, error %v, file changed: %t", status, err, after != text)
+	}
+	if !strings.Contains(got, "hostnames: ['*.apps.example.com']\n[s] skip  [q] quit > [s] skip  [q] quit > ") {
+		t.Errorf("printed:\n%s", got)
+	}
+}
+
+func TestProfileTuneNothingOpen(t *testing.T) {
+	got, status, _, err := tune(t, checkedProfile)
+	if err != nil || status != 0 || got != "platform.yaml: no open points\n" {
+		t.Errorf("status %d, error %v, printed %q", status, err, got)
+	}
+}
+
+// Of two "#" lines that exclude each other one is picked, by what is true of the
+// cluster or by the class.
+func TestProfileTuneChoice(t *testing.T) {
+	text := without(t,
+		apisLine, "  #apis: [networking.k8s.io/v1/NetworkPolicy]\n  #networkPolicies: unenforced\n",
+		vaultLine, "    - name: a\n      type: external-secrets.io/v1/ClusterSecretStore\n      #default: true\n"+
+			"    - name: b\n      type: external-secrets.io/v1/ClusterSecretStore\n      #default: true\n")
+	got, status, after, err := tune(t, text, "3", "2", "y", "1", "y", "y")
+	if err != nil || status != 0 {
+		t.Fatalf("status %d, error %v:\n%s", status, err, got)
+	}
+	for _, part := range []string{
+		"(ClusterSecretStore a)", "(ClusterSecretStore b)",
+		"(if the cluster enforces NetworkPolicies)", "(if the cluster does not enforce NetworkPolicies)",
+	} {
+		if !strings.Contains(got, part) {
+			t.Errorf("missing %q in:\n%s", part, got)
+		}
+	}
+	profile, err := oam.ParseClusterProfile([]byte(after))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var defaults []string
+	for _, c := range profile.Spec.Classes {
+		if c.Type == "external-secrets.io/v1/ClusterSecretStore" && c.Default {
+			defaults = append(defaults, c.Name)
+		}
+	}
+	if len(defaults) != 1 {
+		t.Errorf("default stores %v, want one:\n%s", defaults, after)
+	}
+}
+
+// A suggested block of facts is opened with the first fact taken, and the fact
+// that opened it cannot be taken back while another stands in the block.
+func TestProfileTuneFacts(t *testing.T) {
+	text := without(t, "  facts: {clusterName: c1, region: r1, baseDomain: example.com, provider: p1}\n",
+		"  #facts:\n    #clusterName: c1\n    #region: r1\n")
+	got, status, after, err := tune(t, text, "y", "y", "1", "y")
+	if err != nil || status != 0 {
+		t.Fatalf("status %d, error %v:\n%s", status, err, got)
+	}
+	if want := switched(text, "facts", "clusterName", "region"); after != want {
+		t.Errorf("the file is:\n%s\nwant:\n%s", after, want)
+	}
+	for _, part := range []string{"not in this file, facts", "not taken back: change 2 needs 1, so take 2 back first."} {
+		if !strings.Contains(got, part) {
+			t.Errorf("missing %q in:\n%s", part, got)
+		}
+	}
+}
+
+// A link is followed, and the file keeps its permissions.
+func TestProfileTuneThroughALink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "real.yaml")
+	link := filepath.Join(dir, "platform.yaml")
+	if err := os.WriteFile(target, []byte(tunedProfile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(target, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := runProfileTune(&typed{lines: []string{"y", "y", "y"}}, &out, link); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(link)
+	if err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("platform.yaml is no link any more: %v, %v", info.Mode(), err)
+	}
+	info, err = os.Stat(target)
+	if err != nil || info.Mode().Perm() != 0o640 {
+		t.Errorf("permissions %v, error %v", info.Mode().Perm(), err)
+	}
+	data, err := os.ReadFile(target)
+	if err != nil || string(data) != switched(tunedProfile, "serves", "trafficFrom") {
+		t.Errorf("error %v, the file is:\n%s", err, data)
+	}
+}
+
+// A file that somebody else changed meanwhile is left as they made it.
+func TestProfileTuneFileChangedMeanwhile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "platform.yaml")
+	if err := os.WriteFile(path, []byte(tunedProfile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	theirs := tunedProfile + "# theirs\n"
+	answers := &typed{lines: []string{"y", "y", "y"}, before: map[int]func(){2: func() {
+		if err := os.WriteFile(path, []byte(theirs), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}}}
+	var out bytes.Buffer
+	err := runProfileTune(answers, &out, path)
+	if err == nil || !strings.Contains(err.Error(), "changed since it was read") {
+		t.Errorf("error %v", err)
+	}
+	if data, readErr := os.ReadFile(path); readErr != nil || string(data) != theirs {
+		t.Errorf("error %v, the file is:\n%s", readErr, data)
+	}
+}
+
+func TestProfileTuneRefuses(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"open.yaml":    tunedProfile,
+		"refused.yaml": without(t, "serves: [fast, bulk, shared]", "serves: [fast, quick]"),
+	})
+	path := filepath.Join(dir, "open.yaml")
+
+	// Without a terminal it asks nothing and names the command that does not ask.
+	cmd := NewKurelCommand()
+	var stdout, stderr bytes.Buffer
+	cmd.SetIn(strings.NewReader("y\ny\ny\n"))
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	cmd.SetArgs([]string{"profile", "tune", path})
+	err := cmd.Execute()
+	if err == nil || !strings.Contains(err.Error(), "kurel profile check "+path) {
+		t.Errorf("error %v", err)
+	}
+	if data, readErr := os.ReadFile(path); readErr != nil || string(data) != tunedProfile {
+		t.Errorf("the file changed: %v", readErr)
+	}
+
+	var out bytes.Buffer
+	err = runProfileTune(strings.NewReader(""), &out, filepath.Join(dir, "refused.yaml"))
+	if err == nil || !strings.Contains(err.Error(), "(line 9)") || out.Len() > 0 {
+		t.Errorf("error %v, printed %q", err, out.String())
+	}
+}
+
+// yes accepts every question of a session, and takes the first of a choice.
+type yes struct{ out *bytes.Buffer }
+
+func (r yes) Read(p []byte) (int, error) {
+	answer := "y\n"
+	if strings.HasSuffix(r.out.String(), "pick  [s] skip  [q] quit > ") {
+		answer = "1\n"
+	}
+	// A question with no "#" line takes a skip alone.
+	if strings.HasSuffix(r.out.String(), "\n[s] skip  [q] quit > ") {
+		answer = "s\n"
+	}
+	return copy(p, answer), nil
+}
+
+// Every "#" line a session offers for the draft of a full cluster switches on to
+// a file a build takes.
+func TestProfileTuneDiscoveredDraft(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "discover", "testdata", "full-cluster.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "platform.yaml")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := runProfileTune(yes{&out}, &out, path); err != nil {
+		t.Fatalf("%v:\n%s", err, out.String())
+	}
+	for _, part := range []string{"refused:", "not done:"} {
+		if strings.Contains(out.String(), part) {
+			t.Errorf("unwanted %q in:\n%s", part, out.String())
+		}
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	points, err := oam.OpenProfilePoints(after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range tuneQuestions(points) {
+		if len(q.choices) > 0 && !q.point.NotOffered {
+			t.Errorf("%s: %s still has a \"#\" line to take", q.point.Subject, q.point.Missing)
+		}
+	}
+}
