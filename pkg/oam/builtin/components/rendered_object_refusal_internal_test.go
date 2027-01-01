@@ -3,6 +3,7 @@ package components
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack/helm"
@@ -66,7 +67,7 @@ func TestHelmTemplateConfig_RenderedObjectRefusal(t *testing.T) {
 		decode
 	)
 	const outOfRange = `{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"cm"},"extra":1e400}`
-	// The parser refuses these two itself, so no object is read and refused.
+	// The parser refuses these two itself, before launcher's own checks.
 	const (
 		itemOfAnotherKind = `{"apiVersion":"v1","kind":"ConfigMapList","items":[{"apiVersion":"v1","kind":"Secret"}]}`
 		itemStatingNull   = `{"apiVersion":"v1","kind":"ConfigMapList","items":[{"apiVersion":"v1","kind":"Secret","kind":null}]}`
@@ -87,6 +88,8 @@ func TestHelmTemplateConfig_RenderedObjectRefusal(t *testing.T) {
 		render renderChartFunc
 		secret map[string]any
 		want   int
+		// says, when set, is the second render's failure in the report.
+		says string
 	}{
 		"hook on a list item":      {render: stubRender(refusedHookInList), want: refusal},
 		"undeclared field":         {render: stubRender(refusedUndeclared), want: refusal},
@@ -111,8 +114,8 @@ func TestHelmTemplateConfig_RenderedObjectRefusal(t *testing.T) {
 		"list item stating a null kind":   {render: stubRender(itemStatingNull), want: decode},
 		"list item with undeclared field": {render: stubRender(undeclaredListItem), want: refusal},
 
-		"template failure, then unparsable": {render: failsThenRenders(unparsable), secret: secret},
-		"template failure, then refused":    {render: failsThenRenders(refusedHookInList), secret: secret},
+		"template failure, then unparsable": {render: failsThenRenders(unparsable), secret: secret, says: "not valid YAML"},
+		"template failure, then refused":    {render: failsThenRenders(refusedHookInList), secret: secret, says: "carries a helm.sh/hook annotation"},
 
 		"template failure":         {render: failing(errors.New("render templates: boom"))},
 		"fetch failure":            {render: failing(errors.New("find chart myapp: not found"))},
@@ -133,6 +136,9 @@ func TestHelmTemplateConfig_RenderedObjectRefusal(t *testing.T) {
 			}
 			if got := isRenderedDecodeFailure(err); got != (tc.want == decode) {
 				t.Errorf("RenderedDecodeFailure = %v, want %v: %v", got, !got, err)
+			}
+			if !strings.Contains(err.Error(), tc.says) {
+				t.Errorf("error %q does not say %q", err, tc.says)
 			}
 			var policy *oam.PolicyRefusal
 			if want := name == "policy" || name == "withheld policy"; errors.As(err, &policy) != want {
@@ -189,7 +195,7 @@ func TestHelmTemplateConfig_RenderedObjectRefusal_RepeatedKeys(t *testing.T) {
 
 // A document or a list item the parser took and that cannot be read again is an
 // undecodedDocument, which decodeDocuments reports as undecoded. No rendered
-// output is known to reach either step, so each is given its input here.
+// output is known to reach either error branch, so each is given its input here.
 func TestUndecodedDocument_RereadFailures(t *testing.T) {
 	list := listDocument{apiVersion: "v1", kind: "List", generic: true, items: []json.RawMessage{json.RawMessage("{")}}
 	_, itemErr := keepListItemFields(list, nil)
