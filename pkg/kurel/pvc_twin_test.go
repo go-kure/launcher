@@ -80,8 +80,14 @@ func buildPVCDocsWithProfile(t *testing.T, appYAML, profileYAML string) ([]map[s
 	if err := buildInto(&out, &errOut, appPath, profilePath); err != nil {
 		return nil, errOut.String(), err
 	}
+	return decodeDocs(t, out.String()), errOut.String(), nil
+}
+
+// decodeDocs decodes the documents of a build's output.
+func decodeDocs(t *testing.T, output string) []map[string]any {
+	t.Helper()
 	var docs []map[string]any
-	for _, raw := range strings.Split(out.String(), "\n---\n") {
+	for _, raw := range strings.Split(output, "\n---\n") {
 		if strings.TrimSpace(raw) == "" {
 			continue
 		}
@@ -91,7 +97,7 @@ func buildPVCDocsWithProfile(t *testing.T, appYAML, profileYAML string) ([]map[s
 		}
 		docs = append(docs, obj)
 	}
-	return docs, errOut.String(), nil
+	return docs
 }
 
 // claimDoc returns the PersistentVolumeClaim named name among docs.

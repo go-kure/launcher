@@ -48,6 +48,14 @@ func volsyncMovers(t *testing.T, app, profile string) (source, destination map[s
 	if err != nil {
 		t.Fatalf("build: %v\n%s", err, warnings)
 	}
+	source, destination = moversOf(t, docs)
+	return source, destination, warnings
+}
+
+// moversOf is the two restic sections among a build's documents. A build without a
+// ReplicationSource fails the test.
+func moversOf(t *testing.T, docs []map[string]any) (source, destination map[string]any) {
+	t.Helper()
 	for _, d := range docs {
 		switch d["kind"] {
 		case "ReplicationSource":
@@ -59,7 +67,7 @@ func volsyncMovers(t *testing.T, app, profile string) (source, destination map[s
 	if source == nil {
 		t.Fatalf("no ReplicationSource among %d documents", len(docs))
 	}
-	return source, destination, warnings
+	return source, destination
 }
 
 func wantMoverClasses(t *testing.T, mover map[string]any, storage, snapshot string) {

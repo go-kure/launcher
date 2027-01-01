@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/shipped"
 )
 
 // transformVolsync builds app through the library, on a cluster of classes.
@@ -56,6 +57,40 @@ func TestClass_VolsyncRestoreReportAndRefusal(t *testing.T) {
 	wantMoverClasses(t, destination, "block", "block-snapshots")
 }
 
+// restorePairBuilds gives the ReplicationDestination of one build after another:
+// one transformer with the shipped types, and each profile text read once.
+// buildInto loads both anew for every build, which is most of its cost, and
+// writes the same bytes (go-kure/launcher#2161).
+func restorePairBuilds(t *testing.T) func(app, profile string) map[string]any {
+	t.Helper()
+	tr := NewBuiltinTransformer()
+	if _, err := shipped.Load(tr); err != nil {
+		t.Fatal(err)
+	}
+	profiles := map[string]*oam.ClusterProfile{}
+	return func(app, profile string) map[string]any {
+		t.Helper()
+		parsed, ok := profiles[profile]
+		if !ok {
+			p, err := oam.ParseClusterProfile([]byte(profile))
+			if err != nil {
+				t.Fatalf("profile: %v", err)
+			}
+			parsed, profiles[profile] = p, p
+		}
+		application, err := oam.ParseWithExtraTypes([]byte(app), nil, tr.LowerableTypes())
+		if err != nil {
+			t.Fatalf("application: %v", err)
+		}
+		res, err := Render(tr, RenderInput{Application: application, ApplicationSource: "app.yaml", Profile: parsed, ClusterID: "local"})
+		if err != nil {
+			t.Fatalf("build: %v", err)
+		}
+		_, destination := moversOf(t, decodeDocs(t, string(res.YAML)))
+		return destination
+	}
+}
+
 // A restore takes the chosen snapshot class only where its own volume is of
 // that class's driver. Over every input, its volume and snapshot class are of
 // one driver, or what the same platform file without `driver` gives.
@@ -88,6 +123,7 @@ func TestClass_VolsyncRestorePairOverAllInputs(t *testing.T) {
 	snapshot := written("volumeSnapshotClassName", "block-snapshots", "files-snapshots")
 
 	without := strings.NewReplacer(", driver: "+blockDriver, "", ", driver: "+filesDriver, "")
+	build := restorePairBuilds(t)
 	before := map[string]string{}
 	failures := 0
 	for _, filesDefault := range []bool{false, true} {
@@ -110,7 +146,7 @@ func TestClass_VolsyncRestorePairOverAllInputs(t *testing.T) {
 								props += ", copyMethod: " + method
 							}
 							app := sharedBackup(props)
-							_, destination, _ := volsyncMovers(t, app, profile)
+							destination := build(app, profile)
 							volume, _ := destination["storageClassName"].(string)
 							taken, _ := destination["volumeSnapshotClassName"].(string)
 							// An unwritten volume takes the default StorageClass.
@@ -124,7 +160,7 @@ func TestClass_VolsyncRestorePairOverAllInputs(t *testing.T) {
 							plain := without.Replace(profile)
 							want, ok := before[plain+app]
 							if !ok {
-								_, d, _ := volsyncMovers(t, app, plain)
+								d := build(app, plain)
 								want = fmt.Sprintf("(%v, %v)", d["storageClassName"], d["volumeSnapshotClassName"])
 								before[plain+app] = want
 							}
