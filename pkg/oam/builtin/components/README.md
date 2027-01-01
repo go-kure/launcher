@@ -1030,7 +1030,9 @@ from the shapes `decode_error.go` lists, and any other shape is left out whole. 
 quoted only where it is readable (ASCII letters, digits, `.`, `-` and `_`) and is `[a key that could
 not be read]` otherwise (go-kure/launcher#1878). The decoder's error
 types are not in the chain, so `errors.As` does not find them; the refusal class is
-(go-kure/launcher#1862). A type error that names a type a pinned decoder declares inside its own
+(go-kure/launcher#1862). For a rendered chart alone, the failure as a whole has the type for
+rendered output that does not decode, which the OAM package README describes. A type error that
+names a type a pinned decoder declares inside its own
 method (`rcfg` and `pc` of the VictoriaMetrics types, `alias` of the Garage operator's `BucketRef`)
 is not left out for that name: those names are a fixed list (`decoderLocalTypes`), and a test reads
 the `UnmarshalJSON` and `UnmarshalYAML` bodies of every package that declares a type the scheme
