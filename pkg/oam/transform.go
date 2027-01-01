@@ -249,8 +249,8 @@ type TransformContext struct {
 	// Internal only: nil on a caller-constructed ctx; TransformWithPolicy sets it.
 	nameClaims *NameAllocator
 	// builtNamespace is buildNamespace of this transform, decided before
-	// lowering so that a lowering rule reads the namespace the objects are
-	// written into (loweringContext, go-kure/launcher#2336). Internal only.
+	// lowering so that a lowering rule reads it (loweringContext,
+	// go-kure/launcher#2336). Internal only.
 	builtNamespace string
 	// imageLevel is ImageReferenceLevelOf(Policy), set once by TransformWithPolicy
 	// and copied into every LoweringContext the engine builds from it

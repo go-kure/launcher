@@ -324,7 +324,6 @@ func (r *Rule) renderFor(name string, props map[string]any, self Self, lctx oam.
 	if err := r.needNamer(lctx); err != nil {
 		return nil, nil, err
 	}
-	// The build's at every depth, and on a query the queried component's.
 	self.Namespace = lctx.Namespace()
 	// A class input holds an alias. Transform alone does not run the authored check, and an input
 	// may fill a plain string, where nothing later would refuse a real class name.
