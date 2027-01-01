@@ -77,6 +77,7 @@ spec:
       enabledByDefault: false
       properties:
         hostnames: {type: array, required: true, items: {type: string}}
+        class: {type: class, of: [gateway.networking.k8s.io/v1/Gateway, networking.k8s.io/v1/IngressClass]}
     database:
       type: object
       enabledByDefault: false
@@ -254,6 +255,7 @@ spec:
         - type: expose.launcher.gokure.dev@v1
           properties:
             hostnames: "${ inputs.exposure.hostnames }"
+            class: "${ inputs.exposure.class }"
         - type: scaler.launcher.gokure.dev@v1
           when: ${ inputs.scaling.enabled }
           properties:
