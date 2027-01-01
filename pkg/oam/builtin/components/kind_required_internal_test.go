@@ -425,7 +425,6 @@ func renderKindRequired(t *testing.T, paths map[string][]string, defaults map[st
 // unauthored, in both directions too: a new such path fails here until the
 // API server's answer for its parent left out is recorded.
 func TestKindComponents_RequiredIsGenerated(t *testing.T) {
-	t.Parallel()
 	update := os.Getenv(kindRequiredUpdate) == "1"
 	if update && os.Getenv("CI") != "" {
 		t.Fatalf("%s=1 rewrites %s and compares nothing; it is refused where CI is set", kindRequiredUpdate, kindRequiredFile)
