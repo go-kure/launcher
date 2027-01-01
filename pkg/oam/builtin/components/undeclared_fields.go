@@ -219,8 +219,17 @@ func decodeManifestDocuments(raw []byte) ([]client.Object, error) {
 	return decodeDocuments(raw, func(err error) error { return err })
 }
 
+// undecodedDocument is the failure to read a document that the parser took, as a
+// number too large for the object kept as written: a failure to decode, not a
+// refusal of the object.
+type undecodedDocument struct{ cause error }
+
+func (e *undecodedDocument) Error() string { return e.cause.Error() }
+
+func (e *undecodedDocument) Unwrap() error { return e.cause }
+
 // decodeDocuments is decodeManifestDocuments with refused applied to the refusal
-// of a document that parses.
+// of a document that parses and decodes.
 func decodeDocuments(raw []byte, refused func(error) error) ([]client.Object, error) {
 	docs, splitErr := splitManifestDocuments(raw)
 	decoded := make([][]client.Object, len(docs))
@@ -238,7 +247,11 @@ func decodeDocuments(raw []byte, refused func(error) error) ([]client.Object, er
 	var out []client.Object
 	for i, doc := range docs {
 		objs, err := keepDocumentFields(doc, decoded[i])
-		if err != nil {
+		var undecoded *undecodedDocument
+		switch {
+		case errors.As(err, &undecoded):
+			return nil, err
+		case err != nil:
 			return nil, refused(err)
 		}
 		out = append(out, objs...)
@@ -493,7 +506,7 @@ func keepListItemFields(list listDocument, objs []client.Object) ([]client.Objec
 	for i, item := range list.items {
 		itemObjs, err := list.parseItem(item)
 		if err != nil {
-			return nil, errors.Wrapf(scrubDecodeError(err), "item %d of %s", i, list.kind)
+			return nil, &undecodedDocument{errors.Wrapf(scrubDecodeError(err), "item %d of %s", i, list.kind)}
 		}
 		read += len(itemObjs)
 		kept, err := keepFieldsAs(item, itemObjs, list.itemIdentity())
@@ -559,7 +572,7 @@ func keepUndeclaredFields(doc []byte, objs []client.Object, itemKind *schema.Gro
 	}
 	readAs, paths, err := undeclaredFieldsAs(doc, itemKind)
 	if err != nil {
-		return nil, errors.Wrap(scrubDecodeError(err), renderedObjectRef(obj))
+		return nil, &undecodedDocument{errors.Wrap(scrubDecodeError(err), renderedObjectRef(obj))}
 	}
 	if err := refuseAnotherReading(obj, readAs); err != nil {
 		return nil, err
@@ -573,7 +586,7 @@ func keepUndeclaredFields(doc []byte, objs []client.Object, itemKind *schema.Gro
 	}
 	var object map[string]any
 	if err := utiljson.Unmarshal(doc, &object); err != nil {
-		return nil, errors.Wrapf(scrubDecodeError(err), "%s: reading the document as written", renderedObjectRef(obj))
+		return nil, &undecodedDocument{errors.Wrapf(scrubDecodeError(err), "%s: reading the document as written", renderedObjectRef(obj))}
 	}
 	u := &unstructured.Unstructured{Object: object}
 	if itemKind != nil {

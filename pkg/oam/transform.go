@@ -2447,6 +2447,9 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				}
 			}
 			for _, newApp := range added {
+				// A chart a trait added renders for the same release as a
+				// component's, so it is told before its policy renders it.
+				ctx.bindKubernetesVersion(newApp.Config)
 				if enforceable, ok := newApp.Config.(Enforceable); ok {
 					// Any sub-application recorded so far, not only this trait's,
 					// may be renamed by the policy.

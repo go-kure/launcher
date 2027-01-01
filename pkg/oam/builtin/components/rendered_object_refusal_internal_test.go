@@ -63,6 +63,7 @@ func TestHelmTemplateConfig_RenderedObjectRefusal(t *testing.T) {
 		"the same without secrets": {render: stubRender(refusedContainers), secret: secret, refused: true},
 
 		"output does not parse":                      {render: stubRender(unparsable)},
+		"number out of range":                        {render: stubRender(`{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"cm"},"extra":1e400}`)},
 		"template failure":                           {render: failing(errors.New("render templates: boom"))},
 		"fetch failure":                              {render: failing(errors.New("find chart myapp: not found"))},
 		"kubeVersion refusal":                        {render: failing(&helm.KubeVersionError{})},

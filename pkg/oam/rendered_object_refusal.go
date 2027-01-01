@@ -6,9 +6,9 @@ package oam
 // no list, a document read as two kinds, a scope override the render
 // contradicts, and every check of the rendered objects, the policy's included.
 // A PolicyRefusal inside stays reachable, and the text is that of the error it
-// wraps. Output that does not parse, a field of a wrong type included, and the
-// transform's later checks of the built objects are not of this type, nor is a
-// chart that cannot be fetched or rendered.
+// wraps. Output that does not parse or decode, a field of a wrong type included,
+// and the transform's later checks of the built objects are not of this type,
+// nor is a chart that cannot be fetched or rendered.
 type RenderedObjectRefusal struct{ cause error }
 
 // NewRenderedObjectRefusal returns cause as the refusal of a rendered object,
