@@ -595,7 +595,7 @@ func renderChartGroups(renderFn renderChartFunc, componentType, name string, src
 
 // chartFetchStages are the wraps kure puts around a fetch that failed, each with
 // the sentence that reports it here. The list mirrors kure's own wraps in
-// pkg/stack/helm/render.go (v0.2.0-rc.6): renderHTTP's "find chart" (the index),
+// pkg/stack/helm/render.go (v0.2.0-rc.8): renderHTTP's "find chart" (the index),
 // "parse archive URL", "no getter for scheme" and "download chart" (the archive an
 // index names), and renderOCI's "pull chart" (the registry) and, for a chart whose
 // root is an image index, pullChild's "chart <url>:<version>: pull index child".

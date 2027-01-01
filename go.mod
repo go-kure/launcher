@@ -32,7 +32,7 @@ require (
 	github.com/cloudnative-pg/cloudnative-pg v1.31.0
 	github.com/cloudnative-pg/machinery v0.7.1
 	github.com/cloudnative-pg/plugin-barman-cloud v0.16.0
-	github.com/controlplaneio-fluxcd/flux-operator v0.65.0
+	github.com/controlplaneio-fluxcd/flux-operator v0.66.0
 	github.com/evanphx/json-patch/v5 v5.9.11
 	github.com/external-secrets/external-secrets/apis v0.0.0-20261016092056-a82d14894fbc
 	github.com/fluxcd/helm-controller/api v1.7.3
@@ -44,7 +44,7 @@ require (
 	github.com/fluxcd/pkg/apis/meta v1.40.0
 	github.com/fluxcd/source-controller/api v1.10.3
 	github.com/fluxcd/source-watcher/api/v2 v2.3.2
-	github.com/go-kure/kure v0.2.0-rc.7
+	github.com/go-kure/kure v0.2.0-rc.8
 	github.com/google/go-containerregistry v0.22.1
 	github.com/mariadb-operator/mariadb-operator/v26 v26.10.2
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2
@@ -214,8 +214,8 @@ require (
 	go.uber.org/zap v1.28.0 // indirect
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
 	go4.org/netipx v0.0.0-20231129151722-fdeea329fbba // indirect
-	golang.org/x/crypto v0.61.0 // indirect
-	golang.org/x/exp v0.0.0-20261119141654-b15d094f3610 // indirect
+	golang.org/x/crypto v0.62.0 // indirect
+	golang.org/x/exp v0.0.0-20261221221335-b60be12c2001 // indirect
 	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
@@ -230,7 +230,6 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/evanphx/json-patch.v4 v4.13.0 // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect
-	gopkg.in/yaml.v3 v3.0.1 // indirect
 	k8s.io/cli-runtime v0.37.4 // indirect
 	k8s.io/component-base v0.37.4 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
