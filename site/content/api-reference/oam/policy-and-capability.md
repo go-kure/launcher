@@ -121,8 +121,11 @@ component receives. The source is asked `Lookup` once the url's scheme and host 
 request, with an `oam.ContentKey` of kind `url` that holds the url exactly as the document gave it. A
 copy is served only if it is within the 5 MiB cap, it records at least one host, every host the caller
 recorded for it (`Content.Hosts`) passes `AllowedRegistries()` (a fetch checks every redirect hop, so a hit
-checks every recorded host; a fetch always records the first host, so a copy with none is a miss), and
-its body parses as manifests; any other answer, an error included, is a miss, and the url is fetched.
+checks every recorded host; a fetch always records the first host, so a copy with none is a miss), its
+body has the component's `digest` where one is written, and it parses as manifests; any other answer,
+an error included, is a miss, and the url is fetched.
+`components.FetchManifestURL` reads the same methods of a policy for a caller that fetches the file
+itself (go-kure/launcher#2333).
 After a fetch that succeeded, `Store` receives the body and every host the request went to, the first and
 each redirect hop, in order. A `Store` error is ignored. A source's own errors never fail a build and
 never change its output. A copy it serves is the caller's word for what the url holds: it can differ from the

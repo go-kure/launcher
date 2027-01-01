@@ -752,7 +752,8 @@ See [Policy defaults and classes](/site/content/api-reference/oam/policy-and-cap
 
 An `EnvironmentPolicy` can also carry the caller's source of bytes for a manifest `url` and for the chart of a
 `helmtemplate` component through the optional `ContentSourcePolicy` (`ContentSourceOf` asks for it):
-`ContentSource`, `ContentKey` and `Content` (go-kure/launcher#1669).
+`ContentSource`, `ContentKey` and `Content` (go-kure/launcher#1669). For a `url` with a `digest`
+only a copy with that digest is served (go-kure/launcher#2333).
 
 An `EnvironmentPolicy` can name the hosts a build's own fetch may reach although they resolve to a non-public address
 through the optional `InternalSourcePolicy` (`InternalSourceHostsOf` asks for it): `InternalSourceHosts()`

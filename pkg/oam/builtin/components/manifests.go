@@ -30,7 +30,8 @@ func (h *ManifestsHandler) CanHandle(componentType string) bool { return compone
 func (h *ManifestsHandler) PropertySchema() map[string]oam.PropertySchema {
 	return oam.DeclareBounds(map[string]oam.PropertySchema{
 		"inline":          {Type: oam.PropertyTypeString, Description: "Raw multi-document manifest YAML emitted inline (mutually exclusive with url)."},
-		"url":             {Type: oam.PropertyTypeString, Description: "URL of the manifest YAML source (mutually exclusive with inline)."},
+		"url":             manifestURLSchema("URL of the manifest YAML source (mutually exclusive with inline)."),
+		"digest":          manifestDigestSchema(),
 		scopeOverridesKey: scopeOverridesSchema("Explicit scope entries, taking precedence over kure's own guess (not over a kind the Kubernetes API itself scopes; contradicting a CRD in this same source is an error)."),
 	}, manifestsBounds())
 }

@@ -26,6 +26,33 @@ type fakePolicy struct {
 
 func (f fakePolicy) AllowedRegistries() []string { return f.allowed }
 
+// fetchPolicy is the policy a url fetch reads: its allowed registries, its
+// internal hosts and its content source.
+type fetchPolicy struct {
+	oam.NoopPolicy
+	allowed  []string
+	internal []string
+	src      oam.ContentSource
+}
+
+func (p *fetchPolicy) AllowedRegistries() []string      { return p.allowed }
+func (p *fetchPolicy) InternalSourceHosts() []string    { return p.internal }
+func (p *fetchPolicy) ContentSource() oam.ContentSource { return p.src }
+
+// testPolicy is the fetch policy of s, made on first use.
+func (s *manifestSource) testPolicy() *fetchPolicy {
+	p, ok := s.policy.(*fetchPolicy)
+	if !ok {
+		p = &fetchPolicy{}
+		s.policy = p
+	}
+	return p
+}
+
+func (s *manifestSource) setAllowedHosts(hosts []string)         { s.testPolicy().allowed = hosts }
+func (s *manifestSource) setInternalHosts(hosts []string)        { s.testPolicy().internal = hosts }
+func (s *manifestSource) setContentSource(src oam.ContentSource) { s.testPolicy().src = src }
+
 func TestApplyPolicy_UsesInterfaceAndStoresAllowlist(t *testing.T) {
 	deny := &manifestConfig{src: &manifestSource{url: "https://evil.example.com/x.yaml"}}
 	if err := deny.ApplyPolicy(fakePolicy{allowed: []string{"trusted.example.com"}}); err == nil {
@@ -36,8 +63,8 @@ func TestApplyPolicy_UsesInterfaceAndStoresAllowlist(t *testing.T) {
 	if err := ok.ApplyPolicy(fakePolicy{allowed: []string{"trusted.example.com"}}); err != nil {
 		t.Errorf("allowed host should pass: %v", err)
 	}
-	if len(ok.src.allowedHosts) != 1 {
-		t.Error("ApplyPolicy must store the allowlist for redirect revalidation")
+	if ok.src.policy == nil || len(ok.src.policy.AllowedRegistries()) != 1 {
+		t.Error("ApplyPolicy must store the policy for redirect revalidation")
 	}
 
 	if err := (&manifestConfig{src: &manifestSource{url: "https://x/y"}}).ApplyPolicy(nil); err != nil {
