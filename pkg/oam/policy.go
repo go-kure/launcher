@@ -151,8 +151,9 @@ type ContentSource interface {
 // of bytes for the url of a manifests or crd component and for the chart of a
 // helmtemplate component (go-kure/launcher#1669).
 // An error of the source never fails a build or changes its output: a copy that
-// is missing, refused, over the size cap or not a valid manifest, or a Lookup
-// that fails, is fetched as it would be without a source. A copy it serves is
+// is missing, refused, over the size cap, of another digest than the component's
+// or not a valid manifest, or a Lookup that fails, is fetched as it would be
+// without a source. A copy it serves is
 // the caller's word for what the url or chart holds and is checked as a fetched
 // body is: a url on every host its fetch went to, a chart on the host of
 // source.url alone, as a chart fetch is checked.

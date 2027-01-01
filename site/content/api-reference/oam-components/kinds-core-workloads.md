@@ -2325,7 +2325,8 @@ No example yet.
 
 ### Properties
 
-**crd / manifests** — `inline` xor `url`; `manifests` adds `scopeOverrides`
+**crd / manifests** — `inline` xor `url`; beside `url` an optional `digest`, never
+beside `inline` ([below](#the-digest-of-a-url)); `manifests` adds `scopeOverrides`
 (`apiVersion`/`kind`/`scope`), the author's explicit statement of a kind's scope.
 An override outranks kure's own non-API-governed scope-table entry — a kind
 nothing else can scope, e.g. a cluster-scoped custom resource whose CRD is
@@ -2495,11 +2496,29 @@ A policy that implements `ContentSourcePolicy` can serve a `url` from a stored c
 instead of the network (go-kure/launcher#1669). The url's scheme and host pass the policy
 first, then the source is asked for the url as the document gave it. A copy is served only
 if it is within the 5 MiB cap, every host recorded for it is in the allowed registries (a
-fetch checks every redirect hop, so a stored copy is checked on every host), and it parses
-as manifests; otherwise the url is fetched, and a fetch that succeeds is handed to the source
-with the hosts it went to. An error of the source never changes the result; a copy it serves
-is the caller's word for what the url holds, and the component checks it as it checks a fetched body. See
+fetch checks every redirect hop, so a stored copy is checked on every host), it has the
+`digest` where one is written, and it parses as manifests; otherwise the url is fetched, and
+a fetch that succeeds is handed to the source with the hosts it went to. An error of the
+source never changes the result; a copy it serves is the caller's word for what the url holds,
+and the component checks it as it checks a fetched body. See
 [Policy defaults and classes](/site/content/api-reference/oam/policy-and-capability.md#policy-defaults--enforcement).
+
+### The digest of a url
+
+`digest` is the SHA-256 of the file's bytes, as `sha256:` and 64 lowercase hex digits
+(go-kure/launcher#2333). Fetched bytes with another digest are refused before they are parsed
+and before a `ContentSource` is handed them (`manifest source: fetch "https://files.example":
+content digest mismatch: the file has sha256:…, not sha256:…`). `digest` without `url`,
+`digest` beside `inline` and a value of another form are refused when the component is read.
+Without `digest` any bytes are taken. An offline package build refuses a `url` with or without
+one.
+
+A caller can read the file before the component is built with
+`components.FetchManifestURL(ctx, url, digest, policy)`, which the component calls too. It
+applies the allowed registries, internal hosts and content source of the policy, and returns
+the bytes unparsed: it does not check the documents. Its refusals of a digest, and the
+component's, match `components.ErrDigestMismatch` and `components.ErrDigestMalformed` under
+`errors.Is`.
 
 ### Example
 
