@@ -117,6 +117,8 @@ func TestExposeRule_ClassCertificateNotCovered(t *testing.T) {
 		{"one of two", []string{"a.apps.example.com", "other.example.com"}, nil},
 		{"an uncovered server alias", covered, serverAlias("b.apps.example.com,other.example.com")},
 		{"a server alias with its apex", covered, serverAlias(".apps.example.com")},
+		// nginx matches it at any depth, although the list holds the same words.
+		{"a wildcard server alias", covered, serverAlias("*.apps.example.com")},
 		{"a server alias that is a pattern", covered, serverAlias("~www[0-9].apps.example.com")},
 	} {
 		for _, issuer := range []bool{true, false} {
@@ -218,7 +220,7 @@ func TestExposeRule_ClassCertificateRefused(t *testing.T) {
 			}
 		})
 	}
-	// Any value gets the one repair that builds: leave it out.
+	// The rule gives the repair that builds, leave it out, whatever the value.
 	for name, value := range map[string]any{"secretName": "other", "secretName empty": "", "secretName null": nil, "secretName a number": 5} {
 		check(name, map[string]any{"secretName": value},
 			`secretName is not used here: the controller of the class "nginx" holds the certificate`)

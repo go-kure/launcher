@@ -132,20 +132,6 @@ func reportNoHostName(class oam.ClusterClass, hosts []string, warnf func(string,
 // those an Ingress routes.
 const serverAliasAnnotation = "nginx.ingress.kubernetes.io/server-alias"
 
-// serverAliasHosts are the host names one name of a server-alias value stands
-// for, and nil for a pattern: a regular expression ("~…") or a trailing
-// wildcard.
-func serverAliasHosts(name string) []string {
-	if strings.HasPrefix(name, "~") || strings.HasSuffix(name, ".*") {
-		return nil
-	}
-	// nginx reads ".example.com" as example.com and *.example.com.
-	if apex, dotted := strings.CutPrefix(name, "."); dotted {
-		return []string{apex, "*" + name}
-	}
-	return []string{name}
-}
-
 // checkServerAliases holds each name of a server-alias value to the class's
 // hostnames. The value is split as ingress-nginx v1.15.1 splits it
 // (internal/ingress/annotations/alias): on commas, trimmed, empty names skipped.
@@ -166,12 +152,16 @@ func checkServerAliases(class oam.ClusterClass, value, component string) error {
 			continue
 		}
 		which := fmt.Sprintf("server name %d (counted from 1) of annotation %s", i+1, serverAliasAnnotation)
-		hosts := serverAliasHosts(name)
-		if hosts == nil {
+		if strings.HasPrefix(name, "~") || strings.HasSuffix(name, ".*") {
 			_, err := refuseExpose(component, "annotations."+serverAliasAnnotation, fmt.Sprintf(
 				"%s is a pattern, which cannot be compared with the host names of the class %q (hostnames: %s)",
 				which, class.Name, strings.Join(class.Hostnames, ", ")))
 			return err
+		}
+		hosts := []string{name}
+		// nginx reads ".example.com" as example.com and *.example.com.
+		if apex, dotted := strings.CutPrefix(name, "."); dotted {
+			hosts = []string{apex, "*" + name}
 		}
 		if err := checkClassHosts(class, oam.ClusterClass{}, hosts, component); err != nil {
 			var refusal *errors.ValidationError

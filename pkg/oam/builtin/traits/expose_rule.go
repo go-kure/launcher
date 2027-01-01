@@ -1097,14 +1097,19 @@ func certificateCovers(names, hosts []string) bool {
 }
 
 // certificateCoversAliases says whether a certificate for names covers every
-// host name of a server-alias annotation, value nil where none is written. A
-// pattern among them cannot be compared, so it is not covered.
+// name of a server-alias annotation, value nil where none is written. nginx
+// matches a wildcard ("*.x", ".x", "x.*") at any depth and reads "~…" as a
+// regular expression, so no certificate covers those.
 func certificateCoversAliases(names []string, value any) bool {
 	if oam.IsNullValue(value) {
 		return true
 	}
 	for name := range strings.SplitSeq(fmt.Sprintf("%v", value), ",") {
-		if name = strings.TrimSpace(name); name != "" && !certificateCovers(names, serverAliasHosts(name)) {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		if strings.ContainsAny(name, "*~") || strings.HasPrefix(name, ".") || !certificateCovers(names, []string{name}) {
 			return false
 		}
 	}
