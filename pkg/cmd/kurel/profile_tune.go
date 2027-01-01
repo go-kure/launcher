@@ -154,6 +154,9 @@ func runProfileTune(in io.Reader, out io.Writer, path string) error {
 	if err != nil {
 		return errors.Wrapf(err, "reading profile file %q", path)
 	}
+	if err := oam.CheckProfileLineEnds(data); err != nil {
+		return errors.Wrapf(err, "reading profile file %q", path)
+	}
 	points, err := oam.OpenProfilePoints(data)
 	if err != nil {
 		return refusedProfile(path, data, err)
@@ -533,18 +536,45 @@ func (s *tuneSession) takeBack(answer *tuneAnswer) {
 }
 
 // replaceFile writes data in place of the file at target, which path must still
-// name and which must still hold original. The file keeps its permissions.
-func replaceFile(path, target string, original, data []byte) error {
+// name and which must still hold original. The file keeps its owner, group and
+// permissions, or is not written.
+func replaceFile(path, target string, original, data []byte) (err error) {
+	info, err := os.Stat(target)
+	if err != nil {
+		return errors.Wrapf(err, "reading %q", path)
+	}
+	file, err := os.CreateTemp(filepath.Dir(target), "."+filepath.Base(target)+".*")
+	if err != nil {
+		return errors.Wrapf(err, "writing %q", path)
+	}
+	defer func() {
+		// The temporary file goes; what failed is what the user is told.
+		if err != nil {
+			_ = os.Remove(file.Name())
+		}
+	}()
+	_, err = file.Write(data)
+	// The owner first: a change of owner clears the set-ID bits.
+	if err == nil {
+		err = keepOwner(file, info)
+	}
+	if err == nil {
+		err = file.Chmod(info.Mode() & (os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky))
+	}
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return errors.Wrapf(err, "writing %q", path)
+	}
+
+	// Looked at last, so that little can happen between this and the rename.
 	named, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return errors.Wrapf(err, "resolving %q", path)
 	}
 	if named != target {
 		return changedError(path)
-	}
-	info, err := os.Stat(target)
-	if err != nil {
-		return errors.Wrapf(err, "reading %q", path)
 	}
 	// A rename over a file needs no right to write it, so ask for that right.
 	writable, err := os.OpenFile(target, os.O_WRONLY, 0)
@@ -554,36 +584,17 @@ func replaceFile(path, target string, original, data []byte) error {
 	if err := writable.Close(); err != nil {
 		return errors.Wrapf(err, "writing %q", path)
 	}
-
-	file, err := os.CreateTemp(filepath.Dir(target), "."+filepath.Base(target)+".*")
+	now, err := os.ReadFile(target)
 	if err != nil {
-		return errors.Wrapf(err, "writing %q", path)
+		return errors.Wrapf(err, "reading %q", path)
 	}
-	_, err = file.Write(data)
-	if err == nil {
-		err = file.Chmod(info.Mode() & (os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky))
-	}
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
-	// Compared last, so that little can happen between this and the rename.
-	var now []byte
-	if err == nil {
-		now, err = os.ReadFile(target)
-	}
-	changed := err == nil && !bytes.Equal(now, original)
-	if err == nil && !changed {
-		err = os.Rename(file.Name(), target)
-	}
-	if err == nil && !changed {
-		return nil
-	}
-	// The temporary file goes; what failed is what the user is told.
-	_ = os.Remove(file.Name())
-	if changed {
+	if !bytes.Equal(now, original) {
 		return changedError(path)
 	}
-	return errors.Wrapf(err, "writing %q", path)
+	if err := os.Rename(file.Name(), target); err != nil {
+		return errors.Wrapf(err, "writing %q", path)
+	}
+	return nil
 }
 
 func changedError(path string) error {

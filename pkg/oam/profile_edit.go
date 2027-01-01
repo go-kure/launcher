@@ -56,6 +56,9 @@ func (p ProfileOpenPoint) Switches() (sets [][]ProfileFix, separate bool) {
 // stand in a text value, or in a mapping that the file uses twice. It does not
 // ask whether a build takes the result; ParseClusterProfile does.
 func SwitchOnProfile(data []byte, fixes []ProfileFix) ([]byte, error) {
+	if err := CheckProfileLineEnds(data); err != nil {
+		return nil, err
+	}
 	lines := strings.Split(string(data), "\n")
 	for _, fix := range fixes {
 		if fix.Line < 1 || fix.Line > len(lines) || !strings.Contains(lines[fix.Line-1], "#") {
@@ -68,6 +71,16 @@ func SwitchOnProfile(data []byte, fixes []ProfileFix) ([]byte, error) {
 		return nil, err
 	}
 	return changed, nil
+}
+
+// CheckProfileLineEnds refuses a file with a line that ends in anything but LF
+// or CRLF. YAML ends a line at more than that, and the lines of the file are
+// counted by LF, so a line number would then name another line.
+func CheckProfileLineEnds(data []byte) error {
+	if strings.ContainsAny(strings.ReplaceAll(string(data), "\r\n", "\n"), "\r\u0085\u2028\u2029") {
+		return errors.New(`a line of the file ends in something other than LF or CRLF (a lone CR, U+0085, U+2028 or U+2029)`)
+	}
+	return nil
 }
 
 // textDocument is the document of data with every value as the text it is
@@ -86,10 +99,11 @@ func textDocument(data []byte) (any, error) {
 	return value, doc.Decode(&value)
 }
 
-// keepText tags each value below node as text. An alias has no content of its
-// own, so this ends.
+// keepText tags each value below node as text, except where the file writes the
+// tag itself: a build reads that one. An alias has no content of its own, so
+// this ends.
 func keepText(node *yaml.Node) {
-	if node.Kind == yaml.ScalarNode {
+	if node.Kind == yaml.ScalarNode && node.Style&yaml.TaggedStyle == 0 {
 		if tag := node.ShortTag(); tag != "!!null" && tag != "!!merge" {
 			node.Tag = "!!str"
 		}
