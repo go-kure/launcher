@@ -175,7 +175,8 @@ func TestProfileTuneSession(t *testing.T) {
   + trafficFrom: [{namespace: traefik}]
 [y] accept  [s] skip  [q] quit >
 Changes
-  1  - #serves: [public, internal]
+  1  IngressClass web
+     - #serves: [public, internal]
      + serves: [public, internal]
 
 Skipped
@@ -271,6 +272,62 @@ func TestProfileTuneFacts(t *testing.T) {
 		if !strings.Contains(got, part) {
 			t.Errorf("missing %q in:\n%s", part, got)
 		}
+	}
+}
+
+// A "#" line that the file calls an example takes no "y": it is shown, for the
+// user to write their own value. A guess beside it is still asked by itself.
+func TestProfileTuneExamples(t *testing.T) {
+	const (
+		wildcard = "      ## No Ingress with a host name uses this class (example).\n      #hostnames: ['*.apps.example.com']\n"
+		name     = "    ## The cluster's own name (example).\n    #clusterName: prod-eu-1\n"
+		region   = "    ## guess: check it\n    #region: r1\n"
+		by       = "    ## Who runs the machines (example).\n    #provider: hetzner\n"
+		head     = "  ## Each value is a guess or an example.\n  #facts:\n"
+	)
+	// tunedProfile with the facts and the hostnames of its class to be set.
+	profile := func(facts, hostnames string) string {
+		return strings.NewReplacer(
+			"  facts: {clusterName: c1, region: r1, baseDomain: example.com, provider: p1}\n", facts,
+			"      hostnames: ['*.apps.example.com']\n", hostnames,
+		).Replace(tunedProfile)
+	}
+
+	text := profile(head+name+region+by, wildcard)
+	got, status, after, err := tune(t, text, "y", "y", "s", "y", "y", "y", "s", "y")
+	if err != nil || status != 0 {
+		t.Fatalf("status %d, error %v:\n%s", status, err, got)
+	}
+	if want := switched(text, "serves", "trafficFrom", "facts", "region"); after != want {
+		t.Errorf("the file is:\n%s\nwant:\n%s", after, want)
+	}
+	for _, part := range []string{
+		"platform.yaml: 3 open points, and 2 more to look at\n",
+		": #hostnames: ['*.apps.example.com']\n",
+		": #clusterName: prod-eu-1\n  line ",
+		": #provider: hetzner\n",
+		"An example is not taken as it is: write your own value there and remove the \"#\".\n[s] skip",
+		"5 of 5 · not in this file, facts\n",
+		"  2  IngressClass web: no wildcard in hostnames\n",
+		"  5  facts: examples\n",
+	} {
+		if !strings.Contains(got, part) {
+			t.Errorf("missing %q in:\n%s", part, got)
+		}
+	}
+	if n := strings.Count(got, "a package that reads one does not build"); n != 1 {
+		t.Errorf("the entry of the facts is printed %d times:\n%s", n, got)
+	}
+
+	// With examples alone the facts are one question, with the line that opens
+	// their block.
+	text = profile(head+name+by, "      hostnames: ['*.apps.example.com']\n")
+	got, _, after, err = tune(t, text, "s", "s", "s")
+	if err != nil || after != text {
+		t.Fatalf("error %v, file changed: %t", err, after != text)
+	}
+	if !strings.Contains(got, ": #facts:\n  line ") || !strings.Contains(got, "3 of 3 · not in this file, facts\n") {
+		t.Errorf("printed:\n%s", got)
 	}
 }
 
@@ -403,6 +460,16 @@ func TestProfileTuneDiscoveredDraft(t *testing.T) {
 	for _, q := range tuneQuestions(points) {
 		if len(q.choices) > 0 && !q.point.NotOffered {
 			t.Errorf("%s: %s still has a \"#\" line to take", q.point.Subject, q.point.Missing)
+		}
+	}
+	// Yes to everything writes no example for the cluster's, and does write what
+	// the draft guessed.
+	for _, line := range []string{
+		"#hostnames: ['*.apps.example.com']", "#metrics:", "#clusterName:", "#provider:",
+		" region: eu-west", " baseDomain: example.com",
+	} {
+		if !strings.Contains(string(after), line) {
+			t.Errorf("missing %q in:\n%s", line, after)
 		}
 	}
 }
