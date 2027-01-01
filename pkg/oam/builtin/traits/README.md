@@ -545,7 +545,8 @@ restricts host names where it states `hostnames` and `"*"` is not one of them.
   Secret (`<component>-<name>-tls` with `name`), and emits the `cert-manager.io/cluster-issuer`
   annotation. A host outside the class's
   `hostnames` or the issuer's `zones` is refused; where neither is stated, the build report says
-  that host names are not checked. Where the profile gives no ClusterIssuer class for the route (it lists
+  that host names are not checked. Where neither of the two below applies and the profile gives no
+  ClusterIssuer class for the route (it lists
   none, also for `public`, or has no default to take) the Ingress serves plain HTTP, and the
   build report says so. Users do **not**
   author the TLS block on the expose trait (use the low-level `ingress` trait for full TLS
