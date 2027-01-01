@@ -178,7 +178,8 @@ func anchored(node *yaml.Node) bool {
 func UndoProfileFixes(data []byte, fixes []ProfileFix, edits []ProfileEdit) ([]byte, error) {
 	lines := strings.Split(string(data), "\n")
 	var added []int
-	for _, edit := range edits {
+	// Two fixes can write one line, so the earlier text is put back last.
+	for _, edit := range slices.Backward(edits) {
 		if edit.Line < 1 || edit.Line > len(lines) {
 			return nil, errors.Errorf("the file has no line %d", edit.Line)
 		}
