@@ -607,6 +607,9 @@ func validateSchema(path string, s oam.PropertySchema) error {
 			return refused(at, err)
 		}
 	}
+	if i, found := oam.EnumMemberNull(s); found {
+		return invalid(path+".enum["+strconv.Itoa(i)+"]", "the member holds a null, or nests deeper than is read, so no value can match it; take the null out of it")
+	}
 	return nil
 }
 
