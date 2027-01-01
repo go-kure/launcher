@@ -684,9 +684,9 @@ type ClusterClass struct {
 	Preferred string `yaml:"preferred,omitempty" json:"preferred,omitempty"`
 	// CertificateHostnames are the host names the controller of an IngressClass
 	// holds a certificate for, which launcher believes. An expose trait whose
-	// routed hosts they all cover writes a TLS entry without a Secret and asks no
-	// ClusterIssuer. A wildcard covers one label, as in a certificate. They bound
-	// no host: Hostnames does.
+	// routed hosts they all cover, and that writes no certificateSecret, writes a
+	// TLS entry without a Secret and asks no ClusterIssuer. A wildcard covers one
+	// label, as in a certificate. They bound no host: Hostnames does.
 	CertificateHostnames []string `yaml:"certificateHostnames,omitempty" json:"certificateHostnames,omitempty"`
 	// TrafficFrom is where the router of a Gateway or an IngressClass connects from.
 	TrafficFrom []ClusterTrafficSource `yaml:"trafficFrom,omitempty" json:"trafficFrom,omitempty"`

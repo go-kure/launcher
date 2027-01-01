@@ -113,6 +113,9 @@ type ClassChoice struct {
 	// Refusal is what a build says if it takes the alias and refuses it, or
 	// needs a class and finds none; "" otherwise. The other values of a trait are not checked
 	// against the class: compare host names with Hosts and CertificateZones.
+	// On an IngressClass with `certificateHostnames`, a missing ClusterIssuer is
+	// not shown here, and a build of a host outside that list can still be
+	// refused for the want of one.
 	Refusal string
 	// Hosts are the host names the class of a route accepts; nil where it states
 	// none.
@@ -592,7 +595,9 @@ func (d *describer) choice(kinds []string, alias string, written, expose, needed
 			asked = class.Serves[0]
 		}
 		issuer, _, err := oam.ClassFor(classes, []string{issuerClassKind}, asked)
-		if err != nil {
+		// Where the class's controller holds certificates, a build of a host
+		// they cover asks no issuer, and no host is known here.
+		if err != nil && len(class.CertificateHostnames) == 0 {
 			choice.Refusal = err.Error()
 		}
 		choice.CertificateZones = slices.Clone(issuer.Zones)

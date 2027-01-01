@@ -62,6 +62,7 @@ func TestExposeRule_ClassCertificate(t *testing.T) {
 		{"sign-in", map[string]any{"allowedGroups": []any{"admins"}}, both},
 		{"redirectTo", map[string]any{"redirectTo": "new.example.com"}, both[:1]},
 		{"stripPath", map[string]any{"path": "/api", "stripPath": true}, both},
+		{"a covered server alias", serverAlias("b.apps.example.com, "), both},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			own := maps.Clone(tc.extra)
@@ -93,18 +94,30 @@ func TestExposeRule_ClassCertificate(t *testing.T) {
 	}
 }
 
+// serverAlias is the properties of an expose trait with ingress-nginx's
+// annotation of further host names.
+func serverAlias(names string) map[string]any {
+	return map[string]any{"annotations": map[string]any{"nginx.ingress.kubernetes.io/server-alias": names}}
+}
+
 // A host the certificate does not cover leaves the whole exposure as it is on a
-// class without the setting. A wildcard stands for one label.
+// class without the setting. A wildcard stands for one label, and a server alias
+// is a host the Ingress answers for.
 func TestExposeRule_ClassCertificateNotCovered(t *testing.T) {
+	covered := []string{"a.apps.example.com"}
 	for _, tc := range []struct {
 		name  string
 		hosts []string
+		extra map[string]any
 	}{
-		{"two levels deep", []string{"a.b.apps.example.com"}},
-		{"the wildcard's own domain", []string{"apps.example.com"}},
-		{"a deeper wildcard", []string{"*.b.apps.example.com"}},
-		{"below a listed name", []string{"a.shop.example.net"}},
-		{"one of two", []string{"a.apps.example.com", "other.example.com"}},
+		{"two levels deep", []string{"a.b.apps.example.com"}, nil},
+		{"the wildcard's own domain", []string{"apps.example.com"}, nil},
+		{"a deeper wildcard", []string{"*.b.apps.example.com"}, nil},
+		{"below a listed name", []string{"a.shop.example.net"}, nil},
+		{"one of two", []string{"a.apps.example.com", "other.example.com"}, nil},
+		{"an uncovered server alias", covered, serverAlias("b.apps.example.com,other.example.com")},
+		{"a server alias with its apex", covered, serverAlias(".apps.example.com")},
+		{"a server alias that is a pattern", covered, serverAlias("~www[0-9].apps.example.com")},
 	} {
 		for _, issuer := range []bool{true, false} {
 			classes := heldClasses()
@@ -113,11 +126,11 @@ func TestExposeRule_ClassCertificateNotCovered(t *testing.T) {
 			if !issuer {
 				classes, plain = classes[:1], plain[:1]
 			}
-			want, wantWarnings, err := ownCertificateIngress(t, exposeOn(nil, tc.hosts...), plain)
+			want, wantWarnings, err := ownCertificateIngress(t, exposeOn(tc.extra, tc.hosts...), plain)
 			if err != nil {
 				t.Fatalf("%s, issuer %t, without the setting: %v", tc.name, issuer, err)
 			}
-			got, warnings, err := ownCertificateIngress(t, exposeOn(nil, tc.hosts...), classes)
+			got, warnings, err := ownCertificateIngress(t, exposeOn(tc.extra, tc.hosts...), classes)
 			if err != nil {
 				t.Fatalf("%s, issuer %t: %v", tc.name, issuer, err)
 			}
@@ -205,8 +218,11 @@ func TestExposeRule_ClassCertificateRefused(t *testing.T) {
 			}
 		})
 	}
-	check("secretName", map[string]any{"secretName": "other"},
-		`secretName is not used here: the controller of the class "nginx" holds the certificate`)
+	// Any value gets the one repair that builds: leave it out.
+	for name, value := range map[string]any{"secretName": "other", "secretName empty": "", "secretName null": nil, "secretName a number": 5} {
+		check(name, map[string]any{"secretName": value},
+			`secretName is not used here: the controller of the class "nginx" holds the certificate`)
+	}
 	for _, key := range []string{kClusterIssuer, "cert-manager.io/issuer", "kubernetes.io/tls-acme", "cert-manager.io/common-name", "acme.cert-manager.io/http01-edit-in-place"} {
 		check(key, map[string]any{"annotations": map[string]any{key: "x"}},
 			"annotation "+key+` cannot stand where the controller of the class "nginx" holds the certificate`,
