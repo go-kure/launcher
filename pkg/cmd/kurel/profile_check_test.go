@@ -679,6 +679,14 @@ func TestProfileCheckRefusedFileNamedAsALine(t *testing.T) {
 	}
 }
 
+// A value that reads as a line does not stand in for the refusal's line.
+func TestProfileCheckRefusedValueNamedAsALine(t *testing.T) {
+	_, _, err := runCheck(t, without(t, "serves: [fast, bulk, shared]", "serves: [fast, 'line 7']"))
+	if err == nil || !strings.Contains(err.Error(), "(line 9)") {
+		t.Errorf("error %v does not say the line", err)
+	}
+}
+
 func TestProfileCheckRefused(t *testing.T) {
 	tests := []struct {
 		name string

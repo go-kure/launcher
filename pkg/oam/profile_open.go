@@ -324,12 +324,16 @@ func (o *openFinder) selectable(i int) bool {
 
 // givesDomain says whether a build can take a host name from route class c. A
 // word that both route types serve takes the class of the default's type, so the
-// other class never gives one.
+// other class never gives one. A class that serves no word yet could be given
+// either.
 func (o *openFinder) givesDomain(c ClusterClass) bool {
-	return c.Default || len(c.Serves) == 0 || slices.ContainsFunc(c.Serves, func(word string) bool {
-		taken, _, err := resolveClassAlias(o.spec.Classes, RouteClassTypes(), word)
-		return err != nil || taken.Type == c.Type
-	})
+	picked, ok := defaultClass(o.spec.Classes, RouteClassTypes())
+	words := c.Serves
+	if len(words) == 0 {
+		words = []string{"public", "internal"}
+	}
+	return c.Default || !ok || picked.Type == c.Type ||
+		slices.ContainsFunc(words, func(word string) bool { return !o.spec.HasClass(picked.Type, word) })
 }
 
 // stringList is the strings of a YAML list, and nil for anything else.
@@ -581,8 +585,10 @@ func (o *openFinder) factsNotOffered() {
 	if len(missing) == 0 {
 		return
 	}
-	// A suggested facts block is switched on with its first line.
-	if s, ok := o.text.specSuggestion("facts"); ok && len(fixes) > 0 {
+	// A suggested facts block is switched on with its first line. Beside a stated
+	// block that line would write the key twice.
+	stated, _ := mappingEntry(o.text.spec, "facts")
+	if s, ok := o.text.specSuggestion("facts"); ok && stated == nil && len(fixes) > 0 {
 		fixes = append([]ProfileFix{{Path: "spec", Line: s.line, YAML: s.yaml}}, fixes...)
 	}
 	o.notOffered("facts", "no fact "+strings.Join(missing, ", "),
@@ -641,10 +647,17 @@ func newProfileText(data []byte) (*profileText, error) {
 // mappingEntry returns the key and value nodes of key in a mapping, following
 // aliases and merge keys, and nil where it is absent.
 func mappingEntry(mapping *yaml.Node, key string) (*yaml.Node, *yaml.Node) {
+	return mergedEntry(mapping, key, map[*yaml.Node]bool{})
+}
+
+// mergedEntry is mappingEntry with the mappings already looked through: a file
+// can merge a mapping into itself.
+func mergedEntry(mapping *yaml.Node, key string, seen map[*yaml.Node]bool) (*yaml.Node, *yaml.Node) {
 	mapping = unaliased(mapping)
-	if mapping == nil || mapping.Kind != yaml.MappingNode {
+	if mapping == nil || mapping.Kind != yaml.MappingNode || seen[mapping] {
 		return nil, nil
 	}
+	seen[mapping] = true
 	var merged []*yaml.Node
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
 		name, value := mapping.Content[i], unaliased(mapping.Content[i+1])
@@ -661,7 +674,7 @@ func mappingEntry(mapping *yaml.Node, key string) (*yaml.Node, *yaml.Node) {
 	// A key the mapping writes itself wins over a merged one, and an earlier
 	// merged mapping over a later one.
 	for _, from := range merged {
-		if name, value := mappingEntry(from, key); name != nil {
+		if name, value := mergedEntry(from, key, seen); name != nil {
 			return name, value
 		}
 	}

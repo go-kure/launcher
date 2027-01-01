@@ -2,6 +2,7 @@ package oam_test
 
 import (
 	"reflect"
+	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -184,6 +185,19 @@ func TestOpenProfilePoints_Advice(t *testing.T) {
 			want:  []string{"no fact clusterName, region, baseDomain, provider"},
 			never: []string{"Remove the"},
 		},
+		{
+			name: "a stray facts line leaves the suggestion of a stated block",
+			text: strings.Replace(openHead, "  facts: {clusterName: c1, region: r1, baseDomain: example.com, provider: p1}\n",
+				"  facts:\n    clusterName: c1\n    #region: eu-west\n  #facts:\n", 1),
+			want: []string{`Remove the "#" on line 9 if it is right.`},
+		},
+		{
+			name: "a Gateway that serves no word gives no host name beside a default that serves both",
+			text: openHead + "  classes:\n    - {name: web, " + ingress + ", default: true, serves: [public, internal], " + hosts + "}\n" +
+				"    - {name: gw, type: gateway.networking.k8s.io/v1/Gateway, namespace: gateways, tls: gateway}\n",
+			want:  []string{"Gateway gw: serves no word", "Gateway gw: no trafficFrom"},
+			never: []string{"Gateway gw: no wildcard"},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -206,6 +220,15 @@ func TestOpenProfilePoints_Advice(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A build refuses a mapping that merges itself; asking for a line of it ends.
+func TestProfileFieldLineOfAMappingThatMergesItself(t *testing.T) {
+	// A walk that does not end overflows at once.
+	defer debug.SetMaxStack(debug.SetMaxStack(8 << 20))
+	if got := oam.ProfileFieldLine([]byte("spec: &s\n  <<: *s\n"), "spec.classes"); got != 1 {
+		t.Errorf("line %d, want 1", got)
 	}
 }
 
