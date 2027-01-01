@@ -137,8 +137,8 @@ func (ExposeRule) PropertySchema() map[string]oam.PropertySchema {
 }
 
 // LowerTrait emits the "ingress" or "httproute" trait the class calls for. The
-// hosts are held to the class's hostnames and, on an Ingress with TLS, to the
-// ClusterIssuer's zones; the class's trafficFrom reaches the emitted trait as
+// hosts are held to the class's hostnames and, on an Ingress a ClusterIssuer
+// signs for, to its zones; the class's trafficFrom reaches the emitted trait as
 // its network policy sources.
 func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.LoweringResult, error) {
 	component := lctx.Component.Name
@@ -394,10 +394,12 @@ func exposeIngress(props map[string]any, path, target, own string, trait *oam.Tr
 	// A certificate covers the hosts the Ingress routes: where both rules and
 	// hostnames are written, the rules drive routing.
 	routed := uniqueStrings(ruleHosts(props))
-	// A Secret the author made needs no issuer, whatever the profile lists.
+	// A Secret the author made needs no issuer, whatever the profile lists, and
+	// no more do hosts whose certificate the class's controller holds.
+	held := own == "" && certificateCovers(class.CertificateHostnames, routed)
 	var issuer oam.ClusterClass
 	var signed bool
-	if own == "" {
+	if own == "" && !held {
 		var err error
 		if issuer, signed, err = exposeIssuer(class, hosts, component, lctx); err != nil {
 			return oam.Trait{}, err
@@ -408,7 +410,7 @@ func exposeIngress(props map[string]any, path, target, own string, trait *oam.Tr
 	if len(routed) > 0 && len(class.Hostnames) == 0 && len(issuer.Zones) == 0 {
 		why := " and no ClusterIssuer signs"
 		switch {
-		case own != "":
+		case own != "", held:
 			why = ""
 		case signed:
 			why = fmt.Sprintf(" and the ClusterIssuer %q no zones", issuer.Name)
@@ -431,6 +433,21 @@ func exposeIngress(props map[string]any, path, target, own string, trait *oam.Tr
 		// the ingress trait's own tls, never the managed one, which launcher
 		// names and may share between Ingresses.
 		props["tls"] = []any{ingressTLSEntry(routed, own)}
+	case held:
+		if secretName != "" {
+			return refuse("secretName", fmt.Sprintf("secretName is not used here: the controller of the class %q holds the certificate "+
+				"of these hosts, so there is no Secret to name; leave it out", class.Name))
+		}
+		for _, k := range slices.Sorted(maps.Keys(authored)) {
+			if isCertManagerAnnotation(k) && !oam.IsNullValue(authored[k]) {
+				return refuse("annotations."+k, fmt.Sprintf("annotation %s cannot stand where the controller of the class %q holds the certificate: "+
+					"the TLS entry names no Secret, so cert-manager can write none; remove %s, or, for a certificate of your own, "+
+					"write certificateSecret and remove it", k, class.Name, k))
+			}
+		}
+		// An entry without a Secret, on which the controller serves its own
+		// certificate: the ingress trait's tls, as above.
+		props["tls"] = []any{ingressTLSEntry(routed, "")}
 	case signed:
 		if err := platform.set(clusterIssuerAnnotation, issuer.Name, "the ClusterIssuer class of the Cluster Profile"); err != nil {
 			return oam.Trait{}, err
@@ -445,7 +462,7 @@ func exposeIngress(props map[string]any, path, target, own string, trait *oam.Tr
 	default:
 		lctx.Warnf("no ClusterIssuer class signs for this route, so the Ingress serves plain HTTP")
 	}
-	hasTLS := managed != nil || own != ""
+	hasTLS := managed != nil || own != "" || held
 	switch {
 	case !hasTLS:
 		if redirectWritten {
@@ -1055,6 +1072,25 @@ func stringList(v any) []string {
 		}
 	}
 	return out
+}
+
+// certificateCovers says whether a certificate for names covers every host, and
+// false where there is no host. A "*." wildcard covers one label, unlike a
+// listener's (ClusterClass.AcceptsHost): "*.example.com" covers a.example.com,
+// not a.b.example.com and not example.com. A wildcard host is covered by the same
+// wildcard. Case does not count.
+func certificateCovers(names, hosts []string) bool {
+	covered := func(host string) bool {
+		return slices.ContainsFunc(names, func(name string) bool {
+			if strings.EqualFold(name, host) {
+				return true
+			}
+			suffix, wildcard := strings.CutPrefix(strings.ToLower(name), "*")
+			label, below := strings.CutSuffix(strings.ToLower(host), suffix)
+			return wildcard && below && label != "" && !strings.Contains(label, ".")
+		})
+	}
+	return len(hosts) > 0 && !slices.ContainsFunc(hosts, func(host string) bool { return !covered(host) })
 }
 
 // managedIngressTLS builds the value of the ingress trait's managedTLS property:

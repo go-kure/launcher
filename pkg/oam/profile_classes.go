@@ -66,7 +66,7 @@ func classTypes() []classType {
 	return []classType{
 		{storageClassKind, "storage", []string{"driver"}},
 		{gatewayKind, "route", []string{"namespace", "tls", "hostnames", "preferred", "trafficFrom"}},
-		{ingressClassKind, "route", []string{"hostnames", "preferred", "trafficFrom", "auth", "controller"}},
+		{ingressClassKind, "route", []string{"hostnames", "preferred", "certificateHostnames", "trafficFrom", "auth", "controller"}},
 		{clusterIssuerKind, "issuer", []string{"zones"}},
 		{clusterSecretStoreKind, "store", []string{"keyPattern"}},
 		{volumeSnapshotKind, "snapshot", []string{"copyStorageClass", "driver"}},
@@ -195,6 +195,15 @@ func validateClusterClasses(classes []ClusterClass) error {
 				return refuse(fmt.Sprintf("hostnames[%d]", j), "%v", err)
 			}
 		}
+		for j, host := range c.CertificateHostnames {
+			field := fmt.Sprintf("certificateHostnames[%d]", j)
+			if host == "*" {
+				return refuse(field, "no certificate covers every host: write each host name, or a \"*.\" wildcard")
+			}
+			if err := hostname.Check(host, true, false); err != nil {
+				return refuse(field, "%v", err)
+			}
+		}
 		for j, zone := range c.Zones {
 			field := fmt.Sprintf("zones[%d]", j)
 			if strings.HasPrefix(zone, "*.") {
@@ -294,6 +303,7 @@ func (c ClusterClass) settings() []string {
 		{"tls", c.TLS != ""},
 		{"hostnames", c.Hostnames != nil},
 		{"preferred", c.Preferred != ""},
+		{"certificateHostnames", c.CertificateHostnames != nil},
 		{"trafficFrom", c.TrafficFrom != nil},
 		{"zones", c.Zones != nil},
 		{"keyPattern", c.KeyPattern != ""},
@@ -672,6 +682,12 @@ type ClusterClass struct {
 	Hostnames []string `yaml:"hostnames,omitempty" json:"hostnames,omitempty"`
 	// Preferred is the wildcard of Hostnames that packages get as their domain.
 	Preferred string `yaml:"preferred,omitempty" json:"preferred,omitempty"`
+	// CertificateHostnames are the host names the controller of an IngressClass
+	// holds a certificate for, which launcher believes. An expose trait whose
+	// routed hosts they all cover writes a TLS entry without a Secret and asks no
+	// ClusterIssuer. A wildcard covers one label, as in a certificate. They bound
+	// no host: Hostnames does.
+	CertificateHostnames []string `yaml:"certificateHostnames,omitempty" json:"certificateHostnames,omitempty"`
 	// TrafficFrom is where the router of a Gateway or an IngressClass connects from.
 	TrafficFrom []ClusterTrafficSource `yaml:"trafficFrom,omitempty" json:"trafficFrom,omitempty"`
 	// Zones are the DNS zones a ClusterIssuer can prove.

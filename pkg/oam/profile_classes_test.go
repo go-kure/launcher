@@ -70,6 +70,10 @@ func TestParseClusterProfile_Refusals(t *testing.T) {
 		{"an empty list is still written", "classes: [{name: a, type: " + scType + ", zones: []}]", "spec.classes[0].zones", "takes no zones"},
 		{"namespace on an IngressClass", "classes: [{name: a, type: " + icType + ", namespace: x}]", "spec.classes[0].namespace", "takes no namespace"},
 		{"tls on an IngressClass", "classes: [{name: a, type: " + icType + ", tls: gateway}]", "spec.classes[0].tls", "takes no tls"},
+		{"certificateHostnames on a Gateway", "classes: [{name: a, " + gwOK + ", certificateHostnames: [a.example.com]}]", "spec.classes[0].certificateHostnames", "takes no certificateHostnames"},
+		{"an empty certificateHostnames on an issuer", "classes: [{name: a, type: " + issuerType + ", certificateHostnames: []}]", "spec.classes[0].certificateHostnames", "takes no certificateHostnames"},
+		{"every host as a certificate name", "classes: [{name: a, type: " + icType + ", certificateHostnames: ['*']}]", "spec.classes[0].certificateHostnames[0]", "no certificate covers every host"},
+		{"a certificate name that is no host name", "classes: [{name: a, type: " + icType + ", certificateHostnames: [a.example.com, a_b.example.com]}]", "spec.classes[0].certificateHostnames[1]", "not a host name"},
 		{"hostnames on an issuer", "classes: [{name: a, type: " + issuerType + ", hostnames: [a.example.com]}]", "spec.classes[0].hostnames", "takes no hostnames"},
 		{"preferred on a StorageClass", "classes: [{name: a, type: " + scType + ", preferred: '*.example.com'}]", "spec.classes[0].preferred", "takes no preferred"},
 		{"trafficFrom on a store", "classes: [{name: a, type: " + storeType + ", trafficFrom: []}]", "spec.classes[0].trafficFrom", "takes no trafficFrom"},
@@ -204,11 +208,12 @@ func TestParseClusterProfile_Accepted(t *testing.T) {
 			"{name: b, type: " + issuerType + ", serves: [public, internal]}]",
 		"one alias for a Gateway and an IngressClass": "classes: [{name: a, " + gwOK + ", serves: [public]}, " +
 			"{name: a, type: " + icType + ", serves: [public]}]",
-		"an empty trafficFrom on a class":   "classes: [{name: a, type: " + icType + ", trafficFrom: []}]",
-		"an IngressClass with a controller": "classes: [{name: a, type: " + icType + ", controller: ingress-nginx}]",
-		"an IngressClass with a domain":     "classes: [{name: a, type: " + icType + ", hostnames: ['*.example.com'], preferred: '*.example.com'}]",
-		"a listener with no hostname":       "classes: [{name: a, " + gwOK + ", hostnames: ['*']}]",
-		"an IngressClass with sign-in":      "classes: [{name: a, type: " + icType + ", controller: ingress-nginx, auth: {url: 'https://a.example.com/oauth2/auth', signinURL: 'https://a.example.com/oauth2/start?rd=$escaped_request_uri', responseHeaders: [X-User, X-Email]}}]",
+		"an empty trafficFrom on a class":    "classes: [{name: a, type: " + icType + ", trafficFrom: []}]",
+		"an IngressClass with a controller":  "classes: [{name: a, type: " + icType + ", controller: ingress-nginx}]",
+		"an IngressClass with a domain":      "classes: [{name: a, type: " + icType + ", hostnames: ['*.example.com'], preferred: '*.example.com'}]",
+		"a listener with no hostname":        "classes: [{name: a, " + gwOK + ", hostnames: ['*']}]",
+		"an IngressClass with a certificate": "classes: [{name: a, type: " + icType + ", certificateHostnames: ['*.apps.example.com', shop.example.net]}]",
+		"an IngressClass with sign-in":       "classes: [{name: a, type: " + icType + ", controller: ingress-nginx, auth: {url: 'https://a.example.com/oauth2/auth', signinURL: 'https://a.example.com/oauth2/start?rd=$escaped_request_uri', responseHeaders: [X-User, X-Email]}}]",
 		// The controller fills its own variables, and the sign-in page may be
 		// on the application's host.
 		"an IngressClass with a variable":   "classes: [{name: a, type: " + icType + ", controller: ingress-nginx, auth: {url: 'https://$host/oauth2/auth', signinURL: '/oauth2/start?rd=$escaped_request_uri', responseHeaders: [X_User]}}]",
