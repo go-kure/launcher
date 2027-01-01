@@ -28,6 +28,9 @@ const (
 	// ClassCopy: the StorageClass of the copy that the trait's snapshot class
 	// names (copyStorageClass).
 	ClassCopy ClassHow = "copyStorageClass"
+	// ClassByDriver: the snapshot class of the storage driver of the volume,
+	// where that is not the default class.
+	ClassByDriver ClassHow = "driver"
 )
 
 // ClassResolution is one class launcher chose for one property.
@@ -689,6 +692,10 @@ func CheckClassAliases(schema PropertySchema, value any, path string) error {
 type classOwner struct {
 	component string
 	trait     string
+	// volume is the claim the trait takes a snapshot of, nil where its driver
+	// is not known, and takes whether an object takes the class of a property.
+	volume *claimVolume
+	takes  func(property string) bool
 }
 
 // resolveTraitClasses replaces each class property at the top level of trait's
@@ -740,9 +747,25 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 				}
 				continue
 			}
-			class, how, err := resolveNamedClass(ctx.Classes, s.Of, key, written)
+			var class ClusterClass
+			var how ClassHow
+			var err error
+			byDriver := owner.volume != nil && slices.Equal(s.Of, []string{volumeSnapshotKind})
+			if byDriver {
+				class, how, err = t.snapshotClassFor(owner, ctx.Classes, s.Of, key, written)
+			} else {
+				class, how, err = resolveNamedClass(ctx.Classes, s.Of, key, written)
+			}
 			if err != nil {
 				return trait, nil, nil, err
+			}
+			if class.Name == "" {
+				// No object takes one: left out, as above.
+				if _, present := trait.Properties[key]; present {
+					set(key, nil, Source{Kind: SourceClass})
+					delete(trait.Properties, key)
+				}
+				continue
 			}
 			resolved[key] = class
 			done.Class, done.Kind, done.How = class.Name, class.Type, how
@@ -753,6 +776,10 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 			// The snapshot class also says the StorageClass of the copy, for a
 			// trait that declares storageClassName and writes none.
 			if _, declared := schema[storageClassNameKey]; !declared || class.CopyStorageClass == "" || !isNullValue(trait.Properties[storageClassNameKey]) {
+				continue
+			}
+			// Without a snapshot, no copy is made in a class of another driver.
+			if byDriver && !owner.takes(key) && class.Driver != "" && class.Driver != owner.volume.driver {
 				continue
 			}
 			set(storageClassNameKey, class.CopyStorageClass, Source{Kind: SourceClass, Detail: string(ClassCopy)})

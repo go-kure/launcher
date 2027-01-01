@@ -157,10 +157,24 @@ func (d *Draft) storageClass(o object, f *found) error {
 		return err
 	}
 	i := d.class(oam.ClusterClass{Name: o.name, Type: o.apiVersion + "/" + o.kind})
+	d.driver(i, o.name, sc.Provisioner)
 	if sc.Annotations[defaultStorageClass] == "true" || sc.Annotations[betaDefaultStorageClass] == "true" {
 		f.marked[o.kind] = append(f.marked[o.kind], i)
 	}
 	return nil
+}
+
+// driver states the storage driver of the class at i, and leaves out one that a
+// platform file cannot hold.
+func (d *Draft) driver(i int, object, driver string) {
+	if driver == "" {
+		return
+	}
+	if err := oam.CheckDriverName(driver); err != nil {
+		d.note(NoteSkipped, classField(i, "driver"), object, fmt.Sprintf("the driver of %s is left out: %v", object, err))
+		return
+	}
+	d.Profile.Spec.Classes[i].Driver = driver
 }
 
 func (d *Draft) ingressClass(o object, f *found) error {
@@ -192,6 +206,9 @@ func (d *Draft) snapshotClass(o object, f *found) error {
 		return err
 	}
 	i := d.class(oam.ClusterClass{Name: o.name, Type: o.apiVersion + "/" + o.kind})
+	// The driver is a top-level field, which the metadata does not hold.
+	driver, _ := o.content["driver"].(string)
+	d.driver(i, o.name, driver)
 	if meta.Annotations[defaultSnapshotClass] == "true" {
 		f.marked[o.kind] = append(f.marked[o.kind], i)
 	}

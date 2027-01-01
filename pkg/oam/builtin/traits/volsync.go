@@ -77,7 +77,7 @@ func (h *VolSyncHandler) PropertySchema() map[string]oam.PropertySchema {
 		"storageClassName": {Type: oam.PropertyTypeString, Description: "StorageClass of the point-in-time copy of the source volume. Unwritten takes the copyStorageClass of the snapshot class."},
 		"volumeSnapshotClassName": {
 			Type: oam.PropertyTypeString, Of: []string{volumeSnapshotClassType}, OfOptional: true,
-			Description: "Name of a VolumeSnapshotClass class of the Cluster Profile, used when copyMethod is Snapshot. Unwritten takes the default class; a profile with none names no snapshot class.",
+			Description: "Name of a VolumeSnapshotClass class of the Cluster Profile, used when copyMethod is Snapshot. Unwritten takes the one of the claim's storage driver where the profile states it, else the default class; a profile with none names no snapshot class.",
 		},
 		"pruneIntervalDays": {Type: oam.PropertyTypeInteger, Default: 14, Description: "How often, in days, restic prunes the backup repository."},
 		"retain": {
@@ -309,6 +309,12 @@ func (h *VolSyncHandler) parseProperties(props map[string]any, app *stack.Applic
 	}
 
 	return config, nil
+}
+
+// SnapshottedClaim implements oam.TraitSnapshotter.
+func (h *VolSyncHandler) SnapshottedClaim(props map[string]any) string {
+	claim, _ := props["sourcePVC"].(string)
+	return claim
 }
 
 // UsesClass says whether an object takes the class of property, so that the

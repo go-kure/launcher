@@ -23,6 +23,7 @@ spec:
       ## Keep the words that are true; one class of a type for each word.
       #serves: [fast, bulk, local, shared]
       default: true
+      driver: block.csi.example.com
     - name: public
       type: gateway.networking.k8s.io/v1/Gateway
       ## Keep the words that are true; one class of a type for each word.
@@ -66,6 +67,7 @@ spec:
     - name: csi
       type: snapshot.storage.k8s.io/v1/VolumeSnapshotClass
       default: true
+      driver: block.csi.example.com
   ## Where the metrics collector runs (example). Without it a build of a component with monitoring
   ## and a NetworkPolicy stops.
   #metrics: {trafficFrom: [{namespace: monitoring}]}

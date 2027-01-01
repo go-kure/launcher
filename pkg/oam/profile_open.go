@@ -393,7 +393,7 @@ func (o *openFinder) defaultPoints() {
 		{RouteClassTypes(), "an expose, ingress or httproute trait that names no class does not build."},
 		{[]string{clusterIssuerKind}, "a certificate trait that names no class does not build."},
 		{[]string{clusterSecretStoreKind}, "a secret or external-secret trait that is given no store does not build."},
-		{[]string{volumeSnapshotKind}, "a volsync trait that names no snapshot class does not build."},
+		{[]string{volumeSnapshotKind}, "a volsync trait that names no snapshot class does not build, unless one has the driver of its volume."},
 	}
 	for _, group := range groups {
 		if _, ok := defaultClass(o.spec.Classes, group.kinds); ok {

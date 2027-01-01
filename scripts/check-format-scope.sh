@@ -76,6 +76,7 @@
 #   pkg/oam/shorten_name.go                SubdomainSyntaxErrors, which decides which generated names are refused
 #   pkg/oam/package_build.go               what a package build refuses of a Package document and its objects
 #   pkg/oam/package_restart.go             two contents that need one restart checksum annotation
+#   pkg/oam/driver.go                      which snapshot class fits the driver of a claim, and its refusals
 #   pkg/oam/builtin/     every .go file below it (the per-kind property validators)
 #   pkg/oam/internal/      every .go file below it (the shared refusal tables and checks)
 #   pkg/oam/model/         every .go file below it (the Model document and its loader)
@@ -185,6 +186,7 @@ ACCEPT_PATHS=(
   pkg/oam/shorten_name.go
   pkg/oam/package_build.go
   pkg/oam/package_restart.go
+  pkg/oam/driver.go
 )
 
 # Every non-test .go file directly under pkg/oam/ that is not in ACCEPT_PATHS, ruled out on purpose.

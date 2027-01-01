@@ -58,7 +58,7 @@ metadata:
   annotations:
     storageclass.kubernetes.io/is-default-class: "true"
     kubectl.kubernetes.io/last-applied-configuration: '{"do-not-copy":true}'
-provisioner: example.com/do-not-copy
+provisioner: block.csi.example.com
 parameters: {token: do-not-copy}
 ---
 apiVersion: storage.k8s.io/v1
@@ -111,7 +111,7 @@ kind: VolumeSnapshotClass
 metadata:
   name: csi
   annotations: {snapshot.storage.kubernetes.io/is-default-class: "true"}
-driver: example.com/do-not-copy
+driver: block.csi.example.com
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -190,7 +190,7 @@ func TestFromCluster_FullCluster(t *testing.T) {
 		},
 		Classes: []oam.ClusterClass{
 			{Name: "fast", Type: "storage.k8s.io/v1/StorageClass"},
-			{Name: "standard", Type: "storage.k8s.io/v1/StorageClass", Default: true},
+			{Name: "standard", Type: "storage.k8s.io/v1/StorageClass", Default: true, Driver: "block.csi.example.com"},
 			{
 				Name: "public", Type: "gateway.networking.k8s.io/v1/Gateway", Namespace: "infra", TLS: "gateway",
 				Hostnames: []string{"*.apps.example.com", "app.example.com"},
@@ -198,7 +198,7 @@ func TestFromCluster_FullCluster(t *testing.T) {
 			{Name: "nginx", Type: "networking.k8s.io/v1/IngressClass", Default: true, Controller: oam.IngressControllerNginx},
 			{Name: "letsencrypt", Type: "cert-manager.io/v1/ClusterIssuer", Default: true, Zones: []string{"apps.example.com", "example.com"}},
 			{Name: "vault", Type: "external-secrets.io/v1/ClusterSecretStore", Default: true},
-			{Name: "csi", Type: "snapshot.storage.k8s.io/v1/VolumeSnapshotClass", Default: true},
+			{Name: "csi", Type: "snapshot.storage.k8s.io/v1/VolumeSnapshotClass", Default: true, Driver: "block.csi.example.com"},
 		},
 	}
 	if !reflect.DeepEqual(profile.Spec, want) {
@@ -657,6 +657,31 @@ items: {kind: Secret}
 		!noteHas(d.Notes, discover.NoteSkipped, "other.example.com/v1 List") ||
 		!noteHas(d.Notes, discover.NoteSkipped, "third.example.com/v1 List") {
 		t.Errorf("notes = %#v", d.Notes)
+	}
+}
+
+// A driver a platform file cannot hold is left out with a note.
+func TestFromCluster_DriverThePlatformFileRefuses(t *testing.T) {
+	d, profile, _ := draft(t, discover.Cluster{Objects: objects(t, `
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: odd}
+provisioner: "not a name"
+---
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata: {name: snaps}
+driver: "also\nnot"
+`)})
+	for i, c := range profile.Spec.Classes {
+		if c.Driver != "" {
+			t.Errorf("classes[%d].driver = %q, want none", i, c.Driver)
+		}
+	}
+	for _, name := range []string{"odd", "snaps"} {
+		if !noteHas(d.Notes, discover.NoteSkipped, "driver", name, "not the name of a storage driver") {
+			t.Errorf("no note about the driver of %s: %#v", name, d.Notes)
+		}
 	}
 }
 

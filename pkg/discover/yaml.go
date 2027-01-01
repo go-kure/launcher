@@ -36,7 +36,7 @@ var (
 	// The keys of a class and of spec, in the order a draft writes them.
 	classKeys = []string{
 		"name", "type", "serves", "default", "namespace", "tls", "hostnames", "preferred",
-		"trafficFrom", "zones", "keyPattern", "auth", "controller", "copyStorageClass",
+		"trafficFrom", "zones", "keyPattern", "auth", "controller", "copyStorageClass", "driver",
 	}
 	specKeys = []string{"kubernetesVersion", "featureGates", "classes", "metrics", "facts", "policy", "networkPolicies", "apis"}
 )

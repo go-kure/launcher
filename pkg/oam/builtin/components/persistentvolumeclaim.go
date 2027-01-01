@@ -49,6 +49,12 @@ func (h *PersistentVolumeClaimHandler) FillClassDefaults(props map[string]any, l
 	return out, nil
 }
 
+// DeclaredClaim implements oam.ComponentClaimer.
+func (h *PersistentVolumeClaimHandler) DeclaredClaim(component *oam.Component) (string, string) {
+	class, _ := component.Properties["storageClassName"].(string)
+	return component.ObjectName(), class
+}
+
 // PropertySchema declares the persistentvolumeclaim component's user-facing
 // properties.
 func (h *PersistentVolumeClaimHandler) PropertySchema() map[string]oam.PropertySchema {

@@ -1857,8 +1857,21 @@ spec:
       copyStorageClass: copies
 ```
 
-- A trait that writes no `volumeSnapshotClassName` takes the default entry. A written one must be
-  a listed entry, so it is refused on a profile that lists no `VolumeSnapshotClass`.
+- A trait that writes no `volumeSnapshotClassName` takes the default entry, unless the storage
+  driver of the claim picks another (below). A written one must be a listed entry, so it is refused
+  on a profile that lists no `VolumeSnapshotClass`.
+- A `StorageClass` and a `VolumeSnapshotClass` entry may state `driver`. Where the package declares
+  the claim of `sourcePVC` (a `persistentvolumeclaim` component, a `pvc` trait or a workload's `pvc`
+  volume) and its StorageClass states a `driver`, an unwritten `volumeSnapshotClassName` takes the
+  entry of that driver: the default one, else the only one; several and no default are refused.
+  - No entry of the driver, and every entry states one: the build is refused.
+  - No entry of the driver, and one states none: as without drivers, with a warning where the
+    default is of another driver.
+  - Only where an object takes a snapshot class are these refused or warned. A `Clone` backup takes
+    the `copyStorageClass` of an entry of the driver, and none of another driver's.
+  - A written entry of another driver stays, with a warning.
+  - A claim the package only names, a `statefulset`'s claim templates, and a StorageClass with no
+    `driver` or an in-tree `kubernetes.io/` one change nothing.
 - A trait that writes no `storageClassName` takes the `copyStorageClass` of its snapshot class,
   where that class has one. A written one wins.
 - `PolicyResult.Classes` lists the snapshot class, written or default, and a `copyStorageClass`,

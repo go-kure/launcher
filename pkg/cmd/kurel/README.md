@@ -273,7 +273,7 @@ has nothing to say:
   gave none;
 - `Checks`: the message of each of the package's `spec.checks`, all of which `passed`;
 - `Classes`: each class property, its API kind, the alias, the class it got and how (`serves`, `default`,
-  `fallback`, `named` or `copyStorageClass`). A line that repeats an earlier one is left out;
+  `fallback`, `named`, `copyStorageClass` or `driver`). A line that repeats an earlier one is left out;
 - `Platform questions`: what the package asked, the answer, and for a fact who states it;
 - `Hosts`: the host names the install's routes answer on, by component, or `every host name`. A route that a
   `manifests` component or a custom resource writes is not read, and neither is a `grpcroute` or `tlsroute`
