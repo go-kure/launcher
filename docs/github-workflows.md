@@ -775,7 +775,7 @@ the restore computes the bucket:
 ```
 
 Purpose prefixes: `gocache-validate-`, `gocache-test-race-cover-<part>` (one entry per test part;
-their last restore key also takes the other part's entry), `gocache-security-`,
+their last restore key also takes another part's entry), `gocache-security-`,
 `gocache-build-` (the `cross-platform` job adds `<os>-<arch>` because cross-compiled artifacts
 differ per target). The `deps-` hash covers `go.mod` and `go.sum`; the source tree is
 deliberately not in the key. The save runs only on a non-exact (fallback/miss) restore, only

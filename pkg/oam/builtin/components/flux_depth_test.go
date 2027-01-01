@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -554,17 +555,24 @@ func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
 		}
 		// The completed document without the null is the same for the fields of one
 		// object, so each is built once (go-kure/launcher#2161). The key writes
-		// every value with its type.
-		controls := map[string]error{}
+		// int and int64 alike, so a hit counts only for a deeply equal document.
+		type built struct {
+			document map[string]any
+			err      error
+		}
+		controls := map[string]built{}
 		control := func(path string) error {
 			keys := strings.Split(path, "/")
-			key := fmt.Sprintf("%#v", completedDocument(kind, keys))
-			err, built := controls[key]
-			if !built {
-				_, _, err = outcome(kind, completedDocument(kind, keys), false)
-				controls[key] = err
+			document := completedDocument(kind, keys)
+			key := fmt.Sprintf("%#v", document)
+			hit, ok := controls[key]
+			if !ok || !reflect.DeepEqual(hit.document, document) {
+				// A second copy is built, so that the stored one stays as written.
+				_, _, err := outcome(kind, completedDocument(kind, keys), false)
+				hit = built{document: document, err: err}
+				controls[key] = hit
 			}
-			return err
+			return hit.err
 		}
 		for _, base := range bases {
 			for _, path := range paths {
