@@ -416,10 +416,8 @@ render with placeholder values in `values` to read it.
 **Order.** The objects come in the order of `docs/kurel/design.md` §9 item 6: by dependency level, within a
 level by component `id`, wherever the package writes its components.
 
-**Same bytes.** The same input gives the same output, with one exception: the YAML library does not order all
-keys that hold digits consistently, such as `x001`, `x00a` and `x01`, or two keys with digit runs of 19 digits
-or more. Where one mapping of an object, such as the data of a ConfigMap or the annotations of a workload, has
-such keys, they can be written in another order on another build (go-kure/launcher#2131).
+**Same bytes.** The same input gives the same output. The keys of every mapping of an object, such as the data of
+a ConfigMap or the annotations of a workload, are written in the order of their bytes.
 
 A model render has a wall-clock limit and a `cronjob` with a `timeZone` is checked against the host's time zone
 database: either can fail a build on one host, neither changes the bytes of one that passes. `ctx` stops a

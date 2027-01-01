@@ -434,11 +434,12 @@ type chartRender struct {
 // src.Values, and neither render failure above is reported as it came: a
 // template error can quote the value it failed on, and a parse error the
 // rendered text around it. secretRenderFailure reports what can be said
-// without them. Two failures are returned as they came, with or without them: a
+// without them. Three failures are returned as they came, with or without them: a
 // refusal by the render's own address or URL check (chartRefusal), which holds
-// a host and a class, and a render the caller stopped (stoppedRender), which
-// holds the context's error and at most a fixed sentence; neither holds anything
-// the chart wrote. A refusal of a contradicted scope override, which names the
+// a host and a class, a render the caller stopped (stoppedRender), which holds
+// the context's error and at most a fixed sentence, and a chart whose
+// kubeVersion does not fit (helm.KubeVersionError), which holds the constraint
+// and the release; none holds a value. A refusal of a contradicted scope override, which names the
 // object, and one by the checks each rendered object is held to
 // (checkRenderedObjects) are each withheld unless the render without them
 // (renderWithoutSecretValues) gets the same one.
