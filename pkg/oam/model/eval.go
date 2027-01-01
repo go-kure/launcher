@@ -130,7 +130,10 @@ type segment struct {
 type site struct {
 	segs   []segment
 	single bool
-	loop   string // the loop variable of the site's scope, or empty
+	// optional is set where a single hole of a property gives an optional value:
+	// out is the type of what it holds, and none gives null.
+	optional bool
+	loop     string // the loop variable of the site's scope, or empty
 	// readsLoop is set where an expression of the site reads that variable.
 	readsLoop bool
 	out       *cel.Type // the type of the result
@@ -354,7 +357,7 @@ func (w *walker) carrierTrait(base string, c CarrierTrait) error {
 		}
 		w.allowed = w.forms().allowedBy(terms)
 	}
-	return w.walkMap(base+".properties", c.Properties, siteSpec{})
+	return w.walkMap(base+".properties", c.Properties, siteSpec{property: true})
 }
 
 // outputSite is one output of a model: the key it is published under, and the one record of an
@@ -389,7 +392,7 @@ func (w *walker) outputs(outputs map[string]string) ([]outputSite, error) {
 		if err != nil {
 			return nil, err
 		}
-		ast, _, err := checkHole(env, path, inner, w.forms(), w.declared)
+		ast, _, err := checkHole(env, path, inner, w.forms(), w.declared, false)
 		if err != nil {
 			return nil, err
 		}
@@ -408,11 +411,13 @@ func (w *walker) outputs(outputs map[string]string) ([]outputSite, error) {
 
 // siteSpec says how one site is read: strict is the exactly-one-hole form of locals,
 // when and forEach.in, name is the site of a component name, which no null can be part of,
-// loop and loopType declare the loop variable, and check tests the type of a new site before
-// it is cached.
+// loop and loopType declare the loop variable, check tests the type of a new site before
+// it is cached, and property is the site of a string below the properties of an entry, a
+// trait or a carrier trait, which may give an optional value.
 type siteSpec struct {
 	strict   bool
 	name     bool
+	property bool
 	loop     string
 	loopType *cel.Type
 	check    func(out *cel.Type) error
@@ -578,10 +583,12 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 			s.segs = append(s.segs, segment{text: p.text})
 			continue
 		}
-		ast, out, err := checkHole(env, path, p.text, w.forms(), w.declared)
+		ast, out, err := checkHole(env, path, p.text, w.forms(), w.declared, spec.property && s.single)
 		if err != nil {
 			return nil, err
 		}
+		// checkHole lets an optional value through in a property alone.
+		s.optional = s.optional || isOptional(ast.OutputType())
 		if out.Kind() == types.DynKind && isRecordText(ast) {
 			out = cel.StringType
 		}
@@ -709,7 +716,9 @@ func (w *walker) component(base string, p Component, ownRead bool) error {
 			return err
 		}
 	}
-	if err := w.walkMap(base+".properties", p.Properties, spec); err != nil {
+	props := spec
+	props.property = true
+	if err := w.walkMap(base+".properties", p.Properties, props); err != nil {
 		return err
 	}
 	// The traits, and only they, read the entry's own outputs (order.go).
@@ -744,7 +753,7 @@ func (w *walker) component(base string, p Component, ownRead bool) error {
 				w.allowed = held
 			}
 		}
-		err := w.walkMap(tbase+".properties", t.Properties, spec)
+		err := w.walkMap(tbase+".properties", t.Properties, props)
 		w.allowed = entry
 		if err != nil {
 			return err
@@ -1027,6 +1036,12 @@ func (c *Compiled) evalSite(path string, sc Scope, keepNulls bool) (any, int64, 
 			return nil, cost, errors.Wrapf(err, "model: evaluate %s", path)
 		}
 		if s.single {
+			if opt, ok := val.(*types.Optional); ok && s.optional {
+				if !opt.HasValue() {
+					return nil, cost, nil
+				}
+				val = opt.GetValue()
+			}
 			conv := converter{left: maxResultElements, filled: sc.filled, keepNulls: keepNulls}
 			out, err := conv.toGo(val)
 			if errors.Is(err, errResultSize) {

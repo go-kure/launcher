@@ -162,6 +162,8 @@ func isNullLiteral(e celast.Expr) bool {
 // notYet holds the names of the locals that are not computed at this site. declared
 // maps each variable name to its declared type.
 //
+// No site compiled here is a property, so none of them takes an optional value.
+//
 // The checker rebuilds a list or map type without its nullable wrapper, so the output
 // type of `inputs.tags` is a plain list. An expression that is exactly one reference
 // to a declared variable therefore gives the declared type, which keeps the null.
@@ -171,13 +173,24 @@ func compileHole(env *cel.Env, path, src string, notYet map[string]bool, declare
 	if err != nil {
 		return nil, invalid(path, "%s", err)
 	}
-	_, out, err := checkHole(env, path, inner, &formScope{notYet: notYet}, declared)
+	_, out, err := checkHole(env, path, inner, &formScope{notYet: notYet}, declared, false)
 	return out, err
 }
 
+// What a refusal says about leaving a property out.
+const (
+	nullBesideOptionalText = "one branch of a condition gives null and the other an optional value"
+	optionalResultText     = "the result is an optional value, which a document cannot hold: write .orValue(x) to give it a default"
+	nestedOptionalText     = "the result holds an optional value inside a list or a map, which a document cannot hold: write .orValue(x) there, or make the optional value the result of the whole hole"
+	leaveOutHint           = "to leave the property out, write optional.none() in place of null, and optional.of(x) for the value, as in optional.of({...}) for a mapping"
+)
+
 // checkHole parses, form-checks and type-checks the CEL source inner of one hole. It
 // returns the checked expression, for a program, and the type as compileHole defines it.
-func checkHole(env *cel.Env, path, inner string, forms *formScope, declared map[string]*cel.Type) (*cel.Ast, *cel.Type, error) {
+//
+// property says the hole is the whole value of a property. Only there may it give an
+// optional value, and the type returned is then the type of what that value holds.
+func checkHole(env *cel.Env, path, inner string, forms *formScope, declared map[string]*cel.Type, property bool) (*cel.Ast, *cel.Type, error) {
 	parsed, iss := env.Parse(inner)
 	if iss != nil && iss.Err() != nil {
 		return nil, nil, invalid(path, "%s", iss.Err())
@@ -190,15 +203,32 @@ func checkHole(env *cel.Env, path, inner string, forms *formScope, declared map[
 		if msg := unknownInput(parsed, declared); msg != "" {
 			return nil, nil, invalid(path, "%s", msg)
 		}
+		if property && refusesNullBranch(iss) {
+			return nil, nil, invalid(path, "%s\n%s", iss.Err(), leaveOutHint)
+		}
 		return nil, nil, invalid(path, "%s", iss.Err())
 	}
 	if selectsFromOptional(checked.NativeRep()) {
 		return nil, nil, invalid(path, "a field or a key of an optional value is not available in expressions: take the value with .orValue(x) or .value() first")
 	}
-	if holdsOptional(checked.OutputType()) {
-		return nil, nil, invalid(path, "the result is an optional value, which a document cannot hold: write .orValue(x) to give it a default")
+	if nullBesideOptional(checked.NativeRep()) {
+		say := optionalResultText
+		if property {
+			say = "write optional.none() to leave the property out and optional.of({...}) for the value"
+		}
+		return nil, nil, invalid(path, "%s: %s", nullBesideOptionalText, say)
 	}
-	if holdsQuantity(checked.OutputType()) {
+	out := checked.OutputType()
+	if property && isOptional(out) && !holdsOptional(out.Parameters()[0]) {
+		out = out.Parameters()[0]
+	}
+	if holdsOptional(out) {
+		if property && !isOptional(out) {
+			return nil, nil, invalid(path, "%s", nestedOptionalText)
+		}
+		return nil, nil, invalid(path, "%s", optionalResultText)
+	}
+	if holdsQuantity(out) {
 		return nil, nil, invalid(path, "the result is or holds a quantity, which a document cannot hold: write string(value)")
 	}
 	if parsesAsOtherType(checked.NativeRep()) {
@@ -209,7 +239,40 @@ func checkHole(env *cel.Env, path, inner string, forms *formScope, declared map[
 			return checked, t, nil
 		}
 	}
-	return checked, checked.OutputType(), nil
+	return checked, out, nil
+}
+
+// refusesNullBranch reports whether iss refuses a conditional one branch of which is null.
+func refusesNullBranch(iss *cel.Issues) bool {
+	for _, e := range iss.Errors() {
+		args, ok := strings.CutPrefix(e.Message, "found no matching overload for '"+operators.Conditional+"' applied to '(")
+		if !ok {
+			continue
+		}
+		// The first argument is the condition.
+		_, branches, _ := strings.Cut(args, ", ")
+		if strings.HasPrefix(branches, "null, ") || strings.HasSuffix(branches, ", null)'") {
+			return true
+		}
+	}
+	return false
+}
+
+// nullBesideOptional reports whether a conditional of the checked expression, at any
+// depth, has one branch of type null and one of an optional type. CEL takes that, and
+// where the null comes first types the whole as null, so nothing later sees that the
+// other branch gives a value a document cannot hold.
+func nullBesideOptional(checked *celast.AST) bool {
+	found := false
+	celast.PreOrderVisit(checked.Expr(), celast.NewExprVisitor(func(e celast.Expr) {
+		if e.Kind() != celast.CallKind || e.AsCall().FunctionName() != operators.Conditional {
+			return
+		}
+		args := e.AsCall().Args()
+		a, b := checked.GetType(args[1].ID()), checked.GetType(args[2].ID())
+		found = found || a.Kind() == types.NullTypeKind && isOptional(b) || b.Kind() == types.NullTypeKind && isOptional(a)
+	}))
+	return found
 }
 
 // maxNamedInputs is how many inputs a refusal of an unknown one lists.

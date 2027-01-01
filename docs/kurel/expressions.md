@@ -225,13 +225,15 @@ the text that `yaml.parse` reads. To compute with a time, write `timestamp(x)`.
 ## Conditionals and `null`
 
 Both branches of `c ? a : b` need one type, and `null` has its own, so `c ? 'a' : null` is refused.
-Write an empty value of the other type: `''`, `0`, `[]` or a map with the same keys. A read from
-another component has no checked type, so `c ? components.db.name : null` passes the type check.
+Write an empty value of the other type: `''`, `0`, `[]` or a map with the same keys. To leave a
+property out, use an [optional value](#leaving-a-property-out). A read from another component has no
+checked type, so `c ? components.db.name : null` passes the type check.
 
 ## Optional values
 
 Some functions give an *optional* value, one that may be absent: `json.parse`, `yaml.parse` and
-`regex.extract`. A document cannot hold one, so end it with `.orValue(x)`.
+`regex.extract`, and `optional.of(x)` and `optional.none()` make one. A document cannot hold one, so
+end it with `.orValue(x)`, except where it decides whether a property is there at all.
 
 | Expression | Gives |
 |---|---|
@@ -243,6 +245,25 @@ Some functions give an *optional* value, one that may be absent: `json.parse`, `
 | `optional.of(1).optMap(v, v + 1).value()` | `2` |
 
 CEL's optional syntax (`.?key`, `[?key]`) is refused: each would give a default for a misspelled key.
+
+### Leaving a property out
+
+Where one expression is the whole value of a property, it may give an optional value.
+`optional.none()` leaves the property out, as an unset input does, and `optional.of(v)` is `v`:
+
+```yaml {check="snippet"}
+recovery: "${ inputs.restoreFrom == null ? optional.none() : optional.of({'source': {'serverName': inputs.restoreFrom, 'objectStoreName': 'shop-store'}}) }"
+```
+
+- The property is one of a component or of a trait, at any depth, or an item of a list. The value
+  has any type.
+- It does not work in a text with other characters around the expression, in `when`, `forEach.in`,
+  a local, `name`, an annotation, an output or a check, nor inside a list or a map that the
+  expression builds.
+- In a list, `none` does not drop the item. It is a null item, as an unset input is, and the build
+  refuses that in a list that a property declares. Under a key that the schema leaves free, the key
+  stays with `null`, as with an unset input.
+- `c ? null : optional.of(x)` is refused. Write `optional.none()` in place of `null`.
 
 ## Coming from Helm
 
