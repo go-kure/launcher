@@ -256,7 +256,7 @@ recovery: "${ inputs.restoreFrom == null ? optional.none() : optional.of({'sourc
 ```
 
 - The property is one of a component or of a trait, at any depth, or an item of a list. The value
-  has any type.
+  has any type that a document holds.
 - It does not work in a text with other characters around the expression, in `when`, `forEach.in`,
   a local, `name`, an annotation, an output or a check, nor inside a list or a map that the
   expression builds.

@@ -344,10 +344,10 @@ spec:
 
 ## Leave a property out
 
-A setting with no default is `null` until a person sets it, and `"${ inputs.endpoint }"` then
-leaves its property out. To decide with a condition, for example for a mapping that the package
-builds, write `optional.none()` to leave the property out and `optional.of(...)` to give a value.
-`null` does not work in such a condition.
+A setting that has no default and is not required is `null` until a person sets it, and
+`"${ inputs.endpoint }"` then leaves its property out. To decide with a condition, for example for
+a mapping that the package builds, write `optional.none()` to leave the property out and
+`optional.of(...)` to give the value. `null` beside such a mapping is refused.
 
 This database starts from another one's backups only where a person sets `restoreFrom`:
 

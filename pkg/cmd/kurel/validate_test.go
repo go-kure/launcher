@@ -183,6 +183,18 @@ func TestValidate_Findings(t *testing.T) {
 	}
 }
 
+// CEL types a conditional with a null and an optional branch as null, so only a
+// build with the input set would meet the optional value. validate refuses it
+// with no value set and no example.
+func TestValidate_NullBesideAnOptionalValue(t *testing.T) {
+	dir := writeFiles(t, map[string]string{"package.yaml": shopPackage +
+		"    - id: extra\n      type: webservice@v1\n      properties:\n" +
+		"        image: nginx:1.27\n        port: \"${ true ? null : optional.of(8080) }\"\n"})
+
+	_, _, err := run(t, "validate", dir)
+	requireError(t, err, "one branch of a condition gives null and the other an optional value")
+}
+
 // A package with no examples is checked too.
 func TestValidate_FindingsWithoutExamples(t *testing.T) {
 	dir := writeFiles(t, map[string]string{"package.yaml": shopPackage, "stray.json": "{}\n"})

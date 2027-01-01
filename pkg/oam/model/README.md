@@ -450,13 +450,16 @@ refuses it, and in a list or a map of mixed types the build does.
 The exception is a property. A string below the `properties` of an entry, a trait or a carrier
 trait that is exactly one hole may give an optional value: `none` gives null, as an input that
 nobody wrote does, and a value is itself, so the property is checked, withheld and held to the size
-of a result as without the optional. The type of the hole is then the type of what it holds. An
-optional value inside a list or a map is still refused, and so is one in every other site. `none` as
-an item of a list is a null item, which the property check refuses, and under a key that a schema
-leaves free the null stays. `Compile` also refuses a conditional, at any depth of any hole, with a
+of a result as without the optional. One thing differs: a `files` or `filesBase64` read alone is
+not copied as a result, and inside `optional.of` it is, so its text is held to the 1,000,000 bytes
+of a result. The
+type of the hole is then the type of what it holds, and where CEL types it as `dyn`, the value
+decides. An optional value inside a list or a map is still refused, and so is one in every other
+site. `none` as an item of a list is a null item, which the property check refuses in a list that a
+schema declares, and under a key that a schema leaves free the null stays. `Compile` also refuses a conditional, at any depth of any hole, with a
 branch of type null and one of an optional type: CEL types `c ? null : optional.of(x)` as null,
-which only a build with the input set would meet. In a property, a null branch beside a value is
-refused by CEL, and the message adds how to leave the property out.
+which only a build with the input set would meet. Where CEL refuses a null branch beside a
+value in a property, the message adds how to leave the property out.
 
 Each `.or` and `.orValue` pays
 one step of the budget. The optional syntax (`.?key`, `[?key]`, `[?x]`, `{?k: v}`) is
