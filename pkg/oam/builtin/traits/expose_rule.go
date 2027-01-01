@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 
+	"k8s.io/apimachinery/pkg/util/validation"
+
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/internal/hostname"
 	"github.com/go-kure/launcher/pkg/oam"
@@ -1099,7 +1101,9 @@ func certificateCovers(names, hosts []string) bool {
 // certificateCoversAliases says whether a certificate for names covers every
 // name of a server-alias annotation, value nil where none is written. nginx
 // matches a wildcard ("*.x", ".x", "x.*") at any depth and reads "~…" as a
-// regular expression, so no certificate covers those.
+// regular expression; launcher evaluates neither, so such a name counts as not
+// covered. Nor is an IP address, in any spelling Kubernetes reads as one: a
+// wildcard stands for a DNS label.
 func certificateCoversAliases(names []string, value any) bool {
 	if oam.IsNullValue(value) {
 		return true
@@ -1109,7 +1113,8 @@ func certificateCoversAliases(names []string, value any) bool {
 		if name == "" {
 			continue
 		}
-		if strings.ContainsAny(name, "*~") || strings.HasPrefix(name, ".") || !certificateCovers(names, []string{name}) {
+		if strings.ContainsAny(name, "*~") || strings.HasPrefix(name, ".") || len(validation.IsValidIPForLegacyField(nil, name, false, nil)) == 0 ||
+			!certificateCovers(names, []string{name}) {
 			return false
 		}
 	}

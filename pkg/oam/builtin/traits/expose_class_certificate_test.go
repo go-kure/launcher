@@ -120,9 +120,15 @@ func TestExposeRule_ClassCertificateNotCovered(t *testing.T) {
 		// nginx matches it at any depth, although the list holds the same words.
 		{"a wildcard server alias", covered, serverAlias("*.apps.example.com")},
 		{"a server alias that is a pattern", covered, serverAlias("~www[0-9].apps.example.com")},
+		// A certificate's wildcard stands for a DNS label, never for a part of
+		// an address.
+		{"an IP address server alias", covered, serverAlias("192.0.2.10")},
+		// Kubernetes reads leading zeros in a dotted address.
+		{"a zero-padded IP address server alias", covered, serverAlias("192.000.2.10")},
 	} {
 		for _, issuer := range []bool{true, false} {
 			classes := heldClasses()
+			classes[0].CertificateHostnames = append(classes[0].CertificateHostnames, "*.0.2.10", "*.000.2.10")
 			classes[1].Zones = nil
 			plain := exposeClasses()
 			if !issuer {

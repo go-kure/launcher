@@ -575,8 +575,9 @@ restricts host names where it states `hostnames` and `"*"` is not one of them.
   narrower than in `hostnames`, where a wildcard holds every depth. With one host not covered, the
   whole exposure is built as with no list. A name in an authored
   `nginx.ingress.kubernetes.io/server-alias` is such a host too. A wildcard or a pattern there is
-  never covered, since nginx matches a wildcard name at any depth. The `spec.tls[]` entry lists the
-  rule hosts. The class's `hostnames` still hold the hosts, and the
+  never covered, since nginx matches a wildcard name at any depth, and launcher does not evaluate a
+  pattern. An IP address there is never covered, since a wildcard stands for a DNS label. The
+  `spec.tls[]` entry lists the rule hosts. The class's `hostnames` still hold the hosts, and the
   redirect works as with an issuer. Refused where every host is covered: `secretName`, and any
   cert-manager annotation, as beside `certificateSecret`. `certificateSecret` wins for the
   exposure that writes it. The `ingress` trait does not read the list.
