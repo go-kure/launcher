@@ -2321,6 +2321,11 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 							user, ok := handler.(ClassUser)
 							return !ok || user.UsesClass(key, properties)
 						}
+						if r, ok := handler.(TraitClaimRestore); ok {
+							owner.restoreWith = func(key, value string) (string, map[string]any) {
+								return r.RestoreWith(properties, key, value)
+							}
+						}
 					}
 				}
 				var classes map[string]ClusterClass
