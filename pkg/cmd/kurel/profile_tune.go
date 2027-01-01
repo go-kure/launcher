@@ -34,7 +34,8 @@ change stays as it is.
 
 It needs a terminal, and no cluster. The exit status is 0 when the file is
 written or has no open point, 2 when nothing is written and open points are
-left, and 1 where the file is refused or cannot be read or written.`,
+left, and 1 where the file is refused or cannot be read or written. An
+interrupt ends it as it ends any program.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !onTerminal(cmd.InOrStdin(), cmd.OutOrStdout()) {
@@ -130,7 +131,9 @@ type tuneAnswer struct {
 }
 
 type tuneSession struct {
-	path, name     string
+	// target is the file path named when it was read: a link is followed.
+	path, target   string
+	name           string
 	in             *bufio.Reader
 	out            io.Writer
 	original, data []byte
@@ -143,7 +146,11 @@ type tuneSession struct {
 
 // runProfileTune asks about the file at path and writes it if the user says so.
 func runProfileTune(in io.Reader, out io.Writer, path string) error {
-	data, err := os.ReadFile(path)
+	target, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return errors.Wrapf(err, "reading profile file %q", path)
+	}
+	data, err := os.ReadFile(target)
 	if err != nil {
 		return errors.Wrapf(err, "reading profile file %q", path)
 	}
@@ -152,7 +159,7 @@ func runProfileTune(in io.Reader, out io.Writer, path string) error {
 		return refusedProfile(path, data, err)
 	}
 	s := &tuneSession{
-		path: path, name: filepath.Base(path),
+		path: path, target: target, name: filepath.Base(path),
 		in: bufio.NewReader(in), out: out,
 		original: data, data: data,
 	}
@@ -229,7 +236,7 @@ func (s *tuneSession) run() (bool, error) {
 		case number == writeNo:
 			return false, nil
 		case number == writeYes:
-			if err := replaceFile(s.path, s.original, s.data); err != nil {
+			if err := replaceFile(s.path, s.target, s.original, s.data); err != nil {
 				return false, err
 			}
 			printf(s.out, "%s written.\n", s.name)
@@ -459,13 +466,27 @@ const (
 	writeNo  = -1
 )
 
+// spans writes sorted numbers as their runs, as "1-3, 5".
+func spans(numbers []int) string {
+	var runs []string
+	for i := 0; i < len(numbers); {
+		last := i
+		for last+1 < len(numbers) && numbers[last+1] == numbers[last]+1 {
+			last++
+		}
+		run := strconv.Itoa(numbers[i])
+		if last > i {
+			run += "-" + strconv.Itoa(numbers[last])
+		}
+		runs = append(runs, run)
+		i = last + 1
+	}
+	return strings.Join(runs, ", ")
+}
+
 // confirm asks whether to write the file, or which of listed to change.
 func (s *tuneSession) confirm(listed []int) (int, error) {
-	span := strconv.Itoa(listed[0])
-	if last := listed[len(listed)-1]; last != listed[0] {
-		span += "-" + strconv.Itoa(last)
-	}
-	prompt := "\nWrite " + s.name + "? [y] yes  [n] no  [" + span + "] change that one"
+	prompt := "\nWrite " + s.name + "? [y] yes  [n] no  [" + spans(listed) + "] change that one"
 	for {
 		answer, err := s.read(prompt)
 		switch {
@@ -511,23 +532,27 @@ func (s *tuneSession) takeBack(answer *tuneAnswer) {
 	answer.done, answer.fixes, answer.was, answer.now = false, nil, nil, nil
 }
 
-// replaceFile writes data in place of the file at path, which must still hold
-// original. A link is followed, and the file keeps its permissions.
-func replaceFile(path string, original, data []byte) error {
-	target, err := filepath.EvalSymlinks(path)
+// replaceFile writes data in place of the file at target, which path must still
+// name and which must still hold original. The file keeps its permissions.
+func replaceFile(path, target string, original, data []byte) error {
+	named, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return errors.Wrapf(err, "resolving %q", path)
+	}
+	if named != target {
+		return changedError(path)
 	}
 	info, err := os.Stat(target)
 	if err != nil {
 		return errors.Wrapf(err, "reading %q", path)
 	}
-	now, err := os.ReadFile(target)
+	// A rename over a file needs no right to write it, so ask for that right.
+	writable, err := os.OpenFile(target, os.O_WRONLY, 0)
 	if err != nil {
-		return errors.Wrapf(err, "reading %q", path)
+		return errors.Wrapf(err, "writing %q", path)
 	}
-	if !bytes.Equal(now, original) {
-		return errors.Errorf("%q changed since it was read: nothing written", path)
+	if err := writable.Close(); err != nil {
+		return errors.Wrapf(err, "writing %q", path)
 	}
 
 	file, err := os.CreateTemp(filepath.Dir(target), "."+filepath.Base(target)+".*")
@@ -536,18 +561,31 @@ func replaceFile(path string, original, data []byte) error {
 	}
 	_, err = file.Write(data)
 	if err == nil {
-		err = file.Chmod(info.Mode().Perm())
+		err = file.Chmod(info.Mode() & (os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky))
 	}
 	if closeErr := file.Close(); err == nil {
 		err = closeErr
 	}
+	// Compared last, so that little can happen between this and the rename.
+	var now []byte
 	if err == nil {
+		now, err = os.ReadFile(target)
+	}
+	changed := err == nil && !bytes.Equal(now, original)
+	if err == nil && !changed {
 		err = os.Rename(file.Name(), target)
 	}
-	if err != nil {
-		// The temporary file goes; what failed is what the user is told.
-		_ = os.Remove(file.Name())
-		return errors.Wrapf(err, "writing %q", path)
+	if err == nil && !changed {
+		return nil
 	}
-	return nil
+	// The temporary file goes; what failed is what the user is told.
+	_ = os.Remove(file.Name())
+	if changed {
+		return changedError(path)
+	}
+	return errors.Wrapf(err, "writing %q", path)
+}
+
+func changedError(path string) error {
+	return errors.Errorf("%q changed since it was read: nothing written", path)
 }

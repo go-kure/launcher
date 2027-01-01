@@ -363,6 +363,115 @@ func TestProfileTuneThroughALink(t *testing.T) {
 	}
 }
 
+// A skipped fact stays the question it was when another one is accepted: it is
+// not asked again.
+func TestProfileTuneSkippedFact(t *testing.T) {
+	text := strings.Replace(tunedProfile,
+		"  facts: {clusterName: c1, region: r1, baseDomain: example.com, provider: p1}\n",
+		"  #facts:\n    #clusterName: c1\n    #region: r1\n", 1)
+	got, status, after, err := tune(t, text, "s", "s", "s", "y", "y", "y")
+	if err != nil || status != 0 {
+		t.Fatalf("status %d, error %v:\n%s", status, err, got)
+	}
+	if want := switched(text, "facts", "region"); after != want {
+		t.Errorf("the file is:\n%s\nwant:\n%s", after, want)
+	}
+	if strings.Contains(got, "5 of ") {
+		t.Errorf("a skipped fact was asked again:\n%s", got)
+	}
+}
+
+// The last question offers the numbers it takes, where one of them is gone.
+func TestProfileTuneNumbersWithAGap(t *testing.T) {
+	text := strings.Replace(tunedProfile, "  apis: [networking.k8s.io/v1/NetworkPolicy]\n",
+		"  #apis: [networking.k8s.io/v1/NetworkPolicy]\n  #networkPolicies: unenforced\n", 1)
+	// The skipped trafficFrom is settled by saying that nothing is enforced.
+	got, status, _, err := tune(t, text, "y", "s", "2", "y", "y")
+	if err != nil || status != 0 {
+		t.Fatalf("status %d, error %v:\n%s", status, err, got)
+	}
+	if !strings.Contains(got, "[1, 3] change that one") {
+		t.Errorf("printed:\n%s", got)
+	}
+}
+
+// A file that may not be written is not replaced by another one.
+func TestProfileTuneReadOnlyFile(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes a read-only file")
+	}
+	path := filepath.Join(t.TempDir(), "platform.yaml")
+	if err := os.WriteFile(path, []byte(tunedProfile), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err := runProfileTune(&typed{lines: []string{"y", "y", "y"}}, &out, path)
+	if err == nil {
+		t.Errorf("no error:\n%s", out.String())
+	}
+	if data, readErr := os.ReadFile(path); readErr != nil || string(data) != tunedProfile {
+		t.Errorf("error %v, the file is:\n%s", readErr, data)
+	}
+}
+
+// A link that points elsewhere by the end writes neither file.
+func TestProfileTuneLinkMovedMeanwhile(t *testing.T) {
+	dir := t.TempDir()
+	first, second := filepath.Join(dir, "a.yaml"), filepath.Join(dir, "b.yaml")
+	link := filepath.Join(dir, "platform.yaml")
+	for _, path := range []string{first, second} {
+		if err := os.WriteFile(path, []byte(tunedProfile), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(first, link); err != nil {
+		t.Fatal(err)
+	}
+	answers := &typed{lines: []string{"y", "y", "y"}, before: map[int]func(){2: func() {
+		if err := os.Remove(link); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(second, link); err != nil {
+			t.Fatal(err)
+		}
+	}}}
+	var out bytes.Buffer
+	err := runProfileTune(answers, &out, link)
+	if err == nil || !strings.Contains(err.Error(), "changed since it was read") {
+		t.Errorf("error %v", err)
+	}
+	for _, path := range []string{first, second} {
+		if data, readErr := os.ReadFile(path); readErr != nil || string(data) != tunedProfile {
+			t.Errorf("error %v, %s is:\n%s", readErr, path, data)
+		}
+	}
+}
+
+// The permissions that stay include the ones beside read, write and run.
+func TestProfileTuneKeepsTheWholeMode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "platform.yaml")
+	if err := os.WriteFile(path, []byte(tunedProfile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, os.ModeSetgid|0o640); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.Mode()&os.ModeSetgid == 0 {
+		t.Skip("this file system takes no set-group-ID bit")
+	}
+	var out bytes.Buffer
+	if err := runProfileTune(&typed{lines: []string{"y", "y", "y"}}, &out, path); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := os.Stat(path); err != nil || after.Mode() != before.Mode() {
+		t.Errorf("mode %v, want %v, error %v", after.Mode(), before.Mode(), err)
+	}
+}
+
 // A file that somebody else changed meanwhile is left as they made it.
 func TestProfileTuneFileChangedMeanwhile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "platform.yaml")

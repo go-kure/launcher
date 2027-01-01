@@ -98,7 +98,11 @@ func OpenProfilePoints(data []byte) ([]ProfileOpenPoint, error) {
 func (t *profileText) markExamples(points []ProfileOpenPoint) {
 	for _, p := range points {
 		for i, fix := range p.Fixes {
-			p.Fixes[i].Example = fix.Line > 0 && !strings.HasPrefix(fix.YAML, "serves:") && t.calledExample(fix.Line)
+			var written map[string]any
+			// A list item is no mapping, and no "serves" either.
+			_ = yaml.Unmarshal([]byte(fix.YAML), &written)
+			_, words := written["serves"]
+			p.Fixes[i].Example = fix.Line > 0 && !words && t.calledExample(fix.Line)
 		}
 	}
 }
@@ -417,7 +421,7 @@ func (o *openFinder) defaultPoints() {
 		for _, i := range listed {
 			fix := ProfileFix{Path: fmt.Sprintf("spec.classes[%d]", i), YAML: "default: true"}
 			if s, ok := o.text.classSuggestion(i, "default", ""); ok {
-				fix.Line = s.line
+				fix.Line, fix.YAML = s.line, s.yaml
 				lines = append(lines, s.line)
 			}
 			point.Fixes = append(point.Fixes, fix)
