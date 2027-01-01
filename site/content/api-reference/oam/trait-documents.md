@@ -99,8 +99,9 @@ the files. A document is read as written: no value is substituted in it when it 
     written object-wide trait off a part still lets a trait document's trait reach that part, and a
     rule that copies one trait document onto two parts applies its object-wide traits to each of the
     two twice.
-- `self.name` is the name of the carrier, `self.application` the name of its document, and
-  `self.selector` the two labels its pods are selected by.
+- `self.name` is the name of the carrier, `self.application` the name of its document,
+  `self.selector` the two labels its pods are selected by, and `self.namespace` the namespace the
+  build writes its objects into.
 - A trait publishes its `inputs` as the schema of its properties, so an author who writes a
   property the trait does not declare is refused.
 

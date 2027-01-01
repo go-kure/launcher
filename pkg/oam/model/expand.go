@@ -476,7 +476,8 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 	query := sc.queryOutputs
 	if query == nil {
 		query = func(c *oam.Component, n func(oam.NameRequest) (string, bool)) ([]oam.Output, error) {
-			return tr.ComponentOutputsNamed(sc.Self.Application, c, n)
+			placed := c.WithNamespace(sc.Self.Namespace)
+			return tr.ComponentOutputsNamed(sc.Self.Application, &placed, n)
 		}
 	}
 	// Once the caller stopped, from a callback of this expansion too, no further

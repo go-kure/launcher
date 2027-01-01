@@ -56,6 +56,18 @@ func (c Component) WithDomain(domain string) Component {
 	return c
 }
 
+// WithNamespace returns the component with the namespace a query about it
+// answers for (go-kure/launcher#2336): ComponentOutputs, ComponentEndpoints and
+// their Named forms hand it on as LoweringContext.Namespace, which is the
+// build's inside a transform. Without one such a query has none, and a model
+// that renders and reads self.namespace fails. A transform reads nothing of it:
+// a component that carries one builds into the build's namespace. The *Within
+// forms keep the namespace of the context they are given.
+func (c Component) WithNamespace(namespace string) Component {
+	c.namespace = namespace
+	return c
+}
+
 // SelectorLabels returns the labels that pick every pod of this component, in a
 // map of the caller's own: "<domain>/application" and "<domain>/component". It
 // is what a NetworkPolicy or an endpoint selects by. A handler that builds a

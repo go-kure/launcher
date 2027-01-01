@@ -325,7 +325,7 @@ func (s peerSource) add(got *peerPods, e componentEntry, name string) error {
 		run = NewNameAllocator()
 		run.cancellation = s.cancellation
 	}
-	endpoints, err := s.transformer.componentEndpoints(&component, s.application, s.naming, run, true, s.sourceLevel, component.selectors)
+	endpoints, err := s.transformer.componentEndpoints(&component, s.application, s.namespace, s.naming, run, true, s.sourceLevel, component.selectors)
 	if err != nil {
 		return errors.Wrapf(err, "component %q", name)
 	}

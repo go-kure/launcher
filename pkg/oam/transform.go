@@ -248,6 +248,10 @@ type TransformContext struct {
 	// resolved and one resolved after lowering are held against each other.
 	// Internal only: nil on a caller-constructed ctx; TransformWithPolicy sets it.
 	nameClaims *NameAllocator
+	// builtNamespace is buildNamespace of this transform, decided before
+	// lowering so that a lowering rule reads the namespace the objects are
+	// written into (loweringContext, go-kure/launcher#2336). Internal only.
+	builtNamespace string
 	// imageLevel is ImageReferenceLevelOf(Policy), set once by TransformWithPolicy
 	// and copied into every LoweringContext the engine builds from it
 	// (loweringContext), as the policy levels are (go-kure/launcher#1644). Internal only:
@@ -762,7 +766,7 @@ func (t *Transformer) SetWarningHandler(h func(string)) {
 // generated name (the pooler endpoint of a postgresql component) carries the author's
 // name or the default. A consumer that sets Naming calls ComponentEndpointsNamed.
 func (t *Transformer) ComponentEndpoints(comp *Component) ([]netpol.Endpoint, error) {
-	return t.componentEndpoints(comp, "", nil, nil, false, "", queryScope(comp, ""))
+	return t.componentEndpoints(comp, "", queryNamespace(comp), nil, nil, false, "", queryScope(comp, ""))
 }
 
 // ComponentEndpointsNamed is ComponentEndpoints for a consumer that sets
@@ -795,7 +799,7 @@ func (t *Transformer) ComponentEndpoints(comp *Component) ([]netpol.Endpoint, er
 // ComponentEndpoints, the selector names the component alone and matches that
 // component in every application.
 func (t *Transformer) ComponentEndpointsNamed(application string, comp *Component, naming func(NameRequest) (string, bool)) ([]netpol.Endpoint, error) {
-	return t.componentEndpoints(comp, application, naming, nil, false, "", queryScope(comp, application))
+	return t.componentEndpoints(comp, application, queryNamespace(comp), naming, nil, false, "", queryScope(comp, application))
 }
 
 // ComponentEndpointsWithin is ComponentEndpointsNamed for a rule that asks about a component it
@@ -805,7 +809,7 @@ func (t *Transformer) ComponentEndpointsNamed(application string, comp *Componen
 // the query spends too, and a chain of rules that each ask about the next cannot spend more than
 // one build may. It claims nothing, as the other queries do.
 func (t *Transformer) ComponentEndpointsWithin(lctx LoweringContext, comp *Component, naming func(NameRequest) (string, bool)) ([]netpol.Endpoint, error) {
-	return t.componentEndpoints(comp, lctx.Application(), naming, lctx.Namer, true, lctx.sourceLevel, withinScope(lctx))
+	return t.componentEndpoints(comp, lctx.Application(), lctx.namespace, naming, lctx.Namer, true, lctx.sourceLevel, withinScope(lctx))
 }
 
 // queryScope is the selector scope of a query about comp under the application
@@ -820,6 +824,15 @@ func queryScope(comp *Component, application string) selectorScope {
 		scope.application = application
 	}
 	return scope
+}
+
+// queryNamespace is the namespace a query made outside a build has for comp: the
+// one Component.WithNamespace gave it, else none.
+func queryNamespace(comp *Component) string {
+	if comp == nil {
+		return ""
+	}
+	return comp.namespace
 }
 
 // withinScope is the selector scope of a query a rule makes about a component it
@@ -838,7 +851,7 @@ func withinScope(lctx LoweringContext) selectorScope {
 // query belongs to: the allocator of the query shares its run state. emitted says comp is one a
 // rule emits (queryProvider); sourceLevel is the source reference level of that run, empty for
 // the default.
-func (t *Transformer) componentEndpoints(comp *Component, application string, naming func(NameRequest) (string, bool), parent *NameAllocator, emitted bool, sourceLevel ImageReferenceLevel, scope selectorScope) ([]netpol.Endpoint, error) {
+func (t *Transformer) componentEndpoints(comp *Component, application, namespace string, naming func(NameRequest) (string, bool), parent *NameAllocator, emitted bool, sourceLevel ImageReferenceLevel, scope selectorScope) ([]netpol.Endpoint, error) {
 	provider, comp, ok, err := t.queryProvider(comp, application, naming, emitted, declaresEndpoints)
 	if err != nil || !ok {
 		return nil, err
@@ -864,7 +877,7 @@ func (t *Transformer) componentEndpoints(comp *Component, application string, na
 			namer.modelBuildTimeout = parent.modelBuildTimeout
 			namer.cancellation = parent.cancellation
 		}
-		eps, err = named.EndpointsNamed(comp, LoweringContext{Component: comp, Namer: namer, application: application, imageLevel: ImageLevelAny, sourceLevel: sourceLevel, selectors: scope})
+		eps, err = named.EndpointsNamed(comp, LoweringContext{Component: comp, Namer: namer, application: application, namespace: namespace, imageLevel: ImageLevelAny, sourceLevel: sourceLevel, selectors: scope})
 	} else if ep, ok := provider.(EndpointProvider); ok {
 		eps, err = ep.Endpoints(comp)
 	} else {
@@ -1073,6 +1086,19 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	return cluster, result, err
 }
 
+// buildNamespace is the namespace a build writes its objects into: override
+// (TransformContext.Namespace), else the document's metadata.namespace, else
+// "default".
+func buildNamespace(override, document string) string {
+	switch {
+	case override != "":
+		return override
+	case document != "":
+		return document
+	}
+	return defaultNamespace
+}
+
 // transformSteps is transform without the look at ctx.Cancellation around it.
 func (t *Transformer) transformSteps(app *Application, ctx TransformContext, hook *transformHook) (*stack.Cluster, *PolicyResult, error) {
 	// A lowering rule whose declared targets are not registered is refused here,
@@ -1188,6 +1214,7 @@ func (t *Transformer) transformSteps(app *Application, ctx TransformContext, hoo
 	ctx.nameClaims.emit = ctx.EmitHook
 	ctx.nameClaims.modelBuildTimeout = ctx.ModelBuildTimeout
 	ctx.nameClaims.cancellation = ctx.Cancellation
+	ctx.builtNamespace = buildNamespace(ctx.Namespace, app.Metadata.Namespace)
 	app, err = t.lower(app, ctx)
 	if err != nil {
 		return nil, nil, err
@@ -1200,13 +1227,7 @@ func (t *Transformer) transformSteps(app *Application, ctx TransformContext, hoo
 	// NameRequest.Application is the name the defaults are built from.
 	ctx.names = &nameResolver{hook: ctx.Naming, application: app.Metadata.Name, claims: ctx.nameClaims}
 
-	namespace := ctx.Namespace
-	if namespace == "" {
-		namespace = app.Metadata.Namespace
-	}
-	if namespace == "" {
-		namespace = defaultNamespace
-	}
+	namespace := ctx.builtNamespace
 	// The names lowering rules resolved are claimed first, now that the namespace
 	// their objects land in is known (the Flux namespace for a Flux-scoped one,
 	// when there is one): a name resolved from here on that names one of those
@@ -1541,7 +1562,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 		// TestObjectName_RenamesTheObjectAlone holds that name and kind.
 		if p, ok := handler.(OutputProvider); ok {
 			probe := probeCopy(component)
-			decls, outs, err := outputsOf(p, &probe, app.Metadata.Name, ctx.Naming, ctx.nameClaims, ctx.imageLevel, ctx.sourceLevel)
+			decls, outs, err := outputsOf(p, &probe, app.Metadata.Name, namespace, ctx.Naming, ctx.nameClaims, ctx.imageLevel, ctx.sourceLevel)
 			if err == nil {
 				err = checkHandlerOutputs(&component, handler, decls, outs)
 			}

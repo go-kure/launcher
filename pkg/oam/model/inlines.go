@@ -67,7 +67,7 @@ func (c *Compiled) ManifestInlines(tr *oam.Transformer, sc Scope, naming func(oa
 	// The outputs of an entry are asked as an emit asks them, about a member the model emits, from a
 	// run that holds this call's budget. The call judges nothing, so it holds no image reference to
 	// a level: the level only refuses, and never changes a name.
-	lctx := oam.LoweringContext{Document: &oam.Application{Metadata: oam.Metadata{Name: sc.Self.Application}}, Namer: oam.NewNameAllocator()}.WithImageLevel(oam.ImageLevelAny)
+	lctx := oam.LoweringContext{Document: &oam.Application{Metadata: oam.Metadata{Name: sc.Self.Application}}, Namer: oam.NewNameAllocator()}.WithImageLevel(oam.ImageLevelAny).WithNamespace(sc.Self.Namespace)
 	lctx.RunState(budgetKey{}, func() any { return budget })
 	sc.queryOutputs = func(comp *oam.Component, naming func(oam.NameRequest) (string, bool)) ([]oam.Output, error) {
 		return tr.ComponentOutputsWithin(lctx, comp, naming)

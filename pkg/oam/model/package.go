@@ -108,7 +108,7 @@ func CompilePackage(d PackageDocument) (*Package, error) {
 		declared := scopeTypes(m)
 		delete(declared, "self.application")
 		delete(declared, "self.selector")
-		for _, name := range []string{"self.namespace", "self.package.name", "self.package.version"} {
+		for _, name := range []string{"self.package.name", "self.package.version"} {
 			declared[name] = cel.StringType
 		}
 		declared[filesVar] = cel.MapType(cel.StringType, cel.StringType)
@@ -187,16 +187,15 @@ func (p *Package) Expand(ctx context.Context, tr *oam.Transformer, b PackageBuil
 	}
 	inputs, record := scopeInputs(p.inputs, b.Inputs)
 	sc := Scope{
-		files:     files,
-		Inputs:    inputs,
-		Self:      Self{Name: b.Name, Application: b.Name},
-		Ctx:       ctx,
-		caller:    ctx,
-		filled:    record,
-		namespace: b.Namespace,
-		platform:  b.Platform,
-		secrets:   b.Secrets,
-		decided:   b.Decided,
+		files:    files,
+		Inputs:   inputs,
+		Self:     Self{Name: b.Name, Application: b.Name, Namespace: b.Namespace},
+		Ctx:      ctx,
+		caller:   ctx,
+		filled:   record,
+		platform: b.Platform,
+		secrets:  b.Secrets,
+		decided:  b.Decided,
 	}
 	exp, err := p.compiled.expand(tr, sc, nil, componentName)
 	if stopped := ctx.Err(); stopped != nil {

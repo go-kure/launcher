@@ -116,7 +116,7 @@ func compileModel(m *Model) (*compiledModel, error) {
 }
 
 // scopeTypes maps `inputs.<name>`, `inputs.<feature>.enabled`, `self.name`,
-// `self.application` and `self.selector` to their CEL types. A qualified name is one
+// `self.application`, `self.selector` and `self.namespace` to their CEL types. A qualified name is one
 // variable, so a comprehension over `inputs.tags` sees the type of the schema.
 func scopeTypes(m *Model) map[string]*cel.Type {
 	declared := make(map[string]*cel.Type, len(m.Spec.Inputs))
@@ -130,6 +130,7 @@ func scopeTypes(m *Model) map[string]*cel.Type {
 	declared["self.name"] = cel.StringType
 	declared["self.application"] = cel.StringType
 	declared["self.selector"] = cel.MapType(cel.StringType, cel.StringType)
+	declared["self.namespace"] = cel.StringType
 	return declared
 }
 
