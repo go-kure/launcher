@@ -185,6 +185,37 @@ func TestWriteProfileFixesWithoutALine(t *testing.T) {
 	}
 }
 
+// Two fixes of one call can write one line, and undoing them gives the file back
+// byte for byte.
+func TestUndoProfileFixesOnOneLine(t *testing.T) {
+	tests := []struct {
+		name, text, want string
+		fixes            []oam.ProfileFix
+	}{
+		{
+			name: "a line of the file written twice", text: "spec: {}\n", want: "spec: {c: 3, d: 4}\n",
+			fixes: []oam.ProfileFix{{Path: "spec", YAML: "c: 3"}, {Path: "spec", YAML: "d: 4"}},
+		},
+		{
+			name: "a line one fix added written by the next", text: "spec:\n  a: 1\n",
+			want:  "spec:\n  a: 1\n  apis: [x]\n",
+			fixes: []oam.ProfileFix{{Path: "spec", YAML: "apis: []"}, {Path: "spec.apis", YAML: "- x"}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, edits, err := oam.WriteProfileFixes([]byte(tt.text), tt.fixes)
+			if err != nil || string(got) != tt.want {
+				t.Fatalf("got %q, error %v, want %q", got, err, tt.want)
+			}
+			back, err := oam.UndoProfileFixes(got, tt.fixes, edits)
+			if err != nil || string(back) != tt.text {
+				t.Errorf("undone %q, error %v, want %q", back, err, tt.text)
+			}
+		})
+	}
+}
+
 // A value written on a "#" line keeps the comment at its end.
 func TestWriteProfileFixesOtherValueOnALine(t *testing.T) {
 	fix := oam.ProfileFix{Path: "spec", Line: 2, YAML: "a: [x] # guess"}
