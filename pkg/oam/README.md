@@ -778,6 +778,15 @@ case) of a probe's or a lifecycle hook's `httpGet`, which the kubelet sends from
 (go-kure/launcher#1860); which containers are held is in
 [`pkg/oam/builtin/components`](/pkg/oam/builtin/components/README.md#policy-refusal-classes).
 
+The refusal of an object a chart rendered is an `*oam.RenderedObjectRefusal` (go-kure/launcher#2320):
+a hook on a list or on one of its items, an undeclared field of a workload or a claim, `items` on a
+kind that is no list, a document read as two kinds, a contradicted scope override and every check of
+the rendered objects. A `PolicyRefusal` inside stays reachable and the text is unchanged, so a
+consumer never reads the message to tell a refused object from a chart that cannot be fetched or
+rendered, from output that does not parse or from a refused `kubeVersion`. With `secretValues` the
+withheld report is of the type when the failure it replaces was. The transform's later checks of the
+built objects are not of this type.
+
 ## Policy Trait Kind lists
 
 The `AllowedCapabilities`, `ForbiddenCapabilities` and `RequiredCapabilities` lists of an `EnvironmentPolicy`
