@@ -1,6 +1,7 @@
 package components
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -51,9 +52,20 @@ type manifestSource struct {
 	url    string
 	digest string
 
-	// policy is the environment policy the url is fetched under, stored by the
-	// owning config's ApplyPolicy. Nil means no policy (see FetchManifestURL).
-	policy oam.EnvironmentPolicy
+	// allowedHosts is the policy registry allowlist, stored by the owning
+	// config's ApplyPolicy so the URL resolver (and its redirect check) has
+	// policy context at fetch time. Empty means unrestricted (no policy).
+	allowedHosts []string
+
+	// internalHosts is the policy's InternalSourcePolicy list, stored by the
+	// owning config's ApplyPolicy: the hosts the fetch may reach although they
+	// resolve to a non-public address. Empty means none, whatever the policy.
+	internalHosts []string
+
+	// content is the caller's source of bytes for the url, stored by the owning
+	// config's ApplyPolicy from the policy's ContentSourcePolicy. Nil means
+	// every url is fetched.
+	content oam.ContentSource
 
 	// cancellation is the context the owning config was given
 	// (oam.CancellationBound); nil reads as context.Background.
@@ -141,7 +153,8 @@ func parseManifestSource(props map[string]any) (*manifestSource, error) {
 // takes.
 func checkDigestForm(digest string) error {
 	if !ociSHA256Digest(digest) {
-		return errors.Errorf("manifest source: digest %q %w", digest, ErrDigestMalformed)
+		// The value is not shown: a url pasted there can carry a credential.
+		return errors.Errorf("manifest source: digest %w", ErrDigestMalformed)
 	}
 	return nil
 }
@@ -171,6 +184,12 @@ func validateURLScheme(rawURL string) error {
 	}
 }
 
+func (s *manifestSource) setAllowedHosts(hosts []string) { s.allowedHosts = hosts }
+
+func (s *manifestSource) setInternalHosts(hosts []string) { s.internalHosts = hosts }
+
+func (s *manifestSource) setContentSource(src oam.ContentSource) { s.content = src }
+
 // resolve parses inline YAML or fetches the URL (once, memoized) and returns
 // defensive copies of the resulting objects.
 func (s *manifestSource) resolve() ([]client.Object, error) {
@@ -185,7 +204,7 @@ func (s *manifestSource) resolve() ([]client.Object, error) {
 			if ctx == nil {
 				ctx = context.Background()
 			}
-			data, err = FetchManifestURL(ctx, s.url, s.digest, s.policy)
+			data, err = fetchURL(ctx, s.url, s.digest, s.allowedHosts, s.internalHosts, s.content)
 			if err != nil {
 				return nil, err
 			}
@@ -221,8 +240,9 @@ func parsesAsManifests(data []byte) bool {
 
 // FetchManifestURL returns the file at the url of a manifests or crd component,
 // fetched as the component fetches it, so that a caller can check its documents
-// before the component is built. The bytes are returned as received: they are
-// not parsed and not held to the policy's object checks.
+// before the component is built. The bytes are returned as received and are not
+// held to the policy's object checks. Fetched bytes are not parsed; a stored
+// copy is served only if it parses as manifests.
 //
 // digest is what the file must hash to ("sha256:" and 64 lowercase hex digits),
 // or "" for none. A digest of another form is ErrDigestMalformed, before any
@@ -231,19 +251,7 @@ func parsesAsManifests(data []byte) bool {
 // policy says what the component's ApplyPolicy reads of it for a url: the
 // allowed registries, the internal source hosts (oam.InternalSourcePolicy) and
 // the content source (oam.ContentSourcePolicy). Nil means no allowlist, no
-// internal host and no content source.
-//
-// The url's scheme and host pass the policy first, then the content source,
-// when there is one, is asked for a stored copy. A copy is served only if it is
-// within the size cap, every host the caller recorded for it passes the allowed
-// registries (a fetch checks every redirect hop, so a hit checks every recorded
-// host), it has the digest, and it parses as manifests; anything else, a Lookup
-// error included, is a miss and the url is fetched. After a fetch that
-// succeeded, the source is handed the body and every host the fetch went to. An
-// error of the source never fails the call or changes what it returns; a copy it
-// serves is the caller's word for what the url holds. The url reaches the source
-// exactly as given. ctx stops the request (see getURL), and the context the
-// source is handed derives from it.
+// internal host and no content source. The rest is as fetchURL says.
 func FetchManifestURL(ctx context.Context, rawURL, digest string, policy oam.EnvironmentPolicy) ([]byte, error) {
 	if digest != "" {
 		if err := checkDigestForm(digest); err != nil {
@@ -254,7 +262,26 @@ func FetchManifestURL(ctx context.Context, rawURL, digest string, policy oam.Env
 	if policy != nil {
 		allowedHosts = policy.AllowedRegistries()
 	}
-	internalHosts, src := oam.InternalSourceHostsOf(policy), oam.ContentSourceOf(policy)
+	return fetchURL(ctx, rawURL, digest, allowedHosts, oam.InternalSourceHostsOf(policy), oam.ContentSourceOf(policy))
+}
+
+// fetchURL is the one fetch of a url, for FetchManifestURL and the components,
+// which pass what they read of the policy when it was applied. digest is ""
+// or of the accepted form.
+//
+// The url's scheme and host pass the allowed registries first, then src, when
+// there is one, is asked for a stored copy. A copy is served only if it is
+// within the size cap, every host the caller recorded for it passes the allowed
+// registries (a fetch checks every redirect hop, so a hit checks every recorded
+// host), it has the digest, and it parses as manifests; anything else, a Lookup
+// error included, is a miss and the url is fetched. After a fetch that
+// succeeded, src is handed the body and every host the fetch went to. An error
+// of src never fails the call or changes what it returns; a copy it serves is
+// the caller's word for what the url holds. src is handed, and hands out, bytes
+// of its own: neither side's writes reach the other. The url reaches src exactly
+// as given. ctx stops the request (see getURL), and the context src is handed
+// derives from it.
+func fetchURL(ctx context.Context, rawURL, digest string, allowedHosts, internalHosts []string, src oam.ContentSource) ([]byte, error) {
 	if err := checkURL(rawURL, allowedHosts); err != nil {
 		return nil, err
 	}
@@ -263,8 +290,11 @@ func FetchManifestURL(ctx context.Context, rawURL, digest string, policy oam.Env
 		lookup, cancel := context.WithTimeout(ctx, fetchTimeout)
 		c, ok, err := src.Lookup(lookup, key)
 		cancel()
-		if err == nil && ok && storedCopyUsable(c, allowedHosts, digest) {
-			return c.Data, nil
+		if err == nil && ok {
+			c.Data = bytes.Clone(c.Data) // what is checked is what is returned
+			if storedCopyUsable(c, allowedHosts, digest) {
+				return c.Data, nil
+			}
 		}
 	}
 	body, hosts, err := getURL(ctx, rawURL, allowedHosts, internalHosts)
@@ -278,7 +308,7 @@ func FetchManifestURL(ctx context.Context, rawURL, digest string, policy oam.Env
 	}
 	if src != nil {
 		store, cancel := context.WithTimeout(ctx, fetchTimeout)
-		_ = src.Store(store, key, oam.Content{Data: body, Hosts: hosts})
+		_ = src.Store(store, key, oam.Content{Data: bytes.Clone(body), Hosts: hosts})
 		cancel()
 	}
 	return body, nil
@@ -733,11 +763,11 @@ type manifestConfig struct {
 // ApplyPolicy holds the source and the objects it yields to the environment
 // policy. A nil policy checks nothing.
 //
-// For a url source it stores the policy on the source, which the fetch reads
-// (FetchManifestURL), and rejects a disallowed configured-url host up front. It
-// reads the allowlist through the oam.EnvironmentPolicy interface
-// (AllowedRegistries) rather than type-asserting a concrete type, so any policy
-// implementation enforces correctly.
+// For a url source it stores the policy registry allowlist on the source (so
+// the URL resolver's redirect check has policy context) and rejects a
+// disallowed configured-url host up front. It reads the allowlist through the
+// oam.EnvironmentPolicy interface (AllowedRegistries) rather than type-asserting a
+// concrete type, so any policy implementation enforces correctly.
 //
 // The objects are held to the policy an authored workload is held to
 // (enforceRenderedObjectPolicy, the check template delivery runs on the
@@ -759,8 +789,11 @@ func (c *manifestConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	}
 	c.policy = p
 	if c.src.url != "" {
-		c.src.policy = p
-		return enforceAllowedURLHosts(c.src.url, p.AllowedRegistries())
+		allowed := p.AllowedRegistries()
+		c.src.setAllowedHosts(allowed)
+		c.src.setInternalHosts(oam.InternalSourceHostsOf(p))
+		c.src.setContentSource(oam.ContentSourceOf(p))
+		return enforceAllowedURLHosts(c.src.url, allowed)
 	}
 	objs, err := c.objects()
 	if err != nil {

@@ -16,6 +16,19 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
+// fetchPolicy is the policy a url fetch reads: its allowed registries, its
+// internal hosts and its content source.
+type fetchPolicy struct {
+	oam.NoopPolicy
+	allowed  []string
+	internal []string
+	src      oam.ContentSource
+}
+
+func (p *fetchPolicy) AllowedRegistries() []string      { return p.allowed }
+func (p *fetchPolicy) InternalSourceHosts() []string    { return p.internal }
+func (p *fetchPolicy) ContentSource() oam.ContentSource { return p.src }
+
 // sumOf is the digest of body in the form the digest property takes.
 func sumOf(body string) string {
 	sum := sha256.Sum256([]byte(body))
@@ -218,6 +231,54 @@ func TestManifestDigest_Schema(t *testing.T) {
 		}
 		if when := schema["url"].RequiredWhen; when == nil || *when != (oam.RequiredWhen{Key: "digest"}) {
 			t.Errorf("%s: url.requiredWhen = %+v, want key digest", kind, when)
+		}
+	}
+}
+
+// scribblingSource overwrites what it is handed to store.
+type scribblingSource struct{ fakeSource }
+
+func (s *scribblingSource) Store(_ context.Context, _ oam.ContentKey, c oam.Content) error {
+	for i := range c.Data {
+		c.Data[i] = '#'
+	}
+	return nil
+}
+
+// The source and the caller each hold their own bytes: what one writes into its
+// slice reaches neither the other nor what was checked against the digest.
+func TestFetchManifestURL_PrivateCopies(t *testing.T) {
+	ctx := context.Background()
+	srv := crdServer(t)
+
+	got, err := FetchManifestURL(ctx, srv.URL, sumOf(crdYAML), &fetchPolicy{src: &scribblingSource{}})
+	if err != nil || string(got) != crdYAML {
+		t.Errorf("after a Store that writes into its bytes: %q, %v", got, err)
+	}
+
+	stored := []byte(crdYAML)
+	src := &fakeSource{copies: map[string]oam.Content{srv.URL: {Data: stored, Hosts: []string{hostOf(srv.URL)}}}}
+	got, err = FetchManifestURL(ctx, srv.URL, sumOf(crdYAML), &fetchPolicy{src: src})
+	if err != nil {
+		t.Fatalf("stored copy: %v", err)
+	}
+	got[0] = '#'
+	if string(stored) != crdYAML {
+		t.Error("writing into the returned bytes changed the source's copy")
+	}
+}
+
+// A value that is not a digest is not repeated: it may be a url pasted there.
+func TestManifestDigest_MalformedValueIsNotShown(t *testing.T) {
+	const pasted = "https://files.example.com/download/x.yaml?sig=s3cr3t"
+	_, direct := FetchManifestURL(context.Background(), "https://files.example.com/x.yaml", pasted, nil)
+	_, built := buildSource("crd", map[string]any{"url": "https://files.example.com/x.yaml", "digest": pasted}, nil)
+	for _, err := range []error{direct, built} {
+		if !errors.Is(err, ErrDigestMalformed) {
+			t.Fatalf("error = %v, want ErrDigestMalformed", err)
+		}
+		if strings.Contains(err.Error(), "s3cr3t") || strings.Contains(err.Error(), "download") {
+			t.Errorf("error %q repeats the value", err)
 		}
 	}
 }

@@ -2510,15 +2510,15 @@ and the component checks it as it checks a fetched body. See
 and before a `ContentSource` is handed them (`manifest source: fetch "https://files.example":
 content digest mismatch: the file has sha256:…, not sha256:…`). `digest` without `url`,
 `digest` beside `inline` and a value of another form are refused when the component is read.
-Without `digest` any bytes are taken. An offline package build refuses a `url` with or without
+Without `digest` no hash is compared. An offline package build refuses a `url` with or without
 one.
 
 A caller can read the file before the component is built with
-`components.FetchManifestURL(ctx, url, digest, policy)`, which the component calls too. It
-applies the allowed registries, internal hosts and content source of the policy, and returns
-the bytes unparsed: it does not check the documents. Its refusals of a digest, and the
-component's, match `components.ErrDigestMismatch` and `components.ErrDigestMalformed` under
-`errors.Is`.
+`components.FetchManifestURL(ctx, url, digest, policy)`, the fetch the component runs. It
+applies the allowed registries, internal hosts and content source of the policy, and does not
+check the documents: fetched bytes are not parsed, and a stored copy is served only if it
+parses as manifests. Its refusals of a digest, and the component's, match
+`components.ErrDigestMismatch` and `components.ErrDigestMalformed` under `errors.Is`.
 
 ### Example
 
