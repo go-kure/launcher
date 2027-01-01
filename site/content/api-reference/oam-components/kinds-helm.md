@@ -861,7 +861,9 @@ security note under **helm**. Further:
   `rendering chart with secretValues failed, and without them it renders; the
   cause is withheld because it can repeat a sensitive value`. To debug such a
   chart, render it with placeholder values in `values`. The second render
-  repeats the fetch;
+  repeats the fetch. The refusal of a chart whose `kubeVersion` constraint does
+  not fit the target release is reported as it is, with no second render: it
+  holds the constraint and the release, and no value;
 - a refusal of a rendered object by the container name, volume mount or pod
   rule checks, or by the policy checks the component runs on each rendered
   object (see **Policy**), quotes what it refuses. The chart is rendered a
@@ -1066,8 +1068,10 @@ kure's `helm.SplitByHookWeight`. `Generate` returns every rendered object flat,
 in hook-execution order — `pre-install, pre-upgrade, main, post-install,
 post-upgrade, <unknown, alphabetical>` — with a multi-event annotation such as
 `pre-install,pre-upgrade` placed by its earliest phase. Within one group the
-objects are in Helm's install order by kind, a kind Helm does not list after
-the listed ones; a chart with no hook annotations at all yields one such group.
+rendered documents are in Helm's install order by kind, a kind Helm does not
+list after the listed ones, and the items of a rendered `v1` `List` then stand
+where the list stood, in their order in it. A chart with no hook annotations at
+all yields one such group.
 `pre-delete`/`post-delete`/`pre-rollback`/`post-rollback`/`test` objects are
 dropped outright (kure does not surface them as static manifests) — mostly a bug
 fix, since a `test` Pod rendered as a static GitOps object would otherwise be

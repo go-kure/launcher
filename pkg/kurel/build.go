@@ -151,11 +151,9 @@ type SkippedComponent struct {
 // handlers and the shipped types, and no others; a caller with its own kinds
 // uses Expand and its own pipeline.
 //
-// The same input gives the same bytes, with one exception: the YAML library does
-// not order all keys that hold digits consistently, such as x001, x00a and x01,
-// or two keys with digit runs of 19 digits or more. Where one mapping of an
-// object, such as the data of a ConfigMap or the annotations of a workload, has
-// such keys, they can be written in another order (go-kure/launcher#2131).
+// The same input gives the same bytes. The keys of every mapping of an object,
+// such as the data of a ConfigMap or the annotations of a workload, are written
+// in the order of their bytes.
 //
 // Build reads no config file and fetches nothing. A model render has a
 // wall-clock limit, and a cronjob with a timeZone is checked against the host's

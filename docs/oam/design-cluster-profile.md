@@ -215,7 +215,7 @@ stays an empty string.
 | Field | Type | Description |
 |---|---|---|
 | `metadata.name` | string | Identifies the cluster; referenced in build tooling |
-| `spec.kubernetesVersion` | string | The Kubernetes release the cluster runs, optional: `1.35`, `v1.35` or `v1.35.2`, the forms `helm template --kube-version` takes; a feature gate reads major.minor, and only major `1` is accepted. When set, `kurel build` refuses an authored property whose Kubernetes feature gate is off by default at that release, and the version changes what a chart renders: one it renders itself is rendered for that release, patch level included (see "Target Kubernetes version" below). Absent means unknown: nothing is checked and the build is what it was before the field existed. A release newer than the `k8s.io/api` version launcher is built against is a valid target and reads as every known gate on. |
+| `spec.kubernetesVersion` | string | The Kubernetes release the cluster runs, optional: `1.35`, `v1.35` or `v1.35.2`, the forms `helm template --kube-version` takes; a feature gate reads major.minor, and only major `1` is accepted. When set, `kurel build` refuses an authored property whose Kubernetes feature gate is off by default at that release, and the version changes what a chart renders: a chart launcher renders itself is rendered for that release, patch level included (see "Target Kubernetes version" below). Absent means unknown: nothing is checked and the build is what it was before the field existed. A release newer than the `k8s.io/api` version launcher is built against is a valid target and reads as every known gate on. |
 | `spec.featureGates` | map of string to bool | Optional. Overrides, per gate, the state `spec.kubernetesVersion` implies, for a cluster that sets a gate other than the release default. A gate set `true` is on and a gate set `false` is off, at any version. A name outside the gate table (see "Target Kubernetes version" below) is refused with the known names, and the field needs `spec.kubernetesVersion`: a profile that sets one without the other is refused with `spec.featureGates needs spec.kubernetesVersion`. |
 | `spec.apis` | list of strings | Optional. The APIs a controller on the cluster acts on (above). |
 | `spec.classes` | list | Optional. The cluster's classes (above). |
@@ -234,10 +234,11 @@ same string works in both.
 - **Absent means unknown.** Nothing is checked, the published schemas read as before, and
   every existing document and profile builds exactly as it did. The feature-gate check never
   changes what an accepted document renders to.
-- **It changes what a chart renders** (go-kure/launcher#2318). A chart the build renders
+- **It changes what a chart renders** (go-kure/launcher#2318). A chart launcher renders
   itself (`helmtemplate`, and `helm` with `delivery: template`) is rendered for this
   release, patch level included, and is refused when its `kubeVersion` constraint does not
-  fit it.
+  fit it. That is `kurel.Render` of an `Application` and a library caller's transform; a
+  package build renders no chart.
 - **A gated property is refused, never adapted.** Some properties are behind a Kubernetes
   feature gate that is off by default on older releases. The schema names the gate
   (`PropertySchema.Gate`, published as `gate`). When the profile's version is below the

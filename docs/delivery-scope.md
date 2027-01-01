@@ -2411,7 +2411,7 @@ and by scope, whatever component or trait emits it.
   - The API server serves the validating pair at `admissionregistration.k8s.io/v1` from
     Kubernetes 1.30 and the mutating pair from 1.36; a cluster below refuses the object
     at apply. The build does not check it, even for a `ClusterProfile` that states
-    `spec.kubernetesVersion`, which reaches only the feature-gated properties; each
+    `spec.kubernetesVersion`: no check of the build holds an object's kind to it. Each
     kind's schema and README entry state it.
   - Stated limits, in each kind's README entry: a policy applies to the requests of any
     namespace once bound; a mutating policy changes objects after the build; neither the
