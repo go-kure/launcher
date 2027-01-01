@@ -175,7 +175,11 @@ func (t *profileText) settles(before []ProfileOpenPoint, p ProfileOpenPoint, set
 		return false
 	}
 	switched.aside = t.aside
-	same := func(a, b ProfileOpenPoint) bool { return a.Subject == b.Subject && a.Missing == b.Missing }
+	// Two classes can have one name, so their line tells them apart. Switching a
+	// "#" on moves no line.
+	same := func(a, b ProfileOpenPoint) bool {
+		return a.Subject == b.Subject && a.Missing == b.Missing && a.Line == b.Line
+	}
 	return !slices.ContainsFunc(findOpenPoints(profile.Spec, switched), func(after ProfileOpenPoint) bool {
 		had := func(b ProfileOpenPoint) bool { return same(after, b) }
 		return same(after, p) || !after.NotOffered && !slices.ContainsFunc(before, had)
@@ -255,7 +259,7 @@ func (o *openFinder) classPoints() {
 		}
 		if domains := wildcardDomains(c.Hostnames); c.Preferred == "" && len(domains) != 1 && o.givesDomain(c) {
 			const (
-				effect  = "a package cannot make its own host name here."
+				effect  = "a package that asks for the domain of this class, with no default of its own, does not build."
 				none    = "no wildcard in hostnames"
 				several = "several wildcards in hostnames and no preferred"
 				example = "hostnames: ['*.apps.example.com']"
@@ -356,10 +360,10 @@ func (o *openFinder) defaultPoints() {
 		kinds  []string
 		effect string
 	}{
-		{RouteClassTypes(), "a package with a route that names no class does not build."},
-		{[]string{clusterIssuerKind}, "a certificate that names no class does not build."},
-		{[]string{clusterSecretStoreKind}, "a package that uses a secret store and names none does not build."},
-		{[]string{volumeSnapshotKind}, "a package with a volume backup that names no snapshot class does not build."},
+		{RouteClassTypes(), "an expose, ingress or httproute trait that names no class does not build."},
+		{[]string{clusterIssuerKind}, "a certificate trait that names no class does not build."},
+		{[]string{clusterSecretStoreKind}, "a secret or external-secret trait that is given no store does not build."},
+		{[]string{volumeSnapshotKind}, "a volsync trait that names no snapshot class does not build."},
 	}
 	for _, group := range groups {
 		if _, ok := defaultClass(o.spec.Classes, group.kinds); ok {
@@ -503,12 +507,13 @@ func (o *openFinder) served(kinds []string, word string) bool {
 }
 
 func (o *openFinder) routesNotOffered() {
-	for _, word := range []struct{ name, route string }{{"public", "a public route"}, {"internal", "an internal route"}} {
-		if o.served(RouteClassTypes(), word.name) {
+	for _, word := range []string{"public", "internal"} {
+		if o.served(RouteClassTypes(), word) {
 			continue
 		}
-		o.notOffered("route", fmt.Sprintf("no class serves %q", word.name),
-			"a package with "+word.route+" does not build.", o.wordFixes(RouteClassTypes(), word.name))
+		o.notOffered("route", fmt.Sprintf("no class serves %q", word),
+			fmt.Sprintf("an expose, ingress or httproute trait that asks for %q does not build.", word),
+			o.wordFixes(RouteClassTypes(), word))
 	}
 }
 
@@ -518,27 +523,28 @@ func (o *openFinder) storageNotOffered() {
 		return
 	}
 	o.notOffered("storage", `no class serves "shared"`,
-		`a package that asks for a volume of class "shared" does not build.`, o.wordFixes(kinds, "shared"))
+		`a pvc trait or a postgresql component that asks for class "shared" does not build.`, o.wordFixes(kinds, "shared"))
 }
 
 func (o *openFinder) issuersNotOffered() {
 	kinds := []string{clusterIssuerKind}
 	switch {
 	case !o.spec.HasClass(clusterIssuerKind, ""):
-		effect := "a package that asks for a certificate does not build."
+		effect := "a certificate that names no issuer of its own does not build."
 		if o.spec.HasClass(ingressClassKind, "") {
 			effect = "no Ingress gets a certificate by itself, and " + effect
 		}
 		o.notOffered("certificate", "no ClusterIssuer", effect, nil)
 	case !o.served(kinds, "public"):
 		o.notOffered("certificate", `no ClusterIssuer serves "public"`,
-			"a package that asks for a public certificate does not build.", o.wordFixes(kinds, "public"))
+			`a certificate that asks for "public" does not build.`, o.wordFixes(kinds, "public"))
 	}
 }
 
 func (o *openFinder) storesNotOffered() {
 	if !o.spec.HasClass(clusterSecretStoreKind, "") {
-		o.notOffered("secret store", "no ClusterSecretStore", "a package that reads from a secret store does not build.", nil)
+		o.notOffered("secret store", "no ClusterSecretStore",
+			"an external-secret trait does not build, and neither does a secret trait that the values give a store.", nil)
 	}
 }
 
@@ -546,7 +552,7 @@ func (o *openFinder) metricsNotOffered() {
 	if o.spec.Metrics != nil || o.unenforced() {
 		return
 	}
-	const effect = "a package does not build where a NetworkPolicy closes the pods it monitors."
+	const effect = "a monitoring trait on pods that a NetworkPolicy closes does not build."
 	var fixes []ProfileFix
 	if s, ok := o.text.specSuggestion("metrics"); ok {
 		fixes = []ProfileFix{{Path: "spec", Line: s.line, YAML: s.yaml}}
@@ -580,7 +586,7 @@ func (o *openFinder) factsNotOffered() {
 		fixes = append([]ProfileFix{{Path: "spec", Line: s.line, YAML: s.yaml}}, fixes...)
 	}
 	o.notOffered("facts", "no fact "+strings.Join(missing, ", "),
-		"a package that reads one, with no default of its own, does not build.", fixes)
+		"a package that reads one does not build, unless it has a default of its own or the values give the fact.", fixes)
 }
 
 // joined writes numbers as "3", "3 or 5" or "3, 5 or 7", with word for the last
