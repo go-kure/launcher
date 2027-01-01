@@ -1232,8 +1232,7 @@ server does:
   builds; an object that is not a list keeps its hook.
 
 A decode failure is reported as `decoding rendered manifests: …`; with
-`secretValues` the report is the withheld one instead, which holds that text
-only where the render without them fails the same way. Where the output does
+`secretValues` the report is the withheld one instead. Where the output does
 not parse or decode, a Go caller finds an `*oam.RenderedDecodeFailure` in the
 error; where an object is read and then refused, an
 `*oam.RenderedObjectRefusal`. `Generate`

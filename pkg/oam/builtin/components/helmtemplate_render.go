@@ -727,7 +727,7 @@ func renderWithoutSecretValues(renderFn renderChartFunc, componentType, name str
 // report says only that, and the first cause is withheld.
 //
 // first is the failure with secretValues. The report is a
-// oam.RenderedObjectRefusal or a oam.RenderedDecodeFailure exactly when first
+// oam.RenderedObjectRefusal or an oam.RenderedDecodeFailure exactly when first
 // is one, and of that type only, whatever the second render says.
 func secretRenderFailure(renderFn renderChartFunc, componentType, name string, src chartSource, first error) error {
 	const withheld = "the cause is withheld because it can repeat a sensitive value"
