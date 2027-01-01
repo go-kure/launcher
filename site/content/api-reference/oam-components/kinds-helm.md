@@ -1054,8 +1054,9 @@ resources.
 kure's `helm.SplitByHookWeight`. `Generate` returns every rendered object flat,
 in hook-execution order — `pre-install, pre-upgrade, main, post-install,
 post-upgrade, <unknown, alphabetical>` — with a multi-event annotation such as
-`pre-install,pre-upgrade` placed by its earliest phase; a chart with no hook
-annotations at all yields one group, in chart-render order.
+`pre-install,pre-upgrade` placed by its earliest phase. Within one group the
+objects are in Helm's install order by kind, a kind Helm does not list after
+the listed ones; a chart with no hook annotations at all yields one such group.
 `pre-delete`/`post-delete`/`pre-rollback`/`post-rollback`/`test` objects are
 dropped outright (kure does not surface them as static manifests) — mostly a bug
 fix, since a `test` Pod rendered as a static GitOps object would otherwise be
