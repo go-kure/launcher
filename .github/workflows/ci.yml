@@ -679,7 +679,8 @@ jobs:
 
     # `components` is the one heavy package; `rest` is every other one, so a new package
     # lands there by itself. `go test` gives the packages listed first priority: `rest` lists
-    # `model`, a long one, first, so that it is less likely to run alone at the end.
+    # its long ones first (`model`, then the three below), so that none is left to run alone
+    # at the end.
     - name: Run tests
       env:
         PART: ${{ matrix.part }}
@@ -687,11 +688,16 @@ jobs:
         set -euo pipefail
         mkdir -p coverage
         heavy=github.com/go-kure/launcher/pkg/oam/builtin/components
-        model=github.com/go-kure/launcher/pkg/oam/model
+        long=(
+          github.com/go-kure/launcher/pkg/oam/model
+          github.com/go-kure/launcher/pkg/kurel
+          github.com/go-kure/launcher/pkg/oam/builtin/registry
+          github.com/go-kure/launcher/pkg/oam/jsonschema
+        )
         go list ./... > "$RUNNER_TEMP/packages"
         case "$PART" in
           components) echo "$heavy" > "$RUNNER_TEMP/part" ;;
-          rest) { echo "$model"; grep -vxF -e "$heavy" -e "$model" "$RUNNER_TEMP/packages"; } > "$RUNNER_TEMP/part" ;;
+          rest) { printf '%s\n' "${long[@]}"; grep -vxF -e "$heavy" "${long[@]/#/-e}" "$RUNNER_TEMP/packages"; } > "$RUNNER_TEMP/part" ;;
           *) echo "::error::unknown part $PART"; exit 1 ;;
         esac
         mapfile -t packages < "$RUNNER_TEMP/part"

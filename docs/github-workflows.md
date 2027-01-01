@@ -192,7 +192,8 @@ self-test (`make test-verify-merge`).
 
 The tests run in two jobs side by side. `components` is
 `./pkg/oam/builtin/components`, the package that takes longest; `rest` is every other package of
-`go list ./...`, so a new package lands there by itself. Each part prints the seconds its
+`go list ./...`, so a new package lands there by itself. `go test` gives the packages listed
+first priority, so `rest` lists its longest packages first. Each part prints the seconds its
 `go test` took and uploads its log as `test-log-<part>` (also after a failure); a successful part
 uploads `coverage-<part>`. Both uploads are best effort.
 

@@ -383,7 +383,7 @@ func requiredWhenError(path, key string, rule *RequiredWhen) error {
 // property also Required, an Equals that is neither a string nor a boolean, one
 // whose type is not the key's declared type, or one outside the key's Enum.
 func checkRequiredWhenRules(schema map[string]PropertySchema, path string) error {
-	for _, name := range slices.Sorted(maps.Keys(schema)) {
+	for _, name := range sortedKeysWhere(schema, hasRequiredWhen) {
 		field := schema[name]
 		rule := field.RequiredWhen
 		if rule == nil {
@@ -625,7 +625,7 @@ const featureSwitch = "enabled"
 // and is no object with a boolean switch, or whose switch has a default that says
 // otherwise, in sorted order.
 func checkFeatureRules(schema map[string]PropertySchema, path string) error {
-	for _, name := range slices.Sorted(maps.Keys(schema)) {
+	for _, name := range sortedKeysWhere(schema, hasEnabledByDefault) {
 		field := schema[name]
 		if field.EnabledByDefault == nil {
 			continue
@@ -755,12 +755,36 @@ func checkObjectGroups(schema map[string]PropertySchema, groups keyGroups, path 
 	if err := checkGroups(groups, schema, path); err != nil {
 		return err
 	}
-	for _, key := range slices.Sorted(maps.Keys(schema)) {
+	for _, key := range sortedKeysWhere(schema, mayHoldGroups) {
 		if err := checkFieldGroups(schema[key], path+"."+key); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// sortedKeysWhere returns, sorted, the keys of schema whose node keep holds: the
+// only ones a check can refuse, so that a schema it passes costs no sort of the rest.
+func sortedKeysWhere(schema map[string]PropertySchema, keep func(PropertySchema) bool) []string {
+	var keys []string
+	for key, field := range schema {
+		if keep(field) {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+func hasRequiredWhen(field PropertySchema) bool { return field.RequiredWhen != nil }
+
+func hasEnabledByDefault(field PropertySchema) bool { return field.EnabledByDefault != nil }
+
+// mayHoldGroups reports whether checkFieldGroups can refuse a node: it declares
+// groups, or has a node under it.
+func mayHoldGroups(field PropertySchema) bool {
+	return field.Properties != nil || field.Items != nil || field.AdditionalPropertiesSchema != nil ||
+		len(field.Exclusive) > 0 || len(field.AtLeastOne) > 0
 }
 
 // CheckSchemaNodeNotProperty reports a RequiredWhen or an EnabledByDefault on a node
@@ -814,7 +838,7 @@ func checkFieldGroups(field PropertySchema, path string) error {
 	}
 	switch {
 	case field.Type == PropertyTypeObject:
-		for _, key := range slices.Sorted(maps.Keys(field.Properties)) {
+		for _, key := range sortedKeysWhere(field.Properties, mayHoldGroups) {
 			if err := checkFieldGroups(field.Properties[key], path+"."+key); err != nil {
 				return err
 			}

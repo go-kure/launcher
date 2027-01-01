@@ -3,7 +3,6 @@ package oam
 import (
 	"cmp"
 	"maps"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -33,16 +32,54 @@ var (
 
 const maxTypeNameLen = 253
 
-var (
-	// The first label starts with a letter; a later label (the domain or the
-	// Kubernetes group) is a DNS label and may start with a digit.
-	firstLabelRe = regexp.MustCompile(`^[a-z]([a-z0-9-]*[a-z0-9])?$`)
-	laterLabelRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
-	// v<major>, v<major>.<minor> or v<major>.<minor>.<patch>: a short version is exact.
-	semverRe = regexp.MustCompile(`^v(0|[1-9][0-9]*)(?:\.(0|[1-9][0-9]*))?(?:\.(0|[1-9][0-9]*))?$`)
-	// A Kubernetes API version beyond vN: v1beta1, v2alpha3.
-	apiVersionRe = regexp.MustCompile(`^v[1-9][0-9]*(alpha|beta)[1-9][0-9]*$`)
-)
+// The grammar is checked byte by byte: names and versions are validated on every
+// registration, which every build and test set-up repeats for each type.
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+
+func isLower(c byte) bool { return c >= 'a' && c <= 'z' }
+
+// isLabel reports whether s is lowercase letters, digits and inner hyphens. The
+// first label of a name starts with a letter; a later label (the domain or the
+// Kubernetes group) is a DNS label and may start with a digit.
+func isLabel(s string, first bool) bool {
+	if s == "" || (first && !isLower(s[0])) || s[0] == '-' || s[len(s)-1] == '-' {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; !isLower(c) && !isDigit(c) && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+// isNumber reports whether s is "0", or digits without a leading zero.
+func isNumber(s string) bool {
+	if s == "" || (len(s) > 1 && s[0] == '0') {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if !isDigit(s[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// isAPIVersion reports whether s is a Kubernetes API version beyond vN, such as
+// v1beta1 or v2alpha3: v<n>alpha<m> or v<n>beta<m>, n and m from 1.
+func isAPIVersion(s string) bool {
+	rest, ok := strings.CutPrefix(s, "v")
+	if !ok {
+		return false
+	}
+	major, minor, ok := strings.Cut(rest, "alpha")
+	if !ok {
+		major, minor, ok = strings.Cut(rest, "beta")
+	}
+	return ok && isNumber(major) && major != "0" && isNumber(minor) && minor != "0"
+}
 
 // TypeID is the identity of one type at one version. Name is the qualified
 // name: `<name>.<domain>` for a launcher or consumer type, `kind.group` for a
@@ -108,11 +145,7 @@ func validateTypeName(name string) error {
 		return errors.Errorf("name longer than %d characters", maxTypeNameLen)
 	}
 	for i, label := range strings.Split(name, ".") {
-		re := laterLabelRe
-		if i == 0 {
-			re = firstLabelRe
-		}
-		if !re.MatchString(label) {
+		if !isLabel(label, i == 0) {
 			return errors.Errorf("label %q is not lowercase letters, digits and hyphens (the first label starts with a letter)", label)
 		}
 	}
@@ -122,7 +155,7 @@ func validateTypeName(name string) error {
 // checkVersionForName refuses an API version (v1beta1) on a launcher-domain
 // name: only a Kubernetes kind carries one, every other type carries v<semver>.
 func checkVersionForName(name, key string) error {
-	if strings.HasSuffix(name, ".launcher.gokure.dev") && apiVersionRe.MatchString(key) {
+	if strings.HasSuffix(name, ".launcher.gokure.dev") && isAPIVersion(key) {
 		return errors.Errorf("version %q is a Kubernetes API version, but a launcher type takes v<semver>", key)
 	}
 	return nil
@@ -131,16 +164,21 @@ func checkVersionForName(name, key string) error {
 // normalizeTypeVersion returns the key two spellings of one version share:
 // v2, v2.0 and v2.0.0 are one version, an API version such as v1beta1 is itself.
 func normalizeTypeVersion(v string) (string, error) {
-	if m := semverRe.FindStringSubmatch(v); m != nil {
-		parts := [3]string{m[1], "0", "0"}
-		for i := 2; i <= 3; i++ {
-			if m[i] != "" {
-				parts[i-1] = m[i]
+	// v<major>, v<major>.<minor> or v<major>.<minor>.<patch>: a short version is exact.
+	if rest, ok := strings.CutPrefix(v, "v"); ok {
+		parts, n, valid := [3]string{"0", "0", "0"}, 0, true
+		for more := true; more && valid; n++ {
+			var part string
+			part, rest, more = strings.Cut(rest, ".")
+			if valid = n < len(parts) && isNumber(part); valid {
+				parts[n] = part
 			}
 		}
-		return "v" + strings.Join(parts[:], "."), nil
+		if valid {
+			return "v" + strings.Join(parts[:], "."), nil
+		}
 	}
-	if apiVersionRe.MatchString(v) {
+	if isAPIVersion(v) {
 		return v, nil
 	}
 	return "", errors.Errorf("version %q is neither v<major>[.<minor>[.<patch>]] nor a Kubernetes API version", v)
@@ -160,16 +198,13 @@ func NewTypeRegistry() *TypeRegistry {
 	return &TypeRegistry{versions: map[string]map[string]TypeID{}, shorts: map[string]map[string]bool{}}
 }
 
-// clone returns a copy of r that shares no map with it, so a registration on the
-// copy leaves r as it was.
+// clone returns a copy of r: a registration on the copy leaves r as it was. The
+// two share the inner maps (one name's versions, one short name's names), which
+// is safe because Register replaces an inner map and never writes to one.
 func (r *TypeRegistry) clone() *TypeRegistry {
 	out := NewTypeRegistry()
-	for name, byVersion := range r.versions {
-		out.versions[name] = maps.Clone(byVersion)
-	}
-	for short, names := range r.shorts {
-		out.shorts[short] = maps.Clone(names)
-	}
+	maps.Copy(out.versions, r.versions)
+	maps.Copy(out.shorts, r.shorts)
 	return out
 }
 
@@ -198,14 +233,13 @@ func (r *TypeRegistry) Register(id TypeID) error {
 			}
 		}
 	}
-	if r.versions[id.Name] == nil {
-		r.versions[id.Name] = map[string]TypeID{}
-	}
-	r.versions[id.Name][key] = id
-	if r.shorts[short] == nil {
-		r.shorts[short] = map[string]bool{}
-	}
-	r.shorts[short][id.Name] = true
+	// An inner map may be shared with a clone, so it is replaced, never written.
+	byVersion := map[string]TypeID{key: id}
+	maps.Copy(byVersion, r.versions[id.Name])
+	r.versions[id.Name] = byVersion
+	names := map[string]bool{id.Name: true}
+	maps.Copy(names, r.shorts[short])
+	r.shorts[short] = names
 	return nil
 }
 
