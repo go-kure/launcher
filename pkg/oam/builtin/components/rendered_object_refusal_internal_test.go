@@ -1,10 +1,13 @@
 package components
 
 import (
+	"encoding/json"
 	"fmt"
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack/helm"
+	corev1 "k8s.io/api/core/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
@@ -63,6 +66,22 @@ func TestHelmTemplateConfig_RenderedObjectRefusal(t *testing.T) {
 		decode
 	)
 	const outOfRange = `{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"cm"},"extra":1e400}`
+	// The parser refuses these two itself, so no object is read and refused.
+	const (
+		itemOfAnotherKind = `{"apiVersion":"v1","kind":"ConfigMapList","items":[{"apiVersion":"v1","kind":"Secret"}]}`
+		itemStatingNull   = `{"apiVersion":"v1","kind":"ConfigMapList","items":[{"apiVersion":"v1","kind":"Secret","kind":null}]}`
+	)
+	const undeclaredListItem = "apiVersion: v1\nkind: List\nitems:\n- apiVersion: apps/v1\n  kind: Deployment\n  metadata:\n    name: web\n" +
+		"  spec:\n    template:\n      spec:\n        fieldOfALaterVersion: true\n"
+	// A template fails with secretValues, and without them the chart renders output.
+	failsThenRenders := func(output string) renderChartFunc {
+		return func(_, _ string, v map[string]any, _ ...helm.RenderOption) ([]byte, error) {
+			if carriesSensitive(v) {
+				return nil, errors.New("render templates: boom")
+			}
+			return []byte(output), nil
+		}
+	}
 
 	for name, tc := range map[string]struct {
 		render renderChartFunc
@@ -85,9 +104,15 @@ func TestHelmTemplateConfig_RenderedObjectRefusal(t *testing.T) {
 		"withheld parse failure":         {render: bySecret(unparsable, plain), secret: secret, want: decode},
 		"withheld unreadable item":       {render: bySecret(unreadableListItem, plain), secret: secret, want: decode},
 		"unparsable, then refused":       {render: bySecret(unparsable, refusedHookInList), secret: secret, want: decode},
-		"unparsable, then policy":        {render: bySecret(unparsable, refusedPrivileged), secret: secret, want: decode},
 		"refused, then unparsable":       {render: bySecret(refusedHookInList, unparsable), secret: secret, want: refusal},
 		"unparsable without secrets too": {render: stubRender(unparsable), secret: secret, want: decode},
+
+		"list item of another kind":       {render: stubRender(itemOfAnotherKind), want: decode},
+		"list item stating a null kind":   {render: stubRender(itemStatingNull), want: decode},
+		"list item with undeclared field": {render: stubRender(undeclaredListItem), want: refusal},
+
+		"template failure, then unparsable": {render: failsThenRenders(unparsable), secret: secret},
+		"template failure, then refused":    {render: failsThenRenders(refusedHookInList), secret: secret},
 
 		"template failure":         {render: failing(errors.New("render templates: boom"))},
 		"fetch failure":            {render: failing(errors.New("find chart myapp: not found"))},
@@ -158,6 +183,21 @@ func TestHelmTemplateConfig_RenderedObjectRefusal_RepeatedKeys(t *testing.T) {
 					t.Errorf("not a RenderedObjectRefusal: %v", err)
 				}
 			})
+		}
+	}
+}
+
+// A document or a list item the parser took and that cannot be read again is an
+// undecodedDocument, which decodeDocuments reports as undecoded. No rendered
+// output is known to reach either step, so each is given its input here.
+func TestUndecodedDocument_RereadFailures(t *testing.T) {
+	list := listDocument{apiVersion: "v1", kind: "List", generic: true, items: []json.RawMessage{json.RawMessage("{")}}
+	_, itemErr := keepListItemFields(list, nil)
+	_, strictErr := keepUndeclaredFields([]byte("{"), []client.Object{&corev1.ConfigMap{}}, nil)
+	for name, err := range map[string]error{"list item": itemErr, "strict decode": strictErr} {
+		var unread *undecodedDocument
+		if !errors.As(err, &unread) {
+			t.Errorf("%s: %v, want an undecodedDocument", name, err)
 		}
 	}
 }

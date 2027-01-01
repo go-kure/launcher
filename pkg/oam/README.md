@@ -802,7 +802,8 @@ checks of the built objects are not of this type.
 
 Rendered output that does not parse or decode is an `*oam.RenderedDecodeFailure`
 (go-kure/launcher#2330): text that is no YAML or JSON, a document or a list item that cannot be read,
-a value a field's type does not take. A list item that is read and then refused is a
+a value a field's type does not take, and whatever else the manifest parser refuses, as an item of
+another kind in a typed list. A list item that is read and then refused by launcher's checks is a
 `RenderedObjectRefusal`, and no error is of both types. With `secretValues` the withheld report is of
 one of these two types exactly when the failure it replaces was, and of that one.
 
