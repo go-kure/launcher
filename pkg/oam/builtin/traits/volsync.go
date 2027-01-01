@@ -321,6 +321,19 @@ func (h *VolSyncHandler) BackedUpClaim(props map[string]any) (string, bool, bool
 	return claim, snapshots || copyMethod == "Clone", snapshots
 }
 
+// RestoreWith implements oam.TraitClaimRestore: a restore takes each of the
+// trait's two classes for which it writes no non-empty value
+// (generateDestination).
+func (h *VolSyncHandler) RestoreWith(props map[string]any, property, value string) (string, map[string]any) {
+	restore, ok := props["restore"].(map[string]any)
+	if own, _ := restore[property].(string); !ok || own != "" {
+		return "", nil
+	}
+	restore = maps.Clone(restore)
+	restore[property] = value
+	return "restore", restore
+}
+
 // UsesClass says whether an object takes the class of property, so that the
 // build report lists no other (go-kure/launcher#2131): a Direct backup has no
 // copy volume, only a Snapshot one takes a snapshot class, and a restore takes

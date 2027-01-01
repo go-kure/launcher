@@ -695,10 +695,21 @@ type classOwner struct {
 	// volume is the claim the trait backs up, nil where its driver is not
 	// known. copies and snapshots say what the backup does with that volume
 	// (TraitClaimBackup), and takes whether an object takes the class of a
-	// property.
+	// property. restoreWith is the handler's TraitClaimRestore, nil where it
+	// has none.
 	volume            *claimVolume
 	copies, snapshots bool
 	takes             func(property string) bool
+	restoreWith       func(property, value string) (string, map[string]any)
+}
+
+// restoreTakes reports whether a restore of the trait takes property from it.
+func (o classOwner) restoreTakes(property string) bool {
+	if o.restoreWith == nil {
+		return false
+	}
+	name, _ := o.restoreWith(property, "")
+	return name != ""
 }
 
 // resolveTraitClasses replaces each class property at the top level of trait's
@@ -726,13 +737,16 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 		}
 	}
 	cloned := false
-	set := func(key string, value any, source Source) {
+	clone := func() {
 		if !cloned {
 			if trait.Properties = maps.Clone(trait.Properties); trait.Properties == nil {
 				trait.Properties = map[string]any{}
 			}
 			cloned = true
 		}
+	}
+	set := func(key string, value any, source Source) {
+		clone()
 		trait.Properties[key] = value
 		rec.replace(key, value, source)
 	}
@@ -784,16 +798,30 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 			// A copy of the claim's volume goes into no class of another driver.
 			// A snapshot class of another driver keeps its pair where a snapshot is
 			// taken with it: that backup has its warning already.
+			noCopy := false
 			if byDriver && owner.copies {
 				if otherDriver(class.Driver, owner.volume.driver) {
-					if !owner.snapshots {
-						continue
-					}
-				} else if otherDriver(storageDriver(ctx.Classes, class.CopyStorageClass), owner.volume.driver) {
-					continue
+					noCopy = !owner.snapshots
+				} else {
+					noCopy = otherDriver(storageDriver(ctx.Classes, class.CopyStorageClass), owner.volume.driver)
 				}
 			}
-			set(storageClassNameKey, class.CopyStorageClass, Source{Kind: SourceClass, Detail: string(ClassCopy)})
+			source := Source{Kind: SourceClass, Detail: string(ClassCopy)}
+			if !noCopy {
+				set(storageClassNameKey, class.CopyStorageClass, source)
+			} else {
+				// A restore is no copy of that volume: it keeps the pair.
+				if owner.restoreWith == nil {
+					continue
+				}
+				name, restore := owner.restoreWith(storageClassNameKey, class.CopyStorageClass)
+				if name == "" {
+					continue
+				}
+				clone()
+				trait.Properties[name] = restore
+				rec.replace(name+"."+storageClassNameKey, class.CopyStorageClass, source)
+			}
 			if ctx.classResolutions != nil {
 				*ctx.classResolutions = append(*ctx.classResolutions, ClassResolution{Component: owner.component, Trait: owner.trait,
 					Path: storageClassNameKey, Kind: storageClassKind, Class: class.CopyStorageClass, How: ClassCopy})

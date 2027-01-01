@@ -1865,19 +1865,23 @@ spec:
   volume) and its StorageClass states a `driver`, an unwritten `volumeSnapshotClassName` takes the
   entry of that driver: the default one, else the only one; several and no default are refused.
   - No entry of the driver, and every entry states one: the build is refused. The refusal names the
-    two ways out: list an entry of the driver, or write `copyMethod: Direct`.
+    two ways out: list an entry of the driver, or write `copyMethod: Direct`. A `restore` still takes
+    a snapshot class then: with no default entry, it writes its own `volumeSnapshotClassName`, and
+    the refusal says so.
   - No entry of the driver, and one states none: as without drivers, with a warning where the
     default is of another driver.
   - Only a backup that takes a snapshot of the claim (`copyMethod: Snapshot`, the unwritten method)
     is refused or warned for its driver.
   - A copy of the claim (`Snapshot` or `Clone`) takes no `copyStorageClass` that states another
-    driver. A `Snapshot` backup keeps the pair of a snapshot class of another driver, which it was
-    warned about.
+    driver, and a `Clone` takes none of a snapshot class of another driver. A `Snapshot` backup keeps
+    the pair of a snapshot class of another driver, which it was warned about. A `restore` is no copy
+    of the claim: it keeps the `copyStorageClass` of its snapshot class.
   - A written entry of another driver stays, with a warning under `Snapshot`.
   - A claim the package only names, a `statefulset`'s claim templates, and a StorageClass with no
     `driver` or an in-tree `kubernetes.io/` one change nothing.
 - A trait that writes no `storageClassName` takes the `copyStorageClass` of its snapshot class,
-  where that class has one. A written one wins.
+  where that class has one, except for a copy of a claim of another driver (above). A written one
+  wins.
 - `PolicyResult.Classes` lists the snapshot class, written or default, and a `copyStorageClass`,
   each only where an object takes it; the StorageClass row's `How` is `copyStorageClass`. A written
   `storageClassName` is no class of the profile and is not listed. A backup takes the StorageClass

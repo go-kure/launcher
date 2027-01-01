@@ -1,6 +1,7 @@
 package kurel
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -93,6 +94,87 @@ func TestClass_VolsyncWithoutASnapshotOfTheClaim(t *testing.T) {
 			"    - {name: s, type: snapshot.storage.k8s.io/v1/VolumeSnapshotClass, default: true, copyStorageClass: block}\n")
 		wantMoverClasses(t, source, "", "")
 	})
+}
+
+// Where no driver is stated, or the default snapshot class is of the volume's,
+// every backup and restore is what it is without drivers.
+func TestClass_VolsyncMatrixWhereTheDefaultFits(t *testing.T) {
+	const filesSnapshotDefault = classProfileHead + driverClasses +
+		"    - {name: block-snapshots, type: snapshot.storage.k8s.io/v1/VolumeSnapshotClass, driver: block.csi.example.com, copyStorageClass: block}\n" +
+		"    - {name: files-snapshots, type: snapshot.storage.k8s.io/v1/VolumeSnapshotClass, default: true, driver: files.csi.example.com, copyStorageClass: files}\n"
+	without := strings.NewReplacer(", driver: "+blockDriver, "", ", driver: "+filesDriver, "")
+	claims := map[string]struct{ trait, profile string }{
+		"the first driver":  {dataClaimTrait(""), twoDrivers},
+		"the second driver": {dataClaimTrait("shared"), filesSnapshotDefault},
+	}
+	restores := map[string]string{
+		"no restore":                 "",
+		"a restore":                  volsyncRestoreProp,
+		"a restore of its own class": ", restore: {capacity: 1Gi, storageClassName: own, volumeSnapshotClassName: own}",
+	}
+	for claimName, claim := range claims {
+		for _, method := range []string{"", "Snapshot", "Clone", "Direct"} {
+			for restoreName, restore := range restores {
+				t.Run(claimName+"/"+method+"/"+restoreName, func(t *testing.T) {
+					props := restore
+					if method != "" {
+						props += ", copyMethod: " + method
+					}
+					app := classApp(claim.trait + backupTrait("owner-data", props))
+					source, destination, warnings := volsyncMovers(t, app, claim.profile)
+					wantSource, wantDestination, wantWarnings := volsyncMovers(t, app, without.Replace(claim.profile))
+					if !reflect.DeepEqual(source, wantSource) || !reflect.DeepEqual(destination, wantDestination) || warnings != wantWarnings {
+						t.Errorf("with drivers:\n%v\n%v\n%s\nwithout:\n%v\n%v\n%s", source, destination, warnings, wantSource, wantDestination, wantWarnings)
+					}
+				})
+			}
+		}
+	}
+}
+
+// A restore is no copy of the claim's volume: it keeps the StorageClass of its
+// snapshot class where the backup's copy is left without one.
+func TestClass_VolsyncRestoreKeepsItsPair(t *testing.T) {
+	const onlyBlock = classProfileHead + driverClasses + blockSnapshots
+	const driverless = classProfileHead + driverClasses +
+		"    - {name: s, type: snapshot.storage.k8s.io/v1/VolumeSnapshotClass, default: true, copyStorageClass: block}\n"
+	cases := []struct{ name, method, profile, snapshot string }{
+		{"Clone, every driver stated", "Clone", onlyBlock, "block-snapshots"},
+		{"Clone, a snapshot class with no driver", "Clone", driverless, "s"},
+		{"Snapshot, a snapshot class with no driver", "Snapshot", driverless, "s"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			app := sharedBackup(", copyMethod: " + tc.method + volsyncRestoreProp)
+			source, destination, _ := volsyncMovers(t, app, tc.profile)
+			if got, ok := source["storageClassName"]; ok {
+				t.Errorf("source storageClassName = %v, want none", got)
+			}
+			if destination == nil {
+				t.Fatal("no ReplicationDestination")
+			}
+			wantMoverClasses(t, destination, "block", tc.snapshot)
+		})
+	}
+}
+
+// With a restore and no default, writing `copyMethod: Direct` is not enough,
+// and the refusal says what else to write.
+func TestClass_VolsyncDirectAdviceWithARestore(t *testing.T) {
+	const noDefault = classProfileHead + driverClasses +
+		"    - {name: a, type: snapshot.storage.k8s.io/v1/VolumeSnapshotClass, driver: block.csi.example.com}\n"
+	const also = "`restore.volumeSnapshotClassName`"
+	for name, restore := range map[string]string{"with a restore": volsyncRestoreProp, "without": ""} {
+		_, _, err := buildPVCDocsWithProfile(t, sharedBackup(restore), noDefault)
+		if err == nil {
+			t.Fatalf("%s: build succeeded, want a refusal", name)
+		}
+		if got := strings.Contains(err.Error(), also); got != (restore != "") {
+			t.Errorf("%s: error %q, names %s: %v", name, err, also, got)
+		}
+	}
+	// What it says builds.
+	volsyncMovers(t, sharedBackup(", copyMethod: Direct, restore: {capacity: 1Gi, volumeSnapshotClassName: a}"), noDefault)
 }
 
 // An in-tree provisioner has a snapshot driver of another name.

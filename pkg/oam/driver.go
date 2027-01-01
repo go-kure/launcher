@@ -38,6 +38,14 @@ type TraitClaimBackup interface {
 	BackedUpClaim(properties map[string]any) (claim string, copies, snapshots bool)
 }
 
+// TraitClaimRestore is an optional interface for a TraitClaimBackup that also
+// restores into a volume of its own. RestoreWith returns the name of the object
+// property of that restore and its value with property set to value, where a
+// restore is written that takes property from the trait, and "" otherwise.
+type TraitClaimRestore interface {
+	RestoreWith(properties map[string]any, property, value string) (name string, restore map[string]any)
+}
+
 // CheckDriverName returns why name cannot be the `driver` of a class: a storage
 // driver is named as the API server reads a provisioner.
 func CheckDriverName(name string) error {
@@ -179,9 +187,13 @@ func (t *Transformer) snapshotClassFor(owner classOwner, classes []ClusterClass,
 		for i, c := range listed {
 			others[i] = c.Name + ": " + c.Driver
 		}
+		direct := "which takes no snapshot"
+		if !hasDefault && owner.restoreTakes(key) {
+			direct += fmt.Sprintf(" (the `restore` still takes a snapshot class, so write `restore.%s` too)", key)
+		}
 		return ClusterClass{}, "", NewMissingClassError(kinds, "", errors.Errorf(
-			"%s, and every %s class of the Cluster Profile is of another one (%s): list one with `driver: %s`, or write `copyMethod: Direct`, which takes no snapshot",
-			claim, kindNames(kinds), strings.Join(others, ", "), vol.driver))
+			"%s, and every %s class of the Cluster Profile is of another one (%s): list one with `driver: %s`, or write `copyMethod: Direct`, %s",
+			claim, kindNames(kinds), strings.Join(others, ", "), vol.driver, direct))
 	case !owner.takes(key) && !hasDefault:
 		return ClusterClass{}, "", nil
 	}
