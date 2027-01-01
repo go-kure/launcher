@@ -3,6 +3,8 @@ package kurel
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -150,6 +152,56 @@ func TestBuild_TwoTraitsOfOneKindSayMore(t *testing.T) {
 func TestBuild_AListWrittenAsOneExpressionSaysMore(t *testing.T) {
 	err := buildRefused(t, "  components:\n"+buildWeb("a", "        command: \"${ [1, 2] }\"\n"), "")
 	requireList(t, err, true, "command[0]")
+}
+
+// A written expose refused in the ingress trait built from it is named by both
+// types, at the line of the expose, and another mistake is listed beside it.
+func TestBuild_ARefusedWrittenTraitHasItsNameAndLine(t *testing.T) {
+	profile, err := os.ReadFile("../../examples/cluster-profiles/nginx-certmanager-vault.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := oam.ParseClusterProfile(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expose := refusingTrait("expose@v1", "class: public", "hostnames: [a.example.org]",
+		"annotations: {cert-manager.io/issuer: mine}")
+	doc := buildPkgHead + "  components:\n" + buildWeb("a", withTraits(expose)) +
+		buildWeb("b", "        replicas: two\n")
+	in := buildInput(t, doc)
+	in.Profile = ProfileSource{Name: "nginx.yaml", Profile: parsed}
+	_, err = Build(context.Background(), in)
+
+	requireList(t, err, true, `trait "expose" (built as "ingress")`, "replicas")
+	before, _, _ := strings.Cut(doc, "type: expose@v1")
+	line := fmt.Sprintf("line %d: ", strings.Count(before, "\n")+1)
+	if got := refusalsOf(t, err)[0].Error(); !strings.Contains(got, line) {
+		t.Errorf("refusal = %q, want %q", got, line)
+	}
+}
+
+// The traits one entry makes are refused alike and set aside together, so that
+// a later mistake is still listed however many they are. Here there are more of
+// them than a build has rounds.
+func TestBuild_ManyAlikeRefusalsHideNoLaterOne(t *testing.T) {
+	route := "        - type: httproute@v1\n          properties: {parentRefs: [{name: shared, namespace: infra}], rules: [{}]}\n"
+	err := buildRefused(t, "  components:\n    - id: web\n      name: \"web-${ i }\"\n"+
+		"      forEach: {in: \"${ lists.range(30) }\", as: i}\n      type: webservice@v1\n"+
+		"      properties: {image: \"nginx:1.27\", port: 80}\n"+withTraits(route, route)+
+		"    - id: extra\n      type: manifests@v1\n      properties:\n        inline: \"just text\"\n", "")
+	requireList(t, err, true, `component "web"`, `component "web"`, "extra")
+}
+
+// A secret that the values complete still has the line of its trait.
+func TestBuild_ARefusedSecretFilledByValuesHasItsLine(t *testing.T) {
+	in := buildInput(t, secretPkgHead+secretPkgComponent("api", "", dbTrait))
+	in.Profile = secretProfile(t, classlessProfile)
+	in.Values.Files = files("secrets: {db: {remoteKey: a/b}}\n")
+	_, err := Build(context.Background(), in)
+	if err == nil || !strings.Contains(err.Error(), "line 12: ") {
+		t.Errorf("err = %v, want the line of the secret trait", err)
+	}
 }
 
 // A value refusal that is left out makes the report say that more may show up.

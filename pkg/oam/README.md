@@ -863,6 +863,10 @@ reads: how to repair it and a list to choose from, such as the hosts a class acc
 with what each serves, or the API to add to the profile. A `TransformError` of a property check also
 names its `Component` and `Trait`. The error's text is the same with and without it.
 
+What the handler of a written trait refuses, and a warning about it, names the type the author wrote,
+which is also `TransformError.Trait`. Where a rule lowered the trait to another type, the refusal names
+both, as `trait "expose" (built as "ingress")`: a property in it can be one of either.
+
 `OpenProfilePoints(data)` reads a platform file and returns what a build would miss in it, the list
 `kurel profile check` prints (go-kure/launcher#2299): what the file leaves incomplete, and what it
 does not offer at all (`ProfileOpenPoint.NotOffered`), each with the line, what a build does without

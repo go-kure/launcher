@@ -132,6 +132,16 @@ func readRefusal(err error) refusal {
 	if stderrors.As(err, &property) && property.Position != "" {
 		r.component, r.trait = property.Component, property.Trait
 	}
+	// A written trait is named as the file writes it, with the type a rule built
+	// beside it.
+	var transform *oam.TransformError
+	var written interface{ BuiltAs() string }
+	if stderrors.As(err, &transform) && stderrors.As(err, &written) {
+		r.trait = transform.Trait
+		if built := written.BuiltAs(); built != "" {
+			r.trait += " (built as " + built + ")"
+		}
+	}
 	if at != nil {
 		r.message += addedAfter(err, at, lowering)
 	}

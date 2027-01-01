@@ -377,6 +377,9 @@ objects, a namespaced object of another namespace or of none, an API the profile
 `<domain>/tier` annotation (`pkg/oam/README.md`, "Package build refusals"). An error gives no result.
 A refused component or trait is named by its line of `package.yaml` and the id and type written there. A trait
 whose place in that file is not known, such as one a model adds, has the line of its component.
+What a trait's handler refuses while the package builds has the line of that trait, where the component has
+one trait of its type. Traits of one type refused with one text each have their line, where launcher can tell
+them apart.
 `kurel build` and `kurel validate` call `Build`. A caller with kinds of its own uses `Expand` and its own
 pipeline.
 

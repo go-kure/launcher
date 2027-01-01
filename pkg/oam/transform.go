@@ -2121,10 +2121,57 @@ func entryAppRefusal(component, traitType string, step entryAppStep) (by, contra
 	return by, entryAppContract
 }
 
-// reportedTraitType is the type the prefix of an error from trait's Apply names
-// it by. A name collision names a written trait by the type the author wrote
-// (Trait.written), so the prefix does too; any other cause keeps the type the
-// trait is applied as.
+// reportedTrait is how the refusal of trait, and a warning about it, names it:
+// typ, the type the author wrote (Trait.written), and name, that type quoted.
+// Where a rule lowered it to another type, builtAs is that type and name holds
+// both, since a property path in the refusal belongs to the built one. A trait
+// the author did not write keeps the type it is applied as.
+func reportedTrait(trait Trait) (typ, name, builtAs string) {
+	w := trait.written
+	if w == nil || w.typ == trait.Type {
+		return trait.Type, strconv.Quote(trait.Type), ""
+	}
+	return w.typ, fmt.Sprintf("%q (built as %q)", w.typ, trait.Type), trait.Type
+}
+
+// traitError is the refusal of trait of component by cause. The text of a name
+// collision names the objects of the written trait, so the written type stands
+// alone over it.
+func traitError(component string, trait Trait, cause error) *TransformError {
+	typ, name, builtAs := reportedTrait(trait)
+	var collision *NameCollisionError
+	if errors.As(cause, &collision) {
+		name, builtAs = strconv.Quote(typ), ""
+	}
+	if trait.written != nil {
+		cause = &writtenTraitError{err: cause, builtAs: builtAs}
+	}
+	return &TransformError{
+		Message:   fmt.Sprintf("component %q trait %s", component, name),
+		Component: component, Trait: typ,
+		Cause: cause,
+	}
+}
+
+// writtenTraitError marks the refusal of a trait the author wrote, for a caller
+// that shows where it stands. builtAs is the type a rule lowered the trait to,
+// "" where the refusal is not named by it.
+type writtenTraitError struct {
+	err     error
+	builtAs string
+}
+
+func (e *writtenTraitError) Error() string { return e.err.Error() }
+
+func (e *writtenTraitError) Unwrap() error { return e.err }
+
+// BuiltAs returns the type the written trait was lowered to, or "".
+func (e *writtenTraitError) BuiltAs() string { return e.builtAs }
+
+// reportedTraitType is the type the prefix of an error from a decorating trait's
+// Apply names it by. A name collision names a written trait by the type the
+// author wrote (Trait.written), so the prefix does too; any other cause keeps the
+// type the trait is applied as.
 func reportedTraitType(trait Trait, cause error) string {
 	var collision *NameCollisionError
 	if trait.written != nil && errors.As(cause, &collision) {
@@ -2263,11 +2310,7 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			// anything below reads the trait's values or fills a class into them.
 			if p, ok := handler.(PropertySchemaProvider); ok {
 				if err := checkObjectGroups(BuildSchema(p), topGroups(p), "properties"); err != nil {
-					return nil, &TransformError{
-						Message:   fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
-						Component: entry.component.Name, Trait: trait.Type,
-						Cause: err,
-					}
+					return nil, traitError(entry.component.Name, trait, err)
 				}
 			}
 			// A sealed trait was emitted by a lowering rule, which decided its
@@ -2301,19 +2344,11 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				// (Trait.RenderReserved) is exempt.
 				if p, ok := handler.(PropertySchemaProvider); ok {
 					if err := enforcePlatformReserved(BuildSchema(p), trait.Properties, trait.rendered, "properties", PropertyError{Position: "trait", Component: entry.component.Name, Trait: trait.Type}); err != nil {
-						return nil, &TransformError{
-							Message:   fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
-							Component: entry.component.Name, Trait: trait.Type,
-							Cause: err,
-						}
+						return nil, traitError(entry.component.Name, trait, err)
 					}
 					// Nested Required (go-kure/launcher#765).
 					if err := checkNestedRequired(BuildSchema(p), topGroups(p), resolved.Properties, "properties"); err != nil {
-						return nil, &TransformError{
-							Message:   fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
-							Component: entry.component.Name, Trait: trait.Type,
-							Cause: err,
-						}
+						return nil, traitError(entry.component.Name, trait, err)
 					}
 				}
 			} else if p, ok := handler.(PropertySchemaProvider); ok && !trait.synthesized {
@@ -2322,11 +2357,7 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				// Its Properties are final, so they are checked as they stand, a value
 				// the rule recorded with Trait.RenderReserved exempt.
 				if err := enforcePlatformReserved(BuildSchema(p), trait.Properties, trait.rendered, "properties", PropertyError{Position: "trait", Component: entry.component.Name, Trait: trait.Type}); err != nil {
-					return nil, &TransformError{
-						Message:   fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
-						Component: entry.component.Name, Trait: trait.Type,
-						Cause: err,
-					}
+					return nil, traitError(entry.component.Name, trait, err)
 				}
 			}
 			// The class properties are resolved last, on what the handler receives:
@@ -2371,11 +2402,7 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 					}
 				}
 				if err != nil {
-					return nil, &TransformError{
-						Message:   fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
-						Component: entry.component.Name, Trait: trait.Type,
-						Cause: err,
-					}
+					return nil, traitError(entry.component.Name, trait, err)
 				}
 				if ctx.classResolutions != nil {
 					leaveUnusedClasses(handler, ctx.classResolutions, reported, resolved.Properties)
@@ -2384,7 +2411,8 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				resolved.classAliases = aliases
 			}
 			if warn := t.warnHandler; warn != nil {
-				prefix := fmt.Sprintf("component %q trait %q: ", entry.component.Name, trait.Type)
+				_, name, _ := reportedTrait(trait)
+				prefix := fmt.Sprintf("component %q trait %s: ", entry.component.Name, name)
 				resolved.warn = func(line string) { warn(prefix + line) }
 			}
 			// What the trait's handler resolves its names through. A decorating
@@ -2428,11 +2456,7 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			named := recordedNames(origins)
 			configBefore := entry.app.Config
 			if err := handler.Apply(&resolved, entry.app, bundle); err != nil {
-				return nil, &TransformError{
-					Message:   fmt.Sprintf("component %q trait %q", entry.component.Name, reportedTraitType(trait, err)),
-					Component: entry.component.Name, Trait: reportedTraitType(trait, err),
-					Cause: err,
-				}
+				return nil, traitError(entry.component.Name, trait, err)
 			}
 			if rec != nil && ctx.decoratorFills != nil && !sameConfig(configBefore, entry.app.Config) {
 				*ctx.decoratorFills = append(*ctx.decoratorFills, decoratorFill{rec: rec, config: entry.app.Config})
