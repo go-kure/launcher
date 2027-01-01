@@ -130,8 +130,8 @@ type segment struct {
 type site struct {
 	segs   []segment
 	single bool
-	// optional is set where a single hole of a property gives an optional value:
-	// out is the type of what it holds, and none gives null.
+	// optional is set for a property that is a single hole, which may give an
+	// optional value: none gives null, and out is the type of what a value holds.
 	optional bool
 	loop     string // the loop variable of the site's scope, or empty
 	// readsLoop is set where an expression of the site reads that variable.
@@ -578,17 +578,18 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 		return nil, invalid(path, "%s", err)
 	}
 	s := &site{single: len(pieces) == 1 && pieces[0].hole, loop: spec.loop, out: cel.StringType}
+	// A property that is one hole is the one site that takes an optional value.
+	// The value decides, not the type: CEL types some of them as dyn.
+	s.optional = spec.property && s.single
 	for _, p := range pieces {
 		if !p.hole {
 			s.segs = append(s.segs, segment{text: p.text})
 			continue
 		}
-		ast, out, err := checkHole(env, path, p.text, w.forms(), w.declared, spec.property && s.single)
+		ast, out, err := checkHole(env, path, p.text, w.forms(), w.declared, s.optional)
 		if err != nil {
 			return nil, err
 		}
-		// checkHole lets an optional value through in a property alone.
-		s.optional = s.optional || isOptional(ast.OutputType())
 		if out.Kind() == types.DynKind && isRecordText(ast) {
 			out = cel.StringType
 		}

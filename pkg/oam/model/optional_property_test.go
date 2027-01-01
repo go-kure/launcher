@@ -54,6 +54,21 @@ func TestOptionalValueAsAProperty(t *testing.T) {
 	}
 }
 
+// Where CEL types a hole as dyn, the value decides: an optional one is unwrapped
+// as any other is.
+func TestOptionalValueOfTypeDyn(t *testing.T) {
+	got, err := optionalProps(t, map[string]any{
+		"of":   "${ [0, optional.of(inputs.nick)][1] }",
+		"none": "${ [0, optional.none()][1] }",
+	}, "db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]any{"of": "db", "none": nil}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %#v, want %#v", got, want)
+	}
+}
+
 // The entry of a forEach, a trait of an entry and a carrier trait of a trait
 // document take an optional value as a property does.
 func TestOptionalValueInTraitsAndLoops(t *testing.T) {
