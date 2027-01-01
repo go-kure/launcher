@@ -118,12 +118,12 @@ func TestMissingClassError(t *testing.T) {
 		{
 			row: "a secretName where no ClusterIssuer signs", trait: expose(map[string]any{"class": "internal", "secretName": "shop-tls"}), classes: []oam.ClusterClass{route("internal")},
 			kinds: []string{missingIssuer}, alias: "internal", field: "secretName",
-			text: onExpose + "secretName requires platform-managed TLS: no ClusterIssuer class signs for this route" + rounds,
+			text: onExpose + "secretName requires platform-managed TLS: no ClusterIssuer class signs for this route; for a Secret you made, write certificateSecret" + rounds,
 		},
 		{
 			row: "the same with no class written, under the alias the route class serves", trait: expose(map[string]any{"secretName": "shop-tls"}), classes: []oam.ClusterClass{route("internal")},
 			kinds: []string{missingIssuer}, alias: "internal", field: "secretName",
-			text: onExpose + "secretName requires platform-managed TLS: no ClusterIssuer class signs for this route" + rounds,
+			text: onExpose + "secretName requires platform-managed TLS: no ClusterIssuer class signs for this route; for a Secret you made, write certificateSecret" + rounds,
 		},
 	}
 	check := func(t *testing.T, err error, kinds []string, name, text string) {

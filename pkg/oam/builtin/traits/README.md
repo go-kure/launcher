@@ -58,7 +58,7 @@ preflight reject every valid use of the trait.
 |--------|----------|----------------|
 | `ingress` | Ingress | `rules[]` (`host`, `paths[]`), `class` (see [The ingress and httproute traits take a class](#the-ingress-and-httproute-traits-take-a-class)), `tls[]`, `annotations`; `platformAnnotations`, `managedTLS` and `platformClass` are platform-reserved (see below). A rule or path is [read whole or refused](#a-routing-rule-is-read-whole-or-refused). A path's `pathType` is `Prefix` (the default where it is left out or holds a null), `Exact` or `ImplementationSpecific`; another word is refused. **Pre-GA tightening** (go-kure/launcher#1598): the handler used to read a `pathType` that is not a string (a number, a list, a map, a bool) as left out, and now refuses it, with the path and the accepted words. A backend Service the component renders only in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
 | `httproute` | Gateway API HTTPRoute | `rules[]` (`name`/`matches`/`backendRefs`/`filters`/`timeouts`/`retry`; a rule is [read whole or refused](#a-routing-rule-is-read-whole-or-refused)), `hostnames[]`, `annotations`, `class` (see [The ingress and httproute traits take a class](#the-ingress-and-httproute-traits-take-a-class)); `parentRefs[]` optional — built from the Gateway class when omitted. A match's `path.type` is `PathPrefix` (the default where it is left out), `Exact` or `RegularExpression`, and a header's `type` is `Exact` (the default) or `RegularExpression`. **Pre-GA tightening** (go-kure/launcher#1592, go-kure/launcher#1598): any other word, the empty string included, and a value that is not a string (a number, a list, a map, a bool) used to build with the default type and are now refused, with the path and the accepted words. A `type` that is left out or holds a null keeps the default. A backend Service the component renders only in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
-| `expose` | Ingress **or** HTTPRoute | `class` (`public` or `internal`), `classType` (`ingress` or `gateway`), `rules[]`, `hostnames[]`, `httpsRedirect`, `allowedGroups`, `secretName`; see [The expose trait](#the-expose-trait) |
+| `expose` | Ingress **or** HTTPRoute | `class` (`public` or `internal`), `classType` (`ingress` or `gateway`), `rules[]`, `hostnames[]`, `httpsRedirect`, `allowedGroups`, `secretName`, `certificateSecret`; see [The expose trait](#the-expose-trait) |
 | `networkpolicy` | NetworkPolicy | `ingress[]`/`egress[]` (`from`/`to`, `ports`), `name` (optional; the policy's name, default `<component>-allow`). A rendered workload in another namespace is refused ([what these traits reach](#what-networkpolicy-rbac-ingress-and-httproute-reach)) |
 | `cilium-networkpolicy` | CiliumNetworkPolicy | `name`, `endpointSelector` (required), `ingress`/`egress` (raw Cilium rules, at least one rule between them — decoded strictly, and a field the CRD requires must be authored where its parent is, see below) |
 
@@ -538,7 +538,8 @@ restricts host names where it states `hostnames` and `"*"` is not one of them.
   written alias signs for the route; without a written one, the alias is the one the class
   serves, and where it serves none or both, the default ClusterIssuer class signs. A profile that
   lists ClusterIssuer classes but none for `public` fails the build; for `internal` the default
-  stands in. The trait then derives `spec.tls[]` from the rule hosts under a `<component>-tls`
+  stands in. The trait then, unless `certificateSecret` is written (below), derives `spec.tls[]`
+  from the rule hosts under a `<component>-tls`
   Secret (`<component>-<name>-tls` with `name`), and emits the `cert-manager.io/cluster-issuer`
   annotation. A host outside the class's
   `hostnames` or the issuer's `zones` is refused; where neither is stated, the build report says
@@ -549,6 +550,18 @@ restricts host names where it states `hostnames` and `"*"` is not one of them.
   control), but may write `secretName` to override the Secret's name; a `secretName` on a
   Gateway or without a signing class is a `ValidationError`. This lets a component carry several
   expose Ingresses (distinct `name`), each with a certificate Secret of its own name.
+- **A certificate of your own** (go-kure/launcher#2307). `certificateSecret` names a TLS Secret
+  the author made. The Ingress lists every routed host under it in one `spec.tls[]` entry, and no
+  ClusterIssuer is asked: no `cert-manager.io/cluster-issuer` annotation, no issuer `zones`, also
+  where the profile has a default ClusterIssuer. The class's `hostnames` still hold the hosts, and
+  the redirect works as with an issuer. The name is used as written: no `Naming` hook, no claim of
+  the name (so a `certificate` or `external-secret` trait may be what makes the Secret), no
+  certificate sharing, and `kurel` does not check that the Secret exists. The Ingress keeps its
+  name. Refused: on a Gateway, beside `secretName`, without a routed host, and beside any
+  cert-manager annotation (`cert-manager.io/*`, `acme.cert-manager.io/*`,
+  `kubernetes.io/tls-acme`), with which cert-manager would write its certificate into the Secret.
+  A null is absence, so a package writes `certificateSecret: "${ inputs.certificateSecret }"` for
+  an input with no default.
 - **One certificate per hostname** (go-kure/launcher#2168). On an IngressClass, one Ingress
   asks for the certificate of a hostname. Another with the same issuer, whose hostnames it all
   lists, names its Secret and carries no `cert-manager.io/cluster-issuer`, also across two
@@ -2799,8 +2812,8 @@ trait's `scaleTargetRef`, a routing trait's own backend Service, and the `rbac` 
 on a trait built outside a transform.
 
 A property that only refers to an
-object launcher never names (a `parentRefs[].name`, an `ingress` `tls[].secretName`)
-is passed through as written.
+object launcher never names (a `parentRefs[].name`, an `ingress` `tls[].secretName`, `expose`'s
+`certificateSecret`, which is checked as a name) is passed through as written.
 
 The same holds for the traffic sources a routing trait retains (`TrafficSources()`):
 NetworkPolicy synthesis in `pkg/oam` gives every emitted peer, and every synthesized

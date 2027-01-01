@@ -165,6 +165,9 @@ Ingress that is none, and removing it moves no certificate of those. An Ingress 
 keeps its certificate. Where a hostname still gets two certificates, the build report says so and says what would make
 them one.
 
+An `expose` with `certificateSecret` names a Secret that the author made. Its Ingress asks for no certificate and takes
+no part in this: it names no other Ingress's Secret, and no other Ingress names its one.
+
 **A running application:** the asking Ingress keeps its Secret, and the others switch to that Secret, which already lists
 their hostnames. A gap remains only where the asking Ingress is new, gains a hostname in the same release, or never had
 its certificate issued. The old Certificate of an Ingress that stops asking stays, owned by that Ingress, until the
@@ -185,7 +188,7 @@ Secret holds no certificate yet, the hostname has no valid one until it is issue
   inside one application would be. Neither finds a loop that runs through another class, DNS, a controller setting or a
   redirect written by hand, that alternates a host name and a path redirect, or that runs through a redirect whose target
   only another redirect's wildcard hostname matches.
-- A path redirect behind a proxy that ends TLS, on an ingress-nginx class with no managed certificate, sends to `http://`.
+- A path redirect behind a proxy that ends TLS, on an ingress-nginx class, from an Ingress with no TLS, sends to `http://`.
 - The build of one application does not check its paths against another's. A caller that transforms the applications
   of a cluster one by one checks them with `oam.SettleSharedRoutes`, which also writes one application's paths as
   patterns for another's `stripPath`, and reaches no Ingress of an application it is not given (go-kure/launcher#2213).

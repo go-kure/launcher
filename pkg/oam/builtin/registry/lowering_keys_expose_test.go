@@ -259,16 +259,23 @@ func exposeKeyVariants(trait string) map[string][]keyVariant {
 	internal := with(bare, "class", "internal")
 	out["class"] = []keyVariant{{name: "a class with no issuer", base: hosted, value: "internal",
 		moves: at("platformClass", "platformAnnotations", "managedTLS", "networkPolicy.trafficSources")}}
+	// An own certificate needs a host, so its base routes another one.
+	other := []any{map[string]any{"host": "c.example.org", "paths": []any{map[string]any{}}}}
 	out["rules"] = []keyVariant{
-		{name: "with an issuer", base: bare, value: rules, moves: at("rules", "managedTLS.hosts", "platformAnnotations")},
-		{name: "without one", base: internal, value: rules, moves: at("rules"), idle: at("managedTLS.hosts", "platformAnnotations")},
+		{name: "with an issuer", base: bare, value: rules, moves: at("rules", "managedTLS.hosts", "platformAnnotations"), idle: at("tls")},
+		{name: "without one", base: internal, value: rules, moves: at("rules"), idle: at("managedTLS.hosts", "tls", "platformAnnotations")},
+		{name: "with an own certificate", base: with(map[string]any{"hostnames": []any{"c.example.org"}}, "certificateSecret", "own-tls"),
+			replaces: "hostnames", value: rules, moves: at("rules", "tls"), idle: at("managedTLS.hosts", "platformAnnotations")},
 	}
 	out["hostnames"] = []keyVariant{
-		{name: "with an issuer", base: bare, replaces: "rules", value: hosts, moves: at("rules", "managedTLS.hosts", "platformAnnotations")},
-		{name: "without one", base: internal, replaces: "rules", value: hosts, moves: at("rules"), idle: at("managedTLS.hosts", "platformAnnotations")},
+		{name: "with an issuer", base: bare, replaces: "rules", value: hosts, moves: at("rules", "managedTLS.hosts", "platformAnnotations"), idle: at("tls")},
+		{name: "without one", base: internal, replaces: "rules", value: hosts, moves: at("rules"), idle: at("managedTLS.hosts", "tls", "platformAnnotations")},
+		{name: "with an own certificate", base: map[string]any{"rules": other, "certificateSecret": "own-tls"},
+			replaces: "rules", value: hosts, moves: at("rules", "tls"), idle: at("managedTLS.hosts", "platformAnnotations")},
 		{name: "beside rules", base: map[string]any{"rules": rules}, value: []any{"b.example.org"},
-			idle: at("rules", "managedTLS.hosts", "platformAnnotations")},
+			idle: at("rules", "managedTLS.hosts", "tls", "platformAnnotations")},
 	}
+	out["certificateSecret"] = []keyVariant{{name: trait, base: hosted, value: "own-tls", moves: at("tls", "managedTLS", "platformAnnotations")}}
 	out["secretName"] = []keyVariant{{name: trait, base: hosted, value: "tls-a", moves: at("managedTLS.secretName")}}
 	out["httpsRedirect"] = []keyVariant{
 		{name: "with an issuer", base: hosted, value: false, moves: at("platformAnnotations")},
@@ -300,7 +307,7 @@ func TestLoweringKeys_ExposeKeyWithNoPlaceReachesNoTrait(t *testing.T) {
 	}
 	keys := d.LoweringKeys()
 	wantRefused := map[string][]string{
-		"httproute": {"allowedGroups", "classType", "secretName"},
+		"httproute": {"allowedGroups", "certificateSecret", "classType", "secretName"},
 	}
 	for _, trait := range exposeRoutes {
 		var refused []string
@@ -384,10 +391,22 @@ func TestLoweringKeys_ExposeInTheReport(t *testing.T) {
 			expose: map[string]any{"servicePort": 80}, member: "role-deployment"},
 		"worker with an account": {typ: "worker", props: map[string]any{"image": image, "serviceAccountName": "existing"},
 			expose: map[string]any{"servicePort": 80}, member: ""},
+		"own certificate": {typ: "webservice", props: map[string]any{"image": image},
+			expose: map[string]any{"certificateSecret": "own-tls"}, member: "service"},
 	}
 	for _, trait := range exposeRoutes {
 		for _, name := range slices.Sorted(maps.Keys(components)) {
 			c := components[name]
+			// A Gateway class refuses an own certificate. The Secret takes an
+			// entry of `tls`, and a signed one the managed entry: never both.
+			_, own := c.expose["certificateSecret"]
+			if own && trait == "httproute" {
+				continue
+			}
+			unwritten := "tls"
+			if own {
+				unwritten = "managedTLS"
+			}
 			t.Run(trait+"/"+name, func(t *testing.T) {
 				authored := map[string]any{"hostnames": []any{"a.example.org"}, "annotations": annotations}
 				maps.Copy(authored, c.expose)
@@ -426,6 +445,9 @@ func TestLoweringKeys_ExposeInTheReport(t *testing.T) {
 						t.Errorf("%q has no place on the %s trait: %v", key, trait, keys[key])
 					}
 					for _, p := range places {
+						if p.Path == unwritten || strings.HasPrefix(p.Path, unwritten+".") {
+							continue
+						}
 						// The entry's member is left out of the match: it was
 						// checked above, and the place names none.
 						var found, copied bool

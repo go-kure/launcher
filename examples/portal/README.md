@@ -195,8 +195,8 @@ spec:
   own certificate Secret.
 - `locals`: the host name, worked out once: `portal.` and the domain the cluster gives for that
   exposure.
-- `traits`: one of the two applies. `expose` asks the cluster for a route and leaves the certificate to
-  it. `ingress` writes an `Ingress` that names your Secret.
+- `traits`: `expose` asks the cluster for a route. With `certificateSecret` set, the route uses your
+  Secret; unset, the cluster sees to the certificate.
 - `examples`: the builds that `kurel validate` runs.
 
 <details><summary>package.yaml</summary>
@@ -232,8 +232,7 @@ spec:
       description: Host name; default portal.<domain of the exposure>
     certificateSecret:
       type: string
-      default: ""
-      description: A TLS Secret you made yourself; empty, the cluster sees to the certificate
+      description: A TLS Secret you made yourself; unset, the cluster sees to the certificate
 
   locals:
     - name: host
@@ -246,24 +245,13 @@ spec:
         image: "${ inputs.image.ref }"
         port: 8080
       traits:
-        - type: expose@v1             # the cluster sees to the certificate: its issuer or its Gateway
-          when: "${ inputs.certificateSecret == '' }"
+        - type: expose@v1
           properties:
             class: "${ inputs.exposure }"
             hostnames:
               - "${ locals.host }"
-        - type: ingress@v1            # your own certificate: an Ingress that names your Secret
-          when: "${ inputs.certificateSecret != '' }"
-          properties:
-            class: "${ inputs.exposure }"
-            rules:
-              - host: "${ locals.host }"
-                paths:
-                  - path: /
-            tls:
-              - hosts:
-                  - "${ locals.host }"
-                secretName: "${ inputs.certificateSecret }"
+            # Unset, the property is left out and the cluster sees to the certificate.
+            certificateSecret: "${ inputs.certificateSecret }"
 
   examples:
     issuer:
@@ -282,7 +270,8 @@ spec:
 
 ## Where the certificate comes from
 
-The package is the same on every cluster. The profile decides, by the class it has for `exposure`.
+The package is the same on every cluster. Unless you name a Secret of your own, the profile decides,
+by the class it has for `exposure`.
 
 - The class is an `IngressClass` and the cluster has an issuer for it: the `Ingress` asks that issuer,
   as above.
@@ -302,8 +291,8 @@ kind: HTTPRoute
 
 ## Your own certificate
 
-Your certificate goes through the `ingress` trait and not through `expose`, because `expose` takes a
-certificate from an issuer or a `Gateway` only.
+Name your Secret in `certificateSecret`. The `Ingress` then uses it for the host, and asks no issuer.
+On a `Gateway` the build refuses it, because the `Gateway` holds its certificates.
 
 Make the Secret from a certificate file and a key file, in the namespace of the application. Where that
 namespace does not exist yet, make it first:
@@ -320,20 +309,14 @@ kurel build examples/portal --profile examples/cluster-profiles/getting-started.
   --values examples/portal/examples/own-certificate.yaml
 ```
 
-The `Ingress` uses your Secret:
+The `Ingress` keeps its name, `portal-web`, so on an application that already runs `kubectl apply`
+changes it in place. The request to the issuer goes, and the line that names the Secret becomes yours:
 
 ```yaml {shows="part"}
     secretName: portal-certificate
 ```
 
 It also gives `minimal` HTTPS.
-
-This `Ingress` has a name of its own, `portal-web-ingress`. On an application that already runs, delete
-the old one, or the two claim the same host: `kubectl apply` does not remove it.
-
-```bash {run="never"}
-kubectl delete ingress portal-web -n portal
-```
 
 ## Cluster profiles
 

@@ -28,8 +28,7 @@ spec:
       description: Host name; default portal.<domain of the exposure>
     certificateSecret:
       type: string
-      default: ""
-      description: A TLS Secret you made yourself; empty, the cluster sees to the certificate
+      description: A TLS Secret you made yourself; unset, the cluster sees to the certificate
 
   locals:
     - name: host
@@ -42,24 +41,13 @@ spec:
         image: "${ inputs.image.ref }"
         port: 8080
       traits:
-        - type: expose@v1             # the cluster sees to the certificate: its issuer or its Gateway
-          when: "${ inputs.certificateSecret == '' }"
+        - type: expose@v1
           properties:
             class: "${ inputs.exposure }"
             hostnames:
               - "${ locals.host }"
-        - type: ingress@v1            # your own certificate: an Ingress that names your Secret
-          when: "${ inputs.certificateSecret != '' }"
-          properties:
-            class: "${ inputs.exposure }"
-            rules:
-              - host: "${ locals.host }"
-                paths:
-                  - path: /
-            tls:
-              - hosts:
-                  - "${ locals.host }"
-                secretName: "${ inputs.certificateSecret }"
+            # Unset, the property is left out and the cluster sees to the certificate.
+            certificateSecret: "${ inputs.certificateSecret }"
 
   examples:
     issuer:
