@@ -179,6 +179,7 @@ TYPE /policy/dependency
 TYPE /policy/placement
 COMMAND /profile/check
 COMMAND /profile/discover
+COMMAND /profile/tune
 TYPE /trait/certificate
 TYPE /trait/cilium-networkpolicy
 TYPE /trait/configmap
