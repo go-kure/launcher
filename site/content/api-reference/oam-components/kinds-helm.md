@@ -1231,10 +1231,12 @@ server does:
   without the annotation, and without any other label or annotation of its own,
   builds; an object that is not a list keeps its hook.
 
-A decode failure is reported as `decoding rendered manifests: …`. Where the
-output does not parse or decode, a Go caller finds an
-`*oam.RenderedDecodeFailure` in the error; where an object is read and then
-refused, an `*oam.RenderedObjectRefusal`. `Generate`
+A decode failure is reported as `decoding rendered manifests: …`; with
+`secretValues` the report is the withheld one instead, which holds that text
+only where the render without them fails the same way. Where the output does
+not parse or decode, a Go caller finds an `*oam.RenderedDecodeFailure` in the
+error; where an object is read and then refused, an
+`*oam.RenderedObjectRefusal`. `Generate`
 returns a fresh copy of the decoded objects on every call, as `manifests` does,
 so a trait that decorates a typed workload (`topology-spread`,
 `security-context`, a mounted `configmap` or `pvc`, `external-secret`) acts on a chart's

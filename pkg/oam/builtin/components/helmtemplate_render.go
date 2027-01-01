@@ -724,7 +724,7 @@ func renderWithoutSecretValues(renderFn renderChartFunc, componentType, name str
 // shown: a template that fails either way is then still named. A chart that requires a value set only in secretValues
 // fails this second render for that reason, which is why the message says the
 // reported cause is the one without them. When the second render succeeds, the
-// cause lies in secretValues and is withheld.
+// report says only that, and the first cause is withheld.
 //
 // first is the failure with secretValues. The report is a
 // oam.RenderedObjectRefusal or a oam.RenderedDecodeFailure exactly when first
@@ -740,8 +740,8 @@ func secretRenderFailure(renderFn renderChartFunc, componentType, name string, s
 	if err == nil {
 		report = errors.Errorf("%s %q: rendering chart with %s failed, and without them it renders; %s", componentType, name, helmSecretValuesKey, withheld)
 	} else {
-		// The second failure keeps its chain only where that adds no type first
-		// does not have.
+		// The second failure keeps its chain only where that adds neither of the
+		// two types to a report whose first failure does not have it.
 		if (!isRefusal && errors.As(err, &refused)) || (!isUndecodable && errors.As(err, &undecodable)) {
 			err = errors.New(err.Error())
 		}

@@ -178,6 +178,13 @@ func TestHelmTemplate_FetchFailureNamesNothingTheServerChose(t *testing.T) {
 			if tc.loader == nil {
 				return
 			}
+			var joined interface {
+				error
+				Unwrap() []error
+			}
+			if errors.As(err, &joined) {
+				t.Errorf("the chain branches at %q, want one chain with no cause of the loader's", joined)
+			}
 			last := err
 			for next := errors.Unwrap(last); next != nil; next = errors.Unwrap(last) {
 				last = next
