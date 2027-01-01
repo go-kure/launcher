@@ -33,10 +33,9 @@ var (
 	fetchTimeout           = 30 * time.Second
 )
 
-// The refusals of a digest, found with errors.Is on what FetchManifestURL
-// returns and on what a manifests or crd component returns: ErrDigestMismatch
-// for fetched bytes with another digest, ErrDigestMalformed for a digest of
-// another form.
+// ErrDigestMismatch (fetched bytes with another digest) and ErrDigestMalformed
+// (a digest of another form) are found with errors.Is on what FetchManifestURL
+// returns and on what a manifests or crd component returns.
 var (
 	ErrDigestMismatch  = errors.New("content digest mismatch")
 	ErrDigestMalformed = errors.New("must be sha256: followed by 64 lowercase hex digits")
@@ -290,7 +289,8 @@ func fetchURL(ctx context.Context, rawURL, digest string, allowedHosts, internal
 		lookup, cancel := context.WithTimeout(ctx, fetchTimeout)
 		c, ok, err := src.Lookup(lookup, key)
 		cancel()
-		if err == nil && ok {
+		// The size is checked first, so that a copy over the cap is not copied.
+		if err == nil && ok && int64(len(c.Data)) <= maxManifestBytes {
 			c.Data = bytes.Clone(c.Data) // what is checked is what is returned
 			if storedCopyUsable(c, allowedHosts, digest) {
 				return c.Data, nil
@@ -315,12 +315,12 @@ func fetchURL(ctx context.Context, rawURL, digest string, allowedHosts, internal
 }
 
 // storedCopyUsable reports whether a copy a source returned may be served in
-// place of a fetch: within the size cap, with at least one recorded host (a
-// fetch here always records the first, so a copy with none was written by
-// someone else), every recorded host allowed, with the digest where one is
+// place of a fetch, once it is within the size cap: with at least one recorded
+// host (a fetch here always records the first, so a copy with none was written
+// by someone else), every recorded host allowed, with the digest where one is
 // given, and a valid manifest.
 func storedCopyUsable(c oam.Content, allowedHosts []string, digest string) bool {
-	if int64(len(c.Data)) > maxManifestBytes || len(c.Hosts) == 0 {
+	if len(c.Hosts) == 0 {
 		return false
 	}
 	for _, host := range c.Hosts {

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -265,6 +266,23 @@ func TestFetchManifestURL_PrivateCopies(t *testing.T) {
 	got[0] = '#'
 	if string(stored) != crdYAML {
 		t.Error("writing into the returned bytes changed the source's copy")
+	}
+}
+
+// A stored copy over the size cap is dropped by its length, before it is copied.
+func TestFetchManifestURL_OversizedCopyIsNotCopied(t *testing.T) {
+	const size = 64 << 20
+	srv := crdServer(t)
+	src := &fakeSource{copies: map[string]oam.Content{srv.URL: {Data: make([]byte, size), Hosts: []string{hostOf(srv.URL)}}}}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	got, err := FetchManifestURL(context.Background(), srv.URL, "", &fetchPolicy{src: src})
+	runtime.ReadMemStats(&after)
+	if err != nil || string(got) != crdYAML {
+		t.Fatalf("%d bytes, %v, want the fetched file", len(got), err)
+	}
+	if n := after.TotalAlloc - before.TotalAlloc; n >= size/2 {
+		t.Errorf("the call allocated %d bytes for a copy it discards", n)
 	}
 }
 
