@@ -24,6 +24,7 @@ kurel
 ├── init <dir>                              Start a package in an empty directory
 ├── profile check <file>                    Print what a platform file leaves open
 ├── profile discover                        Write a draft platform file from a cluster
+├── profile tune <file>                     Settle what a platform file leaves open, with you
 ├── validate <package>                      Check a package, build its examples and report what fails
 ├── completion [bash|zsh|fish|powershell]   Generate a shell completion script
 └── version                                 Print version information
@@ -80,6 +81,35 @@ writes it, the entry names its line. Lines with `##` or `# ` are not read.
 the suggestion where there is one, and the `yaml` that settles it. Several `fixes` are a choice,
 unless `allFixes` says that each is wanted. `notOffered`, `line`, `advice`, `fixes` and `allFixes`
 are left out where there is none.
+
+## `kurel profile tune`
+
+```bash
+kurel profile tune platform.yaml
+```
+
+Goes through the entries `profile check` lists, one at a time: the open points first, then what the
+file does not have where it holds a `#` line for it. It asks no cluster and needs a terminal; without
+one it refuses and names `profile check`.
+
+Where the file has a `#` line for an entry, the line is shown before and after, and `y` takes it, `s`
+skips it. Of lines that exclude each other one is picked by number, each with its class or with what
+has to be true of the cluster. Each suggested fact is asked by itself. An entry with no `#` line is
+shown with what to write, and you write it yourself. `q` quits.
+
+At the end it lists the changes and the skipped entries and asks once whether to write. There a number
+takes a change back, or takes up a skipped entry, and asks it again; a change that another one stands
+on stays until that one is taken back.
+
+Taking a line removes its `#` and nothing else: comments, order, blank lines and line ends stay. The
+change is refused where the file would then say more than that line writes. A link is followed and
+the file keeps its permissions. A file that changed while the session ran is not written over.
+
+| Exit status | Meaning |
+|---|---|
+| `0` | the file was written, or has no open point |
+| `2` | nothing was written and open points are left |
+| `1` | the file is refused or cannot be read or written, or there is no terminal |
 
 ## `kurel profile discover`
 
