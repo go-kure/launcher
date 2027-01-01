@@ -1086,7 +1086,7 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	return cluster, result, err
 }
 
-// buildNamespace is the namespace a build writes its objects into: override
+// buildNamespace is the application's namespace in a build: override
 // (TransformContext.Namespace), else the document's metadata.namespace, else
 // "default".
 func buildNamespace(override, document string) string {

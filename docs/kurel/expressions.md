@@ -25,7 +25,7 @@ This page describes what works now. The page "Kurel Design" describes what is pl
 | `locals.<name>` | A local declared earlier |
 | `self.name`, `self.application` | The name of the component (for a trait, of the component that carries it) and of its application |
 | `self.selector` | The two labels that select the pods of that component |
-| `self.namespace` | The namespace the build writes its objects into, the same for every component at every depth |
+| `self.namespace` | The application's namespace in the build, the same for every component at every depth. Flux objects that the build places in a Flux namespace are there instead |
 | `components.<id>.name`, `components.<id>.<key>.name` | The name of an object an earlier component generates. Not readable from a local |
 | the loop variable | The element, in the name, properties, annotations and traits of a component with `forEach`; not in a `when` |
 

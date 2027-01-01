@@ -11,7 +11,7 @@ import (
 )
 
 // These tests pin self.namespace in a Model and a Trait document (go-kure/launcher#2336): the
-// namespace the build writes its objects into, the same at every depth, and no default where
+// application's namespace in the build, the same at every depth, and no default where
 // nobody gave a query or a hand-built scope one.
 
 // nsParts is a part whose name and whose data hold self.namespace.

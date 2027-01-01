@@ -366,17 +366,20 @@ type LoweringContext struct {
 	// of (selector_labels.go), which an endpoints query made under this context
 	// passes to the components it asks about.
 	selectors selectorScope
-	// namespace is the namespace the build writes its objects into, decided
-	// before lowering; on a query's context, the one its component carries. Read
-	// it through Namespace.
+	// namespace is the application's namespace in the build, decided before
+	// lowering; on a query's context, the one its component or the context it
+	// was made under carries. Read it through Namespace.
 	namespace string
 }
 
-// Namespace is the namespace the build writes its objects into:
+// Namespace is the application's namespace in the build:
 // TransformContext.Namespace, else the document's metadata.namespace, else
-// "default" (go-kure/launcher#2336). A query made outside a build has the one
-// Component.WithNamespace gave its component. It is empty there without one,
-// and on a context built by hand without WithNamespace: no default is put in.
+// "default" (go-kure/launcher#2336). It is not TransformContext.FluxNamespace,
+// where Flux objects go when that is set. ComponentOutputs, ComponentEndpoints
+// and their Named forms, called outside a build, have the one
+// Component.WithNamespace gave their component; the *Within forms keep the one
+// of the context they are given. It is empty without one, as on a context built
+// by hand without WithNamespace: no default is put in.
 func (l LoweringContext) Namespace() string {
 	return l.namespace
 }

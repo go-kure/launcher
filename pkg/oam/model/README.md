@@ -303,8 +303,8 @@ the run) and the same reads of `components.<id>.name`:
 - `self.name` is the name of the carrier, `self.application` the name of its document, and
   `self.selector` the map of the two labels launcher selects the carrier's pods by,
   `<domain>/application` and `<domain>/component`, so `matchLabels: "${ self.selector }"` matches
-  them. A model declares it too, for the component it lowers. `self.namespace` is the namespace
-  the build writes its objects into ([Lowering](#lowering)).
+  them. A model declares it too, for the component it lowers. `self.namespace` is the
+  application's namespace in the build ([Lowering](#lowering)).
 - Each entry of `spec.components` is a component the engine builds in the next round, and each carrier trait is a trait the
   engine applies to the carrier. The `metadata` trait as a carrier trait stamps the labels and
   annotations its author chose on the objects the carrier generates. Where the carrier is one of
@@ -731,13 +731,15 @@ A component of the model type lowers into the components of its `spec.components
 - A field that the component does not set, or sets to an explicit null, takes its default, or is
   null without one, at every depth. `self.name` is the component name and
   `self.application` is the name of its document.
-- `self.namespace` is the namespace the build writes its objects into: `TransformContext.Namespace`,
+- `self.namespace` is the application's namespace in the build: `TransformContext.Namespace`,
   else the document's `metadata.namespace`, else `default`. It is the same at every depth, for a
   model a model emits and for a trait on an emitted component, and a lowering rule reads it as
-  `LoweringContext.Namespace`. Outside a build no default is put in. A query (`ComponentOutputs`,
+  `LoweringContext.Namespace`. It is not `TransformContext.FluxNamespace`, where Flux objects go
+  when that is set. Outside a build no default is put in. A query (`ComponentOutputs`,
   `ComponentEndpoints` and their `Named` forms) answers for the namespace `Component.WithNamespace`
   gave the component, and a caller of `Expand` or `ManifestInlines` sets `scope.Self.Namespace`.
-  Without one, an expression that reads it fails where it is evaluated.
+  Without one, reading it is a CEL error: an expression whose result depends on it fails, and `||`
+  or `&&` still give a result that their other side decides alone.
 - An emitted component is named `<component>-<name>`, where `<name>` is the `name` of its entry, or
   the `id` where the entry sets none. The name allocator of the run gives it, so two that want one
   name fail the build, and the error names the name.

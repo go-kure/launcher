@@ -100,8 +100,9 @@ the files. A document is read as written: no value is substituted in it when it 
     rule that copies one trait document onto two parts applies its object-wide traits to each of the
     two twice.
 - `self.name` is the name of the carrier, `self.application` the name of its document,
-  `self.selector` the two labels its pods are selected by, and `self.namespace` the namespace the
-  build writes its objects into.
+  `self.selector` the two labels its pods are selected by, and `self.namespace` the application's
+  namespace in the build (Flux objects placed in `TransformContext.FluxNamespace` are there
+  instead).
 - A trait publishes its `inputs` as the schema of its properties, so an author who writes a
   property the trait does not declare is refused.
 
