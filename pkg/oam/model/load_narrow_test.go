@@ -73,7 +73,7 @@ func TestLoad_KeepsNullInFreeFormContent(t *testing.T) {
 			return withInputs(t, "  inputs:\n    image:\n      type: array\n      default: [1, null]\n")
 		}},
 		{"enum", func(t *testing.T) []byte {
-			return withInputs(t, "  inputs:\n    image:\n      type: string\n      enum: [a, null]\n")
+			return withInputs(t, "  inputs:\n    image:\n      type: object\n      additionalProperties: true\n      enum: [{x: null}]\n")
 		}},
 		{"part properties", func(t *testing.T) []byte {
 			return replace(t, "        data: {}\n", "        data: [null, 1]\n")
@@ -88,6 +88,21 @@ func TestLoad_KeepsNullInFreeFormContent(t *testing.T) {
 				t.Fatalf("a null in free-form content was refused: %v", err)
 			}
 		})
+	}
+}
+
+// A member holding a null where no value keeps one matches nothing, so Load
+// refuses it rather than the first value written (go-kure/launcher#2131).
+func TestLoad_RefusesNullEnumMember(t *testing.T) {
+	for path, input := range map[string]string{
+		"spec.inputs.image.enum[1]":                "      type: string\n      enum: [a, null]\n",
+		"spec.inputs.image.enum[0]":                "      type: array\n      enum: [[null]]\n",
+		"spec.inputs.image.properties.tag.enum[0]": "      type: object\n      properties:\n        tag:\n          type: string\n          enum: [null]\n",
+	} {
+		_, err := loadNoPanic(withInputs(t, "  inputs:\n    image:\n"+input))
+		if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "null") {
+			t.Errorf("error %v must wrap ErrInvalid, name %s and say null", err, path)
+		}
 	}
 }
 

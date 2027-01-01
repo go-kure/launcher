@@ -1144,12 +1144,10 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (_ any
 		// for a member holding a null through CheckEnumMembersHoldNoNull — a stricter,
 		// schema-less reading of this rule (go-kure/launcher#464). Nothing asserts the
 		// per-TYPE property any more, and this arm does not need it to be true.
-		for i, member := range schema.Enum {
-			if enumMemberHoldsStrippedNull(schema, member, 0) {
-				return value, propertyErrorf(
-					PropertyErrorSchema, path,
-					"schema declares Enum member %d holding a null, which no validated value can match", i)
-			}
+		if i, found := EnumMemberNull(schema); found {
+			return value, propertyErrorf(
+				PropertyErrorSchema, path,
+				"schema declares Enum member %d holding a null, which no validated value can match", i)
 		}
 		if !enumContainsValue(schema.Enum, value) {
 			// The text never holds the value: it may be the value of an input, or
@@ -1871,6 +1869,18 @@ func containsNullValue(v any, depth int) bool {
 		return false
 	}
 	return false
+}
+
+// EnumMemberNull returns the index of the first Enum member declared on schema
+// itself that holds a null where no validated value keeps one, and false where
+// none does. A value that meets such an Enum is refused for it.
+func EnumMemberNull(schema PropertySchema) (int, bool) {
+	for i, member := range schema.Enum {
+		if enumMemberHoldsStrippedNull(schema, member, 0) {
+			return i, true
+		}
+	}
+	return 0, false
 }
 
 // CheckEnumMembersHoldNoNull reports every Enum member declared on schema, or on any
