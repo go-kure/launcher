@@ -565,7 +565,8 @@ is about, `""` where it names none. Where an `expose` trait looks for its Cluste
 - a `secret` trait writes `remoteKey` or `properties` and the profile lists no ClusterSecretStore
   class;
 - an `expose` trait has no IngressClass or Gateway class, or writes `secretName` on an
-  IngressClass where no ClusterIssuer signs;
+  IngressClass where no ClusterIssuer signs and the class's `certificateHostnames` do not cover
+  its hosts;
 - `platform.domain` without a default asks for an alias that no route class serves.
 
 A class that is there and lacks a setting, an unknown alias, a host outside a class's hostnames or

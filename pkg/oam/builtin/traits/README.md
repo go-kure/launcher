@@ -539,7 +539,8 @@ restricts host names where it states `hostnames` and `"*"` is not one of them.
   written alias signs for the route; without a written one, the alias is the one the class
   serves, and where it serves none or both, the default ClusterIssuer class signs. A profile that
   lists ClusterIssuer classes but none for `public` fails the build; for `internal` the default
-  stands in. The trait then, unless `certificateSecret` is written (below), derives `spec.tls[]`
+  stands in. The trait then, unless `certificateSecret` is written or the controller holds the
+  certificate of every host (both below), derives `spec.tls[]`
   from the rule hosts under a `<component>-tls`
   Secret (`<component>-<name>-tls` with `name`), and emits the `cert-manager.io/cluster-issuer`
   annotation. A host outside the class's
@@ -563,6 +564,18 @@ restricts host names where it states `hostnames` and `"*"` is not one of them.
   `kubernetes.io/tls-acme`), with which cert-manager would write its certificate into the Secret.
   A null is absence, so a package writes `certificateSecret: "${ inputs.certificateSecret }"` for
   an input with no default.
+- **A certificate the controller holds** (go-kure/launcher#2335). An IngressClass class lists in
+  `certificateHostnames` the host names its controller holds a certificate for, and launcher
+  believes the list. Where it covers every routed host, the Ingress lists those hosts in one
+  `spec.tls[]` entry without `secretName`, and no ClusterIssuer is asked: no
+  `cert-manager.io/cluster-issuer` annotation, no issuer `zones`, and no error where the profile
+  has no issuer to give. A wildcard covers one label, as in a certificate: `*.apps.example.com`
+  covers `a.apps.example.com`, not `a.b.apps.example.com` and not `apps.example.com`. That is
+  narrower than in `hostnames`, where a wildcard holds every depth. With one host not covered, the
+  whole exposure is built as with no list. The class's `hostnames` still hold the hosts, and the
+  redirect works as with an issuer. Refused where every host is covered: `secretName`, and any
+  cert-manager annotation, as beside `certificateSecret`. `certificateSecret` wins for the
+  exposure that writes it. The `ingress` trait does not read the list.
 - **One certificate per hostname** (go-kure/launcher#2168). On an IngressClass, one Ingress
   asks for the certificate of a hostname. Another with the same issuer, whose hostnames it all
   lists, names its Secret and carries no `cert-manager.io/cluster-issuer`, also across two

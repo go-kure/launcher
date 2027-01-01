@@ -114,7 +114,7 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
 |---|---|---|
 | `storage.k8s.io/v1/StorageClass` | none | storage |
 | `gateway.networking.k8s.io/v1/Gateway` | `namespace` (required), `tls` (required), `hostnames`, `preferred`, `trafficFrom` | route |
-| `networking.k8s.io/v1/IngressClass` | `hostnames`, `preferred`, `trafficFrom`, `auth`, `controller` | route |
+| `networking.k8s.io/v1/IngressClass` | `hostnames`, `preferred`, `certificateHostnames`, `trafficFrom`, `auth`, `controller` | route |
 | `cert-manager.io/v1/ClusterIssuer` | `zones` | issuer |
 | `external-secrets.io/v1/ClusterSecretStore` | `keyPattern` | store |
 | `snapshot.storage.k8s.io/v1/VolumeSnapshotClass` | `copyStorageClass` | snapshot |
@@ -137,6 +137,12 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
   its listeners. A route written without host names answers for the names of those listeners, so
   the class's `hostnames` still bound it.
 - `preferred` is one of the class's own `*.` wildcards in `hostnames`.
+- `certificateHostnames` are the host names the controller of an IngressClass holds a certificate
+  for, and launcher believes the list. An `expose` whose routed hosts they all cover gets a TLS
+  entry without `secretName` and asks no ClusterIssuer
+  ([the trait](https://github.com/go-kure/launcher/blob/main/pkg/oam/builtin/traits/README.md#the-expose-trait)).
+  A wildcard covers one label, unlike in `hostnames`, and `"*"` is refused. The list bounds no
+  host: `hostnames` does.
 - `trafficFrom` lists where the router connects from. Each source is a `namespace` and, optionally,
   a `podSelector` with `matchLabels`, or `ciliumEntity: ingress` alone, for the traffic of Cilium's
   own Gateways and Ingresses. A class with an entity needs `apis` to serve
