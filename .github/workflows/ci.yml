@@ -677,10 +677,10 @@ jobs:
     - name: Install dependencies
       run: make deps
 
-    # `components` is the one heavy package and `model-registry` the two named for it; `rest`
-    # is every other one, so a new package lands there by itself. `go test` gives the packages
-    # listed first priority: `rest` lists its long ones first, so that none is left to run
-    # alone at the end.
+    # `components` is the one heavy package. `model-registry` is the two named for it and two
+    # shorter ones that keep `rest` from running past them. `rest` is every other one, so a new
+    # package lands there by itself. `go test` gives the packages listed first priority: each
+    # list has its long ones first, so that none is left to run alone at the end.
     #
     # GOGC: the collector runs half as often, for about a tenth less CPU in the two
     # binaries measured, at a higher peak of memory (go-kure/launcher#2161).
@@ -695,6 +695,8 @@ jobs:
         second=(
           github.com/go-kure/launcher/pkg/oam/model
           github.com/go-kure/launcher/pkg/oam/builtin/registry
+          github.com/go-kure/launcher/pkg/cmd/kurel
+          github.com/go-kure/launcher/pkg/oam/builtin/traits
         )
         long=(
           github.com/go-kure/launcher/pkg/kurel

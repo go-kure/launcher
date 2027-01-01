@@ -191,12 +191,12 @@ self-test (`make test-verify-merge`).
 ### The three test parts
 
 The tests run in three jobs side by side. `components` is `./pkg/oam/builtin/components`, the
-package that takes longest; `model-registry` is `./pkg/oam/model` and
-`./pkg/oam/builtin/registry`; `rest` is every other package of `go list ./...`, so a new package
-lands there by itself. `go test` gives the packages listed
-first priority, so `rest` lists its longest packages first. Each part prints the seconds its
-`go test` took and uploads its log as `test-log-<part>` (also after a failure); a successful part
-uploads `coverage-<part>`. Both uploads are best effort.
+package that takes longest; `model-registry` is `./pkg/oam/model`,
+`./pkg/oam/builtin/registry`, `./pkg/cmd/kurel` and `./pkg/oam/builtin/traits`; `rest` is every
+other package of `go list ./...`, so a new package lands there by itself. `go test` gives the
+packages listed first priority, so a part lists its longest packages first. Each part prints the
+seconds its `go test` took and uploads its log as `test-log-<part>` (also after a failure); a
+successful part uploads `coverage-<part>`. Both uploads are best effort.
 
 The required check is still named `test`, and it fails when a part did not succeed. It does not
 start in a run that is already cancelled. It is skipped when `detect-changes` did not succeed
