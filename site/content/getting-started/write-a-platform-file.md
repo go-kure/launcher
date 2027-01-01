@@ -440,10 +440,10 @@ Instead of editing the `#` lines by hand, you can go through them on a terminal:
 kurel profile tune platform.yaml
 ```
 
-It goes through the open points of `check`, and what else the file has a `#` line for. Each `#` line
+It goes through the open points of `check`, and what else the file has a `#` line for. A `#` line
 is shown before and after: accept it, edit its value or skip it. Where only some of the words or names
 on a line are true, edit it. A value the draft marks as an example cannot be accepted, except the
-words of `serves`: you type yours. Where a point has no `#` line, you type the value too, as one line
+words of `serves`: you see the line and type yours. Where a point has no `#` line, you type the value too, as one line
 of YAML without the key, such as `['*.apps.example.com']`, or take the one thing it asks for, as
 `default: true`. Nothing is written until you answer yes at the end.
 

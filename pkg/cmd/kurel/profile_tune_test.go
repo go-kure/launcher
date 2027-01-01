@@ -370,6 +370,33 @@ func TestProfileTuneValueThatLeavesItOpen(t *testing.T) {
 	}
 }
 
+// A value that changes the place of a fix and leaves the point is no change
+// either.
+func TestProfileTuneStillNoWildcard(t *testing.T) {
+	text := without(t, ", "+hosts, "")
+	got, status, after, err := tune(t, text, "y", "[shop.example.com]", "s")
+	if err != nil || status != 2 || after != text {
+		t.Errorf("status %d, error %v, file changed: %t\n%s", status, err, after != text, got)
+	}
+	if want := "refused: that leaves the point open\n"; !strings.Contains(got, want) {
+		t.Errorf("missing %q in:\n%s", want, got)
+	}
+}
+
+// An empty fact states nothing.
+func TestProfileTuneEmptyFact(t *testing.T) {
+	text := strings.Replace(tunedProfile,
+		"  facts: {clusterName: c1, region: r1, baseDomain: example.com, provider: p1}\n",
+		"  #facts:\n    #region: r1\n", 1)
+	got, _, after, err := tune(t, text, "s", "s", "e", "''", "s")
+	if err != nil || after != text {
+		t.Errorf("error %v, file changed: %t\n%s", err, after != text, got)
+	}
+	if want := "refused: that leaves the point open\n"; !strings.Contains(got, want) {
+		t.Errorf("missing %q in:\n%s", want, got)
+	}
+}
+
 // Where one line of a group is an example, each line of it is the user's to
 // type: the others may not fit the typed one.
 func TestProfileTuneExampleBesideAGuess(t *testing.T) {
