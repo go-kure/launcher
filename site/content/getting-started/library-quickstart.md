@@ -150,6 +150,8 @@ ServiceAccount/web
    `ValidateAuthoredPropertiesForTargetWithGates` instead, and `TransformContext.TargetVersion`
    and `FeatureGates` on the `Transform` call, so the overrides reach the Service name check too
    (see the [OAM schemas and contract](../../api-reference/oam/schemas-and-contract/)).
+   An application that renders a chart needs `TargetVersion` too, with `TargetPatch` from
+   `profile.Spec.TargetPatch()`: without it the chart renders for the release Helm assumes.
 5. **Transform, generate, check.** `Transform` lowers the document into a kure `Cluster`.
    `GenerateApplications` builds the objects, and `CheckInDocumentCollisions` fails if two
    applications of the document generate the same object.

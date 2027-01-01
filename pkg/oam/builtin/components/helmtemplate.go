@@ -342,6 +342,13 @@ type HelmTemplateConfig struct {
 	//
 	// No component property sets this field.
 	HookPhases []string
+	// KubeVersion is the Kubernetes release the chart is rendered for, as "1.35"
+	// or "1.35.2" (go-kure/launcher#2318): what the chart reads as
+	// .Capabilities.KubeVersion, and what its kubeVersion constraint is held to.
+	// Empty renders for the release Helm assumes. The transform sets it through
+	// SetKubernetesVersion, from its TransformContext.TargetVersion; set it before
+	// the first call that renders the chart. No component property sets this field.
+	KubeVersion string
 
 	// prefixAuthored says the author wrote hookGroupNamePrefix, also where what
 	// the author wrote is the empty string, which the transform refuses.
@@ -410,12 +417,15 @@ func (c *HelmTemplateConfig) source() (chartSource, error) {
 	if err != nil {
 		return chartSource{}, err
 	}
-	return chartSource{URL: c.SourceURL, Kind: kind, Chart: c.Chart, Version: c.Version, Values: c.Values, SecretValues: c.SecretValues, Namespace: c.Namespace, ReleaseName: releaseName, ScopeOverrides: c.ScopeOverrides, HookEvents: hookEvents, InternalHosts: c.internalHosts, Cancellation: c.cancellation}, nil
+	return chartSource{URL: c.SourceURL, Kind: kind, Chart: c.Chart, Version: c.Version, Values: c.Values, SecretValues: c.SecretValues, Namespace: c.Namespace, ReleaseName: releaseName, ScopeOverrides: c.ScopeOverrides, HookEvents: hookEvents, InternalHosts: c.internalHosts, Cancellation: c.cancellation, KubeVersion: c.KubeVersion}, nil
 }
 
 // SetCancellation implements oam.CancellationBound: the chart is rendered under
 // ctx.
 func (c *HelmTemplateConfig) SetCancellation(ctx context.Context) { c.cancellation = ctx }
+
+// SetKubernetesVersion implements oam.KubernetesVersionSetter.
+func (c *HelmTemplateConfig) SetKubernetesVersion(version string) { c.KubeVersion = version }
 
 // ensureRendered checks c and renders its chart, once: Generate and
 // AugmentLayout share the render (chartRender.render).

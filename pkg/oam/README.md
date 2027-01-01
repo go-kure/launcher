@@ -408,6 +408,11 @@ A caller stops a transform or a lowering with a context in `TransformContext.Can
 See [Stopping a transform](/site/content/api-reference/oam/pipeline.md#stopping-a-transform), which
 also names the work that cannot be interrupted.
 
+`TransformContext.TargetVersion`, with `TargetPatch` for the patch level, is the release the
+objects are for (go-kure/launcher#2318). A config that implements `KubernetesVersionSetter`,
+which `helmtemplate`'s does, is handed it before its policy runs, so a chart is rendered for that
+release. A caller that sets neither gets the release Helm assumes.
+
 A library caller hands properties to `ComponentHandler.ToApplicationConfig`, `Transformer.Transform` and
 `Transformer.TransformWithPolicy`. It must not change memory it handed over, a pointee inside the properties
 included, until it has used the result. The `passthrough` component copies the maps, slices and arrays of its

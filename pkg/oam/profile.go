@@ -30,11 +30,13 @@ type ClusterProfileMetadata struct {
 // ClusterProfileSpec holds what a cluster states about itself.
 type ClusterProfileSpec struct {
 	// KubernetesVersion is the Kubernetes release the cluster runs, as "1.35",
-	// "v1.35" or "v1.35.2" (the form `helm template --kube-version` takes; the patch
-	// level is ignored). When set, a build refuses an authored field whose feature
-	// gate is off by default at that release (PropertySchema.Gate). Absent means
-	// unknown: nothing is checked, and the build is what it was before the field
-	// existed. See docs/oam/design-cluster-profile.md.
+	// "v1.35" or "v1.35.2" (the form `helm template --kube-version` takes). When set,
+	// a build refuses an authored field whose feature gate is off by default at that
+	// release (PropertySchema.Gate), reading major.minor, and renders every chart it
+	// renders itself for that release, patch level included where written
+	// (TransformContext.TargetVersion and TargetPatch). Absent means unknown: nothing
+	// is checked, and a chart renders for the release Helm assumes. See
+	// docs/oam/design-cluster-profile.md.
 	KubernetesVersion string `yaml:"kubernetesVersion,omitempty" json:"kubernetesVersion,omitempty"`
 	// FeatureGates sets Kubernetes feature gates by hand, gate name to on or off, for a
 	// cluster that runs a gate against the default its release implies (a managed
@@ -82,6 +84,15 @@ func (s ClusterProfileSpec) TargetVersion() (KubernetesVersion, bool) {
 	}
 	v, err := ParseKubernetesVersion(s.KubernetesVersion)
 	return v, err == nil
+}
+
+// TargetPatch returns the patch level spec.kubernetesVersion writes, and false
+// when it writes none or TargetVersion reports no version.
+func (s ClusterProfileSpec) TargetPatch() (int, bool) {
+	if _, ok := s.TargetVersion(); !ok {
+		return 0, false
+	}
+	return patchLevel(s.KubernetesVersion)
 }
 
 // refuseCapabilities refuses spec.capabilities, written with any value, an empty

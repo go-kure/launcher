@@ -793,6 +793,17 @@ disable is not rendered, and dependency aliases and `import-values` apply. Two
 charts `helm template` refuses still render: one whose archive lacks a declared
 dependency, which is left out, and one of type `library`.
 
+**Kubernetes version.** A platform file that states `spec.kubernetesVersion`
+changes what a chart renders (go-kure/launcher#2318): the chart reads that
+release as `.Capabilities.KubeVersion`, with the patch level where one is
+written, and the chart's own `kubeVersion` constraint is held to it, as
+`helm install` holds it; a subchart's is not. A chart the constraint refuses
+fails the build with the constraint and the version, and `errors.As` finds
+kure's `*helm.KubeVersionError`. With no version stated the chart renders for
+the release Helm assumes and no constraint is judged. A library caller states
+the release in `TransformContext.TargetVersion` and `TargetPatch`. Under
+`delivery: flux` the cluster judges the chart.
+
 ### Properties
 
 **Properties.** `source` is required: `url` (required) is an `http://` or
