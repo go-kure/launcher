@@ -870,7 +870,8 @@ it, and the places that can take it (`Fixes`, with the line of a `#` suggestion 
 one). It refuses what `ParseClusterProfile` refuses and nothing else.
 `ProfileFieldLine(data, "spec.classes[1].serves")` is the line a refusal's field is written on.
 A fix whose `#` line stands below `##` lines that say `(example)` has `Example` set (words of
-`serves` apart): its value is not the cluster's.
+`serves` apart), and so does a fact below a `#facts:` line with such lines above it: its value is
+not the cluster's.
 A fix that asks for nothing of the cluster's, such as `default: true`, has `Exact` set.
 `ProfileOpenPoint.Switches` are the ways the `#` lines of an entry are switched on.
 

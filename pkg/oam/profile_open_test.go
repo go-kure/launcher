@@ -81,6 +81,31 @@ spec:
   facts: {clusterName: c1, region: r1, baseDomain: example.com, provider: p1}
 `
 
+// "(example)" above a suggested "#facts:" line counts for the facts below it.
+func TestOpenProfilePoints_ExampleAboveTheFactsBlock(t *testing.T) {
+	text := strings.Replace(openHead, "  facts: {clusterName: c1, region: r1, baseDomain: example.com, provider: p1}\n",
+		"  ## The facts of a cluster (example).\n  #facts:\n    #clusterName: c1\n    #region: r1\n", 1)
+	points, err := oam.OpenProfilePoints([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts := 0
+	for _, p := range points {
+		for _, fix := range p.Fixes {
+			if fix.Path != "spec.facts" {
+				continue
+			}
+			facts++
+			if !fix.Example {
+				t.Errorf("fix %q is not marked an example", fix.YAML)
+			}
+		}
+	}
+	if facts != 2 {
+		t.Errorf("%d fact fixes, want 2", facts)
+	}
+}
+
 // Each case is a file the advice once got wrong. want are the advice and effect
 // texts that must appear, never those that must not.
 func TestOpenProfilePoints_Advice(t *testing.T) {
