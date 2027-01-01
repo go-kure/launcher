@@ -1714,7 +1714,8 @@ Where the file holds a `#` suggestion for an entry, the entry names its line.
 
 `kurel profile tune <file>` goes through the same entries with a person and switches those lines on,
 one answer at a time. It keeps no rules of its own, changes nothing but the `#` it removes, and
-writes only after a yes at the end.
+writes only after a yes at the end. A value the file marks `(example)` it does not offer to take: a
+person writes their own.
 
 | It reads | It writes |
 |---|---|

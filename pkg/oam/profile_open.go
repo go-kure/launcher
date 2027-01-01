@@ -51,6 +51,10 @@ type ProfileFix struct {
 	// When says what has to be true of the cluster for this fix to be the one,
 	// where the fixes of an entry exclude each other.
 	When string `yaml:"-"`
+	// Example is set where the "##" lines above the suggestion call its value an
+	// example, as a draft of pkg/discover does: it is not the cluster's until the
+	// owner has written their own.
+	Example bool `yaml:"-"`
 }
 
 const (
@@ -79,12 +83,38 @@ func OpenProfilePoints(data []byte) ([]ProfileOpenPoint, error) {
 		points := findOpenPoints(profile.Spec, f)
 		unsettling := f.unsettling(points)
 		if len(unsettling) == 0 {
+			f.markExamples(points)
 			return points, nil
 		}
 		for _, line := range unsettling {
 			f.aside[line] = true
 		}
 	}
+}
+
+// markExamples sets Example on the fixes whose "#" line stands below "##" lines
+// that call its value an example. The words of "serves" are a choice the owner
+// makes, and no example of one.
+func (t *profileText) markExamples(points []ProfileOpenPoint) {
+	for _, p := range points {
+		for i, fix := range p.Fixes {
+			p.Fixes[i].Example = fix.Line > 0 && !strings.HasPrefix(fix.YAML, "serves:") && t.calledExample(fix.Line)
+		}
+	}
+}
+
+// calledExample says whether the "##" lines directly above line hold "(example)".
+func (t *profileText) calledExample(line int) bool {
+	for i := line - 2; i >= 0; i-- {
+		text := strings.TrimSpace(t.lines[i])
+		if !strings.HasPrefix(text, "##") {
+			break
+		}
+		if strings.Contains(text, "(example)") {
+			return true
+		}
+	}
+	return false
 }
 
 // findOpenPoints is OpenProfilePoints with every "#" line of text that is not

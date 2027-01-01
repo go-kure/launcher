@@ -24,7 +24,8 @@ func newProfileTuneCommand() *cobra.Command {
 		Long: `Tune goes through what "kurel profile check" prints for a platform file, one
 entry at a time: kurel profile tune platform.yaml. Where the file has a line with
 a single "#" for an entry, it shows that line before and after, and you accept or
-skip it. Where it has none, it shows what to write, and you write it yourself.
+skip it. A line the file calls an example is not offered: you write your own
+value there. Where it has no line, it shows what to write.
 
 At the end it shows what changed and asks once whether to write the file. Until
 then you can take a change back or take up a skipped entry. Answering no,
@@ -56,11 +57,16 @@ var errQuit = errors.New("quit")
 
 // tuneQuestion is one thing a run asks: an entry of the check, or one fact of it.
 type tuneQuestion struct {
-	key   string
+	key string
+	// label names it in the list of skipped ones.
+	label string
 	point oam.ProfileOpenPoint
 	// choices are the ways the "#" lines settle it, of which one is taken, and
-	// none where the file has no such line.
+	// none where the file has no such line that can be taken as it is.
 	choices [][]oam.ProfileFix
+	// examples are the "#" lines the file calls an example, which the user
+	// writes their own value on.
+	examples []oam.ProfileFix
 }
 
 // tuneQuestions are what points ask, in their order. An entry the file does not
@@ -69,20 +75,42 @@ func tuneQuestions(points []oam.ProfileOpenPoint) []tuneQuestion {
 	var questions []tuneQuestion
 	for _, p := range points {
 		sets, separate := p.Switches()
-		switch {
-		case p.NotOffered && len(sets) == 0:
-		case separate:
-			for _, set := range sets {
-				questions = append(questions, tuneQuestion{
-					key: p.Subject + "\x00" + set[len(set)-1].YAML, point: p, choices: [][]oam.ProfileFix{set},
-				})
+		if p.NotOffered && len(sets) == 0 {
+			continue
+		}
+		var choices [][]oam.ProfileFix
+		var examples []oam.ProfileFix
+		for _, set := range sets {
+			if !slices.ContainsFunc(set, func(fix oam.ProfileFix) bool { return fix.Example }) {
+				choices = append(choices, set)
+				continue
 			}
-		default:
+			for _, fix := range set {
+				if !slices.Contains(examples, fix) {
+					examples = append(examples, fix)
+				}
+			}
+		}
+		label := p.Subject + ": " + p.Missing
+		if !separate {
 			key := p.Subject + "\x00" + p.Missing
 			for _, fix := range p.Fixes {
 				key += "\x00" + fix.Path
 			}
-			questions = append(questions, tuneQuestion{key: key, point: p, choices: sets})
+			questions = append(questions, tuneQuestion{key: key, label: label, point: p, choices: choices, examples: examples})
+			continue
+		}
+		// Each line that can be taken is asked by itself, the examples in one.
+		for _, set := range choices {
+			line := set[len(set)-1].YAML
+			questions = append(questions, tuneQuestion{
+				key: p.Subject + "\x00" + line, label: p.Subject + ": " + line, point: p, choices: [][]oam.ProfileFix{set},
+			})
+		}
+		if len(examples) > 0 {
+			questions = append(questions, tuneQuestion{
+				key: p.Subject + "\x00examples", label: p.Subject + ": examples", point: p, examples: examples,
+			})
 		}
 	}
 	return questions
@@ -90,9 +118,10 @@ func tuneQuestions(points []oam.ProfileOpenPoint) []tuneQuestion {
 
 // tuneAnswer is a question that was asked. Its number is its place among them.
 type tuneAnswer struct {
-	number int
-	key    string
-	label  string
+	number  int
+	key     string
+	subject string
+	label   string
 	// done is unset where the user takes the answer back.
 	done bool
 	// fixes are the "#" lines that were switched on, and none for a skip.
@@ -106,6 +135,8 @@ type tuneSession struct {
 	out            io.Writer
 	original, data []byte
 	answers        []*tuneAnswer
+	// asked is the subject of the last question.
+	asked string
 	// applied are the answers that changed data, in the order they did.
 	applied []*tuneAnswer
 }
@@ -126,20 +157,24 @@ func runProfileTune(in io.Reader, out io.Writer, path string) error {
 		original: data, data: data,
 	}
 
+	questions := tuneQuestions(points)
 	open := 0
-	for _, p := range points {
-		if !p.NotOffered {
+	for _, q := range questions {
+		if !q.point.NotOffered {
 			open++
 		}
 	}
-	switch open {
-	case 0:
-		printf(out, "%s: no open points\n", s.name)
-	case 1:
-		printf(out, "%s: 1 open point\n", s.name)
-	default:
-		printf(out, "%s: %d open points\n", s.name, open)
+	found := "no open points"
+	switch {
+	case open == 1:
+		found = "1 open point"
+	case open > 1:
+		found = strconv.Itoa(open) + " open points"
 	}
+	if more := len(questions) - open; more > 0 {
+		found += ", and " + strconv.Itoa(more) + " more to look at"
+	}
+	printf(out, "%s: %s\n", s.name, found)
 
 	wrote, err := s.run()
 	switch {
@@ -249,19 +284,27 @@ func (s *tuneSession) ask(q tuneQuestion, total int) error {
 		s.answers = append(s.answers, answer)
 	}
 	p := q.point
-	answer.label = p.Subject + ": " + p.Missing
+	answer.subject, answer.label = p.Subject, q.label
 	answer.fixes, answer.was, answer.now = nil, nil, nil
 
 	where := "line " + strconv.Itoa(p.Line) + ", " + p.Subject
 	if p.NotOffered {
 		where = "not in this file, " + p.Subject
 	}
-	printf(s.out, "\n%d of %d · %s\n  %s: %s\n", answer.number, total, where, p.Missing, p.Effect)
-	if p.Advice != "" {
-		printf(s.out, "  %s\n", strings.ReplaceAll(p.Advice, "\n", "\n  "))
+	printf(s.out, "\n%d of %d · %s\n", answer.number, total, where)
+	// An entry that is asked in several questions is printed once.
+	if _, separate := p.Switches(); !separate || s.asked != p.Subject {
+		printf(s.out, "  %s: %s\n", p.Missing, p.Effect)
+		if p.Advice != "" {
+			printf(s.out, "  %s\n", strings.ReplaceAll(p.Advice, "\n", "\n  "))
+		}
 	}
+	s.asked = p.Subject
 
 	if len(q.choices) == 0 {
+		if len(q.examples) > 0 {
+			s.showExamples(q.examples)
+		}
 		if _, err := s.choose("[s] skip  [q] quit", "s"); err != nil {
 			return err
 		}
@@ -306,6 +349,16 @@ func (s *tuneSession) ask(q tuneQuestion, total int) error {
 	}
 	answer.done = true
 	return nil
+}
+
+// showExamples prints the "#" lines that are the user's to write.
+func (s *tuneSession) showExamples(fixes []oam.ProfileFix) {
+	was, _ := s.lines(fixes)
+	printf(s.out, "\n")
+	for i, fix := range fixes {
+		printf(s.out, "  line %d: %s\n", fix.Line, was[i])
+	}
+	printf(s.out, "  An example is not taken as it is: write your own value there and remove the \"#\".\n")
 }
 
 // pick asks which of choices to take, and returns none for a skip.
@@ -370,12 +423,9 @@ func (s *tuneSession) summary(points []oam.ProfileOpenPoint, questions []tuneQue
 				continue
 			}
 			listed = append(listed, a.number)
+			printf(s.out, "  %-2d %s\n", a.number, a.subject)
 			for i := range a.was {
-				number := "  "
-				if i == 0 {
-					number = strconv.Itoa(a.number)
-				}
-				printf(s.out, "  %-2s - %s\n     + %s\n", number, a.was[i], a.now[i])
+				printf(s.out, "     - %s\n     + %s\n", a.was[i], a.now[i])
 			}
 		}
 	}

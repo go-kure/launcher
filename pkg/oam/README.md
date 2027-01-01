@@ -823,6 +823,8 @@ does not offer at all (`ProfileOpenPoint.NotOffered`), each with the line, what 
 it, and the places that can take it (`Fixes`, with the line of a `#` suggestion where the file has
 one). It refuses what `ParseClusterProfile` refuses and nothing else.
 `ProfileFieldLine(data, "spec.classes[1].serves")` is the line a refusal's field is written on.
+A fix whose `#` line stands below `##` lines that say `(example)` has `Example` set (words of
+`serves` apart): its value is not the cluster's.
 `ProfileOpenPoint.Switches` are the ways the `#` lines of an entry are switched on, and
 `SwitchOnProfile(data, fixes)` returns the file with them on and every other byte as it was, for
 `kurel profile tune` (go-kure/launcher#2300). It refuses where the file would then say more than the

@@ -89,13 +89,18 @@ kurel profile tune platform.yaml
 ```
 
 Goes through the entries `profile check` lists, one at a time: the open points first, then what the
-file does not have where it holds a `#` line for it. It asks no cluster and needs a terminal; without
-one it refuses and names `profile check`.
+file does not have where it holds a `#` line for it. The first line counts both. It asks no cluster
+and needs a terminal; without one it refuses and names `profile check`.
 
 Where the file has a `#` line for an entry, the line is shown before and after, and `y` takes it, `s`
 skips it. Of lines that exclude each other one is picked by number, each with its class or with what
-has to be true of the cluster. Each suggested fact is asked by itself. An entry with no `#` line is
-shown with what to write, and you write it yourself. `q` quits.
+has to be true of the cluster. An entry with no `#` line is shown with what to write, and you write
+it yourself. `q` quits.
+
+A value the file calls an example, in a `##` line above it that says `(example)` as a draft of
+`profile discover` does, is not the cluster's, so there is nothing to accept: the line is shown, and
+you write your own value there. The words of `serves` are a choice of yours and stay acceptable.
+Each other suggested fact is asked by itself, and the facts that are examples are shown together.
 
 At the end it lists the changes and the skipped entries and asks once whether to write. There a number
 takes a change back, or takes up a skipped entry, and asks it again; a change that another one stands

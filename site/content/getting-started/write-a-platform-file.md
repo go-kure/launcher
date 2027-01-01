@@ -408,8 +408,9 @@ kurel profile tune platform.yaml
 
 It shows each entry as `check` does, and its `#` line before and after: accept it or skip it. It
 takes a line as it stands, so where only some of the words or names on it are true, skip it and edit
-the file yourself. An entry with no `#` line is shown with what to write. Nothing is written until you
-answer yes at the end.
+the file yourself. A value the draft marks as an example has nothing to accept: write yours in the
+file. An entry with no `#` line is shown with what to write. Nothing is written until you answer yes
+at the end.
 
 Your login has to list the kinds the draft is written from. A cluster administrator can. For another
 user or a service account, bind this `ClusterRole` with a `ClusterRoleBinding`; the built-in `view`
