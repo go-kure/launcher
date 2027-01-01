@@ -98,23 +98,27 @@ has to be true of the cluster. An entry with no `#` line is shown with what to w
 it yourself. `q` quits.
 
 A value the file calls an example, in a `##` line above it that says `(example)` as a draft of
-`profile discover` does, is not the cluster's, so there is nothing to accept: the line is shown, and
-you write your own value there. The words of `serves` are a choice of yours and stay acceptable.
-Each other suggested fact is asked by itself, and the facts that are examples are shown together.
+`profile discover` does, is not the cluster's, so `y` is not offered for it. Where no other line can
+be taken instead, the line is shown and you write your own value there. The words of `serves` are a
+choice of yours and stay acceptable. Each other suggested fact is asked by itself, and the facts that
+are examples are shown together.
 
-At the end it lists the changes and the skipped entries and asks once whether to write. There a number
-takes a change back, or takes up a skipped entry, and asks it again; a change that another one stands
-on stays until that one is taken back.
+Where you accepted a change, at the end it lists the changes and the skipped entries and asks once
+whether to write. There a number takes a change back, or takes up a skipped entry, and asks it again;
+a change that another one stands on stays until that one is taken back.
 
 Taking a line removes its `#` and nothing else: comments, order, blank lines and line ends stay. The
 change is refused where the file would then say more than that line writes. A link is followed and
-the file keeps its permissions. A file that changed while the session ran is not written over.
+the file keeps its permissions. A file that changed while you answered, or a link that points
+elsewhere by then, is not written over, and neither is a file you may not write.
 
 | Exit status | Meaning |
 |---|---|
 | `0` | the file was written, or has no open point |
 | `2` | nothing was written and open points are left |
 | `1` | the file is refused or cannot be read or written, or there is no terminal |
+
+An interrupt ends it as it ends any program, and the file stays as it was.
 
 ## `kurel profile discover`
 

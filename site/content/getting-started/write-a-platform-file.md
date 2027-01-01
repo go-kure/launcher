@@ -406,10 +406,11 @@ Instead of editing the `#` lines by hand, you can go through them on a terminal:
 kurel profile tune platform.yaml
 ```
 
-It shows each entry as `check` does, and its `#` line before and after: accept it or skip it. It
-takes a line as it stands, so where only some of the words or names on it are true, skip it and edit
-the file yourself. A value the draft marks as an example has nothing to accept: write yours in the
-file. An entry with no `#` line is shown with what to write. Nothing is written until you answer yes
+It goes through the open points of `check`, and what else the file has a `#` line for. Each `#` line
+is shown before and after: accept it or skip it. It takes a line as it stands, so where only some of
+the words or names on it are true, skip it and edit the file yourself. A value the draft marks as an
+example has nothing to accept, except the words of `serves`: write yours in the file. An entry with
+no `#` line is shown with what to write. Nothing is written until you answer yes
 at the end.
 
 Your login has to list the kinds the draft is written from. A cluster administrator can. For another

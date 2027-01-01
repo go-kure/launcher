@@ -40,8 +40,13 @@ func TestGivesDomainAgreesWithABuild(t *testing.T) {
 			for _, alias := range append([]string{""}, words...) {
 				taken, _, err := lookupClass(written, RouteClassTypes(), alias)
 				// Two types that serve a word are settled by a default, which
-				// can be this class.
-				want = want || err != nil || taken.Name == c.Name
+				// can be this class: make it one and look again.
+				if err != nil {
+					chosen := slices.Clone(written)
+					chosen[0].Default = true
+					taken, _, err = lookupClass(chosen, RouteClassTypes(), alias)
+				}
+				want = want || err == nil && taken.Name == c.Name && taken.Type == c.Type
 			}
 			o := &openFinder{spec: ClusterProfileSpec{Classes: classes}}
 			if got := o.givesDomain(c); got != want {

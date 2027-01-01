@@ -1712,10 +1712,10 @@ since that is right for a cluster without it. It judges nothing else and refuses
 accepts: a field with an absence that changes no build, or one only a person can judge, has no entry.
 Where the file holds a `#` suggestion for an entry, the entry names its line.
 
-`kurel profile tune <file>` goes through the same entries with a person and switches those lines on,
-one answer at a time. It keeps no rules of its own, changes nothing but the `#` it removes, and
-writes only after a yes at the end. A value the file marks `(example)` it does not offer to take: a
-person writes their own.
+`kurel profile tune <file>` goes through the open points, and what else has a `#` suggestion, with a
+person and switches those lines on, one answer at a time. It keeps no rules of its own, changes
+nothing but the `#` it removes, and writes only after a yes at the end. A value the file marks
+`(example)` it does not offer to take, the words of `serves` apart: a person writes their own.
 
 | It reads | It writes |
 |---|---|

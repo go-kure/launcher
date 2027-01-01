@@ -50,6 +50,12 @@ func TestSwitchOnProfile(t *testing.T) {
 			name: "a line without a #", text: "spec:\n  a: 1\n",
 			fixes: []oam.ProfileFix{{Path: "spec", Line: 2, YAML: "a: 1"}},
 		},
+		{
+			// A text field reads "01" and "1" as two values.
+			name:  "an anchor that an alias takes another spelling from",
+			text:  "spec:\n  a: &v 1\n  #b: &v 01\n  c: *v\n",
+			fixes: []oam.ProfileFix{{Path: "spec", Line: 3, YAML: "b: &v 01"}},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -60,6 +66,50 @@ func TestSwitchOnProfile(t *testing.T) {
 			case tt.want != "" && (err != nil || string(got) != tt.want):
 				t.Errorf("got %q, error %v, want %q", got, err, tt.want)
 			}
+		})
+	}
+}
+
+// A fix of a suggestion holds what the line says, and the words of "serves" are
+// no example however the key is written.
+func TestOpenProfilePointsFixOfALine(t *testing.T) {
+	tests := []struct {
+		name, class, yaml string
+	}{
+		{
+			name:  "a default written as yes",
+			class: "    - name: vault\n      type: external-secrets.io/v1/ClusterSecretStore\n      #default: yes\n",
+			yaml:  "default: yes",
+		},
+		{
+			name: "a quoted serves below a line that says example",
+			class: "    - name: ca\n      type: cert-manager.io/v1/ClusterIssuer\n      default: true\n" +
+				"      ## Words (example)\n      #'serves': [public, internal]\n",
+			yaml: "'serves': [public, internal]",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data := []byte(openHead + "  classes:\n" + tt.class)
+			points, err := oam.OpenProfilePoints(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range points {
+				for _, fix := range p.Fixes {
+					if fix.Line == 0 {
+						continue
+					}
+					if fix.YAML != tt.yaml || fix.Example {
+						t.Errorf("fix %q, example %t, want %q and no example", fix.YAML, fix.Example, tt.yaml)
+					}
+					if _, err := oam.SwitchOnProfile(data, []oam.ProfileFix{fix}); err != nil {
+						t.Error(err)
+					}
+					return
+				}
+			}
+			t.Fatalf("no fix with a line: %+v", points)
 		})
 	}
 }

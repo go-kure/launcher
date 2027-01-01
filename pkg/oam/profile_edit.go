@@ -27,11 +27,8 @@ func (p ProfileOpenPoint) Switches() (sets [][]ProfileFix, separate bool) {
 		}
 	}
 	switch {
-	case !p.AllFixes:
-		for _, fix := range lines {
-			sets = append(sets, []ProfileFix{fix})
-		}
-		return sets, false
+	// Each fact is wanted, also where only one has a line left: it stays the
+	// same thing to decide while the others are settled.
 	case p.Subject == "facts":
 		// A suggested block of facts is opened with the fact that goes in it.
 		var opening []ProfileFix
@@ -42,6 +39,11 @@ func (p ProfileOpenPoint) Switches() (sets [][]ProfileFix, separate bool) {
 			sets = append(sets, append(slices.Clone(opening), fix))
 		}
 		return sets, true
+	case !p.AllFixes:
+		for _, fix := range lines {
+			sets = append(sets, []ProfileFix{fix})
+		}
+		return sets, false
 	case len(lines) > 0:
 		sets = [][]ProfileFix{lines}
 	}
@@ -68,19 +70,49 @@ func SwitchOnProfile(data []byte, fixes []ProfileFix) ([]byte, error) {
 	return changed, nil
 }
 
+// textDocument is the document of data with every value as the text it is
+// written as, and nothing for an empty one. A build reads a text field that way,
+// so "1" and "01" are two values there.
+func textDocument(data []byte) (any, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, err
+	}
+	keepText(&doc)
+	var value any
+	if doc.Kind == 0 {
+		return value, nil
+	}
+	return value, doc.Decode(&value)
+}
+
+// keepText tags each value below node as text. An alias has no content of its
+// own, so this ends.
+func keepText(node *yaml.Node) {
+	if node.Kind == yaml.ScalarNode {
+		if tag := node.ShortTag(); tag != "!!null" && tag != "!!merge" {
+			node.Tag = "!!str"
+		}
+	}
+	for _, child := range node.Content {
+		keepText(child)
+	}
+}
+
 // addsOnly refuses a changed file that is not data with what fixes write.
 func addsOnly(data, changed []byte, fixes []ProfileFix) error {
-	var before, after any
-	if err := yaml.Unmarshal(data, &before); err != nil {
+	before, err := textDocument(data)
+	if err != nil {
 		return errors.Wrap(err, "reading the file")
 	}
-	if err := yaml.Unmarshal(changed, &after); err != nil {
+	after, err := textDocument(changed)
+	if err != nil {
 		return errors.Wrap(err, "reading the changed file")
 	}
 	// What was added last is taken out first: a block opens before its keys.
 	for _, fix := range slices.Backward(fixes) {
-		var added any
-		if err := yaml.Unmarshal([]byte(fix.YAML), &added); err != nil {
+		added, err := textDocument([]byte(fix.YAML))
+		if err != nil {
 			return errors.Wrapf(err, "reading %q", fix.YAML)
 		}
 		var found bool
