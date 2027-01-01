@@ -734,12 +734,13 @@ A component of the model type lowers into the components of its `spec.components
 - `self.namespace` is the application's namespace in the build: `TransformContext.Namespace`,
   else the document's `metadata.namespace`, else `default`. It is the same at every depth, for a
   model a model emits and for a trait on an emitted component, and a lowering rule reads it as
-  `LoweringContext.Namespace`. It is not `TransformContext.FluxNamespace`, where Flux objects go
-  when that is set. Outside a build no default is put in. A query (`ComponentOutputs`,
+  `LoweringContext.Namespace`. It is not `TransformContext.FluxNamespace`, where the build places
+  the Flux objects of its Flux component types when that is set. Outside a build no default is put
+  in. A query (`ComponentOutputs`,
   `ComponentEndpoints` and their `Named` forms) answers for the namespace `Component.WithNamespace`
   gave the component, and a caller of `Expand` or `ManifestInlines` sets `scope.Self.Namespace`.
-  Without one, reading it is a CEL error: an expression whose result depends on it fails, and `||`
-  or `&&` still give a result that their other side decides alone.
+  Without one, reading it is a CEL error: the expression fails, unless `||` or `&&` give a result
+  that their other side decides alone.
 - An emitted component is named `<component>-<name>`, where `<name>` is the `name` of its entry, or
   the `id` where the entry sets none. The name allocator of the run gives it, so two that want one
   name fail the build, and the error names the name.

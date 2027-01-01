@@ -37,8 +37,9 @@ var ErrNonFinite = errors.New("model: result is not a finite number")
 // (oam.Component.SelectorLabels); nil reads as the two labels of Name and Application
 // under the default domain. Namespace is `self.namespace`, the application's
 // namespace in the build (oam.LoweringContext.Namespace). Where it is empty, a
-// package reads the empty string, and in a model or a trait reading it is an
-// error: an expression whose result depends on it fails.
+// package reads the empty string, and in a model or a trait reading it is a CEL
+// error: the expression fails, unless || or && give a result that their other
+// side decides alone.
 type Self struct {
 	Name        string
 	Application string
