@@ -78,10 +78,10 @@ func inputRefusals(declared map[string]oam.PropertySchema, groups []oam.Exclusiv
 		} else {
 			out = append(out, err)
 		}
-		next, gone, ok := leaveOut(tree, pe.Field)
+		next, gone, wide, ok := leaveOut(tree, pe.Field)
 		switch _, input := declared[pe.Field]; {
 		case ok:
-			tree = next
+			tree, skipped = next, skipped || wide || ruleNames(groups, gone)
 		case input && pe.Kind == oam.PropertyErrorRequired:
 			// An input no file writes has nothing to take out: without its
 			// declaration the next one that is missing shows.
@@ -97,22 +97,60 @@ func inputRefusals(declared map[string]oam.PropertySchema, groups []oam.Exclusiv
 }
 
 // leaveOut is tree without what is refused at field, and the path taken out: the
-// key, or, where it is not written, the object that holds it. tree is not
-// changed.
-func leaveOut(tree map[string]any, field string) (map[string]any, string, bool) {
-	if out, gone, ok := cut(tree, field); ok {
-		return out, gone, true
+// key, or, where it is not written, the object that holds it. wide says that
+// more than one plain value went, so a check may not have read some of it. tree
+// is not changed.
+func leaveOut(tree map[string]any, field string) (out map[string]any, gone string, wide, ok bool) {
+	if out, gone, value, ok := cut(tree, field); ok {
+		switch value.(type) {
+		case map[string]any, []any:
+			return out, gone, true, true
+		}
+		return out, gone, false, true
 	}
 	i := strings.LastIndexByte(field, '.')
 	if i < 0 {
-		return nil, "", false
+		return nil, "", false, false
 	}
-	return cut(tree, field[:i])
+	out, gone, _, ok = cut(tree, field[:i])
+	return out, gone, ok, ok
 }
 
-// cut is a copy of tree without the key at path. A path into a list takes the
-// list out. It is false where path does not name one key: a key may hold a dot.
-func cut(tree map[string]any, path string) (map[string]any, string, bool) {
+// ruleNames says whether one of groups names the top-level key at path, or its
+// switch. Such a rule is not judged as written once that key is taken out: a
+// check of values runs it after them.
+func ruleNames(groups []oam.ExclusiveGroup, path string) bool {
+	path = strings.TrimSuffix(fold(path), ".enabled")
+	return slices.ContainsFunc(groups, func(group oam.ExclusiveGroup) bool {
+		return slices.ContainsFunc(group.Keys, func(key string) bool { return fold(key) == path })
+	})
+}
+
+// ruled is ruleNames for the groups of the type written as typ, of a trait or
+// else of a component.
+func ruled(t *oam.Transformer, trait bool, typ, path string) bool {
+	set := t.HandlerSchemas().Exclusive
+	if set == nil {
+		return false
+	}
+	types, resolve := set.Components, t.ResolveComponentType
+	if trait {
+		types, resolve = set.Traits, t.ResolveTraitType
+	}
+	want, err := resolve(typ)
+	for name, groups := range types {
+		got, gotErr := resolve(name)
+		if (name == typ || err == nil && gotErr == nil && got == want) && ruleNames(groups, path) {
+			return true
+		}
+	}
+	return false
+}
+
+// cut is a copy of tree without the key at path, and the value of that key. A
+// path into a list takes the list out. It is false where path does not name one
+// key: a key may hold a dot.
+func cut(tree map[string]any, path string) (map[string]any, string, any, bool) {
 	var keys []string
 	for key := range tree {
 		if rest, ok := strings.CutPrefix(path, key); ok && (rest == "" || rest[0] == '.' || rest[0] == '[') {
@@ -120,25 +158,25 @@ func cut(tree map[string]any, path string) (map[string]any, string, bool) {
 		}
 	}
 	if len(keys) != 1 {
-		return nil, "", false
+		return nil, "", nil, false
 	}
 	key := keys[0]
 	rest := path[len(key):]
 	out := maps.Clone(tree)
 	if rest == "" || rest[0] == '[' {
 		delete(out, key)
-		return out, key, true
+		return out, key, tree[key], true
 	}
 	held, ok := tree[key].(map[string]any)
 	if !ok {
-		return nil, "", false
+		return nil, "", nil, false
 	}
-	held, gone, ok := cut(held, rest[1:])
+	held, gone, value, ok := cut(held, rest[1:])
 	if !ok {
-		return nil, "", false
+		return nil, "", nil, false
 	}
 	out[key] = held
-	return out, key + "." + gone, true
+	return out, key + "." + gone, value, true
 }
 
 // follows says whether pe may only follow from what was taken out at removed.
@@ -188,17 +226,18 @@ type expansionFound struct {
 	// names are what a later refusal may name a refused component by.
 	names  map[string]bool
 	rounds int
-	// skipped says that a refusal was dropped as a follow-on.
+	// skipped says that a check may not have run.
 	skipped bool
 }
 
 // expansionRefusals lists the refusals of the expansion of pkg that are about one
 // component, first being the first of them. The refused property, or else the
 // whole entry, is taken out of a copy of pkg, which is expanded again, until it
-// expands or is refused for something else. app is the application's name, and
-// reads are the reads between the entries. It returns also the expansion that
-// came, nil where none did.
-func expansionRefusals(pkg *Package, app string, first error, reads func() []model.ComponentOrder, expand func(*Package) (*expanded, error)) (expansionFound, *expanded) {
+// expands or is refused for something else. app is the application's name, reads
+// are the reads between the entries, and ruledKey says whether a rule of a
+// component type names a key. It returns also the expansion that came, nil where
+// none did.
+func expansionRefusals(pkg *Package, app string, first error, reads func() []model.ComponentOrder, ruledKey func(typ, path string) bool, expand func(*Package) (*expanded, error)) (expansionFound, *expanded) {
 	before := expansionFound{aside: map[string]bool{}, removed: map[string][]string{}, names: map[string]bool{}}
 	var order []model.ComponentOrder
 	var got *expanded
@@ -217,14 +256,14 @@ func expansionRefusals(pkg *Package, app string, first error, reads func() []mod
 		if pe != nil {
 			field, follow = pe.Field, follows(pe, before.removed[id])
 		}
-		if follow {
-			before.skipped = true
-		} else {
+		if !follow {
 			before.found = append(before.found, refusedAt{err: err, entry: i})
 		}
 		before.names[cmp.Or(work.Spec.Components[i].Name, app+"-"+id)] = true
 		var gone string
-		work, gone = withoutProperty(work, i, field)
+		var wide bool
+		work, gone, wide = withoutProperty(work, i, field)
+		before.skipped = before.skipped || wide || gone != "" && ruledKey(work.Spec.Components[i].Type, gone)
 		if gone == "" {
 			before.aside[id] = true
 		}
@@ -285,22 +324,23 @@ func readersOf(order []model.ComponentOrder, id string) []string {
 	return out
 }
 
-// withoutProperty is a copy of pkg without the property at field of entry i, and
-// the path taken out. Where that cannot be taken out alone, the entry is
-// switched off, so that the entries keep their places in the document. pkg is not
+// withoutProperty is a copy of pkg without the property at field of entry i, the
+// path taken out, and whether that is more than one plain value, as leaveOut
+// says. Where that cannot be taken out, the entry is switched off and the path is
+// empty, so that the entries keep their places in the document. pkg is not
 // changed.
-func withoutProperty(pkg *Package, i int, field string) (*Package, string) {
+func withoutProperty(pkg *Package, i int, field string) (*Package, string, bool) {
 	out := *pkg
 	out.Spec.Components = slices.Clone(pkg.Spec.Components)
 	entry := &out.Spec.Components[i]
-	props, gone, ok := leaveOut(entry.Properties, field)
+	props, gone, wide, ok := leaveOut(entry.Properties, field)
 	// A trait can read its own component, and so what is taken out of it.
 	if !ok || strings.Contains(fmt.Sprint(entry.Traits), "components") {
 		entry.When, entry.ForEach = "${ false }", nil
-		return &out, ""
+		return &out, "", false
 	}
 	entry.Properties = props
-	return &out, gone
+	return &out, gone, wide
 }
 
 // err is the refusals of an expansion that did not come to an end.
@@ -427,9 +467,7 @@ func (c *collection) authored(check func(*oam.Application) error, removed map[el
 			break
 		}
 		at := element{pe.Position, pe.Component, pe.Trait, pe.Policy}
-		if follows(pe, removed[at]) {
-			c.skipped = true
-		} else {
+		if !follows(pe, removed[at]) {
 			c.add(err, pe.Component)
 		}
 		if pe.Position == "policy" {
@@ -480,7 +518,8 @@ func (c *collection) lessOf(app *oam.Application, pe *oam.PropertyError) (*oam.A
 	}
 	comp := &out.Spec.Components[i]
 	if pe.Position == "component" {
-		props, gone, ok := leaveOut(comp.Properties, pe.Field)
+		props, gone, wide, ok := leaveOut(comp.Properties, pe.Field)
+		c.skipped = c.skipped || wide || ok && ruled(c.from.t, false, comp.Type, gone)
 		if !ok {
 			out.Spec.Components = slices.Delete(out.Spec.Components, i, i+1)
 			c.skipped = true
@@ -496,7 +535,8 @@ func (c *collection) lessOf(app *oam.Application, pe *oam.PropertyError) (*oam.A
 	for _, trait := range comp.Traits {
 		if c.from.sameTrait(trait.Type, pe.Trait) {
 			matched = true
-			props, gone, ok := leaveOut(trait.Properties, pe.Field)
+			props, gone, wide, ok := leaveOut(trait.Properties, pe.Field)
+			c.skipped = c.skipped || wide || ok && ruled(c.from.t, true, trait.Type, gone)
 			if !ok {
 				c.skipped = true
 				continue

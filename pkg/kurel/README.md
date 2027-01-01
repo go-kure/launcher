@@ -379,10 +379,12 @@ pipeline.
 **More than one refusal.** After a refusal, `Build` sets what was refused aside and checks the rest, so one
 error can list several mistakes: its text is one refusal a line, in the order of the components of the
 package, and `Unwrap() []error` gives them one by one. Such a list has `MoreMayShow() bool`, which is true.
-It is what comes for two mistakes or more, and for one where a refusal was not listed or the run ended early.
-Else one mistake is returned as its own error, as `Expand` returns it. The build stage names one mistake for
-each component, so a second one there can show in a later run. What could follow from another refusal is
-left out:
+It is what comes for two mistakes or more, and for one where a refusal was not listed, the checking broke off
+after it, or more than the refused value went unchecked: the rest of an object that was taken out, or a rule
+over top-level keys that names it. Else one mistake is returned as its own error, as `Expand` returns it, and
+that too where later checks did not run: the components are not checked while a value is refused, and a
+component with a refused property is not built. The build stage names one mistake for each component, so a
+second one there can show in a later run. What could follow from another refusal is left out:
 
 - a refused property, or the whole entry where a component refuses itself or repeats a name, is taken out of
   a copy of the package, which is expanded again; that component is not built, and an entry that reads it
