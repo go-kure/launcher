@@ -861,9 +861,11 @@ security note under **helm**. Further:
   `rendering chart with secretValues failed, and without them it renders; the
   cause is withheld because it can repeat a sensitive value`. To debug such a
   chart, render it with placeholder values in `values`. The second render
-  repeats the fetch. The refusal of a chart whose `kubeVersion` constraint does
-  not fit the target release is reported as it is, with no second render: it
-  holds the constraint and the release, and no value;
+  repeats the fetch. A fetch that failed (`chart fetch failed: …`, below) is
+  reported as it is, with no second render: its text is fixed and holds no
+  value. So is the refusal of a chart whose `kubeVersion` constraint does not
+  fit the target release: it holds the constraint and the release, and no
+  value;
 - a refusal of a rendered object by the container name, volume mount or pod
   rule checks, or by the policy checks the component runs on each rendered
   object (see **Policy**), quotes what it refuses. The chart is rendered a
@@ -1434,7 +1436,11 @@ steps; the transform calls it with `NoopPolicy` when no policy is passed.
   refused`, `host lookup failed`). The error's cause is that class and nothing
   else: a timeout matches `context.DeadlineExceeded`, a failed network
   operation its `syscall.Errno`. A template failure of the chart, and the
-  refusals of the digest and manifest checks, keep their text.
+  refusals of the digest and manifest checks of the chart you name, keep their
+  text. For an `oci://` archive that a repository's index names, every failure
+  of its pull and of those checks is instead one sentence, `the chart archive
+  the repository's index names could not be pulled, or failed a check`, since
+  the archive's reference is the server's choice.
   `oam.InternalSourcePolicy` cannot lift one refusal of a registry's token
   service: before launcher's checks are asked, oras-go refuses a token realm on
   a host other than the registry's that is, or resolves to, a loopback,
@@ -1443,10 +1449,9 @@ steps; the transform calls it with `NoopPolicy` when no policy is passed.
   registry reached over `https://`, so the pull fails closed. A realm oras-go
   accepts is fetched through launcher's own checks, where the policy applies as
   to every other request. A token service refused this way, its realm or a
-  redirect of the token request, is named as such and keeps no cause:
-  `chart fetch failed: the chart could not be pulled from the registry: the
-  registry sends the login to an address, or over a scheme, that is not
-  allowed`.
+  redirect of the token request, is named as such and keeps no cause: the
+  step's sentence ends in `: the registry sends the login to an address, or
+  over a scheme, that is not allowed`.
 - *A stored chart.* A policy that implements `ContentSourcePolicy` can serve the
   chart from a copy the caller holds instead of the network
   (go-kure/launcher#1669). The source is asked only after the host check above

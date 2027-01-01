@@ -127,7 +127,8 @@ func TestHelmTemplate_FetchFailureNamesNothingTheServerChose(t *testing.T) {
 }
 
 // TestHelmTemplate_FetchFailureWithSecretValuesNamesNothingTheServerChose pins
-// that the diagnostic re-render secretValues triggers reports the same fixed text.
+// that with secretValues a failed fetch reports the same fixed text, with no
+// value and nothing the server chose.
 func TestHelmTemplate_FetchFailureWithSecretValuesNamesNothingTheServerChose(t *testing.T) {
 	srvURL := fetchErrorServer(t, func(w http.ResponseWriter, r *http.Request, port string) {
 		if r.URL.Path == "/testchart-0.1.0.tgz" {
@@ -154,12 +155,10 @@ func TestHelmTemplate_FetchFailureWithSecretValuesNamesNothingTheServerChose(t *
 	if err == nil {
 		t.Fatal("the fetch succeeded, want a failure")
 	}
-	for _, s := range []string{"chart fetch failed: " + archiveStep, "the cause is withheld"} {
-		if !strings.Contains(err.Error(), s) {
-			t.Errorf("error = %q, want it to contain %q", err, s)
-		}
+	if s := "chart fetch failed: " + archiveStep; !strings.Contains(err.Error(), s) {
+		t.Errorf("error = %q, want it to contain %q", err, s)
 	}
-	for _, s := range []string{"localhost", fetchErrorMarker, "testchart-0.1.0", "sentinel-value-1"} {
+	for _, s := range []string{"localhost", fetchErrorMarker, "testchart-0.1.0", "sentinel-value-1", "withheld"} {
 		if strings.Contains(err.Error(), s) {
 			t.Errorf("error %q carries %q", err, s)
 		}
@@ -226,12 +225,10 @@ func TestHelmTemplate_OCIRealmErrorNamesNothingTheServerChose(t *testing.T) {
 			if err == nil {
 				t.Fatal("the fetch succeeded, want a failure")
 			}
-			for _, s := range []string{"chart fetch failed: " + registryStep + tokenRealmWhy, "the cause is withheld"} {
-				if !strings.Contains(err.Error(), s) {
-					t.Errorf("error = %q, want it to contain %q", err, s)
-				}
+			if s := "chart fetch failed: " + registryStep + tokenRealmWhy; !strings.Contains(err.Error(), s) {
+				t.Errorf("error = %q, want it to contain %q", err, s)
 			}
-			for _, s := range []string{"10.0.0.7", "auth.example", "realm", "/auth", fetchErrorMarker, "sentinel-value-1"} {
+			for _, s := range []string{"10.0.0.7", "auth.example", "realm", "/auth", fetchErrorMarker, "sentinel-value-1", "withheld"} {
 				if strings.Contains(err.Error(), s) {
 					t.Errorf("error %q carries %q", err, s)
 				}

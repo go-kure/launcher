@@ -434,9 +434,10 @@ type chartRender struct {
 // src.Values, and neither render failure above is reported as it came: a
 // template error can quote the value it failed on, and a parse error the
 // rendered text around it. secretRenderFailure reports what can be said
-// without them. Three failures are returned as they came, with or without them: a
+// without them. Four failures are returned as they came, with or without them: a
 // refusal by the render's own address or URL check (chartRefusal), which holds
-// a host and a class, a render the caller stopped (stoppedRender), which holds
+// a host and a class, a failed fetch (fetchError), a fixed sentence and a class,
+// a render the caller stopped (stoppedRender), which holds
 // the context's error and at most a fixed sentence, and a chart whose
 // kubeVersion does not fit (helm.KubeVersionError), which holds the constraint
 // and the release; none holds a value. A refusal of a contradicted scope override, which names the
@@ -452,13 +453,16 @@ func (r *chartRender) render(renderFn renderChartFunc, componentType, name strin
 		// A refusal by the render's own checks holds a host and a class and
 		// nothing the chart wrote, so it is returned as it is: a second render
 		// to diagnose it could be answered differently and lose it.
+		// So is a failed fetch, a fixed sentence that holds no value, which a
+		// second render would only download again.
 		// So is a render the caller stopped: what renderChartGroups says of
 		// it holds nothing of the chart, and a second render would not run.
 		var refusal *chartRefusal
 		// A kubeVersion refusal holds the chart's constraint and the stated
 		// version, and no value reaches either.
 		var version *helm.KubeVersionError
-		if len(src.SecretValues) > 0 && !errors.As(err, &refusal) && !errors.As(err, &version) && !stoppedByCaller(src, err) {
+		var fetch *fetchError
+		if len(src.SecretValues) > 0 && !errors.As(err, &refusal) && !errors.As(err, &version) && !errors.As(err, &fetch) && !stoppedByCaller(src, err) {
 			return secretRenderFailure(renderFn, componentType, name, src, err)
 		}
 		return err
@@ -619,12 +623,14 @@ func renderChartGroups(renderFn renderChartFunc, componentType, name string, src
 // for it. Each sentence names only what the author wrote or the step that failed.
 //
 // This is a prefix match on kure's text until kure has a typed fetch error, so a
-// kure release that renames one of the wraps lets that error through. The tests of
+// kure release that renames one of the wraps lets that error through (a
+// helm.TokenRealmError is typed and is replaced under any wrap). The tests of
 // helmtemplate_fetch_error_test.go drive kure's real render against local
 // servers for the stages a test server reaches, and go red then; the other two,
 // "parse archive URL" and "pull index child", are held by
 // helmtemplate_fetch_error_internal_test.go against kure's text written out in
-// full.
+// full, as are the errors about an archive an index names in a registry, which
+// chartFetchFailure tells by their reference.
 var chartFetchStages = []struct{ prefix, sentence string }{
 	{"find chart ", "the chart repository index could not be read, or does not list this chart version"},
 	{"parse archive URL ", unusableArchiveSentence},
@@ -637,6 +643,9 @@ var chartFetchStages = []struct{ prefix, sentence string }{
 const (
 	unusableArchiveSentence = "the chart repository's index names an archive url that cannot be used"
 	pullSentence            = "the chart could not be pulled from the registry"
+	// indexArchiveSentence reports every error about an oci:// archive an http
+	// repository's index names: its pull and kure's checks of what came.
+	indexArchiveSentence = "the chart archive the repository's index names could not be pulled, or failed a check"
 	// tokenRealmClass is the class of a helm.TokenRealmError: the registry's
 	// login challenge names a token service that is not used.
 	tokenRealmClass = "the registry sends the login to an address, or over a scheme, that is not allowed"
@@ -648,30 +657,43 @@ const (
 // index names, the target of a redirect, a registry's token realm and the address
 // a name resolved to, and none of it is shown or kept
 // (go-kure/launcher#1997). The host of the author's own chart url is not named
-// either: the error cannot tell which request failed. Any other error, a chart's
-// own template failure included, is returned as it is. src is the chart the render
-// was asked for.
+// either: the error cannot tell which request failed. An error whose chart
+// reference is not the author's is about the archive the repository's index
+// names, and is replaced whole. Any other error, a chart's own template failure
+// included (kure starts it with "render templates:"), is returned as it is. src
+// is the chart the render was asked for.
 func chartFetchFailure(err error, src chartSource) error {
 	text := err.Error()
 	chart := src.chartURL() + ":" + src.Version
+	sentence := ""
 	for _, stage := range chartFetchStages {
-		if !strings.HasPrefix(text, strings.ReplaceAll(stage.prefix, "{chart}", chart)) {
-			continue
+		if strings.HasPrefix(text, strings.ReplaceAll(stage.prefix, "{chart}", chart)) {
+			sentence = stage.sentence
+			break
 		}
-		msg := "chart fetch failed: " + stage.sentence
-		class, kept := failureOf(err)
-		// Nothing of a token service refusal is kept: what it wraps quotes
-		// what the registry chose.
-		var refused *helm.TokenRealmError
-		if errors.As(err, &refused) {
-			class, kept = tokenRealmClass, nil
-		}
-		if class != "" {
-			msg += ": " + class
-		}
-		return &fetchError{msg: msg, cause: kept}
 	}
-	return err
+	var refused *helm.TokenRealmError
+	isRefused := errors.As(err, &refused)
+	switch {
+	case sentence != "":
+	case strings.HasPrefix(text, "chart oci://") && !strings.HasPrefix(text, "chart "+chart+": "):
+		sentence = indexArchiveSentence
+	case isRefused:
+		sentence = pullSentence
+	default:
+		return err
+	}
+	msg := "chart fetch failed: " + sentence
+	class, kept := failureOf(err)
+	// Nothing of a token service refusal is kept: what it wraps quotes what the
+	// registry chose.
+	if isRefused {
+		class, kept = tokenRealmClass, nil
+	}
+	if class != "" {
+		msg += ": " + class
+	}
+	return &fetchError{msg: msg, cause: kept}
 }
 
 // renderWithoutSecretValues renders src with src.Values alone and stamps the
@@ -692,8 +714,7 @@ func renderWithoutSecretValues(renderFn renderChartFunc, componentType, name str
 // secretRenderFailure reports a render with secretValues that failed, without
 // the failure's own text. It renders src once more with src.Values alone, a
 // render no sensitive value is part of, so whatever that render reports can be
-// shown: a chart that cannot be fetched, or a template that fails either way,
-// is then still named. A chart that requires a value set only in secretValues
+// shown: a template that fails either way is then still named. A chart that requires a value set only in secretValues
 // fails this second render for that reason, which is why the message says the
 // reported cause is the one without them. When the second render succeeds, the
 // cause lies in secretValues and is withheld.

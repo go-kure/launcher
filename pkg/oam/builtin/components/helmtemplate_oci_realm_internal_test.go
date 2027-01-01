@@ -97,26 +97,43 @@ func wantNoCause(t *testing.T, err error) {
 }
 
 // TestChartFetchFailure_TokenRealmUnderEveryPullWrap pins the sentence under the
-// two other wraps a refusal of the token service arrives in, which no test server
-// reaches: an index child's pull, and the download of an OCI archive an index
-// names.
+// other wraps a refusal of the token service arrives in, which no test server
+// reaches: an index child's pull, the download of an OCI archive an index names,
+// and the child of such an archive, whose wrap names the archive and not the
+// author's chart.
 func TestChartFetchFailure_TokenRealmUnderEveryPullWrap(t *testing.T) {
 	const why = ": the registry sends the login to an address, or over a scheme, that is not allowed"
-	for name, tc := range map[string]struct{ wrap, want string }{
+	httpChartSource := chartSource{Kind: "HelmRepository", URL: "https://charts.example", Chart: "testchart", Version: "0.1.0"}
+	for name, tc := range map[string]struct {
+		src        chartSource
+		wrap, want string
+	}{
 		"an index child": {
+			src:  ociChartSource,
 			wrap: "chart oci://registry.example/charts/testchart:0.1.0: pull index child sha256:aa",
 			want: "the chart could not be pulled from the registry",
 		},
 		"an archive an index names": {
+			src:  ociChartSource,
 			wrap: "download chart oci://registry.example/charts/testchart:0.1.0",
 			want: "the chart archive could not be downloaded",
+		},
+		"a child of an archive an index names": {
+			src:  httpChartSource,
+			wrap: "chart oci://registry.example/charts/archive:0.1.0: pull index child sha256:aa",
+			want: "the chart archive the repository's index names could not be pulled, or failed a check",
+		},
+		"a wrap no stage names": {
+			src:  ociChartSource,
+			wrap: "some later wrap",
+			want: "the chart could not be pulled from the registry",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			stub := func(string, string, map[string]any, ...helm.RenderOption) ([]byte, error) {
 				return nil, errors.Wrap(&helm.TokenRealmError{}, tc.wrap)
 			}
-			_, err := renderChartGroups(stub, "helmtemplate", "web", ociChartSource, nil)
+			_, err := renderChartGroups(stub, "helmtemplate", "web", tc.src, nil)
 			want := `helmtemplate "web": rendering chart: chart fetch failed: ` + tc.want + why
 			if err == nil || err.Error() != want {
 				t.Errorf("error = %v, want %q", err, want)
