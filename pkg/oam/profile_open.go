@@ -48,6 +48,9 @@ type ProfileFix struct {
 	Line int `yaml:"line,omitempty"`
 	// YAML is what settles it there: the suggestion, or else an example.
 	YAML string `yaml:"yaml"`
+	// When says what has to be true of the cluster for this fix to be the one,
+	// where the fixes of an entry exclude each other.
+	When string `yaml:"-"`
 }
 
 const (
@@ -109,33 +112,22 @@ type lineSet struct {
 	whole        bool
 }
 
-// switchedTogether are the line sets of p: each choice alone, the fixes that
-// belong together, or each suggested fact.
+// switchedTogether are the line sets of the switches of p.
 func switchedTogether(p ProfileOpenPoint) []lineSet {
-	var lines []int
-	for _, fix := range p.Fixes {
-		if fix.Line > 0 {
+	switches, separate := p.Switches()
+	var sets []lineSet
+	for _, fixes := range switches {
+		var lines []int
+		for _, fix := range fixes {
 			lines = append(lines, fix.Line)
 		}
-	}
-	var sets []lineSet
-	switch {
-	case !p.AllFixes:
-		for _, line := range lines {
-			sets = append(sets, lineSet{lines: []int{line}, aside: []int{line}, whole: true})
+		set := lineSet{lines: lines, aside: lines, whole: !p.AllFixes || separate || len(lines) == len(p.Fixes)}
+		// A refused fact takes only its own line with it, not the one that
+		// opens the block.
+		if separate {
+			set.aside = lines[len(lines)-1:]
 		}
-	case p.Subject == "facts":
-		// A fact is tried with the line that opens a suggested block, and a
-		// refused value takes only its own line with it.
-		var opening []int
-		if p.Fixes[0].Path == "spec" {
-			opening, lines = lines[:1], lines[1:]
-		}
-		for _, line := range lines {
-			sets = append(sets, lineSet{lines: append(slices.Clone(opening), line), aside: []int{line}, whole: true})
-		}
-	case len(lines) > 0:
-		sets = append(sets, lineSet{lines: lines, aside: lines, whole: len(lines) == len(p.Fixes)})
+		sets = append(sets, set)
 	}
 	return sets
 }
@@ -452,6 +444,8 @@ func (o *openFinder) networkPolicyPoint() {
 	default:
 		otherwise = "\nand if it does not:\n  " + open.YAML
 	}
+	enforced.When = "the cluster enforces NetworkPolicies"
+	open.When = "the cluster does not enforce NetworkPolicies"
 	o.points = append(o.points, ProfileOpenPoint{
 		Subject: "NetworkPolicy", Line: o.text.specLine(),
 		Missing: "the file does not say whether the cluster enforces it",
