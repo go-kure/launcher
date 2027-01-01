@@ -69,17 +69,19 @@ func TestFollows_WhateverTheCaseOfTheKey(t *testing.T) {
 	}
 }
 
-// Keys that validation reads as one, such as with a long s, are one key here too.
-func TestFollows_FoldsAsValidationDoes(t *testing.T) {
-	_, err := oam.ValidateInputValues(map[string]oam.PropertySchema{
-		"ca": {Type: oam.PropertyTypeObject, Properties: map[string]oam.PropertySchema{
-			"secretName": {Type: oam.PropertyTypeString, Required: true},
-		}},
-	}, nil, map[string]any{"ca": map[string]any{}})
-	var pe *oam.PropertyError
-	if !errors.As(err, &pe) || !follows(pe, []string{"ca.\u017fecretName"}) {
-		t.Errorf("%v does not follow from taking out the key written with a long s", err)
-	}
+// A key written with a long s, which validation reads as secretName, is listed
+// once: what is then reported missing follows from it.
+func TestBuild_ALongSKeyIsListedOnce(t *testing.T) {
+	err := buildRefused(t, "  components:\n    - id: a\n      type: issuer@v1\n      properties:\n        ca: {\u017fecretName: 123}\n", "")
+	requireList(t, err, true, "expected string")
+}
+
+// A refusal dropped as a follow-on takes the rest of its object with it, so the
+// report says that more may show up: serverName is not checked here.
+func TestBuild_ADroppedFollowOnSaysMore(t *testing.T) {
+	err := buildRefused(t, "  components:\n    - id: db\n      type: postgresql@v1\n      properties:\n        storageSize: 1Gi\n"+
+		"        recovery: {source: {objectStoreName: 123, serverName: 5}}\n", "")
+	requireList(t, err, true, "objectStoreName")
 }
 
 // A value refusal that is left out makes the report say that more may show up.

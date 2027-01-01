@@ -188,6 +188,8 @@ type expansionFound struct {
 	// names are what a later refusal may name a refused component by.
 	names  map[string]bool
 	rounds int
+	// skipped says that a refusal was dropped as a follow-on.
+	skipped bool
 }
 
 // expansionRefusals lists the refusals of the expansion of pkg that are about one
@@ -215,7 +217,9 @@ func expansionRefusals(pkg *Package, app string, first error, reads func() []mod
 		if pe != nil {
 			field, follow = pe.Field, follows(pe, before.removed[id])
 		}
-		if !follow {
+		if follow {
+			before.skipped = true
+		} else {
 			before.found = append(before.found, refusedAt{err: err, entry: i})
 		}
 		before.names[cmp.Or(work.Spec.Components[i].Name, app+"-"+id)] = true
@@ -340,7 +344,7 @@ type refusedAt struct {
 // build.
 func buildRefusals(from builtFrom, before expansionFound, first error, check, build func(*oam.Application) error) error {
 	c := &collection{
-		from: from, found: before.found, rounds: before.rounds, skipped: len(before.aside) > 0,
+		from: from, found: before.found, rounds: before.rounds, skipped: before.skipped || len(before.aside) > 0,
 		aside: map[string]bool{}, policies: map[string]bool{}, names: map[string]bool{},
 	}
 	for i, comp := range from.app.Spec.Components {
@@ -423,7 +427,9 @@ func (c *collection) authored(check func(*oam.Application) error, removed map[el
 			break
 		}
 		at := element{pe.Position, pe.Component, pe.Trait, pe.Policy}
-		if !follows(pe, removed[at]) {
+		if follows(pe, removed[at]) {
+			c.skipped = true
+		} else {
 			c.add(err, pe.Component)
 		}
 		if pe.Position == "policy" {
