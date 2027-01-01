@@ -118,20 +118,21 @@ var exposeDerivedValues = map[string]string{
 // PropertySchema declares the expose trait's user-facing properties.
 func (ExposeRule) PropertySchema() map[string]oam.PropertySchema {
 	return oam.DeclareDerived(map[string]oam.PropertySchema{
-		"class":         {Type: oam.PropertyTypeClass, Of: []string{gatewayClassType, ingressClassType}, Description: "Where the route attaches. Unwritten takes the Cluster Profile's default Gateway or IngressClass class; with no default the build fails. Where a Gateway and an IngressClass both serve the alias, the default route class's type decides, unless `classType` names one."},
-		"classType":     {Type: oam.PropertyTypeString, Enum: []any{"ingress", "gateway"}, Description: "Takes `class` among the IngressClasses or the Gateways alone, so that where both serve an alias this exposure takes that type, whatever the default route class is. It names a type, never a class."},
-		"httpsRedirect": {Type: oam.PropertyTypeBoolean, Default: true, Description: "Whether an Ingress with TLS sends plain HTTP to HTTPS. Written as annotations on the Ingress where its class has `controller: ingress-nginx`; under another IngressClass launcher writes none and the controller decides. On a Gateway the listener decides."},
-		"secretName":    {Type: oam.PropertyTypeString, Description: "Overrides the default name of the Secret of an Ingress that a ClusterIssuer signs for."},
-		"annotations":   {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Additional annotations to set on the generated resource."},
-		"rules":         {Type: oam.PropertyTypeArray, Description: "Routing rules, in the form of the class's type: an `ingress` rule (`host`, `paths`) on an IngressClass, an `httproute` rule (`name`, `matches`, `backendRefs`, `filters`, `timeouts`, `retry`) on a Gateway. A key of the other form is refused; `hostnames` alone builds on both.", Items: &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "A single rule of the form the class's type calls for."}},
-		"hostnames":     {Type: oam.PropertyTypeArray, Description: "Hostnames: gateway routes, or an ingress shorthand that expands to one rule per host when rules is absent.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "A hostname to route."}},
-		"path":          {Type: oam.PropertyTypeString, Description: "A path prefix: the route takes the requests under it alone, on each of `hostnames`, which it needs. It starts with \"/\" and holds letters, digits, \".\", \"_\", \"-\" and \"/\"; \"/\" is the same as none. Not written beside `rules`."},
-		"redirectTo":    {Type: oam.PropertyTypeString, Description: "Sends visitors on: a path (starts with \"/\", needs `path`) or a full host name, which keeps the request's path. Nothing reaches the component. An IngressClass needs `controller: ingress-nginx`; there a host name takes no `path` and answers 302, not 301, and a path takes one host name. Needs `hostnames`; not written beside `rules`, `allowedGroups`, `servicePort` or `serviceName`."},
-		"stripPath":     {Type: oam.PropertyTypeBoolean, Description: "Set to true, it cuts `path` off before a request reaches the component (/api/users arrives as /users); it then needs `path`, and no `redirectTo` or `rules`. It builds on a Gateway class and on an IngressClass with `controller: ingress-nginx`, where every path of the hostname is then a pattern, without regard to case, in other applications' routes too."},
-		"allowedGroups": {Type: oam.PropertyTypeArray, Description: "Groups allowed to sign in; turns on the sign-in of the class (an IngressClass with `auth`, which needs `controller: ingress-nginx`). Order is preserved.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "An allowed group."}},
-		"servicePort":   {Type: oam.PropertyTypeInteger, Description: "Service port to route to when the component does not expose one."},
-		"serviceName":   {Type: oam.PropertyTypeString, Description: "Service name to route to; requires servicePort to also be set."},
-		"name":          {Type: oam.PropertyTypeString, Description: "Tells apart several expose traits of one component: the Ingress or HTTPRoute is <component>-<name>."},
+		"class":             {Type: oam.PropertyTypeClass, Of: []string{gatewayClassType, ingressClassType}, Description: "Where the route attaches. Unwritten takes the Cluster Profile's default Gateway or IngressClass class; with no default the build fails. Where a Gateway and an IngressClass both serve the alias, the default route class's type decides, unless `classType` names one."},
+		"classType":         {Type: oam.PropertyTypeString, Enum: []any{"ingress", "gateway"}, Description: "Takes `class` among the IngressClasses or the Gateways alone, so that where both serve an alias this exposure takes that type, whatever the default route class is. It names a type, never a class."},
+		"httpsRedirect":     {Type: oam.PropertyTypeBoolean, Default: true, Description: "Whether an Ingress with TLS sends plain HTTP to HTTPS. Written as annotations on the Ingress where its class has `controller: ingress-nginx`; under another IngressClass launcher writes none and the controller decides. On a Gateway the listener decides."},
+		"secretName":        {Type: oam.PropertyTypeString, Description: "Overrides the default name of the Secret of an Ingress that a ClusterIssuer signs for."},
+		"certificateSecret": {Type: oam.PropertyTypeString, Description: "Names a TLS Secret you made yourself, used for every host of an Ingress: no ClusterIssuer is asked, and launcher does not create the Secret. Not written beside `secretName`, nor on a Gateway."},
+		"annotations":       {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Additional annotations to set on the generated resource."},
+		"rules":             {Type: oam.PropertyTypeArray, Description: "Routing rules, in the form of the class's type: an `ingress` rule (`host`, `paths`) on an IngressClass, an `httproute` rule (`name`, `matches`, `backendRefs`, `filters`, `timeouts`, `retry`) on a Gateway. A key of the other form is refused; `hostnames` alone builds on both.", Items: &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "A single rule of the form the class's type calls for."}},
+		"hostnames":         {Type: oam.PropertyTypeArray, Description: "Hostnames: gateway routes, or an ingress shorthand that expands to one rule per host when rules is absent.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "A hostname to route."}},
+		"path":              {Type: oam.PropertyTypeString, Description: "A path prefix: the route takes the requests under it alone, on each of `hostnames`, which it needs. It starts with \"/\" and holds letters, digits, \".\", \"_\", \"-\" and \"/\"; \"/\" is the same as none. Not written beside `rules`."},
+		"redirectTo":        {Type: oam.PropertyTypeString, Description: "Sends visitors on: a path (starts with \"/\", needs `path`) or a full host name, which keeps the request's path. Nothing reaches the component. An IngressClass needs `controller: ingress-nginx`; there a host name takes no `path` and answers 302, not 301, and a path takes one host name. Needs `hostnames`; not written beside `rules`, `allowedGroups`, `servicePort` or `serviceName`."},
+		"stripPath":         {Type: oam.PropertyTypeBoolean, Description: "Set to true, it cuts `path` off before a request reaches the component (/api/users arrives as /users); it then needs `path`, and no `redirectTo` or `rules`. It builds on a Gateway class and on an IngressClass with `controller: ingress-nginx`, where every path of the hostname is then a pattern, without regard to case, in other applications' routes too."},
+		"allowedGroups":     {Type: oam.PropertyTypeArray, Description: "Groups allowed to sign in; turns on the sign-in of the class (an IngressClass with `auth`, which needs `controller: ingress-nginx`). Order is preserved.", Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "An allowed group."}},
+		"servicePort":       {Type: oam.PropertyTypeInteger, Description: "Service port to route to when the component does not expose one."},
+		"serviceName":       {Type: oam.PropertyTypeString, Description: "Service name to route to; requires servicePort to also be set."},
+		"name":              {Type: oam.PropertyTypeString, Description: "Tells apart several expose traits of one component: the Ingress or HTTPRoute is <component>-<name>."},
 	}, exposeDerivedNames, exposeDerivedValues)
 }
 
@@ -159,6 +160,10 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 		}
 	}
 	if err := checkExposeValues(trait.Properties, component); err != nil {
+		return oam.LoweringResult{}, err
+	}
+	own, err := ownSecret(trait.Properties, component)
+	if err != nil {
 		return oam.LoweringResult{}, err
 	}
 
@@ -229,9 +234,9 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 			return oam.LoweringResult{}, err
 		}
 	}
-	err := checkClassHosts(class, oam.ClusterClass{}, hosts, component)
+	err = checkClassHosts(class, oam.ClusterClass{}, hosts, component)
 	// The hosts offered are held to the zones of an Ingress's issuer too.
-	if err != nil && class.Type != gatewayClassType {
+	if err != nil && own == "" && class.Type != gatewayClassType {
 		issuer, found, lookupErr := lctx.ResolveClass("issuer", []string{issuerClassType}, issuerAlias(class, lctx))
 		if lookupErr == nil && found {
 			err = checkClassHosts(class, issuer, hosts, component)
@@ -280,6 +285,10 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 			return refuseExpose(component, "secretName", fmt.Sprintf(
 				"secretName is not used on the Gateway %q: the Gateway holds its certificates", class.Name))
 		}
+		if own != "" {
+			return refuseExpose(component, "certificateSecret", fmt.Sprintf(
+				"certificateSecret is not used on the Gateway %q: the Gateway holds its certificates; leave it out", class.Name))
+		}
 		if redirectWritten {
 			lctx.Warnf("the listener of the Gateway %q decides the redirect, so httpsRedirect says nothing", class.Name)
 		}
@@ -313,7 +322,7 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 			}
 		}
 	} else {
-		built, err := exposeIngress(props, path, target, trait, class, hosts, groups, redirect, redirectWritten, component, lctx)
+		built, err := exposeIngress(props, path, target, own, trait, class, hosts, groups, redirect, redirectWritten, component, lctx)
 		if err != nil {
 			return oam.LoweringResult{}, err
 		}
@@ -343,9 +352,9 @@ func (ExposeRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.Lo
 
 // exposeIngress builds the ingress trait of an exposure on an IngressClass from
 // props, the authored properties without those the rule consumes. path is the
-// path prefix written, "" for none, target the redirectTo, "" for none, and
-// hosts are all the host names written.
-func exposeIngress(props map[string]any, path, target string, trait *oam.Trait, class oam.ClusterClass, hosts, groups []string,
+// path prefix written, "" for none, target the redirectTo, "" for none, own the
+// certificateSecret, "" for none, and hosts are all the host names written.
+func exposeIngress(props map[string]any, path, target, own string, trait *oam.Trait, class oam.ClusterClass, hosts, groups []string,
 	redirect, redirectWritten bool, component string, lctx oam.LoweringContext,
 ) (oam.Trait, error) {
 	refuse := func(field, message string) (oam.Trait, error) {
@@ -383,36 +392,60 @@ func exposeIngress(props map[string]any, path, target string, trait *oam.Trait, 
 	// A certificate covers the hosts the Ingress routes: where both rules and
 	// hostnames are written, the rules drive routing.
 	routed := uniqueStrings(ruleHosts(props))
-	issuer, signed, err := exposeIssuer(class, hosts, component, lctx)
-	if err != nil {
-		return oam.Trait{}, err
+	// A Secret the author made needs no issuer, whatever the profile lists.
+	var issuer oam.ClusterClass
+	var signed bool
+	if own == "" {
+		var err error
+		if issuer, signed, err = exposeIssuer(class, hosts, component, lctx); err != nil {
+			return oam.Trait{}, err
+		}
 	}
 	// The hosts are judged by the class's hostnames and by the issuer's zones;
 	// issuer is the zero value where none signs.
 	if len(routed) > 0 && len(class.Hostnames) == 0 && len(issuer.Zones) == 0 {
-		why := "no ClusterIssuer signs"
-		if signed {
-			why = fmt.Sprintf("the ClusterIssuer %q no zones", issuer.Name)
+		why := " and no ClusterIssuer signs"
+		switch {
+		case own != "":
+			why = ""
+		case signed:
+			why = fmt.Sprintf(" and the ClusterIssuer %q no zones", issuer.Name)
 		}
-		lctx.Warnf("the class %q states no hostnames and %s, so host names are not checked", class.Name, why)
+		lctx.Warnf("the class %q states no hostnames%s, so host names are not checked", class.Name, why)
 	}
 	var managed map[string]any
 	switch {
+	case own != "":
+		if len(routed) == 0 {
+			return refuse("certificateSecret", "certificateSecret needs a host: name one in `hostnames` or in a rule")
+		}
+		for _, k := range slices.Sorted(maps.Keys(authored)) {
+			if isCertManagerAnnotation(k) && !oam.IsNullValue(authored[k]) {
+				return refuse("annotations."+k, fmt.Sprintf("annotation %s cannot stand beside certificateSecret: "+
+					"cert-manager would write its certificate into your Secret; remove %s", k, k))
+			}
+		}
+		// The Secret exists already, so its name is used as written: an entry of
+		// the ingress trait's own tls, never the managed one, which launcher
+		// names and may share between Ingresses.
+		props["tls"] = []any{ingressTLSEntry(routed, own)}
 	case signed:
 		if err := platform.set(clusterIssuerAnnotation, issuer.Name, "the ClusterIssuer class of the Cluster Profile"); err != nil {
 			return oam.Trait{}, err
 		}
 		if len(routed) > 0 {
-			managed = managedIngressTLS(routed, secretName)
+			managed = ingressTLSEntry(routed, secretName)
 		}
 	case secretName != "":
-		emitted, err := refuse("secretName", "secretName requires platform-managed TLS: no ClusterIssuer class signs for this route")
+		emitted, err := refuse("secretName", "secretName requires platform-managed TLS: no ClusterIssuer class signs for this route; "+
+			"for a Secret you made, write certificateSecret")
 		return emitted, oam.NewMissingClassError([]string{issuerClassType}, issuerAlias(class, lctx), err)
 	default:
 		lctx.Warnf("no ClusterIssuer class signs for this route, so the Ingress serves plain HTTP")
 	}
+	hasTLS := managed != nil || own != ""
 	switch {
-	case managed == nil:
+	case !hasTLS:
 		if redirectWritten {
 			lctx.Warnf("the Ingress has no TLS, so httpsRedirect says nothing")
 		}
@@ -433,7 +466,7 @@ func exposeIngress(props map[string]any, path, target string, trait *oam.Trait, 
 	}
 	// A redirect has its hostnames, and no rules beside them (checkRedirectTo).
 	if target != "" {
-		if err := setRedirectAnnotation(platform, target, routed[0], managed != nil, redirect); err != nil {
+		if err := setRedirectAnnotation(platform, target, routed[0], hasTLS, redirect); err != nil {
 			return oam.Trait{}, err
 		}
 	}
@@ -507,6 +540,30 @@ func checkExposeHost(component, field, at string, value any) error {
 		return refusal
 	}
 	return nil
+}
+
+// ownSecret is the TLS Secret the author made, from certificateSecret, "" where
+// none is written; a null writes none.
+func ownSecret(props map[string]any, component string) (string, error) {
+	raw := props["certificateSecret"]
+	if oam.IsNullValue(raw) {
+		return "", nil
+	}
+	refuse := func(message string) (string, error) {
+		_, err := refuseExpose(component, "certificateSecret", message)
+		return "", err
+	}
+	name, ok := raw.(string)
+	if !ok || name == "" {
+		return refuse("certificateSecret must be a non-empty string: name a TLS Secret, or leave it out")
+	}
+	if err := checkAuthoredObjectName("certificateSecret", "the TLS Secret", name); err != nil {
+		return refuse(err.Error())
+	}
+	if !oam.IsNullValue(props["secretName"]) {
+		return refuse("certificateSecret and secretName are not written together: leave one out (certificateSecret names a Secret you made)")
+	}
+	return name, nil
 }
 
 // exposeIssuer resolves the ClusterIssuer of an Ingress on class, under
@@ -1003,7 +1060,7 @@ func stringList(v any) []string {
 // ingress-shim. secretName is the trait's authored override, left out when the
 // author wrote none: the ingress trait's handler resolves the name
 // (managedTLSSecretName).
-func managedIngressTLS(hosts []string, secretName string) map[string]any {
+func ingressTLSEntry(hosts []string, secretName string) map[string]any {
 	anyHosts := make([]any, len(hosts))
 	for i, h := range hosts {
 		anyHosts[i] = h

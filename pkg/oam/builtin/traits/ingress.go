@@ -940,12 +940,18 @@ func (c *IngressConfig) ManagedCertificate() (oam.IngressCertificate, bool) {
 		}),
 	}
 	for key := range annotations {
-		if key != clusterIssuerAnnotation && (strings.HasPrefix(key, "cert-manager.io/") ||
-			strings.HasPrefix(key, "acme.cert-manager.io/") || key == "kubernetes.io/tls-acme") {
+		if key != clusterIssuerAnnotation && isCertManagerAnnotation(key) {
 			cert.OwnAnnotations = true
 		}
 	}
 	return cert, true
+}
+
+// isCertManagerAnnotation reports whether key is an annotation cert-manager
+// reads on an Ingress.
+func isCertManagerAnnotation(key string) bool {
+	return strings.HasPrefix(key, "cert-manager.io/") ||
+		strings.HasPrefix(key, "acme.cert-manager.io/") || key == "kubernetes.io/tls-acme"
 }
 
 // ShareCertificate implements oam.CertificateSharer: the managed entry names
