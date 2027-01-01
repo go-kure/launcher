@@ -234,6 +234,7 @@ func TestPublishNestedRequired_Declares(t *testing.T) {
 // each entry is a path the kind publishes, and its type is the one the kind's
 // API (its CRD, or the source of its type) gives the field.
 func TestNestedRequiredTypes_MatchTheAPI(t *testing.T) {
+	t.Parallel()
 	for _, key := range slices.Sorted(maps.Keys(nestedRequiredTypes)) {
 		component, path, _ := strings.Cut(key, " ")
 		if _, ok := nestedRequiredPaths(component)[path]; !ok {
@@ -290,6 +291,7 @@ var handRefusedBases = map[string]map[string]any{
 // without it, naming it. An entry the kind no longer refuses fails here, so the
 // published schema never requires what the build accepts.
 func TestHandRefusedRequired_RefusedByBuild(t *testing.T) {
+	t.Parallel()
 	for _, component := range slices.Sorted(maps.Keys(handRefusedRequired)) {
 		k, ok := requiredWrittenKind(component)
 		if !ok {

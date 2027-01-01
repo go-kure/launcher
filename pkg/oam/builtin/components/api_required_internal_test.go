@@ -157,6 +157,7 @@ func apiCandidates(t *testing.T) map[reflect.Type][]string {
 // row is a candidate. A bump of a module that adds such a field fails here until
 // it is classified.
 func TestAPIRequired_EveryCandidateIsClassified(t *testing.T) {
+	t.Parallel()
 	candidates := apiCandidates(t)
 	count, required := 0, 0
 	for _, typ := range slices.SortedFunc(maps.Keys(candidates), func(a, b reflect.Type) int {

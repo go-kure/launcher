@@ -94,6 +94,7 @@ func unlistedLocalTypes(found map[string][]string, admitted map[string]bool, not
 // longer has fails too (go-kure/launcher#1889). A local type in a helper those
 // methods call, or in a package that declares no reached type, is not read.
 func TestDecoderLocalTypes_MatchPinnedSource(t *testing.T) {
+	t.Parallel()
 	start := time.Now()
 	paths := slices.Sorted(maps.Keys(schemeTypes().packages))
 	found := localDecodeTypes(t, paths)

@@ -675,6 +675,7 @@ func (k nullRequiredKind) encoded(t *testing.T, props map[string]any) map[string
 // field out, its object carries at the field what the row says, and the
 // validator accepts the object.
 func TestKindComponents_NullRequired(t *testing.T) {
+	t.Parallel()
 	for _, kind := range nullRequiredKinds {
 		t.Run(kind.component, func(t *testing.T) {
 			file := filepath.Join(linkedModuleDir(t, kind.modulePath), filepath.FromSlash(kind.crd))

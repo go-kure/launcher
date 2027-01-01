@@ -135,6 +135,7 @@ func volsyncMaps(value any, visit func(map[string]any)) {
 // of what a document of every mover builds, with a null or an empty entry in a
 // map and with a top-level property null.
 func TestVolsyncKinds_SchemaCheckBuildsAsWritten(t *testing.T) {
+	t.Parallel()
 	for kind, full := range map[string]func() map[string]any{
 		"replicationsource":      replicationSourceFull,
 		"replicationdestination": replicationDestinationFull,

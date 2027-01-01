@@ -951,6 +951,7 @@ func TestPathUnder(t *testing.T) {
 // shown on the kind's handler, for the field left out and for an authored
 // null, beside properties with the field that build.
 func TestKindComponents_OmittedRequiredAndWrittenDefaults(t *testing.T) {
+	t.Parallel()
 	seen := map[string]bool{}
 	refused, listed, filled, harmless := 0, 0, 0, 0
 	for _, kind := range apiSetKinds {

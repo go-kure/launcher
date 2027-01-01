@@ -57,6 +57,7 @@ var crdCreateStatusKinds = []struct {
 // that one field and nothing else. So the test fails on a harness that does
 // not drop the status, and on one that drops it whatever the CRD says.
 func TestCRDCreate_StatusIsDroppedOnCreate(t *testing.T) {
+	t.Parallel()
 	for _, kind := range crdCreateStatusKinds {
 		for _, channel := range gatewayAPIChannels {
 			t.Run(kind.component+"/"+channel, func(t *testing.T) {

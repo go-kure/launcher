@@ -45,6 +45,7 @@ func TestAPIDescriptions_OwnTextsArePublished(t *testing.T) {
 // where the type has a text, never only that the value is one of its set
 // (go-kure/launcher#2069).
 func TestAPIDescriptions_NoPlaceholderWhereTheTypeHasAText(t *testing.T) {
+	t.Parallel()
 	handlers := registry.ComponentHandlers()
 	held := 0
 	var walk func(string, oam.PropertySchema, oam.PropertySchema)

@@ -202,6 +202,7 @@ func TestHelmValuesYAML_ReadsBackTypeForType(t *testing.T) {
 // through Flux's reader, as a value, in a list and as a key, below lists and maps. The texts that
 // start with a line break are the ones the encoder writes as a block.
 func TestHelmValuesYAML_ShortTextsReadBack(t *testing.T) {
+	t.Parallel()
 	units := []string{"\n", " ", "\t", "\r", "a", "\u0085", "\u2028"}
 	texts := []string{""}
 	for from, length := 0, 1; length <= 4; length++ {

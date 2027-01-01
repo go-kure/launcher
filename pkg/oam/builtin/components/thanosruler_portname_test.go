@@ -239,6 +239,7 @@ func (s trShape) refusals() []string {
 // exactly where the model of the pod (trShape.refusals) says a reader reaches
 // no port or the wrong one, or the API refuses the container.
 func TestThanosRuler_PortNameMatrix(t *testing.T) {
+	t.Parallel()
 	h := &components.ThanosRulerHandler{}
 	var rows []trShape
 	for _, listenLocal := range []bool{false, true} {

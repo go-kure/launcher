@@ -291,6 +291,7 @@ func TestRawExplicitSecretChecks_CoverEveryTypedKind(t *testing.T) {
 // the object and quoting none of the value. Under a policy that allows explicit
 // secrets, or does not answer the question, or under none, it is built.
 func TestRawObjects_TypedExplicitSecretCheck(t *testing.T) {
+	t.Parallel()
 	for _, c := range rawSecretCases() {
 		for _, route := range rawRoutes {
 			t.Run(c.component+"/"+route.name, func(t *testing.T) {
