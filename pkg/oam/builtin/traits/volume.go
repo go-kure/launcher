@@ -37,7 +37,7 @@ func (h *VolumeHandler) CanHandle(traitType string) bool { return traitType == "
 // trait differs. The keys it does not support stay declared, so that a document that writes
 // one reaches the refusal that names the reason, and not an unknown-property refusal.
 var claimVolumeKeys = map[string]oam.PropertySchema{
-	"claimName":       {Type: oam.PropertyTypeString, Description: "pvc only, and required with it: the name of an existing claim to mount; the trait generates none. Without ReadWriteMany in accessModes, the claim holds a Deployment to one pod."},
+	"claimName":       {Type: oam.PropertyTypeString, Description: "pvc only, and required with it: the name of an existing claim to mount; the trait generates none. A claim with ReadWriteOnce or ReadWriteOncePod in accessModes, and no ReadWriteMany, holds a Deployment to one pod."},
 	"volumeMode":      {Type: oam.PropertyTypeString, Enum: []any{"Filesystem", "Block"}, Description: "pvc only: Filesystem, the mode a trait mounts. Block is not supported in a trait: attach the claim with devicePath on the component."},
 	"devicePath":      {Type: oam.PropertyTypeString, Description: "Not supported in a trait: a raw block device is attached on the component."},
 	"size":            {Type: oam.PropertyTypeString, Description: "Not supported in a trait: it sizes a claim to generate, and this trait generates none."},
@@ -80,11 +80,12 @@ func (h *VolumeHandler) Apply(trait *oam.Trait, app *stack.Application, _ *stack
 	}
 	switch typ, _ := entry["type"].(string); typ {
 	case "pvc":
-		if entry["claimName"] == nil {
-			return errors.New("volume: type pvc needs claimName, an existing claim to mount; this trait generates none. To make a claim and mount it, use the pvc trait with mountPath")
-		}
+		// Before claimName: the pvc trait mounts no block device either.
 		if entry["devicePath"] != nil || entry["volumeMode"] == string(corev1.PersistentVolumeBlock) {
 			return errors.New("volume: a raw block device (devicePath, volumeMode: Block) is not supported in a trait; attach the claim on the component")
+		}
+		if entry["claimName"] == nil {
+			return errors.New("volume: type pvc needs claimName, an existing claim to mount; this trait generates none. To make a claim and mount it, use the pvc trait with mountPath")
 		}
 	case "image":
 		return errors.New("volume: type image is not supported in a trait, because its reference is held to the policy's image reference level, which a trait does not see; set it on the component")
@@ -198,17 +199,30 @@ func (c *volumeConfig) check(t resolvedTarget, objs []*client.Object) error {
 }
 
 // checkClaimHasFilesystem refuses to mount a claim that the build sees as a block device:
-// the pod already attaches it as one, or the component generated it in that mode. The mode
-// of a claim the build does not hold cannot be seen.
+// the target pod already attaches it as one, or the component generated it in that mode. The
+// mode of any other claim is not seen.
 func (c *volumeConfig) checkClaimHasFilesystem(w workloadRef, objs []*client.Object) error {
 	if c.claim == nil {
 		return nil
 	}
+	block := false
+	// A generated claim that no pod names yet is only among the objects.
+	for _, o := range objs {
+		if o == nil || isNilObject(*o) {
+			continue
+		}
+		if pvc, ok := (*o).(*corev1.PersistentVolumeClaim); ok && pvc.Namespace == w.namespace && pvc.Name == c.claim.ClaimName {
+			block = block || isBlock(pvc.Spec.VolumeMode)
+		}
+	}
 	modes, _ := podVolumeModes(w, objs)
 	for _, v := range w.podSpec.Volumes {
-		if pvc := v.PersistentVolumeClaim; pvc != nil && pvc.ClaimName == c.claim.ClaimName && modes[v.Name] {
-			return errors.Errorf("volume: claim %q is a block device of %s/%s, and a block device has no filesystem to mount", c.claim.ClaimName, w.kind, w.name)
+		if pvc := v.PersistentVolumeClaim; pvc != nil && pvc.ClaimName == c.claim.ClaimName {
+			block = block || modes[v.Name]
 		}
+	}
+	if block {
+		return errors.Errorf("volume: claim %q is a block device in %s/%s or among the component's objects, and a block device has no filesystem to mount", c.claim.ClaimName, w.kind, w.name)
 	}
 	return nil
 }

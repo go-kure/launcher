@@ -137,11 +137,12 @@ traits:
     properties: {name: media, type: pvc, claimName: shop-media, accessModes: [ReadWriteMany], mountPath: /media}
 ```
 
-`accessModes` states the modes of that claim, `ReadWriteOnce` when left out. A claim without
-`ReadWriteMany` holds every Deployment it is mounted into to one pod, as with the component's own
-claim on a `webservice` or `worker`: more than one replica, a written rolling update and a `scaler`
-with `maxReplicas` above 1 are refused, and an unwritten strategy is set to `Recreate`. Write
-`ReadWriteMany` when the existing claim has it. Other workload kinds are not checked.
+`accessModes` states the modes of that claim, `ReadWriteOnce` when left out. A claim with
+`ReadWriteOnce` or `ReadWriteOncePod`, and without `ReadWriteMany`, holds every Deployment it is
+mounted into to one pod, as with the component's own claim on a `webservice` or `worker`: more than
+one replica, a written rolling update and a `scaler` with `maxReplicas` above 1 are refused, and an
+unwritten strategy is set to `Recreate`. Write `ReadWriteMany` when the existing claim has it. Other
+workload kinds are not checked.
 
 Refused:
 
@@ -152,8 +153,9 @@ Refused:
   trait adds.
 - **A `pvc` volume without `claimName`.** This trait creates no claim. The `pvc` trait with
   `mountPath` creates one and mounts it.
-- **A raw block device** (`devicePath`, `volumeMode: Block`), and a claim that the build knows as
-  one. Attach it on the component.
+- **A raw block device** (`devicePath`, `volumeMode: Block`), and a claim that the named pod
+  attaches as one or that the component generates as one. Attach it on the component. The mode of any
+  other claim, a `pvc` trait's included, is not checked.
 - **`size`, `storageClass` and `claimObjectName` on a `pvc` volume.** They describe a claim to
   create.
 - **`type: image`.** The policy holds an image volume's reference to its image reference level,
