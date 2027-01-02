@@ -189,11 +189,13 @@ func (b builtFrom) atTrait(err error) error {
 		return err
 	}
 	var name, trait string
+	// The lowering refusal comes first: a transform error below it is the rule's
+	// own, and may be about another trait.
 	switch {
-	case stderrors.As(err, &transform):
-		name, trait = transform.Component, transform.Trait
 	case stderrors.As(err, &lowering):
 		name, trait = lowering.Origin.Component, lowering.Origin.TraitType
+	case stderrors.As(err, &transform):
+		name, trait = transform.Component, transform.Trait
 	default:
 		return err
 	}

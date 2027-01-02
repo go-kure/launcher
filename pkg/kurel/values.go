@@ -176,6 +176,16 @@ func (m *merged) at(keys []string) string {
 	return w.source
 }
 
+// remover is who removed the part of the input name, "" where nobody did.
+func (m *merged) remover(name, part string) string {
+	if w := m.wrote.keys[name]; w != nil {
+		if p := w.keys[part]; p != nil && p.removed {
+			return p.source
+		}
+	}
+	return ""
+}
+
 // writer is who wrote path, or else the nearest map or list that holds it. A key
 // may hold a dot or a bracket, so of the keys that fit at a step the one is taken
 // below which the rest of the path is found in the values, and else the longest.
