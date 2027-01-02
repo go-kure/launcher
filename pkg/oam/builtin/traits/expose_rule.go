@@ -432,7 +432,7 @@ func exposeIngress(props map[string]any, path, target, own string, trait *oam.Tr
 		}
 		for _, k := range slices.Sorted(maps.Keys(authored)) {
 			if isCertManagerAnnotation(k) && !oam.IsNullValue(authored[k]) {
-				why := "it is for a certificate that cert-manager makes, and the Secret is your own"
+				why := "no cert-manager annotation is taken beside a Secret of your own"
 				if startsCertificate(k, authored[k]) {
 					why = "cert-manager can write its certificate into your Secret"
 				}
@@ -707,14 +707,15 @@ func noUsableHost(class, issuer oam.ClusterClass) string {
 		classKindName(class), class.Name, strings.Join(class.Hostnames, ", "), issuer.Name, strings.Join(issuer.Zones, ", "))
 }
 
-// startsCertificate reports whether cert-manager asks for a certificate for an
-// Ingress on this annotation: an issuer it names, or tls-acme with a true value.
+// startsCertificate reports whether cert-manager, as it comes, asks for a
+// certificate for an Ingress on this annotation: an issuer it names, or a true
+// tls-acme. The value is read as the ingress trait renders it.
 func startsCertificate(key string, value any) bool {
+	text := fmt.Sprintf("%v", value)
 	switch key {
 	case "cert-manager.io/issuer", "cert-manager.io/cluster-issuer":
-		return true
+		return text != ""
 	case "kubernetes.io/tls-acme":
-		text, _ := value.(string)
 		on, err := strconv.ParseBool(text)
 		return err == nil && on
 	}

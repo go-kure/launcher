@@ -56,14 +56,17 @@ func TestPrintedExposeAdvice(t *testing.T) {
 		"many.yaml":  hostsProfile(`"*.example.com", app.example.net`, "other.org, third.org"),
 		"both.yaml":  hostsProfile(`"*.example.com", other.org, "*.other.org"`, "example.com, other.org"),
 
-		"rules/package.yaml":  exposedPackage(`{certificateSecret: own, rules: [{paths: [{path: /, port: 8080}]}]}`),
-		"listed/package.yaml": exposedPackage(`{certificateSecret: own, hostnames: [a.example.com], rules: [{paths: [{path: /, port: 8080}]}]}`),
-		"ruled/package.yaml":  exposedPackage(`{certificateSecret: own, rules: [{host: a.example.com, paths: [{path: /, port: 8080}]}]}`),
-		"plain/package.yaml":  exposedPackage(`{hostnames: [a.example.com]}`),
-		"other/package.yaml":  exposedPackage(`{hostnames: [a.example.com], ` + alias + `.other.org}}`),
-		"apex/package.yaml":   exposedPackage(`{hostnames: [a.example.com], ` + alias + `.example.com}}`),
-		"issuer/package.yaml": exposedPackage(`{certificateSecret: own, hostnames: [a.example.com], annotations: {cert-manager.io/cluster-issuer: mine}}`),
-		"kept/package.yaml":   exposedPackage(`{certificateSecret: own, hostnames: [a.example.com], annotations: {cert-manager.io/duration: 2160h}}`),
+		"rules/package.yaml":   exposedPackage(`{certificateSecret: own, rules: [{paths: [{path: /, port: 8080}]}]}`),
+		"listed/package.yaml":  exposedPackage(`{certificateSecret: own, hostnames: [a.example.com], rules: [{paths: [{path: /, port: 8080}]}]}`),
+		"ruled/package.yaml":   exposedPackage(`{certificateSecret: own, rules: [{host: a.example.com, paths: [{path: /, port: 8080}]}]}`),
+		"plain/package.yaml":   exposedPackage(`{hostnames: [a.example.com]}`),
+		"other/package.yaml":   exposedPackage(`{hostnames: [a.example.com], ` + alias + `.other.org}}`),
+		"apex/package.yaml":    exposedPackage(`{hostnames: [a.example.com], ` + alias + `.example.com}}`),
+		"issuer/package.yaml":  exposedPackage(`{certificateSecret: own, hostnames: [a.example.com], annotations: {cert-manager.io/cluster-issuer: mine}}`),
+		"kept/package.yaml":    exposedPackage(`{certificateSecret: own, hostnames: [a.example.com], annotations: {cert-manager.io/duration: 2160h}}`),
+		"acme/package.yaml":    exposedPackage(`{certificateSecret: own, hostnames: [a.example.com], annotations: {kubernetes.io/tls-acme: true}}`),
+		"third/package.yaml":   exposedPackage(`{hostnames: [shop.third.net]}`),
+		"starred/package.yaml": exposedPackage(`{hostnames: [a.example.com], ` + alias + `".*.other.org"}}`),
 	})
 	build := func(pkg, profile string) []string {
 		return []string{"build", filepath.Join(dir, pkg), "--profile", filepath.Join(dir, profile)}
@@ -97,7 +100,19 @@ func TestPrintedExposeAdvice(t *testing.T) {
 		},
 		"an annotation that starts none": {
 			build("kept", "good.yaml"),
-			"annotation cert-manager.io/duration cannot stand beside certificateSecret: it is for a certificate that cert-manager makes, and the Secret is your own; remove cert-manager.io/duration\n",
+			"annotation cert-manager.io/duration cannot stand beside certificateSecret: no cert-manager annotation is taken beside a Secret of your own; remove cert-manager.io/duration\n",
+		},
+		"an unquoted true": {
+			build("acme", "good.yaml"),
+			"cert-manager can write its certificate into your Secret; remove kubernetes.io/tls-acme\n",
+		},
+		"a host in neither list": {
+			build("third", "apart.yaml"),
+			`repair: no host passes both the hostnames of the IngressClass "nginx" (*.example.com) and the zones of the ClusterIssuer "letsencrypt" (other.org): change one of them in the cluster profile.` + "\n",
+		},
+		"an alias whose wildcard is no host name": {
+			build("starred", "good.yaml"),
+			"repair: replace or remove that name in the annotation.\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
