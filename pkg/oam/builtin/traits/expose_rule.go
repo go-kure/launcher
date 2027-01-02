@@ -460,9 +460,18 @@ func exposeIngress(props map[string]any, path, target, own string, trait *oam.Tr
 		if len(routed) > 0 {
 			managed = ingressTLSEntry(routed, secretName)
 			// The entry lists the rule hosts, and an alias is a name beside them.
-			if !certificateCoversAliases(routed, authored[serverAliasAnnotation]) {
-				lctx.Warnf("a certificate for this route's host names does not cover a name of annotation %s, "+
-					"and the route asks none for it: write the name in `hostnames` (or a rule's `host`) instead", serverAliasAnnotation)
+			// cert-manager adds the names of alt-names to the certificate, split
+			// as it splits them.
+			names := slices.Clone(routed)
+			if altNames := authored["cert-manager.io/alt-names"]; !oam.IsNullValue(altNames) {
+				for name := range strings.SplitSeq(fmt.Sprintf("%v", altNames), ",") {
+					names = append(names, strings.TrimSpace(name))
+				}
+			}
+			if !certificateCoversAliases(names, authored[serverAliasAnnotation]) {
+				lctx.Warnf("a certificate for this route's host names does not cover a name of annotation %s: "+
+					"write a host name the certificate must hold in `hostnames`, or, where `rules` is written, in a rule's `host`",
+					serverAliasAnnotation)
 			}
 		}
 	case secretName != "":

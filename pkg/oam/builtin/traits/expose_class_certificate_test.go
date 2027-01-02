@@ -151,9 +151,10 @@ func TestExposeRule_ClassCertificateNotCovered(t *testing.T) {
 }
 
 // The entry a ClusterIssuer signs lists the rule hosts alone, so the report
-// names the server-alias annotation where a certificate for those hosts does not
-// cover one of its names. The Ingress is the one without the alias, beside the
-// annotation itself (go-kure/launcher#2131).
+// names the server-alias annotation where a certificate for those hosts, and for
+// the names of cert-manager.io/alt-names, does not cover one of its names. The
+// Ingress is the one without the alias, beside the annotation itself
+// (go-kure/launcher#2131).
 func TestExposeRule_ServerAliasWithoutCertificate(t *testing.T) {
 	const key = "nginx.ingress.kubernetes.io/server-alias"
 	const line = "does not cover a name of annotation " + key
@@ -166,37 +167,47 @@ func TestExposeRule_ServerAliasWithoutCertificate(t *testing.T) {
 		// classes build the exposure, and without builds it with no alias.
 		classes, without []oam.ClusterClass
 		extra            map[string]any
-		alias            string
+		altNames, alias  string
 		hosts            []string
 		reported         bool
 	}{
-		{"outside the hosts", exposeClasses(), exposeClasses(), nil, "b.example.com", []string{"a.example.com"}, true},
-		{"one name of two outside", exposeClasses(), exposeClasses(), nil, "a.example.com,b.example.com", []string{"a.example.com"}, true},
-		{"outside the controller's certificate and the hosts", held, exposeClasses(), nil, "other.example.com", []string{"a.apps.example.com"}, true},
-		{"a host", exposeClasses(), exposeClasses(), nil, "b.example.com", []string{"a.example.com", "b.example.com"}, false},
-		{"under a wildcard host", exposeClasses(), exposeClasses(), nil, "b.example.com", []string{"*.example.com"}, false},
-		{"no annotation", exposeClasses(), exposeClasses(), nil, "", []string{"a.example.com"}, false},
-		{"certificateSecret", exposeClasses(), exposeClasses(), own, "b.example.com", []string{"a.example.com"}, false},
-		{"held by the controller", held, held, nil, "b.apps.example.com", []string{"a.apps.example.com"}, false},
-		{"no issuer", exposeClasses()[:1], exposeClasses()[:1], nil, "b.example.com", []string{"a.example.com"}, false},
+		{"outside the hosts", exposeClasses(), exposeClasses(), nil, "", "b.example.com", []string{"a.example.com"}, true},
+		{"one name of two outside", exposeClasses(), exposeClasses(), nil, "", "a.example.com,b.example.com", []string{"a.example.com"}, true},
+		{"outside the controller's certificate and the hosts", held, exposeClasses(), nil, "", "other.example.com", []string{"a.apps.example.com"}, true},
+		{"outside alt-names", exposeClasses(), exposeClasses(), nil, "c.example.com", "b.example.com", []string{"a.example.com"}, true},
+		{"in alt-names", exposeClasses(), exposeClasses(), nil, " c.example.com ,, b.example.com ", "b.example.com", []string{"a.example.com"}, false},
+		{"a host", exposeClasses(), exposeClasses(), nil, "", "b.example.com", []string{"a.example.com", "b.example.com"}, false},
+		{"under a wildcard host", exposeClasses(), exposeClasses(), nil, "", "b.example.com", []string{"*.example.com"}, false},
+		{"no annotation", exposeClasses(), exposeClasses(), nil, "", "", []string{"a.example.com"}, false},
+		{"certificateSecret", exposeClasses(), exposeClasses(), own, "", "b.example.com", []string{"a.example.com"}, false},
+		{"held by the controller", held, held, nil, "", "b.apps.example.com", []string{"a.apps.example.com"}, false},
+		{"no issuer", exposeClasses()[:1], exposeClasses()[:1], nil, "", "b.example.com", []string{"a.example.com"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			want, _, err := ownCertificateIngress(t, exposeOn(tc.extra, tc.hosts...), tc.without)
+			// properties are those of the exposure, with the alias where one is given.
+			properties := func(alias string) map[string]any {
+				annotations := map[string]any{}
+				if tc.altNames != "" {
+					annotations["cert-manager.io/alt-names"] = tc.altNames
+				}
+				if alias != "" {
+					annotations[key] = alias
+				}
+				extra := map[string]any{"annotations": annotations}
+				maps.Copy(extra, tc.extra)
+				return extra
+			}
+			want, _, err := ownCertificateIngress(t, exposeOn(properties(""), tc.hosts...), tc.without)
 			if err != nil {
 				t.Fatalf("without the alias: %v", err)
 			}
-			extra := maps.Clone(tc.extra)
 			if tc.alias != "" {
-				if extra == nil {
-					extra = map[string]any{}
-				}
-				maps.Copy(extra, serverAlias(tc.alias))
 				if want.Annotations == nil {
 					want.Annotations = map[string]string{}
 				}
 				want.Annotations[key] = tc.alias
 			}
-			got, warnings, err := ownCertificateIngress(t, exposeOn(extra, tc.hosts...), tc.classes)
+			got, warnings, err := ownCertificateIngress(t, exposeOn(properties(tc.alias), tc.hosts...), tc.classes)
 			if err != nil {
 				t.Fatalf("Transform: %v", err)
 			}
