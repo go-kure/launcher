@@ -1,6 +1,7 @@
 package kurel
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -211,6 +212,96 @@ func TestFluxNamespace_ComponentInputRefusals(t *testing.T) {
 			}
 		})
 	}
+}
+
+// inBothOrders runs check on comps as written and reversed: which components
+// move does not turn on their order.
+func inBothOrders(t *testing.T, comps []oam.Component, check func(*testing.T, map[string]bool, error)) {
+	t.Helper()
+	reversed := slices.Clone(comps)
+	slices.Reverse(reversed)
+	for name, ordered := range map[string][]oam.Component{"as written": comps, "reversed": reversed} {
+		t.Run(name, func(t *testing.T) {
+			got, _, err := fluxNSTransform(NewBuiltinTransformer(), fluxNSApp("app", "default", nil, ordered...), fluxNSTarget, false)
+			check(t, got, err)
+		})
+	}
+}
+
+func buildsObjects(want ...string) func(*testing.T, map[string]bool, error) {
+	return func(t *testing.T, got map[string]bool, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("build: %v", err)
+		}
+		requireObjects(t, got, want...)
+	}
+}
+
+// A component whose ConfigMap or Secret name the document already puts in the
+// Flux namespace stays: a reader there reads that one.
+func TestFluxNamespace_ComponentInputNameAlreadyThere(t *testing.T) {
+	chart := oam.Component{Name: "chart", Type: "helm", Properties: map[string]any{
+		"chart": "podinfo", "source": map[string]any{"url": "https://charts.example.com"},
+		"valuesMode": "configMap", "values": map[string]any{"replicaCount": 2}, "valuesConfigMapName": "settings",
+		"secretValues": map[string]any{"password": "not-a-real-one"}, "valuesSecretName": "credentials",
+	}}
+	release := fluxNSComponent(t, "rel", "helmrelease", map[string]any{"valuesFrom": []any{
+		map[string]any{"kind": "ConfigMap", "name": "settings"},
+		map[string]any{"kind": "Secret", "name": "credentials"},
+	}})
+	cases := []struct {
+		name  string
+		input oam.Component
+		want  []string
+	}{
+		{"configmap", fluxNSComponent(t, "cfg", "configmap", map[string]any{"objectName": "settings"}),
+			[]string{"ConfigMap custom-flux/settings", "ConfigMap default/settings"}},
+		{"externalsecret", esTarget(t, "es", map[string]any{"name": "credentials"}),
+			[]string{"Secret custom-flux/credentials", "ExternalSecret default/es"}},
+		// One that merges writes into the Secret that is there, so it still goes to it.
+		{"externalsecret merging", esTarget(t, "es", map[string]any{"name": "credentials", "creationPolicy": "Merge"}),
+			[]string{"ExternalSecret custom-flux/es"}},
+		{"externalsecret creating or merging", esTarget(t, "es", map[string]any{"name": "credentials", "creationPolicy": "CreateOrMerge"}),
+			[]string{"ExternalSecret custom-flux/es"}},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			inBothOrders(t, []oam.Component{chart, release, tt.input}, buildsObjects(tt.want...))
+		})
+	}
+	t.Run("two components that move to one name", func(t *testing.T) {
+		comps := []oam.Component{fluxNSRepo(t, map[string]any{"secretRef": secretRef("creds")}),
+			fluxNSComponent(t, "creds", "secret", nil),
+			fluxNSComponent(t, "crt", "certificate", map[string]any{"secretName": "creds"})}
+		inBothOrders(t, comps, func(t *testing.T, _ map[string]bool, err error) {
+			if err == nil || !strings.Contains(err.Error(), "custom-flux/creds") {
+				t.Fatalf("err = %v, want a collision in the Flux namespace", err)
+			}
+		})
+	})
+}
+
+// A read that an object of the application namespace answers is not a read of
+// the moved component's.
+func TestFluxNamespace_ComponentInputReadAnsweredAtHome(t *testing.T) {
+	t.Run("a configmap trait", func(t *testing.T) {
+		mounted := configMapTrait("vals")
+		mounted.Properties["mountPath"] = "/etc/vals"
+		mounted.Properties["container"] = "app"
+		inBothOrders(t, []oam.Component{
+			fluxNSComponent(t, "rel", "helmrelease", map[string]any{"valuesFrom": []any{map[string]any{"kind": "ConfigMap", "name": "web-vals"}}}),
+			fluxNSComponent(t, "vals", "configmap", map[string]any{"objectName": "web-vals"}),
+			fluxNSComponent(t, "web", "deployment", nil, mounted),
+		}, buildsObjects("ConfigMap custom-flux/web-vals", "ConfigMap default/web-vals"))
+	})
+	t.Run("an external-secret trait", func(t *testing.T) {
+		inBothOrders(t, []oam.Component{
+			fluxNSRepo(t, map[string]any{"secretRef": secretRef("creds")}),
+			fluxNSComponent(t, "creds", "secret", nil),
+			fluxNSComponent(t, "web", "deployment", envFromSecret("creds"), externalSecretTrait("creds")),
+		}, buildsObjects("Secret custom-flux/creds", "ExternalSecret default/creds"))
+	})
 }
 
 // The name of a moved object is held in the Flux namespace.

@@ -1010,8 +1010,11 @@ applies when the two namespaces are the same. That is:
 
 An `externalsecret` with `creationPolicy: None` or a `target.manifest` stays in
 the application namespace. So does a component that no Flux object reads, and
-one whose name the Flux object already uses for a ConfigMap or Secret of its
-own, such as a HelmRelease's values ConfigMap.
+one whose ConfigMap or Secret name the document already holds in the Flux
+namespace, such as that of a HelmRelease's values ConfigMap: a reader there
+reads that one. An `externalsecret` that writes into such a Secret
+(`creationPolicy: Merge` or `CreateOrMerge`) still moves there when a Flux
+object of another component than the Secret's reads it.
 
 **Refused at build time:**
 
@@ -1020,7 +1023,10 @@ own, such as a HelmRelease's values ConfigMap.
   by `imagePullSecrets`). One object is in one namespace.
   Add a second component of the same kind for the workload, under another name.
   Where the reader is rendered with sensitive values, the refusal names neither
-  the object nor its component.
+  the object nor its component. A read is not refused where the application
+  namespace gets an object of that name of its own: a ConfigMap or Secret the
+  build writes there, or the Secret of a Certificate, or of an ExternalSecret
+  that creates one (`creationPolicy` `Owner`, the default, or `Orphan`).
 - A `garage-key` that a Flux object reads: its references resolve in its own
   namespace.
 - An `externalsecret` whose SecretStore, or a `certificate` whose Issuer, is a
