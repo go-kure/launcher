@@ -1,7 +1,6 @@
 package traits_test
 
 import (
-	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -149,10 +148,10 @@ func TestExposeRule_OwnCertificateHosts(t *testing.T) {
 
 func TestExposeRule_OwnCertificateRefused(t *testing.T) {
 	gateway := []oam.ClusterClass{{Name: "gw", Namespace: "infra", Type: "gateway.networking.k8s.io/v1/Gateway", Default: true, Serves: []string{"public"}, TLS: "gateway"}}
-	const (
-		writes = "cert-manager can write its certificate into your Secret"
-		other  = "no cert-manager annotation is taken beside a Secret of your own"
-	)
+	annotated := func(key string) map[string]any { return map[string]any{"annotations": map[string]any{key: "x"}} }
+	// One reason for every key: which of them start a certificate is
+	// cert-manager's to say.
+	const written = "a cert-manager annotation can make cert-manager write its certificate into your Secret"
 	type refusal struct {
 		name    string
 		extra   map[string]any
@@ -168,30 +167,8 @@ func TestExposeRule_OwnCertificateRefused(t *testing.T) {
 		{"no host", map[string]any{"hostnames": nil, "rules": []any{map[string]any{"paths": []any{map[string]any{}}}}}, exposeClasses(), []string{"certificateSecret needs a host, and `rules` names none"}},
 		{"secretName unsigned", map[string]any{"certificateSecret": nil, "secretName": "other"}, exposeClasses()[:1], []string{"secretName requires platform-managed TLS", "write certificateSecret"}},
 	}
-	// cert-manager asks for a certificate on an issuer annotation that names
-	// one, and on tls-acme only where its value, as rendered, is true.
-	for _, a := range []struct {
-		key   string
-		value any
-		why   string
-	}{
-		{kClusterIssuer, "x", writes},
-		{"cert-manager.io/issuer", "x", writes},
-		{kClusterIssuer, "", other},
-		{"kubernetes.io/tls-acme", "true", writes},
-		{"kubernetes.io/tls-acme", true, writes},
-		{"kubernetes.io/tls-acme", 1, writes},
-		{"kubernetes.io/tls-acme", "false", other},
-		{"cert-manager.io/common-name", "x", other},
-		{"cert-manager.io/inject-apiserver-ca", "true", other},
-		{"acme.cert-manager.io/http01-edit-in-place", "x", other},
-	} {
-		cases = append(cases, refusal{
-			fmt.Sprintf("%s %#v", a.key, a.value),
-			map[string]any{"annotations": map[string]any{a.key: a.value}},
-			exposeClasses(),
-			[]string{"annotation " + a.key + " cannot stand beside certificateSecret: " + a.why + "; remove " + a.key},
-		})
+	for _, key := range []string{kClusterIssuer, "cert-manager.io/issuer", "kubernetes.io/tls-acme", "cert-manager.io/common-name", "acme.cert-manager.io/http01-edit-in-place"} {
+		cases = append(cases, refusal{key, annotated(key), exposeClasses(), []string{"annotation " + key + " cannot stand beside certificateSecret: " + written + "; remove " + key}})
 	}
 	t.Run("a null annotation", func(t *testing.T) {
 		null := map[string]any{"annotations": map[string]any{"kubernetes.io/tls-acme": nil}}
