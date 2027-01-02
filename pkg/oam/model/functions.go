@@ -164,7 +164,28 @@ var (
 	celRegexReplace = celCall("regex.replace(a, b, c, d)")
 	celGreatest     = celCall("math.greatest(a)")
 	celLeast        = celCall("math.least(a)")
+	celContainsIP   = celCall("a.containsIP(b)")
+	celContainsCIDR = celCall("a.containsCIDR(b)")
 )
+
+// budgetedContains is containsIP or containsCIDR. Each takes a parsed value or a text, and where
+// the type of the argument is not known cel-go names no overload and prices one step for any
+// length. So the node names the overload of a text, which costs a parsed value a few steps more.
+type budgetedContains struct {
+	interpreter.InterpretableCall
+	overload string
+	call     func(vals []ref.Val) ref.Val
+}
+
+func (e *budgetedContains) OverloadID() string { return e.overload }
+
+func (e *budgetedContains) Eval(a interpreter.Activation) ref.Val {
+	return interpreter.EvalActivation(a, e.Exec)
+}
+
+func (e *budgetedContains) Exec(f *interpreter.ExecutionFrame) ref.Val {
+	return execCall(f, e, e.call)
+}
 
 // budgetedEncode is json.encode and yaml.encode. It writes map keys in byte order at every depth
 // and stops before it writes more than maxValueSize bytes.

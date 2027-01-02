@@ -130,6 +130,10 @@ func chargeDecorator(i interpreter.Interpretable) (interpreter.Interpretable, er
 			call = &budgetedFormat{InterpretableCall: x}
 		case "sha256":
 			call = &budgetedHash{InterpretableCall: x}
+		case "containsIP":
+			call = &budgetedContains{InterpretableCall: x, overload: "cidr_contains_ip_string", call: celContainsIP}
+		case "containsCIDR":
+			call = &budgetedContains{InterpretableCall: x, overload: "cidr_contains_cidr_string", call: celContainsCIDR}
 		case "json.encode", "yaml.encode":
 			call = &budgetedEncode{InterpretableCall: x}
 		case "json.parse", "yaml.parse":

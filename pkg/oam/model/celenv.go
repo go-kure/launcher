@@ -3,6 +3,7 @@ package model
 import (
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/types"
+	"cel.dev/cel-go/common/types/ref"
 	"cel.dev/cel-go/ext"
 
 	"github.com/go-kure/launcher/pkg/errors"
@@ -53,9 +54,11 @@ const (
 // pinned versions, the parser limits, and the validators of this package. vars declare the
 // variables of one scope.
 func newEnv(vars ...cel.EnvOption) (*cel.Env, error) {
+	// how a value from outside an expression is read (times.go)
+	adapter := cel.CustomTypeAdapter(offsetAdapter{types.DefaultTypeAdapter})
 	opts := []cel.EnvOption{
-		// how a value from outside an expression is read (times.go)
-		cel.CustomTypeAdapter(offsetAdapter{types.DefaultTypeAdapter}),
+		// first, for the encoders library, which keeps the adapter that it finds
+		adapter,
 		ext.Strings(ext.StringsVersion(stringsVersion)),
 		ext.Lists(ext.ListsVersion(listsVersion)),
 		ext.Bindings(ext.BindingsVersion(bindingsVersion)),
@@ -64,9 +67,11 @@ func newEnv(vars ...cel.EnvOption) (*cel.Env, error) {
 		ext.Encoders(ext.EncodersVersion(encodersVersion)),
 		ext.Math(ext.MathVersion(mathVersion)),
 		ext.Regex(ext.RegexVersion(regexVersion)),
-		// the IP and CIDR functions of the Kubernetes CEL library. It wraps the type adapter set
-		// above, which still reads every other value, so it stays after that one.
+		// the IP and CIDR functions of the Kubernetes CEL library
 		ext.Network(ext.NetworkVersion(networkVersion)),
+		// again: the network library wraps the adapter with one that reads a Go netip value,
+		// without the checks of its parser
+		adapter,
 		cel.ParserExpressionSizeLimit(maxExpressionSize),
 		cel.ParserRecursionLimit(maxRecursionDepth),
 		cel.ExpressionNodeLimit(maxNodeCount),
@@ -75,9 +80,26 @@ func newEnv(vars ...cel.EnvOption) (*cel.Env, error) {
 	// after the libraries, whose string function gains an overload for a quantity
 	opts = append(opts, sha256Function())
 	opts = append(opts, quantityFunctions()...)
-	env, err := cel.NewEnv(append(opts, vars...)...)
+	opts = append(opts, vars...)
+	// last: an option that registers a type needs cel-go's own provider
+	opts = append(opts, func(e *cel.Env) (*cel.Env, error) {
+		return cel.CustomTypeProvider(withoutAddressTypeNames{e.CELTypeProvider()})(e)
+	})
+	env, err := cel.NewEnv(opts...)
 	if err != nil {
 		return nil, errors.Wrap(err, "model: build the CEL environment")
 	}
 	return env, nil
+}
+
+// withoutAddressTypeNames keeps net.IP and net.CIDR, the two type names of the network library,
+// from being identifiers. A forEach variable is declared for the whole environment, so with the
+// names in place `net.IP` would read the type and not the field IP of a variable net.
+type withoutAddressTypeNames struct{ types.Provider }
+
+func (p withoutAddressTypeNames) FindIdent(name string) (ref.Val, bool) {
+	if name == ext.IPType.TypeName() || name == ext.CIDRType.TypeName() {
+		return nil, false
+	}
+	return p.Provider.FindIdent(name)
 }
