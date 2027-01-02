@@ -113,8 +113,8 @@ traits:
 - **A `volume` trait mounts an existing claim; a trait takes no `fileKeyRef`.** A `pvc` volume with `claimName` needs no
   claim of its own (`generatedClaimVolume`). A `pvc` volume without one stays refused: the `pvc` trait creates a claim
   and mounts it. A `fileKeyRef` needs a declared `emptyDir` volume that the component's own check reads
-  (`checkFileKeyRefVolumes`) and a container that writes the file, which one trait cannot state: that is a limit, and the
-  component states both. A `sidecar` or `init-container` entry parses its own `env` with the container
+  (`checkFileKeyRefVolumes`), and at run time a container that writes the file; one trait states neither. That is a
+  limit: the component declares both. A `sidecar` or `init-container` entry parses its own `env` with the container
   (`parseSidecarsAt`, `parseInitContainersAt` in `common.go`), so the refusal also covers a `fileKeyRef` inside such an
   entry.
 - **The checks that run only in the component's parse run again for what a trait adds.** The structural ones are the
@@ -305,8 +305,8 @@ build" is not decided here. Each item gets its own detailed plan when it is file
    - Settled in the build: the claim template check reads the StatefulSet the trait writes to and no other
      (`decorator.go`, `checkStatefulSetClaimTemplate`; `workloadRef` holds the object for it), so a claim template of a
      StatefulSet the trait does not name never blocks it. A `pvc` volume takes `claimName`, an existing claim that
-     `parseClaimReference` reads as a reference, and a claim without `ReadWriteMany` holds a Deployment to one pod, as
-     with the `pvc` trait's `mountPath`. **`image` is refused by name, as decided:** the policy holds an image volume's
+     `parseClaimReference` reads as a reference, and a claim with `ReadWriteOnce` or `ReadWriteOncePod` and without
+     `ReadWriteMany` holds a Deployment to one pod, as with the `pvc` trait's `mountPath`. **`image` is refused by name, as decided:** the policy holds an image volume's
      reference to its image reference level (`ImageReferencePolicy`), and a trait's `Apply` gets no policy, so the check
      the component makes would be skipped; the registry allowlist of the volume source gate checks image volumes only, so
      no source the trait admits meets it, and the volume stays on the component. A container a volume trait writes gets

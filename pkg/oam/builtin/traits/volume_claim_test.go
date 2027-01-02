@@ -89,6 +89,9 @@ func TestVolumeTrait_ASingleWriterClaimHoldsADeploymentToOnePod(t *testing.T) {
 			claimTrait("data", "existing", map[string]any{"container": "app"}), recreate},
 		"shareable": {"webservice", mountProps(map[string]any{"replicas": 3}),
 			claimTrait("data", "existing", modes("ReadWriteMany")), appsv1.DeploymentStrategy{}},
+		// The component's rule: only a claim that one pod writes holds the Deployment.
+		"ReadOnlyMany": {"webservice", mountProps(map[string]any{"replicas": 3}),
+			claimTrait("data", "existing", modes("ReadOnlyMany")), appsv1.DeploymentStrategy{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			objs, err := buildClaim(tc.kind, tc.props, tc.trait)
@@ -155,12 +158,41 @@ func TestVolumeTrait_RefusesAClaimItCannotMount(t *testing.T) {
 			blockVolume(map[string]any{"claimName": "existing"}), claimTrait("data", "existing", nil),
 			[]string{`"existing"`, "block device"},
 		},
+		// The pvc trait refuses a Block claim a mountPath, so it is not the way on here.
+		"a block device without claimName": {nil, volumeTrait(map[string]any{
+			"name": "data", "type": "pvc", "volumeMode": "Block", "devicePath": "/dev/xvda", "size": "1Gi",
+		}), []string{"raw block device", "on the component"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := buildClaim("webservice", mountProps(tc.props), tc.trait)
 			wantError(t, err, tc.wants...)
 		})
 	}
+}
+
+// No pod names the claim yet, so the trait reads it among the component's objects.
+func TestVolumeTrait_RefusesAGeneratedBlockClaimNoPodNames(t *testing.T) {
+	const inline = `apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: raw}
+spec:
+  accessModes: [ReadWriteOnce]
+  volumeMode: Block
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: app}
+spec:
+  selector: {matchLabels: {app: app}}
+  template:
+    metadata: {labels: {app: app}}
+    spec:
+      containers: [{name: app, image: "ghcr.io/org/app:v1"}]
+`
+	_, err := buildClaim("manifests", map[string]any{"inline": inline},
+		claimTrait("data", "raw", map[string]any{"workload": "Deployment/app", "container": "app"}))
+	wantError(t, err, `"raw"`, "block device")
 }
 
 // Two claims in one Deployment: the first trait sets the strategy and reports it, and the

@@ -1492,10 +1492,10 @@ the component's entry, so it declares the keys of every source and the fields be
   `scaler` refuses a `maxReplicas` above 1, whichever of the two traits is listed first. The rule holds for the
   Deployment of a `deployment` component too, which has none for a claim of its own `volumes`.
 - **Refused for a `pvc` volume:** one without `claimName` (the `pvc` trait with `mountPath` creates a claim and mounts
-  it); a raw block device (`devicePath`, `volumeMode: Block`); a claim that the pod already attaches as a device or that
-  the component generates in that mode; and `size`, `storageClass` and `claimObjectName`, which the component's parser
-  refuses beside `claimName`. The mode of a claim the build does not hold is not seen. The keys the trait does not
-  support stay declared, as not supported, so a document that writes one reaches its refusal.
+  it); a raw block device (`devicePath`, `volumeMode: Block`); a claim that the named pod already attaches as a device or
+  that the component generates in that mode; and `size`, `storageClass` and `claimObjectName`, which the component's
+  parser refuses beside `claimName`. The mode of any other claim, a `pvc` trait's included, is not seen. The keys the
+  trait does not support stay declared, as not supported, so a document that writes one reaches its refusal.
 - **`image` is refused by name, and that is decided, not missed.** The policy holds an image volume's reference to its
   image reference level (`oam.ImageReferencePolicy`), and a trait's `Apply` gets no policy, so the check the component
   makes would be skipped. Set an `image` volume on the component. The registry allowlist in the volume source gate
