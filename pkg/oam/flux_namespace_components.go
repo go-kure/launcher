@@ -88,13 +88,14 @@ func (t *Transformer) fluxNamespaceComponents(entries []componentEntry, names *N
 			return nil, err
 		}
 		inputKey := nameClaimKey{class: nameClassObject, objectIdentity: objectIdentity{kind: input.kind, namespace: ns, name: input.name}}
-		var merges bool
+		var writes bool
 		if _, there := before[inputKey]; there {
-			merges, err = mergesInput(o)
+			var unowned bool
+			unowned, writes, err = mergesInput(o)
 			if err != nil {
 				return nil, err
 			}
-			if !merges {
+			if !unowned {
 				continue
 			}
 		}
@@ -103,7 +104,7 @@ func (t *Transformer) fluxNamespaceComponents(entries []componentEntry, names *N
 		// component that merges writes into that one.
 		own, held := names.resolved[inputKey]
 		reads := func(r componentEntry) bool {
-			return (merges || !(held && own.owner.component == writtenComponent(r.component))) &&
+			return (writes || !(held && own.owner.component == writtenComponent(r.component))) &&
 				fluxObjectReads([]*stack.Application{r.app}, input.kind, input.name)
 		}
 		at := slices.IndexFunc(readers, reads)
@@ -170,18 +171,22 @@ func componentInput(o fluxNamespaceObject) (contentRef, error) {
 	return contentRef{"Secret", name}, nil
 }
 
-// mergesInput reports whether o writes into its ConfigMap or Secret and does not
-// alone make it: an ExternalSecret under creationPolicy Merge or CreateOrMerge.
-// It goes where the object it writes into is.
-func mergesInput(o fluxNamespaceObject) (bool, error) {
+// mergesInput reports whether o is an ExternalSecret that does not alone make its
+// ConfigMap or Secret (unowned), and whether it writes into it: under
+// creationPolicy Merge or CreateOrMerge, with no manifest (writes). One that is
+// unowned goes where the object it writes into is.
+func mergesInput(o fluxNamespaceObject) (unowned, writes bool, err error) {
 	if o.kind != (schema.GroupKind{Group: externalSecretsGroup, Kind: "ExternalSecret"}) {
-		return false, nil
+		return false, false, nil
 	}
 	spec, err := componentSpec(o.entry.app)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
-	return externalSecretTargetName(spec, o.entry.component.ObjectName()) == "", nil
+	target := nested(spec, "target")
+	policy := target["creationPolicy"]
+	writes = target["manifest"] == nil && (policy == "Merge" || policy == "CreateOrMerge")
+	return externalSecretTargetName(spec, o.entry.component.ObjectName()) == "", writes, nil
 }
 
 // componentSpec is the spec of the one object app generates. The error is
@@ -289,7 +294,9 @@ func checkMovedInputReaders(cluster *stack.Cluster, moved []movedInput, namespac
 		}
 		// A sensitive value can choose which object is read, so the
 		// refusal then names neither it nor who makes it or reads it in Flux.
-		if app.sensitive != nil {
+		// Where the moved component's value can have chosen this reader too,
+		// it is not named either.
+		if app.sensitive != nil && !moved[at].sensitive {
 			if _, sensitive := app.sensitive.RenderWithoutSensitiveValues(); sensitive {
 				return errors.Errorf("component %q, rendered with sensitive values, reads in namespace %q a ConfigMap or Secret that is built in Flux namespace %q for a Flux object; one object is in one namespace: add a second component of the same kind for the workload, under another name",
 					app.componentOrName(), namespace, ns)
