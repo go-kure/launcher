@@ -175,6 +175,14 @@ func TestFluxNamespace_ComponentInputRefusals(t *testing.T) {
 		{"image pull secret", []oam.Component{fluxNSRepo(t, reads), secret(t), fluxNSComponent(t, "web", "deployment", map[string]any{"template": webTemplate(map[string]any{
 			"containers": []any{container}, "imagePullSecrets": []any{secretRef("creds")}})})},
 			[]string{`Deployment "web"`, both}},
+		{"pull secret of a ServiceAccount", []oam.Component{
+			fluxNSComponent(t, "repo", "ocirepository", reads),
+			esTarget(t, "login", map[string]any{"name": "creds"}),
+			fluxNSComponent(t, "pull", "serviceaccount", map[string]any{"imagePullSecrets": []any{secretRef("creds")}})},
+			[]string{`component "login"`, `component "repo"`, `ServiceAccount "pull" of component "pull"`, both}},
+		{"token secret of a ServiceAccount", []oam.Component{fluxNSRepo(t, reads), secret(t),
+			fluxNSComponent(t, "pull", "serviceaccount", map[string]any{"secrets": []any{secretRef("creds")}})},
+			[]string{`ServiceAccount "pull"`, both}},
 		{"ingress TLS", []oam.Component{fluxNSRepo(t, reads), secret(t),
 			fluxNSComponent(t, "edge", "ingress", map[string]any{"tls": []any{map[string]any{"secretName": "creds"}}})},
 			[]string{`Ingress "edge"`, both}},
