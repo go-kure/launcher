@@ -518,6 +518,39 @@ func TestTraitRefusalNamesLine(t *testing.T) {
 	}
 }
 
+// writtenMark is the mark pkg/oam puts on the refusal of a written trait.
+type writtenMark struct{ error }
+
+func (writtenMark) BuiltAs() string { return "" }
+
+func (m writtenMark) Unwrap() error { return m.error }
+
+// A trait's rule may refuse with a transform error about another trait: the line
+// is that of the trait the rule lowered.
+func TestTraitRefusalOfARuleNamesItsOwnTrait(t *testing.T) {
+	const trait = "        - type: expose@v1 # here\n          properties: {}\n"
+	content, lines := marked(t, placePackage, placeEntry, placeTraits+trait+
+		"    - id: other\n      "+placeService+"      traits:\n        - {type: expose@v1, properties: {}}\n")
+	pkg, err := Load(context.Background(), fstest.MapFS{
+		"package.yaml":     {Data: []byte(content)},
+		"models/site.yaml": {Data: []byte(placeModel)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	written := []oam.Trait{{Type: "expose", Properties: map[string]any{}}}
+	from := builtFrom{t: NewBuiltinTransformer(), pkg: pkg, ids: []string{"web", "other"}, app: &oam.Application{
+		Spec: oam.ApplicationSpec{Components: []oam.Component{{Name: "web", Traits: written}, {Name: "other", Traits: written}}},
+	}}
+	refused := from.atTrait(&oam.LoweringError{
+		Origin: oam.Origin{Component: "web", TraitType: "expose"},
+		Cause:  writtenMark{&oam.TransformError{Component: "other", Trait: "expose", Cause: errors.New("no")}},
+	})
+	if want := fmt.Sprintf("package.yaml: line %d: ", lines[0]); !strings.Contains(refused.Error(), want) {
+		t.Errorf("the error does not hold %q:\n%v", want, refused)
+	}
+}
+
 // TestRefusalPrintsNoInputValue: the schema check refuses what an input gives
 // without writing it (go-kure/launcher#2131).
 func TestRefusalPrintsNoInputValue(t *testing.T) {

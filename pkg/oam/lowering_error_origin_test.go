@@ -2,6 +2,8 @@ package oam
 
 import (
 	stderrors "errors"
+	"fmt"
+	"io"
 	"strings"
 	"testing"
 )
@@ -28,12 +30,22 @@ func (r originProbeComponentRule) LowerComponent(*Component, LoweringContext) (L
 type originProbeTraitRule struct {
 	typ   string
 	empty bool
+	err   error // the refusal, errOriginProbe where nil
 }
+
+// originProbeFormatted prints more under %v than its Error method returns.
+type originProbeFormatted struct{}
+
+func (originProbeFormatted) Error() string              { return "short" }
+func (originProbeFormatted) Format(s fmt.State, _ rune) { _, _ = io.WriteString(s, "detailed") }
 
 func (r originProbeTraitRule) TraitType() string { return r.typ }
 func (r originProbeTraitRule) LowerTrait(*Trait, LoweringContext) (LoweringResult, error) {
 	if r.empty {
 		return LoweringResult{}, nil
+	}
+	if r.err != nil {
+		return LoweringResult{}, r.err
 	}
 	return LoweringResult{}, errOriginProbe
 }
@@ -99,6 +111,14 @@ func TestLoweringError_MarksAWrittenTrait(t *testing.T) {
 	const want = `lowering trait "probe-trait" on component "web" in document "myapp" (kind "Application"): origin probe refusal`
 	if err.Error() != want {
 		t.Errorf("Error() = %q, want %q", err, want)
+	}
+
+	// The mark prints the refusal as it prints itself.
+	tr = NewTransformer(nil, nil)
+	tr.RegisterTraitLowering(originProbeTraitRule{typ: "probe-trait", err: originProbeFormatted{}})
+	_, err = lowerForOrigin(t, tr, originProbeApp("Application", "webservice", "probe-trait", ""))
+	if !strings.HasSuffix(err.Error(), ": detailed") {
+		t.Errorf("Error() = %q, want the formatted text of the refusal", err)
 	}
 }
 

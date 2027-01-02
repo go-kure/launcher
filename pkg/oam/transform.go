@@ -2178,6 +2178,11 @@ type writtenTraitError struct {
 
 func (e *writtenTraitError) Error() string { return e.err.Error() }
 
+// Format prints the refusal as it prints itself: the mark changes no text.
+func (e *writtenTraitError) Format(s fmt.State, verb rune) {
+	_, _ = fmt.Fprintf(s, fmt.FormatString(s, verb), e.err)
+}
+
 func (e *writtenTraitError) Unwrap() error { return e.err }
 
 // BuiltAs returns the type the written trait was lowered to, or "".
