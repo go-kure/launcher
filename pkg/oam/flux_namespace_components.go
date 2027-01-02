@@ -26,9 +26,6 @@ type movedInput struct {
 	// Secret and of the first Flux object that reads it.
 	component, reader string
 	input             contentRef
-	// sensitive says that the moved component renders sensitive values: a value
-	// can then have chosen input and who reads it.
-	sensitive bool
 }
 
 // fluxNamespaceObject is a component, or a sibling group's member, whose one
@@ -112,17 +109,17 @@ func (t *Transformer) fluxNamespaceComponents(entries []componentEntry, names *N
 			continue
 		}
 		m := movedInput{app: o.entry.app, component: writtenComponent(o.entry.component), reader: writtenComponent(readers[at].component), input: input}
-		// A member answers for itself, not its sibling group.
-		if o.entry.sensitive != nil {
-			_, m.sensitive = o.entry.sensitive.RenderWithoutSensitiveValues()
-		}
 		why, err := unmovable(o, objects)
 		if err != nil {
 			return nil, err
 		}
-		if why != "" && m.sensitive {
-			return nil, errors.Errorf("component %q, rendered with sensitive values, is read by a Flux object and cannot be built in Flux namespace %q; name in the Flux reference an object of another name, provided apart in that namespace",
-				m.component, ns)
+		// A sensitive value can have chosen what why and the object's name
+		// say. A member answers for itself, not its sibling group.
+		if why != "" && o.entry.sensitive != nil {
+			if _, sensitive := o.entry.sensitive.RenderWithoutSensitiveValues(); sensitive {
+				return nil, errors.Errorf("component %q, rendered with sensitive values, is read by a Flux object and cannot be built in Flux namespace %q; name in the Flux reference an object of another name, provided apart in that namespace",
+					m.component, ns)
+			}
 		}
 		if why != "" {
 			return nil, errors.Errorf("component %q (%s) makes %s %q, which component %q reads in Flux namespace %q; it cannot be generated there: %s; name in the Flux reference a %s of another name, provided apart in namespace %q",
@@ -296,21 +293,11 @@ func checkMovedInputReaders(cluster *stack.Cluster, moved []movedInput, namespac
 		// refusal then names neither it nor who makes it or reads it in Flux.
 		if app.sensitive != nil {
 			if _, sensitive := app.sensitive.RenderWithoutSensitiveValues(); sensitive {
-				// Where both do, each side's value can have chosen the other,
-				// so neither is named.
-				if moved[at].sensitive {
-					return errors.Errorf("a component rendered with sensitive values reads in namespace %q a ConfigMap or Secret that another such component makes and that is built in Flux namespace %q for a Flux object; one object is in one namespace: add a second component of the same kind for the workload, under another name",
-						namespace, ns)
-				}
 				return errors.Errorf("component %q, rendered with sensitive values, reads in namespace %q a ConfigMap or Secret that is built in Flux namespace %q for a Flux object; one object is in one namespace: add a second component of the same kind for the workload, under another name",
 					app.componentOrName(), namespace, ns)
 			}
 		}
 		m := moved[at]
-		if m.sensitive {
-			return errors.Errorf("component %q, rendered with sensitive values, is built in Flux namespace %q for a Flux object, and an object of namespace %q reads the same ConfigMap or Secret; one object is in one namespace: add a second component of the same kind for the workload, under another name",
-				m.component, ns, namespace)
-		}
 		return errors.Errorf("%s %q of component %q is read by component %q in Flux namespace %q and by %s %q of component %q in namespace %q; one object is in one namespace: add a second component of the same kind for the workload, under another name",
 			m.input.kind, m.input.name, m.component, m.reader, ns, gvk.Kind, obj.GetName(), app.componentOrName(), namespace)
 	})
