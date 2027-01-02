@@ -1389,6 +1389,8 @@ Opening lines of an entry:
   the **storageclass** entry) and emits that one object, named after the component unless
   `objectName` names it; the handler adds no label, no annotation and no
   default. An `issuer` and a `certificate` are emitted in the build namespace
+  (a `certificate` whose Secret a Flux object reads, under a Flux namespace, in
+  that namespace)
   and declare their object as namespaced. A `clusterissuer` is emitted with no
   namespace and declares its object as cluster-scoped, so its name is claimed
   in no namespace. An Issuer and a ClusterIssuer share one spec type

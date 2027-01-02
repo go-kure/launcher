@@ -102,7 +102,7 @@ func (t *Transformer) fluxNamespaceComponents(entries []componentEntry, names *N
 		key := nameClaimKey{class: nameClassObject, objectIdentity: objectIdentity{
 			group: o.kind.Group, kind: o.kind.Kind, namespace: namespace, name: o.entry.component.ObjectName(),
 		}}
-		if err := names.moveClaim(key, ns); err != nil {
+		if err := names.moveClaim(key, o.entry.component.Name, ns); err != nil {
 			return nil, &TransformError{Message: "generated name", Cause: err}
 		}
 		moved = append(moved, m)
@@ -177,7 +177,11 @@ func unmovable(o fluxNamespaceObject, objects []fluxNamespaceObject) (string, er
 	}
 	var refs []map[string]any
 	if refKind == "Issuer" {
-		refs = append(refs, nested(spec, "issuerRef"))
+		// An issuer of another API group is not one this document can hold.
+		ref := nested(spec, "issuerRef")
+		if group, _ := ref["group"].(string); group == "" || group == o.kind.Group {
+			refs = append(refs, ref)
+		}
 	} else {
 		refs = append(refs, nested(spec, "secretStoreRef"))
 		for _, list := range []string{"data", "dataFrom"} {
@@ -200,12 +204,13 @@ func unmovable(o fluxNamespaceObject, objects []fluxNamespaceObject) (string, er
 	return "", nil
 }
 
-// moveClaim moves the claim a name rule made on key to namespace, and refuses a
-// name already held there.
-func (n *NameAllocator) moveClaim(key nameClaimKey, namespace string) error {
+// moveClaim moves the claim on key to namespace, and refuses a name already held
+// there. A member a lowering rule emitted under its default name has no claim
+// yet: component takes one.
+func (n *NameAllocator) moveClaim(key nameClaimKey, component, namespace string) error {
 	claim, ok := n.resolved[key]
 	if !ok {
-		return nil
+		claim = resolvedNameClaim{owner: nameOwner{component: component, role: NameRoleObject, def: key.name}, source: nameFromDefault}
 	}
 	delete(n.resolved, key)
 	key.namespace = namespace
@@ -214,8 +219,9 @@ func (n *NameAllocator) moveClaim(key nameClaimKey, namespace string) error {
 
 // checkMovedInputReaders refuses a moved ConfigMap or Secret that an object of
 // the application namespace reads too: one object is in one namespace. It reads
-// the generated objects, so it sees pods, Ingress TLS and Gateway
-// certificates; not what a chart or a Kustomization creates in the cluster.
+// the generated objects, so it sees pods, Ingress TLS, Gateway TLS and
+// BackendTLSPolicy CA references; not what a chart or a Kustomization creates in
+// the cluster.
 func checkMovedInputReaders(cluster *stack.Cluster, moved []movedInput, namespace, ns string) error {
 	if len(moved) == 0 {
 		return nil
@@ -243,16 +249,17 @@ func checkMovedInputReaders(cluster *stack.Cluster, moved []movedInput, namespac
 				if at < 0 {
 					continue
 				}
-				m := moved[at]
-				reader := fmt.Sprintf("%s %q", gvk.Kind, obj.GetName())
-				// A refusal does not repeat a name a sensitive value can be part of.
+				// A sensitive value can choose which object is read, so the
+				// refusal then names neither it nor who makes it or reads it in Flux.
 				if app.sensitive != nil {
 					if _, sensitive := app.sensitive.RenderWithoutSensitiveValues(); sensitive {
-						reader = "an object"
+						return errors.Errorf("component %q, rendered with sensitive values, reads in namespace %q a ConfigMap or Secret that is built in Flux namespace %q for a Flux object; one object is in one namespace: add a second component of the same kind for the workload, under another name",
+							app.componentOrName(), namespace, ns)
 					}
 				}
-				return errors.Errorf("%s %q of component %q is read by component %q in Flux namespace %q and by %s of component %q in namespace %q; one object is in one namespace: add a second component of the same kind for the workload, under another name",
-					m.input.kind, m.input.name, m.component, m.reader, ns, reader, app.componentOrName(), namespace)
+				m := moved[at]
+				return errors.Errorf("%s %q of component %q is read by component %q in Flux namespace %q and by %s %q of component %q in namespace %q; one object is in one namespace: add a second component of the same kind for the workload, under another name",
+					m.input.kind, m.input.name, m.component, m.reader, ns, gvk.Kind, obj.GetName(), app.componentOrName(), namespace)
 			}
 		}
 	}
@@ -271,21 +278,45 @@ func namespaceReads(gk schema.GroupKind, content map[string]any, namespace strin
 	if path, _, _ := podSpecPath(gk.Group, gk.Kind); path != nil {
 		spec := nested(content, path...)
 		each(spec, "imagePullSecrets", func(ref map[string]any) { secret(ref["name"]) })
+		// What a volume's driver logs in with, which podReads leaves out.
+		each(spec, "volumes", func(volume map[string]any) {
+			secret(nested(volume, "csi", "nodePublishSecretRef")["name"])
+			secret(nested(volume, "azureFile")["secretName"])
+			for _, source := range []string{"cephfs", "cinder", "flexVolume", "iscsi", "rbd", "scaleIO", "storageos"} {
+				secret(nested(volume, source, "secretRef")["name"])
+			}
+		})
 		return append(refs, podReads(spec)...)
 	}
+	// object reads a Gateway API reference, which names a Secret where it names
+	// no kind; one of another API group or namespace is not read.
+	object := func(ref map[string]any) {
+		group, _ := ref["group"].(string)
+		from, _ := ref["namespace"].(string)
+		kind, _ := ref["kind"].(string)
+		if kind == "" {
+			kind = "Secret"
+		}
+		if name, ok := ref["name"].(string); ok && group == "" && (from == "" || from == namespace) {
+			refs = append(refs, contentRef{kind, name})
+		}
+	}
+	spec := nested(content, "spec")
 	switch gk {
 	case schema.GroupKind{Group: "networking.k8s.io", Kind: "Ingress"}:
-		each(nested(content, "spec"), "tls", func(tls map[string]any) { secret(tls["secretName"]) })
+		each(spec, "tls", func(tls map[string]any) { secret(tls["secretName"]) })
 	case schema.GroupKind{Group: "gateway.networking.k8s.io", Kind: "Gateway"}:
-		each(nested(content, "spec"), "listeners", func(listener map[string]any) {
-			each(nested(listener, "tls"), "certificateRefs", func(ref map[string]any) {
-				kind, _ := ref["kind"].(string)
-				from, _ := ref["namespace"].(string)
-				if (kind == "" || kind == "Secret") && (from == "" || from == namespace) {
-					secret(ref["name"])
-				}
-			})
+		each(spec, "listeners", func(listener map[string]any) {
+			each(nested(listener, "tls"), "certificateRefs", object)
 		})
+		object(nested(spec, "tls", "backend", "clientCertificateRef"))
+		frontend := nested(spec, "tls", "frontend")
+		each(nested(frontend, "default", "validation"), "caCertificateRefs", object)
+		each(frontend, "perPort", func(port map[string]any) {
+			each(nested(port, "tls", "validation"), "caCertificateRefs", object)
+		})
+	case schema.GroupKind{Group: "gateway.networking.k8s.io", Kind: "BackendTLSPolicy"}:
+		each(nested(spec, "validation"), "caCertificateRefs", object)
 	}
 	return refs
 }

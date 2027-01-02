@@ -379,7 +379,9 @@ without it, and a reference through the chart's values is invisible here. Every 
 that takes the Flux namespace reports its reads, possibly none; decorators and sibling
 groups forward them.
 
-A ConfigMap or Secret that a component makes moves the same way, before any trait is applied:
+A ConfigMap or Secret that a component makes moves to the Flux namespace the same way. Which
+components move is settled before any trait is applied, and a component's own traits' objects
+stay in the application namespace unless they move by the rule above:
 [which components move, and what is refused](../oam-components/kinds-flux.md#a-components-configmap-or-secret-under-a-flux-namespace).
 
 `TransformContext.GroupsWaitForFluxObjects` is the consumer's statement that its delivery makes a

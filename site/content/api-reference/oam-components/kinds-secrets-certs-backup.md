@@ -173,6 +173,8 @@ Each is built on `policyHeldKind` (`policyFreeKind` with a policy check) and
 emits that one object, named after the component unless
 `objectName` names it; the handler adds no label, no annotation and no
 default. An `issuer` and a `certificate` are emitted in the build namespace
+(a `certificate` whose Secret a Flux object reads, under a Flux namespace,
+[in that namespace](kinds-flux.md#a-components-configmap-or-secret-under-a-flux-namespace))
 and declare their object as namespaced. A `clusterissuer` is emitted with no
 namespace and declares its object as cluster-scoped, so its name is claimed
 in no namespace.
@@ -440,7 +442,10 @@ holds one by value and the API does not require it: an external secret's
 Each emits that one object,
 named after the component unless `objectName` names it; the handler adds no
 label, no annotation and no default. A `secretstore` and an `externalsecret`
-are built in the build namespace. **A `clustersecretstore` and a
+are built in the build namespace (an `externalsecret` whose Secret a Flux
+object reads, under a Flux namespace,
+[in that namespace](kinds-flux.md#a-components-configmap-or-secret-under-a-flux-namespace)).
+**A `clustersecretstore` and a
 `clusterexternalsecret` are cluster-scoped**: the object carries no
 namespace, whatever namespace the application is built for, and its name is
 claimed cluster-wide. Nothing else is emitted: no Secret, ServiceAccount or
