@@ -118,11 +118,11 @@ Where something changed, at the end it lists the changes and the skipped entries
 whether to write. There a number takes a change back, or takes up a skipped entry, and asks it again;
 a change that another one stands on stays until that one is taken back.
 
-Only the lines that are asked about are written or added: comments, order, blank lines and line ends
-stay. A link is followed and the file keeps its owner, group and file mode, or is not written. A
-file that changed while you answered, or a link that points elsewhere by then, is not written over,
-and neither is a file you may not write. A file with a line that ends in anything but LF or CRLF is
-refused before anything is asked.
+Only the lines that are asked about are written or added, and a `spec:` line above them where the
+file has no `spec` key: comments, order, blank lines and line ends stay. A link is followed and the
+file keeps its owner, group and file mode, or is not written. A file that changed while you answered,
+or a link that points elsewhere by then, is not written over, and neither is a file you may not
+write. A file with a line that ends in anything but LF or CRLF is refused before anything is asked.
 
 | Exit status | Meaning |
 |---|---|
