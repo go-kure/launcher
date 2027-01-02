@@ -183,9 +183,15 @@ func checkServerAliases(class oam.ClusterClass, value, component string) error {
 					// neither, adding the refused one alone is no repair.
 					apex, _ := class.AcceptsHost(hosts[0])
 					wildcard, _ := class.AcceptsHost(hosts[1])
-					if _, help := errors.HelpOf(err); help != nil && !apex && !wildcard {
-						help.Repair = fmt.Sprintf("use a host below, or add %q and %q to the hostnames of the %s %q in the cluster profile.",
-							hosts[0], hosts[1], classKindName(class), class.Name)
+					if _, help := errors.HelpOf(err); help != nil {
+						switch {
+						case hostname.Check(hosts[1], true, false) != nil:
+							// No class can list the wildcard of such a name.
+							help.Repair = "replace or remove that name in the annotation."
+						case !apex && !wildcard:
+							help.Repair = fmt.Sprintf("use a host below, or add %q and %q to the hostnames of the %s %q in the cluster profile.",
+								hosts[0], hosts[1], classKindName(class), class.Name)
+						}
 					}
 				}
 			}

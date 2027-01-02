@@ -1,6 +1,7 @@
 package traits_test
 
 import (
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -150,7 +151,7 @@ func TestExposeRule_OwnCertificateRefused(t *testing.T) {
 	gateway := []oam.ClusterClass{{Name: "gw", Namespace: "infra", Type: "gateway.networking.k8s.io/v1/Gateway", Default: true, Serves: []string{"public"}, TLS: "gateway"}}
 	const (
 		writes = "cert-manager can write its certificate into your Secret"
-		other  = "it is for a certificate that cert-manager makes, and the Secret is your own"
+		other  = "no cert-manager annotation is taken beside a Secret of your own"
 	)
 	type refusal struct {
 		name    string
@@ -167,18 +168,26 @@ func TestExposeRule_OwnCertificateRefused(t *testing.T) {
 		{"no host", map[string]any{"hostnames": nil, "rules": []any{map[string]any{"paths": []any{map[string]any{}}}}}, exposeClasses(), []string{"certificateSecret needs a host, and `rules` names none"}},
 		{"secretName unsigned", map[string]any{"certificateSecret": nil, "secretName": "other"}, exposeClasses()[:1], []string{"secretName requires platform-managed TLS", "write certificateSecret"}},
 	}
-	// cert-manager asks for a certificate on an issuer annotation, and on
-	// tls-acme only where its value is true.
-	for _, a := range []struct{ key, value, why string }{
+	// cert-manager asks for a certificate on an issuer annotation that names
+	// one, and on tls-acme only where its value, as rendered, is true.
+	for _, a := range []struct {
+		key   string
+		value any
+		why   string
+	}{
 		{kClusterIssuer, "x", writes},
 		{"cert-manager.io/issuer", "x", writes},
+		{kClusterIssuer, "", other},
 		{"kubernetes.io/tls-acme", "true", writes},
+		{"kubernetes.io/tls-acme", true, writes},
+		{"kubernetes.io/tls-acme", 1, writes},
 		{"kubernetes.io/tls-acme", "false", other},
 		{"cert-manager.io/common-name", "x", other},
+		{"cert-manager.io/inject-apiserver-ca", "true", other},
 		{"acme.cert-manager.io/http01-edit-in-place", "x", other},
 	} {
 		cases = append(cases, refusal{
-			a.key + " " + a.value,
+			fmt.Sprintf("%s %#v", a.key, a.value),
 			map[string]any{"annotations": map[string]any{a.key: a.value}},
 			exposeClasses(),
 			[]string{"annotation " + a.key + " cannot stand beside certificateSecret: " + a.why + "; remove " + a.key},
