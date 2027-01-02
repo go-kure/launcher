@@ -1602,10 +1602,13 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			result, err := rule.LowerTrait(&resolvedTrait, lctx)
 			if err != nil {
 				// Marked where the author wrote the trait, as traitError marks it.
-				// LoweringError prints its cause with %v and the mark prints Error(),
-				// so an error that prints more under %v is left unmarked.
-				if trait.written != nil && fmt.Sprintf("%v", err) == err.Error() {
-					err = &writtenTraitError{err: err}
+				// LoweringError prints its cause with %v, so the mark is kept only
+				// where it prints as the cause does. fmt catches the panic of a
+				// nil pointer's Error method.
+				if trait.written != nil {
+					if marked := error(&writtenTraitError{err: err}); fmt.Sprint(marked) == fmt.Sprint(err) {
+						err = marked
+					}
 				}
 				return false, steps, atOrigin(err, traitOrigin)
 			}
