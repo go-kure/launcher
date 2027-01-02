@@ -2,9 +2,15 @@ package model
 
 import (
 	"fmt"
+	"maps"
+	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"cel.dev/cel-go/cel"
+	"cel.dev/cel-go/ext"
 
 	"cel.dev/cel-go/common/types"
 	kcel "github.com/google/cel-go/cel"
@@ -208,6 +214,151 @@ func TestFormatOfAddressAndQuantityGivesOneError(t *testing.T) {
 		}
 		if err.Error() != first {
 			t.Fatalf("two runs gave %q and %q", first, err)
+		}
+	}
+}
+
+// A forEach variable is declared for the whole environment, unlike a bind or a comprehension
+// variable, so `net.IP` could name the library's type in the place of a field.
+func TestForEachVariableNamedNet(t *testing.T) {
+	for _, field := range []string{"IP", "CIDR"} {
+		m := evalBase(t)
+		m.Spec.Components[0].ForEach = &ForEach{As: "net", In: "${[{'" + field + "': 7}]}"}
+		m.Spec.Components[0].Properties = map[string]any{"p": "${net." + field + "}"}
+		sc := stdScope()
+		sc.Loop = map[string]any{field: int64(7)}
+		if got, _ := mustEval(t, mustCompile(t, m), propSite, sc); got != int64(7) {
+			t.Errorf("net.%s of a forEach variable gave %#v, want 7", field, got)
+		}
+	}
+}
+
+// Where the type of the argument is not known, cel-go names no overload of the two and prices
+// the call as one step, so reading a long text would cost nothing.
+func TestContainsChargesATextOfUnknownType(t *testing.T) {
+	text := "'" + strings.Repeat("a", 4000) + "'"
+	for _, call := range []string{
+		"cidr('10.0.0.0/8').containsIP(%s) || true",
+		"cidr('10.0.0.0/8').containsCIDR(%s) || true",
+	} {
+		_, typed, err := evalValueCost(t, fmt.Sprintf(call, text))
+		if err != nil {
+			t.Fatalf("test bug: %v", err)
+		}
+		_, untyped, err := evalValueCost(t, fmt.Sprintf(call, "["+text+", 1][0]"))
+		if err != nil {
+			t.Fatalf("test bug: %v", err)
+		}
+		if typed < 400 || untyped < typed {
+			t.Errorf("%s: cost %d for a string and %d for a value of no known type", call, typed, untyped)
+		}
+	}
+}
+
+// A caller of Eval gives Go values. The library's type adapter would take a netip value
+// without the checks of the parser, such as the one that refuses a zone.
+func TestEvalRefusesANetipValue(t *testing.T) {
+	// a value of no known type, so that the run picks the conversion by what it is given
+	c := mustCompile(t, oneValue(t, "${string([inputs.image, 1][0])}"))
+	for _, v := range []any{netip.MustParseAddr("fe80::1%eth0"), netip.MustParsePrefix("10.0.0.0/8")} {
+		sc := stdScope()
+		sc.Inputs["image"] = v
+		if got, _, err := c.Eval("spec.locals[0].expr", sc); err == nil {
+			t.Errorf("a %T gave %#v, want a refusal", v, got)
+		}
+	}
+}
+
+// addedByNetwork gives the names of the functions that the library declares or extends, and of
+// the opaque types its overloads take or give.
+func addedByNetwork(t *testing.T) (functions, typeNames map[string]bool) {
+	t.Helper()
+	base, err := cel.NewEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	with, err := cel.NewEnv(ext.Network(ext.NetworkVersion(networkVersion)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	functions, typeNames = map[string]bool{}, map[string]bool{}
+	var note func(*types.Type)
+	note = func(typ *types.Type) {
+		if typ.Kind() == types.OpaqueKind {
+			typeNames[typ.TypeName()] = true
+		}
+		for _, p := range typ.Parameters() {
+			note(p)
+		}
+	}
+	for name, fn := range with.Functions() {
+		known := map[string]bool{}
+		if old, ok := base.Functions()[name]; ok {
+			for _, o := range old.OverloadDecls() {
+				known[o.ID()] = true
+			}
+		}
+		for _, o := range fn.OverloadDecls() {
+			if known[o.ID()] {
+				continue
+			}
+			functions[name] = true
+			note(o.ResultType())
+			for _, a := range o.ArgTypes() {
+				note(a)
+			}
+		}
+	}
+	return functions, typeNames
+}
+
+// None of the names that the library adds is an identifier, so a variable of that name keeps
+// its meaning. A version of cel-go that adds a type fails here.
+func TestNetworkLibraryAddsNoIdentifier(t *testing.T) {
+	functions, typeNames := addedByNetwork(t)
+	if !functions["containsIP"] || !typeNames[ext.IPType.TypeName()] || !typeNames[ext.CIDRType.TypeName()] {
+		t.Fatalf("test bug: functions %v, types %v", functions, typeNames)
+	}
+	env, err := newEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stock, err := cel.NewEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := slices.Concat(slices.Collect(maps.Keys(functions)), slices.Collect(maps.Keys(typeNames)))
+	for _, name := range names {
+		// "string" is a type of the standard library
+		if _, iss := stock.Compile(name); iss.Err() == nil {
+			continue
+		}
+		if _, iss := env.Compile(name); iss.Err() == nil {
+			t.Errorf("%s reads as an identifier", name)
+		}
+	}
+}
+
+// A forEach variable and a local extend the environment. The extended one hides the same two
+// names, and still knows the other type names and the quantity functions.
+func TestExtendedEnvironmentHidesTheAddressTypeNames(t *testing.T) {
+	env, err := newEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	extended, err := env.Extend(cel.Variable("net", cel.MapType(cel.StringType, cel.IntType)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expr := range []string{
+		"net.IP + net.CIDR > 0",
+		"type(1) == int",
+		"type(duration('1s')) == google.protobuf.Duration",
+		"type(ip('::1')) == type(ip('::2'))",
+		"quantity('1Gi').isGreaterThan(quantity('1Mi'))",
+	} {
+		if _, iss := extended.Compile(expr); iss.Err() != nil {
+			t.Errorf("%s: %v", expr, iss.Err())
 		}
 	}
 }

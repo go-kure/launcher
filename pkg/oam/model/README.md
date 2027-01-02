@@ -420,11 +420,15 @@ zero is `0`, also where the Kubernetes library gives `NaN` (`quantity('0e999')`)
 **Addresses.** The functions are those of cel-go's network library, which has the names and the
 meaning of the Kubernetes CEL library, and adds `isMask`. A test compares the two. An IPv4-mapped
 IPv6 address, an address with a zone and an IPv4 number with a leading zero are refused. A CIDR may
-have bits set beyond its prefix: `masked` clears them. A text written in the call that is no address
-is refused when the model compiles, in cel-go's words, which quote it: it is the author's own text.
-A computed one fails when the expression runs, and the failure quotes no value. As a quantity, an
-address and a CIDR live inside one expression, so end them with `string(value)`, and `format` prints
-neither.
+have bits set beyond its prefix: `masked` clears them. A text written in `ip(...)` or `cidr(...)`
+that does not parse is refused when the model compiles, in cel-go's words, which quote it: it is the
+author's own text. Any other text that does not parse, computed or given to another function, fails
+when the expression runs, and the failure quotes no value; `isIP` and `isCIDR` give `false`.
+`containsIP` and `containsCIDR` are priced as the call with a text, also where the type of the
+argument is not known. As a quantity, an address and a CIDR live inside one expression, so end them
+with `string(value)`, and `format` prints neither. The library's type names `net.IP` and `net.CIDR`
+are not identifiers here, so that a `forEach` variable named `net` reads its fields `IP` and
+`CIDR`. A `netip` value that a Go caller gives to `Eval` is refused: an address arrives as text.
 
 **Parsed values.**
 

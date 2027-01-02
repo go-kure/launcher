@@ -217,13 +217,17 @@ The address functions of the Kubernetes CEL library, from cel-go's network libra
 
 - A document holds no address and no CIDR, so a hole and a local end with `string(value)`.
   `format` prints neither.
+- An address and a CIDR have no type name to compare with: `net.IP` and `net.CIDR` name no type
+  here.
 - An IPv4-mapped IPv6 address such as `::ffff:1.2.3.4`, an address with a zone and an IPv4 number
   with a leading zero are refused. An IPv6 address with a dotted ending, such as
   `64:ff9b::192.0.2.1`, is read.
 - A CIDR may have bits set beyond its prefix, as `192.168.1.5/24` has. `isMask` says that it has
   none, and `masked` clears them.
-- A text written in the call that is no address is refused when the document loads, and the refusal
-  quotes it. A computed text fails when the expression runs, and the failure quotes no value.
+- A text written in `ip(...)` or `cidr(...)` that does not parse is refused when the document loads,
+  and the refusal quotes it. Every other text that does not parse, computed or given to another
+  function, fails when the expression runs, and the failure quotes no value. `isIP` and `isCIDR`
+  give `false` for it.
 
 ### Times and durations
 
