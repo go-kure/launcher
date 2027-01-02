@@ -548,7 +548,11 @@ restricts host names where it states `hostnames` and `"*"` is not one of them.
   that host names are not checked. Where neither of the two below applies and the profile gives no
   ClusterIssuer class for the route (it lists
   none, also for `public`, or has no default to take) the Ingress serves plain HTTP, and the
-  build report says so. Users do **not**
+  build report says so. The signed entry lists the rule hosts alone: where a certificate for them
+  does not cover a name of an authored `nginx.ingress.kubernetes.io/server-alias` annotation (by the
+  rules of a certificate the controller holds, below), the route asks no certificate for that name
+  and the build report says so, also where the route shares a wider certificate that holds it. Write
+  such a name in `hostnames`, or in a rule's `host`, instead. Users do **not**
   author the TLS block on the expose trait (use the low-level `ingress` trait for full TLS
   control), but may write `secretName` to override the Secret's name; a `secretName` on a
   Gateway or without a signing class is a `ValidationError`. This lets a component carry several

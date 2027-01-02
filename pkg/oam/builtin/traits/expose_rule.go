@@ -459,6 +459,11 @@ func exposeIngress(props map[string]any, path, target, own string, trait *oam.Tr
 		}
 		if len(routed) > 0 {
 			managed = ingressTLSEntry(routed, secretName)
+			// The entry lists the rule hosts, and an alias is a name beside them.
+			if !certificateCoversAliases(routed, authored[serverAliasAnnotation]) {
+				lctx.Warnf("a certificate for this route's host names does not cover a name of annotation %s, "+
+					"and the route asks none for it: write the name in `hostnames` (or a rule's `host`) instead", serverAliasAnnotation)
+			}
 		}
 	case secretName != "":
 		emitted, err := refuse("secretName", "secretName requires platform-managed TLS: no ClusterIssuer class signs for this route; "+
@@ -1121,11 +1126,10 @@ func certificateCoversAliases(names []string, value any) bool {
 	return true
 }
 
-// managedIngressTLS builds the value of the ingress trait's managedTLS property:
-// the single managed TLS entry, all hosts under one Secret, for cert-manager's
-// ingress-shim. secretName is the trait's authored override, left out when the
-// author wrote none: the ingress trait's handler resolves the name
-// (managedTLSSecretName).
+// ingressTLSEntry builds one TLS entry of an Ingress: hosts under the Secret
+// secretName, which is left out where it is "". The entry is either the value of
+// the ingress trait's managedTLS property, whose handler then resolves the name
+// (managedTLSSecretName), or an entry of the trait's own tls.
 func ingressTLSEntry(hosts []string, secretName string) map[string]any {
 	anyHosts := make([]any, len(hosts))
 	for i, h := range hosts {
