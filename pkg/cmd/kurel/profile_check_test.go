@@ -300,7 +300,7 @@ func TestProfileCheck(t *testing.T) {
 		{
 			name: "no issuer", text: []string{caLine, ""},
 			want: noOpenPoints + notInFile +
-				"  no ClusterIssuer: no Ingress gets a certificate by itself, and a certificate that names no issuer of its own does not build.\n",
+				"  no ClusterIssuer: the build itself asks for no certificate for an Ingress, and a certificate that names no issuer of its own does not build.\n",
 		},
 		{
 			name: "no public issuer", text: []string{"default: true, serves: [public, internal]}", "default: true, serves: [internal]}"},

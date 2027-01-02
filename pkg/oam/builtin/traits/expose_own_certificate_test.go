@@ -148,8 +148,10 @@ func TestExposeRule_OwnCertificateHosts(t *testing.T) {
 
 func TestExposeRule_OwnCertificateRefused(t *testing.T) {
 	gateway := []oam.ClusterClass{{Name: "gw", Namespace: "infra", Type: "gateway.networking.k8s.io/v1/Gateway", Default: true, Serves: []string{"public"}, TLS: "gateway"}}
-	annotated := func(key string) map[string]any { return map[string]any{"annotations": map[string]any{key: "x"}} }
-	const written = "cert-manager would write its certificate into your Secret"
+	const (
+		writes = "cert-manager can write its certificate into your Secret"
+		other  = "it is for a certificate that cert-manager makes, and the Secret is your own"
+	)
 	type refusal struct {
 		name    string
 		extra   map[string]any
@@ -162,12 +164,32 @@ func TestExposeRule_OwnCertificateRefused(t *testing.T) {
 		{"no object name", map[string]any{"certificateSecret": "My_Cert"}, exposeClasses(), []string{"certificateSecret", "My_Cert"}},
 		{"beside secretName", map[string]any{"secretName": "other"}, exposeClasses(), []string{"certificateSecret and secretName are not written together"}},
 		{"gateway", nil, gateway, []string{`certificateSecret is not used on the Gateway "gw": the Gateway holds its certificates; leave it out`}},
-		{"no host", map[string]any{"hostnames": nil, "rules": []any{map[string]any{"paths": []any{map[string]any{}}}}}, exposeClasses(), []string{"certificateSecret needs a host"}},
+		{"no host", map[string]any{"hostnames": nil, "rules": []any{map[string]any{"paths": []any{map[string]any{}}}}}, exposeClasses(), []string{"certificateSecret needs a host, and `rules` names none"}},
 		{"secretName unsigned", map[string]any{"certificateSecret": nil, "secretName": "other"}, exposeClasses()[:1], []string{"secretName requires platform-managed TLS", "write certificateSecret"}},
 	}
-	for _, key := range []string{kClusterIssuer, "cert-manager.io/issuer", "kubernetes.io/tls-acme", "cert-manager.io/common-name", "acme.cert-manager.io/http01-edit-in-place"} {
-		cases = append(cases, refusal{key, annotated(key), exposeClasses(), []string{"annotation " + key + " cannot stand beside certificateSecret", written}})
+	// cert-manager asks for a certificate on an issuer annotation, and on
+	// tls-acme only where its value is true.
+	for _, a := range []struct{ key, value, why string }{
+		{kClusterIssuer, "x", writes},
+		{"cert-manager.io/issuer", "x", writes},
+		{"kubernetes.io/tls-acme", "true", writes},
+		{"kubernetes.io/tls-acme", "false", other},
+		{"cert-manager.io/common-name", "x", other},
+		{"acme.cert-manager.io/http01-edit-in-place", "x", other},
+	} {
+		cases = append(cases, refusal{
+			a.key + " " + a.value,
+			map[string]any{"annotations": map[string]any{a.key: a.value}},
+			exposeClasses(),
+			[]string{"annotation " + a.key + " cannot stand beside certificateSecret: " + a.why + "; remove " + a.key},
+		})
 	}
+	t.Run("a null annotation", func(t *testing.T) {
+		null := map[string]any{"annotations": map[string]any{"kubernetes.io/tls-acme": nil}}
+		if _, _, err := ownCertificateIngress(t, ownCertificate(null), exposeClasses()); err != nil {
+			t.Errorf("refused: %v, want it built", err)
+		}
+	})
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			_, _, err := ownCertificateIngress(t, ownCertificate(tc.extra), tc.classes)

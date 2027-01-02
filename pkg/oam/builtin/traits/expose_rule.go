@@ -426,12 +426,17 @@ func exposeIngress(props map[string]any, path, target, own string, trait *oam.Tr
 	switch {
 	case own != "":
 		if len(routed) == 0 {
-			return refuse("certificateSecret", "certificateSecret needs a host: name one in `hostnames`, or, where `rules` is written, in a rule's `host`")
+			// Without `rules` the hostnames are the routed hosts, and an expose
+			// with neither is refused before this.
+			return refuse("certificateSecret", "certificateSecret needs a host, and `rules` names none: name one in a rule's `host`, or leave `rules` out and use `hostnames`")
 		}
 		for _, k := range slices.Sorted(maps.Keys(authored)) {
 			if isCertManagerAnnotation(k) && !oam.IsNullValue(authored[k]) {
-				return refuse("annotations."+k, fmt.Sprintf("annotation %s cannot stand beside certificateSecret: "+
-					"cert-manager would write its certificate into your Secret; remove %s", k, k))
+				why := "it is for a certificate that cert-manager makes, and the Secret is your own"
+				if startsCertificate(k, authored[k]) {
+					why = "cert-manager can write its certificate into your Secret"
+				}
+				return refuse("annotations."+k, fmt.Sprintf("annotation %s cannot stand beside certificateSecret: %s; remove %s", k, why, k))
 			}
 		}
 		// The Secret exists already, so its name is used as written: an entry of
@@ -695,10 +700,25 @@ func usableHosts(hostnames, zones []string) []string {
 	return usable
 }
 
-// noUsableHost is the repair where no host passes both lists.
+// noUsableHost is the repair where no host passes both lists. Both state
+// something then: a list that states nothing takes every name (usableHosts).
 func noUsableHost(class, issuer oam.ClusterClass) string {
-	return fmt.Sprintf("no host passes both the hostnames of the %s %q and the zones of the ClusterIssuer %q: change one of them in the cluster profile.",
-		classKindName(class), class.Name, issuer.Name)
+	return fmt.Sprintf("no host passes both the hostnames of the %s %q (%s) and the zones of the ClusterIssuer %q (%s): change one of them in the cluster profile.",
+		classKindName(class), class.Name, strings.Join(class.Hostnames, ", "), issuer.Name, strings.Join(issuer.Zones, ", "))
+}
+
+// startsCertificate reports whether cert-manager asks for a certificate for an
+// Ingress on this annotation: an issuer it names, or tls-acme with a true value.
+func startsCertificate(key string, value any) bool {
+	switch key {
+	case "cert-manager.io/issuer", "cert-manager.io/cluster-issuer":
+		return true
+	case "kubernetes.io/tls-acme":
+		text, _ := value.(string)
+		on, err := strconv.ParseBool(text)
+		return err == nil && on
+	}
+	return false
 }
 
 // checkClassHosts holds hosts to the hostnames of class; a class that states

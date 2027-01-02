@@ -873,7 +873,8 @@ both, as `trait "expose" (built as "ingress")`: a property in it can be one of e
 `kurel profile check` prints (go-kure/launcher#2299): what the file leaves incomplete, and what it
 does not offer at all (`ProfileOpenPoint.NotOffered`), each with the line, what a build does without
 it, and the places that can take it (`Fixes`, with the line of a `#` suggestion where the file has
-one). It refuses what `ParseClusterProfile` refuses and nothing else.
+one). It refuses what `ParseClusterProfile` refuses and nothing else. Without a ClusterIssuer a build
+asks for no certificate for an Ingress; an annotation of the package may still name an issuer.
 `ProfileFieldLine(data, "spec.classes[1].serves")` is the line a refusal's field is written on.
 A fix whose `#` line stands below `##` lines that say `(example)` has `Example` set (words of
 `serves` apart), and so does a fact below a `#facts:` line with such lines above it: its value is
