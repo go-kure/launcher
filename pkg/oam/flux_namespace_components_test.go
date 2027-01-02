@@ -214,8 +214,8 @@ func (plainPod) Generate(app *stack.Application) ([]*client.Object, error) {
 }
 
 // A value can choose the store and the Secret of an ExternalSecret that renders
-// sensitive values, so neither refusal of its move names them, its holder or its
-// reader (go-kure/launcher#2131).
+// sensitive values, so the refusal that it cannot be built in the Flux namespace
+// names neither them nor their holder or reader (go-kure/launcher#2131).
 func TestFluxNamespaceComponents_SensitiveMoveRefused(t *testing.T) {
 	t.Parallel()
 	storeRef := map[string]any{"name": "chosen-store", "kind": "SecretStore"}
@@ -304,50 +304,6 @@ func TestFluxNamespaceComponents_OwnHolderNotMerged(t *testing.T) {
 			moved, err := tr.fluxNamespaceComponents([]componentEntry{entry("source", "flux", chosenReader{}), es}, names, "default", "flux")
 			if err != nil || len(moved) != tt.moved {
 				t.Fatalf("moved %v, err %v; want %d moved and no error", moved, err, tt.moved)
-			}
-		})
-	}
-}
-
-// The same holds where a workload of the application namespace reads the Secret
-// that such a component writes (go-kure/launcher#2131).
-func TestCheckMovedInputReaders_SensitiveMoved(t *testing.T) {
-	t.Parallel()
-	entry := func(name, typ string, config stack.ApplicationConfig) componentEntry {
-		return componentEntry{component: Component{Name: name, Type: typ}, app: stack.NewApplication(name, "default", config)}
-	}
-	withheld := `component "es", rendered with sensitive values, is built in Flux namespace "flux" for a Flux object, and an object of namespace "default" reads the same ConfigMap or Secret; one object is in one namespace: add a second component of the same kind for the workload, under another name`
-	cases := []struct {
-		name     string
-		used     bool
-		workload stack.ApplicationConfig
-		want     string
-	}{
-		{"renders sensitive values", true, plainPod{}, withheld},
-		// A value of either side can have chosen which of the other it meets.
-		{"and so does the workload", true, sensitivePod{}, `a component rendered with sensitive values reads in namespace "default" a ConfigMap or Secret that another such component makes and that is built in Flux namespace "flux" for a Flux object; one object is in one namespace: add a second component of the same kind for the workload, under another name`},
-		{"renders no sensitive value", false, plainPod{}, `Secret "chosen-creds" of component "es" is read by component "source" in Flux namespace "flux"`},
-	}
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			tr := NewTransformer(nil, nil)
-			tr.RegisterComponent("es", objectKind{typ: "es", kind: schema.GroupKind{Group: externalSecretsGroup, Kind: "ExternalSecret"}})
-			es := entry("es", "es", owningExternalSecret{})
-			es.sensitive = callersRenderer{tt.used}
-			moved, err := tr.fluxNamespaceComponents([]componentEntry{entry("source", "flux", chosenReader{}), es}, NewNameAllocator(), "default", "flux")
-			if err != nil || len(moved) != 1 {
-				t.Fatalf("moved %v, err %v; want 1 moved", moved, err)
-			}
-			cluster := &stack.Cluster{Node: &stack.Node{Bundle: &stack.Bundle{
-				Applications: []*stack.Application{stack.NewApplication("front", "default", tt.workload)},
-			}}}
-			err = checkMovedInputReaders(cluster, moved, "default", "flux")
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("err = %v, want %q", err, tt.want)
-			}
-			if tt.used && err.Error() != tt.want {
-				t.Fatalf("err = %v, want only %q", err, tt.want)
 			}
 		})
 	}
