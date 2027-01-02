@@ -581,7 +581,9 @@ func (o *openFinder) issuersNotOffered() {
 	case !o.spec.HasClass(clusterIssuerKind, ""):
 		effect := "a certificate that names no issuer of its own does not build."
 		if o.spec.HasClass(ingressClassKind, "") {
-			effect = "no Ingress gets a certificate by itself, and " + effect
+			// An annotation of the author's may still name an issuer of the
+			// cluster.
+			effect = "the build itself asks for no certificate for an Ingress, and " + effect
 		}
 		o.notOffered("certificate", "no ClusterIssuer", effect, nil)
 	case !o.served(kinds, "public"):

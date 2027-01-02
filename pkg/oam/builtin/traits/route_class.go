@@ -179,6 +179,14 @@ func checkServerAliases(class oam.ClusterClass, value, component string) error {
 				refusal.Message += "; written in annotation " + serverAliasAnnotation
 				if hosts[0] != name {
 					refusal.Message += fmt.Sprintf(" as %q", name)
+					// One entry stands for both names: where the class takes
+					// neither, adding the refused one alone is no repair.
+					apex, _ := class.AcceptsHost(hosts[0])
+					wildcard, _ := class.AcceptsHost(hosts[1])
+					if _, help := errors.HelpOf(err); help != nil && !apex && !wildcard {
+						help.Repair = fmt.Sprintf("use a host below, or add %q and %q to the hostnames of the %s %q in the cluster profile.",
+							hosts[0], hosts[1], classKindName(class), class.Name)
+					}
 				}
 			}
 			return err
