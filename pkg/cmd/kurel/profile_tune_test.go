@@ -882,6 +882,34 @@ func TestProfileTuneWithoutSpec(t *testing.T) {
 	}
 }
 
+// A "spec" goes to the indentation of the first key, and not into a file that
+// merges keys into its root or has a document marker below that key.
+func TestProfileTuneWhereSpecGoes(t *testing.T) {
+	const added = "spec:\n  apis: [networking.k8s.io/v1/NetworkPolicy]\n"
+	indented := "  " + strings.ReplaceAll(strings.TrimSuffix(specless, "\n"), "\n", "\n  ") + "\n"
+
+	got, _, after, err := tune(t, "--- !!map\n"+specless, "1", "y", "y")
+	if want := "--- !!map\n" + specless + added; err != nil || after != want {
+		t.Errorf("error %v, the file is %q, want %q:\n%s", err, after, want, got)
+	}
+
+	for name, text := range map[string]string{
+		"a merged spec":        specless + "<<: {spec: {}}\n",
+		"an end marker":        indented + "...\n",
+		"a second empty start": specless + "---\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, status, after, err := tune(t, text, "1", "y", "s")
+			if err != nil || status != 2 || after != text {
+				t.Errorf("status %d, error %v, the file is %q:\n%s", status, err, after, got)
+			}
+			if want := "Add it yourself:"; !strings.Contains(got, want) {
+				t.Errorf("missing %q in:\n%s", want, got)
+			}
+		})
+	}
+}
+
 // A second change below the "spec:" that the first one added stands on it.
 func TestProfileTuneAddedSpecHoldsMore(t *testing.T) {
 	const metrics = "metrics: {trafficFrom: [{namespace: monitoring}]}\n"
@@ -902,12 +930,15 @@ func TestProfileTuneAddedSpecHoldsMore(t *testing.T) {
 func TestProfileTuneWrongBoolean(t *testing.T) {
 	text := without(t, vaultLine,
 		"    - name: vault\n      type: external-secrets.io/v1/ClusterSecretStore\n      #default: yes\n")
-	got, status, after, err := tune(t, text, "e", "maybe", "s")
-	if err != nil || status != 2 || after != text {
-		t.Errorf("status %d, error %v, file changed: %t\n%s", status, err, after != text, got)
-	}
-	if want := "refused: default takes true or false\n"; !strings.Contains(got, want) {
-		t.Errorf("missing %q in:\n%s", want, got)
+	// "null" parses and is no boolean either.
+	for _, value := range []string{"maybe", "null"} {
+		got, status, after, err := tune(t, text, "e", value, "s")
+		if err != nil || status != 2 || after != text {
+			t.Errorf("%s: status %d, error %v, file changed: %t\n%s", value, status, err, after != text, got)
+		}
+		if want := "refused: default takes true or false\n"; !strings.Contains(got, want) {
+			t.Errorf("%s: missing %q in:\n%s", value, want, got)
+		}
 	}
 }
 

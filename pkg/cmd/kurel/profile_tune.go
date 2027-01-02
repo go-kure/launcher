@@ -448,7 +448,9 @@ func wrongForm(offered, written []oam.ProfileFix, err error) string {
 		}
 		typed = append(typed, i)
 		got, want := valueNode(written[i]), valueNode(offered[i])
-		if got == nil || want != nil && (got.Kind != want.Kind || want.ShortTag() == "!!bool" && got.ShortTag() != "!!bool") {
+		name, _ := offered[i].Key()
+		if got == nil || want != nil && (got.Kind != want.Kind || want.ShortTag() == "!!bool" && got.ShortTag() != "!!bool" ||
+			name == "default" && got.ShortTag() == "!!null") {
 			misformed = append(misformed, i)
 		}
 	}

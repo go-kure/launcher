@@ -884,7 +884,8 @@ A fix that asks for nothing of the cluster's, such as `default: true`, has `Exac
 `WriteProfileFixes(data, fixes)` returns the file with each fix written, the lines it wrote
 (`ProfileEdit`), and every other byte as it was, for `kurel profile tune` (go-kure/launcher#2300). A
 fix with a line has its `#` removed and its `YAML` written there; one without a line replaces the
-value of its key or adds a line, below a `spec:` line it adds where the file has no `spec` key.
+value of its key or adds a line, below a `spec:` line it adds where the file has no `spec` key and
+can take one: a root written as a block, with no `<<` key and no document marker below it.
 `ProfileFix.With(value)` is the fix writing another value, `Key` the name it is written under and
 `TakesValue` false for a line that only opens a block. It refuses where the file would then say more
 than the fixes write, and gives `ErrProfileByHand` where the place cannot be written safely. It does
