@@ -129,6 +129,20 @@ spec:
           properties: {name: logs, type: emptyDir, mountPath: /logs}
 ```
 
+With `type: pvc` and `claimName`, the trait mounts an existing claim. It creates none:
+
+```yaml {check="snippet"}
+traits:
+  - type: volume
+    properties: {name: media, type: pvc, claimName: shop-media, accessModes: [ReadWriteMany], mountPath: /media}
+```
+
+`accessModes` states the modes of that claim, `ReadWriteOnce` when left out. A claim without
+`ReadWriteMany` holds every Deployment it is mounted into to one pod, as with the component's own
+claim on a `webservice` or `worker`: more than one replica, a written rolling update and a `scaler`
+with `maxReplicas` above 1 are refused, and an unwritten strategy is set to `Recreate`. Write
+`ReadWriteMany` when the existing claim has it. Other workload kinds are not checked.
+
 Refused:
 
 - **A volume name the pod already has**, as a volume, a raw block device in any container, a mount
@@ -136,8 +150,12 @@ Refused:
   mount path** a named container already uses. A mount of that name in a later container or an init
   container is not seen: the name stays accepted there, because a sidecar may mount a volume that a
   trait adds.
-- **`type: pvc`.** It is a claim that the trait would have to create or reference. Set it on the
-  component, with `claimName` naming an existing claim.
+- **A `pvc` volume without `claimName`.** This trait creates no claim. The `pvc` trait with
+  `mountPath` creates one and mounts it.
+- **A raw block device** (`devicePath`, `volumeMode: Block`), and a claim that the build knows as
+  one. Attach it on the component.
+- **`size`, `storageClass` and `claimObjectName` on a `pvc` volume.** They describe a claim to
+  create.
 - **`type: image`.** The policy holds an image volume's reference to its image reference level,
   which a trait does not see. Set it on the component.
 - **A `Bidirectional` mount in a container that is not privileged.**
@@ -176,7 +194,7 @@ Refused:
 - **A container name or a port name the pod already uses**, and **a volume used in the wrong mode**
   (a Block volume mounted, or a device that names a volume that is not Block). These are the
   component's own checks, run again against the pod of each named workload. The mode of a claim
-  that the component only references, or of a `pvc` trait's claim, is read off the pod: a volume a
+  that the component only references, or of a `pvc` or `volume` trait's claim, is read off the pod: a volume a
   container already attaches as a device counts as Block, so a mount of it is refused, and one a
   container already mounts counts as a filesystem, so a device that names it is refused. Where the
   pod does neither, the mode is not known to the build, and a mount or a device that names such a
@@ -265,7 +283,8 @@ builds one workload. Nothing of this ships in the binary.
 
 ## Not covered
 
-- **`pvc` and `image` volumes, and `fileKeyRef`, in a trait.** Refused; set them on the component.
+- **A claim to create, a raw block device, an `image` volume and `fileKeyRef`, in these traits.**
+  Refused; set them on the component, or create and mount a claim with the `pvc` trait.
 - **The pods of a custom kind and of a `passthrough` object.**
 - **The bounds of an input that a trait document passes to one of these traits.** They are not
   derived, as for any carrier trait ([Trait documents](trait-documents.md#limits)); the pod check

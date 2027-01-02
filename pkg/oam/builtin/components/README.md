@@ -758,7 +758,8 @@ See [Common config](/site/content/api-reference/oam-components/common-config.md#
 
 `ParseEnvEntry`, `ParseEnvFromEntry`, `EnvEntrySchema` and `EnvFromEntrySchema` (`trait_entries.go`) are the one
 entry of `env` and `envFrom` that the `env` and `env-from` traits carry, and `ParseVolumeEntry` and `VolumeEntrySchema`
-the one entry of `volumes` that the `volume` trait carries (it refuses a claim or a block device): the parser and the
+the one entry of `volumes` that the `volume` trait carries (`ParseVolumeEntry` also returns the claim of a `pvc` entry
+with `claimName`, and refuses a claim to generate and a block device): the parser and the
 schema are the component's own, so an entry means the same in a trait. A refusal names the entry as `env[0]` or
 `envFrom[0]`. `ParseSidecarEntry`, `ParseInitContainerEntry`, `SidecarEntrySchema` and `InitContainerEntrySchema` are
 the one entry of `sidecars` and `initContainers` that the `sidecar` and `init-container` traits carry. The parse is at
@@ -895,9 +896,11 @@ or `worker` with a non-RWX claim and no authored `strategy` also reports
 `strategy.type`: the `Recreate` strategy is decided when the object is generated, by the
 predicate the report shares with the generator. `ClaimAccessModesOmitted` is the test of a
 claim's `accessModes` being left out, exported for the `pvc` trait, which reports the same
-fill for the claim it builds through `ParseClaimProperties`. `NonRWXClaim` and
+fill for the claim it builds through `ParseClaimProperties`, and for the `volume` trait, which
+reports it for the existing claim it mounts. `NonRWXClaim` and
 `ApplyNonRWXConstraint` are the single-pod rule of a component's own claim, exported for
-the `pvc` trait's `mountPath`, which mounts its claim into a Deployment already built.
+the `pvc` trait's `mountPath` and the `volume` trait, which mount a claim into a Deployment
+already built.
 
 `allowedRegistries` is compared with the registry an image writes, as `oam.SplitImageReference` reads it: the
 first segment where it holds `.` or `:` or is `localhost`, else `docker.io`.

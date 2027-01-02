@@ -138,21 +138,38 @@ func (d *pvcMountDecorator) check(t resolvedTarget) error {
 // claim is mounted into, and none when they cannot be told: Generate raises
 // that error itself.
 func (d *pvcMountDecorator) deployments() []*appsv1.Deployment {
-	objects, err := d.Inner.Generate(d.app)
+	return targetedDeployments(d.Inner, d.app, d.targets)
+}
+
+// targetedDeployments is pvcMountDecorator.deployments for any trait that mounts a claim:
+// the Deployments of inner's objects that targets resolves.
+func targetedDeployments(inner stack.ApplicationConfig, app *stack.Application,
+	targets func(*stack.Application, []*client.Object) ([]resolvedTarget, error),
+) []*appsv1.Deployment {
+	objects, err := inner.Generate(app)
 	if err != nil {
 		return nil
 	}
-	targets, err := d.targets(d.app, objects)
+	resolved, err := targets(app, objects)
 	if err != nil {
 		return nil
 	}
 	var deps []*appsv1.Deployment
-	for _, t := range targets {
+	for _, t := range resolved {
 		if dep, ok := t.workload.object.(*appsv1.Deployment); ok {
 			deps = append(deps, dep)
 		}
 	}
 	return deps
+}
+
+func setsRecreate(deps []*appsv1.Deployment, claim components.PVCConfig) bool {
+	for _, dep := range deps {
+		if filled, err := components.ApplyNonRWXConstraint(dep, claim); err == nil && filled {
+			return true
+		}
+	}
+	return false
 }
 
 // NonRWXClaim names the single-pod claim of the Deployment: the inner config's,
@@ -170,13 +187,8 @@ func (d *pvcMountDecorator) NonRWXClaim() string {
 // BuiltinDefaults implements oam.BuiltinDefaultReporter: strategy.type, when the
 // trait is what sets a Deployment to Recreate.
 func (d *pvcMountDecorator) BuiltinDefaults() []oam.BuiltinDefault {
-	if d.singlePodClaim == nil {
+	if d.singlePodClaim == nil || !setsRecreate(d.deployments(), *d.singlePodClaim) {
 		return nil
 	}
-	for _, dep := range d.deployments() {
-		if filled, err := components.ApplyNonRWXConstraint(dep, *d.singlePodClaim); err == nil && filled {
-			return []oam.BuiltinDefault{{Path: "strategy.type", Ref: "pvc.strategy.type"}}
-		}
-	}
-	return nil
+	return []oam.BuiltinDefault{{Path: "strategy.type", Ref: "pvc.strategy.type"}}
 }

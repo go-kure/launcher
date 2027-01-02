@@ -45,21 +45,31 @@ func ParseEnvFromEntry(entry map[string]any) (corev1.EnvFromSource, error) {
 
 // ParseVolumeEntry parses one entry of the `volumes` property as the component's own parser
 // reads it: the pod volume and the mount of it, with the keys of its source type. A refusal
-// names the volume. A `pvc` entry (a claim, generated or referenced) and a `devicePath` entry
-// (a raw block device) are not an entry a trait carries, so they are refused whole here too;
-// the trait refuses them first, by name, with the route to the claim.
+// names the volume. A `pvc` entry that names an existing claim with claimName also returns
+// that claim; every other entry returns a nil one. A claim to generate and a `devicePath`
+// entry (a raw block device) are not an entry a trait carries, so they are refused whole here
+// too; the trait refuses them first, by name.
 //
 // The entry must already have been held to the schema of the trait that carries it
 // (oam.ValidateTraitProperties), as ParseEnvEntry's is.
-func ParseVolumeEntry(entry map[string]any) (corev1.Volume, corev1.VolumeMount, error) {
+func ParseVolumeEntry(entry map[string]any) (corev1.Volume, corev1.VolumeMount, *PVCConfig, error) {
 	parsed, err := parseVolumesAt(map[string]any{"volumes": []any{entry}}, oam.ImageLevelTagged)
 	if err != nil {
-		return corev1.Volume{}, corev1.VolumeMount{}, err
+		return corev1.Volume{}, corev1.VolumeMount{}, nil, err
 	}
-	if len(parsed.Volumes) != 1 || len(parsed.Mounts) != 1 || len(parsed.PVCs) != 0 || len(parsed.Devices) != 0 {
-		return corev1.Volume{}, corev1.VolumeMount{}, errors.New("volumes[0]: a claim or a raw block device is not an entry a trait carries")
+	var claim *PVCConfig
+	generated := false
+	for i := range parsed.PVCs {
+		if parsed.PVCs[i].ClaimName == "" {
+			generated = true
+			continue
+		}
+		claim = &parsed.PVCs[i]
 	}
-	return parsed.Volumes[0], parsed.Mounts[0], nil
+	if len(parsed.Volumes) != 1 || len(parsed.Mounts) != 1 || generated || len(parsed.Devices) != 0 {
+		return corev1.Volume{}, corev1.VolumeMount{}, nil, errors.New("volumes[0]: a claim to generate or a raw block device is not an entry a trait carries")
+	}
+	return parsed.Volumes[0], parsed.Mounts[0], claim, nil
 }
 
 // VolumeEntrySchema is the schema of one entry of the `volumes` property, the keys of

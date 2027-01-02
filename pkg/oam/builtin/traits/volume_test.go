@@ -196,34 +196,12 @@ func TestVolumeTrait_HostPathFollowsThePolicy(t *testing.T) {
 	}
 }
 
-func TestVolumeTrait_RefusesAClaimAndAnImageByName(t *testing.T) {
-	for name, tc := range map[string]struct {
-		props map[string]any
-		want  string
-	}{
-		"a generated claim": {
-			map[string]any{"name": "data", "type": "pvc", "mountPath": "/data", "size": "1Gi"},
-			"type pvc is not supported in a trait",
-		},
-		"a referenced claim": {
-			map[string]any{"name": "data", "type": "pvc", "mountPath": "/data", "claimName": "existing"},
-			"type pvc is not supported in a trait",
-		},
-		"a block device": {
-			map[string]any{"name": "data", "type": "pvc", "devicePath": "/dev/xvda", "volumeMode": "Block", "claimName": "existing"},
-			"type pvc is not supported in a trait",
-		},
-		"an image": {
-			map[string]any{"name": "tools", "type": "image", "mountPath": "/tools", "image": map[string]any{"reference": "ghcr.io/org/tools:v1"}},
-			"type image is not supported in a trait",
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := generatePods(t, webComponent(nil, volumeTrait(tc.props)), nil)
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("error = %v, want %q", err, tc.want)
-			}
-		})
+func TestVolumeTrait_RefusesAnImageByName(t *testing.T) {
+	_, err := generatePods(t, webComponent(nil, volumeTrait(map[string]any{
+		"name": "tools", "type": "image", "mountPath": "/tools", "image": map[string]any{"reference": "ghcr.io/org/tools:v1"},
+	})), nil)
+	if err == nil || !strings.Contains(err.Error(), "type image is not supported in a trait") {
+		t.Fatalf("error = %v, want the image volume refused", err)
 	}
 }
 

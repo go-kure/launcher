@@ -4,6 +4,7 @@ import (
 	"maps"
 
 	"github.com/go-kure/kure/pkg/stack"
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -20,45 +21,39 @@ import (
 // `container` property names (target.go). The entry is read with the component's own
 // parser, so it means what it means on a component.
 //
-// A volume is added once. A name the pod already has is refused, whether as a volume, a
-// block device, a mount in its first container or a claim template of the target
-// StatefulSet, and so is a mount path a named container already uses. A trait writes no
-// policy default: it adds no container, and the pod check after the trait
-// (pkg/oam/builtin/traits/pod_check.go) holds the volume source to the policy.
+// A volume is added once: check refuses a name or a mount path already in use. The trait
+// adds no container, and the pod check after it (pod_check.go) holds the volume source to
+// the policy.
 //
-// Two kinds of entry are refused by name. `pvc` is a claim this trait would have to
-// generate or reference (a later item adds it through the claim route); `image` is a
-// source whose reference level is the policy's, which a trait does not see.
+// A `pvc` entry mounts an existing claim and generates none: a claim to make is the pvc
+// trait's. An `image` entry is refused, because its reference level is the policy's, which
+// a trait does not see.
 type VolumeHandler struct{}
 
 // CanHandle returns true for the "volume" trait type.
 func (h *VolumeHandler) CanHandle(traitType string) bool { return traitType == "volume" }
 
-// pvcOnlyVolumeKeys are the keys of a `pvc` entry. The trait declares them so that a document
-// that writes one reaches the refusal that names the route, and not an unknown-property
-// refusal.
-var pvcOnlyVolumeKeys = map[string]oam.PropertySchema{
-	"devicePath":      {Type: oam.PropertyTypeString, Description: "Not supported in a trait: a raw block device is a claim, which this trait does not add."},
-	"volumeMode":      {Type: oam.PropertyTypeString, Description: "Not supported in a trait: it belongs to a claim, which this trait does not add."},
-	"size":            {Type: oam.PropertyTypeString, Description: "Not supported in a trait: it sizes a claim, which this trait does not add."},
-	"storageClass":    {Type: oam.PropertyTypeString, Description: "Not supported in a trait: it belongs to a claim, which this trait does not add."},
-	"accessModes":     {Type: oam.PropertyTypeArray, Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "An access mode of a claim."}, Description: "Not supported in a trait: it belongs to a claim, which this trait does not add."},
-	"claimName":       {Type: oam.PropertyTypeString, Description: "Not supported in a trait: it references a claim, which this trait does not add."},
-	"claimObjectName": {Type: oam.PropertyTypeString, Description: "Not supported in a trait: it names a claim, which this trait does not add."},
+// claimVolumeKeys replace the component's texts for the keys of a `pvc` entry where the
+// trait differs. The keys it does not support stay declared, so that a document that writes
+// one reaches the refusal that names the reason, and not an unknown-property refusal.
+var claimVolumeKeys = map[string]oam.PropertySchema{
+	"claimName":       {Type: oam.PropertyTypeString, Description: "pvc only, and required with it: the name of an existing claim to mount; the trait generates none. Without ReadWriteMany in accessModes, the claim holds a Deployment to one pod."},
+	"volumeMode":      {Type: oam.PropertyTypeString, Enum: []any{"Filesystem", "Block"}, Description: "pvc only: Filesystem, the mode a trait mounts. Block is not supported in a trait: attach the claim with devicePath on the component."},
+	"devicePath":      {Type: oam.PropertyTypeString, Description: "Not supported in a trait: a raw block device is attached on the component."},
+	"size":            {Type: oam.PropertyTypeString, Description: "Not supported in a trait: it sizes a claim to generate, and this trait generates none."},
+	"storageClass":    {Type: oam.PropertyTypeString, Description: "Not supported in a trait: it belongs to a claim to generate, and this trait generates none."},
+	"claimObjectName": {Type: oam.PropertyTypeString, Description: "Not supported in a trait: it names a claim to generate, and this trait generates none."},
 }
 
 // PropertySchema declares the entry's own properties and the two target fields.
-// `mountPath` is required, but Apply checks it after the refusal of a claim and the schema
-// does not mark it: the only entry that has none is a block device, which is a claim, and it
-// must reach that refusal. The keys of a claim are declared as not supported.
+// `mountPath` is required, but Apply checks it after the refusals of a `pvc` entry and the
+// schema does not mark it: a block device has none, and it must reach its own refusal.
 func (h *VolumeHandler) PropertySchema() map[string]oam.PropertySchema {
 	props := components.VolumeEntrySchema().Properties
 	mountPath := props["mountPath"]
-	mountPath.Description = "Required. Path where the volume is mounted in each named container. Apply checks it, after the refusal of a claim, so a claim written with a devicePath instead is refused by that name."
+	mountPath.Description = "Required. Path where the volume is mounted in each named container. Apply checks it, after the refusals of a pvc volume, so a claim written with a devicePath instead is refused by that name."
 	props["mountPath"] = mountPath
-	delete(props, "devicePath")
-	delete(props, "volumeMode")
-	maps.Copy(props, pvcOnlyVolumeKeys)
+	maps.Copy(props, claimVolumeKeys)
 	// Apply refuses an image volume, so nothing below the object is declared.
 	props["image"] = oam.PropertySchema{
 		Type:                 oam.PropertyTypeObject,
@@ -85,22 +80,31 @@ func (h *VolumeHandler) Apply(trait *oam.Trait, app *stack.Application, _ *stack
 	}
 	switch typ, _ := entry["type"].(string); typ {
 	case "pvc":
-		return errors.New("volume: type pvc is not supported in a trait, because it is a claim; set it on the component, with claimName naming an existing claim")
+		if entry["claimName"] == nil {
+			return errors.New("volume: type pvc needs claimName, an existing claim to mount; this trait generates none. To make a claim and mount it, use the pvc trait with mountPath")
+		}
+		if entry["devicePath"] != nil || entry["volumeMode"] == string(corev1.PersistentVolumeBlock) {
+			return errors.New("volume: a raw block device (devicePath, volumeMode: Block) is not supported in a trait; attach the claim on the component")
+		}
 	case "image":
 		return errors.New("volume: type image is not supported in a trait, because its reference is held to the policy's image reference level, which a trait does not see; set it on the component")
 	}
 	if _, ok := entry["mountPath"]; !ok {
 		return errors.New("volume: mountPath is required: it is the path the volume is mounted at in each named container")
 	}
-	volume, mount, err := components.ParseVolumeEntry(entry)
+	volume, mount, claim, err := components.ParseVolumeEntry(entry)
 	if err != nil {
 		return errors.Errorf("volume: %w", err)
 	}
-	app.Config = wrapIfAugmenter(&volumeConfig{
+	config := &volumeConfig{
 		decoratorBase: decoratorBase{Inner: app.Config},
+		app:           app,
 		spec:          spec, componentType: trait.ComponentType(),
 		volume: volume, mount: mount,
-	}, app.Config)
+		claim:             claim,
+		accessModesFilled: claim != nil && components.ClaimAccessModesOmitted(entry),
+	}
+	app.Config = wrapIfAugmenter(config, app.Config)
 	return nil
 }
 
@@ -108,10 +112,27 @@ func (h *VolumeHandler) Apply(trait *oam.Trait, app *stack.Application, _ *stack
 // and its mount to the containers the target names, after the inner config generated.
 type volumeConfig struct {
 	decoratorBase
+	// app is the component's application: NonRWXClaim and BuiltinDefaults generate the
+	// inner objects with it.
+	app           *stack.Application
 	spec          targetSpec
 	componentType string
 	volume        corev1.Volume
 	mount         corev1.VolumeMount
+	// claim is the existing claim of a `pvc` entry, else nil.
+	claim             *components.PVCConfig
+	accessModesFilled bool
+}
+
+func (c *volumeConfig) targets(app *stack.Application, objs []*client.Object) ([]resolvedTarget, error) {
+	return c.spec.resolve(targetContext{
+		trait: "volume", component: decoratedComponent(c.decoratorBase, app), componentType: c.componentType,
+		mainContainer: app.Name, what: []string{"volume"},
+	}, objs)
+}
+
+func (c *volumeConfig) singlePod() bool {
+	return c.claim != nil && components.NonRWXClaim(*c.claim)
 }
 
 // Generate resolves the target among the objects the inner config generated, checks every
@@ -122,20 +143,21 @@ func (c *volumeConfig) Generate(app *stack.Application) ([]*client.Object, error
 	if err != nil {
 		return nil, err
 	}
-	ctx := targetContext{
-		trait: "volume", component: decoratedComponent(c.decoratorBase, app), componentType: c.componentType,
-		mainContainer: app.Name, what: []string{"volume"},
-	}
-	targets, err := c.spec.resolve(ctx, objs)
+	targets, err := c.targets(app, objs)
 	if err != nil {
 		return nil, err
 	}
 	for _, t := range targets {
-		if err := c.check(t); err != nil {
+		if err := c.check(t, objs); err != nil {
 			return nil, err
 		}
 	}
 	for _, t := range targets {
+		if dep, ok := t.workload.object.(*appsv1.Deployment); ok && c.singlePod() {
+			if _, err := components.ApplyNonRWXConstraint(dep, *c.claim); err != nil {
+				return nil, errors.Wrapf(err, "volume: claim %q allows one pod unless it is ReadWriteMany (write accessModes: [ReadWriteMany] when the existing claim has it)", c.claim.ClaimName)
+			}
+		}
 		t.workload.podSpec.Volumes = append(t.workload.podSpec.Volumes, *c.volume.DeepCopy())
 		for _, container := range t.containers {
 			container.VolumeMounts = append(container.VolumeMounts, *c.mount.DeepCopy())
@@ -146,9 +168,9 @@ func (c *volumeConfig) Generate(app *stack.Application) ([]*client.Object, error
 
 // check refuses what would make the pod invalid or the volume silently not the one written:
 // a volume of the name the pod already has (a claim template of this StatefulSet included),
-// a mount path a named container already uses, and a Bidirectional mount in a container that
-// is not privileged.
-func (c *volumeConfig) check(t resolvedTarget) error {
+// a claim that is a block device, a mount path a named container already uses, and a
+// Bidirectional mount in a container that is not privileged.
+func (c *volumeConfig) check(t resolvedTarget, objs []*client.Object) error {
 	hint := "rename the volume of this volume trait, or drop one of the two"
 	name := c.volume.Name
 	if err := checkVolumeCollision(t.workload.podSpec, name, "volume", hint); err != nil {
@@ -158,6 +180,9 @@ func (c *volumeConfig) check(t resolvedTarget) error {
 		if err := checkStatefulSetClaimTemplate(t.workload.object, name, "volume", hint); err != nil {
 			return err
 		}
+	}
+	if err := c.checkClaimHasFilesystem(t.workload, objs); err != nil {
+		return err
 	}
 	for _, container := range t.containers {
 		if err := checkContainerMountPath(container, c.mount.MountPath, "volume", "change the mountPath of this volume trait, or drop one of the two"); err != nil {
@@ -170,4 +195,47 @@ func (c *volumeConfig) check(t resolvedTarget) error {
 		}
 	}
 	return nil
+}
+
+// checkClaimHasFilesystem refuses to mount a claim that the build sees as a block device:
+// the pod already attaches it as one, or the component generated it in that mode. The mode
+// of a claim the build does not hold cannot be seen.
+func (c *volumeConfig) checkClaimHasFilesystem(w workloadRef, objs []*client.Object) error {
+	if c.claim == nil {
+		return nil
+	}
+	modes, _ := podVolumeModes(w, objs)
+	for _, v := range w.podSpec.Volumes {
+		if pvc := v.PersistentVolumeClaim; pvc != nil && pvc.ClaimName == c.claim.ClaimName && modes[v.Name] {
+			return errors.Errorf("volume: claim %q is a block device of %s/%s, and a block device has no filesystem to mount", c.claim.ClaimName, w.kind, w.name)
+		}
+	}
+	return nil
+}
+
+func (c *volumeConfig) deployments() []*appsv1.Deployment {
+	return targetedDeployments(c.Inner, c.app, c.targets)
+}
+
+// NonRWXClaim is read by the scaler; the inner config's claim comes first.
+func (c *volumeConfig) NonRWXClaim() string {
+	if claim := c.decoratorBase.NonRWXClaim(); claim != "" {
+		return claim
+	}
+	if !c.singlePod() || len(c.deployments()) == 0 {
+		return ""
+	}
+	return c.claim.ClaimName
+}
+
+// BuiltinDefaults implements oam.BuiltinDefaultReporter.
+func (c *volumeConfig) BuiltinDefaults() []oam.BuiltinDefault {
+	var out []oam.BuiltinDefault
+	if c.accessModesFilled {
+		out = append(out, oam.BuiltinDefault{Path: "accessModes", Ref: "volume.accessModes"})
+	}
+	if c.singlePod() && setsRecreate(c.deployments(), *c.claim) {
+		out = append(out, oam.BuiltinDefault{Path: "strategy.type", Ref: "volume.strategy.type"})
+	}
+	return out
 }

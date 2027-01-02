@@ -110,13 +110,13 @@ traits:
 - **A native sidecar is an `init-container` with `restartPolicy: Always`.** It is a field of `init-container`, not a sixth
   trait. The component accepts `ports`, `probes` and `lifecycle` on an init container only with that policy, and so does the
   trait.
-- **A `pvc` volume and an `env` with `fileKeyRef` are refused in a trait at first.** A `pvc` volume that leaves the claim
-  to the component needs a claim trait that the component builds from its own `volumes` (`role_members.go`, `roleClaims`;
-  a `pvc` with an authored `claimName` needs none, `generatedClaimVolume`). A `fileKeyRef` needs a declared `emptyDir`
-  volume that the component's own check reads (`checkFileKeyRefVolumes`). The decision defers every `pvc` volume, and the
-  refusal names the entry. A `sidecar` or `init-container` entry parses its own `env` with the container
+- **A `volume` trait mounts an existing claim; a trait takes no `fileKeyRef`.** A `pvc` volume with `claimName` needs no
+  claim of its own (`generatedClaimVolume`). A `pvc` volume without one stays refused: the `pvc` trait creates a claim
+  and mounts it. A `fileKeyRef` needs a declared `emptyDir` volume that the component's own check reads
+  (`checkFileKeyRefVolumes`) and a container that writes the file, which one trait cannot state: that is a limit, and the
+  component states both. A `sidecar` or `init-container` entry parses its own `env` with the container
   (`parseSidecarsAt`, `parseInitContainersAt` in `common.go`), so the refusal also covers a `fileKeyRef` inside such an
-  entry: a trait takes no `fileKeyRef` anywhere at first.
+  entry.
 - **The checks that run only in the component's parse run again for what a trait adds.** The structural ones are the
   container name and port name clashes (`checkPodContainerNames`, `checkPodPortNames`) and `checkExtraContainerVolumeModes`.
   They run in `RoleDeploymentHandler.ToApplicationConfig`, while the policy gates (registries, privileged, capabilities,
@@ -299,15 +299,14 @@ build" is not decided here. Each item gets its own detailed plan when it is file
 4. **The `volume` trait.** One entry of `volumes`: the volume added once, a mount in each named container.
    - Decisions: sections 1 and 4.
    - Files: as item 3.
-   - Proof: `emptyDir`, `configMap`, `secret` and `projected` sources; `hostPath` refused where the policy forbids it; `pvc`
-     refused; a repeated volume name and a repeated mount path refused; a mount in two containers of one pod.
-   - Depends on 1 and 2. Leaves out: `pvc` and claim templates.
+   - Proof: `emptyDir`, `configMap`, `secret` and `projected` sources; `hostPath` refused where the policy forbids it; an
+     existing claim mounted; a repeated volume name and a repeated mount path refused; a mount in two containers of one pod.
+   - Depends on 1 and 2. Leaves out: a claim to create, and claim templates.
    - Settled in the build: the claim template check reads the StatefulSet the trait writes to and no other
      (`decorator.go`, `checkStatefulSetClaimTemplate`; `workloadRef` holds the object for it), so a claim template of a
-     StatefulSet the trait does not name never blocks it. `pvc` is added later through `roleClaims`: the trait either
-     requires `claimName`, an existing claim that `parseClaimReference` already reads as a reference, or emits the
-     synthesized `pvc` claim trait the way `roleClaims` does for a component; nothing of that is built, and the trait
-     refuses `type: pvc` by name now. **`image` is refused by name too, as decided:** the policy holds an image volume's
+     StatefulSet the trait does not name never blocks it. A `pvc` volume takes `claimName`, an existing claim that
+     `parseClaimReference` reads as a reference, and a claim without `ReadWriteMany` holds a Deployment to one pod, as
+     with the `pvc` trait's `mountPath`. **`image` is refused by name, as decided:** the policy holds an image volume's
      reference to its image reference level (`ImageReferencePolicy`), and a trait's `Apply` gets no policy, so the check
      the component makes would be skipped; the registry allowlist of the volume source gate checks image volumes only, so
      no source the trait admits meets it, and the volume stays on the component. A container a volume trait writes gets
@@ -357,8 +356,9 @@ build" is not decided here. Each item gets its own detailed plan when it is file
 
 - **A custom kind's own pods.** A definition kind with `podSpecs` stays out (see "What is already decided"). Reaching a
   CRD's pod nodes is a later design.
-- **A `pvc` volume and an `env` with `fileKeyRef` in a trait.** Refused at first (section 1); a later item adds them with
-  their claim or volume check.
+- **An `env` with `fileKeyRef` in a trait.** A limit (section 1): set it on the component.
+- **A trait volume's name against the mounts of every container.** A limit: only the pod's first container is read
+  (`checkVolumeCollision`), because a sidecar or an init container may mount the volume that a trait adds.
 - **The bounds of an input that a trait document passes to a built-in trait.** They stay the documented limit.
 - **A specific trait shipped in the binary.** None ships (section 2).
 - **Parts not read in full for this page.** The body of `enforcePodTemplatePolicy` and the Job and CronJob checks in the
