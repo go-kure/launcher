@@ -26,6 +26,9 @@ type movedInput struct {
 	// Secret and of the first Flux object that reads it.
 	component, reader string
 	input             contentRef
+	// sensitive says that the moved component renders sensitive values: a value
+	// can then have chosen input and who reads it.
+	sensitive bool
 }
 
 // fluxNamespaceObject is a component, or a sibling group's member, whose one
@@ -85,8 +88,9 @@ func (t *Transformer) fluxNamespaceComponents(entries []componentEntry, names *N
 			return nil, err
 		}
 		inputKey := nameClaimKey{class: nameClassObject, objectIdentity: objectIdentity{kind: input.kind, namespace: ns, name: input.name}}
+		var merges bool
 		if _, there := before[inputKey]; there {
-			merges, err := mergesInput(o)
+			merges, err = mergesInput(o)
 			if err != nil {
 				return nil, err
 			}
@@ -95,10 +99,11 @@ func (t *Transformer) fluxNamespaceComponents(entries []componentEntry, names *N
 			}
 		}
 		// A Flux object that names an object of the Flux namespace so for itself,
-		// as a HelmRelease its values ConfigMap, reads that one of its own.
+		// as a HelmRelease its values ConfigMap, reads that one of its own. A
+		// component that merges writes into that one.
 		own, held := names.resolved[inputKey]
 		reads := func(r componentEntry) bool {
-			return !(held && own.owner.component == writtenComponent(r.component)) &&
+			return (merges || !(held && own.owner.component == writtenComponent(r.component))) &&
 				fluxObjectReads([]*stack.Application{r.app}, input.kind, input.name)
 		}
 		at := slices.IndexFunc(readers, reads)
@@ -106,9 +111,17 @@ func (t *Transformer) fluxNamespaceComponents(entries []componentEntry, names *N
 			continue
 		}
 		m := movedInput{app: o.entry.app, component: writtenComponent(o.entry.component), reader: writtenComponent(readers[at].component), input: input}
+		// A member answers for itself, not its sibling group.
+		if o.entry.sensitive != nil {
+			_, m.sensitive = o.entry.sensitive.RenderWithoutSensitiveValues()
+		}
 		why, err := unmovable(o, objects)
 		if err != nil {
 			return nil, err
+		}
+		if why != "" && m.sensitive {
+			return nil, errors.Errorf("component %q, rendered with sensitive values, is read by a Flux object and cannot be built in Flux namespace %q; name in the Flux reference an object of another name, provided apart in that namespace",
+				m.component, ns)
 		}
 		if why != "" {
 			return nil, errors.Errorf("component %q (%s) makes %s %q, which component %q reads in Flux namespace %q; it cannot be generated there: %s; name in the Flux reference a %s of another name, provided apart in namespace %q",
@@ -283,6 +296,10 @@ func checkMovedInputReaders(cluster *stack.Cluster, moved []movedInput, namespac
 			}
 		}
 		m := moved[at]
+		if m.sensitive {
+			return errors.Errorf("component %q, rendered with sensitive values, is built in Flux namespace %q for a Flux object, and an object of namespace %q reads the same ConfigMap or Secret; one object is in one namespace: add a second component of the same kind for the workload, under another name",
+				m.component, ns, namespace)
+		}
 		return errors.Errorf("%s %q of component %q is read by component %q in Flux namespace %q and by %s %q of component %q in namespace %q; one object is in one namespace: add a second component of the same kind for the workload, under another name",
 			m.input.kind, m.input.name, m.component, m.reader, ns, gvk.Kind, obj.GetName(), app.componentOrName(), namespace)
 	})

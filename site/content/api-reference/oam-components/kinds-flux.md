@@ -1014,7 +1014,7 @@ one whose ConfigMap or Secret name the document already holds in the Flux
 namespace, such as that of a HelmRelease's values ConfigMap: a reader there
 reads that one. An `externalsecret` that writes into such a Secret
 (`creationPolicy: Merge` or `CreateOrMerge`) still moves there when a Flux
-object of another component than the Secret's reads it.
+object reads it, one of the Secret's own component included.
 
 **Refused at build time:**
 
@@ -1032,6 +1032,10 @@ object of another component than the Secret's reads it.
 - An `externalsecret` whose SecretStore, or a `certificate` whose Issuer, is a
   component of the same document: the store or issuer stays in the application
   namespace.
+
+Where the component that moves is rendered with sensitive values, which for these
+kinds only a handler of the caller's own does, a refusal of its move names that
+component and no object, store, issuer or reader.
 
 **Not checked.** The build reads pods (volume credentials included),
 ServiceAccounts, Ingress TLS, Gateway TLS references and BackendTLSPolicy CA
