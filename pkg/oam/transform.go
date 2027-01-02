@@ -1299,12 +1299,17 @@ func (t *Transformer) transformSteps(app *Application, ctx TransformContext, hoo
 		return nil, nil, err
 	}
 	ctx.generatedSourceReaders = generatedSourceReaders(order)
+	// The components whose ConfigMap or Secret a Flux object reads go with it.
+	moved, err := t.fluxNamespaceComponents(entries, ctx.nameClaims, namespace, ctx.FluxNamespace)
+	if err != nil {
+		return nil, nil, err
+	}
 	// Before any trait wraps a Flux object's config.
 	var waiters []fluxWaiter
 	var makers []componentMaker
 	if ctx.GroupsWaitForFluxObjects {
 		waiters = fluxWaiters(order, ctx.generatedSourceReaders)
-		makers = t.componentMakers(order, namespace, ctx.FluxNamespace)
+		makers = t.componentMakers(order, moved, namespace, ctx.FluxNamespace)
 	}
 
 	// Before any trait is applied: a backup may stand before its claim.
@@ -1399,6 +1404,11 @@ func (t *Transformer) transformSteps(app *Application, ctx TransformContext, hoo
 	t.reportMetricsOmissions(leftOut, policyResult)
 	t.omitUnenforcedPolicies(ctx, cluster, componentMap, policyResult)
 	postProcessFluxNamespace(cluster, *ctx.traitSubApps, ctx.FluxNamespace)
+	// Only now: a component's own trait sub-applications took its namespace,
+	// and stay with the workloads.
+	for _, m := range moved {
+		m.app.Namespace = ctx.FluxNamespace
+	}
 	// Where the trait objects landed, before a decorator hides what the check
 	// reads on them.
 	if ctx.GroupsWaitForFluxObjects {
@@ -1433,6 +1443,11 @@ func (t *Transformer) transformSteps(app *Application, ctx TransformContext, hoo
 	}
 	if ctx.PackageName != "" {
 		labelPlainly(cluster, plainLabels{packageName: ctx.PackageName, version: ctx.AppVersion, application: app.Metadata.Name, ids: authoredIDs})
+	}
+
+	// Over the objects as they are generated from here on.
+	if err := checkMovedInputReaders(cluster, moved, namespace, ctx.FluxNamespace); err != nil {
+		return nil, nil, err
 	}
 
 	policyResult.PlatformNeeds = t.platformNeeds(app, *ctx.traitNeeds)
