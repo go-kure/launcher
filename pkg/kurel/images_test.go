@@ -118,7 +118,9 @@ func TestExpand_ImageRefusals(t *testing.T) {
 		// again.
 		{name: "a removed part", files: []string{"image: hidden:1", "image: {repository: null}", `image: {tag: "2"}`}, want: []string{"inputs.image.repository: required", "(b.yaml)"}},
 		{name: "a removed part written again", files: []string{"image: hidden:1", "image: {repository: null}", "image: {repository: HIDDEN hidden}"}, want: []string{"inputs.image.repository: not a repository name", "(c.yaml)"}},
-		{name: "a removed tag", files: []string{"image: hidden:1", "image: {tag: null}", "image: {registry: r.io}"}, want: []string{"inputs.image: needs a tag or a digest", "(b.yaml)"}},
+		// With neither a tag nor a digest it is the last writer of the image that
+		// is named, here the one that removed the digest, not that of the tag.
+		{name: "a removed tag and later digest", files: []string{"image: hidden:1@" + digestA, "image: {tag: null}"}, set: []string{"image.digest=null"}, want: []string{"inputs.image: needs a tag or a digest", "(--set image.digest)"}},
 		{name: "a bad tag", files: []string{"image: {tag: hidden/x}"}, want: []string{"inputs.image.tag: not a tag"}},
 		{name: "a bad digest", files: []string{"image: {digest: hidden}"}, want: []string{"inputs.image.digest: not a digest"}},
 		{name: "a number", files: []string{"image: 5"}, want: []string{"inputs.image: want a string or a map of registry, repository, tag and digest", "a.yaml"}},

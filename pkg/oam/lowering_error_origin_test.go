@@ -113,12 +113,12 @@ func TestLoweringError_MarksAWrittenTrait(t *testing.T) {
 		t.Errorf("Error() = %q, want %q", err, want)
 	}
 
-	// The mark prints the refusal as it prints itself.
+	// A refusal that prints more under %v is left unmarked, so that text stays.
 	tr = NewTransformer(nil, nil)
 	tr.RegisterTraitLowering(originProbeTraitRule{typ: "probe-trait", err: originProbeFormatted{}})
 	_, err = lowerForOrigin(t, tr, originProbeApp("Application", "webservice", "probe-trait", ""))
-	if !strings.HasSuffix(err.Error(), ": detailed") {
-		t.Errorf("Error() = %q, want the formatted text of the refusal", err)
+	if !strings.HasSuffix(err.Error(), ": detailed") || stderrors.As(err, &written) {
+		t.Errorf("Error() = %q, want the formatted text of the refusal, unmarked", err)
 	}
 }
 

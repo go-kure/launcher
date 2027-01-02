@@ -149,7 +149,7 @@ returned, as one error that `errors.Is` and `errors.As` read; any other failure 
 A file that is not read is
 named, with the line where one is known. Any other refusal names the path and, where a file or a `Set` entry wrote
 it, which one; a group inside an object names none. A part that is missing because a file or a `Set` entry
-removed it names that one. No refusal prints a value the user gave, which may be a
+removed it names that one; an image left with neither a tag nor a digest names the last that wrote the image. No refusal prints a value the user gave, which may be a
 credential written in the wrong place (go-kure/launcher#1878), with one exception: a refused change of a stated fact
 prints both values.
 
