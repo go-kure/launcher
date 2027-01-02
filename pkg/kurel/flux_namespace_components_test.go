@@ -270,6 +270,39 @@ func TestFluxNamespace_ComponentInputNameAlreadyThere(t *testing.T) {
 			inBothOrders(t, []oam.Component{chart, release, tt.input}, buildsObjects(tt.want...))
 		})
 	}
+	t.Run("only the component that holds the name reads it", func(t *testing.T) {
+		for policy, want := range map[string]string{
+			"Merge":         "ExternalSecret custom-flux/es",
+			"CreateOrMerge": "ExternalSecret custom-flux/es",
+			"Owner":         "ExternalSecret default/es",
+		} {
+			t.Run(policy, func(t *testing.T) {
+				es := esTarget(t, "es", map[string]any{"name": "credentials", "creationPolicy": policy})
+				inBothOrders(t, []oam.Component{chart, es}, buildsObjects("Secret custom-flux/credentials", want))
+			})
+		}
+	})
+	// A merging one goes to the Secret it writes into, and one object is in one
+	// namespace: a workload that reads the name in the application's is refused.
+	t.Run("a workload reads it too", func(t *testing.T) {
+		es := esTarget(t, "es", map[string]any{"name": "credentials", "creationPolicy": "CreateOrMerge"})
+		comps := []oam.Component{chart, es, fluxNSComponent(t, "web", "deployment", envFromSecret("credentials"))}
+		inBothOrders(t, comps, func(t *testing.T, _ map[string]bool, err error) {
+			if err == nil || !strings.Contains(err.Error(), `add a second component of the same kind for the workload`) {
+				t.Fatalf("err = %v, want the workload's read refused", err)
+			}
+		})
+	})
+	// The group's Secret holds the name for the group's own reader, so a
+	// second component that makes one stays.
+	t.Run("a second maker after the group that holds the name", func(t *testing.T) {
+		tr := NewBuiltinTransformer()
+		tr.RegisterComponentLowering(secretPairRule{t})
+		app := fluxNSApp("app", "default", nil, oam.Component{Name: "x", Type: "secret-pair"},
+			fluxNSComponent(t, "b", "certificate", map[string]any{"secretName": "x"}))
+		got, _, err := fluxNSTransform(tr, app, fluxNSTarget, false)
+		buildsObjects("Secret custom-flux/x", "Certificate default/b")(t, got, err)
+	})
 	t.Run("two components that move to one name", func(t *testing.T) {
 		comps := []oam.Component{fluxNSRepo(t, map[string]any{"secretRef": secretRef("creds")}),
 			fluxNSComponent(t, "creds", "secret", nil),
@@ -280,6 +313,17 @@ func TestFluxNamespace_ComponentInputNameAlreadyThere(t *testing.T) {
 			}
 		})
 	})
+}
+
+// secretPairRule lowers a "secret-pair" component to a same-name sibling group
+// of a helmrepository and the Secret it reads.
+type secretPairRule struct{ t *testing.T }
+
+func (secretPairRule) ComponentType() string { return "secret-pair" }
+func (r secretPairRule) LowerComponent(c *oam.Component, _ oam.LoweringContext) (oam.LoweringResult, error) {
+	source := fluxNSComponent(r.t, c.Name, "helmrepository", map[string]any{"secretRef": secretRef(c.Name)})
+	secret := fluxNSComponent(r.t, c.Name, "secret", nil)
+	return oam.LoweringResult{Components: []oam.Component{source, secret}}, nil
 }
 
 // A read that an object of the application namespace answers is not a read of
