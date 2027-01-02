@@ -383,9 +383,9 @@ A ConfigMap or Secret that a component makes moves to the Flux namespace the sam
 components move is settled before any trait is applied, and a component's own traits' objects
 stay in the application namespace unless they move by the rule above:
 [which components move, and what is refused](../oam-components/kinds-flux.md#a-components-configmap-or-secret-under-a-flux-namespace).
-An `externalsecret` that writes into a Secret a Flux object reads (`creationPolicy: Merge` or
-`CreateOrMerge`) moves there too. That holds also where the Flux namespace holds the Secret for the
-reader's own component before any component moves there.
+Where the Flux namespace holds a Secret before any component moves there, an `externalsecret` that
+writes into it (`creationPolicy: Merge` or `CreateOrMerge`) moves there too when a Flux object reads
+that Secret, also when it is the reader's own component that holds it.
 
 `TransformContext.GroupsWaitForFluxObjects` is the consumer's statement that its delivery makes a
 group Ready only once the group's Flux objects are Ready: kure's `UmbrellasDoNotWait`, for example,

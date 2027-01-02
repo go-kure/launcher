@@ -272,6 +272,43 @@ func TestFluxNamespaceComponents_SensitiveMoveRefused(t *testing.T) {
 	}
 }
 
+// Where the reader's own component holds the name in the Flux namespace, only an
+// ExternalSecret that merges into the Secret moves for that reader. A caller's
+// handler can report an object for one that neither merges nor makes a Secret.
+func TestFluxNamespaceComponents_OwnHolderNotMerged(t *testing.T) {
+	t.Parallel()
+	entry := func(name, typ string, config stack.ApplicationConfig) componentEntry {
+		return componentEntry{component: Component{Name: name, Type: typ}, app: stack.NewApplication(name, "default", config)}
+	}
+	cases := []struct {
+		name   string
+		target map[string]any
+		moved  int
+	}{
+		{"merges", map[string]any{"creationPolicy": "CreateOrMerge"}, 1},
+		{"makes nothing", map[string]any{"creationPolicy": "None"}, 0},
+		{"makes a manifest", map[string]any{"manifest": map[string]any{"apiVersion": "v1", "kind": "ConfigMap"}}, 0},
+		{"merges into a manifest", map[string]any{"creationPolicy": "Merge", "manifest": map[string]any{"apiVersion": "v1", "kind": "ConfigMap"}}, 0},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			tr := NewTransformer(nil, nil)
+			tr.RegisterComponent("es", objectKind{typ: "es", kind: schema.GroupKind{Group: externalSecretsGroup, Kind: "ExternalSecret"}})
+			names := NewNameAllocator()
+			key := nameClaimKey{class: nameClassObject, objectIdentity: objectIdentity{kind: "Secret", namespace: "flux", name: "chosen-creds"}}
+			if err := names.claimName(key, resolvedNameClaim{owner: nameOwner{component: "source", role: NameRoleObject, def: key.name}}); err != nil {
+				t.Fatal(err)
+			}
+			es := entry("es", "es", owningExternalSecret{callersExternalSecret{map[string]any{"target": tt.target}}})
+			moved, err := tr.fluxNamespaceComponents([]componentEntry{entry("source", "flux", chosenReader{}), es}, names, "default", "flux")
+			if err != nil || len(moved) != tt.moved {
+				t.Fatalf("moved %v, err %v; want %d moved and no error", moved, err, tt.moved)
+			}
+		})
+	}
+}
+
 // The same holds where a workload of the application namespace reads the Secret
 // that such a component writes (go-kure/launcher#2131).
 func TestCheckMovedInputReaders_SensitiveMoved(t *testing.T) {
@@ -279,13 +316,17 @@ func TestCheckMovedInputReaders_SensitiveMoved(t *testing.T) {
 	entry := func(name, typ string, config stack.ApplicationConfig) componentEntry {
 		return componentEntry{component: Component{Name: name, Type: typ}, app: stack.NewApplication(name, "default", config)}
 	}
+	withheld := `component "es", rendered with sensitive values, is built in Flux namespace "flux" for a Flux object, and an object of namespace "default" reads the same ConfigMap or Secret; one object is in one namespace: add a second component of the same kind for the workload, under another name`
 	cases := []struct {
-		name string
-		used bool
-		want string
+		name     string
+		used     bool
+		workload stack.ApplicationConfig
+		want     string
 	}{
-		{"renders sensitive values", true, `component "es", rendered with sensitive values, is built in Flux namespace "flux" for a Flux object, and an object of namespace "default" reads the same ConfigMap or Secret; one object is in one namespace: add a second component of the same kind for the workload, under another name`},
-		{"renders no sensitive value", false, `Secret "chosen-creds" of component "es" is read by component "source" in Flux namespace "flux"`},
+		{"renders sensitive values", true, plainPod{}, withheld},
+		// A value of the moved component can have chosen which workload reads.
+		{"and so does the workload", true, sensitivePod{}, withheld},
+		{"renders no sensitive value", false, plainPod{}, `Secret "chosen-creds" of component "es" is read by component "source" in Flux namespace "flux"`},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -299,7 +340,7 @@ func TestCheckMovedInputReaders_SensitiveMoved(t *testing.T) {
 				t.Fatalf("moved %v, err %v; want 1 moved", moved, err)
 			}
 			cluster := &stack.Cluster{Node: &stack.Node{Bundle: &stack.Bundle{
-				Applications: []*stack.Application{stack.NewApplication("front", "default", plainPod{})},
+				Applications: []*stack.Application{stack.NewApplication("front", "default", tt.workload)},
 			}}}
 			err = checkMovedInputReaders(cluster, moved, "default", "flux")
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
