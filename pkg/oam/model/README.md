@@ -424,7 +424,7 @@ have bits set beyond its prefix: `masked` clears them. A text written in `ip(...
 that does not parse is refused when the model compiles, in cel-go's words, which quote it: it is the
 author's own text. Any other text that does not parse, computed or given to another function, fails
 when the expression runs, and the failure quotes no value; `isIP` and `isCIDR` give `false`.
-`containsIP` and `containsCIDR` are priced as the call with a text, also where the type of the
+A text given to `containsIP` or `containsCIDR` is priced by its length, also where the type of the
 argument is not known. As a quantity, an address and a CIDR live inside one expression, so end them
 with `string(value)`, and `format` prints neither. The library's type names `net.IP` and `net.CIDR`
 are not identifiers here, so that a `forEach` variable named `net` reads its fields `IP` and
