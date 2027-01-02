@@ -17,6 +17,7 @@ import (
 	"cel.dev/cel-go/common/types"
 	"cel.dev/cel-go/common/types/ref"
 	"cel.dev/cel-go/common/types/traits"
+	"cel.dev/cel-go/ext"
 	"cel.dev/cel-go/interpreter"
 
 	"github.com/go-kure/launcher/pkg/errors"
@@ -1118,6 +1119,11 @@ var celReasons = []struct{ start, reason string }{
 	{"error during formatting", "format: an argument does not fit its clause"},
 	{"could not parse formatting clause", "format: a clause is not read"},
 	{"unexpected end of string", "format: the string ends inside a clause"},
+	// cel-go's network library, whose texts quote the address
+	{"IP Address ", "not an IP address"},
+	{"IP address ", "an IP address with a zone is not allowed"},
+	{"IPv4-mapped IPv6 address ", "an IPv4-mapped IPv6 address is not allowed"},
+	{"CIDR ", "not a CIDR"},
 }
 
 // siteError names the site in an evaluation failure and marks a cost-limit stop. An interrupt
@@ -1269,7 +1275,7 @@ func (c *converter) toGo(v ref.Val) (any, error) {
 			return nil, err
 		}
 		return append([]byte{}, x...), nil
-	case types.Timestamp, types.Duration, quantityValue:
+	case types.Timestamp, types.Duration, quantityValue, ext.IP, ext.CIDR:
 		return nil, errors.Errorf("a %s value has no place in a document: write string(value)", v.Type().TypeName())
 	case traits.Mapper:
 		out := map[string]any{}

@@ -45,11 +45,12 @@ const (
 	encodersVersion = 2
 	mathVersion     = 3
 	regexVersion    = 0
+	networkVersion  = 1
 )
 
 // newEnv builds the expression environment: the CEL standard library, the optional values
-// and the strings, lists, bindings, encoders, math and regex extensions at the pinned
-// versions, the parser limits, and the validators of this package. vars declare the
+// and the strings, lists, bindings, encoders, math, regex and network extensions at the
+// pinned versions, the parser limits, and the validators of this package. vars declare the
 // variables of one scope.
 func newEnv(vars ...cel.EnvOption) (*cel.Env, error) {
 	opts := []cel.EnvOption{
@@ -63,6 +64,9 @@ func newEnv(vars ...cel.EnvOption) (*cel.Env, error) {
 		ext.Encoders(ext.EncodersVersion(encodersVersion)),
 		ext.Math(ext.MathVersion(mathVersion)),
 		ext.Regex(ext.RegexVersion(regexVersion)),
+		// the IP and CIDR functions of the Kubernetes CEL library. It wraps the type adapter set
+		// above, which still reads every other value, so it stays after that one.
+		ext.Network(ext.NetworkVersion(networkVersion)),
 		cel.ParserExpressionSizeLimit(maxExpressionSize),
 		cel.ParserRecursionLimit(maxRecursionDepth),
 		cel.ExpressionNodeLimit(maxNodeCount),

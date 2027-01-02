@@ -368,10 +368,10 @@ none.
 ## CEL environment
 
 The `apiVersion` of a document fixes the environment, so no document names it: a model means the
-same later. The environment is the CEL standard library, the optional values and six extension
+same later. The environment is the CEL standard library, the optional values and seven extension
 libraries. Each has a pinned version, because cel-go defaults every library to its newest version
 and a model would then change meaning on an upgrade. The versions are `ext.Strings` 5,
-`ext.Lists` 3, `ext.Bindings` 1, `ext.Encoders` 2, `ext.Math` 3, `ext.Regex` 0 and
+`ext.Lists` 3, `ext.Bindings` 1, `ext.Encoders` 2, `ext.Math` 3, `ext.Regex` 0, `ext.Network` 1 and
 `cel.OptionalTypes` 0. A golden file lists every function and overload of the environment. A test
 fails when the list changes. No other library is available, so `sets` is refused.
 
@@ -383,6 +383,7 @@ fails when the list changes. No other library is available, so `sets` is refused
 | `math.greatest`, `math.least`, `math.abs`, `math.sign`, `math.sqrt`, `math.ceil`, `math.floor`, `math.round`, `math.trunc`, `math.isNaN`, `math.isInf`, `math.isFinite`, `math.bit*` | The math of cel-go |
 | `sha256` | The SHA-256 of a string or of bytes, as 64 lower case hex characters |
 | `quantity`, `isQuantity`, `sign`, `isGreaterThan`, `isLessThan`, `compareTo`, `asInteger`, `isInteger`, `asApproximateFloat`, `add`, `sub`, `string` | Kubernetes quantities such as `80Gi` and `200m`, see below |
+| `isIP`, `ip`, `ip.isCanonical`, `family`, `isUnspecified`, `isLoopback`, `isLinkLocalMulticast`, `isLinkLocalUnicast`, `isGlobalUnicast`, `isCIDR`, `cidr`, `containsIP`, `containsCIDR`, `masked`, `prefixLength`, `isMask`, `string` | IP addresses and CIDRs, see below |
 | `regex.extract`, `regex.extractAll`, `regex.replace` | A part, all parts, or a replacement by an RE2 pattern. `regex.extract` gives an optional value |
 | `json.encode`, `yaml.encode` | The text of a value, with map keys in byte order at every depth |
 | `json.parse`, `yaml.parse` | The value of a text, as an optional value: none when the text does not parse. A second argument, `list` or `map`, gives none for a text of another kind |
@@ -415,6 +416,15 @@ quantity, at any depth, so end it with `string(value)`. `isInteger` and `asInteg
 Kubernetes library, where the answer depends on how the quantity is held: both say no for `1000m`,
 `1.0` and a number written with 19 digits, leading zeros not counted. `asApproximateFloat` of a
 zero is `0`, also where the Kubernetes library gives `NaN` (`quantity('0e999')`).
+
+**Addresses.** The functions are those of cel-go's network library, which has the names and the
+meaning of the Kubernetes CEL library, and adds `isMask`. A test compares the two. An IPv4-mapped
+IPv6 address, an address with a zone and an IPv4 number with a leading zero are refused. A CIDR may
+have bits set beyond its prefix: `masked` clears them. A text written in the call that is no address
+is refused when the model compiles, in cel-go's words, which quote it: it is the author's own text.
+A computed one fails when the expression runs, and the failure quotes no value. As a quantity, an
+address and a CIDR live inside one expression, so end them with `string(value)`, and `format` prints
+neither.
 
 **Parsed values.**
 
@@ -929,7 +939,8 @@ string, written `""`, and a class alias that differs from a known one only
 in letter case. And a refusal of a read of an output can list the output keys that the component declares,
 which can hold a volume name. A refusal that this
 package words for an expression (a
-cost limit, a quantity, `json.parse`, `yaml.parse`, a time zone name) is printed as written. A
+cost limit, a quantity or an address where none can stand, `json.parse`, `yaml.parse`, a time zone
+name) is printed as written. A
 failure of cel-go is printed as one of a fixed list of reasons, such as `no such key`, `index out
 of bounds` or `invalid type conversion`, and any other as `evaluation failed`. The error does not
 wrap the cel-go error. The message of a check is the author's own text: it is printed on one line,
@@ -960,7 +971,7 @@ or map argument is walked as a tree. The walk spends one step of the comparison 
 values for one evaluation) for each value it reads, so a shared nest is never walked in full and a
 loop of calls cannot walk without limit. The bound is above the real
 size, so a `format` whose real result is within that slack of 1,000,000 bytes can be refused though
-it would fit. The walk also refuses three things: a quantity; a map key that is no string, int, uint
+it would fit. The walk also refuses three things: a quantity or an address; a map key that is no string, int, uint
 or bool, the key types of CEL (cel-go would print a list or a map as a key and build its text again at
 every map that holds it, outside the budget); and a map with two keys that print alike, such as `1`
 and `'1'`, because cel-go sorts the entries by the printed keys, so their order would not be fixed.

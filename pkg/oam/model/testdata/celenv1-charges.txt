@@ -33,13 +33,17 @@ bool: scalar-out
 bytes: bounded (same size as its operand)
 cel.@block: bounded (gives its body)
 charAt: bounded (one character)
+cidr: scalar-out (an address and a prefix length; priced by the length of the text; TestAddressParsesSpendTheBudget)
 compareTo: scalar-out
 contains: scalar-out
+containsCIDR: scalar-out
+containsIP: scalar-out
 distinct: bounded (no more elements than its operand; budgeted by equality.go)
 double: scalar-out
 duration: scalar-out
 dyn: bounded (gives its operand)
 endsWith: scalar-out
+family: scalar-out
 flatten: amplifying (budgetedFlatten in equality.go spends one step for each element)
 format: amplifying (budgetedFormat in charge.go refuses a result its operands can print above 1000000 bytes before it builds it, and pays what they can print before it runs; TestChargeFormatStopsBeforeTheAllocation, TestBudgetStopsTheThreeCalls)
 getDate: scalar-out
@@ -56,16 +60,27 @@ hasValue: scalar-out
 in [disabled]: scalar-out
 indexOf: bounded (budgetedSearch in charge.go refuses a search that cel-go would charge over the cost limit before it runs; TestSearchIsRefusedBeforeItRuns)
 int: scalar-out
+ip: scalar-out (an address; a parse is priced by the length of the text; TestAddressParsesSpendTheBudget)
+ip.isCanonical: scalar-out
+isCIDR: scalar-out
+isGlobalUnicast: scalar-out
 isGreaterThan: scalar-out
+isIP: scalar-out
 isInteger: scalar-out
 isLessThan: scalar-out
+isLinkLocalMulticast: scalar-out
+isLinkLocalUnicast: scalar-out
+isLoopback: scalar-out
+isMask: scalar-out
 isQuantity: scalar-out
+isUnspecified: scalar-out
 join: amplifying (budgetedJoin in equality.go checks every element before it writes and stops before the buffer passes the cap; TestChargeStopsBeforeTheAllocation, TestChargeFailAfterWorkSweep)
 json.encode: amplifying (budgetedEncode in functions.go walks with a byte and a step budget; TestLibraryFunctionsAreBounded)
 json.parse: amplifying (budgetedParse in functions.go; the cost is by the length of the text; TestLibraryFunctionsAreBounded)
 lastIndexOf: bounded (budgetedSearch in charge.go refuses a search that cel-go would charge over the cost limit before it runs; TestSearchIsRefusedBeforeItRuns)
 lists.range: amplifying (cel-go caps it at 1000000 elements and charges it by size; TestReplaceGrowth pins the cap)
 lowerAscii: bounded (same size as its operand)
+masked: scalar-out
 matches: bounded (budgetedMatches in charge.go refuses a match that cel-go would charge over the cost limit before it runs; TestMatchesIsRefusedBeforeItRuns)
 math.@max: bounded (gives one of its operands; budgetedExtremum in functions.go pays for a list; TestBudgetCoversEveryCallThatTakesAList)
 math.@min: bounded (gives one of its operands; budgetedExtremum in functions.go pays for a list; TestBudgetCoversEveryCallThatTakesAList)
@@ -90,6 +105,7 @@ optional.of: bounded (holds its operand)
 optional.ofNonZeroValue: bounded (holds its operand)
 or: bounded (gives one of its operands)
 orValue: bounded (gives the held value or its operand)
+prefixLength: scalar-out
 quantity: scalar-out (a quantity in the 64-bit range, written from at most 100 characters)
 regex.extract: bounded (a part of the text; budgetedRegex in functions.go checks the match before it runs; TestLibraryFunctionsAreBounded)
 regex.extractAll: bounded (parts of the text; budgetedRegex in functions.go checks the match before it runs)

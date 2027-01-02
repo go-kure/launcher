@@ -2504,7 +2504,7 @@ library). Every function keeps the build deterministic.
 | `dict`, `merge`, `pick`, `omit`, `keys`, `values`, `dig` | map literals, `filter`, `map`, `transformMap`, `transformList` | Today: macros; **add** cel-go two-variable comprehensions (`ext/comprehensions.go`) |
 | `semverCompare` (Sprig) | Later | A port, when a package needs it |
 | (Kubernetes CEL) `quantity` | `quantity('20Gi').isGreaterThan(quantity('10Gi'))`, `add`, `sub`, and `string(quantity)`, which gives Kubernetes' standard text form (`resource.Quantity.String()`): `string(quantity('80Gi').add(quantity('80Gi')))` gives `160Gi` | Today: **launcher's own**, a port of the Kubernetes library (its functions: `k8s.io/apiserver@v0.37.4/pkg/cel/library/quantity.go`, which has no way back to text); `string(quantity)` is launcher's addition |
-| (Kubernetes CEL) `ip`, `cidr` | `cidr('10.0.0.0/8').containsIP(ip(inputs.lbIP))` | **Add**: cel-go Network (`ext/network.go`) |
+| (Kubernetes CEL) `ip`, `cidr` | `cidr('10.0.0.0/8').containsIP(ip(inputs.lbIP))` | Today: cel-go Network (`ext/network.go`) |
 | (none) | `sets.contains`, `sets.intersects`, `sets.equivalent` | **Add**: cel-go Sets (`ext/sets.go`): "every feature asked for is supported" |
 | `.Files.Get` | `files['p']`, `filesBase64['p']` | §3.7 |
 | `.Files.Glob`, `.AsConfig`, `.AsSecrets` | Later: one map of every file under a literal directory | When a package needs a ConfigMap of a whole directory |
