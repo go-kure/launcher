@@ -39,6 +39,11 @@ type originProbeFormatted struct{}
 func (originProbeFormatted) Error() string              { return "short" }
 func (originProbeFormatted) Format(s fmt.State, _ rune) { _, _ = io.WriteString(s, "detailed") }
 
+// originProbeNil is returned as a nil pointer, which its Error method cannot read.
+type originProbeNil struct{ text string }
+
+func (e *originProbeNil) Error() string { return e.text }
+
 func (r originProbeTraitRule) TraitType() string { return r.typ }
 func (r originProbeTraitRule) LowerTrait(*Trait, LoweringContext) (LoweringResult, error) {
 	if r.empty {
@@ -145,6 +150,14 @@ func TestLoweringError_MarksAWrittenTrait(t *testing.T) {
 	_, err = lowerForOrigin(t, tr, originProbeApp("Application", "webservice", "probe-trait", ""))
 	if !strings.HasSuffix(err.Error(), ": detailed") || stderrors.As(err, &written) {
 		t.Errorf("Error() = %q, want the formatted text of the refusal, unmarked", err)
+	}
+
+	// So is a nil pointer, which prints and must not be asked for its text.
+	tr = NewTransformer(nil, nil)
+	tr.RegisterTraitLowering(originProbeTraitRule{typ: "probe-trait", err: (*originProbeNil)(nil)})
+	_, err = lowerForOrigin(t, tr, originProbeApp("Application", "webservice", "probe-trait", ""))
+	if !strings.HasSuffix(err.Error(), ": <nil>") || stderrors.As(err, &written) {
+		t.Errorf("Error() = %q, want a nil refusal, unmarked", err)
 	}
 }
 
