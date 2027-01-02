@@ -168,24 +168,44 @@ var (
 	celContainsCIDR = celCall("a.containsCIDR(b)")
 )
 
-// budgetedContains is containsIP or containsCIDR. Each takes a parsed value or a text, and where
-// the type of the argument is not known cel-go names no overload and prices one step for any
-// length. So the node names the overload of a text, which costs a parsed value a few steps more.
+// budgetedContains is containsIP or containsCIDR of an argument of no known type. Each takes a
+// parsed value or a text, so cel-go names no overload there and prices one step for any length.
+// A text is priced as the call with a text; anything else keeps the one step. A call whose
+// argument has a known type stays cel-go's own.
 type budgetedContains struct {
 	interpreter.InterpretableCall
-	overload string
-	call     func(vals []ref.Val) ref.Val
+	text string
+	call func(vals []ref.Val) ref.Val
 }
-
-func (e *budgetedContains) OverloadID() string { return e.overload }
 
 func (e *budgetedContains) Eval(a interpreter.Activation) ref.Val {
 	return interpreter.EvalActivation(a, e.Exec)
 }
 
 func (e *budgetedContains) Exec(f *interpreter.ExecutionFrame) ref.Val {
-	return execCall(f, e, e.call)
+	args := e.Args()
+	vals := make([]ref.Val, len(args))
+	for i, arg := range args {
+		if vals[i] = arg.Exec(f); types.IsError(vals[i]) {
+			return vals[i]
+		}
+	}
+	res := e.call(vals)
+	var node interpreter.InterpretableCall = e
+	if _, ok := vals[len(vals)-1].(types.String); ok {
+		node = namedCall{InterpretableCall: e, overload: e.text}
+	}
+	reportCost(f, node, vals, res)
+	return res
 }
+
+// namedCall is a call that the cost tracker prices by the overload it names.
+type namedCall struct {
+	interpreter.InterpretableCall
+	overload string
+}
+
+func (c namedCall) OverloadID() string { return c.overload }
 
 // budgetedEncode is json.encode and yaml.encode. It writes map keys in byte order at every depth
 // and stops before it writes more than maxValueSize bytes.

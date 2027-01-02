@@ -141,6 +141,9 @@ func TestAddressRefusalQuotesNoInput(t *testing.T) {
 		// a wrong type that only the run sees: cel-go's guard, not a panic
 		{"[inputs.image, 1][0].isLoopback()", "sentinel", "sentinel", "no such overload"},
 		{"cidr('10.0.0.0/8').containsIP([size(inputs.image), ''][0])", "sentinel", "sentinel", "no such overload"},
+		// a text of no known type
+		{"cidr('10.0.0.0/8').containsIP([inputs.image, 1][0])", "sentinel", "sentinel", notIP},
+		{"cidr('10.0.0.0/8').containsCIDR([inputs.image, 1][0])", "sentinel/8", "sentinel", notCIDR},
 	} {
 		got, err := evalText(t, tc.expr, tc.input)
 		if err == nil {
@@ -251,6 +254,32 @@ func TestContainsChargesATextOfUnknownType(t *testing.T) {
 		}
 		if typed < 400 || untyped < typed {
 			t.Errorf("%s: cost %d for a string and %d for a value of no known type", call, typed, untyped)
+		}
+	}
+}
+
+// A list is no text: it is refused by its type, and pays nothing for its length.
+func TestContainsPaysNothingForTheLengthOfAList(t *testing.T) {
+	for _, fn := range []string{"containsIP", "containsCIDR"} {
+		expr := "cel.bind(l, lists.range(100000), lists.range(200).all(i, cidr('10.0.0.0/8')." + fn + "([l, 0][0]) || true))"
+		if got, err := evalValue(t, expr); err != nil || got != true {
+			t.Errorf("%s of a list gave %#v, %v, want true", fn, got, err)
+		}
+	}
+}
+
+// Where the type of the argument is a text, it takes no parsed value, also one that a caller of
+// Eval puts in the place of a text.
+func TestContainsKeepsTheCheckedTypeOfItsArgument(t *testing.T) {
+	for fn, v := range map[string]any{
+		"containsIP":   ext.IP{Addr: netip.MustParseAddr("10.1.2.3")},
+		"containsCIDR": ext.CIDR{Prefix: netip.MustParsePrefix("10.1.0.0/16")},
+	} {
+		c := mustCompile(t, oneValue(t, "${cidr('10.0.0.0/8')."+fn+"(inputs.image)}"))
+		sc := stdScope()
+		sc.Inputs["image"] = v
+		if got, _, err := c.Eval("spec.locals[0].expr", sc); err == nil {
+			t.Errorf("%s of a %T in the place of a text gave %#v, want a refusal", fn, v, got)
 		}
 	}
 }

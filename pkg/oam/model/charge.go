@@ -131,9 +131,13 @@ func chargeDecorator(i interpreter.Interpretable) (interpreter.Interpretable, er
 		case "sha256":
 			call = &budgetedHash{InterpretableCall: x}
 		case "containsIP":
-			call = &budgetedContains{InterpretableCall: x, overload: "cidr_contains_ip_string", call: celContainsIP}
+			if x.OverloadID() == "" {
+				call = &budgetedContains{InterpretableCall: x, text: "cidr_contains_ip_string", call: celContainsIP}
+			}
 		case "containsCIDR":
-			call = &budgetedContains{InterpretableCall: x, overload: "cidr_contains_cidr_string", call: celContainsCIDR}
+			if x.OverloadID() == "" {
+				call = &budgetedContains{InterpretableCall: x, text: "cidr_contains_cidr_string", call: celContainsCIDR}
+			}
 		case "json.encode", "yaml.encode":
 			call = &budgetedEncode{InterpretableCall: x}
 		case "json.parse", "yaml.parse":
