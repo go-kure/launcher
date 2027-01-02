@@ -413,7 +413,7 @@ func (c *ScalerConfig) validateEffective() error {
 	// hold here too. Checked on the effective value, after any policy default.
 	if c.MaxReplicas > 1 {
 		if claim := c.nonRWXClaim(); claim != "" {
-			return errors.Errorf("trait %q: maxReplicas %d would scale the Deployment past one pod, but volume %q is a non-RWX claim that allows at most one replica; set maxReplicas to 1 or request ReadWriteMany on the claim", "scaler", c.MaxReplicas, claim)
+			return errors.Errorf("trait %q: maxReplicas %d would scale the Deployment past one pod, but volume %q is a non-RWX claim that allows at most one replica; set maxReplicas to 1, or request ReadWriteMany in the claim's accessModes (for an existing claim, only when it has that mode)", "scaler", c.MaxReplicas, claim)
 		}
 	}
 	return nil
