@@ -1035,7 +1035,8 @@ object reads it, one of the Secret's own component included.
 
 Where the component that moves is rendered with sensitive values, which for these
 kinds only a handler of the caller's own does, a refusal of its move names that
-component and no object, store, issuer or reader.
+component and no object, store, issuer or reader. Where a workload that reads
+the object is rendered with sensitive values too, the refusal names no component.
 
 **Not checked.** The build reads pods (volume credentials included),
 ServiceAccounts, Ingress TLS, Gateway TLS references and BackendTLSPolicy CA

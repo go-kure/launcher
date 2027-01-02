@@ -294,10 +294,14 @@ func checkMovedInputReaders(cluster *stack.Cluster, moved []movedInput, namespac
 		}
 		// A sensitive value can choose which object is read, so the
 		// refusal then names neither it nor who makes it or reads it in Flux.
-		// Where the moved component's value can have chosen this reader too,
-		// it is not named either.
-		if app.sensitive != nil && !moved[at].sensitive {
+		if app.sensitive != nil {
 			if _, sensitive := app.sensitive.RenderWithoutSensitiveValues(); sensitive {
+				// Where both do, each side's value can have chosen the other,
+				// so neither is named.
+				if moved[at].sensitive {
+					return errors.Errorf("a component rendered with sensitive values reads in namespace %q a ConfigMap or Secret that another such component makes and that is built in Flux namespace %q for a Flux object; one object is in one namespace: add a second component of the same kind for the workload, under another name",
+						namespace, ns)
+				}
 				return errors.Errorf("component %q, rendered with sensitive values, reads in namespace %q a ConfigMap or Secret that is built in Flux namespace %q for a Flux object; one object is in one namespace: add a second component of the same kind for the workload, under another name",
 					app.componentOrName(), namespace, ns)
 			}
