@@ -136,9 +136,8 @@ type tuneAnswer struct {
 	done bool
 	// fixes are what was written, and none for a skip. edits are where it stands
 	// in the file now.
-	fixes    []oam.ProfileFix
-	edits    []oam.ProfileEdit
-	was, now []string
+	fixes []oam.ProfileFix
+	edits []oam.ProfileEdit
 }
 
 type tuneSession struct {
@@ -323,7 +322,7 @@ func (s *tuneSession) ask(q tuneQuestion, total int) error {
 	}
 	p := q.point
 	answer.subject, answer.missing, answer.label = p.Subject, p.Missing, q.label
-	answer.fixes, answer.edits, answer.was, answer.now = nil, nil, nil, nil
+	answer.fixes, answer.edits = nil, nil
 
 	where := "line " + strconv.Itoa(p.Line) + ", " + p.Subject
 	if p.NotOffered {
@@ -422,7 +421,8 @@ func (s *tuneSession) typeValues(answer *tuneAnswer, fixes []oam.ProfileFix) err
 		err := s.apply(answer, written, true)
 		switch {
 		case err == nil:
-			printChange(s.out, "  ", nil, answer.now)
+			_, now := changedLines(s.data, answer.edits)
+			printChange(s.out, "  ", nil, now)
 			return nil
 		case errors.Is(err, oam.ErrProfileByHand):
 			_, now := s.preview(written)
@@ -471,7 +471,8 @@ func wrongForm(offered, written []oam.ProfileFix, err error) string {
 		example = strings.TrimPrefix(fix.YAML, "- ")
 	}
 	switch {
-	case want.ShortTag() == "!!bool":
+	// "default" is a boolean also where its line says it as "yes".
+	case name == "default" || want.ShortTag() == "!!bool":
 		return name + " takes true or false"
 	case want.Kind == yaml.SequenceNode:
 		return name + " takes a list, such as " + example
@@ -536,11 +537,14 @@ func (s *tuneSession) apply(answer *tuneAnswer, fixes []oam.ProfileFix, typed bo
 		if err != nil {
 			return refusedValue{refusedProfile(s.name, changed, err)}
 		}
+		before, err := oam.OpenProfilePoints(s.data)
+		if err != nil {
+			return refusedProfile(s.name, s.data, err)
+		}
 		// By what is missing, not by the question: a value can move where the
-		// same point is then fixed.
-		if slices.ContainsFunc(points, func(p oam.ProfileOpenPoint) bool {
-			return p.Subject == answer.subject && p.Missing == answer.missing
-		}) {
+		// same point is then fixed. Two classes can have one name, so the points
+		// of the subject are counted.
+		if openCount(points, answer) >= openCount(before, answer) {
 			return refusedValue{errors.New("that leaves the point open")}
 		}
 	}
@@ -559,9 +563,20 @@ func (s *tuneSession) apply(answer *tuneAnswer, fixes []oam.ProfileFix, typed bo
 	}
 	s.data = changed
 	answer.fixes, answer.edits = fixes, edits
-	answer.was, answer.now = changedLines(changed, edits)
 	s.applied = append(s.applied, answer)
 	return nil
+}
+
+// openCount is the number of points of the subject of answer that miss what it
+// was asked for.
+func openCount(points []oam.ProfileOpenPoint, answer *tuneAnswer) int {
+	n := 0
+	for _, p := range points {
+		if p.Subject == answer.subject && p.Missing == answer.missing {
+			n++
+		}
+	}
+	return n
 }
 
 // preview is the lines that writing fixes would change, and where they cannot be
@@ -667,7 +682,10 @@ func (s *tuneSession) summary(points []oam.ProfileOpenPoint, questions []tuneQue
 			}
 			listed = append(listed, a.number)
 			printf(s.out, "  %-2d %s\n", a.number, a.subject)
-			printChange(s.out, "     ", a.was, a.now)
+			// From the text as it stands: a later answer can have written a
+			// line of this one again.
+			was, now := changedLines(s.data, a.edits)
+			printChange(s.out, "     ", was, now)
 		}
 	}
 	var skipped []*tuneAnswer
@@ -769,8 +787,9 @@ func (s *tuneSession) takeBack(answer *tuneAnswer) {
 	}
 	s.data = data
 	s.applied = slices.Delete(s.applied, at, at+1)
-	// A line that goes moves the ones below it.
-	for _, edit := range answer.edits {
+	// A line that goes moves the ones below it. The lowest goes first: one
+	// answer can have added two lines that follow each other.
+	for _, edit := range slices.Backward(answer.edits) {
 		if !edit.Added {
 			continue
 		}
@@ -783,7 +802,7 @@ func (s *tuneSession) takeBack(answer *tuneAnswer) {
 		}
 	}
 	// It is no change now, also where the question for it does not come back.
-	answer.done, answer.fixes, answer.edits, answer.was, answer.now = false, nil, nil, nil, nil
+	answer.done, answer.fixes, answer.edits = false, nil, nil
 }
 
 // needs says that answer stays because later stands on it.

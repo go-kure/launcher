@@ -819,6 +819,122 @@ func TestProfileTuneRefuses(t *testing.T) {
 	}
 }
 
+// Two Gateways of one name are one subject with two points: a value settles
+// where one point of the two is gone.
+func TestProfileTuneTwoGatewaysOfOneName(t *testing.T) {
+	const (
+		one = "    - {name: web, type: gateway.networking.k8s.io/v1/Gateway, namespace: one, tls: gateway, " +
+			"default: true, serves: [public], trafficFrom: [{namespace: r}]}\n"
+		two = "    - {name: web, type: gateway.networking.k8s.io/v1/Gateway, namespace: two, tls: gateway, " +
+			"serves: [internal], trafficFrom: [{namespace: r}]}\n"
+	)
+	text := without(t, webLine, one+two)
+
+	got, status, after, err := tune(t, text, "['*.one.example.com']", "['*.two.example.com']", "y")
+	want := strings.NewReplacer(
+		one, strings.Replace(one, "]}\n", "], hostnames: ['*.one.example.com']}\n", 1),
+		two, strings.Replace(two, "]}\n", "], hostnames: ['*.two.example.com']}\n", 1),
+	).Replace(text)
+	if err != nil || status != 0 || after != want {
+		t.Errorf("status %d, error %v, the file is:\n%s\nwant:\n%s\n%s", status, err, after, want, got)
+	}
+
+	// A host name with no wildcard leaves both points open.
+	got, status, after, err = tune(t, text, "['shop.example.com']", "s", "s")
+	if err != nil || status != 2 || after != text {
+		t.Errorf("status %d, error %v, file changed: %t\n%s", status, err, after != text, got)
+	}
+	if want := "refused: that leaves the point open\n"; !strings.Contains(got, want) {
+		t.Errorf("missing %q in:\n%s", want, got)
+	}
+}
+
+// specless is a platform file with no "spec" key.
+const specless = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata: {name: checked}
+`
+
+// A "spec" that the file does not have is added with the first line under it,
+// and goes with it again.
+func TestProfileTuneWithoutSpec(t *testing.T) {
+	const added = "spec:\n  apis: [networking.k8s.io/v1/NetworkPolicy]\n"
+	crlf := func(text string) string { return strings.ReplaceAll(text, "\n", "\r\n") }
+	noEnd := strings.TrimSuffix(crlf(specless), "\r\n")
+	for name, tt := range map[string]struct {
+		text    string
+		answers []string
+		want    string
+		status  int
+	}{
+		"written": {specless, []string{"1", "y", "y"}, specless + added, 0},
+		"no last line end": {
+			noEnd, []string{"1", "y", "y"}, crlf(specless) + strings.TrimSuffix(crlf(added), "\r\n"), 0,
+		},
+		"taken back": {specless, []string{"1", "y", "1", "s"}, specless, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, status, after, err := tune(t, tt.text, tt.answers...)
+			if err != nil || status != tt.status || after != tt.want {
+				t.Errorf("status %d, error %v, the file is %q, want %q:\n%s", status, err, after, tt.want, got)
+			}
+		})
+	}
+}
+
+// A second change below the "spec:" that the first one added stands on it.
+func TestProfileTuneAddedSpecHoldsMore(t *testing.T) {
+	const metrics = "metrics: {trafficFrom: [{namespace: monitoring}]}\n"
+	got, status, after, err := tune(t, specless+"  #"+metrics, "1", "y", "y", "1", "y")
+	if err != nil || status != 0 {
+		t.Fatalf("status %d, error %v:\n%s", status, err, got)
+	}
+	want := specless + "spec:\n  apis: [networking.k8s.io/v1/NetworkPolicy]\n  " + metrics
+	if after != want {
+		t.Errorf("the file is:\n%s\nwant:\n%s\n%s", after, want, got)
+	}
+	if want := "not taken back: change 2 needs 1, so take 2 back first.\n"; !strings.Contains(got, want) {
+		t.Errorf("missing %q in:\n%s", want, got)
+	}
+}
+
+// A field that takes a boolean says so, also where the line offers it as "yes".
+func TestProfileTuneWrongBoolean(t *testing.T) {
+	text := without(t, vaultLine,
+		"    - name: vault\n      type: external-secrets.io/v1/ClusterSecretStore\n      #default: yes\n")
+	got, status, after, err := tune(t, text, "e", "maybe", "s")
+	if err != nil || status != 2 || after != text {
+		t.Errorf("status %d, error %v, file changed: %t\n%s", status, err, after != text, got)
+	}
+	if want := "refused: default takes true or false\n"; !strings.Contains(got, want) {
+		t.Errorf("missing %q in:\n%s", want, got)
+	}
+}
+
+// The list of changes shows each line as the file will hold it, also where a
+// later answer wrote the line again.
+func TestProfileTuneListsTheLinesAsTheyStand(t *testing.T) {
+	const (
+		found   = "- {name: web, type: networking.k8s.io/v1/IngressClass, default: true, hostnames: ['*.apps.example.com']}"
+		allowed = "- {name: web, type: networking.k8s.io/v1/IngressClass, default: true, " +
+			"hostnames: ['*.apps.example.com'], trafficFrom: [{namespace: traefik}]}"
+		both = "- {name: web, type: networking.k8s.io/v1/IngressClass, default: true, " +
+			"hostnames: ['*.apps.example.com'], trafficFrom: [{namespace: traefik}], serves: [public]}"
+	)
+	text := without(t, webLine, "    "+found+"\n")
+	// serves is skipped, trafficFrom typed, then serves taken up.
+	got, status, after, err := tune(t, text, "s", "[{namespace: traefik}]", "1", "[public]", "y")
+	if err != nil || status != 0 || after != strings.Replace(text, found, both, 1) {
+		t.Fatalf("status %d, error %v, the file is:\n%s\n%s", status, err, after, got)
+	}
+	want := "Changes\n" +
+		"  1  IngressClass web\n     - " + allowed + "\n     + " + both + "\n" +
+		"  2  IngressClass web\n     - " + found + "\n     + " + both + "\n"
+	if !strings.Contains(got, want) {
+		t.Errorf("missing %q in:\n%s", want, got)
+	}
+}
+
 // yes accepts every question of a session, takes the first of a choice and
 // skips where it is asked for a value. It stops answering after a while, so that
 // a session that asks for ever ends.

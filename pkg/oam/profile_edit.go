@@ -248,6 +248,16 @@ func writeLine(lines []string, path, written string) ([]string, []ProfileEdit, e
 	if len(doc.Content) == 0 {
 		return nil, nil, ErrProfileByHand
 	}
+	// A file with no "spec" key gets one at its end, with written below it.
+	if root := doc.Content[0]; path == "spec" && root.Kind == yaml.MappingNode && root.Style&yaml.FlowStyle == 0 {
+		if name, _ := ownEntry(root, path); name == nil {
+			column := root.Column - 1
+			var head, edits []ProfileEdit
+			lines, head = insertLine(lines, blockEnd(lines, root.Line-1, column, false), column, path+":")
+			lines, edits = insertLine(lines, head[len(head)-1].Line, column+2, written)
+			return lines, append(head, edits...), nil
+		}
+	}
 	node, key, ok := writtenNode(doc.Content[0], path)
 	if !ok {
 		return nil, nil, ErrProfileByHand
@@ -557,7 +567,14 @@ func addsOnly(data, changed []byte, fixes []ProfileFix) error {
 			drop(before, path, mapping)
 		}
 	}
-	if !reflect.DeepEqual(emptied(before), emptied(after)) {
+	was, is := emptied(before), emptied(after)
+	// A "spec" with nothing in it says what none says: a fix can open one.
+	for _, doc := range []any{was, is} {
+		if mapping, ok := doc.(map[string]any); ok && mapping["spec"] == nil {
+			delete(mapping, "spec")
+		}
+	}
+	if !reflect.DeepEqual(was, is) {
 		return errors.New("the file would change in more than what is added")
 	}
 	return nil
