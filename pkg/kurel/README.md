@@ -148,7 +148,8 @@ The merge and `--set` rules are `docs/kurel/design.md` §4. Every value that the
 returned, as one error that `errors.Is` and `errors.As` read; any other failure is the first one, alone.
 A file that is not read is
 named, with the line where one is known. Any other refusal names the path and, where a file or a `Set` entry wrote
-it, which one; a group inside an object names none. No refusal prints a value the user gave, which may be a
+it, which one; a group inside an object names none. A part that is missing because a file or a `Set` entry
+removed it names that one. No refusal prints a value the user gave, which may be a
 credential written in the wrong place (go-kure/launcher#1878), with one exception: a refused change of a stated fact
 prints both values.
 
@@ -161,7 +162,8 @@ change. `kurel` prints a refusal from it
 
 A refusal of a field of a `Package`, `Model` or `Trait` document, made when the package loads or when its
 expressions compile, names the file and the line of that field, as `models/site.yaml: line 13: ...`. So does
-a field that no loader knows, or a value it cannot decode, also in a `ComponentDefinition`.
+a field that no loader knows, or a value it cannot decode, also in a `ComponentDefinition`. A field that no
+loader knows has the line of its key, wherever its value stands.
 
 A line is named only where it is known. A field that is not written has the line of what holds it. The text
 names the file and no line where the field cannot be found, where the path reads two ways because a key holds
@@ -191,11 +193,15 @@ the entry. A property refused inside a list of a `networkpolicy` trait before th
 of the list's key, such as `ingress`, because the build can rewrite the peers of a rule. A peer that names no entry of `spec.components` has the line
 of the entry whose trait holds it.
 
+A refusal of a trait you wrote, made by its lowering rule or by its handler, has the line of the trait where
+the component has one trait of that type. A `secret` trait keeps its line when a values file completes it.
+
 A check of the package that does not hold refuses the values and names no file. One that fails to evaluate has
 the line of its `expr`; in a report of several checks it has the file alone. The file also has no line where two traits of
 one kind on a component leave open which one is refused, and for a key under a value that an expression gives.
 These name no line: a policy's property that a feature gate turns off, an error about an object that a model
-emits, an error of the transformation or of the generation, and a refusal of a values file or of the platform.
+emits, an error of the generation, an error of the transformation that is not about a trait you wrote, and a
+refusal of a values file or of the platform.
 
 ## Inspecting a package
 

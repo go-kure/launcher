@@ -106,6 +106,7 @@ func TestPrintedRefusals(t *testing.T) {
 			args: []string{"build", helloWeb, "--profile", zoned},
 			want: `Error: the package does not build
 
+  package.yaml, line 71
   component hello-web, trait expose
     host "hello.localtest.me" is in no zone of the ClusterIssuer "letsencrypt"
     repair: use a host below. Where the package makes the host with platform.domain, add hostnames to the IngressClass "nginx" in the cluster profile.
@@ -118,6 +119,7 @@ func TestPrintedRefusals(t *testing.T) {
 			args: []string{"build", helloWeb, "--profile", filepath.Join(dir, "hosted.yaml"), "--set", "host=web.example.net"},
 			want: `Error: the package does not build
 
+  package.yaml, line 71
   component hello-web, trait expose
     host "web.example.net" is not one the class "nginx" accepts
     repair: use a host below, or add this one to the hostnames of the IngressClass "nginx" and to the zones of the ClusterIssuer "letsencrypt" in the cluster profile.

@@ -161,6 +161,10 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 		{name: "a value written below its key", file: site,
 			old: "      required: true\n", changed: "      required:\n        maybe # here\n",
 			want: []string{site + ": cannot unmarshal !!str `maybe` into bool"}, noLine: true},
+		// An unknown field is about its key, whatever stands below it.
+		{name: "a misspelled field whose value stands below it", file: site,
+			old: "      required: true\n", changed: "      requird: # here\n        true\n",
+			want: []string{site + ": line %d: field requird not found in type oam.PropertySchema"}},
 		{name: "a null element", file: site,
 			old: "  outputs: {}\n", changed: "  outputs: {}\n  checks:\n    # nothing\n    - ~ # here\n",
 			want: []string{site + ": line %d: invalid model: spec.checks[0]: is null, want a value"}, invalid: true},
@@ -444,6 +448,71 @@ func TestErrorNamesFileAndLine(t *testing.T) {
 				if c.invalid && !errors.Is(err, model.ErrInvalid) {
 					t.Errorf("%s: the error does not match model.ErrInvalid:\n%s", verb, text)
 				}
+			}
+		})
+	}
+}
+
+// TestTraitRefusalNamesLine: a refusal of a written trait has that trait's line
+// where it is known which trait is meant (go-kure/launcher#2131).
+func TestTraitRefusalNamesLine(t *testing.T) {
+	const (
+		expose   = "        - type: expose@v1 # here\n          properties: {hostnames: [a.example.org]}\n"
+		noRoute  = "no IngressClass or Gateway class to expose on"
+		secretDB = "        - type: secret@v1 # here\n          when: \"${ true }\"\n" +
+			"          properties: {name: db, keys: [{key: password, env: PGPASSWORD}]}\n"
+		secretAPI = "        - type: secret@v1\n          when: \"${ true }\"\n" +
+			"          properties: {name: api, keys: [{key: token, env: TOKEN}]}\n"
+		secretOff = "        - type: secret@v1\n          when: \"${ false }\"\n" +
+			"          properties: {name: api, keys: [{key: token, env: TOKEN}]}\n"
+		// Two traits of another kind that differ by a key that a values file
+		// completes on a secret: the author wrote it here, so it tells them apart.
+		stored = "        - type: external-secret@v1 # here\n          when: \"${ true }\"\n" +
+			"          properties: {secretName: a, store: vault, data: [{secretKey: k}]}\n"
+		storeless = "        - type: external-secret@v1\n          when: \"${ false }\"\n" +
+			"          properties: {secretName: b, data: [{secretKey: k}]}\n"
+		badName = "secrets: {db: {secretName: Bad_Name}}\n"
+	)
+	cases := []struct {
+		name, traits, values, want string
+		// noLine says which trait is meant is not known.
+		noLine bool
+	}{
+		{name: "a refusal by a trait's rule", traits: expose, want: noRoute},
+		{name: "two traits that the rule could refuse", traits: expose + expose, want: noRoute, noLine: true},
+		{name: "a secret that the values complete", traits: secretDB, values: badName, want: "Bad_Name"},
+		{name: "two secrets that the values complete", traits: secretDB + secretAPI, values: badName, want: "Bad_Name", noLine: true},
+		// The values complete the one that is built, so its keys are those of
+		// the one switched off too.
+		{name: "a completed secret beside one switched off", traits: secretOff + secretDB, values: badName, want: "Bad_Name", noLine: true},
+		{name: "another trait's own store", traits: stored + storeless, want: `trait "external-secret"`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			content, lines := marked(t, placePackage, placeEntry, placeTraits+c.traits)
+			ctx := context.Background()
+			pkg, err := Load(ctx, fstest.MapFS{
+				"package.yaml":     {Data: []byte(content)},
+				"models/site.yaml": {Data: []byte(placeModel)},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			values := Values{Set: []string{"image=nginx:1.27"}}
+			if c.values != "" {
+				values.Files = files(c.values)
+			}
+			_, err = Build(ctx, BuildInput{Package: pkg, Name: "shop", Namespace: "shop", Values: values,
+				Profile: ProfileSource{Name: "cluster.yaml", Profile: &oam.ClusterProfile{}}})
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("err = %v, want a refusal holding %q", err, c.want)
+			}
+			if c.noLine {
+				if strings.Contains(err.Error(), "line ") {
+					t.Errorf("the error names a line:\n%v", err)
+				}
+			} else if want := fmt.Sprintf("package.yaml: line %d: ", lines[0]); !strings.Contains(err.Error(), want) {
+				t.Errorf("the error does not hold %q:\n%v", want, err)
 			}
 		})
 	}

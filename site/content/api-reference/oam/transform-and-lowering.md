@@ -636,7 +636,8 @@ refused, so a caller that lowers several documents reads which element it was wi
 `errors.As`, never from the message. A refusal at component position (a rule's own
 error, an emitted element that fails validation, an authored reserved value) has
 `Origin.Component` and `Origin.ComponentType` set; at trait position it also has
-`Origin.TraitType`, with the component the trait sits on; at policy position it has
+`Origin.TraitType`, with the component the trait sits on, and where a trait rule's own error refuses a trait
+the author wrote, `kurel` can name that trait's line, with the same error text; at policy position it has
 `Origin.PolicyName` for a policy the author wrote. `Origin.Position` says which kind of
 element the origin names (`component`, `trait` or `policy`), and is empty at the document.
 It tells an element whose own identifier is empty apart from the document or from its

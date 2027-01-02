@@ -83,6 +83,25 @@ func lowerForOrigin(t *testing.T, tr *Transformer, app *Application) (*LoweringE
 	return le, err
 }
 
+// go-kure/launcher#2131: the refusal of a written trait's rule is marked as the
+// trait's, which changes no text.
+func TestLoweringError_MarksAWrittenTrait(t *testing.T) {
+	tr := NewTransformer(nil, nil)
+	tr.RegisterTraitLowering(originProbeTraitRule{typ: "probe-trait"})
+	_, err := lowerForOrigin(t, tr, originProbeApp("Application", "webservice", "probe-trait", ""))
+	var written interface{ BuiltAs() string }
+	if !stderrors.As(err, &written) || written.BuiltAs() != "" {
+		t.Errorf("err = %T %v, want the mark of a written trait", err, err)
+	}
+	if !stderrors.Is(err, errOriginProbe) {
+		t.Errorf("err = %v, want it to match the rule's refusal", err)
+	}
+	const want = `lowering trait "probe-trait" on component "web" in document "myapp" (kind "Application"): origin probe refusal`
+	if err.Error() != want {
+		t.Errorf("Error() = %q, want %q", err, want)
+	}
+}
+
 func TestLoweringError_OriginNamesTheRefusedElement(t *testing.T) {
 	const docTail = ` in document "myapp" (kind "Application")`
 	cases := []struct {

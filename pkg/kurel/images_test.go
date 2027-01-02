@@ -114,7 +114,10 @@ func TestExpand_ImageRefusals(t *testing.T) {
 		{name: "a registry that is no host", files: []string{"image: {registry: hidden}"}, want: []string{"inputs.image.registry: not a registry host", "a.yaml"}},
 		{name: "a repository that reads as a host", files: []string{"image: nginx:1", "image: {repository: hidden.io/app}"}, want: []string{"inputs.image.repository: starts like a registry host", "b.yaml"}},
 		{name: "a bad repository", files: []string{"image: {repository: HIDDEN hidden}"}, want: []string{"inputs.image.repository: not a repository name"}},
-		{name: "a bad tag", files: []string{"image: {tag: hidden/x}"}, want: []string{"inputs.image.tag: not a tag"}},
+		// A missing part names who removed it, until a later file writes it
+		// again.
+		{name: "a removed part", files: []string{"image: hidden:1", "image: {repository: null}", `image: {tag: "2"}`}, want: []string{"inputs.image.repository: required", "(b.yaml)"}},
+		{name: "a removed part written again", files: []string{"image: hidden:1", "image: {repository: null}", "image: {repository: HIDDEN hidden}"}, want: []string{"inputs.image.repository: not a repository name", "(c.yaml)"}}, {name: "a bad tag", files: []string{"image: {tag: hidden/x}"}, want: []string{"inputs.image.tag: not a tag"}},
 		{name: "a bad digest", files: []string{"image: {digest: hidden}"}, want: []string{"inputs.image.digest: not a digest"}},
 		{name: "a number", files: []string{"image: 5"}, want: []string{"inputs.image: want a string or a map of registry, repository, tag and digest", "a.yaml"}},
 		{name: "a list", files: []string{"image: [hidden]"}, want: []string{"inputs.image: want a string or a map"}},
