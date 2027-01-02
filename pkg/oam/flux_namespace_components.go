@@ -219,9 +219,9 @@ func (n *NameAllocator) moveClaim(key nameClaimKey, component, namespace string)
 
 // checkMovedInputReaders refuses a moved ConfigMap or Secret that an object of
 // the application namespace reads too: one object is in one namespace. It reads
-// the generated objects, so it sees pods, Ingress TLS, Gateway TLS and
-// BackendTLSPolicy CA references; not what a chart or a Kustomization creates in
-// the cluster.
+// the generated objects, so it sees pods, ServiceAccounts, Ingress TLS, Gateway
+// TLS and BackendTLSPolicy CA references; not what a chart or a Kustomization
+// creates in the cluster.
 func checkMovedInputReaders(cluster *stack.Cluster, moved []movedInput, namespace, ns string) error {
 	if len(moved) == 0 {
 		return nil
@@ -303,6 +303,11 @@ func namespaceReads(gk schema.GroupKind, content map[string]any, namespace strin
 	}
 	spec := nested(content, "spec")
 	switch gk {
+	case schema.GroupKind{Kind: "ServiceAccount"}:
+		// What it hands to its pods, at the top of the object.
+		for _, list := range []string{"imagePullSecrets", "secrets"} {
+			each(content, list, func(ref map[string]any) { secret(ref["name"]) })
+		}
 	case schema.GroupKind{Group: "networking.k8s.io", Kind: "Ingress"}:
 		each(spec, "tls", func(tls map[string]any) { secret(tls["secretName"]) })
 	case schema.GroupKind{Group: "gateway.networking.k8s.io", Kind: "Gateway"}:

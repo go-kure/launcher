@@ -1014,8 +1014,9 @@ own, such as a HelmRelease's values ConfigMap.
 
 **Refused at build time:**
 
-- A workload, an Ingress, a Gateway or a BackendTLSPolicy of the application
-  namespace reads the same ConfigMap or Secret. One object is in one namespace.
+- A workload, a ServiceAccount, an Ingress, a Gateway or a BackendTLSPolicy of
+  the application namespace reads the same ConfigMap or Secret (a ServiceAccount
+  by `imagePullSecrets` or `secrets`). One object is in one namespace.
   Add a second component of the same kind for the workload, under another name.
   Where the reader is rendered with sensitive values, the refusal names neither
   the object nor its component.
@@ -1025,9 +1026,9 @@ own, such as a HelmRelease's values ConfigMap.
   component of the same document: the store or issuer stays in the application
   namespace.
 
-**Not checked.** The build reads pods (volume credentials included), Ingress
-TLS, Gateway TLS references and BackendTLSPolicy CA references of the objects it
-writes itself. It does not see these readers:
+**Not checked.** The build reads pods (volume credentials included),
+ServiceAccounts, Ingress TLS, Gateway TLS references and BackendTLSPolicy CA
+references of the objects it writes itself. It does not see these readers:
 
 - pods that a chart's release creates in the cluster;
 - objects that a Flux Kustomization applies;
