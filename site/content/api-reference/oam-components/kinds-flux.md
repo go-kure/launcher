@@ -1016,7 +1016,7 @@ own, such as a HelmRelease's values ConfigMap.
 
 - A workload, a ServiceAccount, an Ingress, a Gateway or a BackendTLSPolicy of
   the application namespace reads the same ConfigMap or Secret (a ServiceAccount
-  by `imagePullSecrets` or `secrets`). One object is in one namespace.
+  by `imagePullSecrets`). One object is in one namespace.
   Add a second component of the same kind for the workload, under another name.
   Where the reader is rendered with sensitive values, the refusal names neither
   the object nor its component.
