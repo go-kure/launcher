@@ -1601,6 +1601,10 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			lctx.forComponent(&comp)
 			result, err := rule.LowerTrait(&resolvedTrait, lctx)
 			if err != nil {
+				// Marked where the author wrote the trait, as traitError marks it.
+				if trait.written != nil {
+					err = &writtenTraitError{err: err}
+				}
 				return false, steps, atOrigin(err, traitOrigin)
 			}
 			if err := validatePositionResult(PositionTrait, result); err != nil {

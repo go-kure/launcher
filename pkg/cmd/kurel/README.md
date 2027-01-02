@@ -315,6 +315,7 @@ is wrong, how to repair it where that is known, and then each list, one item a l
 ```text
 Error: the package does not build
 
+  package.yaml, line 71
   component hello-web, trait expose
     host "hello.localtest.me" is in no zone of the ClusterIssuer "letsencrypt"
     repair: use a host below. Where the package makes the host with platform.domain, add hostnames to the IngressClass "nginx" in the cluster profile.

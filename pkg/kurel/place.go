@@ -183,11 +183,21 @@ func (b builtFrom) refusedInBuild(err error) error {
 // component has one trait of that type; any other error it returns as it is.
 func (b builtFrom) atTrait(err error) error {
 	var transform *oam.TransformError
+	var lowering *oam.LoweringError
 	var written interface{ BuiltAs() string }
-	if !stderrors.As(err, &transform) || !stderrors.As(err, &written) {
+	if !stderrors.As(err, &written) {
 		return err
 	}
-	component := slices.IndexFunc(b.app.Spec.Components, func(c oam.Component) bool { return c.Name == transform.Component })
+	var name, trait string
+	switch {
+	case stderrors.As(err, &transform):
+		name, trait = transform.Component, transform.Trait
+	case stderrors.As(err, &lowering):
+		name, trait = lowering.Origin.Component, lowering.Origin.TraitType
+	default:
+		return err
+	}
+	component := slices.IndexFunc(b.app.Spec.Components, func(c oam.Component) bool { return c.Name == name })
 	if component < 0 {
 		return err
 	}
@@ -196,7 +206,7 @@ func (b builtFrom) atTrait(err error) error {
 		return err
 	}
 	traits := b.app.Spec.Components[component].Traits
-	of := func(t oam.Trait) bool { return b.sameTrait(t.Type, transform.Trait) }
+	of := func(t oam.Trait) bool { return b.sameTrait(t.Type, trait) }
 	k := slices.IndexFunc(traits, of)
 	if k < 0 || slices.ContainsFunc(traits[k+1:], of) {
 		return err
@@ -204,7 +214,7 @@ func (b builtFrom) atTrait(err error) error {
 	// The one trait of the type written without a `when` is the one that was
 	// built, whatever keys a values file has filled in since.
 	entry := b.pkg.Spec.Components[i]
-	j := onlyTrait(entry.Traits, func(typ string) bool { return b.sameTrait(typ, transform.Trait) })
+	j := onlyTrait(entry.Traits, func(typ string) bool { return b.sameTrait(typ, trait) })
 	if j < 0 || entry.Traits[j].When != "" {
 		j = entryTrait(b, entry, traits, k)
 	}
@@ -271,9 +281,19 @@ func entryTrait(b builtFrom, entry model.Component, traits []oam.Trait, k int) i
 	if k < 0 || k >= len(traits) {
 		return -1
 	}
-	keys := slices.Sorted(maps.Keys(traits[k].Properties))
+	// The values complete a secret trait with where the secret lives, which a
+	// package does not write, so those keys do not tell two of them apart.
+	secret := isSecretTrait(b.t, traits[k].Type)
+	keysOf := func(properties map[string]any) []string {
+		keys := slices.Sorted(maps.Keys(properties))
+		if secret {
+			keys = slices.DeleteFunc(keys, func(key string) bool { return slices.Contains(secretSettings, key) })
+		}
+		return keys
+	}
+	keys := keysOf(traits[k].Properties)
 	like := func(typ string, properties map[string]any) bool {
-		return b.sameTrait(typ, traits[k].Type) && slices.Equal(keys, slices.Sorted(maps.Keys(properties)))
+		return b.sameTrait(typ, traits[k].Type) && slices.Equal(keys, keysOf(properties))
 	}
 	var found []int
 	switched := false
@@ -411,8 +431,15 @@ func typeErrors(file string, d readDocument, typeErr *yaml.TypeError) string {
 			continue
 		}
 		_, entries[i], _ = strings.Cut(entry, ": ")
+		// An unknown field is about its key, whatever stands below it.
+		key := ""
+		if field, ok := strings.CutPrefix(entries[i], "field "); ok {
+			if j := strings.LastIndex(field, " not found in type "); j >= 0 {
+				key = field[:j]
+			}
+		}
 		if parsed {
-			lines[i] = fileLine(copied.Content[0], d.written, at)
+			lines[i] = fileLine(copied.Content[0], d.written, at, key)
 		}
 	}
 	if len(entries) == 1 {
@@ -428,26 +455,27 @@ func typeErrors(file string, d readDocument, typeErr *yaml.TypeError) string {
 
 // fileLine returns the line of the file that line at of copied stands for, written
 // being the tree copied is written from. It is 0 where the nodes of that line stand
-// on more than one line of the file, or the two trees do not walk in step.
-func fileLine(copied, written *yaml.Node, at int) int {
+// on more than one line of the file, or the two trees do not walk in step. Where
+// key is not "", only the mapping keys of that name on the line count.
+func fileLine(copied, written *yaml.Node, at int, key string) int {
 	line, one := 0, true
-	var walk func(c, w *yaml.Node) bool
-	walk = func(c, w *yaml.Node) bool {
+	var walk func(c, w *yaml.Node, isKey bool) bool
+	walk = func(c, w *yaml.Node, isKey bool) bool {
 		if c.Kind != w.Kind || len(c.Content) != len(w.Content) {
 			return false
 		}
-		if c.Line == at {
+		if c.Line == at && (key == "" || isKey && c.Value == key) {
 			one = one && (line == 0 || line == w.Line)
 			line = w.Line
 		}
 		for i := range c.Content {
-			if !walk(c.Content[i], w.Content[i]) {
+			if !walk(c.Content[i], w.Content[i], c.Kind == yaml.MappingNode && i%2 == 0) {
 				return false
 			}
 		}
 		return true
 	}
-	if !walk(copied, written) || !one {
+	if !walk(copied, written, false) || !one {
 		return 0
 	}
 	return line
