@@ -63,6 +63,32 @@ func (r originProbePolicyRule) LowerPolicy(*ApplicationPolicy, LoweringContext) 
 	return LoweringResult{}, errOriginProbe
 }
 
+// originProbeAddingRule lowers a component to a webservice with a trait of the
+// rule's own.
+type originProbeAddingRule struct{}
+
+func (originProbeAddingRule) ComponentType() string { return "probe-adds" }
+func (originProbeAddingRule) LowerComponent(c *Component, _ LoweringContext) (LoweringResult, error) {
+	return LoweringResult{Components: []Component{{Name: c.Name, Type: "webservice", Properties: c.Properties,
+		Traits: []Trait{{Type: "probe-trait", Properties: map[string]any{}}}}}}, nil
+}
+
+// A trait that a rule adds has the origin a written one has, so only the mark
+// tells a caller that the author wrote the refused trait.
+func TestLoweringError_LeavesAnAddedTraitUnmarked(t *testing.T) {
+	tr := NewTransformer(nil, nil)
+	tr.RegisterComponentLowering(originProbeAddingRule{})
+	tr.RegisterTraitLowering(originProbeTraitRule{typ: "probe-trait"})
+	le, err := lowerForOrigin(t, tr, originProbeApp("Application", "probe-adds", "", ""))
+	if le.Origin.Component != "web" || le.Origin.TraitType != "probe-trait" || le.Origin.Position != PositionTrait {
+		t.Errorf("Origin = %+v, want that of a trait of web", le.Origin)
+	}
+	var written interface{ BuiltAs() string }
+	if stderrors.As(err, &written) {
+		t.Errorf("err = %v is marked as a written trait's", err)
+	}
+}
+
 // originProbeApp is document "myapp" with component "web" of type typ, one trait of
 // type traitType when set, and one policy of type policyType when set.
 func originProbeApp(kind, typ, traitType, policyType string) *Application {
