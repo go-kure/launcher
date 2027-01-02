@@ -1,7 +1,6 @@
 package kurel
 
 import (
-	"cmp"
 	"context"
 	stderrors "errors"
 	"maps"
@@ -230,12 +229,7 @@ func (m *merged) resolveImages(images map[string]map[string]any, written, inputs
 			if refused.Part != "" {
 				path += "." + refused.Part
 			}
-			who := m.writer(path)
-			if refused.Part == "" {
-				// What is missing is a tag or a digest: removing either is why.
-				who = cmp.Or(m.remover(name, "tag"), m.remover(name, "digest"), who)
-			}
-			return errors.Errorf("inputs.%s: %s (%s)", path, refused.Reason, who)
+			return errors.Errorf("inputs.%s: %s (%s)", path, refused.Reason, m.writer(path))
 		}
 		written[name], inputs[name] = value, value
 	}
