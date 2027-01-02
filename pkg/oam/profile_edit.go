@@ -249,14 +249,14 @@ func writeLine(lines []string, path, written string) ([]string, []ProfileEdit, e
 		return nil, nil, ErrProfileByHand
 	}
 	// A file with no "spec" key gets one at its end, with written below it.
-	if root := doc.Content[0]; path == "spec" && root.Kind == yaml.MappingNode && root.Style&yaml.FlowStyle == 0 {
-		if name, _ := ownEntry(root, path); name == nil {
-			column := root.Column - 1
-			var head, edits []ProfileEdit
-			lines, head = insertLine(lines, blockEnd(lines, root.Line-1, column, false), column, path+":")
-			lines, edits = insertLine(lines, head[len(head)-1].Line, column+2, written)
-			return lines, append(head, edits...), nil
-		}
+	if root := doc.Content[0]; path == "spec" && addsSpec(lines, root) {
+		// The root begins at its tag, where it has one, and not at its keys.
+		first := root.Content[0]
+		column := first.Column - 1
+		var head, edits []ProfileEdit
+		lines, head = insertLine(lines, blockEnd(lines, first.Line-1, column, false), column, path+":")
+		lines, edits = insertLine(lines, head[len(head)-1].Line, column+2, written)
+		return lines, append(head, edits...), nil
 	}
 	node, key, ok := writtenNode(doc.Content[0], path)
 	if !ok {
@@ -301,6 +301,20 @@ func writeLine(lines []string, path, written string) ([]string, []ProfileEdit, e
 	column := node.Content[0].Column - 1
 	lines, edits := insertLine(lines, blockEnd(lines, node.Line-1, column, false), column, written)
 	return lines, edits, nil
+}
+
+// addsSpec says whether a "spec" key can be added at the end of the file of
+// lines: root is a block mapping that has none and merges no keys in, and no
+// document marker stands below its first key.
+func addsSpec(lines []string, root *yaml.Node) bool {
+	if root.Kind != yaml.MappingNode || root.Style&yaml.FlowStyle != 0 {
+		return false
+	}
+	spec, _ := ownEntry(root, "spec")
+	merge, _ := ownEntry(root, "<<")
+	return spec == nil && merge == nil && !slices.ContainsFunc(lines[root.Content[0].Line:], func(line string) bool {
+		return strings.HasPrefix(line, "---") || strings.HasPrefix(line, "...")
+	})
 }
 
 // writtenNode is the node at path below root, and the key it stands under. It

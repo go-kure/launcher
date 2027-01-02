@@ -111,8 +111,8 @@ it. The words of `serves` are a choice of yours and stay acceptable.
 A value that makes a file `kurel` refuses is not written: the reason is shown and you are asked
 again. So is a value that would say more than one key or list entry, one that holds a YAML anchor or
 alias, and a typed one that leaves the point open. Where the place cannot be written safely, through a
-YAML alias, in a mapping with an anchor, or in `{}` or `[]` that run over several lines, what to add
-is shown and left to you.
+YAML alias, in a mapping with an anchor, in `{}` or `[]` that run over several lines, or for a `spec`
+key that the file lacks and cannot take, what to add is shown and left to you.
 
 Where something changed, at the end it lists the changes and the skipped entries and asks once
 whether to write. There a number takes a change back, or takes up a skipped entry, and asks it again;
