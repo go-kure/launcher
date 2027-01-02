@@ -324,8 +324,8 @@ func TestCheckMovedInputReaders_SensitiveMoved(t *testing.T) {
 		want     string
 	}{
 		{"renders sensitive values", true, plainPod{}, withheld},
-		// A value of the moved component can have chosen which workload reads.
-		{"and so does the workload", true, sensitivePod{}, withheld},
+		// A value of either side can have chosen which of the other it meets.
+		{"and so does the workload", true, sensitivePod{}, `a component rendered with sensitive values reads in namespace "default" a ConfigMap or Secret that another such component makes and that is built in Flux namespace "flux" for a Flux object; one object is in one namespace: add a second component of the same kind for the workload, under another name`},
 		{"renders no sensitive value", false, plainPod{}, `Secret "chosen-creds" of component "es" is read by component "source" in Flux namespace "flux"`},
 	}
 	for _, tt := range cases {
