@@ -51,10 +51,10 @@ it with `== true`.
 
 ## Functions
 
-CEL's standard library, cel-go's optional values and six of its extension libraries (strings,
-lists, bindings, encoders, math and regex), each at a pinned version, and launcher's own `sha256`,
-quantities, `json.encode` and `yaml.encode`. Every expression in the tables below gives the value
-beside it.
+CEL's standard library, cel-go's optional values and seven of its extension libraries (strings,
+lists, bindings, encoders, math, regex and network), each at a pinned version, and launcher's own
+`sha256`, quantities, `json.encode` and `yaml.encode`. Every expression in the tables below gives the
+value beside it.
 
 ### Numbers, text and types
 
@@ -188,6 +188,42 @@ Kubernetes quantities, with the functions of the Kubernetes CEL library, ported,
 - `isInteger` and `asInteger` follow the Kubernetes library, where the answer depends on how the
   quantity is held: both say no for `1000m`, `1.0` and a number written with 19 digits, leading
   zeros not counted.
+
+### IP addresses and CIDRs
+
+The address functions of the Kubernetes CEL library, from cel-go's network library, which adds
+`isMask`.
+
+| Expression | Gives |
+|---|---|
+| `isIP('10.0.0.256')` | `false` |
+| `string(ip('2001:DB8::0:1'))` | `'2001:db8::1'` |
+| `ip.isCanonical('2001:DB8::1')` | `false` |
+| `ip('10.0.0.1').family()` | `4` |
+| `ip('2001:db8::1') == ip('2001:DB8:0::1')` | `true` |
+| `ip('0.0.0.0').isUnspecified()` | `true` |
+| `ip('127.0.0.1').isLoopback()` | `true` |
+| `ip('ff02::1').isLinkLocalMulticast()` | `true` |
+| `ip('169.254.169.254').isLinkLocalUnicast()` | `true` |
+| `ip('10.0.0.1').isGlobalUnicast()` | `true` |
+| `isCIDR('10.0.0.0/33')` | `false` |
+| `cidr('10.0.0.0/8').containsIP('10.1.2.3')` | `true` |
+| `cidr('10.0.0.0/8').containsCIDR('10.1.0.0/16')` | `true` |
+| `string(cidr('192.168.1.5/24').ip())` | `'192.168.1.5'` |
+| `string(cidr('192.168.1.5/24').masked())` | `'192.168.1.0/24'` |
+| `cidr('10.0.0.0/8').prefixLength()` | `8` |
+| `cidr('192.168.1.5/24').isMask()` | `false` |
+| `cidr('192.168.1.5/24') == cidr('192.168.1.0/24')` | `false` |
+
+- A document holds no address and no CIDR, so a hole and a local end with `string(value)`.
+  `format` prints neither.
+- An IPv4-mapped IPv6 address such as `::ffff:1.2.3.4`, an address with a zone and an IPv4 number
+  with a leading zero are refused. An IPv6 address with a dotted ending, such as
+  `64:ff9b::192.0.2.1`, is read.
+- A CIDR may have bits set beyond its prefix, as `192.168.1.5/24` has. `isMask` says that it has
+  none, and `masked` clears them.
+- A text written in the call that is no address is refused when the document loads, and the refusal
+  quotes it. A computed text fails when the expression runs, and the failure quotes no value.
 
 ### Times and durations
 

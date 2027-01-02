@@ -13,6 +13,7 @@ import (
 	"cel.dev/cel-go/common/types"
 	"cel.dev/cel-go/common/types/ref"
 	"cel.dev/cel-go/common/types/traits"
+	"cel.dev/cel-go/ext"
 	"cel.dev/cel-go/interpreter"
 
 	"github.com/go-kure/launcher/pkg/errors"
@@ -405,11 +406,11 @@ func (e *budgetedFormat) run(f *interpreter.ExecutionFrame, vals []ref.Val) ref.
 			b := budgetOf(f)
 			bound, found := formatBound(str, list, b)
 			b.pay(bound / compareBytesPerStep)
-			// cel-go prints no quantity and no optional value, and walks a map in no fixed
-			// order, so a map that holds both would give one of two errors. The quantity is
-			// refused here, after the whole walk.
-			if found.quantity {
-				return refusef("format: a %s value cannot be printed: write string(value)", quantityType.TypeName())
+			// format prints no quantity and no address, cel-go prints no optional value and walks
+			// a map in no fixed order, so a map that holds two of them would give one of two
+			// errors. A quantity or an address is refused here, after the whole walk.
+			if found.opaque != "" {
+				return refusef("format: a %s value cannot be printed: write string(value)", found.opaque)
 			}
 			// cel-go prints any key, also a list, whose text it builds again at each map that
 			// holds it, outside the budget. Only the key types of CEL are printed.
@@ -475,11 +476,12 @@ func formatBound(str types.String, list traits.Lister, budget *compareBudget) (t
 	return total, found
 }
 
-// unprintable is what the walk of bound finds that format does not print: a quantity; a map key of
-// a type that CEL does not allow for a key, of which keyType names one, the first by name so that
-// the order of a map does not choose it; and two keys of one map that print alike.
+// unprintable is what the walk of bound finds that format does not print: a quantity or an
+// address; a map key of a type that CEL does not allow for a key; and two keys of one map that
+// print alike. opaque and keyType name one such type each, the first by name so that the order of
+// a map does not choose it.
 type unprintable struct {
-	quantity  bool
+	opaque    string
 	keyType   string
 	alikeKeys bool
 }
@@ -593,8 +595,10 @@ func (p printer) bound(v ref.Val, total *int) {
 		p.add(total, p.factor*len(x))
 	case types.Double:
 		p.add(total, 420)
-	case quantityValue:
-		p.found.quantity = true
+	case quantityValue, ext.IP, ext.CIDR:
+		if name := v.Type().TypeName(); p.found.opaque == "" || name < p.found.opaque {
+			p.found.opaque = name
+		}
 		p.add(total, p.scalar)
 	case types.Timestamp, types.Duration, *types.Type:
 		p.add(total, 64)

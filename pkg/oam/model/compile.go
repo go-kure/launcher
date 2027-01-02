@@ -12,6 +12,7 @@ import (
 	celast "cel.dev/cel-go/common/ast"
 	"cel.dev/cel-go/common/operators"
 	"cel.dev/cel-go/common/types"
+	"cel.dev/cel-go/ext"
 
 	"github.com/go-kure/launcher/pkg/errors"
 )
@@ -229,8 +230,8 @@ func checkHole(env *cel.Env, path, inner string, forms *formScope, declared map[
 		}
 		return nil, nil, invalid(path, "%s", optionalResultText)
 	}
-	if holdsQuantity(out) {
-		return nil, nil, invalid(path, "the result is or holds a quantity, which a document cannot hold: write string(value)")
+	if kind := holdsOpaque(out); kind != "" {
+		return nil, nil, invalid(path, "the result is or holds %s, which a document cannot hold: write string(value)", kind)
 	}
 	if parsesAsOtherType(checked.NativeRep()) {
 		return nil, nil, invalid(path, "the type given to json.parse and yaml.parse is list or map, written as such: for another type, parse the text without it and convert the value, as in int(json.parse(x).value())")
@@ -324,10 +325,25 @@ func holdsOptional(t *cel.Type) bool {
 	return isOptional(t) || slices.ContainsFunc(t.Parameters(), holdsOptional)
 }
 
-// holdsQuantity reports whether a value of type t is or holds a quantity.
-func holdsQuantity(t *cel.Type) bool {
-	return t.Kind() == types.OpaqueKind && t.TypeName() == quantityType.TypeName() ||
-		slices.ContainsFunc(t.Parameters(), holdsQuantity)
+// holdsOpaque names what a value of type t is or holds that lives inside one expression: a
+// quantity or an address. It is "" where t holds neither.
+func holdsOpaque(t *cel.Type) string {
+	if t.Kind() == types.OpaqueKind {
+		switch t.TypeName() {
+		case quantityType.TypeName():
+			return "a quantity"
+		case ext.IPType.TypeName():
+			return "an IP address"
+		case ext.CIDRType.TypeName():
+			return "a CIDR"
+		}
+	}
+	for _, p := range t.Parameters() {
+		if kind := holdsOpaque(p); kind != "" {
+			return kind
+		}
+	}
+	return ""
 }
 
 func isOptional(t *cel.Type) bool {
