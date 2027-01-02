@@ -286,38 +286,6 @@ func TestCheckValues_Facts(t *testing.T) {
 // A platform service takes a values file from a user, so merging costs in step with
 // its size: two files of about 1 MiB of short keys, then one that replaces every
 // small map by a scalar.
-// Who removed a value is its writer only while it is missing, and no key that
-// holds a value gives way to a removed one (go-kure/launcher#2131).
-func TestMergeValues_RemovedWriter(t *testing.T) {
-	for _, tc := range []struct {
-		name, path, want string
-		files            []string
-	}{
-		{name: "a removed key", path: "obj.b", want: "b.yaml",
-			files: []string{"obj: {a: 1, b: 2}", "obj: {b: null}", "obj: {a: 3}"}},
-		{name: "written again", path: "obj.b", want: "d.yaml",
-			files: []string{"obj: {a: 1, b: 2}", "obj: {b: null}", "obj: {a: 3}", "obj: {b: 4}"}},
-		{name: "the map replaced", path: "obj.in.b", want: "c.yaml",
-			files: []string{"obj: {in: {b: 1}}", "obj: {in: {b: null}}", "obj: {in: text}"}},
-		{name: "the map removed", path: "obj.b", want: "d.yaml",
-			files: []string{"obj: {b: 1}", "obj: {b: null}", "obj: null", "obj: {a: 1}"}},
-		{name: "a value beside a removed dotted key", path: "obj.x.y", want: "a.yaml",
-			files: []string{`obj: {"x.y": 1, x: {y: 2}}`, `obj: {"x.y": null}`}},
-		{name: "a missing value below a map beside a removed dotted key", path: "obj.x.y", want: "a.yaml",
-			files: []string{`obj: {"x.y": 1, x: {z: 2}}`, `obj: {"x.y": null}`}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got, err := mergeValues(nil, nil, Values{Files: files(tc.files...)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if source := got.writer(tc.path); source != tc.want {
-				t.Errorf("writer(%q) = %q, want %q", tc.path, source, tc.want)
-			}
-		})
-	}
-}
-
 func TestMergeValues_LargeFiles(t *testing.T) {
 	const groups, maps = 100, 100
 	var full, flat strings.Builder

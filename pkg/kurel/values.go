@@ -65,8 +65,6 @@ type merged struct {
 type wrote struct {
 	source string
 	keys   map[string]*wrote
-	// removed says that source removed the value.
-	removed bool
 }
 
 // mergeValues reads and merges values, typing each Set entry by inputs. images
@@ -134,16 +132,8 @@ func mergeValues(inputs map[string]oam.PropertySchema, images map[string]map[str
 func add(dst, src map[string]any, w *wrote, source string) {
 	for key, value := range src {
 		if value == nil {
-			if _, had := dst[key]; had {
-				delete(dst, key)
-				// Below the top, who removed a part is kept: it is why the
-				// part is missing. A removed input names no file.
-				if w.source == "" {
-					delete(w.keys, key)
-				} else {
-					w.keys[key] = &wrote{source: source, removed: true}
-				}
-			}
+			delete(dst, key)
+			delete(w.keys, key)
 			continue
 		}
 		child, isMap := value.(map[string]any)
@@ -179,8 +169,7 @@ func (m *merged) at(keys []string) string {
 // writer is who wrote path, or else the nearest map or list that holds it. A key
 // may hold a dot or a bracket, so of the keys that fit at a step the one is taken
 // below which the rest of the path is found in the values, and else the longest.
-// The key of a removed value is taken only where no other fits. A key may be
-// empty too, so a dot is always followed by a key.
+// A key may be empty too, so a dot is always followed by a key.
 func (m *merged) writer(path string) string {
 	at, values := &m.wrote, m.tree
 	for rest := "." + path; ; {
@@ -188,21 +177,15 @@ func (m *merged) writer(path string) string {
 		if !more {
 			return at.source
 		}
-		found, ok, best := "", false, 0
-		for key, next := range at.keys {
+		found, ok, holds := "", false, false
+		for key := range at.keys {
 			left, fits := strings.CutPrefix(after, key)
 			if !fits || left != "" && left[0] != '.' && left[0] != '[' {
 				continue
 			}
-			rank := 1
-			switch {
-			case next.removed:
-				rank = 0
-			case reaches(values[key], left):
-				rank = 2
-			}
-			if !ok || rank > best || rank == best && len(key) > len(found) {
-				found, ok, best = key, true, rank
+			leads := reaches(values[key], left)
+			if !ok || leads && !holds || leads == holds && len(key) > len(found) {
+				found, ok, holds = key, true, leads
 			}
 		}
 		if !ok {
