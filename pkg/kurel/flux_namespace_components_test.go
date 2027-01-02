@@ -60,6 +60,20 @@ func esTarget(t *testing.T, name string, target map[string]any) oam.Component {
 	return fluxNSComponent(t, name, "externalsecret", map[string]any{"target": target})
 }
 
+// An issuer of another API group is not the Issuer component of the same name,
+// so the certificate moves.
+func TestFluxNamespace_ForeignIssuerGroup(t *testing.T) {
+	app := fluxNSApp("app", "default", nil, fluxNSRepo(t, map[string]any{"certSecretRef": secretRef("creds")}),
+		fluxNSComponent(t, "ca", "issuer", nil),
+		fluxNSComponent(t, "creds", "certificate", map[string]any{"secretName": "creds",
+			"issuerRef": map[string]any{"name": "ca", "kind": "Issuer", "group": "issuers.example.com"}}))
+	got, _, err := fluxNSTransform(NewBuiltinTransformer(), app, fluxNSTarget, false)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	requireObjects(t, got, "Certificate custom-flux/creds")
+}
+
 func TestFluxNamespace_ComponentInputsFollow(t *testing.T) {
 	reads := map[string]any{"secretRef": secretRef("creds")}
 	cases := []struct {
