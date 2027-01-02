@@ -296,9 +296,9 @@ func TestFluxObject_LateMakerMessage(t *testing.T) {
 // component of a later group makes, as its own object or through its object's
 // controller (componentObjectMaker), in the namespace the Flux object lands in,
 // is refused, as a trait's is (go-kure/launcher#1086). A Namespaced
-// component's object lands in the application namespace "ns": it is refused
-// without a Flux namespace and under one equal to "ns", and admitted under
-// "flux", where the Flux object reads another Secret. A derived maker is
+// component's object lands where the Flux object does: in the application
+// namespace "ns" without a Flux namespace or under one equal to it, and in
+// "flux" under that one (go-kure/launcher#2345). A derived maker is
 // admitted when the document holds the object itself (a component's own
 // object, or a trait's that is its own: fluxNamespaceInputObject) in the
 // waiter's group or an earlier one; an earlier derived maker does not count.
@@ -307,7 +307,7 @@ func TestFluxObject_LateComponentMaker(t *testing.T) {
 	type want int
 	const (
 		admitted want = iota
-		refusedOutsideFlux
+		refused
 	)
 	comp := func(name, typ string, traits ...string) Component {
 		c := Component{Name: name, Type: typ, Properties: map[string]any{}}
@@ -336,17 +336,17 @@ func TestFluxObject_LateComponentMaker(t *testing.T) {
 		// text is the part of the refusal that names the maker.
 		text string
 	}{
-		{"refused: a later Secret component", true, after("x"), []Component{comp("early", "rq"), comp("x", "sec")}, refusedOutsideFlux, `requires Secret "x", which component "x" (sec) makes in group "01"`},
-		{"refused: a later ConfigMap component", true, after("c"), []Component{comp("early", "rq"), comp("c", "cm")}, refusedOutsideFlux, `requires ConfigMap "c", which component "c" (cm) makes in group "01"`},
-		{"refused: a later derived maker", true, after("maker"), []Component{comp("early", "rq"), comp("maker", "derived")}, refusedOutsideFlux, `requires Secret "x", which component "maker" (derived), whose Made makes it, makes in group "01"`},
-		{"refused: a later derived maker of the Secret named after its object", true, after("x"), []Component{comp("early", "rq"), comp("x", "derived-own")}, refusedOutsideFlux, `which component "x" (derived-own), whose Made makes it, makes`},
-		{"refused: the object named by objectName", true, after("maker"), []Component{comp("early", "rq"), named(comp("maker", "sec"), "x")}, refusedOutsideFlux, `which component "maker" (sec) makes`},
-		{"refused: a sibling group's member as maker", true, after("x"), []Component{comp("early", "rq"), comp("x", "group-sec")}, refusedOutsideFlux, `which component "x" (sec) makes`},
-		{"refused: a sibling group's Flux member as waiter", true, after("x"), []Component{comp("early", "group-rq"), comp("x", "sec")}, refusedOutsideFlux, `rq "early" requires Secret "x", which component "x" (sec) makes`},
-		{"refused: a decorated maker", true, after("x"), []Component{comp("early", "rq"), comp("x", "sec", "decorate")}, refusedOutsideFlux, `which component "x" (sec) makes`},
-		{"refused: a decorated derived maker", true, after("maker"), []Component{comp("early", "rq"), comp("maker", "derived", "decorate")}, refusedOutsideFlux, `which component "maker" (derived), whose Made makes it, makes`},
-		{"refused: a decorated waiter", true, after("x"), []Component{comp("early", "rq", "decorate"), comp("x", "sec")}, refusedOutsideFlux, `which component "x" (sec) makes`},
-		{"refused: the trait maker wins over the component", true, after("x"), []Component{comp("early", "rq"), comp("x", "sec", "make")}, refusedOutsideFlux, `which a trait of component "x" makes`},
+		{"refused: a later Secret component", true, after("x"), []Component{comp("early", "rq"), comp("x", "sec")}, refused, `requires Secret "x", which component "x" (sec) makes in group "01"`},
+		{"refused: a later ConfigMap component", true, after("c"), []Component{comp("early", "rq"), comp("c", "cm")}, refused, `requires ConfigMap "c", which component "c" (cm) makes in group "01"`},
+		{"refused: a later derived maker", true, after("maker"), []Component{comp("early", "rq"), comp("maker", "derived")}, refused, `requires Secret "x", which component "maker" (derived), whose Made makes it, makes in group "01"`},
+		{"refused: a later derived maker of the Secret named after its object", true, after("x"), []Component{comp("early", "rq"), comp("x", "derived-own")}, refused, `which component "x" (derived-own), whose Made makes it, makes`},
+		{"refused: the object named by objectName", true, after("maker"), []Component{comp("early", "rq"), named(comp("maker", "sec"), "x")}, refused, `which component "maker" (sec) makes`},
+		{"refused: a sibling group's member as maker", true, after("x"), []Component{comp("early", "rq"), comp("x", "group-sec")}, refused, `which component "x" (sec) makes`},
+		{"refused: a sibling group's Flux member as waiter", true, after("x"), []Component{comp("early", "group-rq"), comp("x", "sec")}, refused, `rq "early" requires Secret "x", which component "x" (sec) makes`},
+		{"refused: a decorated maker", true, after("x"), []Component{comp("early", "rq"), comp("x", "sec", "decorate")}, refused, `which component "x" (sec) makes`},
+		{"refused: a decorated derived maker", true, after("maker"), []Component{comp("early", "rq"), comp("maker", "derived", "decorate")}, refused, `which component "maker" (derived), whose Made makes it, makes`},
+		{"refused: a decorated waiter", true, after("x"), []Component{comp("early", "rq", "decorate"), comp("x", "sec")}, refused, `which component "x" (sec) makes`},
+		{"refused: the trait maker wins over the component", true, after("x"), []Component{comp("early", "rq"), comp("x", "sec", "make")}, refused, `which a trait of component "x" makes`},
 		{"admitted: the default delivery", false, after("x"), []Component{comp("early", "rq"), comp("x", "sec")}, admitted, ""},
 		{"admitted: the maker in an earlier group", true, map[string][]string{"early": {"x"}}, []Component{comp("early", "rq"), comp("x", "sec")}, admitted, ""},
 		{"admitted: the maker in the same group", true, nil, []Component{comp("early", "rq"), comp("x", "sec")}, admitted, ""},
@@ -361,10 +361,10 @@ func TestFluxObject_LateComponentMaker(t *testing.T) {
 		{"admitted: a derived maker after a Secret component of the waiter's group", true, after("maker"), []Component{comp("early", "rq"), comp("x", "sec"), comp("maker", "derived")}, admitted, ""},
 		{"admitted: a derived maker after a Secret component of an earlier group", true, map[string][]string{"early": {"x"}, "maker": {"early"}}, []Component{comp("early", "rq"), comp("x", "sec"), comp("maker", "derived")}, admitted, ""},
 		{"admitted: a derived maker after a trait's own Secret", true, after("maker"), []Component{comp("early", "rq", "make-object"), comp("maker", "derived")}, admitted, ""},
-		{"refused: a derived maker after a trait's derived Secret (R3-F1)", true, after("maker"), []Component{comp("early", "rq", "make"), comp("maker", "derived")}, refusedOutsideFlux, `which component "maker" (derived), whose Made makes it, makes`},
-		{"refused: a derived maker before a later Secret component", true, after("maker", "x"), []Component{comp("early", "rq"), comp("maker", "derived"), comp("x", "sec")}, refusedOutsideFlux, `which component "maker" (derived), whose Made makes it, makes`},
-		{"refused: a Secret component after a derived maker (R2-F1)", true, after("x"), []Component{comp("early", "rq"), comp("e", "derived"), comp("x", "sec")}, refusedOutsideFlux, `which component "x" (sec) makes`},
-		{"refused: a Secret trait after a derived maker (R2-F1)", true, after("m"), []Component{comp("early", "rq"), comp("e", "derived"), comp("m", "w", "make-object")}, refusedOutsideFlux, `which a trait of component "m" makes`},
+		{"refused: a derived maker after a trait's derived Secret (R3-F1)", true, after("maker"), []Component{comp("early", "rq", "make"), comp("maker", "derived")}, refused, `which component "maker" (derived), whose Made makes it, makes`},
+		{"refused: a derived maker before a later Secret component", true, after("maker", "x"), []Component{comp("early", "rq"), comp("maker", "derived"), comp("x", "sec")}, refused, `which component "maker" (derived), whose Made makes it, makes`},
+		{"refused: a Secret component after a derived maker (R2-F1)", true, after("x"), []Component{comp("early", "rq"), comp("e", "derived"), comp("x", "sec")}, refused, `which component "x" (sec) makes`},
+		{"refused: a Secret trait after a derived maker (R2-F1)", true, after("m"), []Component{comp("early", "rq"), comp("e", "derived"), comp("m", "w", "make-object")}, refused, `which a trait of component "m" makes`},
 	} {
 		for _, ns := range []string{"", "flux", "ns"} {
 			t.Run(tc.name+"/fluxNamespace="+ns, func(t *testing.T) {
@@ -373,8 +373,17 @@ func TestFluxObject_LateComponentMaker(t *testing.T) {
 					c.Properties = maps.Clone(c.Properties)
 					comps[i] = c
 				}
+				want, text := tc.want, tc.text
+				// Under "flux" a component's Secret moves there, and the trait of a
+				// component that is no Flux object stays behind.
+				switch {
+				case ns == "flux" && tc.name == "refused: the trait maker wins over the component":
+					text = `which component "x" (sec) makes`
+				case ns == "flux" && tc.name == "refused: a Secret trait after a derived maker (R2-F1)":
+					want = admitted
+				}
 				_, err := fluxObjectTransform(t, fluxObjectInput{fluxNS: ns, wait: tc.wait, deps: tc.deps}, comps...)
-				if tc.want == admitted || ns == "flux" {
+				if want == admitted {
 					if err != nil {
 						t.Fatalf("TransformWithPolicy: %v", err)
 					}
@@ -383,9 +392,9 @@ func TestFluxObject_LateComponentMaker(t *testing.T) {
 				if err == nil {
 					t.Fatal("TransformWithPolicy admitted it, want the late maker refused")
 				}
-				for _, want := range []string{tc.text, "never converges"} {
-					if !strings.Contains(err.Error(), want) {
-						t.Errorf("error = %v, want it to name %s", err, want)
+				for _, part := range []string{text, "never converges"} {
+					if !strings.Contains(err.Error(), part) {
+						t.Errorf("error = %v, want it to name %s", err, part)
 					}
 				}
 				if inFlux := strings.Contains(err.Error(), "in the Flux namespace"); inFlux != (ns != "") {

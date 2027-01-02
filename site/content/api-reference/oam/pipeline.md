@@ -379,6 +379,9 @@ without it, and a reference through the chart's values is invisible here. Every 
 that takes the Flux namespace reports its reads, possibly none; decorators and sibling
 groups forward them.
 
+A ConfigMap or Secret that a component makes moves the same way, before any trait is applied:
+[which components move, and what is refused](../oam-components/kinds-flux.md#a-components-configmap-or-secret-under-a-flux-namespace).
+
 `TransformContext.GroupsWaitForFluxObjects` is the consumer's statement that its delivery makes a
 group Ready only once the group's Flux objects are Ready: kure's `UmbrellasDoNotWait`, for example,
 or `wait: true` on the group bundles. Each group depends on the one before it, so a ConfigMap or
@@ -424,8 +427,8 @@ The refusal needs every link proven:
 - the ConfigMap or Secret lands in the Flux object's namespace: the Flux namespace, or without
   one the application namespace, where a workload's trait objects land too, so a trait on any
   component counts. A Namespaced component's object, and what its controller makes, land in the
-  application namespace, so a component maker counts without a Flux namespace or under one equal
-  to the application namespace;
+  application namespace, or in the Flux namespace when a Flux object reads the ConfigMap or
+  Secret (above), so such a component maker counts with and without one;
 - for an object a controller makes (`MadeObject`), the document does not itself hold that
   ConfigMap or Secret in the Flux object's group or an earlier one: a component's own object, or a
   `secret` or `configmap` trait's (`IsFluxNamespaceInputObject`). The controller then writes into

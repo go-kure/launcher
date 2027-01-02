@@ -1,0 +1,233 @@
+package kurel
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/model"
+)
+
+// A ConfigMap or Secret a component makes moves to the Flux namespace with the
+// Flux object that reads it by name, as a trait's object does
+// (go-kure/launcher#2345).
+
+// fluxNSTransform builds app under the Flux namespace ns with tr, through the
+// generated-object collision check, and returns every generated object keyed
+// "Kind namespace/name" and the objects themselves.
+func fluxNSTransform(tr *oam.Transformer, app *oam.Application, ns string, wait bool) (map[string]bool, oam.GeneratedDocument, error) {
+	doc := oam.GeneratedDocument{Namespace: app.Metadata.Namespace, Name: app.Metadata.Name, Kind: app.Kind}
+	cluster, err := tr.Transform(app, oam.TransformContext{
+		FluxNamespace: ns, GroupsWaitForFluxObjects: wait, Domain: kurelDomain,
+		Classes: append(append(prodIssuerClasses(), vaultStoreClasses()...), nginxIngressClass()),
+	})
+	if err != nil {
+		return nil, doc, err
+	}
+	apps, err := oam.GenerateApplications(cluster)
+	if err != nil {
+		return nil, doc, err
+	}
+	if err := oam.CheckInDocumentCollisions(apps); err != nil {
+		return nil, doc, err
+	}
+	got := map[string]bool{}
+	for _, a := range apps {
+		doc.Objects = append(doc.Objects, a.Objects...)
+		for _, o := range a.Objects {
+			got[(*o).GetObjectKind().GroupVersionKind().Kind+" "+(*o).GetNamespace()+"/"+(*o).GetName()] = true
+		}
+	}
+	return got, doc, nil
+}
+
+func fluxNSApp(name, namespace string, policies []oam.ApplicationPolicy, comps ...oam.Component) *oam.Application {
+	return &oam.Application{
+		APIVersion: oam.SupportedAPIVersion,
+		Kind:       "Application",
+		Metadata:   oam.Metadata{Name: name, Namespace: namespace},
+		Spec:       oam.ApplicationSpec{Components: comps, Policies: policies},
+	}
+}
+
+func fluxNSRepo(t *testing.T, refs map[string]any) oam.Component {
+	t.Helper()
+	return fluxNSComponent(t, "repo", "helmrepository", refs)
+}
+
+func esTarget(t *testing.T, name string, target map[string]any) oam.Component {
+	t.Helper()
+	return fluxNSComponent(t, name, "externalsecret", map[string]any{"target": target})
+}
+
+func TestFluxNamespace_ComponentInputsFollow(t *testing.T) {
+	reads := map[string]any{"secretRef": secretRef("creds")}
+	cases := []struct {
+		name  string
+		comps []oam.Component
+		want  string
+	}{
+		{"secret", []oam.Component{fluxNSRepo(t, reads), fluxNSComponent(t, "creds", "secret", nil)},
+			"Secret custom-flux/creds"},
+		{"configmap", []oam.Component{
+			fluxNSComponent(t, "rel", "helmrelease", map[string]any{"valuesFrom": []any{map[string]any{"kind": "ConfigMap", "name": "vals"}}}),
+			fluxNSComponent(t, "vals", "configmap", nil)}, "ConfigMap custom-flux/vals"},
+		{"externalsecret", []oam.Component{fluxNSRepo(t, reads), fluxNSComponent(t, "creds", "externalsecret", nil)},
+			"ExternalSecret custom-flux/creds"},
+		{"externalsecret target name", []oam.Component{fluxNSRepo(t, reads), esTarget(t, "es", map[string]any{"name": "creds"})},
+			"ExternalSecret custom-flux/es"},
+		{"externalsecret merging into a target", []oam.Component{fluxNSRepo(t, reads),
+			esTarget(t, "es", map[string]any{"name": "creds", "creationPolicy": "Merge"})}, "ExternalSecret custom-flux/es"},
+		{"certificate", []oam.Component{fluxNSRepo(t, map[string]any{"certSecretRef": secretRef("tls")}),
+			fluxNSComponent(t, "crt", "certificate", map[string]any{"secretName": "tls"})}, "Certificate custom-flux/crt"},
+		{"externalsecret that writes no Secret stays", []oam.Component{fluxNSRepo(t, reads),
+			esTarget(t, "es", map[string]any{"name": "creds", "creationPolicy": "None"})}, "ExternalSecret default/es"},
+		{"secret nothing reads stays", []oam.Component{fluxNSRepo(t, nil), fluxNSComponent(t, "creds", "secret", nil)},
+			"Secret default/creds"},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			got, _, err := fluxNSTransform(NewBuiltinTransformer(), fluxNSApp("app", "default", nil, tt.comps...), fluxNSTarget, false)
+			if err != nil {
+				t.Fatalf("build: %v", err)
+			}
+			requireObjects(t, got, tt.want)
+		})
+	}
+	t.Run("the application's own namespace as Flux namespace", func(t *testing.T) {
+		app := fluxNSApp("app", "default", nil, fluxNSRepo(t, reads), fluxNSComponent(t, "creds", "secret", nil),
+			fluxNSComponent(t, "web", "deployment", envFromSecret("creds")))
+		got, _, err := fluxNSTransform(NewBuiltinTransformer(), app, "default", false)
+		if err != nil {
+			t.Fatalf("build: %v", err)
+		}
+		requireObjects(t, got, "Secret default/creds")
+	})
+}
+
+// A model writes both the source and the ExternalSecret that makes the Secret
+// the source reads.
+func TestFluxNamespace_ModelComponentInputsFollow(t *testing.T) {
+	m, err := model.Load([]byte("apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: site.example.test\n  version: v1\n" +
+		"spec:\n  outputs: {}\n  components:\n" +
+		"    - id: source\n      type: ocirepository@v1\n      properties: {url: \"oci://registry.example.com/app\", interval: 10m, ref: {tag: v1}, secretRef: {name: repo-creds}}\n" +
+		"    - id: creds\n      type: externalsecret@v1\n      properties:\n" +
+		"        secretStoreRef: {name: vault, kind: ClusterSecretStore}\n        target: {name: repo-creds}\n" +
+		"        data: [{secretKey: PASSWORD, remoteRef: {key: prod/app, property: password}}]\n"))
+	if err != nil {
+		t.Fatalf("model.Load: %v", err)
+	}
+	tr := NewBuiltinTransformer()
+	if err := model.NewRegistry(tr).Register(m); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	app := fluxNSApp("app", "default", nil, oam.Component{Name: "front", Type: "site.example.test@v1", Properties: map[string]any{}})
+	got, _, err := fluxNSTransform(tr, app, fluxNSTarget, false)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	requireObjects(t, got, "ExternalSecret custom-flux/front-creds")
+}
+
+func envFromSecret(name string) map[string]any {
+	return map[string]any{"template": webTemplate(map[string]any{
+		"containers": []any{map[string]any{"name": "app", "image": "ghcr.io/example/app:v1.0.0",
+			"envFrom": []any{map[string]any{"secretRef": secretRef(name)}}}},
+	})}
+}
+
+func webTemplate(spec map[string]any) map[string]any {
+	return map[string]any{"metadata": map[string]any{"labels": map[string]any{"tier": "web"}}, "spec": spec}
+}
+
+// One object serves one namespace: a ConfigMap or Secret that a Flux object and
+// an object of the application namespace both read is refused.
+func TestFluxNamespace_ComponentInputRefusals(t *testing.T) {
+	reads := map[string]any{"secretRef": secretRef("creds")}
+	secret := func(t *testing.T) oam.Component { return fluxNSComponent(t, "creds", "secret", nil) }
+	container := map[string]any{"name": "app", "image": "ghcr.io/example/app:v1.0.0"}
+	both := "add a second component of the same kind"
+	cases := []struct {
+		name  string
+		comps []oam.Component
+		want  []string
+	}{
+		{"envFrom", []oam.Component{fluxNSRepo(t, reads), secret(t), fluxNSComponent(t, "web", "deployment", envFromSecret("creds"))},
+			[]string{`component "creds"`, `component "repo"`, `Deployment "web" of component "web"`, both}},
+		{"volume", []oam.Component{fluxNSRepo(t, reads), secret(t), fluxNSComponent(t, "web", "deployment", map[string]any{"template": webTemplate(map[string]any{
+			"containers": []any{container},
+			"volumes":    []any{map[string]any{"name": "c", "secret": map[string]any{"secretName": "creds"}}}})})},
+			[]string{`Deployment "web"`, both}},
+		{"image pull secret", []oam.Component{fluxNSRepo(t, reads), secret(t), fluxNSComponent(t, "web", "deployment", map[string]any{"template": webTemplate(map[string]any{
+			"containers": []any{container}, "imagePullSecrets": []any{secretRef("creds")}})})},
+			[]string{`Deployment "web"`, both}},
+		{"ingress TLS", []oam.Component{fluxNSRepo(t, reads), secret(t),
+			fluxNSComponent(t, "edge", "ingress", map[string]any{"tls": []any{map[string]any{"secretName": "creds"}}})},
+			[]string{`Ingress "edge"`, both}},
+		{"gateway certificate", []oam.Component{fluxNSRepo(t, reads), secret(t), fluxNSComponent(t, "gw", "gateway", map[string]any{"listeners": []any{map[string]any{
+			"name": "https", "port": 443, "protocol": "HTTPS", "tls": map[string]any{"certificateRefs": []any{secretRef("creds")}}}}})},
+			[]string{`Gateway "gw"`, both}},
+		{"garage-key", []oam.Component{fluxNSRepo(t, reads),
+			{Name: "creds", Type: "garage-key", Properties: map[string]any{"clusterRef": secretRef("garage")}}},
+			[]string{`component "creds" (garage-key)`, `component "repo"`, "cannot be generated there"}},
+		{"externalsecret with its own SecretStore", []oam.Component{fluxNSRepo(t, reads),
+			fluxNSComponent(t, "local", "secretstore", nil),
+			fluxNSComponent(t, "creds", "externalsecret", map[string]any{"secretStoreRef": secretRef("local")})},
+			[]string{`component "creds" (externalsecret)`, `SecretStore "local"`, "cannot be generated there"}},
+		{"certificate with its own Issuer", []oam.Component{fluxNSRepo(t, map[string]any{"certSecretRef": secretRef("creds")}),
+			fluxNSComponent(t, "ca", "issuer", nil),
+			fluxNSComponent(t, "creds", "certificate", map[string]any{"secretName": "creds", "issuerRef": secretRef("ca")})},
+			[]string{`component "creds" (certificate)`, `Issuer "ca"`, "cannot be generated there"}},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			_, _, err := fluxNSTransform(NewBuiltinTransformer(), fluxNSApp("app", "default", nil, tt.comps...), fluxNSTarget, false)
+			if err == nil {
+				t.Fatal("build succeeded, want a refusal")
+			}
+			for _, w := range tt.want {
+				if !strings.Contains(err.Error(), w) {
+					t.Errorf("error %q does not contain %q", err, w)
+				}
+			}
+		})
+	}
+}
+
+// The name of a moved object is held in the Flux namespace.
+func TestFluxNamespace_ComponentInputClaims(t *testing.T) {
+	release := map[string]any{"valuesFrom": []any{map[string]any{"kind": "ConfigMap", "name": "rel-vals"}}}
+	t.Run("a trait object of the same name there", func(t *testing.T) {
+		app := fluxNSApp("app", "default", nil, fluxNSComponent(t, "rel", "helmrelease", release, configMapTrait("vals")),
+			fluxNSComponent(t, "other", "configmap", map[string]any{"objectName": "rel-vals"}))
+		_, _, err := fluxNSTransform(NewBuiltinTransformer(), app, fluxNSTarget, false)
+		if err == nil || !strings.Contains(err.Error(), `name collision: ConfigMap "custom-flux/rel-vals"`) {
+			t.Fatalf("err = %v, want a name collision in the Flux namespace", err)
+		}
+	})
+	t.Run("two applications that share the Flux namespace", func(t *testing.T) {
+		var docs []oam.GeneratedDocument
+		for _, ns := range []string{"one", "two"} {
+			app := fluxNSApp("app-"+ns, ns, nil, fluxNSRepo(t, map[string]any{"secretRef": secretRef("creds")}),
+				fluxNSComponent(t, "creds", "secret", nil))
+			app.Spec.Components[0].Name = "repo-" + ns
+			_, doc, err := fluxNSTransform(NewBuiltinTransformer(), app, fluxNSTarget, false)
+			if err != nil {
+				t.Fatalf("build: %v", err)
+			}
+			docs = append(docs, doc)
+		}
+		err := oam.CheckCrossDocumentCollisions(docs)
+		if err == nil || !strings.Contains(err.Error(), "creds") {
+			t.Fatalf("err = %v, want a collision on Secret creds", err)
+		}
+	})
+	t.Run("a later group than its reader", func(t *testing.T) {
+		app := fluxNSApp("app", "default", dependsOn("creds", "repo"), fluxNSRepo(t, map[string]any{"secretRef": secretRef("creds")}),
+			fluxNSComponent(t, "creds", "secret", nil))
+		_, _, err := fluxNSTransform(NewBuiltinTransformer(), app, fluxNSTarget, true)
+		if err == nil || !strings.Contains(err.Error(), `place component "creds" in group`) {
+			t.Fatalf("err = %v, want the delivery-order refusal", err)
+		}
+	})
+}

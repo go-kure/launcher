@@ -585,6 +585,8 @@ with `(*Trait).ClaimFluxInputName(kind, namespace, name, property, readKind, rea
 object claimed under no role, `readKind` and `readName` naming the ConfigMap or Secret whose read
 decides where it lands. Both are trait-only: a lowering rule's Flux object is `FluxScoped`, and
 a `FluxInput` NameSpec outside a trait is refused.
+A component's own object name is claimed in the Flux namespace too when
+[the component moves there](../oam-components/kinds-flux.md#a-components-configmap-or-secret-under-a-flux-namespace).
 
 An object the trait's own sub-application generates is claimed with
 `(*Trait).ClaimGeneratedObjectName(kind, namespace, name, property, readKind, readName)`: as

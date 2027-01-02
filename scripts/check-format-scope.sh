@@ -51,6 +51,8 @@
 #   pkg/oam/service_name_gate.go           a Service name that starts with a digit
 #   pkg/oam/ordering.go                    ordering tiers, dependencies and cycles
 #   pkg/oam/flux_namespace_inputs.go       delivery that never converges from authored placement
+#   pkg/oam/flux_namespace_components.go   a component a Flux object reads that cannot move, or that
+#                                          the application namespace reads too
 #   pkg/oam/classify.go                    the authored tier annotation
 #   pkg/oam/sibling_group.go               member tiers of a sibling group
 #   pkg/oam/bundle_application_names.go    two bundles' applications with one name
@@ -164,6 +166,7 @@ ACCEPT_PATHS=(
   pkg/oam/service_name_gate.go
   pkg/oam/ordering.go
   pkg/oam/flux_namespace_inputs.go
+  pkg/oam/flux_namespace_components.go
   pkg/oam/classify.go
   pkg/oam/sibling_group.go
   pkg/oam/bundle_application_names.go

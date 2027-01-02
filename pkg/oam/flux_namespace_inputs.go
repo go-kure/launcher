@@ -393,9 +393,11 @@ type componentMaker struct {
 // cluster-scoped is skipped whole: where its controller would write is not
 // known here. namespace is the application's, ns the Flux namespace ("" for
 // none). Kinds are static, names resolved before the configs are built
-// (withObjectName), and namespaces follow from scope alone, so nothing a trait
-// does later changes the record (go-kure/launcher#1086).
-func (t *Transformer) componentMakers(order *componentOrder, namespace, ns string) []componentMaker {
+// (withObjectName), and namespaces follow from scope, and from moved for a
+// component whose ConfigMap or Secret a Flux object reads
+// (fluxNamespaceComponents), so nothing a trait does later changes the record
+// (go-kure/launcher#1086).
+func (t *Transformer) componentMakers(order *componentOrder, moved []movedInput, namespace, ns string) []componentMaker {
 	var out []componentMaker
 	for i, group := range order.groups {
 		for _, e := range group {
@@ -405,6 +407,9 @@ func (t *Transformer) componentMakers(order *componentOrder, namespace, ns strin
 			}
 			for _, o := range objects {
 				at := namespace
+				if slices.ContainsFunc(moved, func(m movedInput) bool { return m.app == o.app }) {
+					at = ns
+				}
 				via := o.component.Type
 				if provider, ok := t.findComponentHandler(o.component.Type).(ComponentObjectProvider); ok {
 					kind, scope := provider.ComponentObject()

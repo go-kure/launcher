@@ -165,7 +165,7 @@ exit `2`, so use it only for pass/fail. See `docs/github-workflows.md` § Which 
   `component_label_vm.go`, `transform.go`,
   `typeid.go`, `typeid_transformer.go`, `naming.go`, `naming_lowering.go`,
   `netpol_synthesis.go`, `netpol_metrics.go`, `object_metadata.go`, `object_name.go`, `part_selector.go`,
-  `featuregates.go`, `service_name_gate.go`, `ordering.go`, `flux_namespace_inputs.go`,
+  `featuregates.go`, `service_name_gate.go`, `ordering.go`, `flux_namespace_inputs.go`, `flux_namespace_components.go`,
   `classify.go`, `sibling_group.go`, `bundle_application_names.go`,
   `cross_document_collisions.go`, `shared_routes.go`, `component_label.go`, `component_peers.go`, `force_warnings.go`,
   `handler.go`, `certificates.go`, `route_claims.go`, `path_patterns.go`,

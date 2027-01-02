@@ -312,23 +312,19 @@ func TestGeneratedSource_LateMakerMessage(t *testing.T) {
 
 // TestGeneratedSource_LateComponentMaker: a Secret component of a later group
 // than a generated source's earliest consumer, named as the Secret the source
-// requires, is refused where the source lands with it: without a Flux
-// namespace, or under one equal to the application namespace "ns"; under
-// "flux" the source reads another Secret (go-kure/launcher#1086).
+// requires, is refused (go-kure/launcher#1086): the Secret lands where the
+// source does, under another Flux namespace too (go-kure/launcher#2345).
 func TestGeneratedSource_LateComponentMaker(t *testing.T) {
 	early := Component{Name: "early", Type: "flux-consumer"}
 	maker := Component{Name: "x", Type: "sec"}
 	deps := map[string][]string{"x": {"early"}}
-	if _, err := sourceInputTransform(t, sourceInput{fluxNS: "flux", wait: true, deps: deps, required: []string{"x"}}, maker, early); err != nil {
-		t.Errorf("under a Flux namespace: TransformWithPolicy: %v", err)
-	}
 	if _, err := sourceInputTransform(t, sourceInput{deps: deps, required: []string{"x"}}, maker, early); err != nil {
 		t.Errorf("under the default delivery: TransformWithPolicy: %v", err)
 	}
 	if _, err := sourceInputTransform(t, sourceInput{fluxNS: "ns", wait: true, deps: map[string][]string{"early": {"x"}}, required: []string{"x"}}, maker, early); err != nil {
 		t.Errorf("with the maker earlier: TransformWithPolicy: %v", err)
 	}
-	for _, ns := range []string{"", "ns"} {
+	for _, ns := range []string{"", "ns", "flux"} {
 		_, err := sourceInputTransform(t, sourceInput{fluxNS: ns, wait: true, deps: deps, required: []string{"x"}}, maker, early)
 		if err == nil || !strings.Contains(err.Error(), `ocirepository "app-source" requires Secret "x", which component "x" (sec) makes`) {
 			t.Errorf("fluxNamespace=%q: error = %v, want the late component maker refused", ns, err)

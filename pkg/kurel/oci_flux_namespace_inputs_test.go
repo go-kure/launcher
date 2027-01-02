@@ -412,14 +412,12 @@ func TestFluxNamespace_FluxObjectLateMaker(t *testing.T) {
 // TestFluxNamespace_FluxObjectLateComponentMaker: with groups waiting for
 // their Flux objects, a Flux component requiring a ConfigMap or Secret that a
 // component of a later group makes, as its own object or through its
-// object's controller, is refused where both land in one namespace
-// (go-kure/launcher#1086): without a Flux namespace, or under one equal to the
-// application namespace. Under another Flux namespace the maker's object stays
-// in the application namespace and the waiter reads its own, so it is
-// admitted. An optional valuesFrom and an ExternalSecret under creationPolicy
-// Merge are admitted. Under the default delivery every document is admitted,
-// with the waiter in its namespace and the maker's object in the application
-// namespace.
+// object's controller, is refused (go-kure/launcher#1086): the maker's object
+// lands in the waiter's namespace, under another Flux namespace too, where it
+// moves to it (go-kure/launcher#2345). An optional valuesFrom and an
+// ExternalSecret under creationPolicy Merge are admitted. Under the default
+// delivery every document is admitted, with the waiter and the maker's object
+// in one namespace.
 func TestFluxNamespace_FluxObjectLateComponentMaker(t *testing.T) {
 	values := func(optional bool) map[string]any {
 		return map[string]any{"valuesFrom": []any{map[string]any{"kind": "ConfigMap", "name": "vals", "optional": optional}}}
@@ -471,7 +469,7 @@ func TestFluxNamespace_FluxObjectLateComponentMaker(t *testing.T) {
 					ns = fluxNS
 				}
 				_, err := ociBuildWaiting(t, fluxNS, true, policies, tc.maker, tc.waiter)
-				switch refused := tc.refused != "" && ns == "default"; {
+				switch refused := tc.refused != ""; {
 				case !refused && err != nil:
 					t.Fatalf("build: %v", err)
 				case refused && err == nil:
@@ -488,7 +486,7 @@ func TestFluxNamespace_FluxObjectLateComponentMaker(t *testing.T) {
 					t.Fatalf("default delivery: build: %v", err)
 				}
 				kind, name, _ := strings.Cut(tc.madeKey, " ")
-				requireOCIObjects(t, got, tc.waiterKind+" "+ns+"/w", kind+" default/"+name)
+				requireOCIObjects(t, got, tc.waiterKind+" "+ns+"/w", kind+" "+ns+"/"+name)
 			})
 		}
 	}

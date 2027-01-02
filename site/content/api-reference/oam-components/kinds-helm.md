@@ -597,6 +597,8 @@ there with the release; one none of them names stays in the application
 namespace with the release's workloads. A trait ConfigMap named in `valuesFrom`
 therefore leaves the application namespace even when the chart's pods read it
 too; give the pods their own copy, under another name, if they need it.
+A [component that makes one of them](kinds-flux.md#a-components-configmap-or-secret-under-a-flux-namespace)
+moves there too.
 *Required reads*: the HelmRelease cannot become Ready without each of those but
 a `valuesFrom` entry marked `optional: true`, and of an OCIRepository chart
 template the `verify.trustedRootSecretRef` only under the `cosign` provider; a

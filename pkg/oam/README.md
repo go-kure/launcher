@@ -566,7 +566,9 @@ long reads the caller's context with `LoweringContext.Cancellation`, which is ne
 A rule reads the application's namespace in the build with `LoweringContext.Namespace`:
 `TransformContext.Namespace`, else the document's `metadata.namespace`, else `default`
 (go-kure/launcher#2336). It is not `TransformContext.FluxNamespace`, where the build places the
-Flux objects of its Flux component types when that is set. `ComponentOutputs`, `ComponentEndpoints` and their `Named` forms, called outside a
+Flux objects of its Flux component types when that is set. A component whose ConfigMap or Secret one
+of those objects reads by name is built there too (the Flux kinds page of the API reference says which
+components move and what is refused). `ComponentOutputs`, `ComponentEndpoints` and their `Named` forms, called outside a
 build, answer for the namespace `Component.WithNamespace` gave their component and have none
 without it; the `Within` forms keep the one of the context they are given. A caller that drives a
 rule directly sets it with `LoweringContext.WithNamespace`.

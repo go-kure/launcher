@@ -322,7 +322,8 @@ Runs on main and `release/*` branches only (not PRs):
   `component_label_check.go`, `transform.go`, `typeid.go`,
   `typeid_transformer.go`, `naming.go`, `naming_lowering.go`, `netpol_synthesis.go`,
   `object_metadata.go`, `object_name.go`, `featuregates.go`,
-  `service_name_gate.go`, `ordering.go`, `flux_namespace_inputs.go`, `classify.go`,
+  `service_name_gate.go`, `ordering.go`, `flux_namespace_inputs.go`,
+  `flux_namespace_components.go`, `classify.go`,
   `sibling_group.go`, `bundle_application_names.go`, `cross_document_collisions.go` (its
   check function has no caller yet, but its helper `keyedObjects` is live), `component_label.go`,
   `force_warnings.go`, `handler.go`, `contained_path.go`, `image_reference.go`, `image_reference_level.go`,
