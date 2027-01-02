@@ -302,6 +302,22 @@ func TestFluxNamespace_ComponentInputReadAnsweredAtHome(t *testing.T) {
 			fluxNSComponent(t, "web", "deployment", envFromSecret("creds"), externalSecretTrait("creds")),
 		}, buildsObjects("Secret custom-flux/creds", "ExternalSecret default/creds"))
 	})
+	t.Run("not one that names no namespace", func(t *testing.T) {
+		certificate := fluxNSComponent(t, "cert", "passthrough", map[string]any{"clusterScoped": true, "object": map[string]any{
+			"apiVersion": "cert-manager.io/v1", "kind": "Certificate", "metadata": map[string]any{"name": "tls"},
+			"spec": map[string]any{"secretName": "creds", "issuerRef": map[string]any{"name": "ca"}, "dnsNames": []any{"a.example.com"}},
+		}})
+		inBothOrders(t, []oam.Component{
+			fluxNSRepo(t, map[string]any{"secretRef": secretRef("creds")}),
+			fluxNSComponent(t, "creds", "secret", nil),
+			fluxNSComponent(t, "web", "deployment", envFromSecret("creds")),
+			certificate,
+		}, func(t *testing.T, _ map[string]bool, err error) {
+			if err == nil || !strings.Contains(err.Error(), "one object is in one namespace") {
+				t.Fatalf("err = %v, want the read of the moved Secret refused", err)
+			}
+		})
+	})
 }
 
 // The name of a moved object is held in the Flux namespace.
