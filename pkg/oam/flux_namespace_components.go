@@ -294,6 +294,10 @@ func checkMovedInputReaders(cluster *stack.Cluster, moved []movedInput, namespac
 func providedInputs(apps []GeneratedApplication, namespace string) (map[contentRef]bool, error) {
 	provided := map[contentRef]bool{}
 	err := eachObjectOf(apps, namespace, func(_ GeneratedApplication, gvk schema.GroupVersionKind, obj client.Object) error {
+		// One that names no namespace is not known to be there.
+		if obj.GetNamespace() != namespace {
+			return nil
+		}
 		if gvk.Group == "" && (gvk.Kind == "ConfigMap" || gvk.Kind == "Secret") {
 			provided[contentRef{gvk.Kind, obj.GetName()}] = true
 		}

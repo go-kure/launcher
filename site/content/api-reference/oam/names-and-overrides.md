@@ -588,7 +588,8 @@ a `FluxInput` NameSpec outside a trait is refused.
 A component's own object name is claimed in the Flux namespace too when
 [the component moves there](../oam-components/kinds-flux.md#a-components-configmap-or-secret-under-a-flux-namespace).
 One that would make a ConfigMap or Secret the document already holds in that namespace stays, and
-claims nothing there.
+claims nothing there. An `externalsecret` that only merges into that Secret (`creationPolicy`
+`Merge` or `CreateOrMerge`) is not held back by it.
 
 An object the trait's own sub-application generates is claimed with
 `(*Trait).ClaimGeneratedObjectName(kind, namespace, name, property, readKind, readName)`: as
