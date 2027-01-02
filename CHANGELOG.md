@@ -1,6 +1,37 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.35] - 2027-01-02
+
+### Document Format
+
+- Count an IP server alias as not covered by a certificate
+- Refuse a model enum member that holds a null at load
+- Mount an existing claim with the volume trait
+- Refuse a generated block claim, and say which claims hold one pod
+- Build a component's ConfigMap or Secret where its Flux reader is
+- See every reader of a Flux-read ConfigMap or Secret
+- Count a ServiceAccount as a reader of a Flux-read Secret
+- Test a ServiceAccount's secrets list on the object
+- Read only a ServiceAccount's pull secrets as a reader
+- IP address and CIDR functions in model expressions
+- A forEach variable named net keeps its fields, and price containsIP
+- Price containsIP by length only for a text of no known type
+- Keep a component where its Flux input name already is
+- Answer a read only with an object that names the namespace
+
+### Fixed
+
+- Take "(example)" above a "#facts:" line for its facts
+- Say more may show up where a refusal left a value unread
+- Name a refused written trait, and hide no later refusal behind alike ones
+- Warn where a Cilium ingressDeny may block the metrics scrape
+
+### Testing
+
+- Run 29 long tests in parallel
+- Keep the two table writers serial
+
 ## [0.2.0-beta.34] - 2027-01-01
 
 ### Added
