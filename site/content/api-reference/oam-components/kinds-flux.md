@@ -997,10 +997,11 @@ or which scheme it uses, not which host it fetches from.
 
 This section is for every Flux kind of this page, and for `helmrelease`.
 
-**The object moves with its reader.** When a Flux namespace is set, and a Flux
-object of the document reads a ConfigMap or Secret by name from its own
-namespace, the component that makes it is built in the Flux namespace too, and
-its name is claimed there. That is:
+**The object moves with its reader.** When a Flux namespace is set that is not
+the application namespace, and a Flux object of the document reads a ConfigMap
+or Secret by name from its own namespace, the component that makes it is built
+in the Flux namespace too, and its name is claimed there. Nothing of this section
+applies when the two namespaces are the same. That is:
 
 - a `configmap` or `secret` component;
 - an `externalsecret`, when a reference names its target Secret, under

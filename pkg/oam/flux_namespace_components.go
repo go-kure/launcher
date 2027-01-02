@@ -304,10 +304,9 @@ func namespaceReads(gk schema.GroupKind, content map[string]any, namespace strin
 	spec := nested(content, "spec")
 	switch gk {
 	case schema.GroupKind{Kind: "ServiceAccount"}:
-		// What it hands to its pods, at the top of the object.
-		for _, list := range []string{"imagePullSecrets", "secrets"} {
-			each(content, list, func(ref map[string]any) { secret(ref["name"]) })
-		}
+		// The logins it adds to its pods, at the top of the object. Its
+		// `secrets` list only permits a mount, which the pod check sees.
+		each(content, "imagePullSecrets", func(ref map[string]any) { secret(ref["name"]) })
 	case schema.GroupKind{Group: "networking.k8s.io", Kind: "Ingress"}:
 		each(spec, "tls", func(tls map[string]any) { secret(tls["secretName"]) })
 	case schema.GroupKind{Group: "gateway.networking.k8s.io", Kind: "Gateway"}:

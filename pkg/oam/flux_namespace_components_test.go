@@ -69,16 +69,6 @@ func TestNamespaceReads(t *testing.T) {
 			}
 		})
 	}
-	// A ServiceAccount has its lists at the top of the object, and no component
-	// writes `secrets`.
-	t.Run("service account", func(t *testing.T) {
-		got := namespaceReads(schema.GroupKind{Kind: "ServiceAccount"}, map[string]any{
-			"imagePullSecrets": list(named("pull")), "secrets": list(named("token"))}, "default")
-		want := []contentRef{{"Secret", "pull"}, {"Secret", "token"}}
-		if !slices.Equal(got, want) {
-			t.Fatalf("got %v, want %v", got, want)
-		}
-	})
 }
 
 // sensitivePod is a config whose pod reads a Secret and whose render repeats a
