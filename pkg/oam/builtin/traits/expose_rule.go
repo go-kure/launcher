@@ -432,11 +432,8 @@ func exposeIngress(props map[string]any, path, target, own string, trait *oam.Tr
 		}
 		for _, k := range slices.Sorted(maps.Keys(authored)) {
 			if isCertManagerAnnotation(k) && !oam.IsNullValue(authored[k]) {
-				why := "no cert-manager annotation is taken beside a Secret of your own"
-				if startsCertificate(k, authored[k]) {
-					why = "cert-manager can write its certificate into your Secret"
-				}
-				return refuse("annotations."+k, fmt.Sprintf("annotation %s cannot stand beside certificateSecret: %s; remove %s", k, why, k))
+				return refuse("annotations."+k, fmt.Sprintf("annotation %s cannot stand beside certificateSecret: "+
+					"a cert-manager annotation can make cert-manager write its certificate into your Secret; remove %s", k, k))
 			}
 		}
 		// The Secret exists already, so its name is used as written: an entry of
@@ -705,21 +702,6 @@ func usableHosts(hostnames, zones []string) []string {
 func noUsableHost(class, issuer oam.ClusterClass) string {
 	return fmt.Sprintf("no host passes both the hostnames of the %s %q (%s) and the zones of the ClusterIssuer %q (%s): change one of them in the cluster profile.",
 		classKindName(class), class.Name, strings.Join(class.Hostnames, ", "), issuer.Name, strings.Join(issuer.Zones, ", "))
-}
-
-// startsCertificate reports whether cert-manager, as it comes, asks for a
-// certificate for an Ingress on this annotation: an issuer it names, or a true
-// tls-acme. The value is read as the ingress trait renders it.
-func startsCertificate(key string, value any) bool {
-	text := fmt.Sprintf("%v", value)
-	switch key {
-	case "cert-manager.io/issuer", "cert-manager.io/cluster-issuer":
-		return text != ""
-	case "kubernetes.io/tls-acme":
-		on, err := strconv.ParseBool(text)
-		return err == nil && on
-	}
-	return false
 }
 
 // checkClassHosts holds hosts to the hostnames of class; a class that states

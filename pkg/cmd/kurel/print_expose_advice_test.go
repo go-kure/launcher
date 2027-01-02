@@ -64,7 +64,6 @@ func TestPrintedExposeAdvice(t *testing.T) {
 		"apex/package.yaml":    exposedPackage(`{hostnames: [a.example.com], ` + alias + `.example.com}}`),
 		"issuer/package.yaml":  exposedPackage(`{certificateSecret: own, hostnames: [a.example.com], annotations: {cert-manager.io/cluster-issuer: mine}}`),
 		"kept/package.yaml":    exposedPackage(`{certificateSecret: own, hostnames: [a.example.com], annotations: {cert-manager.io/duration: 2160h}}`),
-		"acme/package.yaml":    exposedPackage(`{certificateSecret: own, hostnames: [a.example.com], annotations: {kubernetes.io/tls-acme: true}}`),
 		"third/package.yaml":   exposedPackage(`{hostnames: [shop.third.net]}`),
 		"starred/package.yaml": exposedPackage(`{hostnames: [a.example.com], ` + alias + `".*.other.org"}}`),
 	})
@@ -96,15 +95,11 @@ func TestPrintedExposeAdvice(t *testing.T) {
 		},
 		"an annotation that starts a certificate": {
 			build("issuer", "good.yaml"),
-			"annotation cert-manager.io/cluster-issuer cannot stand beside certificateSecret: cert-manager can write its certificate into your Secret; remove cert-manager.io/cluster-issuer\n",
+			"    annotation cert-manager.io/cluster-issuer cannot stand beside certificateSecret: a cert-manager annotation can make cert-manager write its certificate into your Secret; remove cert-manager.io/cluster-issuer\n",
 		},
-		"an annotation that starts none": {
+		"an annotation that names no issuer": {
 			build("kept", "good.yaml"),
-			"annotation cert-manager.io/duration cannot stand beside certificateSecret: no cert-manager annotation is taken beside a Secret of your own; remove cert-manager.io/duration\n",
-		},
-		"an unquoted true": {
-			build("acme", "good.yaml"),
-			"cert-manager can write its certificate into your Secret; remove kubernetes.io/tls-acme\n",
+			"    annotation cert-manager.io/duration cannot stand beside certificateSecret: a cert-manager annotation can make cert-manager write its certificate into your Secret; remove cert-manager.io/duration\n",
 		},
 		"a host in neither list": {
 			build("third", "apart.yaml"),

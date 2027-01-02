@@ -567,9 +567,7 @@ restricts host names where it states `hostnames` and `"*"` is not one of them.
   certificate sharing, and `kurel` does not check that the Secret exists. The Ingress keeps its
   name. Refused: on a Gateway, beside `secretName`, without a routed host, and beside any
   cert-manager annotation (`cert-manager.io/*`, `acme.cert-manager.io/*`,
-  `kubernetes.io/tls-acme`). With its default settings, cert-manager can write a certificate into
-  the Secret on a `cert-manager.io/issuer` or `cert-manager.io/cluster-issuer` that names an issuer,
-  or on a true `kubernetes.io/tls-acme`.
+  `kubernetes.io/tls-acme`), since one can make cert-manager write its certificate into the Secret.
   A null is absence, so a package writes `certificateSecret: "${ inputs.certificateSecret }"` for
   an input with no default.
 - **A certificate the controller holds** (go-kure/launcher#2335). An IngressClass class lists in
